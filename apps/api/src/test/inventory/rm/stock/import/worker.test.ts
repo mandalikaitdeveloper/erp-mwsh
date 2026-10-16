@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../../config/prisma.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
+import * as warehouseService from "../../../../../modules/application/warehouse/warehouse.service.js";
 import * as importService from "../../../../../modules/application/inventory/rm/stock/import/import.service.js";
 import { processRMStockImportJob } from "../../../../../modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.js";
 
@@ -81,5 +82,55 @@ describe("processRMStockImportJob — cached rows are parsed again (SEC-BE-07)",
         expect(result.warnings.join(" ")).toContain("tidak valid");
         expect(await (async () => Number((await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth } } }))?.qty ?? NaN))()).toBe(7);
         expect(await prisma.rMStock.count({ where: { rm_id: ids.rm, stock_condition: "REJECT" } })).toBe(0);
+    });
+});
+
+describe("processRMStockImportJob — stock_role race (review r1 F2)", () => {
+    async function lockWaiters(): Promise<number> {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+            SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+        `;
+        return row?.waiting ?? 0;
+    }
+    async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+        for (let attempt = 0; attempt < 250; attempt += 1) {
+            if (await done()) return;
+            await Bun.sleep(20);
+        }
+        throw new Error("race setup timed out");
+    }
+
+    test("a stock_role change and a concurrent import row never both commit", async () => {
+        const importId = crypto.randomUUID();
+        await ImportCacheService.save("rm:stock:import", importId, {
+            import_id: importId, total: 1, valid: 1, invalid: 0, createdAt: Date.now(),
+            rows: [{ barcode: "RM-WRK-1", location: "rm-wrk-wh", condition: "GOOD", qty: 7, errors: [] }],
+        }, ACTOR);
+        // A test transaction holds the item row lock, so the bulk row transaction waits after its early reads.
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${ids.rm} FOR UPDATE`;
+            taken();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        const job = runJob(importId);
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        let roleSettled = false;
+        const roleChange = warehouseService.update("rm-wrk-wh", { stock_role: "QC_INCOMING" }, ACTOR).finally(() => { roleSettled = true; });
+        await waitUntil(async () => roleSettled || (await lockWaiters()) >= 2);
+        release();
+        await holder;
+        const [imported, changed] = await Promise.allSettled([job, roleChange]);
+
+        expect(imported.status === "fulfilled" && imported.value.applied).toBe(1);
+        expect(changed.status === "rejected" && changed.reason).toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: ids.wh } })).stock_role).toBe("STANDARD");
+        expect(await prisma.rMStock.count({ where: { rm_id: ids.rm } })).toBe(1);
     });
 });

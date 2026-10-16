@@ -7,7 +7,7 @@ import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../.
 import { logger } from "../../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../../lib/prisma-errors.js";
 import { deleteObject, presignUrl, putObject } from "../../../../../../lib/s3.js";
-import { postStockEntries, stockRequestHash } from "../../../../../../lib/stock-ledger.js";
+import { lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";
 import {
@@ -24,6 +24,7 @@ type RejectActor = Pick<RequestUser, "id" | "email">;
 type Client = Prisma.TransactionClient;
 
 export type RejectFGResult = { document: ResponseRejectFGDTO; replayed: boolean };
+type TransactionOutcome = { replay: ResponseRejectFGDTO } | { documentId: string };
 export type RejectAttachmentResult = { attachment: ResponseDocumentAttachmentDTO; replayed: boolean };
 export type ReverseRejectFGInput = { expected_version: number; idempotency_key: string; reason: string };
 export type UploadRejectAttachmentInput = { title: string; expected_version: number; idempotency_key: string };
@@ -83,7 +84,10 @@ async function resolveLocation(
             select: { id: true, slug: true, name: true, stock_role: true },
         });
         if (!warehouse) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
-        if (warehouse.stock_role === "QC_INCOMING") {
+        // Lock order (lib/stock-ledger.ts): warehouse share lock, then the role committed at lock time (review r1 F2).
+        const role = await lockStockWarehouse(tx, warehouse.id);
+        if (role === null) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
+        if (role === "QC_INCOMING") {
             throw new BadRequestError("Gudang QC_INCOMING tidak menyimpan stok FG", "WAREHOUSE_STOCK_ROLE_INVALID");
         }
         return { id: warehouse.id, type, slug: warehouse.slug, name: warehouse.name };
@@ -196,12 +200,16 @@ export const create = async (data: RequestRejectFGDTO, actor: RejectActor): Prom
     const { date, period } = resolveOccurredOn(data.occurred_on);
 
     try {
-        const documentId = await prisma.$transaction(async (tx) => {
+        const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
             const fg = await tx.finishGood.findFirst({ where: { slug: data.fg_slug, deleted_at: null }, select: { id: true } });
             if (!fg) throw new NotFoundError("FG tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
+            // Lock order (lib/stock-ledger.ts): document-number lock, warehouse share lock, then item and balance rows.
+            const documentNumber = await nextDocumentNumber(tx, "RJF");
+            // The number lock serializes creates; check the replay again before any balance check (review r1 F3).
+            const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
+            if (concurrent) return { replay: concurrent };
             const location = await resolveLocation(tx, data.location_type, data.location_slug);
             const postingGroupId = randomUUID();
-            const documentNumber = await nextDocumentNumber(tx, "RJF");
             // The server sets GOOD -> REJECT, the actor, and the status (contract §6).
             const document = await tx.stockConditionDocument.create({
                 data: {
@@ -218,9 +226,10 @@ export const create = async (data: RequestRejectFGDTO, actor: RejectActor): Prom
                 { entity_type: "FG", entity_id: fg.id, location_id: location.id, stock_condition: "GOOD", period_month: period, delta: -data.qty },
                 { entity_type: "FG", entity_id: fg.id, location_id: location.id, stock_condition: "REJECT", period_month: period, delta: data.qty },
             ], { posting_group_id: postingGroupId, actor: actor.email, reason: `Reject FG ${documentNumber}`, condition_document_id: document.id });
-            return document.id;
+            return { documentId: document.id };
         });
-        return { document: await loadDocument(prisma, { id: documentId }), replayed: false };
+        if ("replay" in outcome) return { document: outcome.replay, replayed: true };
+        return { document: await loadDocument(prisma, { id: outcome.documentId }), replayed: false };
     } catch (err) {
         return resolveConcurrent(err, scope, data.idempotency_key, requestHash);
     }
@@ -236,12 +245,15 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
     const { date, period } = resolveOccurredOn(jakartaCalendar().today);
 
     try {
-        const documentId = await prisma.$transaction(async (tx) => {
+        const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
             // Document lock first, then the stock locks inside the ledger.
             const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
                 SELECT id FROM stock_condition_documents WHERE slug = ${slug} AND entity_type = 'FG' FOR UPDATE
             `;
             if (!locked) throw documentNotFound();
+            // A concurrent identical reverse committed while this one waited: replay before the version check (review r1 F3).
+            const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
+            if (concurrent) return { replay: concurrent };
             const original = await tx.stockConditionDocument.findUniqueOrThrow({
                 where: { id: locked.id },
                 include: { reversed_by: { select: { id: true } } },
@@ -276,9 +288,10 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
                 data: { status: "REVERSED", version: { increment: 1 } },
             });
             if (updated.count !== 1) throw staleVersion();
-            return reversal.id;
+            return { documentId: reversal.id };
         });
-        return { document: await loadDocument(prisma, { id: documentId }), replayed: false };
+        if ("replay" in outcome) return { document: outcome.replay, replayed: true };
+        return { document: await loadDocument(prisma, { id: outcome.documentId }), replayed: false };
     } catch (err) {
         return resolveConcurrent(err, scope, data.idempotency_key, requestHash);
     }
@@ -379,8 +392,11 @@ export const uploadAttachment = async (
     const key = `stock-condition-documents/${document.id}/${randomUUID()}.${detected.extension}`;
     await putObject(key, buffer, detected.mime);
     try {
-        const row = await prisma.$transaction(async (tx) => {
+        const outcome = await prisma.$transaction(async (tx): Promise<{ replay: ResponseDocumentAttachmentDTO } | { created: AttachmentRow }> => {
             const locked = await lockDocument(tx, slug);
+            // A concurrent identical upload committed while this one waited: replay before the version check (review r1 F3).
+            const concurrent = await findAttachmentReplay(tx, locked.id, input.idempotency_key, requestHash);
+            if (concurrent) return { replay: concurrent };
             if (locked.version !== input.expected_version) throw staleVersion();
             await assertBelowAttachmentLimit(tx, locked.id);
             const created = await tx.stockDocumentAttachment.create({ data: {
@@ -390,9 +406,14 @@ export const uploadAttachment = async (
             } });
             // An attachment changes the owner version, not its quantity (contract §10).
             await tx.stockConditionDocument.update({ where: { id: locked.id }, data: { version: { increment: 1 } } });
-            return created;
+            return { created };
         });
-        return { attachment: toAttachment(row), replayed: false };
+        if ("replay" in outcome) {
+            // The first request owns the stored object; remove the object of this retry.
+            await deleteObject(key).catch(() => logger.warn("orphan stock document attachment object", { key }));
+            return { attachment: outcome.replay, replayed: true };
+        }
+        return { attachment: toAttachment(outcome.created), replayed: false };
     } catch (error) {
         await deleteObject(key).catch(() => logger.warn("orphan stock document attachment object", { key }));
         if (!(error instanceof AppError) && isPrismaUniqueError(error)) {

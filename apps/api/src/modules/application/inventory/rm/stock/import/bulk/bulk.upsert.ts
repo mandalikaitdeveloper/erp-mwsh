@@ -1,5 +1,6 @@
 import { Prisma, type StockCondition } from "@prisma/client";
 import { prisma } from "../../../../../../../config/prisma.js";
+import { lockStockWarehouse } from "../../../../../../../lib/stock-ledger.js";
 import type { RMStockImportJobResult } from "../import.schema.js";
 
 // QTY sets the absolute balance of this condition only (spec §7.1); other conditions are untouched.
@@ -97,7 +98,13 @@ export async function applyRMStockImport(
     if (noOpZeroKeys.has(key)) continue;
     try {
       await prisma.$transaction(async (tx) => {
-        // Parent row lock: the same lock order as the stock ledger, adjustments, and receipts.
+        // Lock order (lib/stock-ledger.ts): warehouse share lock and the role committed at lock time
+        // (review r1 F2), then the parent row lock, as in the stock ledger, adjustments, and receipts.
+        if ((await lockStockWarehouse(tx, row.location_id)) === "QC_INCOMING") {
+          skipped++;
+          warnings.push(`Lokasi ${row.location_id} kini gudang QC_INCOMING — baris RM ${row.rm_id} (${row.stock_condition}) dilewati`);
+          return;
+        }
         await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${row.rm_id} FOR UPDATE`;
         const { qty: qtyBefore } = await resolveExactOrAsOf(tx, row.rm_id, row.location_id, row.stock_condition, periodMonth);
         const qtyAfter = row.qty;

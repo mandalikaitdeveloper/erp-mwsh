@@ -263,3 +263,67 @@ describe("rejectService — Asia/Jakarta business date (SEC-BE-05)", () => {
         await expect(rejectService.create(request({ occurred_on: "2026-12-02" }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_DATE_INVALID" });
     });
 });
+
+describe("rejectService — concurrent identical requests (review r1 F3)", () => {
+    async function lockWaiters(): Promise<number> {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+            SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+        `;
+        return row?.waiting ?? 0;
+    }
+    async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+        for (let attempt = 0; attempt < 250; attempt += 1) {
+            if (await done()) return;
+            await Bun.sleep(20);
+        }
+        throw new Error("race setup timed out");
+    }
+    // A test transaction holds the document row lock, so both requests pass their early replay lookup and wait.
+    async function holdDocumentLock(slug: string): Promise<{ release: () => Promise<void> }> {
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM stock_condition_documents WHERE slug = ${slug} FOR UPDATE`;
+            taken();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+        return { release: async () => { release(); await holder; } };
+    }
+
+    test("two identical reverses with the same expected_version return one reversal", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const body = { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Ganda" };
+        const hold = await holdDocumentLock(document.slug);
+        const first = rejectService.reverse(document.slug, body, ACTOR);
+        const second = rejectService.reverse(document.slug, { ...body }, ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        await hold.release();
+        const results = await Promise.all([first, second]);
+
+        expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+        expect(new Set(results.map((r) => r.document.slug)).size).toBe(1);
+        expect(await balance(ids.wh, "REJECT")).toBe(0);
+        expect(await balance(ids.wh, "GOOD")).toBe(50);
+    });
+
+    test("two identical uploads return one attachment and delete the second object", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const body = { title: "Ganda", expected_version: 1, idempotency_key: crypto.randomUUID() };
+        const hold = await holdDocumentLock(document.slug);
+        const first = rejectService.uploadAttachment(document.slug, body, pdf(), ACTOR);
+        const second = rejectService.uploadAttachment(document.slug, { ...body }, pdf(), ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        await hold.release();
+        const results = await Promise.all([first, second]);
+
+        expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+        expect(new Set(results.map((r) => r.attachment.slug)).size).toBe(1);
+        expect(putSpy).toHaveBeenCalledTimes(2);
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+        expect((await rejectService.detail(document.slug)).version).toBe(2);
+    });
+});

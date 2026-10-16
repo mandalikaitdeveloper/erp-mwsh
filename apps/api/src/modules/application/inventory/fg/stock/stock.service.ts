@@ -6,7 +6,7 @@ import {
     isPrismaUniqueError,
 } from "../../../../../lib/prisma-errors.js";
 import { AppError, NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
-import { postStockEntries, stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import { lockStockItem, lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../lib/stock-ledger.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../types/index.js";
 import type {
     QueryFGStockDTO,
@@ -464,14 +464,23 @@ export const adjust = async (
             if (!wh && !outlet) {
                 throw new NotFoundError("Lokasi tidak ditemukan");
             }
-            if (wh?.stock_role === "QC_INCOMING") {
-                throw new BadRequestError(
-                    "Saldo gudang QC_INCOMING hanya berubah melalui dokumen QC",
-                    "WAREHOUSE_STOCK_ROLE_INVALID",
-                );
-            }
             const locationId = wh?.id ?? outlet!.id;
             const locationCode = wh?.slug ?? outlet!.code;
+            if (wh) {
+                // Lock order (lib/stock-ledger.ts): warehouse share lock, then the role committed at lock time (review r1 F2).
+                const role = await lockStockWarehouse(tx, wh.id);
+                if (role === null) throw new NotFoundError("Lokasi tidak ditemukan");
+                if (role === "QC_INCOMING") {
+                    throw new BadRequestError(
+                        "Saldo gudang QC_INCOMING hanya berubah melalui dokumen QC",
+                        "WAREHOUSE_STOCK_ROLE_INVALID",
+                    );
+                }
+            }
+            // The item lock serializes identical requests; check the replay again before the balance check (review r1 F3).
+            await lockStockItem(tx, "FG", fg.id);
+            const concurrent = await findAdjustReplay(tx, scope, data.idempotency_key, requestHash);
+            if (concurrent) return concurrent;
 
             // Generic adjustment targets GOOD only; REJECT keeps its balance.
             const [posting] = await postStockEntries(

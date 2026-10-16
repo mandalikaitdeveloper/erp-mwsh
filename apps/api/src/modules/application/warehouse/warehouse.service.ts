@@ -155,7 +155,8 @@ export const update = async (
     if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
     try {
         await prisma.$transaction(async (tx) => {
-            // Row lock first: a PO destination or stock writer cannot attach between the check and the write.
+            // Row lock first (FOR UPDATE; lock order in lib/stock-ledger.ts): stock writers hold FOR SHARE on this row,
+            // so a PO destination or stock posting cannot attach between the history check and the role write.
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${existing.id} FOR UPDATE`;
             const locked = await tx.warehouse.findUniqueOrThrow({
                 where: { id: existing.id },

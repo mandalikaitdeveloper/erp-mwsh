@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Prisma, type MovementEntityType, type StockCondition } from "@prisma/client";
+import { Prisma, type MovementEntityType, type StockCondition, type WarehouseStockRole } from "@prisma/client";
 import { BadRequestError, ConflictError } from "./errors.js";
 
 // Condition-aware stock posting primitive (contract §4). The caller owns the transaction,
@@ -41,6 +41,30 @@ const TABLES = {
 } as const satisfies Record<MovementEntityType, { stock: Prisma.Sql; column: Prisma.Sql; entity: Prisma.Sql }>;
 
 const ZERO = new Prisma.Decimal(0);
+
+/*
+ * Lock order for every stock posting (contract §4). Every path takes the locks in this order:
+ *   1. domain and document locks (PO, condition document row, document-number advisory lock);
+ *   2. the warehouse row: FOR SHARE by each writer that checks stock_role (lockStockWarehouse),
+ *      FOR UPDATE by a stock_role change (warehouse.service update);
+ *   3. the item parent row (raw_materials / finish_goods) FOR UPDATE (lockStockItem, postStockEntries);
+ *   4. balance rows in entity_type/entity_id/location_id/condition/period_month order (postStockEntries).
+ * A writer reads stock_role only after its share lock; the role change checks stock history only after its
+ * update lock. So a role change and a posting to the same warehouse never both commit (review r1 F2).
+ */
+
+/** Takes the shared warehouse lock and returns the committed stock_role; null when the location is not a warehouse. */
+export async function lockStockWarehouse(tx: Prisma.TransactionClient, locationId: string): Promise<WarehouseStockRole | null> {
+    const [row] = await tx.$queryRaw<Array<{ stock_role: WarehouseStockRole }>>`
+        SELECT stock_role FROM warehouses WHERE id = ${locationId} FOR SHARE
+    `;
+    return row?.stock_role ?? null;
+}
+
+/** Locks the item parent row; callers use it to serialize identical requests before a replay check (review r1 F3). */
+export async function lockStockItem(tx: Prisma.TransactionClient, entityType: MovementEntityType, entityId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM ${TABLES[entityType].entity} WHERE id = ${entityId} FOR UPDATE`;
+}
 
 const balanceKey = (entityId: string, locationId: string, condition: StockCondition) => `${entityId}|${locationId}|${condition}`;
 

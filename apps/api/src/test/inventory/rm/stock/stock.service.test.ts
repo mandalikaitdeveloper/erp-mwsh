@@ -5,6 +5,7 @@ import {
 } from "@erp/shared/inventory/rm/stock/stock.schema";
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/rm/stock/stock.service.js";
+import * as warehouseService from "../../../../modules/application/warehouse/warehouse.service.js";
 
 const ACTOR = "rm-stock.test@test.local";
 const ACTOR_USER = { id: "rm-stock-actor", email: ACTOR };
@@ -470,5 +471,91 @@ describe("stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)"
         const other = await stockService.adjust(request, OTHER_ACTOR);
         expect(other.replayed).toBe(false);
         expect(await stockOf("GOOD")).toBe(10);
+    });
+});
+
+// ─── Deterministic races (code review r1 F2/F3) ─────────────────────────
+// A test transaction holds the RM row lock, so concurrent requests pass their early checks and wait.
+async function lockWaiters(): Promise<number> {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+    `;
+    return row?.waiting ?? 0;
+}
+
+async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+    for (let attempt = 0; attempt < 250; attempt += 1) {
+        if (await done()) return;
+        await Bun.sleep(20);
+    }
+    throw new Error("race setup timed out");
+}
+
+async function holdRawMaterialLock(rmId: string): Promise<{ release: () => Promise<void> }> {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE`;
+        taken();
+        await released;
+    }, { timeout: 20_000 });
+    await lockTaken;
+    return { release: async () => { release(); await holder; } };
+}
+
+describe("stockService.adjust — races (review r1 F2/F3)", () => {
+    const RACE_ACTOR = { id: "rm-race-actor", email: ACTOR };
+    const ids = { rm: "", wh: "" };
+
+    async function cleanupRace() {
+        await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "STK-TEST-RACE" } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-RACE" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-race-" } } });
+    }
+    beforeEach(async () => {
+        await cleanupRace();
+        ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-RACE-RM", slug: "stk-test-race-rm", name: "Race RM" } })).id;
+        ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-race-wh", name: "Race WH", type: ["RAW_MATERIAL"] } })).id;
+    });
+    afterEach(cleanupRace);
+
+    const request = (overrides: Partial<Parameters<typeof stockService.adjust>[0]> = {}) => ({
+        rm_slug: "stk-test-race-rm", location_slug: "stk-race-wh", mode: "IN" as const, qty: 5, reason: "Race", idempotency_key: crypto.randomUUID(), ...overrides,
+    });
+
+    test("a stock_role change and a concurrent adjust never both commit (F2)", async () => {
+        const hold = await holdRawMaterialLock(ids.rm);
+        const adjust = stockService.adjust(request(), RACE_ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        let roleSettled = false;
+        const roleChange = warehouseService.update("stk-race-wh", { stock_role: "QC_INCOMING" }, ACTOR).finally(() => { roleSettled = true; });
+        await waitUntil(async () => roleSettled || (await lockWaiters()) >= 2);
+        await hold.release();
+        const [adjusted, changed] = await Promise.allSettled([adjust, roleChange]);
+
+        expect([adjusted.status, changed.status]).not.toEqual(["fulfilled", "fulfilled"]);
+        expect(adjusted.status).toBe("fulfilled");
+        expect(changed.status === "rejected" && changed.reason).toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: ids.wh } })).stock_role).toBe("STANDARD");
+    });
+
+    test("two identical OUT requests for the whole balance post once and replay (F3)", async () => {
+        await prisma.rMStock.create({ data: { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 5 } });
+        const body = request({ mode: "OUT", qty: 5 });
+        const hold = await holdRawMaterialLock(ids.rm);
+        const first = stockService.adjust(body, RACE_ACTOR);
+        const second = stockService.adjust({ ...body }, RACE_ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        await hold.release();
+        const results = await Promise.all([first, second]);
+
+        expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+        expect(new Set(results.map((r) => r.movement_id)).size).toBe(1);
+        expect(await prisma.stockMovement.count({ where: { entity_id: ids.rm } })).toBe(1);
+        expect(Number((await prisma.rMStock.findFirstOrThrow({ where: { rm_id: ids.rm, period_month: periodMonth } })).qty)).toBe(0);
     });
 });
