@@ -1,0 +1,410 @@
+# RBAC Struktur Organisasi — Divisi Bertingkat, Posisi, Jabatan
+
+Tanggal: 2026-10-16. Branch: `feature/rbac-org-structure`. Base/PR target: `main`.
+Issue: #109 (milestone "RBAC Org Structure"). Depends on: #108.
+Status: desain disetujui user dalam brainstorming 2026-10-16. Spec tertulis menunggu
+review. Belum ada implementasi.
+
+## 1. Tujuan dan keputusan user
+
+Model RBAC sekarang datar: Divisi → Posisi, dan permission ada di Posisi. User menilai
+model ini membingungkan. Nama Posisi juga harus diketik ulang di setiap Divisi. Fitur
+ini mengganti model itu dengan struktur organisasi bertingkat.
+
+Istilah (satu istilah, satu arti):
+
+| Istilah UI | Model code | Arti |
+|---|---|---|
+| Divisi | `Division` | Unit organisasi. Bisa punya induk (sub-divisi). |
+| Posisi | `Position` | Level jabatan yang dipakai ulang (C-Level, Manager, Kepala Unit, Staff). Punya rank. |
+| Jabatan | `Role` | Pasangan Divisi × Posisi. Menyimpan permission. Account ditetapkan ke Jabatan. |
+
+Keputusan user:
+
+- Posisi adalah master yang dibuat satu kali. Form Jabatan: pilih Divisi, lalu pilih
+  atau buat Posisi (creatable select), lalu atur permission.
+- Posisi punya rank 1..n (1 = tertinggi). User mengubah urutan dengan drag-and-drop
+  (`@dnd-kit`). Posisi baru masuk di urutan terakhir.
+- Posisi punya flag `is_cross_division` (lintas divisi).
+- Divisi bertingkat tanpa batas kedalaman. Contoh struktur user: Supply Chain → PPIC →
+  IC, PP, QC, Manufacture, Gudang RM, Gudang FG; Supply Chain → Purchase → FFO, EXIM.
+- Satu Posisi boleh dipakai di beberapa level pohon (Kepala Unit PPIC dan Kepala Unit QC).
+- Jabatan `is_system` (Super Admin, Developer) tidak memakai daftar permission. UI
+  menampilkan "Akses penuh (otomatis)".
+- Pendekatan A: rename `positions` → `roles`, buat master `positions` baru.
+- Seeder RBAC khusus, generik, aman untuk production.
+- Fitur "Salin permission dari Jabatan lain" masuk spec ini (dipindah dari #111).
+- Layout B: org chart adalah layar kerja utama. Edit lewat sheet. Daftar pohon di HP.
+- Urutan rank disimpan dengan tombol "Simpan urutan" dan konfirmasi.
+- Pindah induk Divisi lewat field "Induk" di sheet, bukan drag di kanvas.
+- Struktur, urutan rank dan flag harus bisa diatur sendiri oleh user lewat UI.
+
+Di luar scope (issue sendiri):
+
+- Aturan atasan dan guard approval PO berbasis hierarki: #110. Spec ini hanya menyimpan
+  data yang dibutuhkan (pohon Divisi, rank, flag lintas divisi).
+- Level akses per fitur, dependensi otomatis, matriks akses: #111.
+- Perbaikan celah `PATCH /rbac/accounts/:id/position`: #108. Spec ini memakai hasilnya.
+- Batas akses data per Divisi (data scoping). Product-context mewajibkan spec tersendiri.
+
+## 2. Fakta yang menjadi dasar
+
+Diverifikasi pada `main` @ `787097ed`.
+
+- `positions` menyimpan `division_id`, `name`, `slug`, `permissions String[]`,
+  `is_system`, `deleted_at`. `accounts.position_id` menunjuk ke `positions`.
+- Nama Position unik global (case-insensitive) di `position.service.ts`.
+- Token PASETO membawa `role = position.slug`, `perms`, `is_system`
+  (`auth.service.ts:98-114`). Refresh membaca Position terbaru dari DB.
+- Bypass `is_system` ada di `requirePerm`, `requireAnyPerm`, `hasPerm`,
+  `po.service.ts:146`, `isSuperAdminAtom`, `require-permission.ts:41`. Daftar
+  permission Jabatan system tidak dibaca di jalur mana pun.
+- `system:position:manage` sekarang mengatur Posisi dan isi permission sekaligus.
+- FE: halaman `/settings` (`RbacSettingsPage`), editor `PermissionsDialog`, gate
+  `SYSTEM_ADMIN_PERMS`. Belum ada library drag-and-drop.
+
+Data production (dibaca read-only 2026-10-16): 6 Divisi, 13 Position (1 soft-deleted,
+0 Account), 12 Account ACTIVE. Tidak ada Account yang menunjuk Position soft-deleted.
+Super Admin menyimpan 105 key, Developer 121 key. Data ini hanya dasar desain. Spec
+tidak menulis data production ke code.
+
+## 3. Model data (Prisma)
+
+```prisma
+model Division {
+  id         String     @id @default(uuid())
+  name       String     @db.VarChar(100)
+  slug       String     @unique @db.VarChar(100)
+  parent_id  String?
+  parent     Division?  @relation("DivisionTree", fields: [parent_id], references: [id])
+  children   Division[] @relation("DivisionTree")
+  roles      Role[]
+  created_at DateTime   @default(now())
+  updated_at DateTime   @updatedAt
+  deleted_at DateTime?
+
+  @@index([parent_id])
+  @@index([deleted_at])
+  @@map("divisions")
+}
+
+model Position {
+  id                String   @id @default(uuid())
+  name              String   @db.VarChar(100)
+  slug              String   @unique @db.VarChar(100)
+  rank              Int?
+  is_cross_division Boolean  @default(false)
+  is_system         Boolean  @default(false)
+  roles             Role[]
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@index([rank])
+  @@map("positions")
+}
+
+model Role {
+  id          String    @id @default(uuid())
+  slug        String    @unique @db.VarChar(200)
+  division_id String
+  division    Division  @relation(fields: [division_id], references: [id])
+  position_id String
+  position    Position  @relation(fields: [position_id], references: [id])
+  permissions String[]
+  accounts    Account[]
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  @@unique([division_id, position_id])
+  @@index([position_id])
+  @@map("roles")
+}
+
+model Account {
+  // ...
+  role_id String
+  role    Role   @relation(fields: [role_id], references: [id])
+  @@index([role_id])
+}
+```
+
+Aturan model:
+
+1. `is_system` ada di `Position` saja. Jabatan system = Jabatan dengan Posisi system.
+2. Posisi system punya `rank = null`. Posisi non-system selalu punya `rank`.
+3. Nama Jabatan tidak disimpan. Nama tampilan = `<nama Divisi> · <nama Posisi>`.
+4. Slug Jabatan baru = `<slug Divisi>-<slug Posisi>`. Jika sudah dipakai, tambah
+   akhiran `-2`, `-3`. Slug tidak berubah setelah dibuat.
+5. Nama Posisi unik (case-insensitive). Nama Divisi unik di antara saudara dengan induk
+   yang sama (case-insensitive). Dua Divisi di induk berbeda boleh bernama sama, jadi
+   slug Divisi baru memakai aturan akhiran yang sama dengan slug Jabatan.
+6. `Role` dan `Position` tidak punya soft delete. `Division` tetap punya hide/show.
+7. `rank` tidak unik di DB. Reorder menulis ulang 1..n dalam satu transaksi.
+
+## 4. Migrasi (tidak destruktif)
+
+Satu migration Prisma dengan SQL manual. Urutan:
+
+1. Gagalkan migrasi jika ada Account yang menunjuk Position soft-deleted. Pesan error
+   menyebut slug Position itu.
+2. Hapus Position soft-deleted yang tidak punya Account.
+3. Rename tabel `positions` → `roles`. Rename `accounts.position_id` → `role_id`,
+   beserta index dan FK. Id dan slug tetap.
+4. Buat tabel `positions` baru. Untuk setiap baris `roles`, buat satu Position dengan
+   `name` dan `is_system` yang sama. Slug Position = slug lama. Rank non-system diisi
+   1..n menurut nama (alfabetis). Rank system = null.
+5. Isi `roles.position_id`. Buang kolom `roles.name`, `roles.is_system`,
+   `roles.deleted_at`. Tambah unique `(division_id, position_id)`.
+6. Tambah `divisions.parent_id` (null untuk semua Divisi lama).
+7. Set `permissions = '{}'` untuk Jabatan system.
+8. Tambah `system:role:manage` ke setiap Jabatan yang memegang `system:position:manage`.
+
+Hasil: setiap Account memegang permission yang sama seperti sebelum deploy. Slug token
+`role` tidak berubah, jadi token aktif tetap valid.
+
+Unique `(division_id, position_id)` aman karena langkah 4 membuat satu Position untuk
+setiap baris lama.
+
+## 5. Seeder RBAC
+
+File baru `apps/api/prisma/seed-rbac.ts`. Script `db:seed:rbac`.
+
+- Idempotent dan create-only. Seeder tidak mengubah baris yang sudah ada dan tidak
+  menyentuh Account.
+- Seeder melewati sebuah Posisi jika slug atau nama (case-insensitive) sudah ada.
+  Aturan yang sama berlaku untuk Divisi dan Jabatan (slug, atau pasangan Divisi ×
+  Posisi).
+- Isi:
+
+| Jenis | Data |
+|---|---|
+| Divisi | `System` (slug `system`) |
+| Posisi system | Super Admin (`superadmin`), Developer (`developer`); `is_system`, rank null |
+| Posisi level | C-Level (lintas divisi), Manager, Kepala Unit, Staff; rank menyambung setelah rank terbesar yang ada |
+| Jabatan | System · Super Admin (slug `superadmin`), System · Developer (slug `developer`); `permissions: []` |
+
+- Seeder tidak berisi struktur organisasi deployment. Product-context melarang data
+  deployment di code.
+- `seed.ts` (data dev lokal) memanggil `seed-rbac.ts`, lalu membuat fixture dev:
+  Divisi `Purchasing` dengan Jabatan Purchasing · Staff dan Purchasing · Manager.
+  Permission fixture sama dengan `staff-purchasing` dan `kepala-purchasing` sekarang.
+  Akun dev diarahkan ke Jabatan baru.
+
+Perapian data production dilakukan lewat UI setelah deploy. Checklist ada di #109.
+
+## 6. Permission key
+
+| Key | Mengatur | Status |
+|---|---|---|
+| `system:division:manage` | Pohon Divisi | tetap |
+| `system:position:manage` | Master Posisi, urutan rank, flag lintas divisi | arti dipersempit; deskripsi diubah menjadi "Kelola posisi & urutan rank" |
+| `system:role:manage` | Jabatan dan permission-nya | baru |
+| `system:account:assign` | Assign Account ke Jabatan | tetap; aturan dari #108 |
+
+## 7. Kontrak `@erp/shared`
+
+Folder `packages/shared/src/rbac/`:
+
+- `division/division.schema.ts`: tambah `parent_id` (uuid, nullable, optional) ke
+  `RequestDivisionSchema`. Tambah `ResponseDivisionTreeNodeSchema` (rekursif via
+  `z.lazy`) dengan `roles` dan `account_count`.
+- `position/position.schema.ts`: diganti. `RequestPositionSchema` = `{ name,
+  is_cross_division? }`. `ResponsePositionSchema` = `{ id, name, slug, rank,
+  is_cross_division, is_system, role_count, created_at, updated_at }`. Tambah
+  `RequestPositionOrderSchema` = `{ ids: uuid[] (min 1, unik) }`.
+- `role/role.schema.ts` (baru): `RequestRoleSchema` = `{ division_id, position_id }`,
+  `RequestRolePermissionSchema` = `{ permissions: string[] }`, `ResponseRoleSchema`
+  = `{ id, slug, name, division: {id,name,slug}, position: {id,name,slug,rank,
+  is_system}, permissions, account_count }`, `QueryRoleSchema`, `ParamRoleSchema`.
+- `role/role-options.schema.ts`: ganti `position-options.schema.ts`.
+- `user/user.schema.ts`: `position_id` → `role_id`; `position` → `role: { id, slug,
+  name, is_system }`.
+- Respons login/me: `position`/`division` diganti `role: { slug, name, division,
+  position }`. `is_system` dan `permissions` tetap di level atas.
+
+Semua schema mengikuti 4 pasang (R005), tanpa `z.coerce` (R009). Response date memakai
+`zDate`.
+
+## 8. Backend
+
+Folder `apps/api/src/modules/application/rbac/{division,position,role,permission}/`.
+Semua route di bawah `authenticate`. Setiap route memakai `requirePerm` atau
+`requireAnyPerm` sendiri. Setiap mutasi memanggil `logActivity`.
+
+`MANAGE_ANY` = `requireAnyPerm(division:manage, position:manage, role:manage)`.
+
+| Method & path | Gate | Aturan dan error |
+|---|---|---|
+| `GET /divisions` | `MANAGE_ANY` | Daftar datar (picker). Filter `parent_id`, `search`. |
+| `GET /divisions/tree` | `MANAGE_ANY` | Pohon Divisi aktif dengan Jabatan dan `account_count`. Satu query per tabel, dirakit di memori. |
+| `POST /divisions` | `division:manage` | Induk harus ada dan tidak tersembunyi (404). Nama unik di antara saudara (409). |
+| `PATCH /divisions/:id` | `division:manage` | Pindah induk ditolak jika induk baru = diri sendiri atau keturunannya (409 `DIVISION_CYCLE`). Divisi `system` tidak bisa pindah induk (409). |
+| `PATCH /divisions/:id/visibility` | `division:manage` | Hide ditolak jika ada sub-divisi aktif atau Account di Jabatan Divisi itu (409). |
+| `DELETE /divisions/:id/hard` | `division:manage` | Ditolak jika ada sub-divisi atau Jabatan (409). Divisi `system` tidak bisa dihapus. |
+| `GET /positions` | `MANAGE_ANY` | Urut menurut rank. Posisi system disembunyikan, kecuali `include_system=true`. |
+| `POST /positions` | `requireAnyPerm(position:manage, role:manage)` | Nama unik (409). Rank = rank terbesar + 1. |
+| `PATCH /positions/:id` | `position:manage` | Ubah `name`, `is_cross_division`. Posisi system ditolak (403). |
+| `PUT /positions/order` | `position:manage` | `ids` harus sama persis dengan set Posisi non-system saat ini, jika tidak 409 `POSITION_ORDER_STALE`. Tulis ulang rank 1..n dalam satu transaksi. |
+| `DELETE /positions/:id` | `position:manage` | Ditolak jika dipakai Jabatan (409). Posisi system ditolak (403). |
+| `GET /roles` | `MANAGE_ANY` | Filter `division_id`, `position_id`, `search`. |
+| `GET /roles/:id` | `MANAGE_ANY` | Detail dengan permission. Dipakai juga untuk salin permission. |
+| `POST /roles` | `role:manage` | Divisi harus aktif (404). Posisi system ditolak (403). Pasangan sudah ada (409). |
+| `PUT /roles/:id/permissions` | `role:manage` | Key harus ada di registry (422). Jabatan system ditolak (422, "akses penuh otomatis"). |
+| `DELETE /roles/:id` | `role:manage` | Ditolak jika masih ada Account (409). Jabatan system ditolak (403). |
+| `GET /permissions` | `MANAGE_ANY` | Katalog registry. |
+| `PATCH /accounts/:id/role` | `account:assign` | Aturan hasil #108. Revoke refresh token target. |
+
+Konkurensi:
+
+- `POST /positions` dan `PUT /positions/order` mengunci baris Posisi non-system
+  (`SELECT ... FOR UPDATE`) di dalam `$transaction`. Rank terbesar dan set id dibaca
+  di bawah kunci.
+- Cek siklus pada `PATCH /divisions/:id` membaca pohon di dalam `$transaction`
+  dengan kunci pada baris Divisi yang dipindah dan induk barunya.
+- Pasangan Jabatan duplikat ditangkap lewat P2002 → 409.
+
+Auth dan modul lain:
+
+- `auth.service.ts` membaca `account.role` beserta `position.is_system` dan
+  `division`. Klaim token: `role = role.slug`, `is_system = role.position.is_system`.
+- Modul user: `PATCH /users/:id/position` → `/users/:id/role`;
+  `GET /users/position-options` → `/users/role-options`. Proteksi Jabatan system tetap.
+- Modul `master/user` dan `me` mengikuti relasi baru.
+- Middleware `requireSystem` tidak dipakai di spec ini.
+
+## 9. Frontend
+
+Rute tetap `/settings`. Judul halaman dan label sidebar menjadi "Struktur Organisasi".
+`SYSTEM_ADMIN_PERMS` = division, position, role manage (any-of). Folder
+`apps/web/src/features/rbac/{division,position,role,permission,components}`.
+
+Tab halaman:
+
+1. **Bagan** (default).
+   - Kanvas org chart atas-ke-bawah. Setiap kotak = satu Divisi dengan daftar Jabatan
+     dan jumlah Account. Garis menghubungkan induk dan sub-divisi.
+   - Toolbar: zoom (CSS `scale`), "Pas layar", "Lipat semua", pencarian Divisi,
+     Jabatan dan Account, tombol "Divisi puncak".
+   - Kanvas di dalam area scroll. Drag latar untuk pan. Tanpa library chart.
+   - Klik header Divisi → sheet Divisi: nama, induk (select, tanpa diri sendiri dan
+     keturunan), tambah Jabatan (creatable select Posisi), tambah sub-divisi,
+     sembunyikan, hapus.
+   - Klik Jabatan → sheet Jabatan: path Divisi, Posisi dan rank, daftar Account,
+     ringkasan hak akses, "Atur hak akses", "Salin dari Jabatan…", hapus.
+   - Di bawah breakpoint `md`, kanvas diganti daftar pohon yang bisa dilipat. Sheet
+     sama.
+2. **Posisi & Rank**.
+   - Daftar sortable (`@dnd-kit/core` + `@dnd-kit/sortable`) dengan dukungan keyboard.
+   - Badge lintas divisi dan jumlah Jabatan. Posisi system tidak tampil.
+   - "Simpan urutan" membuka konfirmasi: "Urutan rank memengaruhi wewenang approval."
+   - Error 409 `POSITION_ORDER_STALE` → toast, lalu muat ulang daftar.
+
+Editor hak akses:
+
+- `PermissionsDialog` dipakai ulang untuk Jabatan.
+- "Salin dari Jabatan…": pilih Jabatan lain, lalu pilihan editor diganti dengan
+  permission Jabatan itu. Ringkasan perubahan tampil. Data baru tersimpan setelah
+  user menekan simpan. Tidak ada endpoint baru.
+- Jabatan system: tombol editor diganti badge "Akses penuh (otomatis)".
+
+Gating FE: setiap tombol mutasi dibungkus `<Can>` dengan key yang sesuai. Tab tampil
+jika user punya salah satu key kelola.
+
+Modul lain: form user memakai select Jabatan (`role-options`). Halaman `me` menampilkan
+nama Jabatan. Session lama di browser yang masih berbentuk `position` dibaca ulang dari
+`/me`. Jika gagal, user diarahkan login ulang.
+
+## 10. Pengujian dan verifikasi
+
+Backend (TDD wajib, `bun test`, DB test real):
+
+- Divisi: create dengan induk, nama saudara duplikat 409, siklus 409, hide/hapus
+  ditolak jika punya anak/Jabatan/Account, `GET /tree` membentuk pohon benar.
+- Posisi: create menaruh rank terakhir, order dengan set beda 409, order sukses menulis
+  1..n, hapus ditolak jika dipakai, Posisi system 403.
+- Jabatan: pasangan duplikat 409, Posisi system 403, permission key tidak valid 422,
+  Jabatan system 422, hapus ditolak jika ada Account.
+- Auth: klaim `is_system` dari Posisi; login/me mengembalikan bentuk `role` baru.
+- Setiap route: 401 tanpa token; 403 dengan token `is_system: false` tanpa key.
+- Seeder: dijalankan dua kali tanpa perubahan data kedua kali.
+- Migrasi: verifikasi pada DB lokal yang di-restore dari dump production. Bandingkan
+  per Account: permission efektif dan `is_system` sebelum dan sesudah harus sama.
+  Dump diambil oleh user. Dump tidak masuk repo.
+
+Shared: test schema (parent_id nullable, order ids unik, tree node rekursif).
+
+Frontend:
+
+- TDD untuk service, queries/hooks (invalidation setelah mutasi, order mutation),
+  helper pohon (bangun pohon, filter pencarian, daftar induk yang valid tanpa
+  keturunan), helper salin permission.
+- Komponen presentasi: verifikasi browser. Cek kanvas, zoom, lipat, sheet, drag
+  dengan mouse dan keyboard, tampilan HP, state loading/kosong/error.
+
+Gate: `bun run gate` di `apps/api` dan `apps/web`, typecheck `packages/shared`.
+
+## 11. Risiko dan hal terbuka
+
+| Risiko | Mitigasi |
+|---|---|
+| Kontrak breaking (`position` → `role`) di sekitar 60 file | Satu PR BE+FE+shared. Plan mendaftar consumer lewat CodeGraph. |
+| Migrasi gagal di production | Verifikasi pada dump production lokal. Langkah 1 gagal lebih awal dengan pesan jelas. |
+| Session FE lama | Baca ulang `/me`; fallback login ulang. |
+| Reorder rank mengubah wewenang approval setelah #110 | Konfirmasi UI, activity log, key `position:manage` terpisah. |
+| Pemegang `role:manage` bisa menambah key ke Jabatan sendiri | Perilaku RBAC normal. Key diperlakukan setara admin. Dicatat di activity log. |
+| `@dnd-kit` dependency baru | Library kecil, mendukung aksesibilitas. Persetujuan user 2026-10-16. |
+
+## 12. SOP Compliance — Backend
+
+| Rule (ID) | Applies? | How the design satisfies it |
+|---|---|---|
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Semua schema di `packages/shared/src/rbac/**`; file schema BE hanya re-export. |
+| Schema 4-pair + Iron Law (R005) | yes | Request/Response/Query/Param per fitur; varian lewat `.partial()`/`.pick()`. Order dan tree node adalah schema request/response tambahan yang tetap berpasangan DTO. |
+| Mutation handler logActivity (R002) | yes | Semua POST/PATCH/PUT/DELETE Divisi, Posisi, Jabatan, assign. |
+| ≥2 mutations → $transaction (R003) | yes | Order rank, create Posisi dengan kunci, pindah induk, assign + revoke token. |
+| Single mutation try/catch (R007) | yes | P2002/P2025 dipetakan via `prisma-errors.ts`. |
+| ApiResponse not c.json (R004) | yes | `sendSuccess`. |
+| Route default export (R006) | yes | Setiap `*.route.ts`. |
+| DB-isolation — only service touches prisma (D1) | yes | Query hanya di service. |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | Sub-folder `role/` baru mengikuti pola. Helper pohon Divisi di service Divisi; tidak ada import service lintas fitur. |
+| Index design (backend-database) | yes | `divisions.parent_id`, `positions.rank`, `roles.position_id`, unique `(division_id, position_id)`, `accounts.role_id`. |
+| Raw SQL safety (backend-service §B) | yes | `FOR UPDATE` dan update rank via tagged template + `unnest`, row type eksplisit. SQL migrasi ada di file migration. |
+| HTTP status codes (backend-controller-routes) | yes | 200/201; 409 untuk konflik state/duplikat pasangan (pola `ConflictError` RBAC yang ada); 403 Posisi/Jabatan system; 422 key tidak valid. |
+| Type safety — no any, Record<string, any>, bare Function (R001) | yes | DTO dan `Prisma.TransactionClient`. |
+| No z.coerce.* (R009/F007) | yes | `zQueryBool` untuk `include_system`, `zDate` untuk tanggal. |
+| Testing — unit + integration (backend-testing) | yes | §10. |
+| Import pipeline (backend-import-pipeline) | N/A | Tidak ada import file. |
+| Export CSV (backend-export-csv) | N/A | Tidak ada export. |
+
+## 13. SOP Compliance — Frontend
+
+| Rule (ID) | Applies? | How the design satisfies it |
+|---|---|---|
+| Type safety (F001) | yes | DTO dari `@erp/shared`; tipe node pohon dari schema. |
+| Return type `unknown` (F006) | yes | Service mengembalikan DTO hasil parse. |
+| Mutation-hook naming (F002) | yes | `useFormRole`, `useActionPositionOrder`, dan seterusnya. |
+| Component ≤400 lines (F003, advisory) | yes | Kanvas, node, sheet Divisi, sheet Jabatan, daftar rank, pohon HP dipecah per file. |
+| useMutation explicit generic (F004) | yes | `<ResponseDTO, ApiClientError, RequestDTO>`. |
+| No schema mirror (F005, BLOCKING) | yes | Import langsung dari `@erp/shared/rbac/**`. `auth.schema.ts` lokal yang menyentuh `division` diperbarui ke bentuk `role`; mirror lama tidak diperluas. |
+| No z.coerce.* (F007, BLOCKING) | yes | Tidak ada coerce. |
+| No cross-feature .service.ts import (FS1) | yes | Form user memakai queries `role-options`, bukan service RBAC. |
+| Layer direction (FL1-FL3) | yes | schema → service → queries → hooks → components. |
+| Leaf-prefix naming (FN1) | yes | `features/rbac/role/role.service.ts`, bukan `rbac.role.service.ts`. |
+
+Design system: komponen dari `apps/web/src/components/ui/` (Sheet, Tabs, Command untuk
+creatable select, ScrollArea, Button). Tidak ada kontrol native browser (DS-N01–N04).
+Warna dari token `styles.css`.
+
+## 14. Acceptance criteria
+
+- [ ] Migrasi pada dump production lokal: permission efektif dan `is_system` setiap
+      Account sama sebelum dan sesudah.
+- [ ] Admin bisa membuat struktur Supply Chain → PPIC → IC/PP/QC dan Purchase → FFO/EXIM
+      lewat UI, tanpa mengetik nama Posisi lebih dari satu kali.
+- [ ] Admin bisa mengubah urutan rank dengan drag-and-drop dan keyboard, lalu menyimpan.
+- [ ] Jabatan system tidak menampilkan editor permission; BE menolak update permission-nya.
+- [ ] "Salin dari Jabatan…" mengisi editor dan menampilkan ringkasan sebelum simpan.
+- [ ] Siklus Divisi ditolak di BE dan tidak bisa dipilih di UI.
+- [ ] Semua route punya test 401 dan 403 (`is_system: false`).
+- [ ] `seed-rbac.ts` idempotent.
+- [ ] Bukti browser untuk kanvas, sheet, rank DnD, dan tampilan HP.
