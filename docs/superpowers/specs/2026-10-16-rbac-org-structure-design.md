@@ -274,7 +274,25 @@ Semua route di bawah `authenticate`. Setiap route memakai `requirePerm` atau
 | `GET /permissions` | `MANAGE_ANY` | Katalog registry. |
 | `PATCH /accounts/:id/role` | `account:assign` | Jabatan tujuan harus ada (404) dan Divisinya tidak tersembunyi (409 `ROLE_DIVISION_HIDDEN`). Aturan proteksi assign dan aturan delegasi (di bawah). Revoke refresh token target dalam transaksi yang sama. |
 
-Aturan proteksi assign (`PATCH /accounts/:id/role`, sama dengan perbaikan #108):
+Aturan proteksi assign dan delegasi berlaku di **setiap** jalur yang menetapkan
+Jabatan ke Account:
+
+| Endpoint | Gate route |
+|---|---|
+| `PATCH /rbac/accounts/:id/role` | `system:account:assign` |
+| `PATCH /users/:id/role` | `user:update` |
+| `POST /users` (field `role_id`) | `user:create` |
+
+Satu helper `src/lib/rbac/role-assignment.ts` menjalankan aturan di bawah. Ketiga
+service memanggil helper ini di dalam `$transaction` mereka. Helper menerima
+`tx: Prisma.TransactionClient` dan tidak mengimpor `src/modules/**` (B1).
+
+**Sumber data aktor.** Permission dan `is_system` aktor dibaca dari DB (Account aktor →
+Jabatan → Posisi) di dalam transaksi yang sama, bukan dari klaim token. Key yang sudah
+dicabut di DB tidak bisa didelegasikan, walaupun token lama masih membawanya. Klaim
+token tetap dipakai hanya untuk gate route (`requirePerm`).
+
+Aturan proteksi assign (sama dengan perbaikan #108):
 
 1. Aktor tidak boleh mengubah Account miliknya sendiri → 403.
 2. Aktor non-system tidak boleh menetapkan Account ke Jabatan system (Posisi
@@ -282,22 +300,24 @@ Aturan proteksi assign (`PATCH /accounts/:id/role`, sama dengan perbaikan #108):
    system punya `permissions: []` dan akan lolos cek subset.
 3. Aktor non-system tidak boleh mengubah Account yang sedang memegang Jabatan system
    → 403.
-4. Baris Account dikunci (`SELECT ... FOR UPDATE`) di dalam `$transaction`. Jabatan
-   saat ini dibaca, aturan 2–3 dicek, Account di-update, dan refresh token dicabut di
-   bawah kunci yang sama.
-5. Hanya aktor `is_system` yang boleh menetapkan atau mengubah Jabatan system.
+4. Baris Account target dikunci (`SELECT ... FOR UPDATE`) di dalam `$transaction`.
+   Jabatan saat ini dibaca, aturan dicek, Account di-update, dan refresh token dicabut
+   di bawah kunci yang sama. `POST /users` tidak punya baris target yang perlu dikunci.
+5. Hanya aktor `is_system` (menurut DB) yang boleh menetapkan atau mengubah Jabatan
+   system lewat endpoint RBAC. Modul User tetap menolak Jabatan system untuk semua aktor
+   (aturan yang sudah ada).
 
-Aturan delegasi (aktor non-system; aktor `is_system` dikecualikan):
+Aturan delegasi (aktor non-system menurut DB):
 
 - `PUT /roles/:id/permissions`: setiap key yang **ditambahkan** (ada di daftar baru,
-  tidak ada di daftar lama) harus dipegang aktor (`perms` di token). Jika tidak, 403
-  dengan daftar key itu. Menghapus key tidak dibatasi.
-- `PATCH /accounts/:id/role`: semua permission Jabatan tujuan harus dipegang aktor.
-  Jika tidak, 403.
-- Hasilnya: pemegang `role:manage` atau `account:assign` tidak bisa memberi diri sendiri
-  atau orang lain akses yang lebih besar dari aksesnya sendiri.
-- `perms` dibaca dari token, jadi bisa tertinggal sampai `ACCESS_TOKEN_TTL_SEC`. Ini
-  hanya bisa mempersempit atau mempertahankan akses aktor lama, bukan memperluasnya.
+  tidak ada di daftar lama) harus ada di permission aktor saat ini di DB. Jika tidak,
+  403 dengan daftar key itu. Menghapus key tidak dibatasi. Baris Jabatan target dikunci
+  `FOR UPDATE` agar daftar lama dan daftar baru dibandingkan pada versi yang sama.
+- Ketiga endpoint assign: semua permission Jabatan tujuan harus ada di permission aktor
+  saat ini di DB. Jika tidak, 403.
+- Hasilnya: pemegang `role:manage`, `account:assign`, `user:create` atau `user:update`
+  tidak bisa memberi diri sendiri atau orang lain akses yang lebih besar dari akses
+  aktor saat ini.
 
 Konkurensi:
 
@@ -320,7 +340,8 @@ Auth dan modul lain:
 - Modul user: `PATCH /users/:id/position` → `/users/:id/role`;
   `GET /users/position-options` → `/users/role-options`. Proteksi Jabatan system tetap.
   `role-options` dan `PATCH /users/:id/role` mengecualikan Jabatan di Divisi tersembunyi
-  (409 `ROLE_DIVISION_HIDDEN`), sama dengan endpoint RBAC.
+  (409 `ROLE_DIVISION_HIDDEN`), sama dengan endpoint RBAC. `POST /users` dan
+  `PATCH /users/:id/role` memanggil helper `src/lib/rbac/role-assignment.ts` (§8).
 - Modul `master/user` dan `me` mengikuti relasi baru.
 - Middleware `requireSystem` tidak dipakai di spec ini.
 
@@ -397,6 +418,11 @@ Backend (TDD wajib, `bun test`, DB test real):
 - Proteksi assign: aktor non-system → Jabatan system 403; aktor non-system → Account
   ber-Jabatan system 403; akun sendiri 403; aktor system → Jabatan system 200; lock
   baris diuji dengan transaksi paralel yang menetapkan Jabatan system lebih dulu → 403.
+- Delegasi dari DB: token dibuat dengan key X, lalu X dicabut dari Jabatan aktor di DB;
+  aktor menambah X ke Jabatan lain → 403; aktor assign Account ke Jabatan yang memuat X → 403.
+- Ketiga jalur assign (`PATCH /rbac/accounts/:id/role`, `PATCH /users/:id/role`,
+  `POST /users`): Jabatan dengan key di luar akses aktor → 403; Jabatan system dari aktor
+  non-system → 403.
 - Delegasi: aktor non-system menambah key yang tidak ia pegang → 403; menghapus key → 200;
   assign Account ke Jabatan dengan key yang tidak dipegang aktor → 403; aktor system → 200.
 - Pohon serentak: dua `PATCH /divisions/:id` paralel yang akan membentuk siklus →
@@ -443,7 +469,7 @@ Gate: `bun run gate` di `apps/api` dan `apps/web`, typecheck `packages/shared`.
 | ApiResponse not c.json (R004) | yes | `sendSuccess`. |
 | Route default export (R006) | yes | Setiap `*.route.ts`. |
 | DB-isolation — only service touches prisma (D1) | yes | Query hanya di service. |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | Sub-folder `role/` baru mengikuti pola. Helper pohon Divisi di service Divisi; tidak ada import service lintas fitur. |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | Sub-folder `role/` baru mengikuti pola. Helper pohon Divisi di service Divisi. Aturan assign/delegasi bersama ada di `src/lib/rbac/role-assignment.ts` (menerima `tx`, tidak mengimpor `src/modules/**`), jadi modul RBAC dan User tidak saling mengimpor service. |
 | Index design (backend-database) | yes | `divisions.parent_id`, `positions.rank`, `roles.position_id`, unique `(division_id, position_id)`, `accounts.role_id`. |
 | Raw SQL safety (backend-service §B) | yes | `FOR UPDATE` dan update rank via tagged template + `unnest`, row type eksplisit. SQL migrasi ada di file migration. |
 | HTTP status codes (backend-controller-routes) | yes | 200/201; 409 untuk konflik state/duplikat pasangan (pola `ConflictError` RBAC yang ada); 403 Posisi/Jabatan system; 422 key tidak valid. |
@@ -483,7 +509,8 @@ Warna dari token `styles.css`.
 - [ ] "Salin dari Jabatan…" mengisi editor dan menampilkan ringkasan sebelum simpan.
 - [ ] Siklus Divisi ditolak di BE dan tidak bisa dipilih di UI.
 - [ ] Semua route punya test 401 dan 403 (`is_system: false`).
-- [ ] Aturan delegasi diuji untuk update permission dan assign Account.
+- [ ] Aturan delegasi diuji untuk update permission dan ketiga jalur assign Account,
+      dengan permission aktor dibaca dari DB (termasuk kasus key yang sudah dicabut).
 - [ ] Dua pemindahan Divisi serentak tidak bisa membentuk siklus.
 - [ ] `seed-rbac.ts` idempotent.
 - [ ] Sheet Jabatan: daftar Account dan "Assign Account" hanya tampil dengan
