@@ -1078,7 +1078,7 @@ Bila test URL-encode (`ITSTK#1`) gagal karena param tidak di-decode, stop dan la
 Run (database test; `psql` menolak parameter `?schema=`, jadi potong query string):
 
 ```bash
-cd apps/api && psql "${DATABASE_URL%%\?*}" -c "EXPLAIN SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at FROM fg_stocks s WHERE s.location_id = (SELECT id FROM outlets LIMIT 1) AND s.period_month <= date_trunc('month', now())::date ORDER BY s.fg_id, s.period_month DESC;"
+cd apps/api && DB_URL=$(grep -E '^DATABASE_URL=' .env.test | cut -d= -f2- | tr -d '"') && psql "${DB_URL%%\?*}" -c "EXPLAIN SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at FROM fg_stocks s WHERE s.location_id = (SELECT id FROM outlets LIMIT 1) AND s.period_month <= date_trunc('month', now())::date ORDER BY s.fg_id, s.period_month DESC;"
 ```
 
 Expected: rencana memakai index `fg_stocks` (`[period_month, location_id, fg_id]`) atau scan kecil pada data test. Catat output di laporan. Bila rencana memakai seq scan pada tabel besar, stop dan laporkan; jangan tambah index tanpa keputusan user (spec §7.3).
