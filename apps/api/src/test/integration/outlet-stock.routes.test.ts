@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { ResponseIntegrationOutletStockSchema } from "@erp/shared/integration/outlet-stock/outlet-stock.schema";
@@ -175,5 +176,27 @@ describe("GET /outlets/{code}/stock — with fg_codes (spec U5/U7)", () => {
 
     test("an unknown outlet is 404 before FG codes are checked", async () => {
         expect((await get("fg_codes=ITSTK-Z", "ITSTK-NOPE")).status).toBe(404);
+    });
+});
+
+describe("GET /outlets/{code}/stock — DB pool busy (spec §13)", () => {
+    test("a transaction that cannot start in time (P2028) is 503 INTEGRATION_BUSY with Retry-After: 1", async () => {
+        const busy = new Prisma.PrismaClientKnownRequestError("Transaction API error: Unable to start a transaction in the given time.", {
+            code: "P2028", clientVersion: Prisma.prismaVersion.client,
+        });
+        // spyOn(prisma, "$transaction") tidak memotong panggilan pada proxy PrismaClient 7; ganti properti di test ini saja, lalu pulihkan.
+        const original = prisma.$transaction;
+        const rejectOnce = mock(() => Promise.reject(busy));
+        prisma.$transaction = rejectOnce;
+        try {
+            const res = await app.request(path(OUTLET_CODE), { headers: stockAuth });
+            expect(rejectOnce).toHaveBeenCalledTimes(1);
+            expect(res.status).toBe(503);
+            expect(res.headers.get("Retry-After")).toBe("1");
+            expect(((await res.json()) as StockBody).code).toBe("INTEGRATION_BUSY");
+        } finally {
+            prisma.$transaction = original;
+        }
+        expect((await get()).status).toBe(200);
     });
 });

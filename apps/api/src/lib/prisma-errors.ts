@@ -39,6 +39,11 @@ export function isPrismaForeignKeyError(err: unknown): boolean {
     return false;
 }
 
+// P2028: transaction tidak mendapat koneksi pool dalam maxWait (pool penuh).
+export function isPrismaTransactionStartTimeout(err: unknown): boolean {
+    return isPrismaError(err) && err.code === "P2028";
+}
+
 export function isPrismaSerializationError(err: unknown): boolean {
     return isPrismaError(err) && (err.code === "P2034" || err.code === "P2028");
 }

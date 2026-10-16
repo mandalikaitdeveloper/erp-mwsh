@@ -171,6 +171,7 @@ const outletStockOperation = {
         "404": errorResponse("NOT_FOUND. Code outlet tidak ada, atau ERP sudah menghapus outlet itu."),
         "422": errorResponse("VALIDATION_ERROR. Param atau query tidak valid, atau fg_codes berisi code yang tidak dikenal. Lihat details."),
         "429": ERROR_429,
+        "503": { ...errorResponse("INTEGRATION_BUSY. Koneksi database ERP sedang penuh. Tunggu sesuai header Retry-After (detik), lalu ulangi request."), headers: { "Retry-After": { schema: { type: "integer" } } } },
     },
 };
 
@@ -202,7 +203,7 @@ export const buildIntegrationOpenApi = () => ({
                     success: { const: false },
                     error: { type: "string" },
                     message: { type: "string" },
-                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED." },
+                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
                     requestId: { type: "string", description: "ID request. Sertakan ID ini saat Anda melapor masalah." },
                     details: { description: "Daftar masalah per field. Hanya ada pada VALIDATION_ERROR." },
                 },

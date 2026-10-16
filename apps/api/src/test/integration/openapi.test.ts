@@ -82,8 +82,10 @@ test("outlet stock operation documents path code, fg_codes rules, 404, and the d
     expect(op.parameters.map((param) => [param.name, param.in, param.required])).toEqual([
         ["code", "path", true], ["fg_codes", "query", false], ["take", "query", false], ["cursor", "query", false],
     ]);
-    expect(Object.keys(op.responses)).toEqual(["200", "400", "401", "403", "404", "422", "429"]);
+    expect(Object.keys(op.responses)).toEqual(["200", "400", "401", "403", "404", "422", "429", "503"]);
     expect(op.responses["404"].description).toContain("NOT_FOUND");
+    expect(op.responses["503"].description).toContain("INTEGRATION_BUSY");
+    expect(op.responses["503"].headers).toEqual({ "Retry-After": { schema: { type: "integer" } } });
     type DataNode = { required?: string[]; properties: Record<string, { $ref?: string; items?: unknown }> };
     const data = op.responses["200"].content["application/json"].schema.properties.data as DataNode;
     expect(data.required).toEqual(["outlet", "items", "last_updated_at", "next_cursor", "server_time"]);
@@ -93,6 +95,7 @@ test("outlet stock operation documents path code, fg_codes rules, 404, and the d
     expect(item.additionalProperties).toBe(false);
     expect(Object.keys(item.properties ?? {})).toEqual(["fg_slug", "fg_code", "fg_name", "qty", "updated_at"]);
     expect(JSON.stringify(doc.components.schemas.Error)).toContain("NOT_FOUND");
+    expect(JSON.stringify(doc.components.schemas.Error)).toContain("INTEGRATION_BUSY");
 });
 
 test("outlet code is documented as editable, not as a fixed value (spec A9)", () => {

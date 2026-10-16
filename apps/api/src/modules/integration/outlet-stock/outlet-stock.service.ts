@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { encodeIntegrationCatalogCursor } from "@erp/shared/integration/catalog/catalog.schema";
 import prisma from "../../../config/prisma.js";
-import { NotFoundError, ValidationError } from "../../../lib/errors.js";
+import { NotFoundError, ServiceUnavailableError, ValidationError } from "../../../lib/errors.js";
+import { isPrismaTransactionStartTimeout } from "../../../lib/prisma-errors.js";
 import {
     INTEGRATION_OUTLET_STOCK_DEFAULT_TAKE,
     type QueryIntegrationOutletStockDTO, type ResponseIntegrationOutletStockDTO, type ResponseIntegrationOutletStockItemDTO,
@@ -67,6 +68,7 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
 
     // Semua bacaan (outlet, FG, stok, last_updated_at) dalam satu snapshot RepeatableRead (spec §7.2, plan review r1 F1).
     // Transaction ini tidak menulis data; error 404/422 di dalamnya hanya mengakhiri transaction baca.
+    // Pool penuh (P2028) → 503 INTEGRATION_BUSY + Retry-After agar consumer dapat mengulangi request (spec §13).
     const { outlet, fgIds, rows, lastUpdated } = await prisma.$transaction(async (tx) => {
         const outlet = await tx.outlet.findFirst({
             where: { code, deleted_at: null },
@@ -86,7 +88,12 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
             SELECT MAX(updated_at) AS last_updated_at FROM latest
         `;
         return { outlet, fgIds, rows, lastUpdated };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }).catch((err: unknown) => {
+        if (isPrismaTransactionStartTimeout(err)) {
+            throw new ServiceUnavailableError("ERP sedang sibuk. Ulangi request setelah waktu di header Retry-After.", "INTEGRATION_BUSY", 1);
+        }
+        throw err;
+    });
 
     const items = fgIds ? rows : rows.slice(0, take);
     const last = items.at(-1);
