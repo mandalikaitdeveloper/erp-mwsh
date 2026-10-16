@@ -25,10 +25,6 @@ import {
 
 const rejectRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-const readPerm = requirePerm(PERMISSIONS.inventory.fgStockRead);
-const rejectPerm = requirePerm(PERMISSIONS.inventory.fgStockReject);
-const reversePerm = requirePerm(PERMISSIONS.inventory.fgStockReverseReject);
-
 // Routes pick and require fields from the shared base schemas (contract §2).
 const CreateRejectSchema = RequestRejectFGSchema.omit({ expected_version: true });
 const ReverseRejectSchema = RequestRejectFGSchema
@@ -40,27 +36,27 @@ const RemoveAttachmentSchema = RequestDocumentAttachmentSchema
 // 50 MiB file + multipart overhead; the service re-checks the exact file size.
 const MAX_MULTIPART_BYTES = DOCUMENT_FILE_MAX_BYTES + 1024 * 1024;
 
-rejectRoute.get("/", readPerm, rejectPerm, validate("query", QueryRejectFGSchema), listHandler);
-rejectRoute.post("/", rejectPerm, validate("json", CreateRejectSchema), createHandler);
-rejectRoute.get("/:slug", readPerm, rejectPerm, validate("param", ParamRejectFGSchema), detailHandler);
-rejectRoute.post("/:slug/reverse", reversePerm, validate("param", ParamRejectFGSchema), validate("json", ReverseRejectSchema), reverseHandler);
+rejectRoute.get("/", requirePerm(PERMISSIONS.inventory.fgStockRead), requirePerm(PERMISSIONS.inventory.fgStockReject), validate("query", QueryRejectFGSchema), listHandler);
+rejectRoute.post("/", requirePerm(PERMISSIONS.inventory.fgStockReject), validate("json", CreateRejectSchema), createHandler);
+rejectRoute.get("/:slug", requirePerm(PERMISSIONS.inventory.fgStockRead), requirePerm(PERMISSIONS.inventory.fgStockReject), validate("param", ParamRejectFGSchema), detailHandler);
+rejectRoute.post("/:slug/reverse", requirePerm(PERMISSIONS.inventory.fgStockReverseReject), validate("param", ParamRejectFGSchema), validate("json", ReverseRejectSchema), reverseHandler);
 rejectRoute.post(
     "/:slug/attachments",
-    rejectPerm,
+    requirePerm(PERMISSIONS.inventory.fgStockReject),
     validate("param", ParamRejectFGSchema),
     bodyLimit({ maxSize: MAX_MULTIPART_BYTES, onError: () => { throw new PayloadTooLargeError("Ukuran file maksimal 50 MB", "DOCUMENT_FILE_TOO_LARGE"); } }),
     uploadAttachmentHandler,
 );
 rejectRoute.get(
     "/:slug/attachments/:attachment_slug/download",
-    readPerm,
-    rejectPerm,
+    requirePerm(PERMISSIONS.inventory.fgStockRead),
+    requirePerm(PERMISSIONS.inventory.fgStockReject),
     validate("param", ParamDocumentAttachmentSchema),
     downloadAttachmentHandler,
 );
 rejectRoute.delete(
     "/:slug/attachments/:attachment_slug",
-    reversePerm,
+    requirePerm(PERMISSIONS.inventory.fgStockReverseReject),
     validate("param", ParamDocumentAttachmentSchema),
     validate("json", RemoveAttachmentSchema),
     removeAttachmentHandler,

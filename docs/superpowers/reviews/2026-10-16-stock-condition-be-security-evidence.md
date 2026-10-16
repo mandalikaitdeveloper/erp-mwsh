@@ -61,3 +61,21 @@ Log: `.superpowers/pipeline/reports/logs/s06r-security-scan.log`.
 
 Outcome: checkpoint. Stopped row: S06R Langkah 1.
 The worker does not fix the findings in this launch (plan S06R Langkah 1).
+
+## Coordinator disposition (S06R Step 2)
+
+Source: coordinator dispatch ctx_40f96201bce6 (task task_3c9eb048b970), applied through receiving-code-review.
+
+| ID | Disposition | Required action |
+| --- | --- | --- |
+| SEC-BE-01 | Accepted | Write `requirePerm(PERMISSIONS.inventory.<key>)` inline on each reject route and remove the three variables. `reject.routes.test.ts` stays green (401/403 cases). |
+| SEC-BE-02 | Accepted | Write a one-line `Schema.parse(job.data)` in both import workers. The `failed` handler assigns the `safeParse` result to a variable and reads `result.success`/`result.data`. |
+| SEC-BE-03 | Accepted | Map a unique violation from the first-row insert in `lib/stock-ledger.ts` (Prisma P2002 or driver code 23505) to `ConflictError` with code `STOCK_POSTING_CONFLICT` (contract §12). RED first with a forced violation. |
+| SEC-BE-04 | Accepted risk (low) | Reject documents are low volume. The coordinator files a follow-up issue. No code change. |
+| SEC-BE-05 | Accepted | In `reject.service.ts`, compute the "not after today" limit and the correction-window period in Asia/Jakarta through one helper. Do not change `assertWithinCorrectionWindow` or `currentPeriodMonth` in the RM/FG stock services. RED first with a fixed clock at 00:30 WIB on the first day of a month. |
+| SEC-BE-06 | Accepted risk (low) | The abuse needs the reject and reverse-reject permissions and costs only storage. The coordinator files a follow-up issue. No code change. |
+| SEC-BE-07 | Accepted | Parse each cached row in both workers with `RMStockImportRowSchema` / `FGStockImportRowSchema` and skip invalid rows with a warning. RED first with a tampered cache row (negative qty). |
+| SEC-BE-08 | Accepted | Add indexes that start with `location_id` on `rm_stocks`, `fg_stocks`, and `stock_movements` where none exists, in migration `20261016050000_stock_condition_indexes`, with matching `@@index` entries. Index only. |
+| SEC-BE-09 | Accepted | Add `(occurred_on)` and `(entity_type, occurred_on)` indexes on `stock_condition_documents` in the same migration. Index only. |
+
+The Status changes to PASS only after `bun run check:security` passes for apps/api.
