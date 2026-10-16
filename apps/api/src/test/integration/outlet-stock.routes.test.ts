@@ -199,4 +199,22 @@ describe("GET /outlets/{code}/stock — DB pool busy (spec §13)", () => {
         }
         expect((await get()).status).toBe(200);
     });
+
+    test("an expired transaction at commit (P2028 with meta.operation) stays 500, not 503", async () => {
+        const expired = new Prisma.PrismaClientKnownRequestError("Transaction API error: A commit cannot be executed on an expired transaction.", {
+            code: "P2028", clientVersion: Prisma.prismaVersion.client, meta: { operation: "commit", timeout: 50, timeTaken: 60 },
+        });
+        const original = prisma.$transaction;
+        const rejectOnce = mock(() => Promise.reject(expired));
+        prisma.$transaction = rejectOnce;
+        try {
+            const res = await app.request(path(OUTLET_CODE), { headers: stockAuth });
+            expect(rejectOnce).toHaveBeenCalledTimes(1);
+            expect(res.status).toBe(500);
+            expect(res.headers.get("Retry-After")).toBeNull();
+        } finally {
+            prisma.$transaction = original;
+        }
+        expect((await get()).status).toBe(200);
+    });
 });

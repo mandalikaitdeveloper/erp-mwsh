@@ -2,15 +2,28 @@ import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { isPrismaTransactionStartTimeout } from "../../lib/prisma-errors.js";
 
-const knownError = (code: string) =>
-    new Prisma.PrismaClientKnownRequestError("Transaction API error: Unable to start a transaction in the given time.", {
+const START_TIMEOUT_MESSAGE = "Transaction API error: Unable to start a transaction in the given time.";
+const EXPIRY_MESSAGE = "Transaction API error: A commit cannot be executed on an expired transaction. The timeout for this transaction was 50 ms, however 60 ms passed since the start of the transaction.";
+
+const knownError = (code: string, message = START_TIMEOUT_MESSAGE, meta?: Record<string, unknown>) =>
+    new Prisma.PrismaClientKnownRequestError(message, {
         code,
         clientVersion: Prisma.prismaVersion.client,
+        meta,
     });
 
 describe("isPrismaTransactionStartTimeout", () => {
     test("is true for P2028 (no pool connection within maxWait)", () => {
         expect(isPrismaTransactionStartTimeout(knownError("P2028"))).toBe(true);
+    });
+
+    test("is true for P2028 with empty meta and the start-timeout message (pool probe shape)", () => {
+        expect(isPrismaTransactionStartTimeout(knownError("P2028", START_TIMEOUT_MESSAGE, {}))).toBe(true);
+    });
+
+    test("is false for P2028 of an expired transaction at commit", () => {
+        const expired = knownError("P2028", EXPIRY_MESSAGE, { operation: "commit", timeout: 50, timeTaken: 60 });
+        expect(isPrismaTransactionStartTimeout(expired)).toBe(false);
     });
 
     test("is false for other Prisma codes and plain errors", () => {
