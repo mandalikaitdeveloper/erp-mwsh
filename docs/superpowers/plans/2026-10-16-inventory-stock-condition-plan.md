@@ -10,7 +10,7 @@
 
 ## Execution Context
 
-- Plan approval: disetujui pengguna pada 16 Oktober 2026 (review plan r4 APPROVED pada efeac73d).
+- Plan approval: disetujui pengguna pada 16 Oktober 2026 (review plan r4 APPROVED pada efeac73d). Amendment A1 disetujui pengguna; review r6 APPROVED pada 53609709.
 - Execution mode: `1`
 - Executor: `orchestrated-pipeline`
 - Transport: `orca`
@@ -65,6 +65,7 @@ Perubahan alur:
 | Spec review | codex:gpt-6.1-sol | cli read-only | f00cf4c2 → fe743a4e | 3 ronde per spec | APPROVED r3 | docs/superpowers/reviews/2026-10-16-stock-condition-spec-review-r1..r3.md |
 | Plan review | codex:gpt-6.1-sol | cli read-only | c8f18110 → efeac73d | 4 ronde | APPROVED r4 | docs/superpowers/reviews/2026-10-16-stock-condition-plan-review-r1..r4.md |
 | P1 (S00–S02) | claude:claude-opus-5-5 | orca | 75f14462 → 9bd53c2a (S00); S01/S02 belum di-commit | worker-start, opsi A untuk dua test migrasi Purchase, opsi C untuk hook | failed: commit kontrak ditolak hook dependents typecheck | .superpowers/pipeline/reports/p1-report.md; dispatch ctx_5449fde19ed1 |
+| Plan review A1 | codex:gpt-6.1-sol | cli read-only | 2076219f → 53609709 | r5 (cap) REVISE, r6 ekstra atas persetujuan pengguna | APPROVED r6 | docs/superpowers/reviews/2026-10-16-stock-condition-plan-review-r5.md, -r6.md |
 
 ## Sumber wajib
 
