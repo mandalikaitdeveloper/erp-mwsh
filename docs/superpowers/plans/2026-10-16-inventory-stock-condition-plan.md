@@ -18,6 +18,7 @@
 - FE executor: `agy:gemini-3.8-flash-high`
 - Reviewer: `codex:gpt-6.1-sol`
 - Review cap: 5
+- Worktree: BE dan coordinator memakai worktree ini. Track FE memakai worktree Orca terpisah yang dibuat dari commit S02B (lihat Amendment A1).
 - AGY permission decision (pengguna, 16 Oktober 2026): `--dangerously-skip-permissions` disetujui per launch untuk feature ini. Flag hanya berlaku pada baris `cli`; worker TUI Orca tidak menerima flag CLI. Jika smoke test Orca AGY gagal menulis, pipeline berhenti sebelum P1.
 - Base dan target PR: main, kecuali pengguna memberi instruksi eksplisit lain.
 - Branch desain saat ini: feature/qc-incoming-po.
@@ -28,6 +29,20 @@
 - Tracking GitHub: milestone #3 Inventory Stock Condition; issue #118 (gate review), #119 (S00–S02), #120 (S03–S06), #121 (S07–S08), #122 (S09–S10).
 - Scope PR: plan ini menjadi PR tersendiri ke main. Plan QC dimulai setelah PR ini merge.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus.
+
+## Amendment A1 — commit kontrak dengan compile bridge dan worktree FE
+
+Alasan (bukti P1, dispatch ctx_5449fde19ed1, .superpowers/pipeline/reports/p1-report.md):
+- Hook pre-commit menjalankan turbo check dengan filter ...[HEAD]. Rantai ini memasukkan @erp/web#check, dan dependsOn ^build menjalankan @erp/api#build (tsc penuh).
+- apps/web bergantung pada @erp/api (apps/web/package.json, src/lib/api-client.ts). Setiap commit api, shared, atau web memerlukan apps/api dan apps/web compile.
+- Kontrak S01/S02 bersifat breaking. Tanpa bridge, commit S01/S02 gagal pada 15 error source api; typecheck penuh menunjukkan 69 error api dan 8 error web.
+- Keputusan pengguna (16 Oktober 2026): commit kontrak memakai compile bridge yang mempertahankan perilaku; track FE memakai worktree terpisah. Hook tetap aktif; --no-verify tidak diizinkan.
+
+Perubahan alur:
+- P1 = S00, S01, S02, dan S02B. S01, S02, dan S02B boleh menjadi satu commit kontrak bila hook menolak commit terpisah. Contract SHA = commit terakhir S02B.
+- Sesudah S02B, coordinator membuat worktree Orca baru untuk track FE dari contract SHA (branch lokal feature/qc-incoming-po-fe). Track BE tetap di worktree ini.
+- Integrasi P4: coordinator menggabungkan branch FE ke feature/qc-incoming-po sesudah kedua track settled, lalu menjalankan gate root dan review seluruh branch.
+- Setiap bridge diganti oleh task pemiliknya (S04, S05, S07, S08). Review track memeriksa bahwa tidak ada bridge yang tersisa.
 
 ## Test slots
 
@@ -49,6 +64,7 @@
 | Readiness | agy:gemini-3.8-flash-high | orca (agent antigravity) | 28ceb70a → 28ceb70a | worker-start smoke (sama) | succeeded; transcript menunjukkan file diedit tanpa penolakan izin | dispatch ctx_527644c9f743 |
 | Spec review | codex:gpt-6.1-sol | cli read-only | f00cf4c2 → fe743a4e | 3 ronde per spec | APPROVED r3 | docs/superpowers/reviews/2026-10-16-stock-condition-spec-review-r1..r3.md |
 | Plan review | codex:gpt-6.1-sol | cli read-only | c8f18110 → efeac73d | 4 ronde | APPROVED r4 | docs/superpowers/reviews/2026-10-16-stock-condition-plan-review-r1..r4.md |
+| P1 (S00–S02) | claude:claude-opus-5-5 | orca | 75f14462 → 9bd53c2a (S00); S01/S02 belum di-commit | worker-start, opsi A untuk dua test migrasi Purchase, opsi C untuk hook | failed: commit kontrak ditolak hook dependents typecheck | .superpowers/pipeline/reports/p1-report.md; dispatch ctx_5449fde19ed1 |
 
 ## Sumber wajib
 
@@ -231,13 +247,70 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Cwd packages/shared: bun test src/inventory/stock-condition src/inventory/fg/stock/reject src/inventory/document-attachment src/inventory/rm/stock src/inventory/fg/stock src/outlet/stock src/warehouse/warehouse.stock-role.schema.test.ts → RED lalu GREEN; folder rm/stock dan fg/stock mencakup test import CONDITION.
 - Cwd packages/shared: bun run gate → conventions, typecheck, dan shared tests lulus.
 
-**Checkpoint:** Commit: feat(shared): define stock condition and reject contracts. Ini shared-contract fork gate.
+**Checkpoint:** Commit: feat(shared): define stock condition and reject contracts, bila hook mengizinkan; jika tidak, gabungkan dengan S02B (Amendment A1). Fork gate berada pada S02B.
+
+### TASK S02B: Compile bridge untuk commit kontrak
+
+**REQUIRED SKILL:** `backend-type-safety`, `backend-testing`, `frontend-type-safety`, `frontend-testing`
+
+**Dependensi:** S01 dan S02 terimplementasi dan lulus gate masing-masing. Task ini bagian dari P1 dan selesai sebelum fork BE ‖ FE.
+
+**Files:**
+- Modify: apps/api/src/modules/application/inventory/rm/stock/stock.service.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/stock.service.ts.
+- Modify: apps/api/src/modules/application/inventory/rm/stock/import/bulk/bulk.upsert.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/import/bulk/bulk.upsert.ts.
+- Modify: apps/api/src/modules/application/inventory/rm/stock/import/import.service.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/import/import.service.ts.
+- Modify: apps/api/src/modules/application/outlet/stock/stock.service.ts.
+- Modify: apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts.
+- Modify: apps/api/src/modules/application/warehouse/warehouse.service.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/stock.service.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/stock.service.test.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/import/bulk.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/import/bulk.test.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/import/service.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/import/service.test.ts.
+- Modify: apps/api/src/test/outlet/stock/stock.service.test.ts.
+- Modify: apps/api/src/test/purchase/receipt/receipt.service.test.ts.
+- Modify: apps/web/src/features/inventory/rm/stock/__tests__/components/stock-summary.test.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/__tests__/components/stock-summary.test.tsx.
+- Modify: apps/web/src/test/inventory/rm/stock/use.stock.test.tsx.
+- Modify: apps/web/src/test/inventory/fg/stock/use.stock.test.tsx.
+- Modify: apps/web/src/test/warehouse/components/detail.test.tsx.
+- Modify: apps/web/src/test/warehouse/components/warehouse-card-grid.test.tsx.
+- Create: docs/superpowers/reviews/2026-10-16-stock-condition-bridge-ledger.md.
+
+Bridge hanya membuat api dan web compile serta mempertahankan perilaku baseline. Bridge tidak mengimplementasikan logika S03–S08.
+
+- [ ] **Langkah 1:** Writer dan reader yang memakai compound unique saldo menambahkan stock_condition GOOD. Semua row baseline sudah GOOD melalui migration S01; perilaku tidak berubah.
+
+- [ ] **Langkah 2:** Response stok RM/FG/outlet mengisi field kondisi dari saldo baseline: good_qty = qty, hold_qty = 0, reject_qty = 0, physical_qty = qty, available_qty = qty. Nilai ini benar pada commit kontrak karena belum ada writer HOLD/REJECT dan belum ada gudang QC_INCOMING. S04 mengganti mapping ini dengan pembacaan per kondisi.
+
+- [ ] **Langkah 3:** Response adjustment mengisi replayed false. Service menerima idempotency_key dari request tanpa logika replay; S05 Langkah 2c mengimplementasikan replay.
+
+- [ ] **Langkah 4:** Preview import RM/FG meneruskan condition dari row. Baris dengan condition selain GOOD diberi error preview "CONDITION <nilai> belum didukung" sampai S05 mengalirkan kondisi ke worker. Dengan bridge ini baris REJECT/HOLD tidak pernah diposting sebagai GOOD.
+
+- [ ] **Langkah 5:** Warehouse service membaca dan mengembalikan stock_role dari kolom database (default STANDARD). Validasi role milik S05.
+
+- [ ] **Langkah 6:** Perbarui fixture dan pemanggilan test yang ada hanya untuk bentuk kontrak baru: stock_condition pada where, idempotency_key pada adjust, condition pada preview row, field kondisi pada fixture response, stock_role pada fixture warehouse. Jika test baseline mengharapkan perilaku yang dilarang spec (misalnya saldo negatif yang kini ditolak CHECK qty >= 0), ubah test ke perilaku spec dan catat di bridge ledger.
+
+- [ ] **Langkah 7:** Tulis bridge ledger: setiap file:baris bridge, nilai sementara, dan task pengganti (S04, S05, S07, atau S08).
+
+**Verification:**
+- Cwd apps/api: bun run typecheck → 0 error.
+- Cwd apps/web: bun run typecheck → 0 error.
+- Cwd apps/api: bun test --serial src/test/inventory src/test/outlet/stock src/test/purchase/receipt src/test/warehouse → lulus pada test slot flamboyan_stock_test.
+- Cwd apps/web: bunx vitest run src/test/inventory src/test/warehouse; bun run test:ui → lulus.
+- Cwd root: commit melalui hook normal (tanpa --no-verify) → pre-commit lulus.
+
+**Checkpoint:** Commit: feat(inventory): add compile bridge for stock condition contract (atau satu commit kontrak S01+S02+S02B). Rekam contract SHA. Ini shared-contract fork gate.
 
 ### TASK S03: Primitive ledger dan file dokumen
 
 **REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`
 
-**Dependensi:** S02 shared handoff tercatat.
+**Dependensi:** S02B contract SHA tercatat.
 
 **Files:**
 - Create: apps/api/src/lib/stock-ledger.ts.
@@ -436,7 +509,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 **REQUIRED SKILL:** `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
 
-**Dependensi:** S02 shared handoff; dapat dimulai tanpa backend S06 hidup.
+**Dependensi:** S02B contract SHA; berjalan di worktree FE terpisah (Amendment A1); dapat dimulai tanpa backend S06 hidup.
 
 **Files:**
 - Modify: apps/web/src/features/inventory/rm/stock/stock.service.ts.
@@ -621,6 +694,10 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 1:** Rekonsiliasi total historis dan saldo kondisi pada target test. Catat verifikasi komposisi saldo, backup, recovery, dan urutan deploy consumer.
 
+- [ ] **Langkah 1b:** Gate deploy dari P1: (a) pemilik stok memverifikasi komposisi saldo lama sebelum backfill GOOD; (b) query read-only produksi menghitung row rm_stocks/fg_stocks dengan qty < 0, karena CHECK qty >= 0 pada migration S01 gagal bila row tersebut ada. Rencana koreksi row negatif disetujui pengguna sebelum deploy.
+
+- [ ] **Langkah 1c:** Jalankan apps/api/src/test/migration/purchase-index-plans.test.ts dan purchase-database-contract.test.ts. Guard keduanya hanya menerima flamboyan_test lokal atau purchase_hardening_test CI. Coordinator memilih target bersama pengguna dan mencatat slot eksklusifnya sebelum runner dimulai.
+
 - [ ] **Langkah 2:** Jalankan broad gates sekali setelah kode stabil. Ulangi hanya scope yang evidence-nya menjadi tidak sah akibat perubahan.
 
 - [ ] **Langkah 3:** Catat data yang diuji, command, hasil, SHA migration/shared/ledger/adapters, serta test slot yang sudah dilepas.
@@ -648,7 +725,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 | ST-10 | S05 |
 | ST-12, ST-13 | S06, S08 |
 | ST-14 | S07, S08 |
-| ST-15 | S02, S05, S08 |
+| ST-15 | S02, S02B (bridge aman), S05, S08 |
 | Security dan code review per track | S06R, S08R |
 | Bukti seluruh scope | S09, S10 |
 
