@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { ResponseRejectFGSchema } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
 import { ResponseDocumentAttachmentSchema } from "@erp/shared/inventory/document-attachment/document-attachment.schema";
+import pg from "pg";
 import prisma from "../../../../../config/prisma.js";
 import * as s3Lib from "../../../../../lib/s3.js";
 import * as rejectService from "../../../../../modules/application/inventory/fg/stock/reject/reject.service.js";
@@ -325,5 +326,49 @@ describe("rejectService — concurrent identical requests (review r1 F3)", () =>
         expect(putSpy).toHaveBeenCalledTimes(2);
         expect(deleteSpy).toHaveBeenCalledTimes(1);
         expect((await rejectService.detail(document.slug)).version).toBe(2);
+    });
+});
+
+describe("rejectService — identical upload at the attachment limit (review r2 F1)", () => {
+    test("the second identical upload returns the replay, not DOCUMENT_LIMIT_REACHED", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const row = await prisma.stockConditionDocument.findUniqueOrThrow({ where: { slug: document.slug } });
+        await prisma.stockDocumentAttachment.createMany({ data: Array.from({ length: 29 }, (_, i) => ({
+            slug: `rjt-lim-${i}-${crypto.randomUUID()}`, document_id: row.id, title: `L${i}`, file_key: `rjt/${crypto.randomUUID()}.pdf`,
+            original_name: "l.pdf", mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR.email,
+            idempotency_key: crypto.randomUUID(), request_hash: "a".repeat(64),
+        })) });
+        const body = { title: "Ke-30", expected_version: 1, idempotency_key: crypto.randomUUID() };
+
+        // Deterministic order: request B passes its first replay lookup; request A then commits the 30th
+        // attachment before B counts the active attachments. Prisma delegates create a new function on each
+        // access, so the hook sits on the pg driver: it runs A once, right before the first COUNT query.
+        let first: Awaited<ReturnType<typeof rejectService.uploadAttachment>> | undefined;
+        let interleaved = false;
+        const originalQuery = pg.Client.prototype.query;
+        const querySpy = spyOn(pg.Client.prototype, "query").mockImplementation(function (this: pg.Client, ...args: Parameters<pg.Client["query"]>) {
+            const config: unknown = args[0];
+            const text = typeof config === "string" ? config : typeof config === "object" && config !== null && "text" in config ? config.text : undefined;
+            if (!interleaved && typeof text === "string" && /count\(/i.test(text) && text.includes("stock_document_attachments")) {
+                interleaved = true;
+                return rejectService.uploadAttachment(document.slug, { ...body }, pdf(), ACTOR).then((result) => {
+                    first = result;
+                    return Reflect.apply(originalQuery, this, args);
+                });
+            }
+            return Reflect.apply(originalQuery, this, args);
+        // reason: pg.Client["query"] is an overloaded signature that a single implementation cannot express.
+        } as pg.Client["query"]);
+        try {
+            const second = await rejectService.uploadAttachment(document.slug, body, pdf(), ACTOR);
+            expect(interleaved).toBe(true);
+            expect(first?.replayed).toBe(false);
+            expect(second).toEqual({ attachment: first!.attachment, replayed: true });
+        } finally {
+            querySpy.mockRestore();
+        }
+        expect(await prisma.stockDocumentAttachment.count({ where: { document_id: row.id, deleted_at: null } })).toBe(30);
+        // The replayed request never stored an object: one upload for the first request only.
+        expect(putSpy).toHaveBeenCalledTimes(1);
     });
 });
