@@ -1614,3 +1614,10 @@ Frontend: F001 (tipe parser), F006/F002/F004 N/A, F003 advisory (cek ≤ 400 bar
 
 | Stage | Agent | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|
+| Readiness | antigravity (orca) | 7b52940d → — | smoke `worker-start --agent antigravity` | succeeded | dispatch `ctx_96edf4ebcc2b` |
+| Readiness | codex:gpt-6-luna (orca) | 7b52940d → — | smoke `worker-start --agent codex` | failed (`agent-update-prompt`), then succeeded after Codex 0.163.0 | dispatch `ctx_e3e31b99133e` (stopped), `ctx_39b6801ac9a6` |
+| Task 0 | coordinator | 7b52940d | `cp` `.env.test` from main checkout; target `flamboyan_test`, Redis db 2 | 0 | — |
+| Task 0 | coordinator | 7b52940d | `cd packages/shared && bun test src/integration` | 0 | 19 pass |
+| Task 0 | coordinator | 7b52940d | `cd apps/api && DATABASE_URL=<test> NODE_ENV=test bun test --serial --timeout 60000 src/test/integration/` | 1 → 0 | first run: Prisma client not generated in worktree; after `bunx prisma generate` (no DB write): 35 pass |
+| Task 0 | coordinator | 7b52940d | `cd apps/web && bunx vitest run src/test/integration-client/` | 0 | 27 pass |
+| Task 1 | coordinator | 7b52940d | inspect `FGStock`, `Outlet`, `FinishGood` in `schema.prisma` | — | no model, index, or migration change (spec §7.3); `FGStock` index `[period_month, location_id, fg_id]`; `Outlet.code` and `FinishGood.code` unique |
