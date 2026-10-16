@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma, type MovementEntityType, type StockCondition } from "@prisma/client";
-import { BadRequestError } from "./errors.js";
+import { BadRequestError, ConflictError } from "./errors.js";
 
 // Condition-aware stock posting primitive (contract §4). The caller owns the transaction,
 // the business document, and the audit; this helper only locks, guards, and writes balances.
@@ -89,6 +89,18 @@ async function lockBalances(tx: Prisma.TransactionClient, entityType: MovementEn
     `;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+// A raw insert reports a unique violation as P2002, or as P2010 whose driver adapter cause has PostgreSQL code 23505.
+function isUniqueViolation(err: unknown): boolean {
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return false;
+    if (err.code === "P2002") return true;
+    if (err.code !== "P2010") return false;
+    const adapterError = err.meta?.["driverAdapterError"];
+    const cause = isRecord(adapterError) ? adapterError["cause"] : undefined;
+    return isRecord(cause) && cause["originalCode"] === "23505";
+}
+
 type MutableRow = { id: number | null; period_month: Date; qty: Prisma.Decimal; qty_before: Prisma.Decimal; changed: boolean };
 
 async function writeBalances(tx: Prisma.TransactionClient, entityType: MovementEntityType, rows: Map<string, MutableRow[]>, actor: string): Promise<void> {
@@ -116,10 +128,17 @@ async function writeBalances(tx: Prisma.TransactionClient, entityType: MovementE
     }
     if (inserts.length > 0) {
         // No ON CONFLICT: a row created outside the parent lock fails the unique key and rolls back the posting.
-        await tx.$executeRaw`
-            INSERT INTO ${table.stock} (${table.column}, location_id, stock_condition, period_month, qty, qty_before, updated_by, updated_at)
-            VALUES ${Prisma.join(inserts)}
-        `;
+        try {
+            await tx.$executeRaw`
+                INSERT INTO ${table.stock} (${table.column}, location_id, stock_condition, period_month, qty, qty_before, updated_by, updated_at)
+                VALUES ${Prisma.join(inserts)}
+            `;
+        } catch (err) {
+            if (isUniqueViolation(err)) {
+                throw new ConflictError("Saldo stok berubah bersamaan, coba lagi", "STOCK_POSTING_CONFLICT");
+            }
+            throw err;
+        }
     }
 }
 

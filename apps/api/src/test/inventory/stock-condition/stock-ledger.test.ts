@@ -251,3 +251,30 @@ test("Prisma.Decimal deltas are accepted", async () => {
     await post([{ ...rmEntry(ids.whA, "GOOD", 0), delta: new Prisma.Decimal("1.25") }]);
     expect(await rmQty(ids.whA, "GOOD")).toBe("1.25");
 });
+
+describe("postStockEntries — first-row conflict (SEC-BE-03)", () => {
+    // Deterministic race: the competing row appears after the ledger reads the locked rows and before
+    // its INSERT. A second connection cannot do this here, because its foreign-key check waits for the
+    // parent lock that the ledger holds; the proxy inserts the row in the same transaction instead.
+    test("a first row that appears before the insert returns 409 STOCK_POSTING_CONFLICT", async () => {
+        await expect(prisma.$transaction(async (tx) => {
+            const racing = new Proxy(tx, {
+                get(target, prop, receiver) {
+                    const value = Reflect.get(target, prop, receiver);
+                    if (prop !== "$executeRaw") return value;
+                    return async (...args: Parameters<typeof tx.$executeRaw>) => {
+                        const [query] = args;
+                        const text = Array.isArray(query) ? query.join("") : String(query);
+                        if (text.includes("INSERT INTO")) {
+                            await target.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.whA, stock_condition: "GOOD", period_month: month("2026-10"), qty: 1 } });
+                        }
+                        return target.$executeRaw(...args);
+                    };
+                },
+            });
+            await postStockEntries(racing, [fgEntry(ids.whA, "GOOD", 5)], context());
+        })).rejects.toMatchObject({ statusCode: 409, code: "STOCK_POSTING_CONFLICT" });
+        expect(await fgQty(ids.whA, "GOOD")).toBeNull();
+        expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(0);
+    });
+});
