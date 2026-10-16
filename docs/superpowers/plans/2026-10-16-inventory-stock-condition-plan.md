@@ -1,0 +1,501 @@
+# Kondisi Stok dan Reject FG Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development atau superpowers:executing-plans untuk menjalankan task bertahap. Langkah memakai checkbox. Executor dipilih setelah execution mode.
+
+**Goal:** Memisahkan kondisi stok RM/FG dan mencatat reject FG tanpa proses QC.
+
+**Architecture:** Saldo tetap per lokasi fisik, ditambah kondisi. Helper posting digunakan bersama oleh reject FG dan QC, dengan consumer stok diperbarui sebelum aktivasi.
+
+**Tech Stack:** Bun 1.3.14, Hono, Prisma/PostgreSQL, Redis, @erp/shared Zod, TanStack Start/Query, React, shadcn.
+
+## Execution Context
+
+- Execution mode: `PENDING` — dipilih setelah plan disetujui.
+- Executor: `PENDING` — dipilih setelah execution mode.
+- Base dan target PR: main, kecuali pengguna memberi instruksi eksplisit lain.
+- Branch desain saat ini: feature/qc-incoming-po.
+- Baseline implementasi yang diperiksa: dbf0dae1d56324fa22741b115d6a008833844747.
+- Approval spec: pengguna menyatakan approve, 16 Oktober 2026 pukul 11:23 WIB.
+- Status plan: untuk review; belum mengizinkan implementasi.
+- Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus.
+
+## Sumber wajib
+
+- [Approval spec](../reviews/2026-10-16-qc-stock-design-approval.md).
+- [Kontrak target](../contracts/2026-10-16-qc-stock-contract.md).
+- [Workflow](../../ai-development-flow.md).
+- [Testing policy](../../conventions/testing-policy.md).
+- [Backend SOP](../../conventions/sop-design-rules.md).
+- [Frontend SOP](../../conventions/frontend-sop-design-rules.md).
+- [Design system](../../DESIGN.md).
+
+## Global Constraints
+
+- Jangan memilih mode atau executor dari persetujuan spec.
+- Gunakan worktree/checkout terisolasi yang aktif pada feature branch sebelum menulis kode.
+- Pertahankan hook, Conventional Commits, PR ke main, dan gate CI.
+- Prisma schema, registry permission, setup test, sidebar, Postman, dan DATABASE.md memiliki satu pemilik perubahan; serialkan edit lintas plan pada file tersebut.
+- Database prerequisite selesai dahulu; shared contract diuji dan di-commit sebelum consumer fork.
+- Frontend dapat berjalan setelah shared handoff; tidak menunggu backend hidup.
+- Semua shared schema hanya di @erp/shared; empat pasangan base sesuai CRUD; tanpa derived DTO export.
+- Terapkan R001–R009, D1, L1–L3, N1/N2, B1, S1, C1/C2 sesuai SOP.
+- Terapkan F001–F007, FS1, FL1–FL3, FN1; F003 tetap advisory.
+- Strict JSON, zDate/zQueryNumber/zQueryBool; tanpa z.coerce, any, atau forced cast pada feature.
+- Hanya service mengimpor config/prisma; helper menerima Prisma.TransactionClient.
+- Gunakan transaksi, lock terurut, guard saldo, idempotency, dan audit pada setiap posting.
+- Semua mutation handler memakai activity logger dan sendSuccess; route memiliki validator serta permission.
+- Backend tetap otoritatif; route guard, Can, dan sidebar bukan pengganti service guard.
+- RED/GREEN untuk backend/shared/FE logic; presentasi memakai visual/browser verification yang relevan.
+- Security review dan code review mengikuti checkpoint execution mode repository.
+- Satu runner memiliki satu pasangan database/Redis; jangan menjalankan reset/flush bersamaan.
+- Verifikasi DATABASE_URL dan Redis test sebelum runner; jangan cetak credential.
+- Prisma CLI menerima target test yang telah divalidasi secara eksplisit.
+- Referensi conventions/reference-features.md dan conventions/gotchas.md tidak ditemukan pada baseline.
+- Gunakan neighbor aktual yang disebut task; jangan mengarang isi kedua file yang tidak tersedia.
+- Nama migration dicadangkan pada plan; periksa urutan terhadap migration terbaru sebelum diterapkan.
+- Dokumen per-scope final berasal dari schema dan kode aktual; jangan mengarang kutipan Zod sebelum source tersedia.
+
+## Scope dan file map
+
+Spec: [kondisi stok](../specs/2026-10-16-inventory-stock-condition-design.md).
+
+| Unit | Lokasi |
+| --- | --- |
+| Model dan migration | apps/api/prisma/schema.prisma dan migration S01 |
+| Shared kondisi dan DTO | packages/shared/src/inventory/stock-condition/; inventory/fg/stock/reject/ |
+| Primitive posting | apps/api/src/lib/stock-ledger.ts |
+| Primitive file | apps/api/src/lib/document-file.ts dan lib/s3.ts yang sudah ada |
+| Stock read/write | modules/application/inventory/{rm,fg}/stock/ dan outlet/stock/ |
+| Reject FG | modules/application/inventory/fg/stock/reject/ |
+| Dokumen kondisi read-only | modules/application/inventory/stock-condition/ |
+| UI | features/inventory/{rm,fg}/stock/, inventory/fg/stock/reject/, outlet/stock/ |
+| Test | packages/shared/src/, apps/api/src/test/, apps/web/src/test/ sesuai unit |
+
+Kurung kurawal pada peta hanya orientasi. Task di bawah mencantumkan file konkret.
+
+## Dependency dan handoff
+
+Urutan prerequisite: S00 → S01 → S02.
+Setelah shared commit S02: jalur backend S03 → S04/S05 → S06 dan jalur frontend S07 → S08 dapat dikerjakan terpisah.
+S04 dan S05 mengubah service stok yang sama; serialkan perubahan pada file tersebut.
+S09 mengintegrasikan kedua jalur. S10 menutup gate dan rencana cutover.
+
+QC Q00 hanya dapat lulus setelah S01–S05 terverifikasi dan commit fondasi tersedia.
+QC tidak perlu menunggu UI reject FG, tetapi consumer stok harus aman.
+Plan ini tetap menghasilkan stok kondisi dan reject FG yang dapat diverifikasi sendiri.
+
+Catat handoff: base SHA, migration SHA, shared-contract SHA, ledger/adapters SHA, command, hasil, dan pemilik runner.
+Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukti lulus.
+
+## Task pelaksanaan
+
+### TASK S00: Preflight, baseline, dan inventarisasi stok
+
+**REQUIRED SKILL:** `using-git-worktrees`, `feature-context-load`, `backend-testing`
+
+**Dependensi:** Plan disetujui, mode dan executor tercatat.
+
+**Files:**
+- Read: apps/api/prisma/schema.prisma.
+- Read: package.json.
+- Read: apps/api/package.json.
+- Read: packages/shared/package.json.
+- Read: apps/web/package.json.
+- Read: apps/api/src/modules/application/inventory/rm/stock/stock.service.ts.
+- Read: apps/api/src/modules/application/inventory/fg/stock/stock.service.ts.
+- Create: docs/superpowers/reviews/2026-10-16-stock-condition-verification.md.
+
+- [ ] **Langkah 1:** Verifikasi checkout/branch, git status, runtime Bun 1.3.14, serta base main. Simpan perubahan pengguna tanpa overwrite.
+
+- [ ] **Langkah 2:** Jalankan rg -n 'rm_stocks|fg_stocks|rMStock|fGStock|rm_stock_period_unique|fg_stock_period_unique' apps/api packages/shared apps/web. Catat setiap reader/writer, target kondisi, dan pemilik task pada verification report.
+
+- [ ] **Langkah 3:** Verifikasi DB/Redis test terisolasi dan backup yang dibutuhkan. Baca saldo historis tanpa menulis; catat apakah saldo mencakup HOLD/REJECT.
+
+- [ ] **Langkah 4:** Jalankan baseline terarah stok RM/FG, stock outlet, dan shared schema. Investigasi kegagalan sebelum implementasi.
+
+- [ ] **Langkah 5:** Pastikan migration terakhir tidak melampaui nama S01 yang dicadangkan. Jika berubah, revisi dependency migration pada plan sebelum menjalankan SQL.
+
+**Verification:**
+- Cwd root: bun run check:bun → runtime memenuhi packageManager.
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.service.test.ts src/test/inventory/fg/stock/stock.service.test.ts src/test/outlet/stock/stock.service.test.ts → baseline lulus.
+- Cwd packages/shared: bun test src/outlet/stock/stock.schema.test.ts src/purchase/receipt/receipt.schema.test.ts → baseline lulus. Test schema stok RM/FG belum ada dan dibuat S02.
+
+**Checkpoint:** Commit hanya report baseline setelah evidence lengkap; jangan menyatakan baseline lulus jika service test tidak dapat dijangkau.
+
+### TASK S01: Database kondisi dan dokumen stok
+
+**REQUIRED SKILL:** `backend-database`, `backend-type-safety`, `backend-testing`
+
+**Dependensi:** S00 lulus; komposisi saldo untuk target migration terverifikasi.
+
+**Files:**
+- Modify: apps/api/prisma/schema.prisma.
+- Create: apps/api/prisma/migrations/20261016043000_inventory_stock_condition/migration.sql.
+- Modify: apps/api/src/test/setup.ts.
+- Create: apps/api/src/test/migration/stock-condition.migration.test.ts.
+
+- [ ] **Langkah 1:** Tulis fixture migration dengan RM GOOD/HOLD/REJECT target, FG GOOD/REJECT, dua lokasi, beberapa periode, dan data legacy.
+
+- [ ] **Langkah 2:** Jalankan migration test pada DB disposable yang telah diverifikasi; amati kegagalan karena kondisi/constraint belum tersedia.
+
+- [ ] **Langkah 3:** Tambahkan condition, unique key baru, StockConditionDocument, StockDocumentAttachment, Warehouse.stock_role STANDARD/QC_INCOMING, serta version dan referensi movement UUID sesuai kontrak. Tambahkan constraint nonnegative dan larangan FG HOLD.
+
+- [ ] **Langkah 4:** Backfill kondisi sesuai hasil verifikasi saldo; pertahankan qty, qty_before, movement legacy, dan referensinya. Tambahkan index pada filter/FK/urutan list. Perbarui resetDatabase sesuai urutan FK.
+
+- [ ] **Langkah 5:** Jalankan migrate deploy pada DB test terisolasi dan generate Prisma. Bandingkan total per barang/lokasi/periode sebelum/sesudah; uji migration rollback/recovery melalui backup pada target disposable.
+
+**Verification:**
+- Cwd apps/api: bun run test:migration → migration baru dan suite terkait lulus.
+- Cwd apps/api, DATABASE_URL test tervalidasi: bunx prisma validate dan bunx prisma generate → schema/client valid.
+- ST-01 dan ST-11: FG HOLD ditolak database; total historis tidak berubah.
+
+**Checkpoint:** Commit: feat(inventory): add stock conditions and posting documents. Rekam migration SHA dan bukti rekonsiliasi.
+
+### TASK S02: Shared contract, kondisi, dan permission registry
+
+**REQUIRED SKILL:** `backend-schema-dto`, `frontend-schema-dto`, `backend-type-safety`, `rbac-permissions`, `backend-testing`
+
+**Dependensi:** S01 selesai dan client Prisma terverifikasi.
+
+**Files:**
+- Modify: packages/shared/src/enums.ts.
+- Modify: packages/shared/src/rbac/permissions.ts.
+- Modify: packages/shared/src/warehouse/warehouse.schema.ts.
+- Create: packages/shared/src/warehouse/warehouse.stock-role.schema.test.ts.
+- Create: packages/shared/src/inventory/stock-condition/stock-condition.schema.ts.
+- Create: packages/shared/src/inventory/stock-condition/stock-condition.schema.test.ts.
+- Create: packages/shared/src/inventory/fg/stock/reject/reject.schema.ts.
+- Create: packages/shared/src/inventory/fg/stock/reject/reject.schema.test.ts.
+- Create: packages/shared/src/inventory/document-attachment/document-attachment.schema.ts.
+- Create: packages/shared/src/inventory/document-attachment/document-attachment.schema.test.ts.
+- Modify: packages/shared/src/inventory/rm/stock/stock.schema.ts.
+- Create: packages/shared/src/inventory/rm/stock/stock.schema.test.ts.
+- Modify: packages/shared/src/inventory/fg/stock/stock.schema.ts.
+- Create: packages/shared/src/inventory/fg/stock/stock.schema.test.ts.
+- Modify: packages/shared/src/outlet/stock/stock.schema.ts.
+- Modify: packages/shared/src/outlet/stock/stock.schema.test.ts.
+
+- [ ] **Langkah 1:** Tulis RED kondisi dan kuantitas invalid. Cakup FG HOLD/pecahan, RM melebihi dua desimal, version/key, lokasi, dan response tanpa field kondisi.
+
+- [ ] **Langkah 2:** Definisikan enum, Request/Response/Query/Param sesuai CRUD dan field kontrak. Dokumen kondisi read-only tidak mengekspor Request yang tidak digunakan.
+
+- [ ] **Langkah 3:** Tambahkan good_qty/hold_qty/reject_qty/physical_qty/available_qty sesuai entitas pada response. Pertahankan total/qty lama sebagai fisik. Jangan menambah wrapper list baru.
+
+- [ ] **Langkah 4:** Tambahkan stock_role pada request/response/query Warehouse. Pertahankan DTO ketat dan validasi QC_INCOMING memerlukan tipe RAW_MATERIAL. Register tiga permission stok pada kontrak. Uji key tersedia, tidak duplikat, dan tidak memberi reject melalui read outlet saja.
+
+- [ ] **Langkah 5:** Jalankan shared gate; commit kontrak. Catat SHA dan field response yang dikonsumsi BE/FE sebelum fork.
+
+**Verification:**
+- Cwd packages/shared: bun test src/inventory/stock-condition src/inventory/fg/stock/reject src/inventory/document-attachment src/inventory/rm/stock src/inventory/fg/stock src/outlet/stock src/warehouse/warehouse.stock-role.schema.test.ts → RED lalu GREEN.
+- Cwd packages/shared: bun run gate → conventions, typecheck, dan shared tests lulus.
+
+**Checkpoint:** Commit: feat(shared): define stock condition and reject contracts. Ini shared-contract fork gate.
+
+### TASK S03: Primitive ledger dan file dokumen
+
+**REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`
+
+**Dependensi:** S02 shared handoff tercatat.
+
+**Files:**
+- Create: apps/api/src/lib/stock-ledger.ts.
+- Create: apps/api/src/lib/document-file.ts.
+- Create: apps/api/src/test/inventory/stock-condition/stock-ledger.test.ts.
+- Create: apps/api/src/test/inventory/document-attachment/document-file.test.ts.
+- Read: apps/api/src/lib/s3.ts.
+- Modify: apps/api/src/modules/application/purchase/po/term-document/term-document.utils.ts.
+- Read: apps/api/src/test/purchase/po/term-document/term-document.utils.test.ts.
+
+- [ ] **Langkah 1:** Tulis RED row pertama bersamaan dan reclass GOOD 50 menjadi 47/REJECT 3. Cakup transfer dua sisi, backdate, dan saldo negatif periode berikutnya.
+
+- [ ] **Langkah 2:** Definisikan postStockEntries(tx, entries, context) sebagai helper bertipe yang menerima entity, lokasi, kondisi, periode, signed delta, dan posting group. Caller memiliki transaksi dan audit bisnis.
+
+- [ ] **Langkah 3:** Implementasikan lock entity/row terurut, latest-as-of per kondisi, carry-forward, guard saldo, serta movement sebelum/sesudah. Tidak ada import config/prisma atau module service dari lib.
+
+- [ ] **Langkah 4:** Definisikan detectDocumentFile(buffer, declaredMime) dan validasi 50 MiB/format sesuai kontrak. Pindahkan deteksi magic bytes yang sudah ada ke helper netral; term-document.utils tetap menyediakan adapter yang kompatibel tanpa mengimpor service Purchase.
+
+- [ ] **Langkah 5:** Verifikasi rollback bila sisi kedua gagal dan toleransi presisi RM. File helper diuji sebagai fungsi murni; S3 tetap boundary eksternal.
+
+**Verification:**
+- Cwd apps/api: bun test --serial src/test/inventory/stock-condition/stock-ledger.test.ts src/test/inventory/document-attachment/document-file.test.ts src/test/purchase/po/term-document/term-document.utils.test.ts → RED lalu GREEN.
+- ST-02/ST-04/ST-05/ST-06/ST-07/ST-09: tidak ada saldo negatif, kehilangan delta, atau posting parsial.
+- Cwd apps/api: bun run typecheck → tipe helper dan Prisma valid.
+
+**Checkpoint:** Commit: feat(inventory): add condition-aware stock posting primitives.
+
+### TASK S04: Reader stok, outlet, dan forecast
+
+**REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`
+
+**Dependensi:** S03 selesai; serialkan file service yang juga diubah S05.
+
+**Files:**
+- Modify: apps/api/src/modules/application/inventory/rm/stock/stock.service.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/stock.service.ts.
+- Modify: apps/api/src/modules/application/outlet/stock/stock.service.ts.
+- Modify: apps/api/src/modules/application/forecast/internal/forecast.stock.shared.ts.
+- Modify: apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/stock.service.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/stock.service.test.ts.
+- Modify: apps/api/src/test/outlet/stock/stock.service.test.ts.
+- Modify: apps/api/src/test/forecast/forecast.stock.shared.test.ts.
+- Create: apps/api/src/test/forecast/stock-condition-availability.test.ts.
+
+- [ ] **Langkah 1:** Tulis RED dengan GOOD/HOLD/REJECT pada lokasi sama, dua gudang, satu QC role, dan bulan tanpa row baru.
+
+- [ ] **Langkah 2:** Ubah latest-as-of agar memisahkan kondisi. Response fisik menjumlah kondisi; response tersedia hanya GOOD pada lokasi operasional yang sah.
+
+- [ ] **Langkah 3:** Ubah pembacaan opening FG dan current RM agar HOLD/REJECT serta GOOD di QC tidak masuk stok operasional. Pertahankan scope lokasi dan periode consumer.
+
+- [ ] **Langkah 4:** Perbarui consumer lain yang ditemukan S00 pada report; tambahkan exact path dan test sebelum mengedit consumer tambahan. Jangan mengubah algoritme forecast di luar pemilihan stok.
+
+- [ ] **Langkah 5:** Uji planning open-PO terpisah dari available stock. Pastikan total fisik tidak hilang saat filter kondisi dipakai.
+
+**Verification:**
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.service.test.ts src/test/inventory/fg/stock/stock.service.test.ts src/test/outlet/stock/stock.service.test.ts src/test/forecast/forecast.stock.shared.test.ts src/test/forecast/stock-condition-availability.test.ts → RED lalu GREEN.
+- ST-03/ST-08/ST-09/ST-14: hasil kondisi dan pembukaan periode konsisten.
+
+**Checkpoint:** Commit: fix(inventory): separate physical and available stock readers.
+
+### TASK S05: Writer stok, import, dan receipt legacy
+
+**REQUIRED SKILL:** `backend-service`, `backend-import-pipeline`, `backend-type-safety`, `backend-testing`
+
+**Dependensi:** S04 selesai pada file bersama; stock reader telah aman.
+
+**Files:**
+- Modify: apps/api/src/modules/application/inventory/rm/stock/stock.service.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/stock.service.ts.
+- Modify: apps/api/src/modules/application/inventory/rm/stock/import/bulk/bulk.upsert.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/import/bulk/bulk.upsert.ts.
+- Modify: apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts.
+- Modify: apps/api/src/modules/application/purchase/po/po.service.ts.
+- Modify: apps/api/src/modules/application/warehouse/warehouse.service.ts.
+- Modify: apps/api/src/test/warehouse/warehouse.service.test.ts.
+- Create: apps/api/src/test/purchase/po/po.destination-warehouse.test.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/import/bulk.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/import/bulk.test.ts.
+- Modify: apps/api/src/test/purchase/receipt/receipt.service.test.ts.
+
+- [ ] **Langkah 1:** Tulis RED: import/adjust GOOD tidak menimpa HOLD/REJECT; zero no-op mencari kondisi GOOD yang benar; receipt legacy masuk kondisi GOOD.
+
+- [ ] **Langkah 2:** Tambahkan kondisi eksplisit pada semua unique/upsert/raw SQL writer. Default format import lama tetap mengatur GOOD; jangan menebak bahwa qty import adalah total semua kondisi.
+
+- [ ] **Langkah 3:** Adaptasikan receipt/reversal legacy ke ledger kondisi. Histori, jendela enam bulan, serta larangan snapshot negatif tetap dipertahankan.
+
+- [ ] **Langkah 4:** Blok generic adjust/import ke gudang QC_INCOMING. Persist dan filter stock_role pada Warehouse; role tidak dapat berubah setelah ada histori stok atau referensi PO. Tujuan PO harus STANDARD dan RAW_MATERIAL. Jalur QC memakai primitive transaksi dengan dokumen pemilik.
+
+- [ ] **Langkah 5:** Uji bulk chunking, key zero-row, propagasi periode, rollback, dan idempotency receipt yang lama. Jangan mengubah worker/queue lifecycle yang tidak diperlukan.
+
+**Verification:**
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/import/bulk.test.ts src/test/inventory/fg/stock/import/bulk.test.ts src/test/purchase/receipt/receipt.service.test.ts src/test/warehouse/warehouse.service.test.ts src/test/purchase/po/po.destination-warehouse.test.ts → RED lalu GREEN.
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.routes.test.ts src/test/inventory/fg/stock/stock.routes.test.ts → reader/writer route tetap sesuai kontrak.
+- ST-10: saldo kondisi lain tetap utuh; rekam foundation handoff S01–S05 untuk QC Q00.
+
+**Checkpoint:** Commit: fix(inventory): preserve condition balances across stock writers.
+
+### TASK S06: API reject FG, dokumen kondisi, dan attachment
+
+**REQUIRED SKILL:** `backend-service`, `backend-controller-routes`, `backend-type-safety`, `backend-testing`, `rbac-permissions`
+
+**Dependensi:** S03/S05 selesai; memakai shared S02.
+
+**Files:**
+- Create: apps/api/src/modules/application/inventory/fg/stock/reject/reject.schema.ts.
+- Create: apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts.
+- Create: apps/api/src/modules/application/inventory/fg/stock/reject/reject.controller.ts.
+- Create: apps/api/src/modules/application/inventory/fg/stock/reject/reject.route.ts.
+- Create: apps/api/src/modules/application/inventory/stock-condition/stock-condition.schema.ts.
+- Create: apps/api/src/modules/application/inventory/stock-condition/stock-condition.service.ts.
+- Create: apps/api/src/modules/application/inventory/stock-condition/stock-condition.controller.ts.
+- Create: apps/api/src/modules/application/inventory/stock-condition/stock-condition.route.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/stock.route.ts.
+- Modify: apps/api/src/modules/application/inventory/inventory.route.ts.
+- Create: apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts.
+- Create: apps/api/src/test/inventory/fg/stock/reject/reject.routes.test.ts.
+- Create: apps/api/src/test/inventory/stock-condition/stock-condition.routes.test.ts.
+
+- [ ] **Langkah 1:** Tulis RED untuk reject gudang/outlet, penuh/kelebihan saldo, reverse sekali, stale version, replay, 401/403, serta attachment pemilik berbeda.
+
+- [ ] **Langkah 2:** Implementasikan create/list/detail/reverse pada service dengan satu posting atomik, idempotency, audit bisnis, dan projection inventory-only.
+
+- [ ] **Langkah 3:** Implementasikan upload/download/delete attachment sesuai batas/MIME kontrak. Simpan tombstone dan bersihkan object yatim ketika metadata gagal.
+
+- [ ] **Langkah 4:** Tambahkan controller tipis, validate, sendSuccess, activity logger, serta permission setiap route. Mount /rejects sebelum path dinamis stock dan /stock-condition pada inventory router.
+
+- [ ] **Langkah 5:** Uji saldo GOOD 50 menjadi 47/REJECT 3 tanpa transfer fisik atau retur otomatis. User read-only outlet harus mendapat 403 untuk reject.
+
+**Verification:**
+- Cwd apps/api: bun test --serial src/test/inventory/fg/stock/reject src/test/inventory/stock-condition → RED lalu GREEN.
+- ST-02/ST-04/ST-05/ST-06/ST-07/ST-12/ST-13: perubahan serta koreksi terdokumentasi tepat sekali.
+- Cwd apps/api: bun run gate → conventions, architecture, typecheck lulus.
+
+**Checkpoint:** Commit: feat(inventory): record and reverse FG rejects by location.
+
+### TASK S07: Frontend service, query, dan state stok
+
+**REQUIRED SKILL:** `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-type-safety`, `frontend-testing`
+
+**Dependensi:** S02 shared handoff; dapat dimulai tanpa backend S06 hidup.
+
+**Files:**
+- Modify: apps/web/src/features/inventory/rm/stock/stock.service.ts.
+- Modify: apps/web/src/features/inventory/rm/stock/stock.queries.ts.
+- Modify: apps/web/src/features/inventory/rm/stock/use.stock.ts.
+- Modify: apps/web/src/features/inventory/fg/stock/stock.service.ts.
+- Modify: apps/web/src/features/inventory/fg/stock/stock.queries.ts.
+- Modify: apps/web/src/features/inventory/fg/stock/use.stock.ts.
+- Modify: apps/web/src/features/outlet/stock/stock.service.ts.
+- Modify: apps/web/src/features/outlet/stock/stock.queries.ts.
+- Modify: apps/web/src/features/outlet/stock/use.stock.ts.
+- Create: apps/web/src/features/inventory/fg/stock/reject/reject.service.ts.
+- Create: apps/web/src/features/inventory/fg/stock/reject/reject.queries.ts.
+- Create: apps/web/src/features/inventory/fg/stock/reject/use.reject.ts.
+- Create: apps/web/src/test/inventory/fg/stock/reject/reject.service.test.ts.
+- Create: apps/web/src/test/inventory/fg/stock/reject/use.reject.test.tsx.
+- Create: apps/web/src/test/inventory/stock-condition/stock-contract.test.ts.
+- Modify: apps/web/src/features/warehouse/warehouse.service.ts.
+- Modify: apps/web/src/features/warehouse/warehouse.queries.ts.
+- Modify: apps/web/src/features/warehouse/use.warehouse.ts.
+- Modify: apps/web/src/test/warehouse/warehouse.service.test.ts.
+
+- [ ] **Langkah 1:** Tulis RED request reject/reverse/upload yang tepat, response kondisi, ApiClientError, serta invalidasi lokasi yang berubah.
+
+- [ ] **Langkah 2:** Tambahkan exported service via apiFetch dan DTO shared. Gunakan queryOptions tunggal serta lima concern hook sesuai SOP.
+
+- [ ] **Langkah 3:** Lewatkan stock_role pada transport dan query Warehouse. Pertahankan total lama sebagai fisik dan gunakan field available untuk label tersedia. Jangan membuat mirror response atau cross-feature service import.
+
+- [ ] **Langkah 4:** Tambahkan key inventory.fg.stock.reject dan invalidasi stock FG/outlet/forecast terkait. Query inactive memakai skipToken.
+
+- [ ] **Langkah 5:** Uji konversi angka FG integer dan RM dua desimal pada form boundary; jangan memakai z.coerce.
+
+**Verification:**
+- Cwd apps/web: bunx vitest run src/test/inventory/fg/stock/reject/reject.service.test.ts src/test/inventory/fg/stock/reject/use.reject.test.tsx src/test/inventory/stock-condition/stock-contract.test.ts src/test/warehouse/warehouse.service.test.ts → RED lalu GREEN.
+- Cwd apps/web: bun run typecheck → DTO dan service sesuai shared.
+
+**Checkpoint:** Commit: feat(web): add stock condition and reject data flows.
+
+### TASK S08: UI kondisi stok dan reject FG
+
+**REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`, `rbac-permissions`
+
+**Dependensi:** S07 selesai; S06 dibutuhkan untuk verifikasi integrasi, bukan untuk authoring UI.
+
+**Files:**
+- Modify: apps/web/src/features/inventory/rm/stock/components/index.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/components/table/columns.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/components/stock-summary.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/components/summary-table/columns.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/components/stock-filter-dialog.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/components/index.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/components/table/columns.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/components/stock-summary.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/components/summary-table/columns.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/components/stock-filter-dialog.tsx.
+- Modify: apps/web/src/features/outlet/stock/components/detail-columns.tsx.
+- Modify: apps/web/src/features/outlet/stock/components/summary-columns.tsx.
+- Modify: apps/web/src/features/outlet/stock/components/stock-card.tsx.
+- Modify: apps/web/src/features/warehouse/components/warehouse-form-dialog.tsx.
+- Modify: apps/web/src/features/warehouse/components/detail.tsx.
+- Modify: apps/web/src/features/warehouse/warehouse.constants.ts.
+- Create: apps/web/src/features/inventory/fg/stock/reject/components/reject-dialog.tsx.
+- Create: apps/web/src/features/inventory/fg/stock/reject/components/reject-detail.tsx.
+- Modify: apps/web/src/app/(application)/inventory/fg/stock/index.tsx.
+- Modify: apps/web/src/app/(application)/outlet/$slug/index.tsx.
+
+- [ ] **Langkah 1:** Tampilkan GOOD/HOLD/REJECT untuk RM dan GOOD/REJECT untuk FG. Tambahkan pilihan peran STANDARD/QC_INCOMING pada form Warehouse dengan permission write yang sudah ada; tampilkan peran pada detail.
+
+- [ ] **Langkah 2:** Tambahkan aksi Reject pada stok gudang FG dan detail outlet. Form berisi jumlah, tanggal, alasan, dan attachment opsional.
+
+- [ ] **Langkah 3:** Tampilkan detail dokumen, histori, dan aksi pembalik sesuai permission. Gunakan shadcn dan konfirmasi proyek, bukan kontrol native.
+
+- [ ] **Langkah 4:** Tangani pending, 400, 403, 409, loading, empty, keyboard, dan layout mobile. Mutasi selesai memuat ulang saldo dari server.
+
+- [ ] **Langkah 5:** Verifikasi visual dan kasus risiko pada UIT S09. Pertahankan existing component tests; jangan menambah test warna atau label yang meniru markup.
+
+**Verification:**
+- Cwd apps/web: bun run check → conventions, architecture, typecheck lulus.
+- ST-14 dan ST-12: bukti desktop/mobile serta permission pada UIT.
+- Component tests existing dijalankan melalui test:ui pada gate final S10.
+
+**Checkpoint:** Commit: feat(web): show condition balances and FG reject actions.
+
+### TASK S09: Dokumentasi aktual, integrasi, dan review
+
+**REQUIRED SKILL:** `module-documentation`, `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review`, `requesting-code-review`
+
+**Dependensi:** S06 dan S08 terintegrasi; review mengikuti checkpoint mode.
+
+**Files:**
+- Create: apps/api/docs/application/inventory/stock-condition/README.md.
+- Create: apps/api/docs/application/inventory/stock-condition/frontend-integration.md.
+- Create: apps/api/docs/application/inventory/fg/stock/reject/README.md.
+- Create: apps/api/docs/application/inventory/fg/stock/reject/frontend-integration.md.
+- Create: docs/testing/inventory-stock-condition-fe-uit.md.
+- Modify: apps/api/docs/postman/erp-flamboyan.postman_collection.json.
+- Modify: apps/api/docs/DATABASE.md.
+- Modify: docs/superpowers/reviews/2026-10-16-stock-condition-verification.md.
+
+- [ ] **Langkah 1:** Ambil schema Zod, endpoint, status, service, hook, dan error dari source aktual. Isi dokumentasi module sesuai module-documentation; jangan mengklaim target kontrak sebagai kode yang sudah ada.
+
+- [ ] **Langkah 2:** Upsert folder stock-condition/reject pada collection Postman tanpa mengganti root. Tambahkan request yang response nyatanya diparse shared schema.
+
+- [ ] **Langkah 3:** Siapkan UIT lengkap: multi-lokasi, GOOD/REJECT, FG tanpa HOLD, koreksi, 401/403, conflict, attachment, responsive, serta Network proof.
+
+- [ ] **Langkah 4:** Jalankan security review BE/FE dan code review setelah bukti test tersedia. Simpan finding, disposition receiving-code-review, perbaikan, dan hasil verifikasi ulang yang terarah.
+
+- [ ] **Langkah 5:** Catat evidence marker sesuai check:security. Reviewer tidak menyatakan aman hanya dari status tool atau build.
+
+**Verification:**
+- Cwd apps/api: bun run postman:validate → collection valid.
+- Cwd root: bun run check:security → scan serta evidence gate lulus setelah review marker sah.
+- Semua ST-01–ST-14 memiliki pemilik dan evidence pada report; tidak ada finding blocker terbuka.
+
+**Checkpoint:** Commit: docs(inventory): document stock condition and reject integration.
+
+### TASK S10: Gate akhir, cutover, dan handoff QC
+
+**REQUIRED SKILL:** `verification-before-completion`, `finishing-a-development-branch`
+
+**Dependensi:** S09 selesai; semua perbaikan review telah diverifikasi.
+
+**Files:**
+- Modify: docs/superpowers/reviews/2026-10-16-stock-condition-verification.md.
+- Create: docs/superpowers/reviews/2026-10-16-stock-condition-cutover.md.
+
+- [ ] **Langkah 1:** Rekonsiliasi total historis dan saldo kondisi pada target test. Catat verifikasi komposisi saldo, backup, recovery, dan urutan deploy consumer.
+
+- [ ] **Langkah 2:** Jalankan broad gates sekali setelah kode stabil. Ulangi hanya scope yang evidence-nya menjadi tidak sah akibat perubahan.
+
+- [ ] **Langkah 3:** Catat data yang diuji, command, hasil, SHA migration/shared/ledger/adapters, serta test slot yang sudah dilepas.
+
+- [ ] **Langkah 4:** Susun cutover yang mencegah writer lama berjalan dengan unique key baru. Jangan deploy perubahan saldo tanpa reader/writer yang kompatibel.
+
+- [ ] **Langkah 5:** Siapkan PR ke main sesuai branch yang diverifikasi. Ready-to-merge memerlukan CI aktual; handoff fondasi ke QC Q00 memakai SHA yang sama dengan evidence.
+
+**Verification:**
+- Cwd packages/shared: bun run gate → lulus.
+- Cwd apps/api: bun run gate; bun run test; bun run test:migration → tiap command lulus dan target test aman.
+- Cwd apps/web: bun run gate; bun run test:ui; bun run build → lulus.
+- Cwd root: bun run check:workflow; bun run check:parity; bun run check:security; git diff --check → lulus.
+- CI SOP Gate, frontend-ui, integration/migration, dan security quality wajib lulus pada commit PR aktual.
+
+**Checkpoint:** Commit final hanya setelah evidence lengkap. Gunakan finishing-a-development-branch; jangan merge atau deploy tanpa otorisasi yang berlaku.
+
+## Matriks cakupan spec
+
+| Acceptance | Task pemilik |
+| --- | --- |
+| ST-01, ST-11 | S01, S02 |
+| ST-02, ST-04, ST-05, ST-06, ST-07 | S03, S06 |
+| ST-03, ST-08, ST-09 | S04 |
+| ST-10 | S05 |
+| ST-12, ST-13 | S06, S08 |
+| ST-14 | S07, S08 |
+| Bukti seluruh scope | S09, S10 |
+
+## Status evidence saat plan ditulis
+
+Spec telah disetujui; kontrak target dan plan masih berada pada fase review.
+Tidak ada source aplikasi, schema, migration, test fixture, atau environment yang diubah pada fase ini.
+Review format dan referensi plan bukan pengganti baseline test aplikasi.
