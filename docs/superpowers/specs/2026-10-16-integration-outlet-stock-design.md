@@ -260,3 +260,13 @@ Perubahan FE terbatas pada label scope, parser OpenAPI, dan halaman dokumentasi 
 | No cross-feature .service.ts import (FS1) | yes | Perubahan tetap di feature `integration-client` |
 | Layer direction (FL1-FL3) | yes | Content/labels/parser → components, arah yang sudah ada |
 | Leaf-prefix naming (FN1) | yes | Tidak ada file baru di FE |
+
+## 13. Amandemen (2026-10-16) — 503 saat pool DB penuh (#134)
+
+Keputusan user: opsi 2 dari issue #134 ("oke jadi opsi 2"). Dasar: bukti k6 (`docs/superpowers/reviews/2026-10-16-integration-outlet-stock-perf-k6.md`) dan probe Prisma 7.9.1 + adapter-pg: transaction yang tidak mendapat koneksi pool dalam `maxWait` gagal dengan `PrismaClientKnownRequestError` kode `P2028`.
+
+- Bila read transaction di §7.2 gagal dengan `P2028`, endpoint mengirim **503**, `code: "INTEGRATION_BUSY"`, header `Retry-After: 1`. Error lain tetap seperti sebelumnya.
+- `ServiceUnavailableError` mendapat parameter opsional `retryAfterSeconds`. `errorHandler` mengirim header `Retry-After` bila nilai itu ada. Pemakaian yang sudah ada (exchange rate) tidak berubah.
+- Helper `isPrismaTransactionStartTimeout(err)` di `lib/prisma-errors.ts` (kode `P2028`).
+- OpenAPI operasi stok mendapat respons 503 dengan header `Retry-After`. Daftar kode error mendapat `INTEGRATION_BUSY`. README tabel Error dan halaman dokumentasi (tab Error) mendapat baris 503.
+- Tidak mengubah semantik data, query, atau transaction. Ukuran pool tidak berubah.

@@ -1646,6 +1646,32 @@ Commit: `feat(web): show outlet stock rules in integration docs page` (`Closes #
 
 Commit: `fix(api): cover outlet stock in integration seed and smoke scripts` (`Closes #130` di PR).
 
+### Task 15: 503 + Retry-After saat pool penuh (issue #134, spec §13)
+
+**Owner:** BE executor. **REQUIRED SKILL:** `backend-service`, `backend-controller-routes`, `backend-testing`, `backend-type-safety`.
+**Files:** `apps/api/src/lib/errors.ts`, `apps/api/src/middleware/error.handler.ts`, `apps/api/src/lib/prisma-errors.ts`, `apps/api/src/modules/integration/outlet-stock/outlet-stock.service.ts`, `apps/api/src/lib/integration-openapi.ts`, `apps/api/src/test/integration/openapi.test.ts`, `docs/integration/openapi.v1.json` (generated), `docs/integration/README.md` (tabel Error), test baru/ubah di `apps/api/src/test/**`.
+**Verification:** test baru RED → GREEN; `cd apps/api && bun run gate` → 0; `src/test/integration/` → pass; drift OpenAPI lulus.
+
+1. `ServiceUnavailableError(message, code = "SERVICE_UNAVAILABLE", retryAfterSeconds?: number)` dengan field `readonly retryAfterSeconds?: number`.
+2. `errorHandler`: pada cabang `AppError`, bila `err instanceof ServiceUnavailableError && err.retryAfterSeconds !== undefined`, set `c.header("Retry-After", String(err.retryAfterSeconds))` sebelum `c.json`.
+3. `isPrismaTransactionStartTimeout(err: unknown): boolean` → `isPrismaError(err) && err.code === "P2028"`.
+4. Service: bungkus `prisma.$transaction(...)` di `getCurrentStock`; bila `isPrismaTransactionStartTimeout(err)` → `throw new ServiceUnavailableError("ERP sedang sibuk. Ulangi request setelah waktu di header Retry-After.", "INTEGRATION_BUSY", 1)`; error lain dilempar ulang.
+5. Test (TDD): unit helper (P2028 true; P2002 dan error biasa false); route test yang membuat `prisma.$transaction` menolak sekali dengan `new Prisma.PrismaClientKnownRequestError(…, { code: "P2028", clientVersion: Prisma.prismaVersion.client })` lewat `spyOn(prisma, "$transaction").mockRejectedValueOnce(...)` lalu `mockRestore()` → 503, `code` `INTEGRATION_BUSY`, header `Retry-After: 1`; error handler test untuk header (bila ada file test error handler, tambah di sana).
+6. OpenAPI: respons `"503"` pada operasi stok: `errorResponse("INTEGRATION_BUSY. Koneksi database ERP sedang penuh. Tunggu sesuai header Retry-After (detik), lalu ulangi request.")` + `headers: { "Retry-After": { schema: { type: "integer" } } }`; tambah `INTEGRATION_BUSY` ke daftar kode error; `openapi.test.ts` mengharapkan respons `["200","400","401","403","404","422","429","503"]`. Generate ulang JSON.
+7. README tabel Error: baris `| 503 | \`INTEGRATION_BUSY\` | Koneksi database ERP sedang penuh (endpoint stok outlet). Tunggu \`Retry-After\` detik, lalu ulangi request. |`.
+
+Commit: `fix(api): return 503 with Retry-After when the DB pool is busy` (`Closes #134` di PR).
+
+### Task 16: Baris 503 di halaman dokumentasi (issue #134)
+
+**Owner:** FE executor, setelah Task 15. **REQUIRED SKILL:** `frontend-testing`, `frontend-type-safety`. **Files:** `apps/web/src/features/integration-client/integration-docs.content.ts`, `apps/web/src/test/integration-client/integration-docs.test.ts`.
+**Verification:** `cd apps/web && bun run gate` → 0.
+
+1. `ERROR_GUIDE`: tambah `{ statuses: ["503"], meaning: "ERP sedang sibuk karena koneksi database penuh.", action: "Tunggu sesuai header Retry-After (detik), lalu ulangi request." }` sesudah baris 429.
+2. Test: daftar status endpoint stok menjadi `["200", "400", "401", "403", "404", "422", "429", "503"]`.
+
+Commit: `feat(web): document 503 busy response in integration docs page`.
+
 ## Verification ledger
 
 | Stage | Agent | Commit in → out | Command | Exit | Evidence |
