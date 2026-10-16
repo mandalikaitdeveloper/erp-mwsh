@@ -11,13 +11,13 @@
 **Spec:** `docs/superpowers/specs/2026-10-16-rbac-org-structure-design.md` (approved by the user on 2026-10-16 after spec review r1–r7; reviews in `docs/superpowers/reviews/2026-10-16-rbac-org-structure-spec-review-r*.md`).
 
 ## Execution Context
-- Plan approval: `PENDING`
-- Execution mode: `PENDING`
+- Plan approval: approved by the user on 2026-10-16 (plan review r5 APPROVED at `12ca12af`; record `ee26d45a`).
+- Execution mode: `1`
 - Executor: `orchestrated-pipeline`
-- Transport: `PENDING`
-- BE executor: `PENDING`
-- FE executor: `PENDING`
-- Reviewer: `codex:gpt-6-luna` (model_reasoning_effort=high) — user choice 2026-10-16 for spec review; confirm for plan/code.
+- Transport: `orca`
+- BE executor: `claude:claude-opus-5-5`
+- FE executor: `agy:gemini-3.8-flash-high`
+- Reviewer: `codex:gpt-6-luna` (model_reasoning_effort=high)
 - Review cap: 5
 - Readiness result: `PENDING`
 
