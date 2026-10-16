@@ -202,17 +202,19 @@ export async function assignPositionToAccount(
 
     const position = await getPosition(positionId);
 
-    const account = await prisma.account.findFirst({
-        where: { id: accountId },
-        select: { position: { select: { slug: true, is_system: true } } },
-    });
-    if (!account) throw new NotFoundError("Account tidak ditemukan");
-
-    if (!actor.is_system && (isProtectedPosition(position) || isProtectedPosition(account.position)))
-        throw new ForbiddenError("Posisi Developer atau System hanya dapat dikelola oleh akun System");
-
     try {
         return await prisma.$transaction(async (tx) => {
+            // Lock the row so the protection check and the update see the same Position.
+            await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM accounts WHERE id = ${accountId} FOR UPDATE`;
+            const account = await tx.account.findFirst({
+                where: { id: accountId },
+                select: { position: { select: { slug: true, is_system: true } } },
+            });
+            if (!account) throw new NotFoundError("Account tidak ditemukan");
+
+            if (!actor.is_system && (isProtectedPosition(position) || isProtectedPosition(account.position)))
+                throw new ForbiddenError("Posisi Developer atau System hanya dapat dikelola oleh akun System");
+
             const updated = await tx.account.update({
                 where: { id: accountId },
                 data: { position_id: positionId },

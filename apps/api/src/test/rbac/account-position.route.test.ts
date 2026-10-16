@@ -248,3 +248,38 @@ describe("PATCH /api/app/rbac/accounts/:id/position — protection (#108)", () =
         ).toBe(systemPositionId);
     });
 });
+
+describe("PATCH /api/app/rbac/accounts/:id/position — concurrent system assignment (#108 F1)", () => {
+    test("403 when a system Position is committed while the request waits", async () => {
+        const raceAccount = await prisma.account.create({
+            data: {
+                email: `${PREFIX}-race@test.local`,
+                password: "dummy-not-used-in-token-tests",
+                status: "ACTIVE",
+                position_id: validPositionId,
+            },
+        });
+
+        let request: Promise<Response> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await tx.account.update({
+                where: { id: raceAccount.id },
+                data: { position_id: systemPositionId },
+            });
+            request = Promise.resolve(
+                app.request(`${BASE}/${raceAccount.id}/position`, {
+                    method: "PATCH",
+                    headers: { ...auth(accountAssignToken), ...json },
+                    body: JSON.stringify({ position_id: validPositionId }),
+                }),
+            );
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+
+        const res = await request!;
+        expect(res.status).toBe(403);
+        expect(
+            (await prisma.account.findUniqueOrThrow({ where: { id: raceAccount.id } })).position_id,
+        ).toBe(systemPositionId);
+    });
+});
