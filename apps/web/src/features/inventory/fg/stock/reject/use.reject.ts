@@ -1,0 +1,142 @@
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { notificationAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import { rejectQueries } from "./reject.queries";
+import * as rejectService from "./reject.service";
+import type {
+    QueryRejectFGDTO,
+    RequestRejectFGDTO,
+    ResponseRejectFGDTO,
+} from "@erp/shared/inventory/fg/stock/reject/reject.schema";
+import type {
+    ResponseDocumentAttachmentDTO,
+} from "@erp/shared/inventory/document-attachment/document-attachment.schema";
+
+// 1. READ — list and detail via skipToken
+export function useRejectFG(params?: QueryRejectFGDTO, slug?: string) {
+    const isListActive = !!params && !slug;
+    const isDetailActive = !!slug && !params;
+
+    const list = useQuery({
+        queryKey: rejectQueries.list(params as QueryRejectFGDTO).queryKey,
+        queryFn: isListActive ? rejectQueries.list(params as QueryRejectFGDTO).queryFn : skipToken,
+    });
+    const detail = useQuery({
+        queryKey: rejectQueries.detail(slug ?? "").queryKey,
+        queryFn: isDetailActive ? rejectQueries.detail(slug as string).queryFn : skipToken,
+    });
+
+    const isLoading = (isListActive && list.isLoading) || (isDetailActive && detail.isLoading) || false;
+    const isError = (isListActive && list.isError) || (isDetailActive && detail.isError) || false;
+    const isFetching = (isListActive && list.isFetching) || (isDetailActive && detail.isFetching) || false;
+
+    return {
+        rejects: list.data,
+        reject: detail.data,
+        isLoading,
+        isError,
+        isFetching,
+        refetch: async () => {
+            await Promise.all([list.refetch(), detail.refetch()]);
+        },
+    };
+}
+
+// 2. WRITE — create reject
+export function useFormRejectFG() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const invalidate = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["outlet-stock"], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["forecast"], type: "all" }),
+        ]);
+
+    const create = useMutation<ResponseRejectFGDTO, ApiClientError, RequestRejectFGDTO>({
+        mutationKey: ["inventory.fg.stock.reject", "create"],
+        mutationFn: (body) => rejectService.create(body),
+        onSuccess: () => {
+            setNotif({ title: "Reject FG", message: "Dokumen reject FG berhasil dibuat" });
+            void invalidate();
+        },
+    });
+
+    return { create };
+}
+
+// 3. ACTION — reverse and attachments
+export function useActionRejectFG() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const invalidateAll = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["outlet-stock"], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["forecast"], type: "all" }),
+        ]);
+
+    const invalidateRejectsOnly = () =>
+        qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" });
+
+    const reverse = useMutation<
+        ResponseRejectFGDTO,
+        ApiClientError,
+        { slug: string; body: { expected_version: number; idempotency_key: string; reason: string } }
+    >({
+        mutationKey: ["inventory.fg.stock.reject", "reverse"],
+        mutationFn: ({ slug, body }) => rejectService.reverse(slug, body),
+        onSuccess: () => {
+            setNotif({ title: "Reverse Reject", message: "Dokumen reject FG berhasil dibatalkan (reverse)" });
+            void invalidateAll();
+        },
+    });
+
+    const uploadAttachment = useMutation<
+        ResponseDocumentAttachmentDTO,
+        ApiClientError,
+        { slug: string; formData: FormData }
+    >({
+        mutationKey: ["inventory.fg.stock.reject", "attachment", "upload"],
+        mutationFn: ({ slug, formData }) => rejectService.uploadAttachment(slug, formData),
+        onSuccess: () => {
+            setNotif({ title: "Upload Lampiran", message: "Lampiran berhasil diunggah" });
+            void invalidateRejectsOnly();
+        },
+    });
+
+    const deleteAttachment = useMutation<
+        ResponseDocumentAttachmentDTO,
+        ApiClientError,
+        {
+            slug: string;
+            attachmentSlug: string;
+            body: { expected_version: number; idempotency_key: string; reason?: string };
+        }
+    >({
+        mutationKey: ["inventory.fg.stock.reject", "attachment", "delete"],
+        mutationFn: ({ slug, attachmentSlug, body }) =>
+            rejectService.deleteAttachment(slug, attachmentSlug, body),
+        onSuccess: () => {
+            setNotif({ title: "Hapus Lampiran", message: "Lampiran berhasil dihapus" });
+            void invalidateRejectsOnly();
+        },
+    });
+
+    return { reverse, uploadAttachment, deleteAttachment };
+}
+
+// 4. QUERY WRAPPER
+export function useRejectFGQuery(params: QueryRejectFGDTO) {
+    const q = useRejectFG(params);
+    return {
+        data: q.rejects?.items ?? [],
+        meta: q.rejects,
+        ...q,
+    };
+}

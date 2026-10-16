@@ -23,7 +23,16 @@ describe("outlet stock service", () => {
     it("GETs /outlet/stock/:slug with an encoded slug and include_zero", async () => {
         apiFetchMock.mockResolvedValueOnce({
             outlet: { slug: "toko a", code: "A", name: "A", type: "RETAIL" }, period_month: "2026-10",
-            summary: { sku_count: 0, total_qty: 0, last_updated_at: null }, items: [], total: 0, page: 1, take: 25,
+            summary: {
+                sku_count: 0,
+                total_qty: 0,
+                good_qty: 0,
+                reject_qty: 0,
+                physical_qty: 0,
+                available_qty: 0,
+                last_updated_at: null,
+            },
+            items: [], total: 0, page: 1, take: 25,
         } as never);
         await stockService.detail("toko a", { include_zero: true, page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
         expect(apiFetchMock).toHaveBeenCalledWith("/outlet/stock/toko%20a", {
@@ -32,7 +41,22 @@ describe("outlet stock service", () => {
     });
 
     it("parses dates and rejects an invalid body with 502", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [{ slug: "a", code: "A", name: "A", type: "RETAIL", sku_count: 1, total_qty: 2, last_updated_at: "2026-10-12T03:00:00.000Z" }], total: 1, page: 1, take: 25 } as never);
+        apiFetchMock.mockResolvedValueOnce({
+            items: [{
+                slug: "a",
+                code: "A",
+                name: "A",
+                type: "RETAIL",
+                sku_count: 1,
+                total_qty: 2,
+                good_qty: 2,
+                reject_qty: 0,
+                physical_qty: 2,
+                available_qty: 2,
+                last_updated_at: "2026-10-12T03:00:00.000Z",
+            }],
+            total: 1, page: 1, take: 25,
+        } as never);
         const ok = await stockService.list({ page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
         expect(ok.items[0]?.last_updated_at).toBeInstanceOf(Date);
         apiFetchMock.mockResolvedValueOnce({ items: [{ slug: "a" }], total: 1, page: 1, take: 25 } as never);

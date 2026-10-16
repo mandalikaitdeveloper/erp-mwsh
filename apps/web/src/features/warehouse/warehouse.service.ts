@@ -21,6 +21,7 @@ type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (q: QueryWarehouseDTO = {}): QueryParams => ({
     search: q.search,
     type: q.type,
+    stock_role: q.stock_role,
     sortBy: q.sortBy,
     sortOrder: q.sortOrder,
     trash: q.trash ? true : undefined,
