@@ -152,7 +152,7 @@ LANDED_COST.
 
 Dipakai `prisma/seed.ts` dan seeder mandiri `bun run db:seed:charge-categories` (apps/api). Seeder
 mandiri aman untuk DB yang sudah berisi data: hanya membuat jenis yang belum ada (tidak menimpa editan
-Accounting) dan menambahkan `master:charge_category:read` ke posisi `staff-purchasing` bila belum ada.
+Accounting) dan menambahkan `master:charge_category:read` ke Role (Jabatan) `staff-purchasing` bila belum ada.
 Jalankan setelah `prisma migrate deploy`.
 
 ## 6. Aturan dan error

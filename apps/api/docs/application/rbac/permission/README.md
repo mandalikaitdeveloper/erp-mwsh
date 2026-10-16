@@ -31,7 +31,7 @@ Read-only scope. Endpoint ini mengembalikan daftar permission key (developer-def
 | `system:division:manage` | Kelola divisi | Pohon Divisi |
 | `system:position:manage` | Kelola posisi & urutan rank | Master Posisi, urutan rank, flag lintas divisi |
 | `system:role:manage` | Kelola jabatan & hak akses | Role dan `permissions`-nya (key baru) |
-| `system:account:assign` | Assign posisi ke akun | Assign Account ke Role |
+| `system:account:assign` | Assign akun ke jabatan | Assign Account ke Role |
 
 Deskripsi di atas sama dengan registry `packages/shared/src/rbac/permissions.ts`.
 

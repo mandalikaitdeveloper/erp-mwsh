@@ -148,7 +148,10 @@ type LoginResponseData = {
         email: string;
         status: "PENDING" | "ACTIVE" | "SUSPENDED";
         role: string;                // Role.slug
+        position: { name: string; slug: string }; // master Position dari Role
+        division: { name: string; slug: string }; // Division dari Role
         permissions: string[];       // Permission.key[]
+        is_system: boolean;          // Role.position.is_system
         profile: { first_name: string; last_name: string | null; photo: string | null };
     };
     accessToken: string;             // "v3.local.<base64url>"
@@ -175,7 +178,10 @@ type MeResponseData = {
         email: string;
         status: "PENDING" | "ACTIVE" | "SUSPENDED";
         role: string;                // Role.slug
+        position: { name: string; slug: string }; // master Position dari Role
+        division: { name: string; slug: string }; // Division dari Role
         permissions: string[];       // Permission.key[]
+        is_system: boolean;          // Role.position.is_system
         profile: { first_name: string; last_name: string | null; photo: string | null };
         created_at: string;
     };

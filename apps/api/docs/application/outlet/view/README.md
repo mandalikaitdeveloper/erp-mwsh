@@ -141,8 +141,8 @@ export type ResponseOutletViewDTO = z.infer<typeof ResponseOutletViewSchema>;
 
 Auth is existing application PASETO Bearer + active-account gate. Both routes
 explicitly require the kind-specific read key, independent from upload grants.
-System position bypass follows the shared RBAC implementation; non-system roles
-must receive new read permissions through normal position management.
+System Role bypass follows the shared RBAC implementation; non-system Roles
+must receive new read permissions through normal Role permission management.
 
 | Query | Constraint |
 | --- | --- |
