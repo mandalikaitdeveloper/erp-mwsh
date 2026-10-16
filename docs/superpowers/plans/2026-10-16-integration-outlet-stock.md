@@ -14,13 +14,14 @@
 ---
 
 ## Execution Context
-- Execution mode: `PENDING`
-- Executor: `PENDING`
-- Transport: `PENDING`
-- BE executor: `PENDING`
-- FE executor: `PENDING`
-- Reviewer: `PENDING`
-- Review cap: `PENDING`
+- Execution mode: `1` (FULL EXECUTION; dipilih user 2026-10-16)
+- Executor: `orchestrated-pipeline`
+- Transport: `orca` (dipilih user; Orca run `run_d5d447066a59`, coordinator `term_ed92c33a-2ccf-4751-95ac-0b8e0739934c`)
+- BE executor: `codex:gpt-6-luna`
+- FE executor: `agy:default` (Orca agent id `antigravity`, model dari config AGY). User memilih "AGY + skip-permissions"; smoke test `orca` lulus tanpa prompt izin, jadi `--dangerously-skip-permissions` tidak dipakai. Flag itu tetap disetujui user hanya untuk fallback baris `cli` AGY.
+- Reviewer: `codex:gpt-6-luna` (`codex exec -s read-only`; dikonfirmasi user)
+- Review cap: 5 (dikonfirmasi user)
+- Readiness: Antigravity via `orca` lulus (dispatch `ctx_96edf4ebcc2b`, 2026-10-16). Codex via `orca` gagal di `agent_readiness` karena prompt update 0.162.1 → 0.163.0 (dispatch `ctx_e3e31b99133e`); user meng-update Codex, lalu smoke test diulang sebelum P1.
 - Base: `main` @ `787097ed`; branch `feature/outlet-stock-integration`; worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Stock_outlet_api`.
 - Contract commit: `PENDING` (diisi setelah Task 5).
 
@@ -30,7 +31,7 @@ Diisi coordinator saat readiness, sebelum P1.
 
 | Owner | PostgreSQL | Redis db | Command scope | Handle / PID | Released |
 |---|---|---|---|---|---|
-| BE executor | `PENDING` | `PENDING` | `packages/shared` tests, `apps/api` tests | | |
+| BE executor | `flamboyan_test` @ localhost:5432 (`apps/api/.env.test`, disalin dari checkout utama di Task 0) | 2 | `packages/shared` tests, `apps/api` tests | | |
 | Coordinator (P4) | sama dengan BE, setelah BE settle | sama | root gate | | |
 
 FE executor tidak memakai PostgreSQL/Redis.
