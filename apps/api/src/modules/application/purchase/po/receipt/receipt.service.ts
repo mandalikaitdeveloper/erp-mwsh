@@ -78,6 +78,8 @@ const periodStartUtc = (value: Date): Date =>
 const currentPeriodMonth = (): Date => periodStartUtc(new Date());
 
 const MAX_OVER_RECEIPT_TOLERANCE = new Prisma.Decimal("0.10");
+// Legacy receipt and reversal change GOOD only; HOLD and REJECT stay untouched (spec §7).
+const LEGACY_RECEIPT_CONDITION = "GOOD" as const;
 
 const assertWithinCorrectionWindow = (target: Date): void => {
   const current = currentPeriodMonth();
@@ -424,7 +426,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     SELECT id, rm_id, period_month, qty, qty_before
     FROM rm_stocks
     WHERE location_id = ${warehouse.id}
-      AND stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
+      AND stock_condition = 'GOOD' -- legacy receipt posts GOOD only
       AND rm_id IN (${Prisma.join(sortedRmIds)})
       AND period_month >= ${receiptPeriod}
     ORDER BY rm_id, period_month
@@ -438,7 +440,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     SELECT DISTINCT ON (rm_id) rm_id, qty
     FROM rm_stocks
     WHERE location_id = ${warehouse.id}
-      AND stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
+      AND stock_condition = 'GOOD' -- legacy receipt posts GOOD only
       AND rm_id IN (${Prisma.join(sortedRmIds)})
       AND period_month < ${receiptPeriod}
     ORDER BY rm_id, period_month DESC
@@ -482,7 +484,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       FROM (VALUES ${Prisma.join(deltaRows)}) AS delta(rm_id, qty)
       WHERE stock.rm_id = delta.rm_id
         AND stock.location_id = ${warehouse.id}
-        AND stock.stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
+        AND stock.stock_condition = 'GOOD' -- legacy receipt posts GOOD only
         AND stock.period_month > ${receiptPeriod}
     `;
   }
@@ -605,12 +607,12 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     ),
     inserted AS (
       INSERT INTO stock_movements (
-        id, entity_type, entity_id, location_id, period_month, type,
+        id, entity_type, entity_id, location_id, period_month, type, stock_condition,
         qty, qty_before, qty_after, reason, created_by, created_at
       )
       SELECT
         id, 'RM'::"MovementEntityType", entity_id,
-        ${warehouse.id}, ${receiptPeriod}::date, 'IN'::"MovementType",
+        ${warehouse.id}, ${receiptPeriod}::date, 'IN'::"MovementType", 'GOOD'::"StockCondition",
         qty, qty_before, qty_after,
         ${`Purchase receipt ${receiptNumber}`}, ${actorEmail}, NOW()
       FROM numbered
@@ -839,7 +841,7 @@ const postReversalTransaction = async (
     SELECT id, rm_id, period_month, qty, qty_before
     FROM rm_stocks
     WHERE location_id = ${warehouse.id}
-      AND stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
+      AND stock_condition = 'GOOD' -- legacy receipt posts GOOD only
       AND rm_id IN (${Prisma.join(sortedRmIds)})
       AND period_month >= ${reversalPeriod}
     ORDER BY rm_id, period_month
@@ -849,7 +851,7 @@ const postReversalTransaction = async (
   const [priorStock] = await tx.$queryRaw<Array<{ qty: Prisma.Decimal }>>`
     SELECT qty FROM rm_stocks
     WHERE location_id = ${warehouse.id}
-      AND stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
+      AND stock_condition = 'GOOD' -- legacy receipt posts GOOD only
       AND rm_id = ${sortedRmIds[0]!}
       AND period_month < ${reversalPeriod}
     ORDER BY period_month DESC
@@ -939,13 +941,13 @@ const postReversalTransaction = async (
     where: { rm_stock_period_unique: {
       rm_id: originalItem.rm_id,
       location_id: warehouse.id,
-      stock_condition: "GOOD", // BRIDGE (S02B → S05)
+      stock_condition: LEGACY_RECEIPT_CONDITION,
       period_month: reversalPeriod,
     } },
     create: {
       rm_id: originalItem.rm_id,
       location_id: warehouse.id,
-      stock_condition: "GOOD", // BRIDGE (S02B → S05)
+      stock_condition: LEGACY_RECEIPT_CONDITION,
       period_month: reversalPeriod,
       qty: reversalBalance,
       qty_before: currentBalance,
@@ -966,7 +968,7 @@ const postReversalTransaction = async (
         updated_at = NOW()
     WHERE stock.rm_id = ${originalItem.rm_id}
       AND stock.location_id = ${warehouse.id}
-      AND stock.stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
+      AND stock.stock_condition = 'GOOD' -- legacy receipt posts GOOD only
       AND stock.period_month > ${reversalPeriod}
   `;
 
@@ -1005,6 +1007,7 @@ const postReversalTransaction = async (
       location_id: originalItem.warehouse_id,
       period_month: reversalPeriod,
       type: "CORRECTION",
+      stock_condition: LEGACY_RECEIPT_CONDITION,
       qty: originalItem.qty,
       qty_before: currentBalance,
       qty_after: reversalBalance,

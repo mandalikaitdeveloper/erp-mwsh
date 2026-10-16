@@ -1,0 +1,65 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import { createDraft, detail, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
+import type { RequestUser } from "../../../types/index.js";
+
+// S05 Langkah 4: a PO destination must be a STANDARD RAW_MATERIAL warehouse; QC_INCOMING is not a destination.
+const PREFIX = `PDW${Date.now().toString(36).slice(-6)}-`;
+const ACTOR_EMAIL = "po-destination@example.test";
+const systemActor: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR_EMAIL, is_system: true };
+const fixture = { supplier: "", rm: "", standard: "", qc: "" };
+
+async function cleanup(): Promise<void> {
+    const suppliers = await prisma.supplier.findMany({ where: { code: { startsWith: PREFIX } }, select: { id: true } });
+    const supplierIds = suppliers.map((supplier) => supplier.id);
+    const pos = await prisma.purchaseOrder.findMany({ where: { supplier_id: { in: supplierIds } }, select: { id: true } });
+    const poIds = pos.map((po) => po.id);
+    await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
+    await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
+    await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.warehouse.deleteMany({ where: { name: { startsWith: PREFIX } } });
+}
+
+beforeEach(async () => {
+    await cleanup();
+    const supplier = await prisma.supplier.create({ data: { code: PREFIX, slug: PREFIX.toLowerCase(), name: PREFIX, source: "LOCAL", updated_by: ACTOR_EMAIL } });
+    const rm = await prisma.rawMaterial.create({ data: { slug: `${PREFIX}rm`.toLowerCase(), barcode: `${PREFIX}RM`, name: `${PREFIX}RM`, updated_by: ACTOR_EMAIL } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    const standard = await prisma.warehouse.create({ data: { slug: `${PREFIX}std`.toLowerCase(), name: `${PREFIX}standard`, type: ["RAW_MATERIAL"] } });
+    const qc = await prisma.warehouse.create({ data: { slug: `${PREFIX}qc`.toLowerCase(), name: `${PREFIX}qc`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+    Object.assign(fixture, { supplier: supplier.slug, rm: rm.slug, standard: standard.slug, qc: qc.slug });
+});
+
+afterEach(cleanup);
+
+const draftBody = (destination: string) => ({
+    supplier_slug: fixture.supplier,
+    destination_warehouse_slug: destination,
+    po_date: new Date(),
+    items: [{ rm_slug: fixture.rm, ordered_qty: 1, manual_qty: 1, manual_reason: "Destination fixture", unit_price: 1000, allocations: [] }],
+});
+
+describe("PO destination warehouse role", () => {
+    test("a STANDARD RAW_MATERIAL warehouse is a valid destination", async () => {
+        const draft = await createDraft(draftBody(fixture.standard), systemActor, undefined, ACTOR_EMAIL);
+        expect(draft.destination_warehouse?.slug).toBe(fixture.standard);
+    });
+
+    test("create rejects a QC_INCOMING destination", async () => {
+        await expect(createDraft(draftBody(fixture.qc), systemActor, undefined, ACTOR_EMAIL)).rejects.toMatchObject({ statusCode: 422 });
+        expect(await prisma.purchaseOrder.count({ where: { supplier: { code: PREFIX } } })).toBe(0);
+    });
+
+    test("replace rejects a QC_INCOMING destination", async () => {
+        const draft = await createDraft(draftBody(fixture.standard), systemActor, undefined, ACTOR_EMAIL);
+        const po = await detail(draft.slug, systemActor);
+        await expect(replaceDraft(draft.slug, { ...draftBody(fixture.qc), expected_version: po.version }, systemActor, undefined, ACTOR_EMAIL))
+            .rejects.toMatchObject({ statusCode: 422 });
+        expect((await detail(draft.slug, systemActor)).destination_warehouse?.slug).toBe(fixture.standard);
+    });
+});

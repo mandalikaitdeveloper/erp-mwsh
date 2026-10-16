@@ -108,6 +108,43 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
         expect(body.data.qty).toBe(15);
     });
 
+    // afterEach cleanup removes the fixture RM, so each idempotency test restores it.
+    const restoreRm = () => prisma.rawMaterial.upsert({
+        where: { slug: "rt-rstk-rm" },
+        update: { deleted_at: null },
+        create: { barcode: "RT-RSTK-RM", slug: "rt-rstk-rm", name: "Route Stock RM" },
+    });
+
+    test("identical HTTP retry returns 201 then 200 with one movement and one activity log (ST-05)", async () => {
+        await restoreRm();
+        const reason = `Route idem ${crypto.randomUUID()}`;
+        const body = JSON.stringify({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 2, reason, idempotency_key: crypto.randomUUID() });
+        const first = await app.request("/api/app/inventory/rm/stock/adjust", { method: "POST", headers: json(superToken), body });
+        const retry = await app.request("/api/app/inventory/rm/stock/adjust", { method: "POST", headers: json(superToken), body });
+        expect(first.status).toBe(201);
+        expect(retry.status).toBe(200);
+        const firstBody = await first.json() as { data: { movement_id: number; replayed: boolean } };
+        const retryBody = await retry.json() as { data: { movement_id: number; replayed: boolean } };
+        expect(firstBody.data.replayed).toBe(false);
+        expect(retryBody.data).toMatchObject({ movement_id: firstBody.data.movement_id, replayed: true });
+        expect(await prisma.stockMovement.count({ where: { reason } })).toBe(1);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: reason } } })).toBe(1);
+    });
+
+    test("409 for the same key with a different payload; 422 without a key", async () => {
+        await restoreRm();
+        const key = crypto.randomUUID();
+        const send = (payload: Record<string, unknown>) => app.request("/api/app/inventory/rm/stock/adjust", {
+            method: "POST", headers: json(superToken), body: JSON.stringify(payload),
+        });
+        const base = { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 2, reason: "Route conflict" };
+        expect((await send({ ...base, idempotency_key: key })).status).toBe(201);
+        const conflict = await send({ ...base, qty: 3, idempotency_key: key });
+        expect(conflict.status).toBe(409);
+        expect(await conflict.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+        expect((await send(base)).status).toBe(422);
+    });
+
     test("403 without inventory:rm-stock:write", async () => {
         const res = await app.request("/api/app/inventory/rm/stock/adjust", {
             method: "POST",

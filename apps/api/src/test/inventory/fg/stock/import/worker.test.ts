@@ -1,0 +1,56 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../../../config/prisma.js";
+import * as importService from "../../../../../modules/application/inventory/fg/stock/import/import.service.js";
+import { processFGStockImportJob } from "../../../../../modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.js";
+
+// S05 Langkah 2b: CONDITION flows from the preview cache through the worker to the bulk writer.
+const ACTOR = "fg-stock-worker.test@test.local";
+const now = new Date();
+const periodMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+const period = `${periodMonth.getUTCFullYear()}-${String(periodMonth.getUTCMonth() + 1).padStart(2, "0")}`;
+const ids = { fg: "", wh: "", outlet: "" };
+
+async function cleanup() {
+    await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: "FG-WRK-" } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "FG-WRK-" } } });
+    await prisma.warehouse.deleteMany({ where: { slug: "fg-wrk-wh" } });
+    await prisma.outlet.deleteMany({ where: { code: "FG-WRK-OUT" } });
+}
+
+beforeEach(async () => {
+    await cleanup();
+    ids.fg = (await prisma.finishGood.create({ data: { code: "FG-WRK-1", slug: "fg-wrk-1", name: "FG Worker" } })).id;
+    ids.wh = (await prisma.warehouse.create({ data: { slug: "fg-wrk-wh", name: "FG Worker WH", type: ["FINISH_GOODS"] } })).id;
+    ids.outlet = (await prisma.outlet.create({ data: { code: "FG-WRK-OUT", slug: "fg-wrk-out", name: "FG Worker Outlet" } })).id;
+});
+afterEach(cleanup);
+
+const balance = async (locationId: string, condition: "GOOD" | "REJECT") =>
+    (await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id: locationId, stock_condition: condition, period_month: periodMonth } } }))?.qty ?? null;
+
+const runJob = (importId: string) => processFGStockImportJob({
+    data: { import_id: importId, actorEmail: ACTOR, period_month: period },
+    updateProgress: async () => undefined,
+});
+
+describe("processFGStockImportJob — preview to worker to balance", () => {
+    test("GOOD, REJECT, and QTY 0 rows set only their own condition at a warehouse and an outlet", async () => {
+        await prisma.fGStock.createMany({ data: [
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 90 },
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 10 },
+            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: periodMonth, qty: 4 },
+        ] });
+        const preview = await importService.preview(Buffer.from(
+            "CODE,LOCATION,CONDITION,QTY\nFG-WRK-1,fg-wrk-wh,GOOD,100\nFG-WRK-1,FG-WRK-OUT,REJECT,6\nFG-WRK-1,fg-wrk-wh,REJECT,0\n",
+        ), ACTOR);
+        expect(preview.valid).toBe(3);
+
+        const result = await runJob(preview.import_id);
+        expect(result).toMatchObject({ total: 3, applied: 3, skipped: 0 });
+        expect(await balance(ids.wh, "GOOD")).toBe(100);
+        expect(await balance(ids.wh, "REJECT")).toBe(0);
+        expect(await balance(ids.outlet, "REJECT")).toBe(6);
+        expect(await balance(ids.outlet, "GOOD")).toBe(4);
+    });
+});

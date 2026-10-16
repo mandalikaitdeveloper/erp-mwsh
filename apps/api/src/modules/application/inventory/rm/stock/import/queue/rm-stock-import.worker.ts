@@ -4,7 +4,8 @@ import { prisma } from "../../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../../config/redis.js";
 import { logger } from "../../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../../lib/utils/import.cache.js";
-import { applyRMStockImport } from "../bulk/bulk.upsert.js";
+import { RMStockConditionEnumSchema } from "@erp/shared/enums";
+import { applyRMStockImport, type BulkRMStockRow } from "../bulk/bulk.upsert.js";
 import {
   RMStockImportJobPayloadSchema,
   type RMStockImportJobPayload,
@@ -14,8 +15,9 @@ import {
 
 const PREFIX = "rm:stock:import";
 
+// Only the job data and progress are used, so tests drive the job without a queue.
 export async function processRMStockImportJob(
-  job: Job<RMStockImportJobPayload>,
+  job: Pick<Job<RMStockImportJobPayload>, "data" | "updateProgress">,
 ): Promise<RMStockImportJobResult> {
   const { import_id, actorEmail, period_month } = RMStockImportJobPayloadSchema.parse(
     job.data,
@@ -51,6 +53,8 @@ export async function processRMStockImportJob(
       where: {
         slug: { in: locations },
         type: { has: "RAW_MATERIAL" },
+        // QC_INCOMING balances change only through QC documents.
+        stock_role: "STANDARD",
         deleted_at: null,
       },
       select: { id: true, slug: true },
@@ -64,7 +68,7 @@ export async function processRMStockImportJob(
   await job.updateProgress(40);
 
   const warnings: string[] = [];
-  const bulkRows: { rm_id: string; location_id: string; qty: number }[] = [];
+  const bulkRows: BulkRMStockRow[] = [];
   let skipped = 0;
 
   for (const r of validRows) {
@@ -77,7 +81,14 @@ export async function processRMStockImportJob(
       );
       continue;
     }
-    bulkRows.push({ rm_id: rmId, location_id: locId, qty: r.qty });
+    // The cache comes from Redis: the condition is validated again before it reaches the writer.
+    const condition = RMStockConditionEnumSchema.safeParse(r.condition);
+    if (!condition.success) {
+      skipped++;
+      warnings.push(`Baris BARCODE=${r.barcode} LOCATION=${r.location} dilewati — CONDITION '${r.condition}' tidak valid`);
+      continue;
+    }
+    bulkRows.push({ rm_id: rmId, location_id: locId, stock_condition: condition.data, qty: r.qty });
   }
 
   await job.updateProgress(60);

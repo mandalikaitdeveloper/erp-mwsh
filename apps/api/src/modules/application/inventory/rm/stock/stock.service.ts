@@ -5,8 +5,9 @@ import {
     isPrismaNotFoundError,
     isPrismaUniqueError,
 } from "../../../../../lib/prisma-errors.js";
-import { NotFoundError, BadRequestError } from "../../../../../lib/errors.js";
-import type { PaginatedResponse } from "../../../../../types/index.js";
+import { AppError, NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { postStockEntries, stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import type { PaginatedResponse, RequestUser } from "../../../../../types/index.js";
 import type {
     QueryRMStockDTO,
     QueryRMStockSummaryDTO,
@@ -88,30 +89,6 @@ function last7Months(): Date[] {
     return Array.from({ length: 7 }, (_, i) =>
         new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (6 - i), 1)),
     );
-}
-
-async function resolveExactOrAsOf(
-    tx: Prisma.TransactionClient,
-    rmId: string,
-    locationId: string,
-    targetMonth: Date,
-): Promise<{ exact: boolean; qty: number; qty_before: number }> {
-    const exact = await tx.$queryRaw<{ qty: number; qty_before: number }[]>`
-        SELECT qty, qty_before FROM rm_stocks
-        WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month = ${targetMonth}
-        FOR UPDATE
-    `;
-    if (exact[0]) return { exact: true, qty: Number(exact[0].qty), qty_before: Number(exact[0].qty_before) };
-
-    const asOf = await tx.$queryRaw<{ qty: number }[]>`
-        SELECT qty FROM rm_stocks
-        WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month < ${targetMonth}
-        ORDER BY period_month DESC
-        LIMIT 1
-    `;
-    // Carry-forward: a month without its own row opens at the latest earlier month's qty.
-    const carried = asOf[0] ? Number(asOf[0].qty) : 0;
-    return { exact: false, qty: carried, qty_before: carried };
 }
 
 const pivotStocks = (
@@ -395,10 +372,61 @@ export const summary = async (
     return { items, total, page: Number(query.page ?? 1), take, query };
 };
 
+// Idempotency scope per actor (contract §4): the same key from another actor is a new request.
+const ADJUST_SCOPE = "RM_STOCK_ADJUST";
+
+type AdjustActor = Pick<RequestUser, "id" | "email">;
+type ReplayClient = Pick<Prisma.TransactionClient, "stockMovement" | "rawMaterial" | "warehouse">;
+
+const adjustRequestHash = (data: RequestAdjustRMStockDTO): string =>
+    stockRequestHash({
+        rm_slug: data.rm_slug,
+        location_slug: data.location_slug,
+        period_month: data.period_month ?? null,
+        mode: data.mode,
+        qty: new Prisma.Decimal(data.qty).toFixed(2),
+        reason: data.reason,
+    });
+
+// Returns the first result for an identical retry; a different payload on the same key is a conflict.
+async function findAdjustReplay(
+    client: ReplayClient,
+    scope: string,
+    key: string,
+    requestHash: string,
+): Promise<ResponseRMStockAdjustDTO | null> {
+    const movement = await client.stockMovement.findFirst({
+        where: { idempotency_scope: scope, idempotency_key: key },
+    });
+    if (!movement) return null;
+    if (movement.request_hash !== requestHash) {
+        throw new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
+    }
+    const [rm, wh] = await Promise.all([
+        client.rawMaterial.findUnique({ where: { id: movement.entity_id }, select: { name: true } }),
+        client.warehouse.findUnique({ where: { id: movement.location_id }, select: { slug: true } }),
+    ]);
+    return {
+        rm_name: rm?.name ?? "",
+        location_code: wh?.slug ?? "",
+        period_month: formatPeriodMonth(movement.period_month),
+        qty: Number(movement.qty_after),
+        qty_before: Number(movement.qty_before),
+        movement_id: movement.id,
+        replayed: true,
+    };
+}
+
 export const adjust = async (
     data: RequestAdjustRMStockDTO,
-    actorEmail: string,
+    actor: AdjustActor,
 ): Promise<ResponseRMStockAdjustDTO> => {
+    const scope = `${ADJUST_SCOPE}:${actor.id}`;
+    const requestHash = adjustRequestHash(data);
+    // The replay lookup runs before the window and balance checks.
+    const replay = await findAdjustReplay(prisma, scope, data.idempotency_key, requestHash);
+    if (replay) return replay;
+
     const targetMonth = data.period_month
         ? parsePeriodMonth(data.period_month)
         : currentPeriodMonth();
@@ -423,68 +451,52 @@ export const adjust = async (
             if (!wh) {
                 throw new NotFoundError("Lokasi tidak ditemukan");
             }
+            if (wh.stock_role === "QC_INCOMING") {
+                throw new BadRequestError(
+                    "Saldo gudang QC_INCOMING hanya berubah melalui dokumen QC",
+                    "WAREHOUSE_STOCK_ROLE_INVALID",
+                );
+            }
 
-            const { qty: qtyBefore } = await resolveExactOrAsOf(tx, rm.id, wh.id, targetMonth);
-            const qtyAfter =
-                data.mode === "IN" ? qtyBefore + data.qty : qtyBefore - data.qty;
-
-            const movement = await tx.stockMovement.create({
-                data: {
+            // Generic adjustment targets GOOD only; HOLD and REJECT keep their balances.
+            const [posting] = await postStockEntries(
+                tx,
+                [{
                     entity_type: "RM",
                     entity_id: rm.id,
                     location_id: wh.id,
+                    stock_condition: "GOOD",
                     period_month: targetMonth,
-                    type: data.mode,
-                    qty: data.qty,
-                    qty_before: qtyBefore,
-                    qty_after: qtyAfter,
+                    delta: data.mode === "IN" ? data.qty : -data.qty,
+                }],
+                {
+                    posting_group_id: crypto.randomUUID(),
+                    actor: actor.email,
                     reason: data.reason,
-                    created_by: actorEmail,
+                    idempotency: { scope, key: data.idempotency_key, request_hash: requestHash },
                 },
-            });
-
-            await tx.rMStock.upsert({
-                where: {
-                    rm_stock_period_unique: {
-                        rm_id: rm.id,
-                        location_id: wh.id,
-                        stock_condition: "GOOD", // BRIDGE (S02B → S05)
-                        period_month: targetMonth,
-                    },
-                },
-                create: {
-                    rm_id: rm.id,
-                    location_id: wh.id,
-                    stock_condition: "GOOD", // BRIDGE (S02B → S05)
-                    period_month: targetMonth,
-                    qty: qtyAfter,
-                    qty_before: qtyBefore,
-                    updated_by: actorEmail,
-                },
-                update: {
-                    qty: qtyAfter,
-                    qty_before: qtyBefore,
-                    updated_by: actorEmail,
-                },
-            });
+            );
 
             return {
                 rm_name: rm.name,
                 location_code: wh.slug,
                 period_month: formatPeriodMonth(targetMonth),
-                qty: qtyAfter,
-                qty_before: qtyBefore,
-                movement_id: movement.id,
-                replayed: false, // BRIDGE (S02B → S05): no replay until S05 Step 2c
+                qty: posting!.qty_after.toNumber(),
+                qty_before: posting!.qty_before.toNumber(),
+                movement_id: posting!.movement_id,
+                replayed: false,
             };
         });
     } catch (err) {
-        if (err instanceof NotFoundError || err instanceof BadRequestError)
-            throw err;
+        if (err instanceof AppError) throw err;
+        if (isPrismaUniqueError(err)) {
+            // A concurrent identical request committed first: return its result.
+            const concurrent = await findAdjustReplay(prisma, scope, data.idempotency_key, requestHash);
+            if (concurrent) return concurrent;
+            throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
+        }
         if (isPrismaNotFoundError(err))
             throw new NotFoundError("Data tidak ditemukan");
-        if (isPrismaUniqueError(err))
-            throw new BadRequestError("Konflik data, coba lagi");
         throw err;
     }
 };

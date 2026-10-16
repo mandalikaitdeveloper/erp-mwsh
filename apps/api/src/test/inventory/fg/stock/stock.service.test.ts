@@ -7,6 +7,7 @@ import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
 
 const ACTOR = "stock.test@test.local";
+const ACTOR_USER = { id: "fg-stock-actor", email: ACTOR };
 const now = new Date();
 const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
 
@@ -223,7 +224,7 @@ describe("stockService.adjust", () => {
     test("creates FGStock + movement on first IN (lazy seed)", async () => {
         const result = await stockService.adjust(
             { fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening", idempotency_key: crypto.randomUUID() },
-            ACTOR,
+            ACTOR_USER,
         );
 
         expect(result.fg_code).toBe("ADJ-FG-" + tag);
@@ -253,7 +254,7 @@ describe("stockService.adjust", () => {
 
         const result = await stockService.adjust(
             { fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 3, reason: "Carry", idempotency_key: crypto.randomUUID() },
-            ACTOR,
+            ACTOR_USER,
         );
 
         expect(result.qty_before).toBe(12);
@@ -267,8 +268,8 @@ describe("stockService.adjust", () => {
     });
 
     test("updates FGStock on subsequent IN", async () => {
-        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR);
-        const result = await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Second", idempotency_key: crypto.randomUUID() }, ACTOR);
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
+        const result = await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Second", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
 
         expect(result.qty).toBe(15);
         expect(result.qty_before).toBe(10);
@@ -277,10 +278,10 @@ describe("stockService.adjust", () => {
     // Spec: a balance cannot become negative. S01 enforces it with fg_stocks_qty_nonnegative_check;
     // S05 replaces the database error with the STOCK_INSUFFICIENT guard.
     test("rejects an OUT that makes FGStock negative and keeps the balance", async () => {
-        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR);
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
         await expect(
-            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell", idempotency_key: crypto.randomUUID() }, ACTOR),
-        ).rejects.toThrow();
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
+        ).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
 
         const stock = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: fgId, location_id: locId, period_month: periodMonth } });
         expect(Number(stock.qty)).toBe(5);
@@ -289,23 +290,23 @@ describe("stockService.adjust", () => {
 
     test("throws 404 for invalid location_slug", async () => {
         await expect(
-            stockService.adjust({ fg_slug: fgSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }, ACTOR),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
         ).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("throws 400 for soft-deleted FG", async () => {
         await prisma.finishGood.update({ where: { id: fgId }, data: { deleted_at: new Date() } });
         await expect(
-            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }, ACTOR),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     test("race condition: 2 parallel IN adjusts don't lose an update", async () => {
-        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed", idempotency_key: crypto.randomUUID() }, ACTOR);
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
 
         await Promise.all([
-            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent A", idempotency_key: crypto.randomUUID() }, ACTOR),
-            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent B", idempotency_key: crypto.randomUUID() }, ACTOR),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent A", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent B", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
         ]);
 
         const stock = await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: fgId, location_id: locId, stock_condition: "GOOD", period_month: periodMonth } } });
@@ -366,5 +367,72 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         const result = await stockService.summary(QueryFGStockSummarySchema.parse({ search: "STK-TEST-COND" }));
         const current = result.items.find((row) => row.slug === "stk-test-cond-fg")!.months.at(-1)!;
         expect(current).toMatchObject({ total_qty: 80, good_qty: 67, reject_qty: 13, physical_qty: 80, available_qty: 67 });
+    });
+});
+
+describe("stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)", () => {
+    const IDEM_ACTOR = { id: "fg-idem-actor", email: ACTOR };
+    const OTHER_ACTOR = { id: "fg-idem-other", email: ACTOR };
+    const ids = { fg: "", wh: "", outlet: "" };
+    const fgSlug = "stk-test-idem-fg";
+    const payload = (overrides: Partial<Parameters<typeof stockService.adjust>[0]> = {}) => ({
+        fg_slug: fgSlug, location_slug: "stk-idem-fg-wh", mode: "IN" as const, qty: 5, reason: "Idem", idempotency_key: crypto.randomUUID(), ...overrides,
+    });
+    const stockOf = async (location_id: string, condition: "GOOD" | "REJECT") =>
+        (await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id, stock_condition: condition, period_month: periodMonth } } }))?.qty ?? null;
+
+    async function cleanupIdem() {
+        await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+        await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: "STK-TEST-IDEM" } } } });
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: "STK-TEST-IDEM" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-idem-fg-" } } });
+        await prisma.outlet.deleteMany({ where: { code: { startsWith: "STK-IDEM-" } } });
+    }
+
+    beforeEach(async () => {
+        await cleanupIdem();
+        ids.fg = (await prisma.finishGood.create({ data: { code: "STK-TEST-IDEM-FG", slug: fgSlug, name: "Idem FG" } })).id;
+        ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-idem-fg-wh", name: "Idem FG WH", type: ["FINISH_GOODS"] } })).id;
+        ids.outlet = (await prisma.outlet.create({ data: { code: "STK-IDEM-O1", slug: "stk-idem-o1", name: "Idem Outlet" } })).id;
+    });
+    afterEach(cleanupIdem);
+
+    test("adjust changes GOOD only and keeps REJECT at a warehouse and an outlet", async () => {
+        await prisma.fGStock.createMany({ data: [
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 20 },
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 5 },
+            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "REJECT", period_month: periodMonth, qty: 2 },
+        ] });
+        const result = await stockService.adjust(payload({ mode: "OUT", qty: 15 }), IDEM_ACTOR);
+        expect(result).toMatchObject({ qty_before: 20, qty: 5, replayed: false });
+        expect(await stockOf(ids.wh, "GOOD")).toBe(5);
+        expect(await stockOf(ids.wh, "REJECT")).toBe(5);
+        await stockService.adjust(payload({ location_slug: "STK-IDEM-O1", qty: 3 }), IDEM_ACTOR);
+        expect(await stockOf(ids.outlet, "GOOD")).toBe(3);
+        expect(await stockOf(ids.outlet, "REJECT")).toBe(2);
+        await expect(stockService.adjust(payload({ mode: "OUT", qty: 6 }), IDEM_ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+    });
+
+    test("an identical retry posts once and replays the first result", async () => {
+        const request = payload();
+        const first = await stockService.adjust(request, IDEM_ACTOR);
+        const retry = await stockService.adjust({ ...request }, IDEM_ACTOR);
+        expect(retry).toEqual({ ...first, replayed: true });
+        expect(await prisma.stockMovement.count({ where: { entity_id: ids.fg } })).toBe(1);
+    });
+
+    test("the same key with a different payload returns 409 IDEMPOTENCY_CONFLICT", async () => {
+        const request = payload();
+        await stockService.adjust(request, IDEM_ACTOR);
+        await expect(stockService.adjust({ ...request, qty: 6 }, IDEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await stockOf(ids.wh, "GOOD")).toBe(5);
+    });
+
+    test("concurrent identical requests post once; keys are scoped per actor", async () => {
+        const request = payload();
+        const results = await Promise.all([stockService.adjust(request, IDEM_ACTOR), stockService.adjust({ ...request }, IDEM_ACTOR)]);
+        expect(results.filter((r) => !r.replayed)).toHaveLength(1);
+        expect((await stockService.adjust(request, OTHER_ACTOR)).replayed).toBe(false);
+        expect(await stockOf(ids.wh, "GOOD")).toBe(10);
     });
 });

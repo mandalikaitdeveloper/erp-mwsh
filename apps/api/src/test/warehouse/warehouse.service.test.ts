@@ -143,3 +143,71 @@ describe("warehouse supply guard + detail outlets", () => {
     });
 });
 
+
+describe("warehouse stock_role (S05)", () => {
+    const RM_PREFIX = "WH-ROLE-";
+    async function cleanupRole() {
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    }
+    afterEach(cleanupRole);
+
+    test("create persists QC_INCOMING for a RAW_MATERIAL warehouse and STANDARD by default", async () => {
+        const qc = await warehouseService.create({ name: "WH-TEST-Role QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" }, ACTOR);
+        const std = await warehouseService.create({ name: "WH-TEST-Role Std", type: ["RAW_MATERIAL"] }, ACTOR);
+        expect(qc.stock_role).toBe("QC_INCOMING");
+        expect(std.stock_role).toBe("STANDARD");
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug: qc.slug } })).stock_role).toBe("QC_INCOMING");
+    });
+
+    test("QC_INCOMING requires the RAW_MATERIAL type on create and update", async () => {
+        await expect(warehouseService.create({ name: "WH-TEST-Role FG", type: ["FINISH_GOODS"], stock_role: "QC_INCOMING" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 400 });
+        const fg = await warehouseService.create({ name: "WH-TEST-Role FG2", type: ["FINISH_GOODS"] }, ACTOR);
+        await expect(warehouseService.update(fg.slug, { stock_role: "QC_INCOMING" }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        const qc = await warehouseService.create({ name: "WH-TEST-Role QC2", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" }, ACTOR);
+        await expect(warehouseService.update(qc.slug, { type: ["FINISH_GOODS"] }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("the role changes while the warehouse has no stock history or PO reference", async () => {
+        const wh = await warehouseService.create({ name: "WH-TEST-Role Free", type: ["RAW_MATERIAL"] }, ACTOR);
+        const updated = await warehouseService.update(wh.slug, { stock_role: "QC_INCOMING" }, ACTOR);
+        expect(updated.stock_role).toBe("QC_INCOMING");
+    });
+
+    test("the role is locked after stock history exists", async () => {
+        const wh = await warehouseService.create({ name: "WH-TEST-Role Hist", type: ["RAW_MATERIAL"] }, ACTOR);
+        const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: wh.slug } });
+        const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}1`, slug: "wh-role-rm-1", name: "WH Role RM" } });
+        await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: row.id, period_month: new Date("2026-01-01T00:00:00.000Z"), qty: 0 } });
+        await expect(warehouseService.update(wh.slug, { stock_role: "QC_INCOMING" }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        const unchanged = await warehouseService.update(wh.slug, { name: "WH-TEST-Role Hist 2", stock_role: "STANDARD" }, ACTOR);
+        expect(unchanged.stock_role).toBe("STANDARD");
+    });
+
+    test("the role is locked after a PO references the warehouse", async () => {
+        const wh = await warehouseService.create({ name: "WH-TEST-Role PO", type: ["RAW_MATERIAL"] }, ACTOR);
+        const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: wh.slug } });
+        const supplier = await prisma.supplier.create({ data: { code: "WH-ROLE-SUP", slug: "wh-role-sup", name: "WH Role Supplier", source: "LOCAL" } });
+        try {
+            await prisma.purchaseOrder.create({ data: {
+                slug: "wh-role-po", supplier_id: supplier.id, destination_warehouse_id: row.id, source: "MANUAL", status: "DRAFT", currency: "IDR",
+                exchange_rate: 1, po_date: new Date("2026-10-01T00:00:00.000Z"), total_amount: 0, total_amount_idr: 0,
+                supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: ACTOR, updated_by: ACTOR,
+            } });
+            await expect(warehouseService.update(wh.slug, { stock_role: "QC_INCOMING" }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        } finally {
+            await prisma.purchaseOrder.deleteMany({ where: { slug: "wh-role-po" } });
+            await prisma.supplier.deleteMany({ where: { code: "WH-ROLE-SUP" } });
+        }
+    });
+
+    test("list filters by stock_role", async () => {
+        await warehouseService.create({ name: "WH-TEST-Role List QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" }, ACTOR);
+        await warehouseService.create({ name: "WH-TEST-Role List Std", type: ["RAW_MATERIAL"] }, ACTOR);
+        const qc = await warehouseService.list({ search: "WH-TEST-Role List", stock_role: "QC_INCOMING", page: 1, take: 25 });
+        expect(qc.items.map((w) => w.name)).toEqual(["WH-TEST-Role List QC"]);
+        const std = await warehouseService.list({ search: "WH-TEST-Role List", stock_role: "STANDARD", page: 1, take: 25 });
+        expect(std.items.map((w) => w.name)).toEqual(["WH-TEST-Role List Std"]);
+    });
+});

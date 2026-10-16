@@ -1,12 +1,16 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type StockCondition } from "@prisma/client";
 import { prisma } from "../../../../../../../config/prisma.js";
 import type { FGStockImportJobResult } from "../import.schema.js";
 
+// QTY sets the absolute balance of this condition only (spec §7.1); other conditions are untouched.
 export type BulkFGStockRow = {
   fg_id: string;
   location_id: string;
+  stock_condition: Exclude<StockCondition, "HOLD">;
   qty: number;
 };
+
+const rowKey = (row: Pick<BulkFGStockRow, "fg_id" | "location_id" | "stock_condition">) => `${row.fg_id}:${row.location_id}:${row.stock_condition}`;
 
 type LockedRow = { qty: number; qty_before: number };
 
@@ -23,18 +27,19 @@ async function resolveExactOrAsOf(
   tx: Prisma.TransactionClient,
   fgId: string,
   locationId: string,
+  condition: StockCondition,
   targetMonth: Date,
 ): Promise<LockedRow> {
   const exact = await tx.$queryRaw<LockedRow[]>`
     SELECT qty, qty_before FROM fg_stocks
-    WHERE fg_id = ${fgId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month = ${targetMonth}
+    WHERE fg_id = ${fgId} AND location_id = ${locationId} AND stock_condition = ${condition}::"StockCondition" AND period_month = ${targetMonth}
     FOR UPDATE
   `;
   if (exact[0]) return exact[0];
 
   const asOf = await tx.$queryRaw<{ qty: number }[]>`
     SELECT qty FROM fg_stocks
-    WHERE fg_id = ${fgId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month < ${targetMonth}
+    WHERE fg_id = ${fgId} AND location_id = ${locationId} AND stock_condition = ${condition}::"StockCondition" AND period_month < ${targetMonth}
     ORDER BY period_month DESC
     LIMIT 1
   `;
@@ -49,18 +54,17 @@ const ZERO_LOOKUP_CHUNK = 1000;
 // resolve those with one batched read instead of a locked transaction per row.
 async function findNoOpZeroKeys(rows: BulkFGStockRow[], periodMonth: Date): Promise<Set<string>> {
   const zeroRows = rows.filter((row) => row.qty === 0);
-  const noOp = new Set(zeroRows.map((row) => `${row.fg_id}:${row.location_id}`));
+  const noOp = new Set(zeroRows.map(rowKey));
   for (let index = 0; index < zeroRows.length; index += ZERO_LOOKUP_CHUNK) {
     const chunk = zeroRows.slice(index, index + ZERO_LOOKUP_CHUNK);
-    const latest = await prisma.$queryRaw<{ fg_id: string; location_id: string; qty: number }[]>`
-      SELECT DISTINCT ON (fg_id, location_id) fg_id, location_id, qty FROM fg_stocks
+    const latest = await prisma.$queryRaw<Array<Omit<BulkFGStockRow, "qty"> & { qty: Prisma.Decimal | number }>>`
+      SELECT DISTINCT ON (fg_id, location_id, stock_condition) fg_id, location_id, stock_condition, qty FROM fg_stocks
       WHERE period_month <= ${periodMonth}
-        AND stock_condition = 'GOOD'
-        AND (fg_id, location_id) IN (${Prisma.join(chunk.map((row) => Prisma.sql`(${row.fg_id}, ${row.location_id})`))})
-      ORDER BY fg_id, location_id, period_month DESC
+        AND (fg_id, location_id, stock_condition) IN (${Prisma.join(chunk.map((row) => Prisma.sql`(${row.fg_id}, ${row.location_id}, ${row.stock_condition}::"StockCondition")`))})
+      ORDER BY fg_id, location_id, stock_condition, period_month DESC
     `;
     for (const stock of latest) {
-      if (Number(stock.qty) !== 0) noOp.delete(`${stock.fg_id}:${stock.location_id}`);
+      if (Number(stock.qty) !== 0) noOp.delete(rowKey(stock));
     }
   }
   return noOp;
@@ -77,7 +81,7 @@ export async function applyFGStockImport(
 
   const grouped = new Map<string, BulkFGStockRow>();
   for (const row of rows) {
-    grouped.set(`${row.fg_id}:${row.location_id}`, row);
+    grouped.set(rowKey(row), row);
   }
 
   const reason = monthYearReason(periodMonth);
@@ -93,12 +97,9 @@ export async function applyFGStockImport(
     if (noOpZeroKeys.has(key)) continue;
     try {
       await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`
-          SELECT pg_advisory_xact_lock(
-            hashtext(CONCAT(${row.fg_id}::text, ':', ${row.location_id}::text, ':', ${periodMonth.toISOString()}::text))::bigint
-          )
-        `;
-        const { qty: qtyBefore } = await resolveExactOrAsOf(tx, row.fg_id, row.location_id, periodMonth);
+        // Parent row lock: the same lock order as the stock ledger, adjustments, and receipts.
+        await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${row.fg_id} FOR UPDATE`;
+        const { qty: qtyBefore } = await resolveExactOrAsOf(tx, row.fg_id, row.location_id, row.stock_condition, periodMonth);
         const qtyAfter = row.qty;
 
         if (qtyAfter === qtyBefore) {
@@ -111,6 +112,7 @@ export async function applyFGStockImport(
             entity_type: "FG",
             entity_id: row.fg_id,
             location_id: row.location_id,
+            stock_condition: row.stock_condition,
             period_month: periodMonth,
             type: qtyAfter > qtyBefore ? "IN" : "OUT",
             qty: Math.abs(qtyAfter - qtyBefore),
@@ -126,14 +128,14 @@ export async function applyFGStockImport(
             fg_stock_period_unique: {
               fg_id: row.fg_id,
               location_id: row.location_id,
-              stock_condition: "GOOD", // BRIDGE (S02B → S05): preview accepts GOOD rows only
+              stock_condition: row.stock_condition,
               period_month: periodMonth,
             },
           },
           create: {
             fg_id: row.fg_id,
             location_id: row.location_id,
-            stock_condition: "GOOD", // BRIDGE (S02B → S05)
+            stock_condition: row.stock_condition,
             period_month: periodMonth,
             qty: qtyAfter,
             qty_before: qtyBefore,
@@ -155,7 +157,7 @@ export async function applyFGStockImport(
       ) {
         skipped++;
         warnings.push(
-          `Konflik pada FG ${row.fg_id} @ lokasi ${row.location_id} — baris dilewati`,
+          `Konflik pada FG ${row.fg_id} @ lokasi ${row.location_id} (${row.stock_condition}) — baris dilewati`,
         );
       } else {
         throw err;

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Prisma, type MovementEntityType, type StockCondition } from "@prisma/client";
 import { BadRequestError } from "./errors.js";
 
@@ -212,4 +213,10 @@ export async function postStockEntries(
         results.push({ entry, qty_before: before, qty_after: after, movement_id: movement.id });
     }
     return results;
+}
+
+// SHA-256 of a canonical payload (keys sorted) for idempotency request_hash columns.
+export function stockRequestHash(payload: Record<string, string | number | boolean | null>): string {
+    const canonical = JSON.stringify(Object.keys(payload).sort().map((key) => [key, payload[key]]));
+    return createHash("sha256").update(canonical).digest("hex");
 }
