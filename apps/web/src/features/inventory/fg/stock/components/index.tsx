@@ -90,7 +90,7 @@ export function FGStockList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Can perm={PERMISSIONS.inventory.stockConditionRead}>
+                    <Can allOf={[PERMISSIONS.inventory.fgStockRead, PERMISSIONS.inventory.fgStockReject]}>
                         <Button
                             variant="outline"
                             size="sm"

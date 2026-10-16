@@ -3,6 +3,7 @@ import {
     getSafeDownloadUrl,
     validateRejectAttachment,
     MAX_REJECT_ATTACHMENT_SIZE_BYTES,
+    isRejectReversable,
 } from "@/features/inventory/fg/stock/reject/components/reject-guards";
 
 describe("reject-guards", () => {
@@ -93,4 +94,67 @@ describe("reject-guards", () => {
             }
         });
     });
+
+    describe("isRejectReversable (F12)", () => {
+        it("returns true only for POSTED RECLASSIFY with no reversal relations", () => {
+            expect(
+                isRejectReversable({
+                    status: "POSTED",
+                    operation: "RECLASSIFY",
+                    reversed_by: null,
+                    reversal_of: null,
+                }),
+            ).toBe(true);
+        });
+
+        it("returns false when operation is REVERSAL", () => {
+            expect(
+                isRejectReversable({
+                    status: "POSTED",
+                    operation: "REVERSAL",
+                    reversed_by: null,
+                    reversal_of: null,
+                }),
+            ).toBe(false);
+        });
+
+        it("returns false when status is not POSTED", () => {
+            expect(
+                isRejectReversable({
+                    status: "REVERSED",
+                    operation: "RECLASSIFY",
+                    reversed_by: null,
+                    reversal_of: null,
+                }),
+            ).toBe(false);
+        });
+
+        it("returns false when reversed_by is present", () => {
+            expect(
+                isRejectReversable({
+                    status: "POSTED",
+                    operation: "RECLASSIFY",
+                    reversed_by: { slug: "rev-1", document_number: "REV-001" },
+                    reversal_of: null,
+                }),
+            ).toBe(false);
+        });
+
+        it("returns false when reversal_of is present", () => {
+            expect(
+                isRejectReversable({
+                    status: "POSTED",
+                    operation: "RECLASSIFY",
+                    reversed_by: null,
+                    reversal_of: { slug: "orig-1", document_number: "REJ-001" },
+                }),
+            ).toBe(false);
+        });
+
+        it("returns false for null or undefined", () => {
+            expect(isRejectReversable(null)).toBe(false);
+            expect(isRejectReversable(undefined)).toBe(false);
+        });
+    });
 });
+

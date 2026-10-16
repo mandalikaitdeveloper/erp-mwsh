@@ -74,3 +74,23 @@ export function validateRejectAttachment(file: {
 
     return { valid: true };
 }
+
+/**
+ * Validates whether a reject document is reversable.
+ * Only POSTED RECLASSIFY documents without existing reversal relations can be reversed.
+ */
+export function isRejectReversable(reject: {
+    status?: string | null;
+    operation?: string | null;
+    reversed_by?: unknown;
+    reversal_of?: unknown;
+} | null | undefined): boolean {
+    if (!reject) return false;
+    return Boolean(
+        reject.status === "POSTED" &&
+        reject.operation === "RECLASSIFY" &&
+        !reject.reversed_by &&
+        !reject.reversal_of,
+    );
+}
+

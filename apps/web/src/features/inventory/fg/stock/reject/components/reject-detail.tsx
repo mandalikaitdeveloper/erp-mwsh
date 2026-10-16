@@ -18,7 +18,7 @@ import { ParseDate, cn } from "@/lib/utils";
 import { Download, FileText, Loader2, RotateCcw } from "lucide-react";
 import { useRejectFG, useActionRejectFG } from "../use.reject";
 import * as rejectService from "../reject.service";
-import { getSafeDownloadUrl } from "./reject-guards";
+import { getSafeDownloadUrl, isRejectReversable } from "./reject-guards";
 import type { ResponseRejectFGDTO } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
 
 interface Props {
@@ -86,7 +86,7 @@ export function FGRejectDetailDialog({ open, onOpenChange, slug, onReversed }: P
         }
     };
 
-    const isReversable = reject && reject.status === "POSTED" && !reject.reversed_by;
+    const isReversable = isRejectReversable(reject);
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

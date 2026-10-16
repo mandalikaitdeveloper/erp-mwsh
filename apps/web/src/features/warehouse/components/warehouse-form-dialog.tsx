@@ -159,12 +159,14 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                 {WAREHOUSE_TYPE.map((t) => {
                                     const active = selectedTypes.includes(t);
                                     return (
-                                        <button
+                                        <Button
                                             key={t}
                                             type="button"
+                                            variant={active ? "default" : "outline"}
+                                            size="sm"
                                             aria-pressed={active}
                                             className={cn(
-                                                "py-2 text-[10px] font-black uppercase tracking-widest rounded-md border transition-all",
+                                                "py-2 text-[10px] font-black uppercase tracking-widest",
                                                 active
                                                     ? "bg-primary text-primary-foreground border-primary"
                                                     : "bg-card text-muted-foreground border-border hover:border-primary/40",
@@ -172,7 +174,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                             onClick={() => toggleType(t)}
                                         >
                                             {WAREHOUSE_TYPE_LABELS[t]}
-                                        </button>
+                                        </Button>
                                     );
                                 })}
                             </div>

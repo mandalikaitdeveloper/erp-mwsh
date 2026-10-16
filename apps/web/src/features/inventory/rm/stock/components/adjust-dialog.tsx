@@ -96,7 +96,7 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                                 { value: "OUT", label: "OUT (Keluar)" },
                             ]}
                         />
-                        <InputForm control={form.control} name="qty" label="Qty" type="number" required />
+                        <InputForm control={form.control} name="qty" label="Qty" type="number" step="0.01" required />
                         <InputForm control={form.control} name="reason" label="Alasan" placeholder="Wajib diisi" required />
                         <div className="text-xs font-medium text-muted-foreground bg-muted/60 border border-border rounded-md p-2.5">
                             Penyesuaian stok selalu mengubah saldo kondisi GOOD.
