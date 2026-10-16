@@ -2,6 +2,9 @@ import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
 import { ResponseIntegrationFGSchema } from "@erp/shared/integration/catalog/fg/fg.schema";
 import { ResponseIntegrationOutletSchema } from "@erp/shared/integration/catalog/outlet/outlet.schema";
+import {
+    ResponseIntegrationOutletStockItemSchema, ResponseIntegrationOutletStockOutletSchema,
+} from "@erp/shared/integration/outlet-stock/outlet-stock.schema";
 
 type JsonSchema = Record<string, unknown>;
 
@@ -50,12 +53,25 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
     },
     IntegrationOutlet: {
         ...COMMON_FIELDS,
-        code: "Kode outlet. Nilai tidak berubah.",
+        code: "Kode outlet. Admin ERP dapat mengubah nilai ini. Pakai slug sebagai kunci tetap.",
         type: "Tipe outlet.",
         phone: "Nomor telepon outlet. Null bila nomor tidak ada.",
         address: "Alamat outlet. Null bila alamat tidak ada.",
         latitude: "Koordinat lintang. Null bila koordinat tidak ada.",
         longitude: "Koordinat bujur. Null bila koordinat tidak ada.",
+    },
+    IntegrationOutletStockOutlet: {
+        slug: "ID stabil outlet. Nilai tidak berubah bila nama atau code berubah.",
+        code: "Code outlet saat ini.",
+        name: "Nama outlet.",
+        type: "Tipe outlet.",
+    },
+    IntegrationOutletStockItem: {
+        fg_slug: "ID stabil finished goods. Nilai sama dengan slug di katalog finished goods.",
+        fg_code: "Kode SKU finished goods. Nilai tidak berubah.",
+        fg_name: "Nama finished goods.",
+        qty: "Stok saat ini. Nilai 0 atau kurang berarti stok tidak tersedia.",
+        updated_at: "Waktu tulis terakhir pada data stok yang menentukan qty. Null bila ERP tidak punya data stok FG ini di outlet ini.",
     },
 };
 
@@ -89,30 +105,74 @@ const PARAMETERS = [
 
 const errorResponse = (description: string) => ({ description, content: { "application/json": { schema: ref("Error") } } });
 
+const ERROR_400 = errorResponse("INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.");
+const ERROR_401 = errorResponse("INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.");
+const ERROR_403 = errorResponse("INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.");
+const ERROR_429 = { ...errorResponse("RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request."), headers: { "Retry-After": { schema: { type: "integer" } } } };
+
+const successResponse = (data: JsonSchema) => ({
+    description: "OK",
+    content: {
+        "application/json": {
+            schema: {
+                type: "object", additionalProperties: false, required: ["status", "data"],
+                properties: { status: { const: "success" }, data },
+            },
+        },
+    },
+});
+
 const operation = (operationId: string, summary: string, item: string) => ({
     operationId,
     summary,
     tags: ["catalog"],
     parameters: PARAMETERS,
     responses: {
-        "200": {
-            description: "OK",
-            content: {
-                "application/json": {
-                    schema: {
-                        type: "object", additionalProperties: false, required: ["status", "data"],
-                        properties: { status: { const: "success" }, data: pageSchema(item) },
-                    },
-                },
-            },
-        },
-        "400": errorResponse("INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details."),
-        "401": errorResponse("INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa."),
-        "403": errorResponse("INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini."),
+        "200": successResponse(pageSchema(item)),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
         "422": errorResponse("VALIDATION_ERROR. Query tidak valid. Lihat details untuk field yang salah."),
-        "429": { ...errorResponse("RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request."), headers: { "Retry-After": { schema: { type: "integer" } } } },
+        "429": ERROR_429,
     },
 });
+
+const OUTLET_STOCK_PARAMETERS = [
+    { name: "code", in: "path", required: true, description: "Code outlet. Ambil nilai terbaru dari katalog outlet. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50 } },
+    { name: "fg_codes", in: "query", required: false, description: "Daftar code FG, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. ERP mengirim semua FG ini dalam satu response, termasuk FG dengan qty 0.", schema: { type: "string", maxLength: 1900 } },
+    { name: "take", in: "query", required: false, description: "Jumlah item per halaman. Jangan kirim bersama fg_codes.", schema: { type: "integer", minimum: 1, maximum: 500, default: 100 } },
+    { name: "cursor", in: "query", required: false, description: "Isi dengan next_cursor dari halaman sebelumnya. Jangan kirim bersama fg_codes.", schema: { type: "string" } },
+];
+
+const outletStockData = {
+    type: "object", additionalProperties: false,
+    required: ["outlet", "items", "last_updated_at", "next_cursor", "server_time"],
+    description: "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty lebih dari 0, urut fg_slug. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
+    properties: {
+        outlet: { ...ref("IntegrationOutletStockOutlet"), description: "Outlet dari code di path." },
+        items: { type: "array", items: ref("IntegrationOutletStockItem"), description: "Stok per finished goods, urut fg_slug." },
+        last_updated_at: { type: ["string", "null"], format: "date-time", description: "Nilai updated_at terbesar dari semua data stok saat ini di outlet ini. Null bila outlet belum punya data stok." },
+        next_cursor: { type: ["string", "null"], description: "Cursor untuk halaman berikutnya. Bila null, halaman ini adalah halaman terakhir. Nilai selalu null bila request memakai fg_codes." },
+        server_time: { type: "string", format: "date-time", description: "Waktu server saat ERP memproses request." },
+    },
+};
+
+const outletStockOperation = {
+    operationId: "getOutletStock",
+    summary: "Stok outlet saat ini",
+    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Penjualan di outlet tidak mengubah stok ERP. Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.",
+    tags: ["outlet-stock"],
+    parameters: OUTLET_STOCK_PARAMETERS,
+    responses: {
+        "200": successResponse(outletStockData),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "404": errorResponse("NOT_FOUND. Code outlet tidak ada, atau ERP sudah menghapus outlet itu."),
+        "422": errorResponse("VALIDATION_ERROR. Param atau query tidak valid, atau fg_codes berisi code yang tidak dikenal. Lihat details."),
+        "429": ERROR_429,
+    },
+};
 
 export const buildIntegrationOpenApi = () => ({
     openapi: "3.1.0",
@@ -126,12 +186,15 @@ export const buildIntegrationOpenApi = () => ({
     paths: {
         "/catalog/finished-goods": { get: operation("listCatalogFinishedGoods", "Katalog finished goods", "IntegrationFG") },
         "/catalog/outlets": { get: operation("listCatalogOutlets", "Katalog outlet", "IntegrationOutlet") },
+        "/outlets/{code}/stock": { get: outletStockOperation },
     },
     components: {
         securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "erp_<prefix>_<secret>" } },
         schemas: {
             IntegrationFG: withFieldDescriptions("IntegrationFG", toSchema(ResponseIntegrationFGSchema)),
             IntegrationOutlet: withFieldDescriptions("IntegrationOutlet", toSchema(ResponseIntegrationOutletSchema)),
+            IntegrationOutletStockOutlet: withFieldDescriptions("IntegrationOutletStockOutlet", toSchema(ResponseIntegrationOutletStockOutletSchema)),
+            IntegrationOutletStockItem: withFieldDescriptions("IntegrationOutletStockItem", toSchema(ResponseIntegrationOutletStockItemSchema)),
             Error: {
                 type: "object",
                 required: ["success", "error", "message", "code", "requestId"],
@@ -139,7 +202,7 @@ export const buildIntegrationOpenApi = () => ({
                     success: { const: false },
                     error: { type: "string" },
                     message: { type: "string" },
-                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED." },
+                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED." },
                     requestId: { type: "string", description: "ID request. Sertakan ID ini saat Anda melapor masalah." },
                     details: { description: "Daftar masalah per field. Hanya ada pada VALIDATION_ERROR." },
                 },

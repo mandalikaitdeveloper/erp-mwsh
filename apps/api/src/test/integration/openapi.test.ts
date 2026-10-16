@@ -7,12 +7,12 @@ test("committed OpenAPI document matches the generator (run `bun run integration
     expect(await Bun.file(DOC_PATH).text()).toBe(serializeIntegrationOpenApi());
 });
 
-test("document is OpenAPI 3.1 with both catalog operations behind bearer auth", () => {
+test("document is OpenAPI 3.1 with the catalog and outlet stock operations behind bearer auth", () => {
     const doc = buildIntegrationOpenApi();
     const params = doc.paths["/catalog/finished-goods"].get.parameters.map((param) => param.name);
     expect(params).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
-    expect(Object.keys(doc.paths).sort()).toEqual(["/catalog/finished-goods", "/catalog/outlets"]);
+    expect(Object.keys(doc.paths).sort()).toEqual(["/catalog/finished-goods", "/catalog/outlets", "/outlets/{code}/stock"]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
     expect(doc.security).toEqual([{ apiKey: [] }]);
 });
@@ -59,7 +59,7 @@ test("codes length limits document both rejections: 1901–2000 is 422, >2000 is
 test("every catalog field has a description and every description sentence has at most 25 words (ASD-STE100)", () => {
     const doc = buildIntegrationOpenApi();
     const schemas = doc.components.schemas as Record<string, { properties?: Record<string, { description?: string }> }>;
-    for (const name of ["IntegrationFG", "IntegrationOutlet"]) {
+    for (const name of ["IntegrationFG", "IntegrationOutlet", "IntegrationOutletStockItem", "IntegrationOutletStockOutlet"]) {
         for (const [field, prop] of Object.entries(schemas[name]?.properties ?? {})) {
             expect(prop.description, `${name}.${field}`).toBeTruthy();
         }
@@ -71,4 +71,31 @@ test("every catalog field has a description and every description sentence has a
             expect(sentence.split(/\s+/).filter(Boolean).length, sentence).toBeLessThanOrEqual(25);
         }
     }
+});
+
+
+test("outlet stock operation documents path code, fg_codes rules, 404, and the data envelope", () => {
+    const doc = buildIntegrationOpenApi();
+    const op = doc.paths["/outlets/{code}/stock"].get;
+    expect(op.operationId).toBe("getOutletStock");
+    expect(op.tags).toEqual(["outlet-stock"]);
+    expect(op.parameters.map((param) => [param.name, param.in, param.required])).toEqual([
+        ["code", "path", true], ["fg_codes", "query", false], ["take", "query", false], ["cursor", "query", false],
+    ]);
+    expect(Object.keys(op.responses)).toEqual(["200", "400", "401", "403", "404", "422", "429"]);
+    expect(op.responses["404"].description).toContain("NOT_FOUND");
+    type DataNode = { required?: string[]; properties: Record<string, { $ref?: string; items?: unknown }> };
+    const data = op.responses["200"].content["application/json"].schema.properties.data as DataNode;
+    expect(data.required).toEqual(["outlet", "items", "last_updated_at", "next_cursor", "server_time"]);
+    expect(data.properties.items?.items).toEqual({ $ref: "#/components/schemas/IntegrationOutletStockItem" });
+    expect(data.properties.outlet?.$ref).toBe("#/components/schemas/IntegrationOutletStockOutlet");
+    const item = doc.components.schemas.IntegrationOutletStockItem as { additionalProperties?: boolean; properties?: Record<string, unknown> };
+    expect(item.additionalProperties).toBe(false);
+    expect(Object.keys(item.properties ?? {})).toEqual(["fg_slug", "fg_code", "fg_name", "qty", "updated_at"]);
+    expect(JSON.stringify(doc.components.schemas.Error)).toContain("NOT_FOUND");
+});
+
+test("outlet code is documented as editable, not as a fixed value (spec A9)", () => {
+    const outlet = buildIntegrationOpenApi().components.schemas.IntegrationOutlet as { properties?: Record<string, { description?: string }> };
+    expect(outlet.properties?.code?.description).toContain("dapat mengubah");
 });

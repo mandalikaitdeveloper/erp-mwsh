@@ -359,6 +359,194 @@
           }
         }
       }
+    },
+    "/outlets/{code}/stock": {
+      "get": {
+        "operationId": "getOutletStock",
+        "summary": "Stok outlet saat ini",
+        "description": "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Penjualan di outlet tidak mengubah stok ERP. Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.",
+        "tags": [
+          "outlet-stock"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Code outlet. Ambil nilai terbaru dari katalog outlet. URL-encode karakter khusus.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50
+            }
+          },
+          {
+            "name": "fg_codes",
+            "in": "query",
+            "required": false,
+            "description": "Daftar code FG, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. ERP mengirim semua FG ini dalam satu response, termasuk FG dengan qty 0.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1900
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah item per halaman. Jangan kirim bersama fg_codes.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Isi dengan next_cursor dari halaman sebelumnya. Jangan kirim bersama fg_codes.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "outlet",
+                        "items",
+                        "last_updated_at",
+                        "next_cursor",
+                        "server_time"
+                      ],
+                      "description": "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty lebih dari 0, urut fg_slug. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
+                      "properties": {
+                        "outlet": {
+                          "$ref": "#/components/schemas/IntegrationOutletStockOutlet",
+                          "description": "Outlet dari code di path."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/IntegrationOutletStockItem"
+                          },
+                          "description": "Stok per finished goods, urut fg_slug."
+                        },
+                        "last_updated_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time",
+                          "description": "Nilai updated_at terbesar dari semua data stok saat ini di outlet ini. Null bila outlet belum punya data stok."
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Cursor untuk halaman berikutnya. Bila null, halaman ini adalah halaman terakhir. Nilai selalu null bila request memakai fg_codes."
+                        },
+                        "server_time": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "Waktu server saat ERP memproses request."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Code outlet tidak ada, atau ERP sudah menghapus outlet itu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR. Param atau query tidak valid, atau fg_codes berisi code yang tidak dikenal. Lihat details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -491,7 +679,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kode outlet. Nilai tidak berubah."
+            "description": "Kode outlet. Admin ERP dapat mengubah nilai ini. Pakai slug sebagai kunci tetap."
           },
           "name": {
             "type": "string",
@@ -582,6 +770,82 @@
         ],
         "additionalProperties": false
       },
+      "IntegrationOutletStockOutlet": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "ID stabil outlet. Nilai tidak berubah bila nama atau code berubah."
+          },
+          "code": {
+            "type": "string",
+            "description": "Code outlet saat ini."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nama outlet."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "RETAIL",
+              "ONLINE",
+              "POPUP"
+            ],
+            "description": "Tipe outlet."
+          }
+        },
+        "required": [
+          "slug",
+          "code",
+          "name",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "IntegrationOutletStockItem": {
+        "type": "object",
+        "properties": {
+          "fg_slug": {
+            "type": "string",
+            "description": "ID stabil finished goods. Nilai sama dengan slug di katalog finished goods."
+          },
+          "fg_code": {
+            "type": "string",
+            "description": "Kode SKU finished goods. Nilai tidak berubah."
+          },
+          "fg_name": {
+            "type": "string",
+            "description": "Nama finished goods."
+          },
+          "qty": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Stok saat ini. Nilai 0 atau kurang berarti stok tidak tersedia."
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Waktu tulis terakhir pada data stok yang menentukan qty. Null bila ERP tidak punya data stok FG ini di outlet ini."
+          }
+        },
+        "required": [
+          "fg_slug",
+          "fg_code",
+          "fg_name",
+          "qty",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
       "Error": {
         "type": "object",
         "required": [
@@ -603,7 +867,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED."
+            "description": "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED."
           },
           "requestId": {
             "type": "string",
