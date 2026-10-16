@@ -227,7 +227,13 @@ Folder `packages/shared/src/rbac/`:
 - `role/role.schema.ts` (baru): `RequestRoleSchema` = `{ division_id, position_id }`,
   `RequestRolePermissionSchema` = `{ permissions: string[] }`, `ResponseRoleSchema`
   = `{ id, slug, name, division: {id,name,slug}, position: {id,name,slug,rank,
-  is_system}, permissions, account_count }`, `QueryRoleSchema`, `ParamRoleSchema`.
+  is_system}, permissions, account_count, accounts: { id, email, first_name,
+  last_name }[] }`, `QueryRoleSchema`, `ParamRoleSchema`. `accounts` diisi pada list
+  dan detail dengan satu query `include` (tanpa N+1).
+- `account/account.schema.ts` (baru, folder `rbac/account/`): `QueryRbacAccountSchema`
+  = `{ search?, role_id?, page?, take? }`, `ResponseRbacAccountSchema` = `{ id, email,
+  first_name, last_name, role: { id, slug, name, is_system } }`, `ParamRbacAccountSchema`,
+  `RequestRbacAccountRoleSchema` = `{ role_id }`.
 - `role/role-options.schema.ts`: ganti `position-options.schema.ts`.
 - `user/user.schema.ts`: `position_id` → `role_id`; `position` → `role: { id, slug,
   name, is_system }`.
@@ -259,12 +265,13 @@ Semua route di bawah `authenticate`. Setiap route memakai `requirePerm` atau
 | `PUT /positions/order` | `position:manage` | `ids` harus sama persis dengan set Posisi non-system saat ini, jika tidak 409 `POSITION_ORDER_STALE`. Tulis ulang rank 1..n dalam satu transaksi. |
 | `DELETE /positions/:id` | `position:manage` | Ditolak jika dipakai Jabatan (409). Posisi system ditolak (403). |
 | `GET /roles` | `MANAGE_ANY` | Filter `division_id`, `position_id`, `search`. |
-| `GET /roles/:id` | `MANAGE_ANY` | Detail dengan permission. Dipakai juga untuk salin permission. |
+| `GET /roles/:id` | `MANAGE_ANY` | Detail dengan permission dan daftar Account. Dipakai juga untuk salin permission. |
+| `GET /accounts` | `account:assign` | Picker Account untuk tombol assign di sheet Jabatan. Filter `search` (email/nama), `role_id`; paginasi `GetPagination`. Field sesuai `ResponseRbacAccountSchema`; tanpa password, token, atau status internal lain. |
 | `POST /roles` | `role:manage` | Divisi harus aktif (404). Posisi system ditolak (403). Pasangan sudah ada (409). |
 | `PUT /roles/:id/permissions` | `role:manage` | Key harus ada di registry (422). Jabatan system ditolak (422, "akses penuh otomatis"). Aturan delegasi berlaku (di bawah). |
 | `DELETE /roles/:id` | `role:manage` | Ditolak jika masih ada Account (409). Jabatan system ditolak (403). |
 | `GET /permissions` | `MANAGE_ANY` | Katalog registry. |
-| `PATCH /accounts/:id/role` | `account:assign` | Aturan proteksi assign dan aturan delegasi (di bawah). Revoke refresh token target dalam transaksi yang sama. |
+| `PATCH /accounts/:id/role` | `account:assign` | Jabatan tujuan harus ada (404) dan Divisinya tidak tersembunyi (409 `ROLE_DIVISION_HIDDEN`). Aturan proteksi assign dan aturan delegasi (di bawah). Revoke refresh token target dalam transaksi yang sama. |
 
 Aturan proteksi assign (`PATCH /accounts/:id/role`, sama dengan perbaikan #108):
 
@@ -311,6 +318,8 @@ Auth dan modul lain:
   `division`. Klaim token: `role = role.slug`, `is_system = role.position.is_system`.
 - Modul user: `PATCH /users/:id/position` → `/users/:id/role`;
   `GET /users/position-options` → `/users/role-options`. Proteksi Jabatan system tetap.
+  `role-options` dan `PATCH /users/:id/role` mengecualikan Jabatan di Divisi tersembunyi
+  (409 `ROLE_DIVISION_HIDDEN`), sama dengan endpoint RBAC.
 - Modul `master/user` dan `me` mengikuti relasi baru.
 - Middleware `requireSystem` tidak dipakai di spec ini.
 
@@ -366,6 +375,10 @@ Backend (TDD wajib, `bun test`, DB test real):
   rank ganda.
 - Divisi: `PATCH` ke induk tersembunyi atau tidak ada → 404; UI tidak menampilkan induk
   tersembunyi.
+- Assign ke Jabatan di Divisi tersembunyi → 409 (`PATCH /accounts/:id/role` dan
+  `PATCH /users/:id/role`); `role-options` tidak memuat Jabatan itu.
+- `GET /roles/:id` mengembalikan daftar Account; `GET /accounts` 401/403 dan tidak
+  memuat field sensitif.
 - Posisi: create menaruh rank terakhir, order dengan set beda 409, order sukses menulis
   1..n, hapus ditolak jika dipakai, Posisi system 403.
 - Jabatan: pasangan duplikat 409, Posisi system 403, permission key tidak valid 422,
