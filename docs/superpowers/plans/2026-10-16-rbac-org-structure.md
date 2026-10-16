@@ -237,7 +237,7 @@ All paths are relative to the repository root. "Move" means `git mv` and then th
 | `apps/web/src/features/rbac/position/components/permissions-dialog.tsx` → `apps/web/src/features/rbac/role/components/permissions-dialog.tsx` | Move + Modify | Role editor (Task 15), copy picker (Task 19) | FE |
 | `apps/web/src/features/rbac/position/components/permission-scope-panel.tsx` → `apps/web/src/features/rbac/role/components/permission-scope-panel.tsx` | Move | Unchanged content | FE |
 | `apps/web/src/features/rbac/position/components/permission-navigation.tsx` → `apps/web/src/features/rbac/role/components/permission-navigation.tsx` | Move | Unchanged content | FE |
-| `apps/web/src/features/rbac/position/components/permission-change-summary.tsx` → `apps/web/src/features/rbac/role/components/permission-change-summary.tsx` | Move | Unchanged content | FE |
+| `apps/web/src/features/rbac/position/components/permission-change-summary.tsx` → `apps/web/src/features/rbac/role/components/permission-change-summary.tsx` | Move + modify | Replace native `<details>` with shadcn `Collapsible` (DS-N02) | FE |
 | `apps/web/src/features/rbac/role/components/copy-role-picker.tsx` | Create | "Salin dari Jabatan…" picker | FE |
 | `apps/web/src/features/rbac/role/components/role-sheet.tsx` | Create | Role sheet | FE |
 | `apps/web/src/features/rbac/role/components/permission-summary.tsx` | Create | Permission summary per scope | FE |
@@ -293,7 +293,7 @@ The BE and FE tracks were drafted separately. These decisions bind both tracks. 
 | # | Topic | Decision |
 |---|---|---|
 | D1 | Response shapes | `GET /rbac/divisions/tree` → bare array of root nodes. `GET /rbac/positions` → bare array by rank. Division/Position/Role mutations return the DTO (Position includes `role_count`). `GET /rbac/divisions`, `/rbac/roles`, `/rbac/accounts` → `{ items, total, page, take, query }`. `PUT /positions/order` and `PATCH /rbac/accounts/:id/role` bodies are not parsed by the FE. |
-| D2 | `/api/auth/me` | Unchanged shape (plan refinement 1). Only `GET /api/app/me` returns `account.role`. |
+| D2 | Response shapes per endpoint | `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me`: `user` keeps `role` (Role slug), `position` `{ name, slug }` (Position master), `division` `{ name, slug }`, `permissions`, `is_system`. `GET /api/app/me`: `account.role` `{ slug, name, division, position }` (shared `me.schema.ts`). Spec §7 was updated to match (plan review r1 F1). |
 | D3 | Dev fixture Role slugs | Keep `staff-purchasing` and `kepala-purchasing` (charge-category seed and migrated production Roles use them). New Roles created through the API use `<division>-<position>`. |
 | D4 | App load gap | Accepted inside the branch: Task 5 Step 1 restores app loading; `/rbac/positions`, `/rbac/roles`, `/rbac/accounts` return 404 until Tasks 8–9. Pushes need the full gate (Task 23). |
 | D5 | Read endpoints | Keep `GET /rbac/divisions/:id` (`READ_ANY`). Remove `GET /rbac/positions/:id`. |
@@ -312,7 +312,7 @@ The BE and FE tracks were drafted separately. These decisions bind both tracks. 
 | D18 | Role display | Sidebar and topbar show `roleDisplayName` instead of the slug. |
 | D19 | Account search on chart | Only `system:account:assign` holders search Accounts; others search Division and Role names. The Role sheet lists up to 100 Accounts ("Menampilkan x dari y"). |
 | D20 | Cache refresh | User-module Role changes also invalidate the RBAC chart query roots. |
-| D21 | Pre-existing DS issue | `<details>` in `permission-change-summary.tsx` stays (file only moves). Follow-up #115. |
+| D21 | Pre-existing DS issue | Task 15 replaces `<details>` in `permission-change-summary.tsx` with `Collapsible` (plan review r1 F2). #115 closes with this PR. |
 
 ---
 
@@ -7300,6 +7300,29 @@ git rm position-form.test.tsx position-panel.test.tsx rbac.schema.test.ts
 ```
 
 The relative imports inside `permission-scope-panel.tsx` and `permission-navigation.tsx` (`../../permission/permission-scopes`) stay valid after the move.
+
+Replace the native `<details>` in the moved `role/components/permission-change-summary.tsx` (DS-N02, `docs/DESIGN.md`; plan review r1 F2). Add the import and swap the block:
+
+```tsx
+import { ChevronDown } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+```
+
+```tsx
+                <Collapsible className="min-w-0 flex-1 text-warning">
+                    <CollapsibleTrigger asChild>
+                        <Button type="button" variant="ghost" size="sm" className="group h-auto gap-1 px-0 py-0 text-xs font-medium text-warning hover:bg-transparent hover:text-warning">
+                            Izin Purchase belum lengkap
+                            <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />
+                        </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                        <p className="mt-1 text-[11px]">Hak pembuatan draft belum lengkap untuk: {warnings.join("; ")}.</p>
+                    </CollapsibleContent>
+                </Collapsible>
+```
+
+Verify: `grep -n "<details\|<summary" apps/web/src/features/rbac/role/components/permission-change-summary.tsx` returns nothing. Browser check (Task 22): the warning row opens and closes with mouse and keyboard (Enter/Space on the trigger).
 
 - [ ] **Step 2: Write the failing tests**
 

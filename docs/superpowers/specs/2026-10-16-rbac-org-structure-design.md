@@ -176,7 +176,8 @@ setiap baris lama.
   Jabatan karena token lama belum membawa `system:role:manage`. Jeda ini diterima.
 - Refresh membaca permission dari DB (`auth.service.ts`). Refresh pertama setelah
   deploy memberi `perms` baru, termasuk `system:role:manage`. Tidak ada logout paksa.
-- FE yang menyimpan session lama berbentuk `position` membaca ulang `/me` (§9).
+- Bentuk `user` di respons auth tidak berubah (§7), jadi session lama di browser tetap
+  terbaca tanpa langkah khusus.
 - Catatan deploy di PR menyebut jeda maksimum ini.
 
 ## 5. Seeder RBAC
@@ -239,8 +240,13 @@ Folder `packages/shared/src/rbac/`:
 - `role/role-options.schema.ts`: ganti `position-options.schema.ts`.
 - `user/user.schema.ts`: `position_id` → `role_id`; `position` → `role: { id, slug,
   name, is_system }`.
-- Respons login/me: `position`/`division` diganti `role: { slug, name, division,
-  position }`. `is_system` dan `permissions` tetap di level atas.
+- Respons auth (`POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me`):
+  bentuk `user` tidak berubah. `role` tetap slug Jabatan (string), `position` =
+  `{ name, slug }` dari Posisi master, `division` = `{ name, slug }` dari Divisi.
+  `is_system` dan `permissions` tetap di level atas. Session lama di browser tetap
+  terbaca. Nama tampilan dibangun FE: `<division.name> · <position.name>`.
+- `GET /api/app/me` (`me/me.schema.ts`): `account.position` diganti `account.role:
+  { slug, name, division: { name, slug }, position: { name, slug } }`.
 
 Semua schema mengikuti 4 pasang (R005), tanpa `z.coerce` (R009). Response date memakai
 `zDate`.
@@ -403,8 +409,8 @@ tampil jika user punya salah satu key `READ_ANY`. Tab Posisi & Rank tampil untuk
 read-only dengan daftar Account dan tombol "Assign Account".
 
 Modul lain: form user memakai select Jabatan (`role-options`). Halaman `me` menampilkan
-nama Jabatan. Session lama di browser yang masih berbentuk `position` dibaca ulang dari
-`/me`. Jika gagal, user diarahkan login ulang.
+nama Jabatan dari `account.role`. Sidebar dan topbar menampilkan nama Jabatan dari
+`position` dan `division` di session; session lama tetap terbaca (§7).
 
 ## 10. Pengujian dan verifikasi
 
@@ -469,7 +475,7 @@ Gate: `bun run gate` di `apps/api` dan `apps/web`, typecheck `packages/shared`.
 |---|---|
 | Kontrak breaking (`position` → `role`) di sekitar 60 file | Satu PR BE+FE+shared. Plan mendaftar consumer lewat CodeGraph. |
 | Migrasi gagal di production | Verifikasi pada dump production lokal. Langkah 1 gagal lebih awal dengan pesan jelas. |
-| Session FE lama | Baca ulang `/me`; fallback login ulang. |
+| Session FE lama | Bentuk `user` di respons auth tidak berubah (§7); session lama tetap terbaca. |
 | Reorder rank mengubah wewenang approval setelah #110 | Konfirmasi UI, activity log, key `position:manage` terpisah. |
 | Pemegang `role:manage` / `account:assign` memberi akses lebih besar dari aksesnya sendiri | Aturan delegasi (§8): hanya key yang dipegang aktor yang boleh ditambahkan atau diberikan lewat assign. Aktor system dikecualikan. |
 | Jeda akses setelah deploy | Maksimum `ACCESS_TOKEN_TTL_SEC`; refresh memberi `perms` baru (§4.1). |
