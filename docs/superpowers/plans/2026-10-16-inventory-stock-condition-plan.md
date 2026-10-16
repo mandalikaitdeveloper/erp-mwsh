@@ -30,6 +30,15 @@
 - Scope PR: plan ini menjadi PR tersendiri ke main. Plan QC dimulai setelah PR ini merge.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus.
 
+## Status jeda (16 Oktober 2026, 18:10 WIB)
+
+Pipeline dijeda atas permintaan pengguna karena reviewer Codex mencapai batas pemakaian. Lanjutan:
+1. Jalankan code-fe r3 (Codex) atas 248fab61..d8bd89f3 di worktree QC-Incoming-FE; ronde 3 dari cap 5.
+2. Sesudah APPROVED: merge feature/qc-incoming-po-fe ke feature/qc-incoming-po (worktree ini), gate root.
+3. Dispatch S09 (dokumentasi API aktual, Postman, UIT, verifikasi browser) dan S10 (cutover, gate akhir) ke worker.
+4. Review whole-branch (Codex) sampai APPROVED, lalu verification-before-completion, push, dan PR ke main.
+Branch feature/qc-incoming-po dan feature/qc-incoming-po-fe belum di-push.
+
 ## Amendment A1 — commit kontrak dengan compile bridge dan worktree FE
 
 Alasan (bukti P1, dispatch ctx_5449fde19ed1, .superpowers/pipeline/reports/p1-report.md):
@@ -78,6 +87,11 @@ Hasil A1 (16 Oktober 2026):
 | P2 BE unit 1 (S03–S06 + S06R L1) | claude:claude-opus-5-5 | orca | 248fab61 → 75d6cd0f, 89710d92, 10694f35, a38ce4fa, 950560d3 | worker-start; bridge baris 1–52 diganti | checkpoint: 9 temuan low (SEC-BE-01..09) | .superpowers/pipeline/reports/p2-be-report.md; dispatch ctx_aced41120e46 |
 | P2 FE unit 1 (S07–S08 + S08R L1) | agy:gemini-3.8-flash-high | orca, worktree QC-Incoming-FE | 248fab61 → 1f947ae7, f95fd4ca, 1b3775c4 (branch feature/qc-incoming-po-fe) | worker-start; bridge baris 53–56 diganti | checkpoint: 2 low + 2 informational; verifikasi coordinator: apps/web gate exit 1 (permission-scopes.test.ts, temuan C1) | QC-Incoming-FE/.superpowers/pipeline/reports/p2-fe-report.md; dispatch ctx_43b888decaa2 |
 | Disposisi security | coordinator | — | 950560d3 / 1b3775c4 | receiving-code-review | BE: 01,02,03,05,07,08,09 diterima; 04,06 risiko diterima. FE: F1 diterima, F2 diterima dengan koreksi 50 MiB, F3 diterima diperluas, F4 ditolak, C1 wajib | evidence file per track |
+| P2 continuation BE | claude:claude-opus-5-5 | orca | c948b6e9 → 87487ac1..68b825ad | fix SEC-BE-01/02/03/05/07/08/09, final gate, backend-code-review | succeeded; verifikasi coordinator: api gate 0, web typecheck 0, check:security PASS, regresi 2555/3 fail (#113 x2, #137 flaky) | p2-be-cont-report.md; dispatch ctx_40f96201bce6 |
+| P2 continuation FE | agy:gemini-3.8-flash-high | orca, worktree FE | 1b3775c4 → b8df470d | fix F1–F3, C1, final gate, frontend-code-review | succeeded; verifikasi coordinator: web gate 0 (1356/1356) | p2-fe-cont-report.md; dispatch ctx_bbeae823cbe9 |
+| code-be r1–r4 | codex:gpt-6.1-sol | cli read-only | 68b825ad → b1082d17 → ffaf74fd → 317181ec | 4 ronde; fix oleh claude (138b9852, b1082d17, ffaf74fd) | APPROVED r4 pada 317181ec; r1 F1 dan r3 F1 ditolak dengan bukti/keputusan pengguna | docs/superpowers/reviews/2026-10-16-stock-condition-code-be-review-r1..r4.md |
+| code-fe r1–r2 | codex:gpt-6.1-sol | cli read-only, worktree FE | b8df470d → 3a6925e7 → d8bd89f3 | 2 ronde REVISE; fix oleh agy (3a6925e7, d8bd89f3); verifikasi coordinator d8bd89f3: web gate 0 (1365/1365), test:ui 1050/1050, check:security PASS | r3 BELUM: Codex mencapai batas pemakaian (18:08 WIB); bukan approval | docs/superpowers/reviews/2026-10-16-stock-condition-code-fe-review-r1..r2.md |
+| Test migrasi Purchase yang dijaga guard | coordinator | lokal flamboyan_test (0 sesi lain, schema sendiri) | 317181ec | bun test purchase-index-plans + purchase-database-contract | 65 pass / 2 fail pre-existing (#139) | issue #131 |
 
 ## Sumber wajib
 
