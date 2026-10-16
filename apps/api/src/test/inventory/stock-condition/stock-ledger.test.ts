@@ -1,0 +1,253 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { Prisma, type StockCondition } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import { postStockEntries, type StockPostingEntry } from "../../../lib/stock-ledger.js";
+
+const ACTOR = "stock-ledger.test@test.local";
+const PREFIX = "SLG-TEST-";
+const month = (value: string) => new Date(`${value}-01T00:00:00.000Z`);
+
+const ids = { rm: "", fg: "", whA: "", whB: "", outlet: "" };
+
+async function cleanup() {
+    await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
+    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
+}
+
+beforeAll(async () => {
+    await cleanup();
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "slg-test-" } } });
+    await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    ids.rm = (await prisma.rawMaterial.create({ data: { barcode: `${PREFIX}RM`, slug: "slg-test-rm", name: "SLG RM" } })).id;
+    ids.fg = (await prisma.finishGood.create({ data: { code: `${PREFIX}FG`, slug: "slg-test-fg", name: "SLG FG" } })).id;
+    ids.whA = (await prisma.warehouse.create({ data: { slug: "slg-test-wh-a", name: "SLG WH A", type: ["RAW_MATERIAL", "FINISH_GOODS"] } })).id;
+    ids.whB = (await prisma.warehouse.create({ data: { slug: "slg-test-wh-b", name: "SLG WH B", type: ["RAW_MATERIAL", "FINISH_GOODS"] } })).id;
+    ids.outlet = (await prisma.outlet.create({ data: { code: `${PREFIX}OUT`, slug: "slg-test-outlet", name: "SLG Outlet" } })).id;
+});
+
+afterEach(cleanup);
+
+afterAll(async () => {
+    await cleanup();
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "slg-test-" } } });
+    await prisma.outlet.deleteMany({ where: { code: { startsWith: PREFIX } } });
+});
+
+const fgEntry = (location_id: string, stock_condition: StockCondition, delta: number, period = "2026-10"): StockPostingEntry => ({
+    entity_type: "FG", entity_id: ids.fg, location_id, stock_condition, period_month: month(period), delta,
+});
+const rmEntry = (location_id: string, stock_condition: StockCondition, delta: number | string, period = "2026-10"): StockPostingEntry => ({
+    entity_type: "RM", entity_id: ids.rm, location_id, stock_condition, period_month: month(period), delta,
+});
+
+const context = (reason = "Ledger test") => ({ posting_group_id: crypto.randomUUID(), actor: ACTOR, reason });
+
+const post = (entries: StockPostingEntry[], ctx = context()) =>
+    prisma.$transaction((tx) => postStockEntries(tx, entries, ctx));
+
+async function fgQty(location_id: string, stock_condition: StockCondition, period = "2026-10"): Promise<number | null> {
+    const row = await prisma.fGStock.findUnique({
+        where: { fg_stock_period_unique: { fg_id: ids.fg, location_id, stock_condition, period_month: month(period) } },
+    });
+    return row ? row.qty : null;
+}
+
+async function rmQty(location_id: string, stock_condition: StockCondition, period = "2026-10"): Promise<string | null> {
+    const row = await prisma.rMStock.findUnique({
+        where: { rm_stock_period_unique: { rm_id: ids.rm, location_id, stock_condition, period_month: month(period) } },
+    });
+    return row ? row.qty.toFixed(2) : null;
+}
+
+const seedFG = (location_id: string, stock_condition: StockCondition, qty: number, period = "2026-10") =>
+    prisma.fGStock.create({ data: { fg_id: ids.fg, location_id, stock_condition, period_month: month(period), qty } });
+
+describe("postStockEntries — reclassify and transfer", () => {
+    test("reclassifies GOOD 50 into GOOD 47 and REJECT 3 with one posting group", async () => {
+        await seedFG(ids.whA, "GOOD", 50);
+        const ctx = context("Reject FG");
+        const result = await post([fgEntry(ids.whA, "GOOD", -3), fgEntry(ids.whA, "REJECT", 3)], ctx);
+
+        expect(await fgQty(ids.whA, "GOOD")).toBe(47);
+        expect(await fgQty(ids.whA, "REJECT")).toBe(3);
+        expect(result.map((r) => [r.entry.stock_condition, r.qty_before.toNumber(), r.qty_after.toNumber()])).toEqual([
+            ["GOOD", 50, 47],
+            ["REJECT", 0, 3],
+        ]);
+        const movements = await prisma.stockMovement.findMany({ where: { posting_group_id: ctx.posting_group_id }, orderBy: { id: "asc" } });
+        expect(movements.map((m) => [m.stock_condition, m.type, m.qty.toNumber(), m.qty_before.toNumber(), m.qty_after.toNumber()])).toEqual([
+            ["GOOD", "OUT", 3, 50, 47],
+            ["REJECT", "IN", 3, 0, 3],
+        ]);
+        expect(movements.every((m) => m.reason === "Reject FG" && m.created_by === ACTOR)).toBe(true);
+        expect(result.map((r) => r.movement_id)).toEqual(movements.map((m) => m.id));
+    });
+
+    test("posts a two-sided transfer between locations atomically", async () => {
+        await seedFG(ids.whA, "GOOD", 10);
+        await post([fgEntry(ids.whA, "GOOD", -4), fgEntry(ids.outlet, "GOOD", 4)]);
+        expect(await fgQty(ids.whA, "GOOD")).toBe(6);
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(4);
+    });
+
+    test("does not touch other conditions at the same location", async () => {
+        await seedFG(ids.whA, "GOOD", 20);
+        await seedFG(ids.whA, "REJECT", 5);
+        await post([fgEntry(ids.whA, "GOOD", 7)]);
+        expect(await fgQty(ids.whA, "GOOD")).toBe(27);
+        expect(await fgQty(ids.whA, "REJECT")).toBe(5);
+    });
+
+    test("stores the document, correction, and idempotency references on the movement", async () => {
+        await seedFG(ids.whA, "GOOD", 5);
+        const original = await prisma.stockMovement.create({ data: {
+            entity_type: "FG", entity_id: ids.fg, location_id: ids.whA, period_month: month("2026-10"),
+            type: "IN", qty: 5, qty_before: 0, qty_after: 5, reason: "seed", created_by: ACTOR,
+        } });
+        const ctx = { ...context(), correction_of_id: original.id, idempotency: { scope: "TEST_SCOPE:actor", key: crypto.randomUUID(), request_hash: "a".repeat(64) } };
+        const [posting] = await post([fgEntry(ids.whA, "GOOD", 1)], ctx);
+        const movement = await prisma.stockMovement.findUniqueOrThrow({ where: { id: posting!.movement_id } });
+        expect(movement.correction_of_id).toBe(original.id);
+        expect(movement.idempotency_scope).toBe("TEST_SCOPE:actor");
+        expect(movement.idempotency_key).toBe(ctx.idempotency.key);
+        expect(movement.request_hash).toBe("a".repeat(64));
+        expect(movement.posting_group_id).toBe(ctx.posting_group_id);
+    });
+});
+
+describe("postStockEntries — guards and rollback", () => {
+    test("rejects an OUT larger than the condition balance without any change", async () => {
+        await seedFG(ids.whA, "GOOD", 2);
+        await expect(post([fgEntry(ids.whA, "GOOD", -3), fgEntry(ids.whA, "REJECT", 3)])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT", statusCode: 400 });
+        expect(await fgQty(ids.whA, "GOOD")).toBe(2);
+        expect(await fgQty(ids.whA, "REJECT")).toBeNull();
+        expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(0);
+    });
+
+    test("rolls back the first side when the second side fails", async () => {
+        await seedFG(ids.whA, "GOOD", 10);
+        await expect(post([fgEntry(ids.whA, "GOOD", 5), fgEntry(ids.whB, "GOOD", -5)])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        expect(await fgQty(ids.whA, "GOOD")).toBe(10);
+        expect(await fgQty(ids.whB, "GOOD")).toBeNull();
+    });
+
+    test("rolls back the posting when the caller fails later in the same transaction", async () => {
+        await seedFG(ids.whA, "GOOD", 10);
+        await expect(prisma.$transaction(async (tx) => {
+            await postStockEntries(tx, [fgEntry(ids.whA, "GOOD", -3), fgEntry(ids.whA, "REJECT", 3)], context());
+            throw new Error("caller audit failed");
+        })).rejects.toThrow("caller audit failed");
+        expect(await fgQty(ids.whA, "GOOD")).toBe(10);
+        expect(await fgQty(ids.whA, "REJECT")).toBeNull();
+        expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(0);
+    });
+
+    test("rejects HOLD for FG", async () => {
+        await expect(post([fgEntry(ids.whA, "HOLD", 1)])).rejects.toMatchObject({ code: "STOCK_CONDITION_INVALID", statusCode: 400 });
+    });
+
+    test("rejects a zero delta, an FG fraction, and an RM delta with more than two decimals", async () => {
+        await expect(post([fgEntry(ids.whA, "GOOD", 0)])).rejects.toThrow();
+        await expect(post([fgEntry(ids.whA, "GOOD", 1.5)])).rejects.toThrow();
+        await expect(post([rmEntry(ids.whA, "GOOD", "0.005")])).rejects.toThrow();
+        await expect(post([])).rejects.toThrow();
+        expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(0);
+    });
+
+    test("keeps RM two-decimal precision without float drift", async () => {
+        await post([rmEntry(ids.whA, "GOOD", "0.1")]);
+        await post([rmEntry(ids.whA, "GOOD", "0.2")]);
+        expect(await rmQty(ids.whA, "GOOD")).toBe("0.30");
+        await post([rmEntry(ids.whA, "GOOD", "-0.30")]);
+        expect(await rmQty(ids.whA, "GOOD")).toBe("0.00");
+        await expect(post([rmEntry(ids.whA, "GOOD", "-0.01")])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+    });
+
+    test("supports RM HOLD and REJECT conditions", async () => {
+        await post([rmEntry(ids.whA, "HOLD", "12.5")]);
+        await post([rmEntry(ids.whA, "HOLD", "-2.5"), rmEntry(ids.whA, "REJECT", "2.5")]);
+        expect(await rmQty(ids.whA, "HOLD")).toBe("10.00");
+        expect(await rmQty(ids.whA, "REJECT")).toBe("2.50");
+        expect(await rmQty(ids.whA, "GOOD")).toBeNull();
+    });
+});
+
+describe("postStockEntries — periods", () => {
+    test("opens a backdated month from the latest earlier balance and propagates to later rows", async () => {
+        await seedFG(ids.whA, "GOOD", 10, "2026-08");
+        await seedFG(ids.whA, "GOOD", 4, "2026-10");
+        await seedFG(ids.whA, "REJECT", 9, "2026-10");
+
+        const [posting] = await post([fgEntry(ids.whA, "GOOD", 3, "2026-09")]);
+        expect(posting!.qty_before.toNumber()).toBe(10);
+        expect(posting!.qty_after.toNumber()).toBe(13);
+        expect(await fgQty(ids.whA, "GOOD", "2026-08")).toBe(10);
+        expect(await fgQty(ids.whA, "GOOD", "2026-09")).toBe(13);
+        expect(await fgQty(ids.whA, "GOOD", "2026-10")).toBe(7);
+        expect(await fgQty(ids.whA, "REJECT", "2026-10")).toBe(9);
+    });
+
+    test("rejects a backdated OUT that makes a later period negative", async () => {
+        await seedFG(ids.whA, "GOOD", 10, "2026-08");
+        await seedFG(ids.whA, "GOOD", 2, "2026-10");
+        await expect(post([fgEntry(ids.whA, "GOOD", -3, "2026-08")])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        expect(await fgQty(ids.whA, "GOOD", "2026-08")).toBe(10);
+        expect(await fgQty(ids.whA, "GOOD", "2026-10")).toBe(2);
+    });
+
+    test("carries a balance forward into a month without its own row", async () => {
+        await seedFG(ids.whA, "GOOD", 8, "2026-07");
+        const [posting] = await post([fgEntry(ids.whA, "GOOD", -8, "2026-10")]);
+        expect(posting!.qty_before.toNumber()).toBe(8);
+        expect(await fgQty(ids.whA, "GOOD", "2026-10")).toBe(0);
+        expect(await fgQty(ids.whA, "GOOD", "2026-07")).toBe(8);
+    });
+});
+
+describe("postStockEntries — concurrency", () => {
+    test("serializes two concurrent first-row postings without losing a delta", async () => {
+        const results = await Promise.all([
+            post([rmEntry(ids.whA, "GOOD", 5)]),
+            post([rmEntry(ids.whA, "GOOD", 7)]),
+        ]);
+        expect(await rmQty(ids.whA, "GOOD")).toBe("12.00");
+        const befores = results.map(([r]) => r!.qty_before.toNumber()).sort((a, b) => a - b);
+        expect(befores[0]).toBe(0);
+        expect([5, 7]).toContain(befores[1]!);
+        expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(2);
+    });
+
+    test("allows only one of two concurrent OUT postings that exceed the balance together", async () => {
+        await seedFG(ids.whA, "GOOD", 50);
+        const settled = await Promise.allSettled([
+            post([fgEntry(ids.whA, "GOOD", -30), fgEntry(ids.whA, "REJECT", 30)]),
+            post([fgEntry(ids.whA, "GOOD", -30), fgEntry(ids.whA, "REJECT", 30)]),
+        ]);
+        expect(settled.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+        const failure = settled.find((s) => s.status === "rejected");
+        expect(failure?.status === "rejected" && failure.reason).toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        expect(await fgQty(ids.whA, "GOOD")).toBe(20);
+        expect(await fgQty(ids.whA, "REJECT")).toBe(30);
+    });
+
+    test("does not deadlock on opposite transfers", async () => {
+        await seedFG(ids.whA, "GOOD", 10);
+        await seedFG(ids.whB, "GOOD", 10);
+        await Promise.all([
+            post([fgEntry(ids.whA, "GOOD", -1), fgEntry(ids.whB, "GOOD", 1)]),
+            post([fgEntry(ids.whB, "GOOD", -2), fgEntry(ids.whA, "GOOD", 2)]),
+        ]);
+        expect(await fgQty(ids.whA, "GOOD")).toBe(11);
+        expect(await fgQty(ids.whB, "GOOD")).toBe(9);
+    });
+});
+
+test("Prisma.Decimal deltas are accepted", async () => {
+    await post([{ ...rmEntry(ids.whA, "GOOD", 0), delta: new Prisma.Decimal("1.25") }]);
+    expect(await rmQty(ids.whA, "GOOD")).toBe("1.25");
+});

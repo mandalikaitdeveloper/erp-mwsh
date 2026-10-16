@@ -1,0 +1,215 @@
+import { Prisma, type MovementEntityType, type StockCondition } from "@prisma/client";
+import { BadRequestError } from "./errors.js";
+
+// Condition-aware stock posting primitive (contract §4). The caller owns the transaction,
+// the business document, and the audit; this helper only locks, guards, and writes balances.
+
+export type StockPostingEntry = {
+    entity_type: MovementEntityType;
+    entity_id: string;
+    location_id: string;
+    stock_condition: StockCondition;
+    period_month: Date;
+    // Signed change of the condition balance; never zero.
+    delta: Prisma.Decimal.Value;
+};
+
+export type StockPostingContext = {
+    posting_group_id: string;
+    actor: string;
+    reason: string;
+    condition_document_id?: string;
+    correction_of_id?: number;
+    // Only for a single-entry posting without a document header (RM/FG adjustment).
+    idempotency?: { scope: string; key: string; request_hash: string };
+};
+
+export type StockPostingResult = {
+    entry: StockPostingEntry;
+    qty_before: Prisma.Decimal;
+    qty_after: Prisma.Decimal;
+    movement_id: number;
+};
+
+type BalanceRow = { id: number; entity_id: string; location_id: string; stock_condition: StockCondition; period_month: Date; qty: Prisma.Decimal | number };
+
+// Identifier whitelist: the entity type selects constant table names, never caller input.
+const TABLES = {
+    FG: { stock: Prisma.raw("fg_stocks"), column: Prisma.raw("fg_id"), entity: Prisma.raw("finish_goods") },
+    RM: { stock: Prisma.raw("rm_stocks"), column: Prisma.raw("rm_id"), entity: Prisma.raw("raw_materials") },
+} as const satisfies Record<MovementEntityType, { stock: Prisma.Sql; column: Prisma.Sql; entity: Prisma.Sql }>;
+
+const ZERO = new Prisma.Decimal(0);
+
+const balanceKey = (entityId: string, locationId: string, condition: StockCondition) => `${entityId}|${locationId}|${condition}`;
+
+const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+
+// Stable lock order: entity_type/entity_id/location_id/condition/period_month (contract §4).
+const compareEntries = (left: StockPostingEntry, right: StockPostingEntry) =>
+    compareText(left.entity_type, right.entity_type)
+    || compareText(left.entity_id, right.entity_id)
+    || compareText(left.location_id, right.location_id)
+    || compareText(left.stock_condition, right.stock_condition)
+    || left.period_month.getTime() - right.period_month.getTime();
+
+function normalizeDelta(entry: StockPostingEntry): Prisma.Decimal {
+    if (entry.entity_type === "FG" && entry.stock_condition === "HOLD") {
+        throw new BadRequestError("Kondisi HOLD tidak berlaku untuk FG", "STOCK_CONDITION_INVALID");
+    }
+    const delta = new Prisma.Decimal(entry.delta);
+    if (!delta.isFinite() || delta.isZero()) throw new RangeError("Stock posting delta must be a nonzero finite number");
+    const places = entry.entity_type === "FG" ? 0 : 2;
+    if (delta.decimalPlaces() > places) throw new RangeError(`Stock posting delta allows at most ${places} decimal places`);
+    return delta;
+}
+
+const insufficient = () => new BadRequestError("Saldo kondisi stok tidak mencukupi", "STOCK_INSUFFICIENT");
+
+async function lockBalances(tx: Prisma.TransactionClient, entityType: MovementEntityType, entries: StockPostingEntry[]): Promise<BalanceRow[]> {
+    const table = TABLES[entityType];
+    const entityIds = [...new Set(entries.map((entry) => entry.entity_id))].sort(compareText);
+    // Parent lock first: it serializes creation of the first balance row for a new key.
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM ${table.entity} WHERE id IN (${Prisma.join(entityIds)}) ORDER BY id FOR UPDATE
+    `;
+    if (locked.length !== entityIds.length) throw new RangeError("Stock posting entity does not exist");
+
+    const keys = [...new Map(entries.map((entry) => [
+        balanceKey(entry.entity_id, entry.location_id, entry.stock_condition),
+        Prisma.sql`(${entry.entity_id}, ${entry.location_id}, ${entry.stock_condition}::"StockCondition")`,
+    ])).values()];
+    return tx.$queryRaw<BalanceRow[]>`
+        SELECT id, ${table.column} AS entity_id, location_id, stock_condition, period_month, qty
+        FROM ${table.stock}
+        WHERE (${table.column}, location_id, stock_condition) IN (${Prisma.join(keys)})
+        ORDER BY ${table.column}, location_id, stock_condition, period_month
+        FOR UPDATE
+    `;
+}
+
+type MutableRow = { id: number | null; period_month: Date; qty: Prisma.Decimal; qty_before: Prisma.Decimal; changed: boolean };
+
+async function writeBalances(tx: Prisma.TransactionClient, entityType: MovementEntityType, rows: Map<string, MutableRow[]>, actor: string): Promise<void> {
+    const table = TABLES[entityType];
+    const updates: Prisma.Sql[] = [];
+    const inserts: Prisma.Sql[] = [];
+    for (const [key, keyRows] of rows) {
+        const [entityId, locationId, condition] = key.split("|") as [string, string, StockCondition];
+        for (const row of keyRows) {
+            if (!row.changed) continue;
+            if (row.id === null) {
+                inserts.push(Prisma.sql`(${entityId}, ${locationId}, ${condition}::"StockCondition", ${row.period_month}::date, ${row.qty.toFixed(2)}::numeric, ${row.qty_before.toFixed(2)}::numeric, ${actor}, NOW())`);
+            } else {
+                updates.push(Prisma.sql`(${row.id}::int, ${row.qty.toFixed(2)}::numeric, ${row.qty_before.toFixed(2)}::numeric)`);
+            }
+        }
+    }
+    if (updates.length > 0) {
+        await tx.$executeRaw`
+            UPDATE ${table.stock} AS stock
+            SET qty = changed.qty, qty_before = changed.qty_before, updated_by = ${actor}, updated_at = NOW()
+            FROM (VALUES ${Prisma.join(updates)}) AS changed(id, qty, qty_before)
+            WHERE stock.id = changed.id
+        `;
+    }
+    if (inserts.length > 0) {
+        // No ON CONFLICT: a row created outside the parent lock fails the unique key and rolls back the posting.
+        await tx.$executeRaw`
+            INSERT INTO ${table.stock} (${table.column}, location_id, stock_condition, period_month, qty, qty_before, updated_by, updated_at)
+            VALUES ${Prisma.join(inserts)}
+        `;
+    }
+}
+
+/**
+ * Posts signed condition deltas in the caller's transaction.
+ * A month without its own row opens at the latest earlier balance of the same condition,
+ * and every later row of that condition moves by the same delta. The current and every later
+ * balance must stay nonnegative; otherwise the whole posting fails with STOCK_INSUFFICIENT.
+ */
+export async function postStockEntries(
+    tx: Prisma.TransactionClient,
+    entries: StockPostingEntry[],
+    context: StockPostingContext,
+): Promise<StockPostingResult[]> {
+    if (entries.length === 0) throw new RangeError("Stock posting requires at least one entry");
+    if (context.idempotency && entries.length !== 1) throw new RangeError("Movement idempotency applies to a single-entry posting");
+    const deltas = new Map(entries.map((entry) => [entry, normalizeDelta(entry)]));
+    const ordered = [...entries].sort(compareEntries);
+
+    const rowsByType = new Map<MovementEntityType, Map<string, MutableRow[]>>();
+    for (const entityType of ["FG", "RM"] as const) {
+        const typed = ordered.filter((entry) => entry.entity_type === entityType);
+        if (typed.length === 0) continue;
+        const locked = await lockBalances(tx, entityType, typed);
+        const byKey = new Map<string, MutableRow[]>();
+        for (const entry of typed) byKey.set(balanceKey(entry.entity_id, entry.location_id, entry.stock_condition), []);
+        for (const row of locked) {
+            byKey.get(balanceKey(row.entity_id, row.location_id, row.stock_condition))?.push({
+                id: row.id, period_month: row.period_month, qty: new Prisma.Decimal(row.qty), qty_before: ZERO, changed: false,
+            });
+        }
+        rowsByType.set(entityType, byKey);
+    }
+
+    const balances = new Map<StockPostingEntry, { before: Prisma.Decimal; after: Prisma.Decimal }>();
+    for (const entry of ordered) {
+        const delta = deltas.get(entry)!;
+        const rows = rowsByType.get(entry.entity_type)!.get(balanceKey(entry.entity_id, entry.location_id, entry.stock_condition))!;
+        const period = entry.period_month.getTime();
+        let exact = rows.find((row) => row.period_month.getTime() === period);
+        const earlier = rows.filter((row) => row.period_month.getTime() < period).at(-1);
+        const before = exact?.qty ?? earlier?.qty ?? ZERO;
+        const after = before.plus(delta);
+        if (after.isNegative()) throw insufficient();
+        if (exact) {
+            exact.qty_before = exact.qty;
+            exact.qty = after;
+            exact.changed = true;
+        } else {
+            exact = { id: null, period_month: entry.period_month, qty: after, qty_before: before, changed: true };
+            rows.splice(rows.indexOf(earlier!) + 1, 0, exact);
+        }
+        for (const later of rows.filter((row) => row.period_month.getTime() > period)) {
+            const next = later.qty.plus(delta);
+            if (next.isNegative()) throw insufficient();
+            later.qty_before = later.qty;
+            later.qty = next;
+            later.changed = true;
+        }
+        balances.set(entry, { before, after });
+    }
+
+    for (const [entityType, rows] of rowsByType) await writeBalances(tx, entityType, rows, context.actor);
+
+    const results: StockPostingResult[] = [];
+    for (const entry of entries) {
+        const delta = deltas.get(entry)!;
+        const { before, after } = balances.get(entry)!;
+        const movement = await tx.stockMovement.create({
+            data: {
+                entity_type: entry.entity_type,
+                entity_id: entry.entity_id,
+                location_id: entry.location_id,
+                period_month: entry.period_month,
+                stock_condition: entry.stock_condition,
+                type: delta.isNegative() ? "OUT" : "IN",
+                qty: delta.abs(),
+                qty_before: before,
+                qty_after: after,
+                reason: context.reason,
+                posting_group_id: context.posting_group_id,
+                condition_document_id: context.condition_document_id ?? null,
+                correction_of_id: context.correction_of_id ?? null,
+                idempotency_scope: context.idempotency?.scope ?? null,
+                idempotency_key: context.idempotency?.key ?? null,
+                request_hash: context.idempotency?.request_hash ?? null,
+                created_by: context.actor,
+            },
+            select: { id: true },
+        });
+        results.push({ entry, qty_before: before, qty_after: after, movement_id: movement.id });
+    }
+    return results;
+}
