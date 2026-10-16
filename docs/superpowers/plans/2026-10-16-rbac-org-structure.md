@@ -63,8 +63,8 @@ These close gaps the spec leaves open. The plan review checks them.
 
 | Owner | PostgreSQL | Redis db | Command scope | Handle / PID | Released |
 |---|---|---|---|---|---|
-| BE executor | `flamboyan_rbac_test` (localhost:5432) | 3 | `apps/api` tests, migration test | assigned at P1 dispatch | |
-| Coordinator (Task 6 dump check) | `flamboyan_rbac_dump_test` (local restore) | — | `scripts/rbac-migration-snapshot.ts` | | |
+| BE executor | `flamboyan_rbac_test` (localhost:5432) | 3 | `apps/api` tests, migration test | P1 `ctx_9f46cdd6ebd2`, P2 `ctx_c85f55a6eff5`/`ctx_1497fd840301`, fixes `ctx_e6eb1d0c258c`/`ctx_e262d8250f40` | Released 2026-10-16 (coordinator final suite done) |
+| Coordinator (Task 6 dump check) | `flamboyan_rbac_dump_test` (local restore) | — | `scripts/rbac-migration-snapshot.ts` | Not run: user skipped the dump check (accepted risk) | — |
 | Coordinator (P4) | `flamboyan_rbac_test`, after BE settles | 3 | root gate | | |
 
 FE needs no PostgreSQL/Redis pair. Before any API runner, confirm `apps/api/.env.test` in the feature worktree resolves to `flamboyan_rbac_test` and `REDIS_DB=3`. If not, stop.
@@ -1191,7 +1191,7 @@ git rev-parse HEAD   # report as the contract SHA
 
 The coordinator records the SHA under "Contract lock record" below. The FE track starts from this SHA.
 
-**Contract lock record:** `PENDING` (contract SHA, date, executor).
+**Contract lock record:** no separate contract commit (user decision 2026-10-16: one commit per track, because the pre-commit hook builds `@erp/api` through the web dependency). Contract identity at P1 settle: sha256 list in the P1 report; committed with the BE track in `b7d0b30d`. Executor `claude:claude-opus-5-5`, dispatch `ctx_9f46cdd6ebd2`.
 
 ---
 
@@ -12244,9 +12244,26 @@ Report in the `orchestrated-pipeline` session-2 format and stop. The user decide
 
 | Stage | Agent:model | Transport | Commit in → out | Command | Exit | Output |
 |---|---|---|---|---|---|---|
+| Readiness | claude:claude-opus-5-5; antigravity:gemini-3.8-flash-high | orca | 11aaa49a → — | worker-start smoke (`ctx_0def8d072809`, `ctx_bef9a947440b`) | succeeded | both released |
+| Task 0 | coordinator | — | → 14cd0016 | worktree, merge #108 branch, `flamboyan_rbac_test`, baseline | 0 | API 234 pass; web logic 1310 pass |
+| P1 contract lock (Tasks 1–2) | claude:claude-opus-5-5 | orca | 769a50a6 → uncommitted | `ctx_9f46cdd6ebd2` | succeeded | migrate diff: 2 pre-existing raw-SQL indexes only (accepted); commit blocked by hook → user decision: one commit per track |
+| P2 BE launch 1 (Tasks 3–12) | claude:claude-opus-5-5 | orca | uncommitted | `ctx_c85f55a6eff5` | checkpoint | 7 security findings (3 low, 4 info) dispositioned |
+| P2 BE continuation (F3–F6, Task 13) | claude:claude-opus-5-5 | orca | uncommitted → b7d0b30d | `ctx_1497fd840301` | succeeded | API full 3431 pass / 2 fail (#113) |
+| P2 FE launch 1 (Tasks 14–21) | antigravity:gemini-3.8-flash-high | orca | uncommitted | `ctx_53de6dbcfdee` | checkpoint | 3 info; coordinator web gate 1386 pass |
+| P2 FE continuation (Task 22) | antigravity:gemini-3.8-flash-high | orca | uncommitted → 9e7f7659 | `ctx_6d054697d176` | succeeded | 27 screenshots |
+| BE fix 1 (code-be r1 + BSEC001) | claude:claude-opus-5-5 | orca | b7d0b30d+FE → 286dc8f4 | `ctx_e6eb1d0c258c` | succeeded | check:security PASS |
+| BE fix 2 (lock-wait tests) | claude:claude-opus-5-5 | orca | 9e7f7659 → d5804b84 | `ctx_e262d8250f40` | succeeded | 5 tests, RED with lock removed |
+| BE fix 3 (docs) | claude:claude-opus-5-5 | orca | d5804b84 → 516e548c | `ctx_557d707a27d4` | succeeded | postman:validate 0 |
+| FE fix 1 (copy picker, zoom, hierarchy check) | antigravity:gemini-3.8-flash-high | orca | 516e548c → 0494e20b | `ctx_6be0d0c33253` | succeeded | 8 hierarchy screenshots |
+| FE fix 2 (system Roles in user dialogs) | antigravity:gemini-3.8-flash-high | orca | 3ee1d567 → 6c2bfded | `ctx_9f91d852dbce` failed (`terminal_handle_stale`) → retry `ctx_0dd0dd7c322e` | succeeded | user tests 26 pass |
+| Task 23 gates | coordinator | — | aed01369 | `bun run gate`, `check:security`, migration test, API full | 0 / PASS / 2 pass / 3440 pass 2 fail (#113) | logs in coordinator scratchpad |
 
 ## Review rounds
 
 | Stage | Round | Reviewer | Commit | Verdict | Open high/medium | File |
 |---|---|---|---|---|---|---|
-| spec | r1–r7 | codex:gpt-6-luna (high) | 33a2aba9 → de7dc3cc | REVISE ×7, closed by user decision | 0 after r7 fixes | `docs/superpowers/reviews/2026-10-16-rbac-org-structure-spec-review-r1.md` … `-r7.md` |
+| spec | r1–r7 | codex:gpt-6-luna (high) | 33a2aba9 → de7dc3cc | REVISE ×7, closed by user decision | 0 after r7 fixes | `…-spec-review-r1…r7.md` |
+| plan | r1–r5 | codex:gpt-6-luna (high) | 80bcbb4e → 12ca12af | r5 APPROVED | 0 (1 low accepted) | `…-plan-review-r1…r5.md` |
+| code-be | r1–r5 | codex:gpt-6-luna (high) | b7d0b30d → 516e548c | r5 APPROVED | 0 (1 low accepted; r2 F1 → #133) | `…-code-be-review-r1…r5.md` |
+| code-fe | r1–r2 | codex:gpt-6-luna (high) | 9e7f7659 → 0494e20b | r2 APPROVED | 0 (2 low accepted) | `…-code-fe-review-r1…r2.md` |
+| code-branch | r1–r3 | codex:gpt-6-luna (high) | aed01369 → 6c2bfded | r3 APPROVED (r2 BLOCKED, opened by user decision) | 0 | `…-code-branch-review-r1…r3.md` |
