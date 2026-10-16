@@ -250,28 +250,30 @@ Folder `apps/api/src/modules/application/rbac/{division,position,role,permission
 Semua route di bawah `authenticate`. Setiap route memakai `requirePerm` atau
 `requireAnyPerm` sendiri. Setiap mutasi memanggil `logActivity`.
 
-`MANAGE_ANY` = `requireAnyPerm(division:manage, position:manage, role:manage)`.
+`READ_ANY` = `requireAnyPerm(division:manage, position:manage, role:manage, account:assign)`.
+Endpoint baca dengan gate ini tidak memuat data pribadi Account (§7). Pemegang
+`account:assign` saja bisa membuka pohon dan Jabatan untuk alur assign.
 
 | Method & path | Gate | Aturan dan error |
 |---|---|---|
-| `GET /divisions` | `MANAGE_ANY` | Daftar datar (picker). Filter `parent_id`, `search`. |
-| `GET /divisions/tree` | `MANAGE_ANY` | Pohon Divisi aktif dengan Jabatan dan `account_count`. Satu query per tabel, dirakit di memori. |
+| `GET /divisions` | `READ_ANY` | Daftar datar (picker). Filter `parent_id`, `search`. |
+| `GET /divisions/tree` | `READ_ANY` | Pohon Divisi aktif dengan Jabatan dan `account_count`. Satu query per tabel, dirakit di memori. |
 | `POST /divisions` | `division:manage` | Induk harus ada dan tidak tersembunyi (404). Nama unik di antara saudara (409). |
 | `PATCH /divisions/:id` | `division:manage` | Induk baru (jika `parent_id` diisi) harus ada dan tidak tersembunyi (404). Pindah induk ditolak jika induk baru = diri sendiri atau keturunannya (409 `DIVISION_CYCLE`). Nama unik di antara saudara di induk baru (409). Divisi `system` tidak bisa pindah induk (409). |
 | `PATCH /divisions/:id/visibility` | `division:manage` | Hide ditolak jika ada sub-divisi aktif atau Account di Jabatan Divisi itu (409). |
 | `DELETE /divisions/:id/hard` | `division:manage` | Ditolak jika ada sub-divisi atau Jabatan (409). Divisi `system` tidak bisa dihapus. |
-| `GET /positions` | `MANAGE_ANY` | Urut menurut rank. Posisi system disembunyikan, kecuali `include_system=true`. |
+| `GET /positions` | `READ_ANY` | Urut menurut rank. Posisi system disembunyikan, kecuali `include_system=true`. |
 | `POST /positions` | `requireAnyPerm(position:manage, role:manage)` | Nama unik (409). Rank = rank terbesar + 1. |
 | `PATCH /positions/:id` | `position:manage` | Ubah `name`, `is_cross_division`. Posisi system ditolak (403). |
 | `PUT /positions/order` | `position:manage` | `ids` harus sama persis dengan set Posisi non-system saat ini, jika tidak 409 `POSITION_ORDER_STALE`. Tulis ulang rank 1..n dalam satu transaksi. |
 | `DELETE /positions/:id` | `position:manage` | Ditolak jika dipakai Jabatan (409). Posisi system ditolak (403). |
-| `GET /roles` | `MANAGE_ANY` | Filter `division_id`, `position_id`, `search`. |
-| `GET /roles/:id` | `MANAGE_ANY` | Detail dengan permission dan `account_count`, tanpa data Account. Dipakai juga untuk salin permission. |
+| `GET /roles` | `READ_ANY` | Filter `division_id`, `position_id`, `search`. |
+| `GET /roles/:id` | `READ_ANY` | Detail dengan permission dan `account_count`, tanpa data Account. Dipakai juga untuk salin permission. |
 | `GET /accounts` | `account:assign` | Daftar Account per Jabatan (`role_id`) di sheet Jabatan dan picker untuk tombol "Assign Account". Filter `search` (email/nama), `role_id`; paginasi `GetPagination`. Field sesuai `ResponseRbacAccountSchema`; tanpa password, token, atau status internal lain. |
 | `POST /roles` | `role:manage` | Divisi harus aktif (404). Posisi system ditolak (403). Pasangan sudah ada (409). |
 | `PUT /roles/:id/permissions` | `role:manage` | Key harus ada di registry (422). Jabatan system ditolak (422, "akses penuh otomatis"). Aturan delegasi berlaku (di bawah). |
 | `DELETE /roles/:id` | `role:manage` | Ditolak jika masih ada Account (409). Jabatan system ditolak (403). |
-| `GET /permissions` | `MANAGE_ANY` | Katalog registry. |
+| `GET /permissions` | `READ_ANY` | Katalog registry. |
 | `PATCH /accounts/:id/role` | `account:assign` | Jabatan tujuan harus ada (404) dan Divisinya tidak tersembunyi (409 `ROLE_DIVISION_HIDDEN`). Aturan proteksi assign dan aturan delegasi (di bawah). Revoke refresh token target dalam transaksi yang sama. |
 
 Aturan proteksi assign dan delegasi berlaku di **setiap** jalur yang menetapkan
@@ -331,6 +333,13 @@ Konkurensi:
   kunci global `pg_advisory_xact_lock(<konstanta DIVISION_TREE>)` di awal
   `$transaction`. Pohon dibaca dan siklus dicek setelah kunci didapat. Dua pemindahan
   serentak (A ke bawah D dan C ke bawah B) jadi berurutan; yang kedua ditolak 409.
+- Setiap transaksi yang bisa memberi akses mengambil satu kunci global
+  `pg_advisory_xact_lock(<konstanta RBAC_GRANT>)` di awal: `PUT /roles/:id/permissions`,
+  `DELETE /roles/:id`, `PATCH /rbac/accounts/:id/role`, `PATCH /users/:id/role`, dan
+  `POST /users`. Permission aktor, Jabatan tujuan dan Jabatan target dibaca setelah
+  kunci didapat. Perubahan permission dan assign serentak jadi berurutan, jadi assign
+  tidak bisa membaca permission Jabatan tujuan yang sedang berubah. Aksi ini jarang,
+  jadi antrean kecil.
 - Pasangan Jabatan duplikat ditangkap lewat P2002 → 409.
 
 Auth dan modul lain:
@@ -348,7 +357,8 @@ Auth dan modul lain:
 ## 9. Frontend
 
 Rute tetap `/settings`. Judul halaman dan label sidebar menjadi "Struktur Organisasi".
-`SYSTEM_ADMIN_PERMS` = division, position, role manage (any-of). Folder
+`SYSTEM_ADMIN_PERMS` = division, position, role manage, account assign (any-of), sama
+dengan `READ_ANY` di BE. Guard halaman dan sidebar memakai daftar ini. Folder
 `apps/web/src/features/rbac/{division,position,role,permission,components}`.
 
 Tab halaman:
@@ -386,8 +396,10 @@ Editor hak akses:
   user menekan simpan. Tidak ada endpoint baru.
 - Jabatan system: tombol editor diganti badge "Akses penuh (otomatis)".
 
-Gating FE: setiap tombol mutasi dibungkus `<Can>` dengan key yang sesuai. Tab tampil
-jika user punya salah satu key kelola.
+Gating FE: setiap tombol mutasi dibungkus `<Can>` dengan key yang sesuai. Tab Bagan
+tampil jika user punya salah satu key `READ_ANY`. Tab Posisi & Rank tampil untuk
+`position:manage` atau `role:manage`. Pemegang `account:assign` saja melihat Bagan
+read-only dengan daftar Account dan tombol "Assign Account".
 
 Modul lain: form user memakai select Jabatan (`role-options`). Halaman `me` menampilkan
 nama Jabatan. Session lama di browser yang masih berbentuk `position` dibaca ulang dari
@@ -418,6 +430,11 @@ Backend (TDD wajib, `bun test`, DB test real):
 - Proteksi assign: aktor non-system → Jabatan system 403; aktor non-system → Account
   ber-Jabatan system 403; akun sendiri 403; aktor system → Jabatan system 200; lock
   baris diuji dengan transaksi paralel yang menetapkan Jabatan system lebih dulu → 403.
+- Grant serentak: `PUT /roles/:id/permissions` yang menambah key X ke Jabatan tujuan ‖
+  assign Account ke Jabatan itu oleh aktor tanpa X → assign tidak pernah sukses dengan
+  Jabatan yang sudah memuat X (403 atau assign selesai sebelum X ditambahkan).
+- Akses baca: token dengan `account:assign` saja → 200 pada `GET /divisions/tree`,
+  `GET /roles`; 403 pada semua endpoint mutasi Divisi/Posisi/Jabatan.
 - Delegasi dari DB: token dibuat dengan key X, lalu X dicabut dari Jabatan aktor di DB;
   aktor menambah X ke Jabatan lain → 403; aktor assign Account ke Jabatan yang memuat X → 403.
 - Ketiga jalur assign (`PATCH /rbac/accounts/:id/role`, `PATCH /users/:id/role`,
@@ -512,6 +529,9 @@ Warna dari token `styles.css`.
 - [ ] Aturan delegasi diuji untuk update permission dan ketiga jalur assign Account,
       dengan permission aktor dibaca dari DB (termasuk kasus key yang sudah dicabut).
 - [ ] Dua pemindahan Divisi serentak tidak bisa membentuk siklus.
+- [ ] Perubahan permission dan assign serentak tidak bisa memberi akses di luar
+      kewenangan aktor.
+- [ ] Pemegang `system:account:assign` saja bisa membuka halaman dan assign Account.
 - [ ] `seed-rbac.ts` idempotent.
 - [ ] Sheet Jabatan: daftar Account dan "Assign Account" hanya tampil dengan
       `system:account:assign`; tanpa key itu hanya jumlah Account.
