@@ -145,7 +145,7 @@ Rancangan ini tidak cukup diterapkan pada layar QC saja.
 | Saldo pembukaan bulanan | Ambil snapshot terakhir per barang/lokasi/kondisi |
 | Posting backdate | Propagasi hanya pada kondisi yang berubah; jangan menimpa kondisi lain |
 | Adjust/import/sync lama | Pertahankan saldo HOLD/REJECT; target kondisi wajib eksplisit pada writer |
-| Import stok RM/FG | Format menjadi CODE/LOCATION/CONDITION/QTY; lihat bagian 7.1 |
+| Import stok RM/FG | Tambah kolom CONDITION: RM BARCODE/LOCATION/CONDITION/QTY, FG CODE/LOCATION/CONDITION/QTY; lihat bagian 7.1 |
 | Receipt dan reversal | Posting kondisi dan lokasi yang sesuai sumber transaksi |
 | QC | Perubahan lot dan saldo kondisi gudang QC harus selalu konsisten |
 
@@ -155,7 +155,7 @@ Semua consumer yang menghitung stok tersedia wajib aman saat fitur diaktifkan.
 
 ### 7.1 Import stok RM dan FG
 
-Template import stok RM dan FG memakai kolom CODE, LOCATION, CONDITION, QTY.
+Template import stok menambah kolom CONDITION dan mempertahankan kolom identitas baseline: RM memakai BARCODE, LOCATION, CONDITION, QTY; FG memakai CODE, LOCATION, CONDITION, QTY.
 
 - CONDITION wajib. RM menerima GOOD, HOLD, atau REJECT. FG menerima GOOD atau REJECT.
 - QTY menetapkan saldo absolut untuk kondisi pada baris tersebut saja.

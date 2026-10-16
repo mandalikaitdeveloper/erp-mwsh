@@ -435,7 +435,7 @@ Bridge hanya membuat api dan web compile serta mempertahankan perilaku baseline.
 
 - [ ] **Langkah 1:** Tulis RED: adjust GOOD tidak menimpa HOLD/REJECT; receipt legacy masuk kondisi GOOD. Untuk import (spec §7.1, ST-15): GOOD 90 + REJECT 10 lalu baris GOOD 100 menghasilkan GOOD 100 + REJECT 10; baris REJECT 0 menetapkan REJECT 0 tanpa menyentuh GOOD; file tanpa header CONDITION ditolak pada preview; pasangan CODE/LOCATION/CONDITION duplikat ditolak; lokasi QC_INCOMING ditolak.
 
-- [ ] **Langkah 2:** Tambahkan kondisi eksplisit pada semua unique/upsert/raw SQL writer. Preview import membaca CONDITION dari file dan menolak format lama dengan pesan yang menyebut format CODE/LOCATION/CONDITION/QTY. Bulk upsert menetapkan saldo absolut hanya untuk kondisi pada baris; qty_before dan movement memakai saldo kondisi yang sama. Zero-row no-op memakai key kondisi.
+- [ ] **Langkah 2:** Tambahkan kondisi eksplisit pada semua unique/upsert/raw SQL writer. Preview import membaca CONDITION dari file dan menolak format lama dengan pesan yang menyebut format baru (RM BARCODE/LOCATION/CONDITION/QTY, FG CODE/LOCATION/CONDITION/QTY). Bulk upsert menetapkan saldo absolut hanya untuk kondisi pada baris; qty_before dan movement memakai saldo kondisi yang sama. Zero-row no-op memakai key kondisi.
 
 - [ ] **Langkah 2b:** Teruskan CONDITION dari cache preview melalui processRMStockImportJob dan processFGStockImportJob sampai bulk writer. Tipe baris bulk mewajibkan stock_condition tanpa default. RED pada worker.test.ts: alur preview → worker → saldo untuk baris GOOD, baris REJECT, dan baris QTY 0; baris REJECT tidak boleh menambah GOOD.
 
@@ -626,7 +626,7 @@ Bridge hanya membuat api dan web compile serta mempertahankan perilaku baseline.
 
 - [ ] **Langkah 4:** Tangani pending, 400, 403, 409, loading, empty, keyboard, dan layout mobile. Mutasi selesai memuat ulang saldo dari server.
 
-- [ ] **Langkah 5:** Ubah petunjuk upload import RM/FG ke format CODE/LOCATION/CONDITION/QTY dengan nilai CONDITION per entitas. Preview menampilkan kolom CONDITION dan pesan penolakan format lama dari server.
+- [ ] **Langkah 5:** Ubah petunjuk upload import RM/FG ke format RM BARCODE/LOCATION/CONDITION/QTY dan FG CODE/LOCATION/CONDITION/QTY dengan nilai CONDITION per entitas. Preview menampilkan kolom CONDITION dan pesan penolakan format lama dari server.
 
 - [ ] **Langkah 5b:** Adjust dialog RM/FG memakai key dari hook S07 dan menampilkan label bahwa adjustment mengubah saldo GOOD. Perbarui assertion adjust-dialog test hanya untuk payload yang berubah.
 
