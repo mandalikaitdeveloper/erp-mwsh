@@ -47,6 +47,7 @@ Perubahan alur:
 Hasil A1 (16 Oktober 2026):
 - Contract SHA: cdbb4d5a (S01 + S02 + S02B dalam satu commit melalui hook normal). Commit docs 75d528a7 mencatat SHA pada verification report.
 - Perluasan ownership S02B yang disetujui coordinator, semuanya hanya bentuk kontrak atau perilaku yang dilarang spec: apps/api/src/test/warehouse/warehouse.schema.test.ts, apps/web/src/test/warehouse/warehouse.schema.test.ts, apps/api/src/test/forecast/recipe/materials.service.test.ts (fixture qty -2 menjadi 0; pengganti S04), serta bridge idempotency_key pada kedua adjust-dialog.tsx RM/FG (pengganti S07 Langkah 6 dan S08 Langkah 5b).
+- Perluasan ownership selama P2 (keputusan coordinator): S04 apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts (jumlah query 4 menjadi 5, konstan per halaman); S08 lanjutan apps/web/src/features/rbac/permission/permission-scopes.ts (klasifikasi key permission baru, temuan C1); S06R lanjutan migration index 20261016050000_stock_condition_indexes (SEC-BE-08/09).
 - Kegagalan lingkungan pada slot, bukan regresi: forecast-growth.seed.test.ts (issue #113) dan charge-category.seed.test.ts (DB slot belum di-seed). Coordinator menanganinya sebelum P4.
 
 ## Test slots
@@ -73,6 +74,9 @@ Hasil A1 (16 Oktober 2026):
 | Plan review A1 | codex:gpt-6.1-sol | cli read-only | 2076219f → 53609709 | r5 (cap) REVISE, r6 ekstra atas persetujuan pengguna | APPROVED r6 | docs/superpowers/reviews/2026-10-16-stock-condition-plan-review-r5.md, -r6.md |
 | P1b (S02B + kontrak) | claude:claude-opus-5-5 | orca (terminal sama) | fb4151ac → cdbb4d5a (kontrak S01+S02+S02B), 75d528a7 (docs) | worker-start --terminal; tiga perluasan ownership disetujui coordinator (lihat di bawah) | succeeded | .superpowers/pipeline/reports/p1b-report.md; docs/superpowers/reviews/2026-10-16-stock-condition-bridge-ledger.md; dispatch ctx_47efbd8561a6 |
 | Verifikasi kontrak | coordinator | lokal | 75d528a7 | api typecheck; web typecheck; check-parity --strict; shared bun test; api bun test inventory/outlet stock/receipt/warehouse; migration tanpa 2 file guard; web vitest inventory/warehouse | 0; 0; 0 error; 778/778; 1031/1031; 41/41; 450/450 | sesi coordinator 16 Oktober 2026 |
+| P2 BE unit 1 (S03–S06 + S06R L1) | claude:claude-opus-5-5 | orca | 248fab61 → 75d6cd0f, 89710d92, 10694f35, a38ce4fa, 950560d3 | worker-start; bridge baris 1–52 diganti | checkpoint: 9 temuan low (SEC-BE-01..09) | .superpowers/pipeline/reports/p2-be-report.md; dispatch ctx_aced41120e46 |
+| P2 FE unit 1 (S07–S08 + S08R L1) | agy:gemini-3.8-flash-high | orca, worktree QC-Incoming-FE | 248fab61 → 1f947ae7, f95fd4ca, 1b3775c4 (branch feature/qc-incoming-po-fe) | worker-start; bridge baris 53–56 diganti | checkpoint: 2 low + 2 informational; verifikasi coordinator: apps/web gate exit 1 (permission-scopes.test.ts, temuan C1) | QC-Incoming-FE/.superpowers/pipeline/reports/p2-fe-report.md; dispatch ctx_43b888decaa2 |
+| Disposisi security | coordinator | — | 950560d3 / 1b3775c4 | receiving-code-review | BE: 01,02,03,05,07,08,09 diterima; 04,06 risiko diterima. FE: F1 diterima, F2 diterima dengan koreksi 50 MiB, F3 diterima diperluas, F4 ditolak, C1 wajib | evidence file per track |
 
 ## Sumber wajib
 
@@ -436,7 +440,7 @@ Bridge hanya membuat api dan web compile serta mempertahankan perilaku baseline.
 
 - [ ] **Langkah 2c:** Implementasikan idempotency adjustment RM/FG. Scope = RM_STOCK_ADJUST atau FG_STOCK_ADJUST ditambah ID actor server. request_hash = SHA-256 payload kanonis. Cari key sebelum memeriksa saldo. Replay identik mengembalikan hasil awal dengan replayed true, tanpa movement atau activity log kedua. Key sama dengan payload berbeda menghasilkan 409 IDEMPOTENCY_CONFLICT. Race key sama diselesaikan oleh unique constraint lalu dibaca ulang sebagai replay. RED pada stock.service.test.ts: retry IN 5 identik memposting sekali; payload berbeda 409.
 
-- [ ] **Langkah 2d:** Controller adjust RM/FG meneruskan RequestUser (id dan email) ke service untuk scope idempotency. Service mengembalikan data dan replayed. Controller memanggil logActivity hanya jika replayed false. Status 201 untuk posting pertama dan 200 untuk replay. Perbarui payload test route yang ada dengan idempotency_key. RED pada stock.routes.test.ts: retry HTTP identik menghasilkan satu movement dan satu activity log; payload berbeda dengan key sama 409; request tanpa key 400.
+- [ ] **Langkah 2d:** Controller adjust RM/FG meneruskan RequestUser (id dan email) ke service untuk scope idempotency. Service mengembalikan data dan replayed. Controller memanggil logActivity hanya jika replayed false. Status 201 untuk posting pertama dan 200 untuk replay. Perbarui payload test route yang ada dengan idempotency_key. RED pada stock.routes.test.ts: retry HTTP identik menghasilkan satu movement dan satu activity log; payload berbeda dengan key sama 409; request tanpa key 422 (default validator proyek; koreksi coordinator 16 Oktober 2026).
 
 - [ ] **Langkah 3:** Adaptasikan receipt/reversal legacy ke ledger kondisi. Histori, jendela enam bulan, serta larangan snapshot negatif tetap dipertahankan.
 
