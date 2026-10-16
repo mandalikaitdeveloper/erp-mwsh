@@ -38,6 +38,7 @@ Keputusan user:
 - Urutan rank disimpan dengan tombol "Simpan urutan" dan konfirmasi.
 - Pindah induk Divisi lewat field "Induk" di sheet, bukan drag di kanvas.
 - Struktur, urutan rank dan flag harus bisa diatur sendiri oleh user lewat UI.
+- Aturan delegasi (§8) disetujui user setelah review spec ronde 1.
 
 Di luar scope (issue sendiri):
 
@@ -227,9 +228,9 @@ Folder `packages/shared/src/rbac/`:
 - `role/role.schema.ts` (baru): `RequestRoleSchema` = `{ division_id, position_id }`,
   `RequestRolePermissionSchema` = `{ permissions: string[] }`, `ResponseRoleSchema`
   = `{ id, slug, name, division: {id,name,slug}, position: {id,name,slug,rank,
-  is_system}, permissions, account_count, accounts: { id, email, first_name,
-  last_name }[] }`, `QueryRoleSchema`, `ParamRoleSchema`. `accounts` diisi pada list
-  dan detail dengan satu query `include` (tanpa N+1).
+  is_system}, permissions, account_count }`, `QueryRoleSchema`, `ParamRoleSchema`.
+  Respons Jabatan tidak memuat data Account (email, nama). Daftar Account hanya
+  tersedia lewat `GET /rbac/accounts` dengan gate `account:assign`.
 - `account/account.schema.ts` (baru, folder `rbac/account/`): `QueryRbacAccountSchema`
   = `{ search?, role_id?, page?, take? }`, `ResponseRbacAccountSchema` = `{ id, email,
   first_name, last_name, role: { id, slug, name, is_system } }`, `ParamRbacAccountSchema`,
@@ -265,8 +266,8 @@ Semua route di bawah `authenticate`. Setiap route memakai `requirePerm` atau
 | `PUT /positions/order` | `position:manage` | `ids` harus sama persis dengan set Posisi non-system saat ini, jika tidak 409 `POSITION_ORDER_STALE`. Tulis ulang rank 1..n dalam satu transaksi. |
 | `DELETE /positions/:id` | `position:manage` | Ditolak jika dipakai Jabatan (409). Posisi system ditolak (403). |
 | `GET /roles` | `MANAGE_ANY` | Filter `division_id`, `position_id`, `search`. |
-| `GET /roles/:id` | `MANAGE_ANY` | Detail dengan permission dan daftar Account. Dipakai juga untuk salin permission. |
-| `GET /accounts` | `account:assign` | Picker Account untuk tombol assign di sheet Jabatan. Filter `search` (email/nama), `role_id`; paginasi `GetPagination`. Field sesuai `ResponseRbacAccountSchema`; tanpa password, token, atau status internal lain. |
+| `GET /roles/:id` | `MANAGE_ANY` | Detail dengan permission dan `account_count`, tanpa data Account. Dipakai juga untuk salin permission. |
+| `GET /accounts` | `account:assign` | Daftar Account per Jabatan (`role_id`) di sheet Jabatan dan picker untuk tombol "Assign Account". Filter `search` (email/nama), `role_id`; paginasi `GetPagination`. Field sesuai `ResponseRbacAccountSchema`; tanpa password, token, atau status internal lain. |
 | `POST /roles` | `role:manage` | Divisi harus aktif (404). Posisi system ditolak (403). Pasangan sudah ada (409). |
 | `PUT /roles/:id/permissions` | `role:manage` | Key harus ada di registry (422). Jabatan system ditolak (422, "akses penuh otomatis"). Aturan delegasi berlaku (di bawah). |
 | `DELETE /roles/:id` | `role:manage` | Ditolak jika masih ada Account (409). Jabatan system ditolak (403). |
@@ -340,8 +341,14 @@ Tab halaman:
    - Klik header Divisi → sheet Divisi: nama, induk (select, tanpa diri sendiri dan
      keturunan; hanya Divisi aktif), tambah Jabatan (creatable select Posisi), tambah sub-divisi,
      sembunyikan, hapus.
-   - Klik Jabatan → sheet Jabatan: path Divisi, Posisi dan rank, daftar Account,
+   - Klik Jabatan → sheet Jabatan: path Divisi, Posisi dan rank, jumlah Account,
      ringkasan hak akses, "Atur hak akses", "Salin dari Jabatan…", hapus.
+   - Daftar Account dan tombol "Assign Account" di sheet Jabatan dibungkus
+     `<Can perm={PERMISSIONS.system.accountAssign}>`. Daftar diambil dari
+     `GET /rbac/accounts?role_id=`. Tombol membuka picker (Command + search) dari
+     `GET /rbac/accounts?search=`, lalu memanggil `PATCH /rbac/accounts/:id/role`.
+     Error 403/409 tampil sebagai toast. Tanpa key itu, sheet hanya menampilkan jumlah
+     Account.
    - Di bawah breakpoint `md`, kanvas diganti daftar pohon yang bisa dilipat. Sheet
      sama.
 2. **Posisi & Rank**.
@@ -377,7 +384,8 @@ Backend (TDD wajib, `bun test`, DB test real):
   tersembunyi.
 - Assign ke Jabatan di Divisi tersembunyi → 409 (`PATCH /accounts/:id/role` dan
   `PATCH /users/:id/role`); `role-options` tidak memuat Jabatan itu.
-- `GET /roles/:id` mengembalikan daftar Account; `GET /accounts` 401/403 dan tidak
+- `GET /roles` dan `GET /roles/:id` tidak memuat email/nama Account; `GET /accounts`
+  403 untuk pemegang `role:manage` tanpa `account:assign`; `GET /accounts` 401 dan tidak
   memuat field sensitif.
 - Posisi: create menaruh rank terakhir, order dengan set beda 409, order sukses menulis
   1..n, hapus ditolak jika dipakai, Posisi system 403.
@@ -478,4 +486,6 @@ Warna dari token `styles.css`.
 - [ ] Aturan delegasi diuji untuk update permission dan assign Account.
 - [ ] Dua pemindahan Divisi serentak tidak bisa membentuk siklus.
 - [ ] `seed-rbac.ts` idempotent.
+- [ ] Sheet Jabatan: daftar Account dan "Assign Account" hanya tampil dengan
+      `system:account:assign`; tanpa key itu hanya jumlah Account.
 - [ ] Bukti browser untuk kanvas, sheet, rank DnD, dan tampilan HP.
