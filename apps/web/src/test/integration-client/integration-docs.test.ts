@@ -5,12 +5,13 @@ import {
 import { buildIntegrationSamples } from "@/features/integration-client/integration-docs.samples";
 
 describe("integration API docs model (from docs/integration/openapi.v1.json)", () => {
-    test("lists both catalog endpoints under the documented server path and bearer format", () => {
+    test("lists the catalog and outlet stock endpoints under the documented server path and bearer format", () => {
         expect(integrationApiDoc.serverPath).toBe("/api/integration/v1");
         expect(integrationApiDoc.bearerFormat).toBe("erp_<prefix>_<secret>");
-        expect(integrationApiDoc.endpoints.map((e) => [e.method, e.path, e.operationId, e.itemSchema])).toEqual([
-            ["GET", "/catalog/finished-goods", "listCatalogFinishedGoods", "IntegrationFG"],
-            ["GET", "/catalog/outlets", "listCatalogOutlets", "IntegrationOutlet"],
+        expect(integrationApiDoc.endpoints.map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
+            ["GET", "/catalog/finished-goods", "listCatalogFinishedGoods", "catalog", "IntegrationFG"],
+            ["GET", "/catalog/outlets", "listCatalogOutlets", "catalog", "IntegrationOutlet"],
+            ["GET", "/outlets/{code}/stock", "getOutletStock", "outlet-stock", "IntegrationOutletStockItem"],
         ]);
     });
 
@@ -19,8 +20,23 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
         expect(fg.params.map((p) => p.name)).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
         const take = fg.params.find((p) => p.name === "take")!;
         expect(take).toMatchObject({ type: "integer", required: false, constraints: "min 1 · maks 500 · default 100" });
+        expect(fg.params.every((p) => p.in === "query")).toBe(true);
+        expect(fg.envelopeFields).toEqual([]);
         expect(fg.params.find((p) => p.name === "updated_since")!.type).toBe("string (date-time)");
         expect(fg.responses.map((r) => r.status)).toEqual(["200", "400", "401", "403", "422", "429"]);
+    });
+
+    test("outlet stock endpoint keeps the path param, the 404 response, and its envelope fields", () => {
+        const stock = integrationApiDoc.endpoints.find((e) => e.operationId === "getOutletStock")!;
+        expect(stock.params.map((p) => [p.name, p.in, p.required])).toEqual([
+            ["code", "path", true], ["fg_codes", "query", false], ["take", "query", false], ["cursor", "query", false],
+        ]);
+        expect(stock.responses.map((r) => r.status)).toEqual(["200", "400", "401", "403", "404", "422", "429"]);
+        expect(stock.envelopeFields.map((f) => [f.name, f.type])).toEqual([
+            ["outlet", "IntegrationOutletStockOutlet"],
+            ["last_updated_at", "string (date-time) | null"],
+        ]);
+        expect(integrationApiDoc.schemas.IntegrationOutletStockItem!.map((f) => f.name)).toEqual(["fg_slug", "fg_code", "fg_name", "qty", "updated_at"]);
     });
 
     test("schema fields expose nullable unions, formats and enums", () => {
@@ -64,10 +80,12 @@ describe("integration code samples", () => {
 });
 
 describe("readable docs copy stays in sync with the OpenAPI document", () => {
-    test("identical parameter lists are shown once; differing lists are not merged", async () => {
+    test("identical catalog parameter lists are shown once; differing lists are not merged", async () => {
         const { sharedParamsOf } = await import("@/features/integration-client/integration-docs.openapi");
-        expect(sharedParamsOf(integrationApiDoc.endpoints)?.map((p) => p.name)).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
-        const [fg, outlet] = integrationApiDoc.endpoints;
+        const catalog = integrationApiDoc.endpoints.filter((e) => e.tag === "catalog");
+        expect(sharedParamsOf(catalog)?.map((p) => p.name)).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
+        expect(sharedParamsOf(integrationApiDoc.endpoints)).toBeNull();
+        const [fg, outlet] = catalog;
         expect(sharedParamsOf([fg!, { ...outlet!, params: outlet!.params.slice(1) }])).toBeNull();
     });
 
