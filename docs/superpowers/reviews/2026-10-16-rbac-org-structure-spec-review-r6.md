@@ -28,7 +28,9 @@ Limitations: Saya tidak memeriksa dump production atau isi issue GitHub #108–#
 
 Stopped to the user (agreed stop rule for r6: REVISE ends the loop).
 
-| Finding | Coordinator assessment | Proposed change (pending user decision) |
+| Finding | Coordinator assessment | Change |
 |---|---|---|
 | F1 high — delegation reads stale token `perms` | Valid. A key revoked in the DB stays in the token up to `ACCESS_TOKEN_TTL_SEC`; a delegation in that window persists. | Read the actor's current Role permissions and `is_system` from the DB inside the same `$transaction` for every delegation and assignment check. Add a test: revoke a key after minting the token, then delegate → 403. |
 | F2 medium — User module paths skip delegation | Valid. `PATCH /users/:id/role` (`user:update`) and `POST /users` (`user:create`, sets the Role) also assign a Role. | One shared helper in `src/lib/` applies the assign protection and delegation rules; the RBAC and User endpoints call it. State the gate per endpoint; add 403 tests on all three paths. |
+
+User decision (2026-10-16): apply both proposals and run round 7. Applied in commit 0ef5c5f4: F1 accepted (actor permissions and `is_system` read from the DB in the transaction; stale-token test in §10). F2 accepted (shared helper `src/lib/rbac/role-assignment.ts` for `PATCH /rbac/accounts/:id/role`, `PATCH /users/:id/role`, `POST /users`; tests on all three).
