@@ -19,9 +19,7 @@ const PREFIX = "fg:stock:import";
 export async function processFGStockImportJob(
   job: Pick<Job<FGStockImportJobPayload>, "data" | "updateProgress">,
 ): Promise<FGStockImportJobResult> {
-  const { import_id, actorEmail, period_month } = FGStockImportJobPayloadSchema.parse(
-    job.data,
-  );
+  const { import_id, actorEmail, period_month } = FGStockImportJobPayloadSchema.parse(job.data);
   const [y, m] = period_month.split("-").map(Number);
   const periodMonthDate = new Date(Date.UTC(y!, m! - 1, 1));
 
@@ -130,7 +128,10 @@ export const createFGStockImportWorker = () => {
 
   worker.on("failed", async (job) => {
     if (!job) return;
-    const importId = FGStockImportJobPayloadSchema.safeParse(job.data).data?.import_id;
+    const payload = FGStockImportJobPayloadSchema.safeParse(job.data);
+    // Without a valid payload there is no import_id, so no lock key to release.
+    if (!payload.success) return;
+    const importId = payload.data.import_id;
     await redisClient.del(`${PREFIX}:lock:${importId}`).catch((e: unknown) => {
       logger.error("FG stock import: gagal release lock saat job failed", {
         importId,

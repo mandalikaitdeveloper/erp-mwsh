@@ -19,9 +19,7 @@ const PREFIX = "rm:stock:import";
 export async function processRMStockImportJob(
   job: Pick<Job<RMStockImportJobPayload>, "data" | "updateProgress">,
 ): Promise<RMStockImportJobResult> {
-  const { import_id, actorEmail, period_month } = RMStockImportJobPayloadSchema.parse(
-    job.data,
-  );
+  const { import_id, actorEmail, period_month } = RMStockImportJobPayloadSchema.parse(job.data);
 
   const [y, m] = period_month.split("-").map(Number);
   const periodMonthDate = new Date(Date.UTC(y!, m! - 1, 1));
@@ -127,7 +125,10 @@ export const createRMStockImportWorker = () => {
 
   worker.on("failed", async (job) => {
     if (!job) return;
-    const importId = RMStockImportJobPayloadSchema.safeParse(job.data).data?.import_id;
+    const payload = RMStockImportJobPayloadSchema.safeParse(job.data);
+    // Without a valid payload there is no import_id, so no lock key to release.
+    if (!payload.success) return;
+    const importId = payload.data.import_id;
     await redisClient.del(`${PREFIX}:lock:${importId}`).catch((e: unknown) => {
       logger.error("RM stock import: gagal release lock saat job failed", {
         importId,
