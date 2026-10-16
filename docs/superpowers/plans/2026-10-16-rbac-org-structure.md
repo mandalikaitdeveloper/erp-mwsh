@@ -41,6 +41,7 @@ These close gaps the spec leaves open. The plan review checks them.
 - Validation errors return 422 (`apps/api/src/lib/validator.ts`). Conflicts use `ConflictError(message, code)` → 409. System Position/Role guards → 403 (`ForbiddenError`). Invalid permission key → 422.
 - Error codes: `DIVISION_CYCLE`, `POSITION_ORDER_STALE`, `ROLE_DIVISION_HIDDEN`.
 - Advisory lock keys (constants in `apps/api/src/lib/rbac/locks.ts`): `DIVISION_TREE = 7_301_001`, `POSITION_ORDER = 7_301_002`, `RBAC_GRANT = 7_301_003`. Take them with `` tx.$executeRaw`SELECT pg_advisory_xact_lock(${KEY})` `` as the first statement of the `$transaction`.
+- Lock order is fixed: `DIVISION_TREE` → `POSITION_ORDER` → `RBAC_GRANT`. A transaction takes only the locks it needs, always in this order (Division hide: TREE → GRANT; Role create: TREE → ORDER; assignment, permission update, Role delete: GRANT only).
 - Actor permissions and `is_system` for delegation are read from the DB inside the transaction (spec §8). Token claims are used only by `requirePerm`.
 - Every mutation handler calls `logActivity` (R002). ≥2 mutations → `$transaction` (R003).
 - Raw SQL: tagged templates only. No `$queryRawUnsafe`.
@@ -292,7 +293,7 @@ The BE and FE tracks were drafted separately. These decisions bind both tracks. 
 
 | # | Topic | Decision |
 |---|---|---|
-| D1 | Response shapes | `GET /rbac/divisions/tree` → bare array of root nodes. `GET /rbac/positions` → bare array by rank. Create/update of Division, Position and Role, and `PUT /roles/:id/permissions` → the DTO (Position includes `role_count`). `DELETE /rbac/divisions/:id/hard`, `DELETE /rbac/positions/:id`, `DELETE /rbac/roles/:id` → `{ message }`. `GET /rbac/divisions`, `/rbac/roles`, `/rbac/accounts` → `{ items, total, page, take, query }`. The FE does not parse the bodies of the three DELETEs, `PATCH /divisions/:id/visibility`, `PUT /positions/order` and `PATCH /rbac/accounts/:id/role` (plan review r3 F1). |
+| D1 | Response shapes | `GET /rbac/divisions/tree` → bare array of root nodes. `GET /rbac/positions` → bare array by rank. Create/update of Division, Position and Role, and `PUT /roles/:id/permissions` → the DTO (Position includes `role_count`). `DELETE /rbac/divisions/:id/hard`, `DELETE /rbac/positions/:id`, `DELETE /rbac/roles/:id` → `{ message }`. `GET /rbac/divisions`, `/rbac/roles`, `/rbac/accounts` → `{ items, total, page, take, query }`; the shared list schemas include `query` (plan review r4 F1). `POST /rbac/roles` takes `DIVISION_TREE` then `POSITION_ORDER`, so it serializes with Division delete/hide and Position delete (plan review r4 F2). The FE does not parse the bodies of the three DELETEs, `PATCH /divisions/:id/visibility`, `PUT /positions/order` and `PATCH /rbac/accounts/:id/role` (plan review r3 F1). |
 | D2 | Auth response shapes per endpoint | `POST /api/auth/login` → `{ user, ...tokens }`; `POST /api/auth/refresh` → tokens only (no user); `GET /api/auth/me` → `{ account }`. In `user` and `account` the keys stay as today: `role` (Role slug), `position` `{ name, slug }` (now the Position master), `division` `{ name, slug }`, `permissions`, `is_system`, `profile` (`account` also has `created_at`). `GET /api/app/me` → `account.role` `{ slug, name, division, position }` (shared `me.schema.ts`). Spec §7 matches (plan review r1 F1, r3 F2). |
 | D3 | Dev fixture Role slugs | Keep `staff-purchasing` and `kepala-purchasing` (charge-category seed and migrated production Roles use them). New Roles created through the API use `<division>-<position>`. |
 | D4 | App load gap | Accepted inside the branch: Task 5 Step 1 restores app loading; `/rbac/positions`, `/rbac/roles`, `/rbac/accounts` return 404 until Tasks 8–9. Pushes need the full gate (Task 23). |
@@ -703,7 +704,7 @@ ResponseDivisionSchema           { id; name; slug; parent_id: string | null; cre
 QueryDivisionSchema              { page?; take?; search?; parent_id? }
 ParamDivisionSchema              { id }
 ChangeVisibilityQuerySchema      { action: "hide" | "show" }
-ResponseDivisionListSchema       { items: ResponseDivisionDTO[]; total; page; take }
+ResponseDivisionListSchema       { items: ResponseDivisionDTO[]; total; page; take; query }
 ResponseDivisionTreeRoleSchema   { id; slug; name; position: { id; name; slug; rank: number | null; is_system; is_cross_division }; account_count: number }
 ResponseDivisionTreeNodeSchema   { id; name; slug; parent_id: string | null; roles: TreeRole[]; children: TreeNode[] }   (recursive)
 
@@ -718,7 +719,7 @@ ParamPositionSchema              { id }
 RequestRoleSchema                { division_id: string; position_id: string }
 RequestRolePermissionSchema      { permissions: string[] }
 ResponseRoleSchema               { id; slug; name; division: { id; name; slug }; position: { id; name; slug; rank: number | null; is_system; is_cross_division }; permissions: string[]; account_count: number; created_at: Date; updated_at: Date }
-ResponseRoleListSchema           { items: ResponseRoleDTO[]; total; page; take }
+ResponseRoleListSchema           { items: ResponseRoleDTO[]; total; page; take; query }
 QueryRoleSchema                  { division_id?; position_id?; search?; page?; take? }
 ParamRoleSchema                  { id }
 // rbac/role/role-options.schema.ts
@@ -940,6 +941,7 @@ export const ResponseDivisionListSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
+  query: QueryDivisionSchema.partial(),
 });
 export type ResponseDivisionListDTO = z.infer<typeof ResponseDivisionListSchema>;
 
@@ -1067,14 +1069,6 @@ export const ResponseRoleSchema = z.object({
 });
 export type ResponseRoleDTO = z.infer<typeof ResponseRoleSchema>;
 
-export const ResponseRoleListSchema = z.object({
-  items: z.array(ResponseRoleSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  take: z.number().int().positive(),
-});
-export type ResponseRoleListDTO = z.infer<typeof ResponseRoleListSchema>;
-
 export const QueryRoleSchema = z.object({
   division_id: Guid("ID divisi tidak valid").optional(),
   position_id: Guid("ID posisi tidak valid").optional(),
@@ -1083,6 +1077,15 @@ export const QueryRoleSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
 });
 export type QueryRoleDTO = z.infer<typeof QueryRoleSchema>;
+
+export const ResponseRoleListSchema = z.object({
+  items: z.array(ResponseRoleSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryRoleSchema.partial(),
+});
+export type ResponseRoleListDTO = z.infer<typeof ResponseRoleListSchema>;
 
 export const ParamRoleSchema = z.object({
   id: z.string({ message: "ID wajib diisi" }).guid("ID jabatan tidak valid"),
@@ -4659,6 +4662,21 @@ describe("createRole", () => {
         await expect(createRole({ division_id: divisionId, position_id: positionId })).rejects.toThrow(ConflictError);
     });
 
+    test("a create that waits behind a Division delete gets 404, not an FK error", async () => {
+        const { DIVISION_TREE, takeLock } = await import("../../lib/rbac/locks.js");
+        const doomed = await prisma.division.create({ data: { name: `${PREFIX} Doomed`, slug: `${PREFIX}-doomed` } });
+        let pending: Promise<unknown> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await takeLock(tx, DIVISION_TREE);
+            await tx.division.delete({ where: { id: doomed.id } });
+            pending = createRole({ division_id: doomed.id, position_id: positionId }).catch((err: unknown) => err);
+            await Bun.sleep(300);
+        });
+        if (!pending) throw new Error("create not started");
+        expect(await pending).toBeInstanceOf(NotFoundError);
+        expect(await prisma.role.count({ where: { division_id: doomed.id } })).toBe(0);
+    });
+
     test("the next Role with a taken slug gets -2", async () => {
         const division = await prisma.division.create({ data: { name: `${PREFIX} Slug Div`, slug: `${PREFIX}-slug` } });
         const position = await prisma.position.create({ data: { name: `${PREFIX} Slug Pos`, slug: `${PREFIX}-slugpos`, rank: 20_001 } });
@@ -5170,7 +5188,7 @@ import {
     isPrismaUniqueError,
 } from "../../../../lib/prisma-errors.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
-import { RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
+import { DIVISION_TREE, POSITION_ORDER, RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
 import { assertPermissionsDelegable, isProtectedRole } from "../../../../lib/rbac/role-assignment.js";
 import { roleDisplayName } from "../../../../lib/rbac/role-name.js";
 import { nextAvailableSlug, slugLookupPrefix } from "../../../../lib/rbac/slug.js";
@@ -5245,6 +5263,10 @@ export async function getRole(id: string): Promise<ResponseRoleDTO> {
 export async function createRole(data: RequestRoleDTO): Promise<ResponseRoleDTO> {
     try {
         return await prisma.$transaction(async (tx) => {
+            // Serialize with Division delete/hide (DIVISION_TREE) and Position delete (POSITION_ORDER).
+            // Lock order DIVISION_TREE → POSITION_ORDER; no other path takes them in reverse order.
+            await takeLock(tx, DIVISION_TREE);
+            await takeLock(tx, POSITION_ORDER);
             const division = await tx.division.findFirst({
                 where: { id: data.division_id, deleted_at: null },
                 select: { id: true, slug: true },
