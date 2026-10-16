@@ -17,7 +17,7 @@
 - Execution mode: `1` (FULL EXECUTION; dipilih user 2026-10-16)
 - Executor: `orchestrated-pipeline`
 - Transport: `orca` (dipilih user; Orca run `run_d5d447066a59`, coordinator `term_ed92c33a-2ccf-4751-95ac-0b8e0739934c`)
-- BE executor: `codex:gpt-6-luna`
+- BE executor: `claude:opus` (diganti user 2026-10-16 setelah P1: "BE lanjutkan dengan Claude Opus, Codex untuk review saja"). P1 (Tasks 2–5) dikerjakan `codex:gpt-6-luna`. Worker Codex P2 BE (`ctx_7f31c39aa611`) dihentikan sebelum commit Task 6; file setengah jadi dibackup di scratchpad coordinator lalu dihapus dari tree.
 - FE executor: `agy:default` (Orca agent id `antigravity`, model dari config AGY). User memilih "AGY + skip-permissions"; smoke test `orca` lulus tanpa prompt izin, jadi `--dangerously-skip-permissions` tidak dipakai. Flag itu tetap disetujui user hanya untuk fallback baris `cli` AGY.
 - Reviewer: `codex:gpt-6-luna` (`codex exec -s read-only`; dikonfirmasi user)
 - Review cap: 5 (dikonfirmasi user)
@@ -1623,3 +1623,12 @@ Frontend: F001 (tipe parser), F006/F002/F004 N/A, F003 advisory (cek ≤ 400 bar
 | Task 1 | coordinator | 7b52940d | inspect `FGStock`, `Outlet`, `FinishGood` in `schema.prisma` | — | no model, index, or migration change (spec §7.3); `FGStock` index `[period_month, location_id, fg_id]`; `Outlet.code` and `FinishGood.code` unique |
 | P1 (Tasks 2–5) | codex:gpt-6-luna (orca) | 3df92a33 → 45f58bbe | `worker-start --agent codex --model gpt-6-luna` | worker_done succeeded | dispatch `ctx_f0b28cad73c7`; worker report: RED→GREEN per task, hooks 0 |
 | P1 verify | coordinator | 45f58bbe | shared `bun test src/integration` + `check:conventions`; api `openapi.test.ts`; web `typecheck` | 0 / 0 / 0 / 0 | 28 pass; 9 pass |
+| P2 BE launch | codex:gpt-6-luna (orca) | 791fce13 → — | Tasks 6–8 | stopped by user decision | dispatch `ctx_7f31c39aa611`; process tree killed (codex 19395, gate 28867→30369); partial files backed up, removed |
+| Readiness | claude:opus (orca) | 791fce13 → — | smoke `worker-start --agent claude --model opus` | succeeded | dispatch `ctx_2a77e51be3df` |
+| P2 BE unit 1 | claude:opus (orca) | 791fce13 → ba6e1639 | Tasks 6–8 Step 2 | checkpoint (worker_done succeeded) | dispatch `ctx_f9db566cf918`; RED 10 fail → GREEN 13/13; integration 50 pass; shared gate 723 pass; api gate 0; commits c4250655, bfa92825, ba6e1639; plan deviation: test type `StockBody` gained `fg_name`/`code` (tsc TS2769) |
+| BE security disposition | coordinator | ba6e1639 | `receiving-code-review` | — | S1 Low accepted as risk; S2/S3 Info no change; EXPLAIN (no index leads with `location_id`) → open item for user |
+| P2 BE unit 2 | claude:opus (orca) | af5fa431 → b864af7d | Task 8 Step 3 | succeeded | dispatch `ctx_3fa47dfcc3ce`; gates 0 (shared 723, api arch 21 + tsc, integration 50, check:security); code review: no defect; test slot released |
+| P2 FE unit 1 | agy:default (orca antigravity) | 791fce13 → 506171d0 | Tasks 9–11 Step 2 | checkpoint (worker_done succeeded) | dispatch `ctx_ff94323858ea`; web gate 0 (1311 tests); security 0 findings; browser verification gap (no credentials); commits 565ab1e4, d4e90701, 506171d0 |
+| FE security disposition | coordinator | 506171d0 | `receiving-code-review` | — | 0 findings; browser verification → open item for user |
+| P2 FE unit 2 | agy:default (orca antigravity) | 506171d0 → af5fa431 | Task 11 Step 3 | succeeded | dispatch `ctx_c6aac9cbdb33`; web gate 0; code review 0 findings |
+| P3 code-fe r1 | codex:gpt-6-luna (`codex exec -s read-only`) | af5fa431 | review `787097ed..af5fa431 -- apps/web` | APPROVED | `docs/superpowers/reviews/2026-10-16-integration-outlet-stock-code-fe-review-r1.md` |
