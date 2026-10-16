@@ -34,3 +34,17 @@ Batas bisnis:
 - Otomatisasi TTD dan workflow retur fisik lengkap berada di luar scope.
 
 Referensi proses: [ai-development-flow](../../ai-development-flow.md).
+
+## Persetujuan revisi spec sesudah review lintas agent
+
+Tanggal: 16 Oktober 2026. Pernyataan pengguna: approve.
+Snapshot yang disetujui: fe743a4e (review spec r3 APPROVED untuk kedua spec).
+
+Perubahan yang disetujui:
+- Import stok RM/FG memakai CODE/LOCATION/CONDITION/QTY; QTY nol menetapkan saldo kondisi menjadi nol.
+- good_qty dan reject_qty boleh nol per field; jumlahnya positif dan tidak melebihi HOLD bebas.
+- Receive memakai received_on untuk receipt_date dan periode stok.
+- over_receipt_reason per item; guard count membandingkan delta positif dengan sisa PO.
+- Penyerahan memiliki status terminal REVERSED.
+
+Review: [stok r1–r3](2026-10-16-stock-condition-spec-review-r3.md), [QC r1–r3](2026-10-16-qc-incoming-spec-review-r3.md).
