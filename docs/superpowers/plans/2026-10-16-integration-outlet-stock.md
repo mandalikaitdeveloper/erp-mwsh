@@ -44,10 +44,10 @@ FE executor tidak memakai PostgreSQL/Redis.
 - Controller memakai `sendSuccess` (R004). Route `export default` (R006). Endpoint hanya GET: R002, R003, R007 N/A.
 - Raw SQL: tagged template berparameter, `Prisma.join` untuk daftar id, tanpa `$queryRawUnsafe`.
 - Status: 200; 400 `INVALID_INPUT` (sanitizer global); 401 `INTEGRATION_UNAUTHORIZED`; 403 `INTEGRATION_CLIENT_SUSPENDED` / `INTEGRATION_FORBIDDEN_SCOPE`; 404 `NOT_FOUND` ("Outlet tidak ditemukan"); 422 `VALIDATION_ERROR`; 429 `RATE_LIMIT_EXCEEDED` / `RATE_LIMIT_BLOCKED`.
-- Urutan pemeriksaan: auth → rate limit → `requireScope` → validasi param/query → outlet (404) → code FG (422).
+- Urutan pemeriksaan: auth → rate limit (keduanya middleware induk di `integration.routes.ts`, tidak dapat diubah dari route) → `requireScope` → validasi param/query → outlet (404) → code FG (422). Request dengan query tidak valid tetap dihitung rate limit.
 - Aturan data (spec §6.3): P = hari pertama bulan berjalan UTC; as-of = baris `fg_stocks` terbaru dengan `period_month <= P` per FG di `location_id = outlet.id`; FG `deleted_at IS NULL`; tanpa `fg_codes` hanya qty > 0 dengan keyset `fg_slug`; dengan `fg_codes` semua FG yang diminta dalam satu respons, `qty` default 0, `updated_at` null, `next_cursor` null; `fg_codes` bersama `take` atau `cursor` → 422 (U7).
 - Pesan 422 code FG tidak dikenal: `details = [{ code: "custom", path: ["fg_codes"], message: "FG code tidak dikenal: <code1>, <code2>" }]`, urutan input.
-- `items` dan `last_updated_at` dari satu `prisma.$transaction(..., { isolationLevel: RepeatableRead })` tanpa write.
+- Lookup outlet, resolusi code FG, `items`, dan `last_updated_at` dibaca dalam satu `prisma.$transaction(async (tx) => …, { isolationLevel: RepeatableRead })` tanpa write (plan review r1 F1).
 - Respons tidak berisi `id`, `fg_id`, `location_id`, `period_month`, `qty_before`, `updated_by`.
 - FE: hanya shadcn `components/ui/` (DS-N01–N04), tanpa native control, light-only. Komponen ≤ 400 baris (F003 advisory).
 - Testing policy: BE, shared, dan logika FE (parser) memakai TDD RED → GREEN. Halaman dokumentasi memakai verifikasi browser + screenshot.
@@ -668,12 +668,7 @@ d. Di `buildIntegrationOpenApi`, tambah path dan schema, dan tambah `NOT_FOUND` 
 Run: `cd apps/api && bun run integration:openapi && NODE_ENV=test bun test --timeout 60000 src/test/integration/openapi.test.ts && bun run typecheck`
 Expected: `integration-openapi: wrote .../docs/integration/openapi.v1.json`; semua test PASS (termasuk drift test dan batas 25 kata); typecheck exit 0.
 
-- [ ] **Step 5: Catat RED FE yang diharapkan**
-
-Run: `cd apps/web && bunx vitest run src/test/integration-client/integration-docs.test.ts`
-Expected: FAIL pada daftar endpoint (sekarang tiga endpoint). Ini RED milik Task 9; jangan ubah file FE di task ini.
-
-- [ ] **Step 6: Commit (= Contract commit)**
+- [ ] **Step 5: Commit (= Contract commit)**
 
 ```bash
 git add apps/api/src/lib/integration-openapi.ts apps/api/src/test/integration/openapi.test.ts docs/integration/openapi.v1.json
@@ -922,8 +917,8 @@ type LastUpdatedRow = { last_updated_at: Date | null };
 const currentPeriodMonth = (now: Date): Date => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
 // Code FG tidak dikenal atau terhapus → 422 yang menyebut code dalam urutan input (spec §6.4).
-const resolveFgIds = async (codes: string[]): Promise<string[]> => {
-    const rows = await prisma.finishGood.findMany({ where: { code: { in: codes }, deleted_at: null }, select: { id: true, code: true } });
+const resolveFgIds = async (tx: Prisma.TransactionClient, codes: string[]): Promise<string[]> => {
+    const rows = await tx.finishGood.findMany({ where: { code: { in: codes }, deleted_at: null }, select: { id: true, code: true } });
     const found = new Set(rows.map((row) => row.code));
     const missing = codes.filter((code) => !found.has(code));
     if (missing.length > 0) {
@@ -969,19 +964,19 @@ const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, quer
 };
 
 export const getCurrentStock = async (code: string, query: QueryIntegrationOutletStockDTO): Promise<ResponseIntegrationOutletStockDTO> => {
-    const outlet = await prisma.outlet.findFirst({
-        where: { code, deleted_at: null },
-        select: { id: true, slug: true, code: true, name: true, type: true },
-    });
-    if (!outlet) throw new NotFoundError("Outlet tidak ditemukan");
-    const fgIds = query.fg_codes ? await resolveFgIds(query.fg_codes) : null;
-
     const serverTime = new Date();
     const period = currentPeriodMonth(serverTime);
     const take = query.take ?? INTEGRATION_OUTLET_STOCK_DEFAULT_TAKE;
 
-    // Satu snapshot untuk items dan last_updated_at (spec §7.2). Transaction ini tidak menulis data.
-    const { rows, lastUpdated } = await prisma.$transaction(async (tx) => {
+    // Semua bacaan (outlet, FG, stok, last_updated_at) dalam satu snapshot RepeatableRead (spec §7.2, plan review r1 F1).
+    // Transaction ini tidak menulis data; error 404/422 di dalamnya hanya mengakhiri transaction baca.
+    const { outlet, fgIds, rows, lastUpdated } = await prisma.$transaction(async (tx) => {
+        const outlet = await tx.outlet.findFirst({
+            where: { code, deleted_at: null },
+            select: { id: true, slug: true, code: true, name: true, type: true },
+        });
+        if (!outlet) throw new NotFoundError("Outlet tidak ditemukan");
+        const fgIds = query.fg_codes ? await resolveFgIds(tx, query.fg_codes) : null;
         const rows = await tx.$queryRaw<ItemRow[]>(itemsQuery(outlet.id, period, fgIds, query, take));
         const lastUpdated = await tx.$queryRaw<LastUpdatedRow[]>`
             WITH latest AS (
@@ -993,7 +988,7 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
             )
             SELECT MAX(updated_at) AS last_updated_at FROM latest
         `;
-        return { rows, lastUpdated };
+        return { outlet, fgIds, rows, lastUpdated };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
     const items = fgIds ? rows : rows.slice(0, take);
@@ -1044,7 +1039,7 @@ import { getHandler } from "./outlet-stock.controller.js";
 
 const outletStockRoute = new Hono<{ Variables: { integrationClient: IntegrationClientContext } }>();
 
-// Scope sebelum validasi: client tanpa scope tidak dapat menebak code outlet dari beda 404/403 (spec §6.4).
+// Auth dan rate limit sudah jalan di router induk. Scope sebelum validasi: client tanpa scope tidak dapat menebak code outlet dari beda 404/403 (spec §6.4).
 outletStockRoute.get(
     "/:code/stock",
     requireScope("integration:outlet-stock:read"),
@@ -1075,12 +1070,18 @@ Bila test URL-encode (`ITSTK#1`) gagal karena param tidak di-decode, stop dan la
 
 - [ ] **Step 8: Periksa rencana query**
 
-Run (database test; `psql` menolak parameter `?schema=`, jadi potong query string):
+Run (database test; pakai `DATABASE_URL` test yang tervalidasi dari tabel Test slots, bukan `.env` development):
 
 ```bash
-cd apps/api && DB_URL=$(grep -E '^DATABASE_URL=' .env.test | cut -d= -f2- | tr -d '"') && psql "${DB_URL%%\?*}" -c "EXPLAIN SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at FROM fg_stocks s WHERE s.location_id = (SELECT id FROM outlets LIMIT 1) AND s.period_month <= date_trunc('month', now())::date ORDER BY s.fg_id, s.period_month DESC;"
+cd apps/api && DATABASE_URL="<URL test dari tabel Test slots>" NODE_ENV=test bun -e '
+import prisma from "./src/config/prisma.ts";
+console.log(await prisma.$queryRaw`SELECT current_database() AS db`);
+console.log(await prisma.$queryRaw`EXPLAIN SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at FROM fg_stocks s WHERE s.location_id = (SELECT id FROM outlets LIMIT 1) AND s.period_month <= date_trunc(${"month"}, now())::date ORDER BY s.fg_id, s.period_month DESC`);
+await prisma.$disconnect();
+'
 ```
 
+Bila `current_database()` bukan database test di tabel Test slots, stop sebelum menjalankan `EXPLAIN`.
 Expected: rencana memakai index `fg_stocks` (`[period_month, location_id, fg_id]`) atau scan kecil pada data test. Catat output di laporan. Bila rencana memakai seq scan pada tabel besar, stop dan laporkan; jangan tambah index tanpa keputusan user (spec §7.3).
 
 - [ ] **Step 9: Gate dan commit**
@@ -1297,7 +1298,7 @@ Di `integration-docs.test.ts`:
 - [ ] **Step 2: Jalankan test, pastikan gagal**
 
 Run: `cd apps/web && bunx vitest run src/test/integration-client/integration-docs.test.ts`
-Expected: FAIL — `in` dan `envelopeFields` belum ada (dan daftar endpoint lama).
+Expected: FAIL — daftar endpoint sekarang tiga (OpenAPI dari Contract commit), dan `in` serta `envelopeFields` belum ada. Catat output ini di laporan sebagai RED Task 9.
 
 - [ ] **Step 3: Implementasi parser**
 
