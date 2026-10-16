@@ -31,8 +31,9 @@ Nama target di dokumen ini menjadi input tugas shared-contract pada kedua plan.
 | Idempotency | UUID wajib untuk mutation yang memposting, mengalokasikan, atau mengubah keputusan |
 | Tanggal bisnis | YYYY-MM-DD; validasi tanggal kalender dan periode yang diizinkan |
 | Waktu audit | ISO UTC dari server; UI menampilkan waktu Asia/Jakarta |
-| RM qty | number finite, 0.01–1.000.000.000, maksimal dua desimal; nol hanya pada hasil hitung, field keputusan, sisa, atau response |
-| FG qty | integer positif untuk reject; nol hanya pada saldo/response |
+| RM qty | number finite, 0.01–1.000.000.000, maksimal dua desimal; nol hanya pada hasil hitung, field keputusan, QTY import, sisa, atau response |
+| FG qty | integer positif untuk reject; nol hanya pada QTY import, saldo, atau response |
+| QTY import | saldo absolut kondisi pada baris; RM 0–1.000.000.000 dengan dua desimal, FG integer minimal 0; nol menetapkan saldo kondisi tersebut menjadi nol |
 | Reason | string trim 1–500; wajib pada selisih, reject, pembatalan, koreksi, dan penyelesaian pinjaman |
 | Notes | string trim maksimal 2.000; nullable pada response |
 | Items | 1–100 per command; identitas item/lot tidak duplikat |
@@ -222,7 +223,16 @@ Over-receipt:
 - received_qty di atas sisa memerlukan over_receipt_reason per item.
 - received_qty di atas 110% sisa ditolak, mengikuti guard Purchase yang sudah ada.
 - over_receipt_reason disimpan pada receipt item terkait.
-- Count dengan actual_qty yang menaikkan penerimaan di atas sisa memakai aturan dan reason yang sama.
+- Count memakai rumus guard yang sama dengan receipt, dengan pembanding delta positif, bukan actual_qty.
+- delta = actual_qty − jumlah lot yang saat ini diakui sebagai supplier_received.
+- sisa = ordered − cancelled − supplier_received seluruh PO item − legacy_settled_missing − alokasi Incoming aktif lain.
+- Delta nol atau negatif tidak memakai guard over-receipt.
+- Delta positif dengan sisa ≤ 0 ditolak, sama dengan receipt baseline.
+- Delta ≤ sisa diterima tanpa reason. Delta > sisa memerlukan over_receipt_reason. Delta > 110% sisa ditolak.
+- Contoh, PO 100 diterima 60 (sisa 40): count 61 → delta 1, diterima tanpa reason.
+- Contoh, PO 100 diterima 90 (sisa 10): count 95 → delta 5, diterima; count 101 → delta 11, wajib reason; count 102 → delta 12, ditolak.
+- Contoh, PO 100 diterima 100 (sisa 0): count 102 → ditolak; kelebihan fisik tidak diposting ke PO.
+- over_receipt_reason pada count disimpan pada PurchaseReceiptQuantityCorrection terkait.
 Count dapat menghasilkan actual_qty nol; decision tidak boleh memindahkan total nol.
 
 QCIncoming response memuat header, supplier/PO summary tanpa field harga yang tidak diperlukan, SJ, warehouse snapshots, version, serta timestamps.

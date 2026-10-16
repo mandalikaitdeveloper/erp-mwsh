@@ -159,6 +159,7 @@ Template import stok RM dan FG memakai kolom CODE, LOCATION, CONDITION, QTY.
 
 - CONDITION wajib. RM menerima GOOD, HOLD, atau REJECT. FG menerima GOOD atau REJECT.
 - QTY menetapkan saldo absolut untuk kondisi pada baris tersebut saja.
+- QTY nol diizinkan dan menetapkan saldo kondisi tersebut menjadi nol. RM memakai dua desimal; FG memakai integer.
 - Kondisi lain pada barang, lokasi, dan periode yang sama tidak berubah.
 - Contoh: GOOD 90 dan REJECT 10, baris GOOD 100. Hasilnya GOOD 100 dan REJECT 10; total fisik 110.
 - File tanpa kolom CONDITION ditolak pada preview dengan pesan yang menyebut format baru.
@@ -252,7 +253,7 @@ Otorisasi mengikuti model deployment dan RBAC repository.
 | ST-12 | 401/403 diuji dengan user non-system; UI menyembunyikan aksi tanpa permission |
 | ST-13 | Reject tidak memindahkan barang atau otomatis membuat retur |
 | ST-14 | UI membedakan stok fisik dan tersedia, serta menangani loading/error/empty |
-| ST-15 | Import dengan CONDITION hanya mengubah kondisi baris; file tanpa CONDITION dan lokasi QC ditolak |
+| ST-15 | Import dengan CONDITION hanya mengubah kondisi baris; QTY nol menetapkan saldo nol; file tanpa CONDITION dan lokasi QC ditolak |
 
 ## 12. Batas scope dan ketergantungan
 
