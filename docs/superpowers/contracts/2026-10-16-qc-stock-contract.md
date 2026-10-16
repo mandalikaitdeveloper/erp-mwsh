@@ -31,7 +31,7 @@ Nama target di dokumen ini menjadi input tugas shared-contract pada kedua plan.
 | Idempotency | UUID wajib untuk mutation yang memposting, mengalokasikan, atau mengubah keputusan |
 | Tanggal bisnis | YYYY-MM-DD; validasi tanggal kalender dan periode yang diizinkan |
 | Waktu audit | ISO UTC dari server; UI menampilkan waktu Asia/Jakarta |
-| RM qty | number finite, 0.01–1.000.000.000, maksimal dua desimal; nol hanya pada hasil hitung/sisa/response |
+| RM qty | number finite, 0.01–1.000.000.000, maksimal dua desimal; nol hanya pada hasil hitung, field keputusan, sisa, atau response |
 | FG qty | integer positif untuk reject; nol hanya pada saldo/response |
 | Reason | string trim 1–500; wajib pada selisih, reject, pembatalan, koreksi, dan penyelesaian pinjaman |
 | Notes | string trim maksimal 2.000; nullable pada response |
@@ -64,7 +64,7 @@ Tidak ada export RequestCreate/RequestUpdate turunan.
 | QCIncomingStatus | AWAITING_RECEIPT, QUANTITY_CHECK, QUALITY_CHECK, INSPECTION_COMPLETED, CANCELLED |
 | QCIssueType | CONSUMPTION, LOAN |
 | QCIssueStatus | POSTED, PARTIALLY_RETURNED, RETURNED, SETTLED, REVERSED |
-| QCHandoverStatus | DRAFT, PENDING_QC_APPROVAL, PENDING_RM_APPROVAL, APPROVED, RECEIVED, REJECTED, CANCELLED |
+| QCHandoverStatus | DRAFT, PENDING_QC_APPROVAL, PENDING_RM_APPROVAL, APPROVED, RECEIVED, REJECTED, CANCELLED, REVERSED |
 
 Semua enum wire berasal dari packages/shared/src/enums.ts.
 Database menolak HOLD untuk FG.
@@ -198,15 +198,31 @@ RequestQCIncoming base mencakup:
 - po_slug dan expected_po_version pada create/receive/count yang memengaruhi PO.
 - expected_version pada mutation Incoming yang sudah ada.
 - idempotency_key, sj_number, sj_date, qc_warehouse_slug, destination_warehouse_slug, notes.
-- items: po_item_slug, sj_qty, received_qty pada receive, serta batch supplier opsional.
+- received_on pada receive: tanggal bisnis penerimaan fisik, YYYY-MM-DD, default UI hari ini (Asia/Jakarta).
+- items: po_item_slug, sj_qty, received_qty pada receive, over_receipt_reason opsional, serta batch supplier opsional.
 - count items: lot_slug, expected_lot_version, matches_sj, actual_qty bila tidak sesuai, reason bila selisih.
 - decision items: lot_slug, expected_lot_version, good_qty, reject_qty, notes.
+  good_qty dan reject_qty masing-masing boleh nol. Jumlah keduanya harus positif dan tidak melebihi HOLD bebas lot.
 - correction_kind RECEIVE/COUNT/DECISION, source_event_slug, reason untuk correction.
 
 Route memakai pick/required yang ketat per operasi.
 Create tidak menerima status atau received_qty final.
 Receive menolak duplicate item; setiap received_qty harus positif.
 Item yang belum datang tetap menjadi sisa PO dan tidak diposting sebagai receipt kosong.
+
+Tanggal posting receive:
+- received_on menentukan receipt_date pada receipt PO terkait dan periode saldo stok.
+- received_on harus berada dalam jendela koreksi repository dan tidak boleh lebih dari hari ini.
+- received_on tidak boleh lebih awal dari sj_date.
+- sj_date hanya menjadi data dokumen SJ dan tidak menentukan periode posting.
+- Count dan correction memakai occurred_on dari server pada hari posting, dengan jendela koreksi yang sama.
+
+Over-receipt:
+- Sisa yang dapat diterima memperhitungkan alokasi Incoming aktif lain dan koreksi count.
+- received_qty di atas sisa memerlukan over_receipt_reason per item.
+- received_qty di atas 110% sisa ditolak, mengikuti guard Purchase yang sudah ada.
+- over_receipt_reason disimpan pada receipt item terkait.
+- Count dengan actual_qty yang menaikkan penerimaan di atas sisa memakai aturan dan reason yang sama.
 Count dapat menghasilkan actual_qty nol; decision tidak boleh memindahkan total nol.
 
 QCIncoming response memuat header, supplier/PO summary tanpa field harga yang tidak diperlukan, SJ, warehouse snapshots, version, serta timestamps.
@@ -295,6 +311,14 @@ ResponseQCHandover: identitas, status, version, revision, lokasi, item, qty, ser
 Approval memuat stage QC/RM, actor ID/email/nama, decision, reason, revision, dan server timestamp.
 Record approval lama tetap tersedia setelah revisi.
 Receive memuat surrendered_by, received_by, received_at, posting_group_id, dan references kedua sisi.
+
+Reverse handover:
+- Hanya dokumen RECEIVED yang dapat dibalik, dan hanya satu kali.
+- Reverse mengubah status menjadi REVERSED; REVERSED merupakan status terminal.
+- Response memuat reversed_by, reversed_at, reverse_reason, dan reverse_posting_group_id.
+- Saldo GOOD kembali ke lot QC asal; dokumen REVERSED tidak dapat direvisi, disetujui, atau diterima lagi.
+- Penyerahan ulang memakai dokumen penyerahan baru dengan dua tahap approval.
+- Print dokumen REVERSED memakai watermark REVERSED.
 
 Revision pada dokumen approved kembali ke DRAFT dan menghilangkan efektivitas approval lama.
 Alokasi GOOD diperiksa ulang secara atomik.

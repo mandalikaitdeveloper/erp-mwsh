@@ -145,12 +145,26 @@ Rancangan ini tidak cukup diterapkan pada layar QC saja.
 | Saldo pembukaan bulanan | Ambil snapshot terakhir per barang/lokasi/kondisi |
 | Posting backdate | Propagasi hanya pada kondisi yang berubah; jangan menimpa kondisi lain |
 | Adjust/import/sync lama | Pertahankan saldo HOLD/REJECT; target kondisi wajib eksplisit pada writer |
+| Import stok RM/FG | Format menjadi CODE/LOCATION/CONDITION/QTY; lihat bagian 7.1 |
 | Receipt dan reversal | Posting kondisi dan lokasi yang sesuai sumber transaksi |
 | QC | Perubahan lot dan saldo kondisi gudang QC harus selalu konsisten |
 
 Jangan menambahkan saldo kondisi sambil tetap menjumlahkan kolom total lama sebagai saldo kedua.
 Audit semua pembaca dan writer RMStock/FGStock sebelum migration diterapkan.
 Semua consumer yang menghitung stok tersedia wajib aman saat fitur diaktifkan.
+
+### 7.1 Import stok RM dan FG
+
+Template import stok RM dan FG memakai kolom CODE, LOCATION, CONDITION, QTY.
+
+- CONDITION wajib. RM menerima GOOD, HOLD, atau REJECT. FG menerima GOOD atau REJECT.
+- QTY menetapkan saldo absolut untuk kondisi pada baris tersebut saja.
+- Kondisi lain pada barang, lokasi, dan periode yang sama tidak berubah.
+- Contoh: GOOD 90 dan REJECT 10, baris GOOD 100. Hasilnya GOOD 100 dan REJECT 10; total fisik 110.
+- File tanpa kolom CONDITION ditolak pada preview dengan pesan yang menyebut format baru.
+- Pasangan CODE/LOCATION/CONDITION yang duplikat dalam satu file ditolak.
+- Baris dengan lokasi gudang QC_INCOMING ditolak; saldo QC hanya berubah melalui dokumen QC.
+- Template unduhan, contoh file, dan pesan validasi memakai format baru.
 
 Generic adjustment tidak boleh mengubah saldo lot QC tanpa koreksi dokumen QC terkait.
 Perubahan ke histori periode mengikuti jendela koreksi repository.
@@ -238,6 +252,7 @@ Otorisasi mengikuti model deployment dan RBAC repository.
 | ST-12 | 401/403 diuji dengan user non-system; UI menyembunyikan aksi tanpa permission |
 | ST-13 | Reject tidak memindahkan barang atau otomatis membuat retur |
 | ST-14 | UI membedakan stok fisik dan tersedia, serta menangani loading/error/empty |
+| ST-15 | Import dengan CONDITION hanya mengubah kondisi baris; file tanpa CONDITION dan lokasi QC ditolak |
 
 ## 12. Batas scope dan ketergantungan
 
@@ -269,7 +284,7 @@ Lanjutkan dengan [desain QC Incoming](2026-10-16-qc-incoming-design.md).
 | Type safety, R001/R008 | Ya | Prisma types, DTO konkret, transaction client bertipe; tanpa any atau lazy unknown. |
 | Boundary, R009/F007 | Ya | JSON ketat; zQueryNumber/zQueryBool dan zDate dari shared; tanpa z.coerce. |
 | Testing | Ya | RED/GREEN pada kontrak/service/route; database dan Redis test nyata dengan target terisolasi. |
-| Import pipeline | N/A | Tidak menambah pipeline import. Writer import stok lama tetap masuk pemeriksaan dampak kondisi. |
+| Import pipeline | Ya | Pipeline import stok RM/FG yang ada diubah ke format CONDITION; preview, worker, dan bulk upsert mengikuti backend-import-pipeline. |
 | Export CSV | N/A | Tidak menambah ekspor data CSV; print memakai dokumen penyerahan yang ditentukan scope. |
 
 ### Frontend

@@ -161,6 +161,8 @@ Saldo sisa pengiriman dan jumlah yang sudah dialokasikan ke Incoming ditampilkan
 Alokasi dilepas saat Incoming dibatalkan atau berubah menjadi receipt.
 
 Rule over-receipt 10% dan alasan wajib tetap mengikuti guard Purchase yang ada.
+Alasan over-receipt diisi per item pada receive dan disimpan pada receipt item.
+Tanggal penerimaan fisik received_on menentukan receipt_date dan periode stok; sj_date tidak menentukan periode.
 Perhitungan harus memperhitungkan alokasi aktif dan koreksi penerimaan.
 Tidak ada bypass batas melalui pembuatan beberapa Incoming.
 
@@ -298,6 +300,7 @@ Revisi DRAFT menghitung ulang alokasi dengan guard saldo atomik.
 | RECEIVED | Gudang RM mengonfirmasi; posting stok selesai |
 | REJECTED | Pengajuan ditolak dengan alasan |
 | CANCELLED | Dokumen dibatalkan dengan alasan sebelum penerimaan |
+| REVERSED | Transfer RECEIVED dibalik satu kali; terminal, penyerahan ulang memakai dokumen baru |
 
 Approval harus berurutan dan memerlukan permission tahap terkait.
 Pembuat tidak menyetujui dokumennya sendiri.
