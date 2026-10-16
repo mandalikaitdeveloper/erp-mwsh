@@ -28,7 +28,11 @@ Limitations: Tidak ada plan pada tahap SPEC. Saya tidak memeriksa dump productio
 
 Review cap (5) reached with one open medium finding. Stopped to the user (review-loop.md step 6).
 
-| Finding | Coordinator assessment | Proposed change (pending user decision) |
+| Finding | Coordinator assessment | Change |
 |---|---|---|
 | F1 medium — `GET /roles` exposes Account email and name under `MANAGE_ANY` | Valid. `MANAGE_ANY` holders without `account:assign` would read the roster. | Remove `accounts` from `ResponseRoleSchema` (keep `account_count`). The sheet loads the roster from `GET /rbac/accounts?role_id=` (`account:assign`). Without that key the sheet shows the count only. Add 403 tests. |
 | F2 low — assign flow in the Role sheet is not described | Valid. | §9: an "Assign Account" button in the Role sheet, wrapped in `<Can perm={account:assign}>`, opens the picker from `GET /rbac/accounts`; add an acceptance item. |
+
+User decision (2026-10-16): apply both proposals and run one verification round (r6) beyond the cap. The user also approved the delegation rule from round 1.
+
+Applied in commit 494c9d95: F1 accepted (Role response carries `account_count` only; roster via `GET /rbac/accounts`, gate `account:assign`; tests added in §10). F2 accepted (§9 assign flow with `<Can>`; acceptance item added).
