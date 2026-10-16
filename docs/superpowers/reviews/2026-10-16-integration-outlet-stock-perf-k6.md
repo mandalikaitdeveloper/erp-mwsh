@@ -96,3 +96,20 @@ export function fg100() {
   ok(res); check(res, { "100 items": (r) => r.status === 200 && r.json("data.items").length === 100 });
 }
 ```
+
+## Rerun after the #134 fix (503 + Retry-After)
+
+- Commit under test: `c5334f33` (BE fix). Same data (1,224,000 rows, reseeded and removed again), same scenarios and thresholds. The script adds checks: no 500; every 503 has `Retry-After: 1` and `code` `INTEGRATION_BUSY`.
+
+| Metric (20 VUs) | Before fix (`a0e273e7`) | After fix (`c5334f33`) |
+|---|---|---|
+| HTTP 500 / "Unhandled Exception" | 151 | 0 |
+| HTTP 503 | 0 | 55 (all with `Retry-After: 1`, `INTEGRATION_BUSY`) |
+| `http_req_failed` | 0.92 % | 0.23 % |
+| Throughput | ~64 req/s | ~88 req/s |
+| `list` p50 / p95 | 262 ms / 531 ms | 316 ms / 1.92 s |
+| `walk` p50 / p95 | 2.01 s / 6.50 s | 298 ms / 533 ms |
+| `fg5` p95 | 169 ms | 146 ms |
+| `fg100` p95 | 187 ms | 165 ms |
+
+Reading: the fix changes the failure from a generic 500 to a retryable 503 with `Retry-After`. It does not add capacity. Above the pool size (10), latency still depends on the queue, so `list` and `walk` stay above the 300 ms p95 threshold at 20 VUs. Spread between the two runs comes from queueing, not from a query change. Up to 10 concurrent requests the baseline (p95 ≤ 149 ms, 0 errors) still applies.
