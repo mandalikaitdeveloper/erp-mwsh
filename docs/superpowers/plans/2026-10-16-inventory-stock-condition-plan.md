@@ -431,6 +431,11 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Modify: apps/web/src/features/warehouse/warehouse.queries.ts.
 - Modify: apps/web/src/features/warehouse/use.warehouse.ts.
 - Modify: apps/web/src/test/warehouse/warehouse.service.test.ts.
+- Modify: apps/web/src/test/outlet/stock/stock.service.test.ts.
+- Modify: apps/web/src/test/outlet/stock/stock.queries.test.ts.
+- Modify: apps/web/src/test/outlet/stock/use.stock.test.tsx.
+- Modify: apps/web/src/test/inventory/rm/stock/use.stock.test.tsx.
+- Modify: apps/web/src/test/inventory/fg/stock/use.stock.test.tsx.
 
 - [ ] **Langkah 1:** Tulis RED request reject/reverse/upload yang tepat, response kondisi, ApiClientError, serta invalidasi lokasi yang berubah.
 
@@ -442,10 +447,13 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 5:** Uji konversi angka FG integer dan RM dua desimal pada form boundary; jangan memakai z.coerce.
 
+- [ ] **Langkah 5b:** Perbarui fixture sukses pada test service/queries/hook outlet, RM, dan FG yang ada agar memuat field kondisi, physical_qty, dan available_qty sesuai kontrak S02. Pertahankan test penolakan response invalid (502). Ubah assertion hanya jika kontrak mengubah perilaku tersebut.
+
 - [ ] **Langkah 6:** Hook adjust RM/FG membuat idempotency_key UUID satu kali per pembukaan dialog dan memakai key yang sama pada retry payload identik. Key baru dibuat sesudah sukses atau sesudah payload berubah. RED pada use.stock-adjust.test.tsx.
 
 **Verification:**
 - Cwd apps/web: bunx vitest run src/test/inventory/fg/stock/reject/reject.service.test.ts src/test/inventory/fg/stock/reject/use.reject.test.tsx src/test/inventory/stock-condition/stock-contract.test.ts src/test/inventory/stock-condition/use.stock-adjust.test.tsx src/test/warehouse/warehouse.service.test.ts → RED lalu GREEN.
+- Cwd apps/web: bunx vitest run src/test/outlet/stock src/test/inventory/rm/stock/use.stock.test.tsx src/test/inventory/fg/stock/use.stock.test.tsx → test yang ada lulus dengan fixture kontrak baru.
 - Cwd apps/web: bun run typecheck → DTO dan service sesuai shared.
 
 **Checkpoint:** Commit: feat(web): add stock condition and reject data flows.
@@ -485,6 +493,14 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Modify: apps/web/src/features/inventory/fg/stock/components/adjust-dialog.tsx.
 - Modify: apps/web/src/features/inventory/rm/stock/components/__tests__/adjust-dialog.test.tsx.
 - Modify: apps/web/src/features/inventory/fg/stock/components/__tests__/adjust-dialog.test.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/components/__tests__/index.test.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/components/__tests__/index.test.tsx.
+- Modify: apps/web/src/features/inventory/rm/stock/__tests__/components/stock-summary.test.tsx.
+- Modify: apps/web/src/features/inventory/fg/stock/__tests__/components/stock-summary.test.tsx.
+- Modify: apps/web/src/test/inventory/rm/stock/import/components.test.tsx.
+- Modify: apps/web/src/test/inventory/fg/stock/import/components.test.tsx.
+- Modify: apps/web/src/test/warehouse/components/detail.test.tsx.
+- Modify: apps/web/src/test/warehouse/components/warehouse-card-grid.test.tsx.
 
 - [ ] **Langkah 1:** Tampilkan GOOD/HOLD/REJECT untuk RM dan GOOD/REJECT untuk FG. Tambahkan pilihan peran STANDARD/QC_INCOMING pada form Warehouse dengan permission write yang sudah ada; tampilkan peran pada detail.
 
@@ -503,7 +519,8 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 **Verification:**
 - Cwd apps/web: bun run check → conventions, architecture, typecheck lulus.
 - ST-14 dan ST-12: bukti desktop/mobile serta permission pada UIT.
-- Component tests existing dijalankan melalui test:ui pada gate final S10.
+- Cwd apps/web: bun run test:ui → component test yang ada lulus; fixture diperbarui hanya untuk field kontrak baru, format import CONDITION, dan stock_role.
+- Jika test lain di luar daftar Files gagal karena kontrak S02, worker berhenti dengan Outcome: failed dan menyebut path tersebut. Coordinator merevisi ownership plan sebelum file itu diedit.
 
 **Checkpoint:** Commit: feat(web): show condition balances and FG reject actions.
 
