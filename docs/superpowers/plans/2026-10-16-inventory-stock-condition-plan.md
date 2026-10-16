@@ -47,6 +47,7 @@ Perubahan alur:
 Hasil A1 (16 Oktober 2026):
 - Contract SHA: cdbb4d5a (S01 + S02 + S02B dalam satu commit melalui hook normal). Commit docs 75d528a7 mencatat SHA pada verification report.
 - Perluasan ownership S02B yang disetujui coordinator, semuanya hanya bentuk kontrak atau perilaku yang dilarang spec: apps/api/src/test/warehouse/warehouse.schema.test.ts, apps/web/src/test/warehouse/warehouse.schema.test.ts, apps/api/src/test/forecast/recipe/materials.service.test.ts (fixture qty -2 menjadi 0; pengganti S04), serta bridge idempotency_key pada kedua adjust-dialog.tsx RM/FG (pengganti S07 Langkah 6 dan S08 Langkah 5b).
+- Klarifikasi import (keputusan pengguna setelah code-be r1 F1): import opname hanya menetapkan saldo bulan target; snapshot bulan sesudahnya tidak dipropagasi (perilaku baseline). Spec §7.1 diperbarui.
 - Perluasan ownership selama P2 (keputusan coordinator): S04 apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts (jumlah query 4 menjadi 5, konstan per halaman); S08 lanjutan apps/web/src/features/rbac/permission/permission-scopes.ts (klasifikasi key permission baru, temuan C1); S06R lanjutan migration index 20261016050000_stock_condition_indexes (SEC-BE-08/09).
 - Kegagalan lingkungan pada slot, bukan regresi: forecast-growth.seed.test.ts (issue #113) dan charge-category.seed.test.ts (DB slot belum di-seed). Coordinator menanganinya sebelum P4.
 
