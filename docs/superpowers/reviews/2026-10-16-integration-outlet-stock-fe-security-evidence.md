@@ -24,3 +24,19 @@ Remediation: Tidak diperlukan (0 temuan).
 Re-review: `cd apps/web && bun run gate` lulus (conventions 0 error/0 warn, arch 4 file / 9 test lulus, typecheck exit 0, logic tests 195 file / 1311 test lulus).
 
 Status: PASS
+
+## Code review (Task 11 Step 3)
+
+Skill: `frontend-code-review`, `frontend-type-safety`, diff `787097ed..HEAD -- apps/web`.
+
+| Area | Check | Result |
+|---|---|---|
+| Mandatory SOP gate | `F001`, `F003` (253 and 158 lines ≤ 400), `F005`, `F006`, `F007`, `FS1`, `FL1–FL3`, `FN1` pass. `F002` and `F004` are N/A (no mutations in diff). | Pass |
+| Project patterns & layer direction | `components/integration-docs.tsx` and `components/integration-docs.parts.tsx` import from `integration-docs.openapi.ts`, `integration-docs.content.ts`, `integration-docs.samples.ts`, and `integration-client.labels.ts`. Lower layers do not import components. | Pass |
+| Styling & UI (`docs/DESIGN.md`) | Components use shadcn primitives (`Card`, `Button`, `Tabs`, `Table`, `Collapsible`) and semantic tokens (`border-info/25 bg-info/10 text-info`). No native browser controls or named palettes exist. | Pass |
+| Code hygiene & testing | Strict TypeScript types pass `bun run typecheck`. Vitest logic suite (`integration-docs.test.ts`, 9 tests) covers parser, code samples, and copy parity. | Pass |
+
+Findings:
+- No findings.
+
+Fixes applied: None required.
