@@ -44,6 +44,11 @@ Perubahan alur:
 - Integrasi P4: coordinator menggabungkan branch FE ke feature/qc-incoming-po sesudah kedua track settled, lalu menjalankan gate root dan review seluruh branch.
 - Setiap bridge diganti oleh task pemiliknya (S04, S05, S07, S08). Review track memeriksa bahwa tidak ada bridge yang tersisa.
 
+Hasil A1 (16 Oktober 2026):
+- Contract SHA: cdbb4d5a (S01 + S02 + S02B dalam satu commit melalui hook normal). Commit docs 75d528a7 mencatat SHA pada verification report.
+- Perluasan ownership S02B yang disetujui coordinator, semuanya hanya bentuk kontrak atau perilaku yang dilarang spec: apps/api/src/test/warehouse/warehouse.schema.test.ts, apps/web/src/test/warehouse/warehouse.schema.test.ts, apps/api/src/test/forecast/recipe/materials.service.test.ts (fixture qty -2 menjadi 0; pengganti S04), serta bridge idempotency_key pada kedua adjust-dialog.tsx RM/FG (pengganti S07 Langkah 6 dan S08 Langkah 5b).
+- Kegagalan lingkungan pada slot, bukan regresi: forecast-growth.seed.test.ts (issue #113) dan charge-category.seed.test.ts (DB slot belum di-seed). Coordinator menanganinya sebelum P4.
+
 ## Test slots
 
 | Owner | PostgreSQL | Redis db | Command scope | Handle / PID | Released |
@@ -66,6 +71,8 @@ Perubahan alur:
 | Plan review | codex:gpt-6.1-sol | cli read-only | c8f18110 → efeac73d | 4 ronde | APPROVED r4 | docs/superpowers/reviews/2026-10-16-stock-condition-plan-review-r1..r4.md |
 | P1 (S00–S02) | claude:claude-opus-5-5 | orca | 75f14462 → 9bd53c2a (S00); S01/S02 belum di-commit | worker-start, opsi A untuk dua test migrasi Purchase, opsi C untuk hook | failed: commit kontrak ditolak hook dependents typecheck | .superpowers/pipeline/reports/p1-report.md; dispatch ctx_5449fde19ed1 |
 | Plan review A1 | codex:gpt-6.1-sol | cli read-only | 2076219f → 53609709 | r5 (cap) REVISE, r6 ekstra atas persetujuan pengguna | APPROVED r6 | docs/superpowers/reviews/2026-10-16-stock-condition-plan-review-r5.md, -r6.md |
+| P1b (S02B + kontrak) | claude:claude-opus-5-5 | orca (terminal sama) | fb4151ac → cdbb4d5a (kontrak S01+S02+S02B), 75d528a7 (docs) | worker-start --terminal; tiga perluasan ownership disetujui coordinator (lihat di bawah) | succeeded | .superpowers/pipeline/reports/p1b-report.md; docs/superpowers/reviews/2026-10-16-stock-condition-bridge-ledger.md; dispatch ctx_47efbd8561a6 |
+| Verifikasi kontrak | coordinator | lokal | 75d528a7 | api typecheck; web typecheck; check-parity --strict; shared bun test; api bun test inventory/outlet stock/receipt/warehouse; migration tanpa 2 file guard; web vitest inventory/warehouse | 0; 0; 0 error; 778/778; 1031/1031; 41/41; 450/450 | sesi coordinator 16 Oktober 2026 |
 
 ## Sumber wajib
 
