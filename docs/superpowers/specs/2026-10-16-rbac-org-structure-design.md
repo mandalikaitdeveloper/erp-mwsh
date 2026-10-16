@@ -2,8 +2,9 @@
 
 Tanggal: 2026-10-16. Branch: `feature/rbac-org-structure`. Base/PR target: `main`.
 Issue: #109 (milestone "RBAC Org Structure"). Depends on: #108.
-Status: desain disetujui user dalam brainstorming 2026-10-16. Spec tertulis menunggu
-review. Belum ada implementasi.
+Status: spec disetujui user 2026-10-16 setelah 7 ronde review Codex
+(`docs/superpowers/reviews/2026-10-16-rbac-org-structure-spec-review-r1.md`…`-r7.md`).
+Belum ada implementasi. Executor: `orchestrated-pipeline`.
 
 ## 1. Tujuan dan keputusan user
 
