@@ -320,7 +320,9 @@ Suite api penuh — 4 fail sebelum fix materials:
 
 - Commit S01, S02, dan S02B digabung menjadi satu commit kontrak.
 - Alasan: hook pre-commit memeriksa working tree, bukan snapshot staged. Snapshot S01 atau S02 tanpa bridge tidak compile (bukti P1: logs/s01-hook-check-affected.log, logs/s02-hook-check-affected.log).
-- Contract SHA dicatat pada commit dokumentasi sesudah commit kontrak.
+- **Contract SHA: cdbb4d5a** (cdbb4d5a9319a12d31167c34600f8b41448f64a5), `feat(inventory): add stock condition contract with compile bridge`.
+- Hook pre-commit lulus normal: parity dan check-affected (4 task: @erp/api#build, @erp/api#check, @erp/shared#check, @erp/web#check). commit-msg lulus. Log: .superpowers/pipeline/reports/logs/s02b-commit.log.
+- Commit dokumentasi ini hanya mencatat SHA. Commit ini tidak mengubah kontrak; fork FE memakai contract SHA di atas.
 
 ## Test slot
 
