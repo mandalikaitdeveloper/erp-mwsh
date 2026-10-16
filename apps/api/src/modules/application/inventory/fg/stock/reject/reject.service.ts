@@ -10,7 +10,6 @@ import { deleteObject, presignUrl, putObject } from "../../../../../../lib/s3.js
 import { postStockEntries, stockRequestHash } from "../../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";
-import { assertWithinCorrectionWindow } from "../stock.service.js";
 import {
     DOCUMENT_ATTACHMENT_MAX_ACTIVE,
     ResponseDocumentAttachmentSchema,
@@ -47,17 +46,29 @@ const documentNotFound = () => new NotFoundError("Dokumen reject FG tidak ditemu
 const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
 const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
 
-const jakartaToday = (): string =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+// Same window as the stock adjustments: up to 6 months back, never a later month.
+const MAX_CORRECTION_MONTHS_BACK = 6;
 
-// Business date: not after today (Asia/Jakarta) and inside the stock correction window.
+// One Asia/Jakarta calendar for the "not after today" limit and the correction window (SEC-BE-05).
+function jakartaCalendar(): { today: string; currentPeriod: Date } {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    return { today, currentPeriod: new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`) };
+}
+
+// Business date: not after today and inside the stock correction window, both in Asia/Jakarta.
 function resolveOccurredOn(value: string): { date: Date; period: Date } {
-    if (value > jakartaToday()) {
+    const { today, currentPeriod } = jakartaCalendar();
+    if (value > today) {
         throw new BadRequestError("Tanggal tidak boleh melewati hari ini", "STOCK_DATE_INVALID");
     }
     const date = new Date(`${value}T00:00:00.000Z`);
     const period = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-    assertWithinCorrectionWindow(period);
+    const monthsBack =
+        (currentPeriod.getUTCFullYear() - period.getUTCFullYear()) * 12 +
+        (currentPeriod.getUTCMonth() - period.getUTCMonth());
+    if (monthsBack < 0 || monthsBack > MAX_CORRECTION_MONTHS_BACK) {
+        throw new BadRequestError("Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)");
+    }
     return { date, period };
 }
 
@@ -222,7 +233,7 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
     // Replay first: a retry after the version changed still returns the first reversal (contract §4).
     const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
     if (replay) return { document: replay, replayed: true };
-    const { date, period } = resolveOccurredOn(jakartaToday());
+    const { date, period } = resolveOccurredOn(jakartaCalendar().today);
 
     try {
         const documentId = await prisma.$transaction(async (tx) => {

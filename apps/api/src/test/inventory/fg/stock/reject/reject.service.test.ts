@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { ResponseRejectFGSchema } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
 import { ResponseDocumentAttachmentSchema } from "@erp/shared/inventory/document-attachment/document-attachment.schema";
 import prisma from "../../../../../config/prisma.js";
@@ -244,5 +244,22 @@ describe("rejectService attachments", () => {
         })) });
         await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_LIMIT_REACHED" });
+    });
+});
+
+describe("rejectService — Asia/Jakarta business date (SEC-BE-05)", () => {
+    // 2026-11-30T17:30Z is 00:30 WIB on 2026-12-01: still November in UTC, already December in Jakarta.
+    const DECEMBER = new Date("2026-12-01T00:00:00.000Z");
+    afterEach(() => { setSystemTime(); });
+
+    test("a reject and its reverse for today post at 00:30 WIB on the first day of a month", async () => {
+        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER, qty: 10 } });
+        setSystemTime(new Date("2026-11-30T17:30:00.000Z"));
+        const { document } = await rejectService.create(request({ occurred_on: "2026-12-01", qty: 2 }), ACTOR);
+        expect(document.occurred_on).toBe("2026-12-01");
+        const { document: reversal } = await rejectService.reverse(document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Awal bulan" }, ACTOR);
+        expect(reversal.occurred_on).toBe("2026-12-01");
+        expect((await prisma.fGStock.findUniqueOrThrow({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER } } })).qty).toBe(10);
+        await expect(rejectService.create(request({ occurred_on: "2026-12-02" }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_DATE_INVALID" });
     });
 });
