@@ -1610,6 +1610,42 @@ Backend: R005/CS1 (Task 4, re-export Task 6), R002/R003/R007 N/A (hanya GET; `$t
 
 Frontend: F001 (tipe parser), F006/F002/F004 N/A, F003 advisory (cek ≤ 400 baris Task 10), F005 (scope dari `@erp/shared`, dokumentasi dari OpenAPI yang di-generate), F007 (tanpa coercion), FS1 (tetap di feature `integration-client`), FL1–FL3, FN1 (tanpa file baru di `src`).
 
+## Addendum — perbaikan setelah PR #128 (2026-10-16)
+
+Ditemukan saat user bertanya tentang dokumentasi, setelah semua review APPROVED. Disetujui user ("Tampilkan juga, lalu update milestones dan issues").
+
+### Task 13: Aturan stok outlet di halaman dokumentasi (issue #129)
+
+**Owner:** FE executor. **REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`. **Files:** `apps/web/src/features/integration-client/components/integration-docs.tsx`.
+**Verification:** `cd apps/web && bun run gate` → exit 0; screenshot bila kredensial tersedia, selain itu gap dicatat.
+
+Tambah di tab Endpoint, setelah daftar kartu endpoint dan sebelum bagian "Parameter katalog":
+
+```tsx
+                        <DocSection title="Aturan stok outlet" hint="Baca aturan ini sebelum memakai endpoint stok outlet.">
+                            <Bullets items={[
+                                <>Stok ini tidak live. ERP mengubah stok hanya saat admin melakukan import stok FG atau adjust stok manual. Penjualan di outlet tidak mengurangi stok ERP.</>,
+                                <>Baca <InlineCode>last_updated_at</InlineCode> untuk menilai umur data stok outlet.</>,
+                                <><InlineCode>qty</InlineCode> 0 atau kurang berarti stok tidak tersedia. <InlineCode>updated_at</InlineCode> null berarti ERP tidak punya data stok produk itu di outlet itu.</>,
+                                <>Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.</>,
+                                <>Bila ERP mengirim 404, cari outlet di katalog dengan <InlineCode>slug</InlineCode> yang Anda simpan. Ambil <InlineCode>code</InlineCode> terbaru, lalu ulangi request.</>,
+                            ]} />
+                        </DocSection>
+```
+
+Commit: `feat(web): show outlet stock rules in integration docs page` (`Closes #129` di PR).
+
+### Task 14: Script seed dan smoke lokal mencakup stok outlet (issue #130)
+
+**Owner:** BE executor. **REQUIRED SKILL:** `backend-type-safety`, `backend-testing`. **Files:** `apps/api/scripts/seed-integration-client.ts`, `apps/api/scripts/integration-smoke.ts`, `docs/integration/README.md` (bagian "Uji lokal").
+**Verification:** `cd apps/api && bun run gate` → exit 0; jalankan API lokal pada DB test (`DATABASE_URL=<test slot> NODE_ENV=test PORT=3999 bun src/server.ts`), `SEED_TARGET_DB=flamboyan_test bun run integration:seed-client it_smoke "IT smoke"`, lalu `ERP_API_KEY=<key> ERP_BASE_URL=http://localhost:3999 bun run integration:smoke` → semua baris `[OK]`, exit 0; hentikan server dan hapus client smoke sesudahnya.
+
+1. Seed: `scopes: [...INTEGRATION_SCOPES]` (import dari `@erp/shared/integration/scope`).
+2. Smoke: sebelum loop, ambil satu code outlet dari `/catalog/outlets?take=1`. Untuk path yang berisi `{code}`, ganti `{code}` dengan code itu (URL-encoded). Bila katalog outlet kosong, cetak `[SKIP]` untuk path itu. Label item memakai `slug` atau `fg_slug`.
+3. README "Uji lokal": client hasil seed punya semua scope; smoke test juga memanggil endpoint stok outlet dengan code outlet pertama dari katalog.
+
+Commit: `fix(api): cover outlet stock in integration seed and smoke scripts` (`Closes #130` di PR).
+
 ## Verification ledger
 
 | Stage | Agent | Commit in → out | Command | Exit | Evidence |
