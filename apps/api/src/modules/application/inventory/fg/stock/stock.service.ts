@@ -18,20 +18,35 @@ import type {
 
 type FGWithStock = ResponseFGStockDTO;
 
-// BRIDGE (S02B → S04): every balance row is GOOD until S04 reads per condition.
-const baselineBalances = (qty: number) => ({
-    good_qty: qty,
-    reject_qty: 0,
-    physical_qty: qty,
-    available_qty: qty,
-});
+type FGStockCondition = NonNullable<QueryFGStockDTO["stock_condition"]>;
+type ConditionBalances = Pick<ResponseFGStockDTO, "good_qty" | "reject_qty" | "physical_qty" | "available_qty">;
 
+// Latest-as-of balance of one FG, location, and condition.
 type StockRow = {
     fg_id: string;
     location_id: string;
+    stock_condition: FGStockCondition;
     qty: number;
     updated_at: Date;
 };
+
+const emptyBalances = (): ConditionBalances => ({ good_qty: 0, reject_qty: 0, physical_qty: 0, available_qty: 0 });
+
+// physical = GOOD + REJECT (FG has no HOLD). available = GOOD outside QC_INCOMING warehouses (contract §3).
+function addBalance(target: ConditionBalances, condition: FGStockCondition, qty: number, operational: boolean): void {
+    if (condition === "GOOD") {
+        target.good_qty += qty;
+        if (operational) target.available_qty += qty;
+    } else {
+        target.reject_qty += qty;
+    }
+    target.physical_qty += qty;
+}
+
+async function qcWarehouseIds(): Promise<Set<string>> {
+    const rows = await prisma.warehouse.findMany({ where: { stock_role: "QC_INCOMING" }, select: { id: true } });
+    return new Set(rows.map((row) => row.id));
+}
 
 // ─── Period helpers ────────────────────────────────────────────────────
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -104,6 +119,7 @@ const pivotStocks = (
     }[],
     stocks: StockRow[],
     locationMap: Map<string, { code: string; name: string }>,
+    qcIds: Set<string>,
     locationFilter?: string,
 ): FGWithStock[] => {
     const stockByFg = new Map<string, StockRow[]>();
@@ -119,20 +135,28 @@ const pivotStocks = (
             ? fgStocks.filter((s) => s.location_id === locationFilter)
             : fgStocks;
 
-        const locations = filtered.map((s) => ({
-            location_code: locationMap.get(s.location_id)?.code ?? "",
-            location_name: locationMap.get(s.location_id)?.name ?? "",
-            qty: s.qty,
-            ...baselineBalances(s.qty),
+        const totals = emptyBalances();
+        const byLocation = new Map<string, ConditionBalances>();
+        for (const s of filtered) {
+            const operational = !qcIds.has(s.location_id);
+            const balances = byLocation.get(s.location_id) ?? emptyBalances();
+            addBalance(balances, s.stock_condition, s.qty, operational);
+            addBalance(totals, s.stock_condition, s.qty, operational);
+            byLocation.set(s.location_id, balances);
+        }
+        const locations = [...byLocation].map(([locationId, balances]) => ({
+            location_code: locationMap.get(locationId)?.code ?? "",
+            location_name: locationMap.get(locationId)?.name ?? "",
+            qty: balances.physical_qty,
+            ...balances,
         }));
-        const physical = filtered.reduce((sum, s) => sum + s.qty, 0);
 
         return {
             slug: fg.slug,
             code: fg.code,
             name: fg.name,
-            total: physical,
-            ...baselineBalances(physical),
+            total: totals.physical_qty,
+            ...totals,
             locations,
             updated_at:
                 fgStocks.length > 0
@@ -193,7 +217,29 @@ export const list = async (
         resolvedLocationId = wh?.id ?? outlet?.id ?? undefined;
     }
 
-    if (resolvedLocationId) {
+    const periodMonth = query.period_month
+        ? parsePeriodMonth(query.period_month)
+        : currentPeriodMonth();
+    const locationFilter = resolvedLocationId
+        ? Prisma.sql`AND location_id = ${resolvedLocationId}`
+        : Prisma.empty;
+
+    if (query.stock_condition) {
+        // Items with a positive latest balance in the filtered condition; totals still show every condition.
+        const withCondition = await prisma.$queryRaw<{ fg_id: string }[]>`
+            SELECT DISTINCT latest.fg_id
+            FROM (
+                SELECT DISTINCT ON (fg_id, location_id) fg_id, qty
+                FROM fg_stocks
+                WHERE period_month <= ${periodMonth}
+                  AND stock_condition = ${query.stock_condition}::"StockCondition"
+                  ${locationFilter}
+                ORDER BY fg_id, location_id, period_month DESC
+            ) AS latest
+            WHERE latest.qty > 0
+        `;
+        fgWhere.id = { in: withCondition.map((s) => s.fg_id) };
+    } else if (resolvedLocationId) {
         const fgIdsAtLocation = await prisma.fGStock.findMany({
             where: { location_id: resolvedLocationId },
             select: { fg_id: true },
@@ -223,30 +269,23 @@ export const list = async (
         prisma.finishGood.count({ where: fgWhere }),
     ]);
 
-    const periodMonth = query.period_month
-        ? parsePeriodMonth(query.period_month)
-        : currentPeriodMonth();
-
     const fgIds = finishGoods.map((fg) => fg.id);
     let stocks: StockRow[] = [];
     if (fgIds.length > 0) {
-        const locationFilter = resolvedLocationId
-            ? Prisma.sql`AND location_id = ${resolvedLocationId}`
-            : Prisma.empty;
         stocks = await prisma.$queryRaw<StockRow[]>`
-            SELECT DISTINCT ON (fg_id, location_id) fg_id, location_id, qty, updated_at
+            SELECT DISTINCT ON (fg_id, location_id, stock_condition) fg_id, location_id, stock_condition, qty, updated_at
             FROM fg_stocks
             WHERE period_month <= ${periodMonth}
               AND fg_id IN (${Prisma.join(fgIds)})
               ${locationFilter}
-            ORDER BY fg_id, location_id, period_month DESC
+            ORDER BY fg_id, location_id, stock_condition, period_month DESC
         `;
     }
 
     const locIds = new Set(stocks.map((s) => s.location_id));
-    const [warehouses, outlets] =
+    const [[warehouses, outlets], qcIds] = await Promise.all([
         locIds.size > 0
-            ? await Promise.all([
+            ? Promise.all([
                   prisma.warehouse.findMany({
                       where: { id: { in: [...locIds] }, deleted_at: null },
                       select: { id: true, slug: true, name: true },
@@ -256,7 +295,9 @@ export const list = async (
                       select: { id: true, code: true, name: true },
                   }),
               ])
-            : [[], []];
+            : Promise.resolve([[], []] as const),
+        qcWarehouseIds(),
+    ]);
 
     const locationMap = new Map<string, { code: string; name: string }>();
     for (const w of warehouses)
@@ -269,6 +310,7 @@ export const list = async (
             finishGoods,
             stocks,
             locationMap,
+            qcIds,
             resolvedLocationId,
         ),
         total,
@@ -320,23 +362,30 @@ export const summary = async (
     const fgIds = finishGoods.map((f) => f.id);
 
     const months = last7Months();
-    const perMonth =
+    type SummaryStockRow = { fg_id: string; location_id: string; stock_condition: FGStockCondition; qty: number };
+    const [perMonth, qcIds] = await Promise.all([
         fgIds.length === 0
-            ? months.map(() => [] as { fg_id: string; location_id: string; qty: number }[])
-            : await Promise.all(
+            ? months.map((): SummaryStockRow[] => [])
+            : Promise.all(
                   months.map((m) =>
-                      prisma.$queryRaw<{ fg_id: string; location_id: string; qty: number }[]>`
-                          SELECT DISTINCT ON (fg_id, location_id) fg_id, location_id, qty
+                      prisma.$queryRaw<SummaryStockRow[]>`
+                          SELECT DISTINCT ON (fg_id, location_id, stock_condition) fg_id, location_id, stock_condition, qty
                           FROM fg_stocks
                           WHERE period_month <= ${m} AND fg_id IN (${Prisma.join(fgIds)})
-                          ORDER BY fg_id, location_id, period_month DESC
+                          ORDER BY fg_id, location_id, stock_condition, period_month DESC
                       `,
                   ),
-              );
+              ),
+        qcWarehouseIds(),
+    ]);
 
-    const sumByFg = perMonth.map((rows) => {
-        const map = new Map<string, number>();
-        for (const r of rows) map.set(r.fg_id, (map.get(r.fg_id) ?? 0) + r.qty);
+    const balancesByFg = perMonth.map((rows) => {
+        const map = new Map<string, ConditionBalances>();
+        for (const r of rows) {
+            const balances = map.get(r.fg_id) ?? emptyBalances();
+            addBalance(balances, r.stock_condition, r.qty, !qcIds.has(r.location_id));
+            map.set(r.fg_id, balances);
+        }
         return map;
     });
 
@@ -345,8 +394,8 @@ export const summary = async (
         code: fg.code,
         name: fg.name,
         months: months.map((m, i) => {
-            const qty = sumByFg[i]!.get(fg.id) ?? 0;
-            return { period_month: formatPeriodMonth(m), total_qty: qty, ...baselineBalances(qty) };
+            const balances = balancesByFg[i]!.get(fg.id) ?? emptyBalances();
+            return { period_month: formatPeriodMonth(m), total_qty: balances.physical_qty, ...balances };
         }),
     }));
 

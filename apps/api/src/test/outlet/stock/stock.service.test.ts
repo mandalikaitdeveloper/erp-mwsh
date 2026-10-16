@@ -152,3 +152,47 @@ describe("stockService.detail", () => {
         await expect(detailOf("ostk-none")).rejects.toBeInstanceOf(NotFoundError);
     });
 });
+
+describe("condition balances (S04, ST-03)", () => {
+    const C = "OSTKC-";
+    const cond = { o1: "", o2: "", fg1: "", fg2: "" };
+
+    async function cleanupConditions() {
+        const outlets = await prisma.outlet.findMany({ where: { code: { startsWith: C } }, select: { id: true } });
+        await prisma.fGStock.deleteMany({ where: { location_id: { in: outlets.map((row) => row.id) } } });
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: C } } });
+        await prisma.outlet.deleteMany({ where: { code: { startsWith: C } } });
+    }
+
+    beforeAll(async () => {
+        await cleanupConditions();
+        cond.o1 = (await prisma.outlet.create({ data: { code: `${C}1`, slug: "ostkc-1", name: "OSTKC 1" } })).id;
+        cond.o2 = (await prisma.outlet.create({ data: { code: `${C}2`, slug: "ostkc-2", name: "OSTKC 2" } })).id;
+        cond.fg1 = (await prisma.finishGood.create({ data: { code: `${C}FG1`, slug: "ostkc-fg1", name: "OSTKC FG1" } })).id;
+        cond.fg2 = (await prisma.finishGood.create({ data: { code: `${C}FG2`, slug: "ostkc-fg2", name: "OSTKC FG2" } })).id;
+        await prisma.fGStock.createMany({ data: [
+            { fg_id: cond.fg1, location_id: cond.o1, stock_condition: "GOOD", period_month: month("2026-09"), qty: 20 },
+            { fg_id: cond.fg1, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-10"), qty: 5 },
+            { fg_id: cond.fg2, location_id: cond.o1, stock_condition: "REJECT", period_month: month("2026-08"), qty: 2 },
+            { fg_id: cond.fg1, location_id: cond.o2, stock_condition: "REJECT", period_month: month("2026-10"), qty: 1 },
+        ] });
+    });
+    afterAll(cleanupConditions);
+
+    test("summary separates GOOD and REJECT per outlet; total_qty stays physical", async () => {
+        const result = await stockService.list(QueryOutletStockSchema.parse({ search: C, period_month: "2026-10" }));
+        const byCode = new Map(result.items.map((row) => [row.code, row]));
+        expect(byCode.get(`${C}1`)).toMatchObject({ sku_count: 2, total_qty: 27, good_qty: 20, reject_qty: 7, physical_qty: 27, available_qty: 20 });
+        expect(byCode.get(`${C}2`)).toMatchObject({ sku_count: 1, total_qty: 1, good_qty: 0, reject_qty: 1, physical_qty: 1, available_qty: 0 });
+    });
+
+    test("detail items and summary carry GOOD and REJECT; qty stays physical", async () => {
+        const result = await stockService.detail("ostkc-1", QueryOutletStockDetailSchema.parse({ period_month: "2026-11", sortBy: "code" }));
+        expect(result.items.map((row) => [row.fg_code, row.qty, row.good_qty, row.reject_qty, row.available_qty])).toEqual([
+            [`${C}FG1`, 25, 20, 5, 20],
+            [`${C}FG2`, 2, 0, 2, 0],
+        ]);
+        expect(result.summary).toMatchObject({ sku_count: 2, total_qty: 27, good_qty: 20, reject_qty: 7, physical_qty: 27, available_qty: 20 });
+        expect(result.total).toBe(2);
+    });
+});

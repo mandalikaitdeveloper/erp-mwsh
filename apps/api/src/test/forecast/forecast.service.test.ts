@@ -1279,6 +1279,17 @@ describe("forecast.service.updateOthersSafetyPercentage", () => {
                     updated_by: ACTOR,
                 },
             });
+            // REJECT stock is not operational stock (ST-08); need_produce below still uses GOOD 30.
+            await prisma.fGStock.create({
+                data: {
+                    fg_id: fg.id,
+                    location_id: `${FG_PREFIX}SAFETY-WH`,
+                    stock_condition: "REJECT",
+                    period_month: new Date("2026-04-01T00:00:00.000Z"),
+                    qty: 25,
+                    updated_by: ACTOR,
+                },
+            });
             await prisma.forecast.createMany({
                 data: [
                     { fg_id: fg.id, month: 4, year: 2026, status: "ADJUSTED", is_actionable: true, base_forecast: 100, final_forecast: 100, need_produce: 0, forecast_for: new Date("2026-04-01T00:00:00.000Z"), generated_in: new Date("2026-03-01T00:00:00.000Z") },
@@ -3640,6 +3651,21 @@ describe("forecast.service — read-time Need Produce and stock allocation", () 
         expect(item.stock_covered_until).toEqual({ month: 4, year: 2026 });
         expect(item.current_stock).toBe(1500);
         expect(ResponseForecastSchema.parse(item)).toEqual(item);
+    });
+
+    test("current stock counts GOOD on every location and excludes REJECT (ST-08)", async () => {
+        const fg = await seedGrossSeries(1500);
+        await prisma.fGStock.createMany({
+            data: [
+                { fg_id: fg.id, location_id: "WH-1", stock_condition: "REJECT", period_month: new Date("2025-12-01T00:00:00.000Z"), qty: 400 },
+                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "GOOD", period_month: new Date("2025-11-01T00:00:00.000Z"), qty: 100 },
+                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "REJECT", period_month: new Date("2025-12-01T00:00:00.000Z"), qty: 7 },
+            ],
+        });
+        const result = await get({
+            search: fg.code ?? undefined, start_month: 1, start_year: 2026, horizon: 4, page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+        });
+        expect(result.items[0]!.current_stock).toBe(1600);
     });
 
     test("detail projects the same allocation and Need Produce", async () => {

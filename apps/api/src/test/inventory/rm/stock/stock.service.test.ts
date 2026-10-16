@@ -300,3 +300,65 @@ describe("stockService.adjust", () => {
         expect(Number(stock!.qty)).toBe(21);
     });
 });
+
+describe("stockService readers — condition balances (S04, ST-03/ST-09)", () => {
+    const COND_ACTOR = "rm-stock-cond.test@test.local";
+    const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+    const ids = { rm: "", std: "", other: "", qc: "" };
+
+    async function cleanupConditions() {
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "STK-TEST-COND" } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-COND" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-cond-" } } });
+    }
+
+    beforeEach(async () => {
+        await cleanupConditions();
+        ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-COND-RM", slug: "stk-test-cond-rm", name: "Cond RM" } })).id;
+        ids.std = (await prisma.warehouse.create({ data: { slug: "stk-cond-std", name: "Cond STD", type: ["RAW_MATERIAL"], updated_by: COND_ACTOR } })).id;
+        ids.other = (await prisma.warehouse.create({ data: { slug: "stk-cond-std-2", name: "Cond STD 2", type: ["RAW_MATERIAL"], updated_by: COND_ACTOR } })).id;
+        ids.qc = (await prisma.warehouse.create({ data: { slug: "stk-cond-qc", name: "Cond QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: COND_ACTOR } })).id;
+        // Rows only in the previous month: the current month carries every condition forward (ST-09).
+        await prisma.rMStock.createMany({ data: [
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "GOOD", period_month: previousMonth, qty: 50 },
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "HOLD", period_month: previousMonth, qty: 10 },
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "REJECT", period_month: previousMonth, qty: 5 },
+            { rm_id: ids.rm, location_id: ids.other, stock_condition: "REJECT", period_month: previousMonth, qty: 2.5 },
+            { rm_id: ids.rm, location_id: ids.qc, stock_condition: "GOOD", period_month: previousMonth, qty: 20 },
+        ] });
+    });
+    afterEach(cleanupConditions);
+
+    test("list separates physical and available per location and per item", async () => {
+        const result = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-COND" }));
+        const item = result.items.find((row) => row.slug === "stk-test-cond-rm")!;
+        expect(item).toMatchObject({ total: 87.5, good_qty: 70, hold_qty: 10, reject_qty: 7.5, physical_qty: 87.5, available_qty: 50 });
+        const byCode = new Map(item.locations.map((location) => [location.location_code, location]));
+        expect(byCode.get("stk-cond-std")).toMatchObject({ qty: 65, good_qty: 50, hold_qty: 10, reject_qty: 5, physical_qty: 65, available_qty: 50 });
+        expect(byCode.get("stk-cond-std-2")).toMatchObject({ qty: 2.5, good_qty: 0, hold_qty: 0, reject_qty: 2.5, physical_qty: 2.5, available_qty: 0 });
+        expect(byCode.get("stk-cond-qc")).toMatchObject({ qty: 20, good_qty: 20, hold_qty: 0, reject_qty: 0, physical_qty: 20, available_qty: 0 });
+    });
+
+    test("condition filter selects items with that balance and keeps the physical total", async () => {
+        const withHold = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "HOLD" }));
+        expect(withHold.items.map((row) => row.slug)).toEqual(["stk-test-cond-rm"]);
+        expect(withHold.items[0]).toMatchObject({ total: 87.5, physical_qty: 87.5, hold_qty: 10 });
+
+        await prisma.rMStock.updateMany({ where: { rm_id: ids.rm, stock_condition: "HOLD" }, data: { qty: 0 } });
+        const noHold = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "HOLD" }));
+        expect(noHold.items).toEqual([]);
+        expect(noHold.total).toBe(0);
+
+        const rejectAtOther = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "GOOD", location_slug: "stk-cond-std-2" }));
+        expect(rejectAtOther.items).toEqual([]);
+    });
+
+    test("summary carries every condition into a month without rows", async () => {
+        const result = await stockService.summary(QueryRMStockSummarySchema.parse({ search: "STK-TEST-COND" }));
+        const months = result.items.find((row) => row.slug === "stk-test-cond-rm")!.months;
+        const current = months.at(-1)!;
+        expect(current).toMatchObject({ total_qty: 87.5, good_qty: 70, hold_qty: 10, reject_qty: 7.5, physical_qty: 87.5, available_qty: 50 });
+        expect(months.at(-2)).toMatchObject({ total_qty: 87.5, available_qty: 50 });
+        expect(months.at(0)).toMatchObject({ total_qty: 0, good_qty: 0, hold_qty: 0, reject_qty: 0, physical_qty: 0, available_qty: 0 });
+    });
+});

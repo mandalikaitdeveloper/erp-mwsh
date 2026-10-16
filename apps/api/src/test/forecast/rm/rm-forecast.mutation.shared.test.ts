@@ -31,7 +31,6 @@ function fakeDb(
                     findFirst: async () => null,
                     updateMany: async () => ({ count: 1 }),
                 },
-                rMStock: { aggregate: async () => ({ _sum: { qty: 0 } }) },
                 rMForecast: {
                     updateMany: async () => ({
                         count: status === "FINALIZED" ? 0 : 1,
@@ -90,7 +89,6 @@ const fakeOthersDb = (
             upsert: async () => ({}),
             updateMany: async () => ({ count: 1 }),
         },
-        rMStock: { aggregate: async () => ({ _sum: { qty: 0 } }) },
         rMForecast: {
             findMany: async () => Array.from(existingPeriods, ([key, status]) => {
                 const [year, month] = key.split("|").map(Number);
@@ -165,7 +163,6 @@ describe("updateManualRmForecast — Others", () => {
                         $queryRaw: async () => [],
                 rawMaterialForecastParam: { upsert: async () => ({}) },
                 rMSafetyStock: { findFirst: async () => null, findUnique: async () => null, upsert: async () => ({}) },
-                rMStock: { aggregate: async () => ({ _sum: { qty: 0 } }) },
                 rMForecast: {
                     updateMany: async () => ({ count: 0 }),
                     findUnique: async () => ({ status: "FINALIZED" }),
@@ -191,7 +188,6 @@ describe("updateManualRmForecast — Others", () => {
                 ...mutationDelegates,
                         $queryRaw: async () => [],
                 rMSafetyStock: { findUnique: async () => null, upsert: async () => ({}) },
-                rMStock: { aggregate: async () => ({ _sum: { qty: 0 } }) },
                 rMForecast: {
                     updateMany: async () => ({ count: 0 }),
                     findUnique: async () => ({ status: "FINALIZED" }),

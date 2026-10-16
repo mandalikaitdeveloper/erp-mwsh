@@ -312,3 +312,59 @@ describe("stockService.adjust", () => {
         expect(stock!.qty).toBe(20);
     });
 });
+
+describe("stockService readers — condition balances (S04, ST-03/ST-09)", () => {
+    const COND_ACTOR = "fg-stock-cond.test@test.local";
+    const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+    const ids = { fg: "", wh: "", wh2: "", outlet: "", outlet2: "" };
+
+    async function cleanupConditions() {
+        await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: "STK-TEST-COND" } } } });
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: "STK-TEST-COND" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-cond-fg-" } } });
+        await prisma.outlet.deleteMany({ where: { code: { startsWith: "STK-COND-" } } });
+    }
+
+    beforeEach(async () => {
+        await cleanupConditions();
+        ids.fg = (await prisma.finishGood.create({ data: { code: "STK-TEST-COND-FG", slug: "stk-test-cond-fg", name: "Cond FG" } })).id;
+        ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-cond-fg-wh", name: "Cond FG WH", type: ["FINISH_GOODS"], updated_by: COND_ACTOR } })).id;
+        ids.wh2 = (await prisma.warehouse.create({ data: { slug: "stk-cond-fg-wh2", name: "Cond FG WH2", type: ["FINISH_GOODS"], updated_by: COND_ACTOR } })).id;
+        ids.outlet = (await prisma.outlet.create({ data: { code: "STK-COND-O1", slug: "stk-cond-o1", name: "Cond Outlet 1" } })).id;
+        ids.outlet2 = (await prisma.outlet.create({ data: { code: "STK-COND-O2", slug: "stk-cond-o2", name: "Cond Outlet 2" } })).id;
+        await prisma.fGStock.createMany({ data: [
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: previousMonth, qty: 47 },
+            { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT", period_month: previousMonth, qty: 3 },
+            { fg_id: ids.fg, location_id: ids.wh2, stock_condition: "REJECT", period_month: previousMonth, qty: 4 },
+            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: previousMonth, qty: 20 },
+            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "REJECT", period_month: previousMonth, qty: 5 },
+            { fg_id: ids.fg, location_id: ids.outlet2, stock_condition: "REJECT", period_month: previousMonth, qty: 1 },
+        ] });
+    });
+    afterEach(cleanupConditions);
+
+    test("list keeps separate reject balances per warehouse and outlet", async () => {
+        const result = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND" }));
+        const item = result.items.find((row) => row.slug === "stk-test-cond-fg")!;
+        expect(item).toMatchObject({ total: 80, good_qty: 67, reject_qty: 13, physical_qty: 80, available_qty: 67 });
+        const byCode = new Map(item.locations.map((location) => [location.location_code, location]));
+        expect(byCode.get("stk-cond-fg-wh")).toMatchObject({ qty: 50, good_qty: 47, reject_qty: 3, physical_qty: 50, available_qty: 47 });
+        expect(byCode.get("stk-cond-fg-wh2")).toMatchObject({ qty: 4, good_qty: 0, reject_qty: 4, physical_qty: 4, available_qty: 0 });
+        expect(byCode.get("STK-COND-O1")).toMatchObject({ qty: 25, good_qty: 20, reject_qty: 5, physical_qty: 25, available_qty: 20 });
+        expect(byCode.get("STK-COND-O2")).toMatchObject({ qty: 1, good_qty: 0, reject_qty: 1, physical_qty: 1, available_qty: 0 });
+    });
+
+    test("REJECT filter keeps the physical total", async () => {
+        const result = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "REJECT", location_slug: "STK-COND-O2" }));
+        expect(result.items.map((row) => row.slug)).toEqual(["stk-test-cond-fg"]);
+        expect(result.items[0]).toMatchObject({ total: 1, reject_qty: 1, good_qty: 0 });
+        const good = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "GOOD", location_slug: "STK-COND-O2" }));
+        expect(good.items).toEqual([]);
+    });
+
+    test("summary carries every condition into a month without rows", async () => {
+        const result = await stockService.summary(QueryFGStockSummarySchema.parse({ search: "STK-TEST-COND" }));
+        const current = result.items.find((row) => row.slug === "stk-test-cond-fg")!.months.at(-1)!;
+        expect(current).toMatchObject({ total_qty: 80, good_qty: 67, reject_qty: 13, physical_qty: 80, available_qty: 67 });
+    });
+});
