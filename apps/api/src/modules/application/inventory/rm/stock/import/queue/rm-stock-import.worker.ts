@@ -4,9 +4,10 @@ import { prisma } from "../../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../../config/redis.js";
 import { logger } from "../../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../../lib/utils/import.cache.js";
-import { RMStockConditionEnumSchema } from "@erp/shared/enums";
 import { applyRMStockImport, type BulkRMStockRow } from "../bulk/bulk.upsert.js";
 import {
+  RM_STOCK_IMPORT_HEADERS,
+  RMStockImportRowSchema,
   RMStockImportJobPayloadSchema,
   type RMStockImportJobPayload,
   type RMStockImportJobResult,
@@ -70,8 +71,20 @@ export async function processRMStockImportJob(
   let skipped = 0;
 
   for (const r of validRows) {
-    const rmId = barcodeToId.get(r.barcode);
-    const locId = locToId.get(r.location);
+    // The cache comes from Redis: each row is parsed again before it reaches the writer (SEC-BE-07).
+    const row = RMStockImportRowSchema.safeParse({
+      [RM_STOCK_IMPORT_HEADERS.barcode]: r.barcode,
+      [RM_STOCK_IMPORT_HEADERS.location]: r.location,
+      [RM_STOCK_IMPORT_HEADERS.condition]: r.condition,
+      [RM_STOCK_IMPORT_HEADERS.qty]: r.qty,
+    });
+    if (!row.success) {
+      skipped++;
+      warnings.push(`Baris BARCODE=${r.barcode} LOCATION=${r.location} dilewati — data cache tidak valid`);
+      continue;
+    }
+    const rmId = barcodeToId.get(row.data[RM_STOCK_IMPORT_HEADERS.barcode]);
+    const locId = locToId.get(row.data[RM_STOCK_IMPORT_HEADERS.location]);
     if (!rmId || !locId) {
       skipped++;
       warnings.push(
@@ -79,14 +92,12 @@ export async function processRMStockImportJob(
       );
       continue;
     }
-    // The cache comes from Redis: the condition is validated again before it reaches the writer.
-    const condition = RMStockConditionEnumSchema.safeParse(r.condition);
-    if (!condition.success) {
-      skipped++;
-      warnings.push(`Baris BARCODE=${r.barcode} LOCATION=${r.location} dilewati — CONDITION '${r.condition}' tidak valid`);
-      continue;
-    }
-    bulkRows.push({ rm_id: rmId, location_id: locId, stock_condition: condition.data, qty: r.qty });
+    bulkRows.push({
+      rm_id: rmId,
+      location_id: locId,
+      stock_condition: row.data[RM_STOCK_IMPORT_HEADERS.condition],
+      qty: row.data[RM_STOCK_IMPORT_HEADERS.qty],
+    });
   }
 
   await job.updateProgress(60);

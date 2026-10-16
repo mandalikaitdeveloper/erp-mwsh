@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../../config/prisma.js";
+import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import * as importService from "../../../../../modules/application/inventory/fg/stock/import/import.service.js";
 import { processFGStockImportJob } from "../../../../../modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.js";
 
@@ -52,5 +53,23 @@ describe("processFGStockImportJob — preview to worker to balance", () => {
         expect(await balance(ids.wh, "REJECT")).toBe(0);
         expect(await balance(ids.outlet, "REJECT")).toBe(6);
         expect(await balance(ids.outlet, "GOOD")).toBe(4);
+    });
+});
+
+describe("processFGStockImportJob — cached rows are parsed again (SEC-BE-07)", () => {
+    test("a tampered cache row with a negative QTY is skipped with a warning; valid rows still apply", async () => {
+        const importId = crypto.randomUUID();
+        await ImportCacheService.save("fg:stock:import", importId, {
+            import_id: importId, total: 2, valid: 2, invalid: 0, createdAt: Date.now(),
+            rows: [
+                { code: "FG-WRK-1", location: "fg-wrk-wh", condition: "GOOD", qty: 7, errors: [] },
+                { code: "FG-WRK-1", location: "fg-wrk-wh", condition: "REJECT", qty: -5, errors: [] },
+            ],
+        }, ACTOR);
+        const result = await runJob(importId);
+        expect(result).toMatchObject({ applied: 1, skipped: 1 });
+        expect(result.warnings.join(" ")).toContain("tidak valid");
+        expect(await (async () => (await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth } } }))?.qty ?? null)()).toBe(7);
+        expect(await prisma.fGStock.count({ where: { fg_id: ids.fg, stock_condition: "REJECT" } })).toBe(0);
     });
 });

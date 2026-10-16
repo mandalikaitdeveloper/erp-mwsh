@@ -4,9 +4,10 @@ import { prisma } from "../../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../../config/redis.js";
 import { logger } from "../../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../../lib/utils/import.cache.js";
-import { FGStockConditionEnumSchema } from "@erp/shared/enums";
 import { applyFGStockImport, type BulkFGStockRow } from "../bulk/bulk.upsert.js";
 import {
+  FG_STOCK_IMPORT_HEADERS,
+  FGStockImportRowSchema,
   FGStockImportJobPayloadSchema,
   type FGStockImportJobPayload,
   type FGStockImportJobResult,
@@ -73,8 +74,20 @@ export async function processFGStockImportJob(
   let skipped = 0;
 
   for (const r of validRows) {
-    const fgId = codeToId.get(r.code);
-    const locId = locToId.get(r.location);
+    // The cache comes from Redis: each row is parsed again before it reaches the writer (SEC-BE-07).
+    const row = FGStockImportRowSchema.safeParse({
+      [FG_STOCK_IMPORT_HEADERS.code]: r.code,
+      [FG_STOCK_IMPORT_HEADERS.location]: r.location,
+      [FG_STOCK_IMPORT_HEADERS.condition]: r.condition,
+      [FG_STOCK_IMPORT_HEADERS.qty]: r.qty,
+    });
+    if (!row.success) {
+      skipped++;
+      warnings.push(`Baris CODE=${r.code} LOCATION=${r.location} dilewati — data cache tidak valid`);
+      continue;
+    }
+    const fgId = codeToId.get(row.data[FG_STOCK_IMPORT_HEADERS.code]);
+    const locId = locToId.get(row.data[FG_STOCK_IMPORT_HEADERS.location]);
     if (!fgId || !locId) {
       skipped++;
       warnings.push(
@@ -82,14 +95,12 @@ export async function processFGStockImportJob(
       );
       continue;
     }
-    // The cache comes from Redis: the condition is validated again before it reaches the writer.
-    const condition = FGStockConditionEnumSchema.safeParse(r.condition);
-    if (!condition.success) {
-      skipped++;
-      warnings.push(`Baris CODE=${r.code} LOCATION=${r.location} dilewati — CONDITION '${r.condition}' tidak valid`);
-      continue;
-    }
-    bulkRows.push({ fg_id: fgId, location_id: locId, stock_condition: condition.data, qty: r.qty });
+    bulkRows.push({
+      fg_id: fgId,
+      location_id: locId,
+      stock_condition: row.data[FG_STOCK_IMPORT_HEADERS.condition],
+      qty: row.data[FG_STOCK_IMPORT_HEADERS.qty],
+    });
   }
 
   await job.updateProgress(60);
