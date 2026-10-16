@@ -424,6 +424,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     SELECT id, rm_id, period_month, qty, qty_before
     FROM rm_stocks
     WHERE location_id = ${warehouse.id}
+      AND stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
       AND rm_id IN (${Prisma.join(sortedRmIds)})
       AND period_month >= ${receiptPeriod}
     ORDER BY rm_id, period_month
@@ -437,6 +438,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     SELECT DISTINCT ON (rm_id) rm_id, qty
     FROM rm_stocks
     WHERE location_id = ${warehouse.id}
+      AND stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
       AND rm_id IN (${Prisma.join(sortedRmIds)})
       AND period_month < ${receiptPeriod}
     ORDER BY rm_id, period_month DESC
@@ -480,6 +482,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       FROM (VALUES ${Prisma.join(deltaRows)}) AS delta(rm_id, qty)
       WHERE stock.rm_id = delta.rm_id
         AND stock.location_id = ${warehouse.id}
+        AND stock.stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
         AND stock.period_month > ${receiptPeriod}
     `;
   }
@@ -488,6 +491,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     .map((balance) => Prisma.sql`(
       ${balance.rmId},
       ${warehouse.id},
+      'GOOD'::"StockCondition",
       ${receiptPeriod}::date,
       ${balance.after.toFixed(2)}::numeric,
       ${balance.before.toFixed(2)}::numeric,
@@ -498,9 +502,9 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   if (targetRows.length > 0) {
     await tx.$executeRaw`
       INSERT INTO rm_stocks
-        (rm_id, location_id, period_month, qty, qty_before, updated_by, updated_at)
+        (rm_id, location_id, stock_condition, period_month, qty, qty_before, updated_by, updated_at)
       VALUES ${Prisma.join(targetRows)}
-      ON CONFLICT (rm_id, location_id, period_month)
+      ON CONFLICT (rm_id, location_id, stock_condition, period_month)
       DO UPDATE SET
         qty = rm_stocks.qty + (EXCLUDED.qty - EXCLUDED.qty_before),
         qty_before = rm_stocks.qty,
@@ -835,6 +839,7 @@ const postReversalTransaction = async (
     SELECT id, rm_id, period_month, qty, qty_before
     FROM rm_stocks
     WHERE location_id = ${warehouse.id}
+      AND stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
       AND rm_id IN (${Prisma.join(sortedRmIds)})
       AND period_month >= ${reversalPeriod}
     ORDER BY rm_id, period_month
@@ -844,6 +849,7 @@ const postReversalTransaction = async (
   const [priorStock] = await tx.$queryRaw<Array<{ qty: Prisma.Decimal }>>`
     SELECT qty FROM rm_stocks
     WHERE location_id = ${warehouse.id}
+      AND stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
       AND rm_id = ${sortedRmIds[0]!}
       AND period_month < ${reversalPeriod}
     ORDER BY period_month DESC
@@ -933,11 +939,13 @@ const postReversalTransaction = async (
     where: { rm_stock_period_unique: {
       rm_id: originalItem.rm_id,
       location_id: warehouse.id,
+      stock_condition: "GOOD", // BRIDGE (S02B → S05)
       period_month: reversalPeriod,
     } },
     create: {
       rm_id: originalItem.rm_id,
       location_id: warehouse.id,
+      stock_condition: "GOOD", // BRIDGE (S02B → S05)
       period_month: reversalPeriod,
       qty: reversalBalance,
       qty_before: currentBalance,
@@ -958,6 +966,7 @@ const postReversalTransaction = async (
         updated_at = NOW()
     WHERE stock.rm_id = ${originalItem.rm_id}
       AND stock.location_id = ${warehouse.id}
+      AND stock.stock_condition = 'GOOD' -- BRIDGE (S02B → S05)
       AND stock.period_month > ${reversalPeriod}
   `;
 

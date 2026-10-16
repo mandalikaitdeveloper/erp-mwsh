@@ -11,8 +11,17 @@ import type {
 } from "./stock.schema.js";
 import { formatPeriodMonth, likePattern, resolvePeriodMonth } from "./stock.utils.js";
 
+type BalanceKey = "good_qty" | "reject_qty" | "physical_qty" | "available_qty";
 // SUM over Int qty can exceed int4, so Postgres returns bigint (Prisma: BigInt).
-type SummaryRow = Omit<ResponseOutletStockDTO, "total_qty"> & { total_qty: bigint };
+type SummaryRow = Omit<ResponseOutletStockDTO, "total_qty" | BalanceKey> & { total_qty: bigint };
+
+// BRIDGE (S02B → S04): every outlet balance row is GOOD until S04 reads per condition.
+const baselineBalances = (qty: number): Pick<ResponseOutletStockDTO, BalanceKey> => ({
+    good_qty: qty,
+    reject_qty: 0,
+    physical_qty: qty,
+    available_qty: qty,
+});
 type CountRow = { total: number };
 
 // Numbers above 2^53 cannot round-trip through JSON numbers; fail loudly instead of corrupting.
@@ -82,7 +91,10 @@ export const list = async (
     ]);
 
     return {
-        items: items.map((row) => ({ ...row, total_qty: toSafeNumber(row.total_qty) })),
+        items: items.map((row) => {
+            const totalQty = toSafeNumber(row.total_qty);
+            return { ...row, total_qty: totalQty, ...baselineBalances(totalQty) };
+        }),
         total: counts[0]?.total ?? 0,
         page: query.page,
         take,
@@ -90,8 +102,8 @@ export const list = async (
     };
 };
 
-type DetailItemRow = ResponseOutletStockDetailDTO["items"][number];
-type DetailSummaryRow = Omit<ResponseOutletStockDetailDTO["summary"], "total_qty"> & { total_qty: bigint };
+type DetailItemRow = Omit<ResponseOutletStockDetailDTO["items"][number], BalanceKey>;
+type DetailSummaryRow = Omit<ResponseOutletStockDetailDTO["summary"], "total_qty" | BalanceKey> & { total_qty: bigint };
 
 const DETAIL_SORT: Record<QueryOutletStockDetailDTO["sortBy"], Prisma.Sql> = {
     code: Prisma.sql`f.code`,
@@ -159,13 +171,15 @@ export const detail = async (
         `,
     ]);
 
+    const summaryRow = summaryRows[0];
+    const summaryTotal = summaryRow ? toSafeNumber(summaryRow.total_qty) : 0;
     return {
         outlet: { slug: outlet.slug, code: outlet.code, name: outlet.name, type: outlet.type },
         period_month: formatPeriodMonth(period),
-        summary: summaryRows[0]
-            ? { ...summaryRows[0], total_qty: toSafeNumber(summaryRows[0].total_qty) }
-            : { sku_count: 0, total_qty: 0, last_updated_at: null },
-        items,
+        summary: summaryRow
+            ? { ...summaryRow, total_qty: summaryTotal, ...baselineBalances(summaryTotal) }
+            : { sku_count: 0, total_qty: 0, ...baselineBalances(0), last_updated_at: null },
+        items: items.map((item) => ({ ...item, ...baselineBalances(item.qty) })),
         total: counts[0]?.total ?? 0,
         page: query.page,
         take,

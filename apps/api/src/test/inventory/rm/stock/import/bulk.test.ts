@@ -66,7 +66,7 @@ describe("applyRMStockImport", () => {
     expect(result.applied).toBe(1);
     expect(result.unchanged).toBe(0);
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth } },
     });
     expect(Number(stock!.qty)).toBe(40);
     expect(Number(stock!.qty_before)).toBe(0);
@@ -126,7 +126,7 @@ describe("applyRMStockImport", () => {
     expect(mov!.type).toBe("OUT");
     expect(Number(mov!.qty)).toBe(70);
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth } },
     });
     expect(Number(stock!.qty)).toBe(30);
   });
@@ -146,7 +146,7 @@ describe("applyRMStockImport", () => {
 
     expect(result.applied).toBe(1);
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth } },
     });
     expect(Number(stock!.qty)).toBe(99);
   });
@@ -167,10 +167,10 @@ describe("applyRMStockImport", () => {
 
     expect(result.applied).toBe(2);
     const s1 = await prisma.rMStock.findUnique({
-      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh1.id, period_month: periodMonth } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh1.id, stock_condition: "GOOD", period_month: periodMonth } },
     });
     const s2 = await prisma.rMStock.findUnique({
-      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh2.id, period_month: periodMonth } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh2.id, stock_condition: "GOOD", period_month: periodMonth } },
     });
     expect(Number(s1!.qty)).toBe(15);
     expect(Number(s2!.qty)).toBe(25);
@@ -215,13 +215,14 @@ describe("applyRMStockImport", () => {
           mode: "IN",
           qty: 10,
           reason: "Race test",
+          idempotency_key: crypto.randomUUID(),
         },
         ACTOR,
       ),
     ]);
 
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth } },
     });
     expect([150, 160]).toContain(Number(stock!.qty));
   });
@@ -255,7 +256,7 @@ describe("applyRMStockImport", () => {
     expect(movements).toBe(totalApplied);
 
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth } },
     });
     expect(Number(stock!.qty)).toBe(50);
   });

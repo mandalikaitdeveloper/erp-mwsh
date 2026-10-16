@@ -270,6 +270,7 @@ describe("normal receipt lifecycle", () => {
         rm_stock_period_unique: {
           rm_id: fixture.rm_ids[0]!,
           location_id: fixture.warehouse_id,
+          stock_condition: "GOOD",
           period_month: currentTestPeriod(),
         },
       },
@@ -485,6 +486,7 @@ describe("receipt idempotency and backdated propagation", () => {
     const stock = await prisma.rMStock.findUniqueOrThrow({
       where: { rm_stock_period_unique: {
         rm_id: first.rm_ids[0]!, location_id: first.warehouse_id,
+        stock_condition: "GOOD",
         period_month: currentTestPeriod(),
       } },
     });
@@ -520,6 +522,7 @@ describe("receipt idempotency and backdated propagation", () => {
     const stock = await prisma.rMStock.findUniqueOrThrow({
       where: { rm_stock_period_unique: {
         rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id,
+        stock_condition: "GOOD",
         period_month: currentTestPeriod(),
       } },
     });
@@ -600,7 +603,7 @@ describe("reversal behavior", () => {
     })).toMatchObject({ status: "ORDERED" });
     const stock = await prisma.rMStock.findUniqueOrThrow({
       where: { rm_stock_period_unique: {
-        rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id, period_month: currentTestPeriod(),
+        rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id, stock_condition: "GOOD", period_month: currentTestPeriod(),
       } },
       select: { qty: true },
     });

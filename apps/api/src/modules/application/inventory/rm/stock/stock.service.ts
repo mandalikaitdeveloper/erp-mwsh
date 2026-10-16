@@ -16,18 +16,16 @@ import type {
     ResponseRMStockAdjustDTO,
 } from "./stock.schema.js";
 
-type RMWithStock = {
-    slug: string;
-    barcode: string | null;
-    name: string;
-    total: number;
-    locations: {
-        location_code: string;
-        location_name: string;
-        qty: number;
-    }[];
-    updated_at: Date | null;
-};
+type RMWithStock = ResponseRMStockDTO;
+
+// BRIDGE (S02B → S04): every balance row is GOOD until S04 reads per condition.
+const baselineBalances = (qty: number) => ({
+    good_qty: qty,
+    hold_qty: 0,
+    reject_qty: 0,
+    physical_qty: qty,
+    available_qty: qty,
+});
 
 type StockRow = {
     rm_id: string;
@@ -81,14 +79,14 @@ async function resolveExactOrAsOf(
 ): Promise<{ exact: boolean; qty: number; qty_before: number }> {
     const exact = await tx.$queryRaw<{ qty: number; qty_before: number }[]>`
         SELECT qty, qty_before FROM rm_stocks
-        WHERE rm_id = ${rmId} AND location_id = ${locationId} AND period_month = ${targetMonth}
+        WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month = ${targetMonth}
         FOR UPDATE
     `;
     if (exact[0]) return { exact: true, qty: Number(exact[0].qty), qty_before: Number(exact[0].qty_before) };
 
     const asOf = await tx.$queryRaw<{ qty: number }[]>`
         SELECT qty FROM rm_stocks
-        WHERE rm_id = ${rmId} AND location_id = ${locationId} AND period_month < ${targetMonth}
+        WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month < ${targetMonth}
         ORDER BY period_month DESC
         LIMIT 1
     `;
@@ -126,13 +124,16 @@ const pivotStocks = (
             location_code: locationMap.get(s.location_id)?.code ?? "",
             location_name: locationMap.get(s.location_id)?.name ?? "",
             qty: s.qty,
+            ...baselineBalances(s.qty),
         }));
+        const physical = filtered.reduce((sum, s) => sum + s.qty, 0);
 
         return {
             slug: rm.slug,
             barcode: rm.barcode,
             name: rm.name,
-            total: filtered.reduce((sum, s) => sum + s.qty, 0),
+            total: physical,
+            ...baselineBalances(physical),
             locations,
             updated_at:
                 rmStocks.length > 0
@@ -332,10 +333,10 @@ export const summary = async (
         slug: rm.slug,
         barcode: rm.barcode,
         name: rm.name,
-        months: months.map((m, i) => ({
-            period_month: formatPeriodMonth(m),
-            total_qty: sumByRm[i]!.get(rm.id) ?? 0,
-        })),
+        months: months.map((m, i) => {
+            const qty = sumByRm[i]!.get(rm.id) ?? 0;
+            return { period_month: formatPeriodMonth(m), total_qty: qty, ...baselineBalances(qty) };
+        }),
     }));
 
     return { items, total, page: Number(query.page ?? 1), take, query };
@@ -394,12 +395,14 @@ export const adjust = async (
                     rm_stock_period_unique: {
                         rm_id: rm.id,
                         location_id: wh.id,
+                        stock_condition: "GOOD", // BRIDGE (S02B → S05)
                         period_month: targetMonth,
                     },
                 },
                 create: {
                     rm_id: rm.id,
                     location_id: wh.id,
+                    stock_condition: "GOOD", // BRIDGE (S02B → S05)
                     period_month: targetMonth,
                     qty: qtyAfter,
                     qty_before: qtyBefore,
@@ -419,6 +422,7 @@ export const adjust = async (
                 qty: qtyAfter,
                 qty_before: qtyBefore,
                 movement_id: movement.id,
+                replayed: false, // BRIDGE (S02B → S05): no replay until S05 Step 2c
             };
         });
     } catch (err) {

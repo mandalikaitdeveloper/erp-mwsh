@@ -27,7 +27,11 @@ const PREFIX = "rm:stock:import";
 const MAX_ROWS = 5000;
 export const MAX_CELLS = 50_000;
 
-type RawCell = { barcode: string; location: string; qty: string };
+type RawCell = { barcode: string; location: string; condition: string; qty: string };
+
+// BRIDGE (S02B → S05): a file without CONDITION (old long format or wide format) is read as GOOD.
+// S05 rejects such files in preview and carries CONDITION to the worker.
+const BRIDGE_DEFAULT_CONDITION = "GOOD";
 
 function longFormatCells(headers: string[], dataRows: string[][], barcodeIdx: number): RawCell[] {
   if (!headers.includes(RM_STOCK_IMPORT_HEADERS.qty)) {
@@ -35,10 +39,12 @@ function longFormatCells(headers: string[], dataRows: string[][], barcodeIdx: nu
   }
   const locationIdx = headers.indexOf(RM_STOCK_IMPORT_HEADERS.location);
   const qtyIdx = headers.indexOf(RM_STOCK_IMPORT_HEADERS.qty);
+  const conditionIdx = headers.indexOf(RM_STOCK_IMPORT_HEADERS.condition);
   // Empty QTY = not counted, same as an empty wide cell.
   return dataRows.flatMap((r) => {
     const qty = r[qtyIdx] ?? "";
-    return qty.trim() ? [{ barcode: r[barcodeIdx] ?? "", location: r[locationIdx] ?? "", qty }] : [];
+    const condition = conditionIdx >= 0 ? (r[conditionIdx] ?? "").trim() : BRIDGE_DEFAULT_CONDITION;
+    return qty.trim() ? [{ barcode: r[barcodeIdx] ?? "", location: r[locationIdx] ?? "", condition, qty }] : [];
   });
 }
 
@@ -69,7 +75,7 @@ function wideFormatCells(
   return dataRows.flatMap((r) =>
     columns.flatMap(({ slug, index }) => {
       const qty = r[index] ?? "";
-      return qty.trim() ? [{ barcode: r[barcodeIdx] ?? "", location: slug, qty }] : [];
+      return qty.trim() ? [{ barcode: r[barcodeIdx] ?? "", location: slug, condition: BRIDGE_DEFAULT_CONDITION, qty }] : [];
     }),
   );
 }
@@ -113,6 +119,7 @@ export const preview = async (
     const rowObj = {
       [RM_STOCK_IMPORT_HEADERS.barcode]: cell.barcode,
       [RM_STOCK_IMPORT_HEADERS.location]: cell.location.toLowerCase(),
+      [RM_STOCK_IMPORT_HEADERS.condition]: cell.condition,
       [RM_STOCK_IMPORT_HEADERS.qty]: cell.qty,
     };
     const parsed = RMStockImportRowSchema.safeParse(rowObj);
@@ -120,15 +127,19 @@ export const preview = async (
       return {
         barcode: rowObj[RM_STOCK_IMPORT_HEADERS.barcode],
         location: rowObj[RM_STOCK_IMPORT_HEADERS.location],
+        condition: cell.condition,
         qty: 0,
         errors: parsed.error.issues.map((i) => i.message),
       };
     }
+    const condition = parsed.data[RM_STOCK_IMPORT_HEADERS.condition];
     return {
       barcode: parsed.data[RM_STOCK_IMPORT_HEADERS.barcode],
       location: parsed.data[RM_STOCK_IMPORT_HEADERS.location],
+      condition,
       qty: parsed.data[RM_STOCK_IMPORT_HEADERS.qty],
-      errors: [] as string[],
+      // BRIDGE (S02B → S05): the worker posts GOOD only, so other conditions stay invalid.
+      errors: condition === "GOOD" ? ([] as string[]) : [`CONDITION ${condition} belum didukung`],
     };
   });
 
@@ -150,7 +161,7 @@ export const preview = async (
       if (!knownLocations.has(r.location))
         errors.push(`Lokasi '${r.location}' tidak ditemukan`);
     }
-    return { barcode: r.barcode, location: r.location, qty: r.qty, errors };
+    return { barcode: r.barcode, location: r.location, condition: r.condition, qty: r.qty, errors };
   });
 
   const valid = rows.filter((r) => r.errors.length === 0).length;

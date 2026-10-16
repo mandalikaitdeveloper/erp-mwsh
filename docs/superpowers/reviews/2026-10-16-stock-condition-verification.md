@@ -169,3 +169,162 @@ Catatan baseline:
   - apps/api/src/test/migration/purchase-database-contract.test.ts — not run: DB-name guard allowlist (flamboyan_test / purchase_hardening_test only); pending coordinator verification before PR.
   - Pesan refusal: `Refusing migration test: require the approved local flamboyan_test or CI purchase_hardening_test database`.
 - Coordinator memilih opsi A: gate test:migration S01 memakai semua file src/test/migration/ kecuali dua file tersebut.
+
+## S01 — Database kondisi dan dokumen stok
+
+Status: selesai. Di-commit bersama S02 dan S02B dalam satu commit kontrak (lihat "Contract commit").
+
+### Perubahan
+
+- apps/api/prisma/schema.prisma:
+  - Enum baru: StockCondition (GOOD, HOLD, REJECT), WarehouseStockRole (STANDARD, QC_INCOMING), MovementLocationType (WAREHOUSE, OUTLET), ConditionDocumentStatus (POSTED, REVERSED), ConditionDocumentOperation (RECLASSIFY, REVERSAL).
+  - RMStock/FGStock: stock_condition default GOOD; unique `rm_stock_period_unique`/`fg_stock_period_unique` menjadi item/location_id/stock_condition/period_month; index period_month/location_id/stock_condition/item.
+  - StockMovement: stock_condition default GOOD, posting_group_id, condition_document_id (FK), idempotency_scope, idempotency_key, request_hash (Step 3b), unique (idempotency_scope, idempotency_key), index posting_group_id dan condition_document_id.
+  - Warehouse: stock_role default STANDARD, index stock_role.
+  - Model baru StockConditionDocument dan StockDocumentAttachment (tombstone, idempotency upload/delete).
+- apps/api/prisma/migrations/20261016043000_inventory_stock_condition/migration.sql: SQL dari `prisma migrate diff` ditambah CHECK constraint.
+- apps/api/src/test/setup.ts: reset attachment, movement dokumen, reversal, lalu dokumen (urutan FK RESTRICT).
+- packages/shared/src/enums.ts: array StockCondition, WarehouseStockRole, ConditionDocumentStatus, ConditionDocumentOperation untuk enum parity.
+
+CHECK constraint: rm_stocks_qty_nonnegative_check, fg_stocks_qty_nonnegative_check, fg_stocks_condition_check (FG tanpa HOLD), stock_movements_fg_condition_check, warehouses_qc_incoming_type_check, stock_condition_documents_{version_positive, qty_positive, conditions, fg_condition, fg_qty_integer, reversal}_check, stock_document_attachments_size_check (1–52.428.800 byte).
+
+### Keputusan desain
+
+- stock_condition memakai default GOOD pada database. Default ini mengisi row legacy dan menjaga `prisma/seed.ts` serta fixture test tanpa pemilik tetap valid.
+- Writer production tetap wajib menulis kondisi eksplisit (S05). Compound unique baru mewajibkan stock_condition pada setiap upsert.
+- Dua DROP INDEX dari `prisma migrate diff` tidak dimasukkan: supplier_materials_one_preferred_per_rm dan units_name_trgm_idx. Keduanya index raw-SQL lama yang tidak dimodelkan di schema.prisma (drift baseline).
+
+### Evidence
+
+| Cwd | Command | Exit | Hasil | Log |
+| --- | --- | --- | --- | --- |
+| apps/api | `NODE_ENV=test bun test --serial src/test/migration/stock-condition.migration.test.ts` (RED) | 1 | 0 pass, 4 fail: kolom/constraint tidak ada, file migration ENOENT | logs/s01-red-migration.log |
+| apps/api | `NODE_ENV=test DATABASE_URL=<flamboyan_stock_test> bunx prisma migrate deploy` (percobaan 1) | 1 | `cannot drop index ... because constraint ... requires it` | logs/s01-migrate-deploy.log (ditimpa percobaan 2) |
+| apps/api | `psql: DROP SCHEMA public CASCADE; CREATE SCHEMA public` lalu `pg_restore` backup pre-S01 | 0 | 92 migration, tanpa tipe sisa; recovery melalui backup terbukti | logs/s01-restore-1.log |
+| apps/api | test bagian legacy data sebelum deploy ulang | 0 | 1 pass | logs/s01-legacy-precheck.log |
+| apps/api | `bunx prisma migrate deploy` (percobaan 2, DATABASE_URL eksplisit) | 0 | migration diterapkan; 93 migration | logs/s01-migrate-deploy.log |
+| apps/api | `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma` | 0 | sisa hanya dua DROP INDEX drift baseline | terminal |
+| apps/api | `bunx prisma validate` | 0 | valid | logs/s01-prisma-validate.log |
+| apps/api | `bunx prisma generate` | 0 | client dibuat | logs/s01-prisma-generate.log |
+| apps/api | `NODE_ENV=test bun test --serial` 16 file src/test/migration/ (tanpa 2 file guard) (GREEN) | 0 | 41 pass, 0 fail | logs/s01-green-migration.log |
+| apps/api | `bun run check:conventions` | 0 | 0 error, 0 warn | logs/s01-api-conventions.log |
+| apps/api | `bun run check:arch` | 0 | 21 pass | logs/s01-api-arch.log |
+| packages/shared | `bun run check` | 0 | 0 error | logs/s01-shared-check.log |
+| root | `bun scripts/check-parity.ts --strict` | 0 | 0 error | terminal |
+| root | `bunx turbo run check --filter=...[HEAD]` (simulasi hook) | 2 | `@erp/api#build` gagal, 5 TS2741 | logs/s01-hook-check-affected.log |
+
+- Kegagalan deploy pertama: unique lama adalah table constraint, bukan index. SQL diperbaiki menjadi `ALTER TABLE ... DROP CONSTRAINT`. DDL legacy test juga diperbaiki agar sama dengan baseline.
+- ST-01: FG HOLD ditolak pada fg_stocks, stock_movements, dan stock_condition_documents (23514). RM GOOD/HOLD/REJECT pada key yang sama diterima.
+- ST-11: total qty dan qty_before per barang/lokasi/periode sama sebelum dan sesudah migration pada fixture legacy (5 row RM, 4 row FG, 3 movement). Target test berisi 0 row sebelum dan sesudah.
+- Step 3b RED: dua movement dengan scope/key sama ditolak (23505); dua movement legacy tanpa key diterima.
+
+### Regresi runtime sebelum bridge (diselesaikan oleh S02B)
+
+`NODE_ENV=test bun test --serial` tiga suite stok S00 sesudah S01: 18 pass, 11 fail (logs/s01-post-api-stock.log).
+
+- 10 test adjust RM/FG gagal: upsert memakai compound key lama tanpa stock_condition (S05).
+- outlet/stock/stock.service.test.ts beforeAll gagal: fixture qty -3 melanggar fg_stocks_qty_nonnegative_check (S04).
+- Test "reduces ... on OUT (allows negative)" bertentangan dengan guard saldo kontrak (S05).
+- `resetDatabase()` dengan urutan baru berjalan tanpa error pada run ini.
+
+### Risiko deploy
+
+- Deploy production diblokir sampai pemilik stok memverifikasi komposisi saldo lama (spec §8, cutover S10).
+- Baseline mengizinkan adjust OUT menjadi negatif. Periksa saldo negatif production sebelum deploy, karena CHECK qty >= 0 menggagalkan migration.
+
+## S02 — Shared contract, kondisi, dan permission registry
+
+Status: selesai. Di-commit bersama S01 dan S02B dalam satu commit kontrak (lihat "Contract commit").
+
+### Perubahan
+
+- enums.ts: RMStockCondition, FGStockCondition, enum schema dan DTO untuk kondisi, peran gudang, status, dan operasi dokumen.
+- rbac/permissions.ts: inventory:fg-stock:reject, inventory:fg-stock:reverse-reject, inventory:stock-condition:read.
+- inventory/stock-condition/stock-condition.schema.ts: primitif qty RM/FG (RM memakai ulang PurchaseQuantitySchema/PurchaseNonnegativeDecimalSchema), tanggal bisnis, reason, notes, slug, lokasi; Response/Query/Param dokumen kondisi (tanpa Request).
+- inventory/fg/stock/reject/reject.schema.ts: Request (strict, tanpa stock_condition), Response (balances good/reject), Query, Param.
+- inventory/document-attachment/document-attachment.schema.ts: Request (strict), Response, Response download, Param; batas sama dengan term-document.
+- rm/fg stock.schema.ts: good/hold/reject/physical/available pada list, lokasi, dan summary; filter stock_condition; adjust strict dengan idempotency_key UUID; response adjust dengan replayed.
+- outlet/stock/stock.schema.ts: good/reject/physical/available pada summary, detail summary, dan item; total_qty/qty tetap fisik.
+- rm/fg import.schema.ts: header CONDITION; RM GOOD/HOLD/REJECT, FG GOOD/REJECT; QTY minimal 0, RM dua desimal, FG integer.
+- warehouse.schema.ts: stock_role pada Request/Response/Query dan helper `validateWarehouseStockRole`.
+
+Zod 4.6.5 menolak `.partial()`/`.pick()` pada object dengan refinement. Base schema tetap tanpa refinement. Route memakai `.superRefine(validateWarehouseStockRole)` (S05).
+
+### Evidence
+
+| Cwd | Command | Exit | Hasil | Log |
+| --- | --- | --- | --- | --- |
+| packages/shared | `bun test` path S02 (RED) | 1 | 8 pass, 28 fail, 3 modul tidak ditemukan | logs/s02-red-shared.log |
+| packages/shared | `bun test` path S02 (GREEN) | 0 | 70 pass, 0 fail, 9 file | logs/s02-green-shared.log |
+| packages/shared | `bun run gate` | 0 | conventions 0 error, tsc lulus, 778 pass | logs/s02-shared-gate.log |
+| root | `bun scripts/check-parity.ts --strict` | 0 | 0 error | logs/s02-parity.log |
+| apps/api | `bun run check:conventions` | 0 | 0 error | logs/s02-api-conventions.log |
+| apps/api | `bun run check:arch` | 0 | 21 pass | logs/s02-api-arch.log |
+| apps/api | `bun run typecheck` (sebelum bridge) | 2 | 69 error di file consumer S04/S05 | logs/s02-api-typecheck.log |
+| apps/web | `bun run typecheck` (sebelum bridge) | 2 | 8 error di file consumer S07/S08 | logs/s02-web-typecheck-fresh-dist.log |
+| root | `git add` S01+S02, `bunx turbo run check --filter=...[HEAD]`, `git reset` | 2 | `@erp/api#build` gagal, 15 error source | logs/s02-hook-check-affected.log |
+
+## Blocker commit P1 (diselesaikan oleh Amendment A1)
+
+- Job pre-commit check-affected menjalankan `turbo run check --filter=...[HEAD]`. Filter memilih dependent package, sehingga perubahan apps/api atau packages/shared menjalankan `@erp/web#check`.
+- Turbo `dependsOn ^build` menjalankan `@erp/api#build` (`prisma generate` dan `tsc -p tsconfig.build.json`). tsc gagal pada file consumer milik S04/S05.
+- Worker tidak memakai `--no-verify` dan tidak mengubah file di luar ownership. Coordinator memilih opsi C: S01 dan S02 tetap tidak di-commit.
+- Amendment A1 (review r6 APPROVED) menambah S02B compile bridge. Commit kontrak memakai hook normal.
+
+## S02B — Compile bridge untuk commit kontrak
+
+Status: selesai. Dispatch ctx_47efbd8561a6, base fb4151ac. Bridge ledger: [stock condition bridge ledger](2026-10-16-stock-condition-bridge-ledger.md).
+
+### Perubahan
+
+- Source api: stock_condition GOOD pada compound key dan raw SQL writer/reader stok, receipt, dan reversal (Langkah 1).
+- Response stok RM/FG/outlet: good = qty, hold = 0, reject = 0, physical = qty, available = qty (Langkah 2).
+- Adjust RM/FG: `replayed: false`; idempotency_key diterima tanpa replay (Langkah 3).
+- Preview import RM/FG: condition diteruskan; HOLD/REJECT diberi error `CONDITION <nilai> belum didukung`. File tanpa header CONDITION dibaca sebagai GOOD sampai S05 (Langkah 4).
+- Warehouse service mengembalikan stock_role dari database (Langkah 5).
+- Test fixture dan payload untuk bentuk kontrak baru; tiga test dengan saldo negatif diubah ke perilaku spec (Langkah 6).
+- Perluasan ownership dari coordinator: apps/api/src/test/warehouse/warehouse.schema.test.ts, apps/web/src/test/warehouse/warehouse.schema.test.ts, apps/api/src/test/forecast/recipe/materials.service.test.ts, dan kedua adjust-dialog.tsx RM/FG (key idempotency per dialog open).
+
+### Evidence
+
+| Cwd | Command | Exit | Hasil | Log |
+| --- | --- | --- | --- | --- |
+| apps/api | `bun run typecheck` | 0 | 0 error | terminal |
+| apps/web | `bun run typecheck` | 0 | 0 error | logs/s02b-web-typecheck.log |
+| apps/api | `NODE_ENV=test bun test --serial --timeout 60000 src/test/inventory src/test/outlet/stock src/test/purchase/receipt src/test/warehouse` (sebelum fix warehouse.schema.test) | 1 | 1028 pass, 2 fail (fixture tanpa stock_role) | logs/s02b-api-tests.log (ditimpa) |
+| apps/api | command yang sama sesudah fix | 0 | 1031 pass, 0 fail | logs/s02b-api-tests.log |
+| apps/api | `NODE_ENV=test bun test --serial` 16 file src/test/migration/ (tanpa 2 file guard) | 0 | 41 pass | logs/s02b-migration.log |
+| apps/api | `bun run check:conventions` / `bun run check:arch` | 0 / 0 | 0 error / 21 pass | logs/s02b-api-conventions.log, logs/s02b-api-arch.log |
+| apps/api | `NODE_ENV=test bun run test` (suite penuh, sekali) | 1 | 3359 pass, 4 fail | logs/s02b-api-full.log |
+| apps/api | `NODE_ENV=test bun test --serial src/test/forecast/recipe/materials.service.test.ts` sesudah fix | 0 | 12 pass | logs/s02b-materials.log |
+| apps/web | `bunx vitest run src/test/inventory src/test/warehouse` (sebelum fix warehouse.schema.test) | 1 | 433 pass, 1 fail | logs/s02b-web-vitest.log (ditimpa) |
+| apps/web | command yang sama sesudah fix | 0 | 434 pass | logs/s02b-web-vitest.log |
+| apps/web | `bunx vitest run` dua adjust-dialog.test.tsx | 0 | 2 pass | logs/s02b-web-adjust-dialog.log |
+| apps/web | `bun run test:ui` | 0 | 1038 pass, 144 file | logs/s02b-web-test-ui.log |
+| packages/shared | `bun run gate` | 0 | 0 error, 778 pass | logs/s02b-shared-gate.log |
+| root | `bun scripts/check-parity.ts --strict` | 0 | 0 error | logs/s02b-parity.log |
+
+Suite api penuh — 4 fail sebelum fix materials:
+- forecast/recipe/materials.service.test.ts:287: fixture qty -2 melanggar rm_stocks_qty_nonnegative_check. Diperbaiki ke perilaku spec (ledger, pengganti S04).
+- forecast/settings/forecast-growth.seed.test.ts (2 test): environment failure slot flamboyan_stock_test. Guard seed menolak database tanpa SEED_TARGET_DB. Bukan akibat perubahan ini.
+- master/charge-category/charge-category.seed.test.ts (1 test): environment failure. Slot tidak di-seed, sehingga posisi staff-purchasing tidak ada. Bukan akibat perubahan ini.
+- Coordinator menangani tiga environment failure tersebut sebelum P4.
+
+### Test migration yang masih pending
+
+- apps/api/src/test/migration/purchase-index-plans.test.ts dan apps/api/src/test/migration/purchase-database-contract.test.ts tidak dijalankan.
+- Penyebab: allowlist nama database (flamboyan_test / purchase_hardening_test).
+- Status: pending verifikasi coordinator sebelum PR, dilacak di GitHub issue #131.
+
+## Contract commit
+
+- Commit S01, S02, dan S02B digabung menjadi satu commit kontrak.
+- Alasan: hook pre-commit memeriksa working tree, bukan snapshot staged. Snapshot S01 atau S02 tanpa bridge tidak compile (bukti P1: logs/s01-hook-check-affected.log, logs/s02-hook-check-affected.log).
+- Contract SHA dicatat pada commit dokumentasi sesudah commit kontrak.
+
+## Test slot
+
+- P1: slot flamboyan_stock_test / Redis 4 dilepas pada akhir S02.
+- P1B (ctx_47efbd8561a6): slot ditugaskan ulang ke BE executor, lalu dilepas sesudah commit kontrak. Tidak ada runner aktif.
+- Database berisi 93 migration, termasuk 20261016043000.
+- Jika migration berubah, pulihkan backup pre-S01 lebih dahulu (scratchpad worker, sha256 prefix 482fbf10c4cf4130).

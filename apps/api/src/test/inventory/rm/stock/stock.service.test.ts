@@ -210,7 +210,7 @@ describe("stockService.adjust", () => {
 
     test("creates RMStock + movement on first IN (lazy seed)", async () => {
         const result = await stockService.adjust(
-            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening" },
+            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening", idempotency_key: crypto.randomUUID() },
             ACTOR,
         );
 
@@ -219,7 +219,7 @@ describe("stockService.adjust", () => {
         expect(result.qty_before).toBe(0);
         expect(result.movement_id).toBeGreaterThan(0);
 
-        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, period_month: periodMonth } } });
+        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, stock_condition: "GOOD", period_month: periodMonth } } });
         expect(stock).not.toBeNull();
         expect(Number(stock!.qty)).toBe(10);
         expect(Number(stock!.qty_before)).toBe(0);
@@ -240,7 +240,7 @@ describe("stockService.adjust", () => {
         });
 
         const result = await stockService.adjust(
-            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 3, reason: "Carry" },
+            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 3, reason: "Carry", idempotency_key: crypto.randomUUID() },
             ACTOR,
         );
 
@@ -255,43 +255,48 @@ describe("stockService.adjust", () => {
     });
 
     test("updates RMStock on subsequent IN", async () => {
-        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First" }, ACTOR);
-        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Second" }, ACTOR);
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR);
+        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Second", idempotency_key: crypto.randomUUID() }, ACTOR);
 
         expect(result.qty).toBe(15.5);
         expect(result.qty_before).toBe(10);
     });
 
-    test("reduces RMStock on OUT (allows negative)", async () => {
-        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First" }, ACTOR);
-        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell" }, ACTOR);
+    // Spec: a balance cannot become negative. S01 enforces it with rm_stocks_qty_nonnegative_check;
+    // S05 replaces the database error with the STOCK_INSUFFICIENT guard.
+    test("rejects an OUT that makes RMStock negative and keeps the balance", async () => {
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR);
+        await expect(
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell", idempotency_key: crypto.randomUUID() }, ACTOR),
+        ).rejects.toThrow();
 
-        expect(result.qty).toBe(-5);
-        expect(result.qty_before).toBe(5);
+        const stock = await prisma.rMStock.findFirstOrThrow({ where: { rm_id: rmId, location_id: locId, period_month: periodMonth } });
+        expect(Number(stock.qty)).toBe(5);
+        expect(await prisma.stockMovement.count({ where: { entity_id: rmId, created_by: ACTOR } })).toBe(1);
     });
 
     test("throws 404 for invalid location_slug", async () => {
         await expect(
-            stockService.adjust({ rm_slug: rmSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("throws 400 for soft-deleted RM", async () => {
         await prisma.rawMaterial.update({ where: { id: rmId }, data: { deleted_at: new Date() } });
         await expect(
-            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     test("race condition: 2 parallel IN adjusts don't lose an update", async () => {
-        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed" }, ACTOR);
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed", idempotency_key: crypto.randomUUID() }, ACTOR);
 
         await Promise.all([
-            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent A" }, ACTOR),
-            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent B" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent A", idempotency_key: crypto.randomUUID() }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent B", idempotency_key: crypto.randomUUID() }, ACTOR),
         ]);
 
-        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, period_month: periodMonth } } });
+        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, stock_condition: "GOOD", period_month: periodMonth } } });
         expect(Number(stock!.qty)).toBe(21);
     });
 });

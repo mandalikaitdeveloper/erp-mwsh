@@ -15,6 +15,7 @@ const mapResponse = (w: Warehouse): Omit<ResponseWarehouseDTO, "outlets"> => ({
     slug:       w.slug,
     name:       w.name,
     type:       w.type,
+    stock_role: w.stock_role, // BRIDGE (S02B → S05): read only; S05 persists, validates, and filters the role
     address:    w.address,
     latitude:   w.latitude   != null ? Number(w.latitude)   : null,
     longitude:  w.longitude  != null ? Number(w.longitude)  : null,

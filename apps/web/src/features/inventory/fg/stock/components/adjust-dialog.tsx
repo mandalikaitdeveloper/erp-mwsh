@@ -23,7 +23,7 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
     const { mutateAsync, isPending } = useFormFGStockAdjust();
     const form = useForm<RequestAdjustFGStockDTO>({
         resolver: zodResolver(RequestAdjustFGStockSchema),
-        defaultValues: { fg_slug: fgSlug ?? "", location_slug: "", period_month: last7MonthOptions()[0]!.value, mode: "IN", qty: 0, reason: "" },
+        defaultValues: { fg_slug: fgSlug ?? "", location_slug: "", period_month: last7MonthOptions()[0]!.value, mode: "IN", qty: 0, reason: "", idempotency_key: crypto.randomUUID() },
     });
 
     useEffect(() => {
@@ -32,6 +32,8 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
 
     useEffect(() => {
         if (!open) form.reset();
+        // BRIDGE (S02B → S07 Step 6 / S08 Step 5b): one idempotency key per dialog open; retries reuse it.
+        else form.setValue("idempotency_key", crypto.randomUUID());
     }, [open, form]);
 
     const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();

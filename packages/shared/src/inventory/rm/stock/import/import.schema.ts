@@ -1,10 +1,13 @@
 import { z } from "zod";
 
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
+import { RMStockCondition } from "../../../../enums.js";
+import { RMStockNonnegativeQuantitySchema } from "../../../stock-condition/stock-condition.schema.js";
 
 export const RM_STOCK_IMPORT_HEADERS = {
   barcode: "BARCODE",
   location: "LOCATION",
+  condition: "CONDITION",
   qty: "QTY",
 } as const;
 
@@ -17,9 +20,13 @@ export const RMStockImportRowSchema = z.object({
     .string()
     .min(1, "LOCATION wajib diisi")
     .max(255),
+  // QTY sets the absolute balance of this condition only; 0 sets it to zero.
+  [RM_STOCK_IMPORT_HEADERS.condition]: z.enum(RMStockCondition, {
+    error: "CONDITION wajib GOOD, HOLD, atau REJECT",
+  }),
   [RM_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.number().min(0, "QTY harus >= 0"),
+    z.number({ error: "QTY wajib berupa angka" }).min(0, "QTY harus >= 0").pipe(RMStockNonnegativeQuantitySchema),
   ),
 });
 export type RMStockImportRowDTO = z.input<typeof RMStockImportRowSchema>;
@@ -42,6 +49,7 @@ export type ParamRMStockImportDTO = z.infer<typeof ParamRMStockImportSchema>;
 export type RMStockImportPreviewRow = {
   barcode: string;
   location: string;
+  condition: string;
   qty: number;
   errors: string[];
 };

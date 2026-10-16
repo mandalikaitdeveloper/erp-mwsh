@@ -106,6 +106,7 @@ describe("rmStockImportService.preview — wide format", () => {
     expect(result.rows[0]).toEqual({
       barcode: rm.barcode!,
       location: wh.slug,
+      condition: "GOOD",
       qty: 12.5,
       errors: [],
     });
@@ -201,6 +202,7 @@ describe("rmStockImportService.execute", () => {
         {
           barcode: "RM-SKIMP-BC-001",
           location: "rm-stkimp-wh",
+          condition: "GOOD",
           qty: 10,
           errors: [],
         },
@@ -229,6 +231,7 @@ describe("rmStockImportService.execute", () => {
         {
           barcode: "RM-SKIMP-BC-001",
           location: "rm-stkimp-wh",
+          condition: "GOOD",
           qty: 10,
           errors: [],
         },

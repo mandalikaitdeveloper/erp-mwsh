@@ -53,8 +53,8 @@ describe("RMStockSummaryPage", () => {
             name: "Bahan B",
             slug: "rm-01",
             months: [
-                { period_month: "2026-07", total_qty: 200 },
-                { period_month: "2026-06", total_qty: 250 },
+                { period_month: "2026-07", total_qty: 200, good_qty: 200, hold_qty: 0, reject_qty: 0, physical_qty: 200, available_qty: 200 },
+                { period_month: "2026-06", total_qty: 250, good_qty: 250, hold_qty: 0, reject_qty: 0, physical_qty: 250, available_qty: 250 },
             ],
         };
 

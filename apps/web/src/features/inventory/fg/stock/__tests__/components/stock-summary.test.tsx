@@ -53,8 +53,8 @@ describe("FGStockSummaryPage", () => {
             name: "Barang A",
             slug: "fg-01",
             months: [
-                { period_month: "2026-07", total_qty: 100 },
-                { period_month: "2026-06", total_qty: 150 },
+                { period_month: "2026-07", total_qty: 100, good_qty: 100, reject_qty: 0, physical_qty: 100, available_qty: 100 },
+                { period_month: "2026-06", total_qty: 150, good_qty: 150, reject_qty: 0, physical_qty: 150, available_qty: 150 },
             ],
         };
 

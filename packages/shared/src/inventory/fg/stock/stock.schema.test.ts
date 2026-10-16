@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test";
+import {
+    QueryFGStockSchema,
+    RequestAdjustFGStockSchema,
+    ResponseFGStockAdjustSchema,
+    ResponseFGStockSchema,
+    ResponseFGStockSummarySchema,
+} from "./stock.schema.js";
+
+const KEY = "11111111-1111-4111-8111-111111111111";
+const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, value: unknown): boolean =>
+    schema.safeParse(value).success;
+
+const adjust = { fg_slug: "fg-1", location_slug: "gudang-fg", mode: "OUT", qty: 2, reason: "Stock opname", idempotency_key: KEY } as const;
+
+describe("RequestAdjustFGStockSchema", () => {
+    test("requires a UUID idempotency_key", () => {
+        expect(RequestAdjustFGStockSchema.parse(adjust)).toEqual(adjust);
+        const { idempotency_key: _key, ...withoutKey } = adjust;
+        expect(ok(RequestAdjustFGStockSchema, withoutKey)).toBe(false);
+        expect(ok(RequestAdjustFGStockSchema, { ...adjust, idempotency_key: "12345" })).toBe(false);
+    });
+
+    test("does not accept stock_condition and keeps FG quantities whole", () => {
+        expect(ok(RequestAdjustFGStockSchema, { ...adjust, stock_condition: "REJECT" })).toBe(false);
+        expect(ok(RequestAdjustFGStockSchema, { ...adjust, qty: 1.5 })).toBe(false);
+    });
+});
+
+const location = {
+    location_code: "gudang-fg",
+    location_name: "Gudang FG",
+    qty: 50,
+    good_qty: 47,
+    reject_qty: 3,
+    physical_qty: 50,
+    available_qty: 47,
+};
+
+const row = {
+    slug: "fg-1",
+    code: "FG-1",
+    name: "FG 1",
+    total: 50,
+    good_qty: 47,
+    reject_qty: 3,
+    physical_qty: 50,
+    available_qty: 47,
+    locations: [location],
+    updated_at: "2026-10-16T04:00:00.000Z",
+};
+
+describe("ResponseFGStockSchema", () => {
+    test("adds GOOD/REJECT, physical, and available balances without HOLD", () => {
+        const parsed = ResponseFGStockSchema.parse(row);
+        expect(parsed).toMatchObject({ total: 50, good_qty: 47, reject_qty: 3, physical_qty: 50, available_qty: 47 });
+        expect("hold_qty" in parsed).toBe(false);
+        expect("hold_qty" in (parsed.locations[0] ?? {})).toBe(false);
+    });
+
+    test("rejects missing condition fields and fractional balances", () => {
+        const { reject_qty: _reject, ...withoutReject } = row;
+        expect(ok(ResponseFGStockSchema, withoutReject)).toBe(false);
+        expect(ok(ResponseFGStockSchema, { ...row, good_qty: 46.5 })).toBe(false);
+        expect(ok(ResponseFGStockSchema, { ...row, locations: [{ ...location, available_qty: -1 }] })).toBe(false);
+    });
+
+    test("summary month cells carry GOOD/REJECT balances", () => {
+        const month = { period_month: "2026-10", total_qty: 50, good_qty: 47, reject_qty: 3, physical_qty: 50, available_qty: 47 };
+        expect(ResponseFGStockSummarySchema.parse({ slug: "fg-1", code: "FG-1", name: "FG 1", months: [month] }).months[0])
+            .toMatchObject({ reject_qty: 3 });
+        const { physical_qty: _physical, ...withoutPhysical } = month;
+        expect(ok(ResponseFGStockSummarySchema, { slug: "fg-1", code: "FG-1", name: "FG 1", months: [withoutPhysical] })).toBe(false);
+    });
+
+    test("adjust response reports replay", () => {
+        const result = { fg_code: "FG-1", location_code: "gudang-fg", period_month: "2026-10", qty: 45, qty_before: 47, movement_id: 9 };
+        expect(ResponseFGStockAdjustSchema.parse({ ...result, replayed: false }).replayed).toBe(false);
+        expect(ok(ResponseFGStockAdjustSchema, result)).toBe(false);
+    });
+});
+
+describe("QueryFGStockSchema", () => {
+    test("filters by FG condition and rejects HOLD", () => {
+        expect(QueryFGStockSchema.parse({ stock_condition: "REJECT" }).stock_condition).toBe("REJECT");
+        expect(ok(QueryFGStockSchema, { stock_condition: "HOLD" })).toBe(false);
+    });
+});

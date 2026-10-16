@@ -16,14 +16,15 @@ import type {
     ResponseFGStockAdjustDTO,
 } from "./stock.schema.js";
 
-type FGWithStock = {
-    slug: string;
-    code: string;
-    name: string;
-    total: number;
-    locations: { location_code: string; location_name: string; qty: number }[];
-    updated_at: Date | null;
-};
+type FGWithStock = ResponseFGStockDTO;
+
+// BRIDGE (S02B → S04): every balance row is GOOD until S04 reads per condition.
+const baselineBalances = (qty: number) => ({
+    good_qty: qty,
+    reject_qty: 0,
+    physical_qty: qty,
+    available_qty: qty,
+});
 
 type StockRow = {
     fg_id: string;
@@ -77,14 +78,14 @@ async function resolveExactOrAsOf(
 ): Promise<{ exact: boolean; qty: number; qty_before: number }> {
     const exact = await tx.$queryRaw<{ qty: number; qty_before: number }[]>`
         SELECT qty, qty_before FROM fg_stocks
-        WHERE fg_id = ${fgId} AND location_id = ${locationId} AND period_month = ${targetMonth}
+        WHERE fg_id = ${fgId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month = ${targetMonth}
         FOR UPDATE
     `;
     if (exact[0]) return { exact: true, qty: exact[0].qty, qty_before: exact[0].qty_before };
 
     const asOf = await tx.$queryRaw<{ qty: number }[]>`
         SELECT qty FROM fg_stocks
-        WHERE fg_id = ${fgId} AND location_id = ${locationId} AND period_month < ${targetMonth}
+        WHERE fg_id = ${fgId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month < ${targetMonth}
         ORDER BY period_month DESC
         LIMIT 1
     `;
@@ -122,13 +123,16 @@ const pivotStocks = (
             location_code: locationMap.get(s.location_id)?.code ?? "",
             location_name: locationMap.get(s.location_id)?.name ?? "",
             qty: s.qty,
+            ...baselineBalances(s.qty),
         }));
+        const physical = filtered.reduce((sum, s) => sum + s.qty, 0);
 
         return {
             slug: fg.slug,
             code: fg.code,
             name: fg.name,
-            total: filtered.reduce((sum, s) => sum + s.qty, 0),
+            total: physical,
+            ...baselineBalances(physical),
             locations,
             updated_at:
                 fgStocks.length > 0
@@ -340,10 +344,10 @@ export const summary = async (
         slug: fg.slug,
         code: fg.code,
         name: fg.name,
-        months: months.map((m, i) => ({
-            period_month: formatPeriodMonth(m),
-            total_qty: sumByFg[i]!.get(fg.id) ?? 0,
-        })),
+        months: months.map((m, i) => {
+            const qty = sumByFg[i]!.get(fg.id) ?? 0;
+            return { period_month: formatPeriodMonth(m), total_qty: qty, ...baselineBalances(qty) };
+        }),
     }));
 
     return { items, total, page: Number(query.page ?? 1), take, query };
@@ -409,12 +413,14 @@ export const adjust = async (
                     fg_stock_period_unique: {
                         fg_id: fg.id,
                         location_id: locationId,
+                        stock_condition: "GOOD", // BRIDGE (S02B → S05)
                         period_month: targetMonth,
                     },
                 },
                 create: {
                     fg_id: fg.id,
                     location_id: locationId,
+                    stock_condition: "GOOD", // BRIDGE (S02B → S05)
                     period_month: targetMonth,
                     qty: qtyAfter,
                     qty_before: qtyBefore,
@@ -434,6 +440,7 @@ export const adjust = async (
                 qty: qtyAfter,
                 qty_before: qtyBefore,
                 movement_id: movement.id,
+                replayed: false, // BRIDGE (S02B → S05): no replay until S05 Step 2c
             };
         });
     } catch (err) {

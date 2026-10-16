@@ -27,14 +27,14 @@ async function resolveExactOrAsOf(
 ): Promise<LockedRow> {
   const exact = await tx.$queryRaw<LockedRow[]>`
     SELECT qty, qty_before FROM rm_stocks
-    WHERE rm_id = ${rmId} AND location_id = ${locationId} AND period_month = ${targetMonth}
+    WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month = ${targetMonth}
     FOR UPDATE
   `;
   if (exact[0]) return { qty: Number(exact[0].qty), qty_before: Number(exact[0].qty_before) };
 
   const asOf = await tx.$queryRaw<{ qty: number }[]>`
     SELECT qty FROM rm_stocks
-    WHERE rm_id = ${rmId} AND location_id = ${locationId} AND period_month < ${targetMonth}
+    WHERE rm_id = ${rmId} AND location_id = ${locationId} AND stock_condition = 'GOOD' AND period_month < ${targetMonth}
     ORDER BY period_month DESC
     LIMIT 1
   `;
@@ -55,6 +55,7 @@ async function findNoOpZeroKeys(rows: BulkRMStockRow[], periodMonth: Date): Prom
     const latest = await prisma.$queryRaw<{ rm_id: string; location_id: string; qty: number }[]>`
       SELECT DISTINCT ON (rm_id, location_id) rm_id, location_id, qty FROM rm_stocks
       WHERE period_month <= ${periodMonth}
+        AND stock_condition = 'GOOD'
         AND (rm_id, location_id) IN (${Prisma.join(chunk.map((row) => Prisma.sql`(${row.rm_id}, ${row.location_id})`))})
       ORDER BY rm_id, location_id, period_month DESC
     `;
@@ -125,12 +126,14 @@ export async function applyRMStockImport(
             rm_stock_period_unique: {
               rm_id: row.rm_id,
               location_id: row.location_id,
+              stock_condition: "GOOD", // BRIDGE (S02B → S05): preview accepts GOOD rows only
               period_month: periodMonth,
             },
           },
           create: {
             rm_id: row.rm_id,
             location_id: row.location_id,
+            stock_condition: "GOOD", // BRIDGE (S02B → S05)
             period_month: periodMonth,
             qty: qtyAfter,
             qty_before: qtyBefore,

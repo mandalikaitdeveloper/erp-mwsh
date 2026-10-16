@@ -98,6 +98,7 @@ describe("ResponseWarehouseSchema", () => {
             slug: "gudang-pusat",
             name: "Gudang Pusat",
             type: ["FINISH_GOODS", "RAW_MATERIAL"],
+            stock_role: "STANDARD",
             address: null,
             latitude: -6.2,
             longitude: 106.8,

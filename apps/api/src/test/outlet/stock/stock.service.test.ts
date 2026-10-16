@@ -31,7 +31,8 @@ beforeAll(async () => {
         { fg_id: ids.fg1, location_id: ids.a, period_month: month("2026-12"), qty: 99 },
         { fg_id: ids.fg2, location_id: ids.a, period_month: month("2026-09"), qty: 0 },
         { fg_id: ids.fg3, location_id: ids.a, period_month: month("2026-10"), qty: 50 },
-        { fg_id: ids.fg4, location_id: ids.a, period_month: month("2026-10"), qty: -3 },
+        // Negative balances are rejected by fg_stocks_qty_nonnegative_check (S01); the zero row keeps include_zero covered.
+        { fg_id: ids.fg4, location_id: ids.a, period_month: month("2026-10"), qty: 0 },
         { fg_id: ids.fg1, location_id: ids.wh, period_month: month("2026-10"), qty: 500 },
         { fg_id: ids.fg1, location_id: ids.d, period_month: month("2026-10"), qty: 20 },
         { fg_id: ids.fg2, location_id: ids.d, period_month: month("2026-10"), qty: 30 },
@@ -113,9 +114,9 @@ describe("stockService.detail", () => {
         expect(result.total).toBe(1);
     });
 
-    test("include_zero shows zero and negative rows but not deleted FG", async () => {
+    test("include_zero shows zero rows but not deleted FG", async () => {
         const result = await detailOf("ostk-a", { include_zero: "true", sortBy: "qty", sortOrder: "asc" });
-        expect(result.items.map((row) => [row.fg_code, row.qty])).toEqual([[`${P}FG4`, -3], [`${P}FG2`, 0], [`${P}FG1`, 7]]);
+        expect(result.items.map((row) => [row.fg_code, row.qty])).toEqual([[`${P}FG2`, 0], [`${P}FG4`, 0], [`${P}FG1`, 7]]);
         expect(result.total).toBe(3);
     });
 
@@ -141,7 +142,9 @@ describe("stockService.detail", () => {
     test("outlet without stock returns empty items and zero summary", async () => {
         const result = await detailOf("ostk-b");
         expect(result.items).toEqual([]);
-        expect(result.summary).toEqual({ sku_count: 0, total_qty: 0, last_updated_at: null });
+        expect(result.summary).toEqual({
+            sku_count: 0, total_qty: 0, good_qty: 0, reject_qty: 0, physical_qty: 0, available_qty: 0, last_updated_at: null,
+        });
     });
 
     test("trashed or unknown outlet throws NotFoundError", async () => {

@@ -135,8 +135,8 @@ describe("stockImportService.preview — wide format", () => {
     expect(result.total).toBe(2);
     expect(result.valid).toBe(2);
     expect(result.rows).toEqual([
-      { code: fg.code, location: wh.slug, qty: 5, errors: [] },
-      { code: fg.code, location: outlet.code, qty: 7, errors: [] },
+      { code: fg.code, location: wh.slug, condition: "GOOD", qty: 5, errors: [] },
+      { code: fg.code, location: outlet.code, condition: "GOOD", qty: 7, errors: [] },
     ]);
   });
 
@@ -219,6 +219,7 @@ describe("stockImportService.execute", () => {
         {
           code: "STKIMP-FG-001",
           location: "stkimp-wh-fg",
+          condition: "GOOD",
           qty: 10,
           errors: [],
         },
@@ -247,6 +248,7 @@ describe("stockImportService.execute", () => {
         {
           code: "STKIMP-FG-001",
           location: "stkimp-wh-fg",
+          condition: "GOOD",
           qty: 10,
           errors: [],
         },

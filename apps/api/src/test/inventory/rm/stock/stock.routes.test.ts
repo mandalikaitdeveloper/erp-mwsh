@@ -99,6 +99,7 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
                 mode: "IN",
                 qty: 15,
                 reason: "Route test opening",
+                idempotency_key: crypto.randomUUID(),
             }),
         });
         expect(res.status).toBe(201);
@@ -111,7 +112,7 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
         const res = await app.request("/api/app/inventory/rm/stock/adjust", {
             method: "POST",
             headers: json(readOnlyToken),
-            body: JSON.stringify({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }),
+            body: JSON.stringify({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }),
         });
         expect(res.status).toBe(403);
     });
