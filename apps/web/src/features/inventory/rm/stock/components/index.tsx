@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import type { RMStockConditionDTO } from "@erp/shared";
 import { useRMStockQuery, useRMStockTableState, useRMStockLocationOptions } from "../use.stock";
 import { Link } from "@tanstack/react-router";
 import { RMStockColumns } from "./table/columns";
@@ -21,17 +22,21 @@ export function RMStockList() {
 
     const { options: locationOptions, isLoading: locationsLoading } = useRMStockLocationOptions();
 
-    const activeFilterCount = table.location_slug ? 1 : 0;
+    const activeFilterCount = (table.location_slug ? 1 : 0) + (table.stock_condition ? 1 : 0);
 
     const onApplyFilter = useCallback(
-        (filters: { location_slug?: string }) => {
-            table.patch({ location_slug: filters.location_slug || undefined, page: 1 });
+        (filters: { location_slug?: string; stock_condition?: RMStockConditionDTO }) => {
+            table.patch({
+                location_slug: filters.location_slug || undefined,
+                stock_condition: filters.stock_condition || undefined,
+                page: 1,
+            });
         },
         [table.patch],
     );
 
     const onResetFilter = useCallback(() => {
-        table.patch({ location_slug: undefined, page: 1 });
+        table.patch({ location_slug: undefined, stock_condition: undefined, page: 1 });
     }, [table.patch]);
 
     const columns = useMemo(() => {
@@ -93,6 +98,7 @@ export function RMStockList() {
                             />
                             <RMStockFilterDialog
                                 location_slug={table.location_slug}
+                                stock_condition={table.stock_condition}
                                 activeCount={activeFilterCount}
                                 locations={locationOptions}
                                 locationsLoading={locationsLoading}

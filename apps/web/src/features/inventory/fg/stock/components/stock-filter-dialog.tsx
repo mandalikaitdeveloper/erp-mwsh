@@ -12,10 +12,17 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SelectFilter } from "@/components/ui/form/select";
 import type { Option } from "@/components/ui/form/select";
+import type { FGStockConditionDTO } from "@erp/shared";
 
 interface FilterValues {
     location_slug?: string;
+    stock_condition?: FGStockConditionDTO;
 }
+
+const CONDITION_OPTIONS: Option[] = [
+    { value: "GOOD", label: "GOOD" },
+    { value: "REJECT", label: "REJECT" },
+];
 
 interface Props extends FilterValues {
     activeCount: number;
@@ -27,6 +34,7 @@ interface Props extends FilterValues {
 
 export function FGStockFilterDialog({
     location_slug,
+    stock_condition,
     activeCount,
     locations,
     locationsLoading,
@@ -34,7 +42,7 @@ export function FGStockFilterDialog({
     onReset,
 }: Props) {
     const [open, setOpen] = useState(false);
-    const initial = (): FilterValues => ({ location_slug });
+    const initial = (): FilterValues => ({ location_slug, stock_condition });
     const [draft, setDraft] = useState<FilterValues>(initial);
 
     const handleOpenChange = (next: boolean) => {
@@ -108,6 +116,22 @@ export function FGStockFilterDialog({
                             }
                             onReset={() => setDraft({ ...draft, location_slug: undefined })}
                             options={locations}
+                        />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                        <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                            Kondisi
+                        </label>
+                        <SelectFilter
+                            placeholder="Semua kondisi"
+                            className="h-9 text-xs font-bold w-full"
+                            value={draft.stock_condition ?? null}
+                            onChange={(val) =>
+                                setDraft({ ...draft, stock_condition: val == null ? undefined : (String(val) as FGStockConditionDTO) })
+                            }
+                            onReset={() => setDraft({ ...draft, stock_condition: undefined })}
+                            options={CONDITION_OPTIONS}
                         />
                     </div>
                 </div>

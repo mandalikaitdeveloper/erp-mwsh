@@ -20,10 +20,18 @@ type Props = {
 };
 
 export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: Props) {
-    const { mutateAsync, isPending } = useFormRMStockAdjust();
+    const { mutateAsync, isPending, idempotencyKey } = useFormRMStockAdjust(open);
     const form = useForm<RequestAdjustRMStockDTO>({
         resolver: zodResolver(RequestAdjustRMStockSchema),
-        defaultValues: { rm_slug: rmSlug ?? "", location_slug: "", period_month: last7MonthOptions()[0]!.value, mode: "IN", qty: 0, reason: "", idempotency_key: crypto.randomUUID() },
+        defaultValues: {
+            rm_slug: rmSlug ?? "",
+            location_slug: "",
+            period_month: last7MonthOptions()[0]!.value,
+            mode: "IN",
+            qty: 0,
+            reason: "",
+            idempotency_key: idempotencyKey,
+        },
     });
 
     useEffect(() => {
@@ -31,10 +39,12 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
     }, [rmSlug, form]);
 
     useEffect(() => {
-        if (!open) form.reset();
-        // BRIDGE (S02B → S07 Step 6 / S08 Step 5b): one idempotency key per dialog open; retries reuse it.
-        else form.setValue("idempotency_key", crypto.randomUUID());
-    }, [open, form]);
+        if (!open) {
+            form.reset();
+        } else if (idempotencyKey) {
+            form.setValue("idempotency_key", idempotencyKey);
+        }
+    }, [open, idempotencyKey, form]);
 
     const { options: rmOptions, isLoading: rmOptionsLoading } = useRMStockPickerOptions();
     const { options: locationOptions, isLoading: locationsLoading } = useRMStockLocationOptions();
@@ -88,6 +98,9 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                         />
                         <InputForm control={form.control} name="qty" label="Qty" type="number" required />
                         <InputForm control={form.control} name="reason" label="Alasan" placeholder="Wajib diisi" required />
+                        <div className="text-xs font-medium text-muted-foreground bg-muted/60 border border-border rounded-md p-2.5">
+                            Penyesuaian stok selalu mengubah saldo kondisi GOOD.
+                        </div>
                     </div>
                     <div className="flex gap-2 pt-4 justify-end border-t mt-4">
                         <Button variant="ghost" size="sm" type="button" onClick={() => onOpenChange(false)} className="w-1/4">

@@ -77,6 +77,9 @@ export function PreviewStep({
                     Lokasi
                   </th>
                   <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+                    Kondisi
+                  </th>
+                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Qty
                   </th>
                   <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
@@ -105,6 +108,9 @@ export function PreviewStep({
                     </td>
                     <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">
                       {row.location}
+                    </td>
+                    <td className="p-3 font-mono text-[10px] font-bold text-foreground uppercase whitespace-nowrap">
+                      {row.condition ?? "—"}
                     </td>
                     <td className="p-3 text-sm font-bold text-foreground">
                       {row.qty}

@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import type { FGStockConditionDTO } from "@erp/shared";
 import { useFGStockQuery, useFGStockTableState, useFGStockLocationOptions } from "../use.stock";
 import { FGStockColumns } from "./table/columns";
 import { FGStockAdjustDialog } from "./adjust-dialog";
 import { FGStockFilterDialog } from "./stock-filter-dialog";
+import { FGRejectDialog, type RejectTarget } from "../reject/components/reject-dialog";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 
 export function FGStockList() {
@@ -18,20 +20,25 @@ export function FGStockList() {
     const table = useFGStockTableState();
     const { data, meta, isLoading, isFetching } = useFGStockQuery(table.queryParams);
     const [adjustFg, setAdjustFg] = useState<{ slug: string; name: string } | null>(null);
+    const [rejectFg, setRejectFg] = useState<RejectTarget | null>(null);
 
     const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
 
-    const activeFilterCount = table.location_slug ? 1 : 0;
+    const activeFilterCount = (table.location_slug ? 1 : 0) + (table.stock_condition ? 1 : 0);
 
     const onApplyFilter = useCallback(
-        (filters: { location_slug?: string }) => {
-            table.patch({ location_slug: filters.location_slug || undefined, page: 1 });
+        (filters: { location_slug?: string; stock_condition?: FGStockConditionDTO }) => {
+            table.patch({
+                location_slug: filters.location_slug || undefined,
+                stock_condition: filters.stock_condition || undefined,
+                page: 1,
+            });
         },
         [table.patch],
     );
 
     const onResetFilter = useCallback(() => {
-        table.patch({ location_slug: undefined, page: 1 });
+        table.patch({ location_slug: undefined, stock_condition: undefined, page: 1 });
     }, [table.patch]);
 
     const columns = useMemo(() => {
@@ -42,6 +49,15 @@ export function FGStockList() {
             sortOrder: table.sortOrder,
             onSort: table.onSort,
             onAdjust: setAdjustFg,
+            onReject: (fg) => {
+                const row = data.find((r) => r.slug === fg.slug);
+                setRejectFg({
+                    fgSlug: fg.slug,
+                    fgName: fg.name,
+                    fgCode: row?.code,
+                    goodQty: row?.good_qty,
+                });
+            },
             locationKeys: Array.from(keys.entries()),
         });
     }, [table.sortBy, table.sortOrder, table.onSort, data]);
@@ -93,6 +109,7 @@ export function FGStockList() {
                             />
                             <FGStockFilterDialog
                                 location_slug={table.location_slug}
+                                stock_condition={table.stock_condition}
                                 activeCount={activeFilterCount}
                                 locations={locationOptions}
                                 locationsLoading={locationsLoading}
@@ -137,6 +154,14 @@ export function FGStockList() {
                 fgName={adjustFg?.name}
                 fgSlug={adjustFg?.slug}
             />
+
+            {rejectFg && (
+                <FGRejectDialog
+                    open={rejectFg !== null}
+                    onOpenChange={(open) => { if (!open) setRejectFg(null); }}
+                    target={rejectFg}
+                />
+            )}
         </div>
     );
 }

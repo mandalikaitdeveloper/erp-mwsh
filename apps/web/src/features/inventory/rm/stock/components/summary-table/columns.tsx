@@ -45,8 +45,13 @@ function row0MonthColumns(periodMonth?: string, periodMonthTo?: string): ColumnD
             const mon = row.original.months[m.idx];
             if (!mon) return null;
             return (
-                <div className="tabular-nums">
+                <div className="tabular-nums flex flex-col gap-0.5">
                     <div className="text-sm font-bold text-foreground">{mon.total_qty.toLocaleString()}</div>
+                    <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground">
+                        <span className="text-success font-medium">G: {(mon.good_qty ?? 0).toLocaleString()}</span>
+                        <span className="text-warning font-medium">H: {(mon.hold_qty ?? 0).toLocaleString()}</span>
+                        <span className="text-destructive font-medium">R: {(mon.reject_qty ?? 0).toLocaleString()}</span>
+                    </div>
                 </div>
             );
         },

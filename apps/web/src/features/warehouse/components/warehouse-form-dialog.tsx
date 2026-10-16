@@ -25,7 +25,7 @@ import {
     type RequestWarehouseDTO,
     type ResponseWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
-import { WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
+import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_OPTIONS } from "../warehouse.constants";
 
 interface Props {
     open: boolean;
@@ -38,6 +38,7 @@ interface Props {
 const DEFAULTS: RequestWarehouseDTO = {
     name: "",
     type: [],
+    stock_role: "STANDARD",
     address: null,
     latitude: null,
     longitude: null,
@@ -62,6 +63,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                 ? {
                       name: warehouse.name,
                       type: warehouse.type,
+                      stock_role: warehouse.stock_role,
                       address: warehouse.address,
                       latitude: warehouse.latitude,
                       longitude: warehouse.longitude,
@@ -177,6 +179,43 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                             {form.formState.errors.type && (
                                 <p className="text-[11px] font-medium text-destructive mt-1">
                                     {form.formState.errors.type.message as string}
+                                </p>
+                            )}
+                        </div>
+
+                        <div>
+                            <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
+                                PERAN STOK
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {WAREHOUSE_STOCK_ROLE_OPTIONS.map((opt) => {
+                                    const active = (form.watch("stock_role") ?? "STANDARD") === opt.value;
+                                    return (
+                                        <button
+                                            key={opt.value}
+                                            type="button"
+                                            aria-pressed={active}
+                                            className={cn(
+                                                "py-2 text-[10px] font-black uppercase tracking-widest rounded-md border transition-all",
+                                                active
+                                                    ? "bg-primary text-primary-foreground border-primary"
+                                                    : "bg-card text-muted-foreground border-border hover:border-primary/40",
+                                            )}
+                                            onClick={() =>
+                                                form.setValue("stock_role", opt.value, {
+                                                    shouldDirty: true,
+                                                    shouldValidate: true,
+                                                })
+                                            }
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {form.formState.errors.stock_role && (
+                                <p className="text-[11px] font-medium text-destructive mt-1">
+                                    {form.formState.errors.stock_role.message as string}
                                 </p>
                             )}
                         </div>
