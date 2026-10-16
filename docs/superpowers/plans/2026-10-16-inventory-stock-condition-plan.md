@@ -269,7 +269,9 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 3:** Ubah pembacaan opening FG dan current RM agar HOLD/REJECT serta GOOD di QC tidak masuk stok operasional. Pertahankan scope lokasi dan periode consumer.
 
-- [ ] **Langkah 4:** Alihkan kelima pembacaan forecast/material di atas ke saldo operasional: kondisi GOOD pada gudang STANDARD. Query FG DISTINCT ON memilih snapshot terakhir per lokasi dan kondisi, lalu menjumlah GOOD saja. Aggregate RM memfilter stock_condition GOOD dan stock_role STANDARD. RED per file: fixture GOOD 50, HOLD 10, REJECT 5, dan GOOD 20 di gudang QC menghasilkan stok 50. Jangan mengubah algoritme forecast di luar pemilihan stok.
+- [ ] **Langkah 4:** Alihkan kelima pembacaan forecast/material di atas ke saldo operasional. Aturan lokasi RM dan FG berbeda:
+  - RM: kondisi GOOD pada gudang STANDARD. Aggregate RM memfilter stock_condition GOOD dan stock_role STANDARD. RED: GOOD 50, HOLD 10, REJECT 5, dan GOOD 20 di gudang QC menghasilkan 50.
+  - FG: kondisi GOOD pada semua lokasi yang sudah termasuk scope baseline, yaitu gudang dan outlet. Query DISTINCT ON memilih snapshot terakhir per lokasi dan kondisi, lalu menjumlah GOOD saja. RED: GOOD gudang 50, GOOD outlet 20, dan REJECT outlet 5 menghasilkan 70. Jangan mengubah algoritme forecast di luar pemilihan stok.
 
 - [ ] **Langkah 4b:** Jika inventarisasi S00 menemukan pembaca lain di luar daftar ini, hentikan task dan laporkan path tersebut ke coordinator. Coordinator merevisi plan sebelum file tersebut diedit.
 
@@ -283,7 +285,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 ### TASK S05: Writer stok, import, dan receipt legacy
 
-**REQUIRED SKILL:** `backend-service`, `backend-import-pipeline`, `backend-type-safety`, `backend-testing`
+**REQUIRED SKILL:** `backend-service`, `backend-controller-routes`, `backend-import-pipeline`, `backend-type-safety`, `backend-testing`
 
 **Dependensi:** S04 selesai pada file bersama; stock reader telah aman.
 
@@ -302,6 +304,10 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Create: apps/api/src/test/inventory/fg/stock/import/worker.test.ts.
 - Modify: apps/api/src/test/inventory/rm/stock/stock.service.test.ts.
 - Modify: apps/api/src/test/inventory/fg/stock/stock.service.test.ts.
+- Modify: apps/api/src/modules/application/inventory/rm/stock/stock.controller.ts.
+- Modify: apps/api/src/modules/application/inventory/fg/stock/stock.controller.ts.
+- Modify: apps/api/src/test/inventory/rm/stock/stock.routes.test.ts.
+- Modify: apps/api/src/test/inventory/fg/stock/stock.routes.test.ts.
 - Modify: apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts.
 - Modify: apps/api/src/modules/application/purchase/po/po.service.ts.
 - Modify: apps/api/src/modules/application/warehouse/warehouse.service.ts.
@@ -319,6 +325,8 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 
 - [ ] **Langkah 2c:** Implementasikan idempotency adjustment RM/FG. Scope = RM_STOCK_ADJUST atau FG_STOCK_ADJUST ditambah ID actor server. request_hash = SHA-256 payload kanonis. Cari key sebelum memeriksa saldo. Replay identik mengembalikan hasil awal dengan replayed true, tanpa movement atau activity log kedua. Key sama dengan payload berbeda menghasilkan 409 IDEMPOTENCY_CONFLICT. Race key sama diselesaikan oleh unique constraint lalu dibaca ulang sebagai replay. RED pada stock.service.test.ts: retry IN 5 identik memposting sekali; payload berbeda 409.
 
+- [ ] **Langkah 2d:** Controller adjust RM/FG meneruskan RequestUser (id dan email) ke service untuk scope idempotency. Service mengembalikan data dan replayed. Controller memanggil logActivity hanya jika replayed false. Status 201 untuk posting pertama dan 200 untuk replay. Perbarui payload test route yang ada dengan idempotency_key. RED pada stock.routes.test.ts: retry HTTP identik menghasilkan satu movement dan satu activity log; payload berbeda dengan key sama 409; request tanpa key 400.
+
 - [ ] **Langkah 3:** Adaptasikan receipt/reversal legacy ke ledger kondisi. Histori, jendela enam bulan, serta larangan snapshot negatif tetap dipertahankan.
 
 - [ ] **Langkah 4:** Blok generic adjust/import ke gudang QC_INCOMING. Persist dan filter stock_role pada Warehouse; role tidak dapat berubah setelah ada histori stok atau referensi PO. Tujuan PO harus STANDARD dan RAW_MATERIAL. Jalur QC memakai primitive transaksi dengan dokumen pemilik.
@@ -329,7 +337,7 @@ Consumer tidak boleh dimulai jika shared-contract SHA belum tercatat dengan bukt
 - Cwd apps/api: bun test --serial src/test/inventory/rm/stock/import/bulk.test.ts src/test/inventory/fg/stock/import/bulk.test.ts src/test/purchase/receipt/receipt.service.test.ts src/test/warehouse/warehouse.service.test.ts src/test/purchase/po/po.destination-warehouse.test.ts → RED lalu GREEN.
 - Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.routes.test.ts src/test/inventory/fg/stock/stock.routes.test.ts → reader/writer route tetap sesuai kontrak.
 - Cwd apps/api: bun test --serial src/test/inventory/rm/stock/import src/test/inventory/fg/stock/import → preview, worker, route, dan bulk import CONDITION lulus.
-- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.service.test.ts src/test/inventory/fg/stock/stock.service.test.ts → idempotency adjustment lulus (ST-05).
+- Cwd apps/api: bun test --serial src/test/inventory/rm/stock/stock.service.test.ts src/test/inventory/fg/stock/stock.service.test.ts src/test/inventory/rm/stock/stock.routes.test.ts src/test/inventory/fg/stock/stock.routes.test.ts → idempotency adjustment service dan HTTP lulus (ST-05).
 - ST-10/ST-15: saldo kondisi lain tetap utuh; rekam foundation handoff S01–S05 untuk QC Q00.
 
 **Checkpoint:** Commit: fix(inventory): preserve condition balances across stock writers.
