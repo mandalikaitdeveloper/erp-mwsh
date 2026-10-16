@@ -240,10 +240,11 @@ Folder `packages/shared/src/rbac/`:
 - `role/role-options.schema.ts`: ganti `position-options.schema.ts`.
 - `user/user.schema.ts`: `position_id` → `role_id`; `position` → `role: { id, slug,
   name, is_system }`.
-- Respons auth (`POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me`):
-  bentuk `user` tidak berubah. `role` tetap slug Jabatan (string), `position` =
-  `{ name, slug }` dari Posisi master, `division` = `{ name, slug }` dari Divisi.
-  `is_system` dan `permissions` tetap di level atas. Session lama di browser tetap
+- Respons auth: `POST /api/auth/login` mengembalikan `{ user, ...token }`;
+  `POST /api/auth/refresh` hanya mengembalikan token; `GET /api/auth/me` mengembalikan
+  `{ account }`. Key di `user` dan `account` tidak berubah: `role` tetap slug Jabatan
+  (string), `position` = `{ name, slug }` dari Posisi master, `division` = `{ name, slug }`
+  dari Divisi, `permissions`, `is_system`, `profile`. Session lama di browser tetap
   terbaca. Nama tampilan dibangun FE: `<division.name> · <position.name>`.
 - `GET /api/app/me` (`me/me.schema.ts`): `account.position` diganti `account.role:
   { slug, name, division: { name, slug }, position: { name, slug } }`.
