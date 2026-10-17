@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { QueryIntegrationCatalogSchema, encodeIntegrationCatalogCursor, integrationCatalogPageOf } from "./catalog.schema.js";
+import { QueryIntegrationCatalogSchema, encodeIntegrationCatalogCursor, integrationCatalogPageOf, integrationCodeList } from "./catalog.schema.js";
 import { ResponseIntegrationFGSchema } from "./fg/fg.schema.js";
 import { ResponseIntegrationOutletSchema } from "./outlet/outlet.schema.js";
 
@@ -86,4 +86,18 @@ test("cursor accepts slugs up to the outlet column width (255) and rejects longe
   const cursor = encodeIntegrationCatalogCursor({ mode: "full", slug: slug255 });
   expect(QueryIntegrationCatalogSchema.parse({ cursor }).cursor).toEqual({ mode: "full", slug: slug255 });
   expect(QueryIntegrationCatalogSchema.safeParse({ cursor: encodeIntegrationCatalogCursor({ mode: "full", slug: "s".repeat(256) }) }).success).toBe(false);
+});
+
+
+test("integrationCodeList names its field in every message (spec A14)", () => {
+  const list = integrationCodeList("fg_codes");
+  expect(list.parse(" A , B ")).toEqual(["A", "B"]);
+  expect(list.safeParse("A,A").error?.issues[0]?.message).toBe("fg_codes tidak boleh duplikat");
+  expect(list.safeParse(" , ").error?.issues[0]?.message).toBe("fg_codes minimal 1");
+  expect(list.safeParse(Array.from({ length: 101 }, (_, i) => `C${i}`).join(",")).error?.issues[0]?.message).toBe("fg_codes maksimal 100");
+  expect(list.safeParse("x".repeat(1901)).error?.issues[0]?.message).toBe("fg_codes maksimal 1900 karakter total");
+});
+
+test("catalog codes keeps its messages after the helper extraction", () => {
+  expect(QueryIntegrationCatalogSchema.safeParse({ codes: "A,A" }).error?.issues[0]?.message).toBe("codes tidak boleh duplikat");
 });

@@ -8,6 +8,7 @@ import {
     updatePositionPermissions,
     softDeletePosition,
     hardDeletePosition,
+    assignPositionToAccount,
 } from "../../modules/application/rbac/position/position.service.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors.js";
 
@@ -22,6 +23,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+    await prisma.account.deleteMany({ where: { email: { startsWith: PREFIX } } });
     await prisma.position.deleteMany({ where: { slug: { startsWith: PREFIX } } });
     await prisma.division.deleteMany({ where: { slug: { startsWith: PREFIX } } });
 });
@@ -238,5 +240,88 @@ describe("hardDeletePosition", () => {
         });
         await hardDeletePosition(pos.id);
         expect(await prisma.position.findUnique({ where: { id: pos.id } })).toBeNull();
+    });
+});
+
+describe("assignPositionToAccount", () => {
+    const nonSystemActor = { id: "aaaaaaaa-0000-0000-0000-000000000002", is_system: false };
+    const systemActor = { id: "aaaaaaaa-0000-0000-0000-000000000001", is_system: true };
+
+    const makePosition = (suffix: string, is_system = false) =>
+        prisma.position.create({
+            data: {
+                division_id: divisionId,
+                name: `${PREFIX} Assign ${suffix}`,
+                slug: `${PREFIX}-assign-${suffix}`,
+                permissions: [],
+                is_system,
+            },
+        });
+    const makeAccount = (suffix: string, positionId: string) =>
+        prisma.account.create({
+            data: {
+                email: `${PREFIX}-${suffix}@test.local`,
+                password: "dummy-not-used",
+                status: "ACTIVE",
+                position_id: positionId,
+            },
+        });
+
+    test("throws ForbiddenError when the actor changes the own account", async () => {
+        const pos = await makePosition("self");
+        const acc = await makeAccount("self", pos.id);
+        await expect(
+            assignPositionToAccount(acc.id, pos.id, { id: acc.id, is_system: false }),
+        ).rejects.toThrow(ForbiddenError);
+    });
+
+    test("throws ForbiddenError when a non-system actor assigns a system Position", async () => {
+        const from = await makePosition("plain-a");
+        const sys = await makePosition("sys-a", true);
+        const acc = await makeAccount("to-sys", from.id);
+        await expect(assignPositionToAccount(acc.id, sys.id, nonSystemActor)).rejects.toThrow(ForbiddenError);
+        expect((await prisma.account.findUniqueOrThrow({ where: { id: acc.id } })).position_id).toBe(from.id);
+    });
+
+    test("throws ForbiddenError when a non-system actor changes an account with a system Position", async () => {
+        const sys = await makePosition("sys-b", true);
+        const to = await makePosition("plain-b");
+        const acc = await makeAccount("from-sys", sys.id);
+        await expect(assignPositionToAccount(acc.id, to.id, nonSystemActor)).rejects.toThrow(ForbiddenError);
+        expect((await prisma.account.findUniqueOrThrow({ where: { id: acc.id } })).position_id).toBe(sys.id);
+    });
+
+    test("throws NotFoundError for a missing account", async () => {
+        const pos = await makePosition("missing");
+        await expect(
+            assignPositionToAccount("11111111-1111-4111-8111-111111111119", pos.id, systemActor),
+        ).rejects.toThrow(NotFoundError);
+    });
+
+    test("updates the Position and revokes refresh tokens in one change", async () => {
+        const from = await makePosition("plain-c");
+        const to = await makePosition("plain-d");
+        const acc = await makeAccount("revoke", from.id);
+        await prisma.refreshToken.create({
+            data: {
+                jti: `${PREFIX}-svc-jti`,
+                family_id: "svc-family",
+                account_id: acc.id,
+                expires_at: new Date(Date.now() + 60 * 60 * 1000),
+            },
+        });
+
+        const result = await assignPositionToAccount(acc.id, to.id, nonSystemActor);
+
+        expect(result).toEqual({ id: acc.id, email: acc.email, position_id: to.id });
+        expect(await prisma.refreshToken.count({ where: { account_id: acc.id, revoked_at: null } })).toBe(0);
+    });
+
+    test("allows a system actor to assign a system Position", async () => {
+        const from = await makePosition("plain-e");
+        const sys = await makePosition("sys-e", true);
+        const acc = await makeAccount("sys-actor", from.id);
+        const result = await assignPositionToAccount(acc.id, sys.id, systemActor);
+        expect(result.position_id).toBe(sys.id);
     });
 });

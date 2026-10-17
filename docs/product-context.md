@@ -82,10 +82,12 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   atau batas akses per outlet.
 - Integration API v1 (server-to-server, API key per client dengan scope) di
   `/api/integration/v1`: katalog finished goods dan outlet read-only (full dan
-  incremental sync), serta admin client/key di `/api/app/integration-clients`.
-  Kontrak consumer: `docs/integration/`. Capability ini tidak mencakup
-  penerimaan transaksi penjualan, stok/reservasi, HRIS, IP allowlist, atau
-  webhook.
+  incremental sync), stok outlet saat ini read-only per code outlet (scope
+  `integration:outlet-stock:read`), serta admin client/key di
+  `/api/app/integration-clients`. Kontrak consumer: `docs/integration/`. Stok
+  berasal dari `fg_stocks` dan berubah hanya saat import atau adjust stok FG;
+  stok ini tidak live. Capability ini tidak mencakup penerimaan transaksi
+  penjualan, stok real-time, reservasi, HRIS, IP allowlist, atau webhook.
 
 ### Target or unverified domains
 
