@@ -135,7 +135,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                 try {
                     const fd = new FormData();
                     fd.append("file", attachment);
-                    fd.append("title", attachment.name);
+                    fd.append("title", attachment.name.substring(0, 120));
                     fd.append("expected_version", String(res.version));
                     fd.append("idempotency_key", crypto.randomUUID());
                     await uploadAttachment.mutateAsync({

@@ -92,7 +92,7 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                         />
                         {form.watch("period_month") && form.watch("period_month") !== last7MonthOptions()[0]!.value && (
                             <div className="text-xs font-medium text-warning bg-warning/10 border border-warning/25 rounded-md p-2">
-                                Koreksi bulan lalu tidak otomatis memperbarui bulan-bulan sesudahnya — cek manual jika perlu.
+                                Koreksi bulan lalu ikut memperbarui saldo GOOD bulan-bulan sesudahnya.
                             </div>
                         )}
                         <SelectForm control={form.control} name="mode" label="Mode" placeholder="Pilih mode"
