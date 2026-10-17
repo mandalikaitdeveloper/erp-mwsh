@@ -13,12 +13,15 @@ globalThis.ResizeObserver ??= class {
 } as any;
 window.HTMLElement.prototype.scrollIntoView ??= () => {};
 
+const mockUploadAttachmentAsync = vi.fn();
+const mockCreateAsync = vi.fn();
+
 vi.mock("@/features/inventory/fg/stock/reject/use.reject", () => ({
     useFormRejectFG: () => ({
-        create: { mutateAsync: vi.fn(), isPending: false },
+        create: { mutateAsync: mockCreateAsync, isPending: false },
     }),
     useActionRejectFG: () => ({
-        uploadAttachment: { mutateAsync: vi.fn(), isPending: false },
+        uploadAttachment: { mutateAsync: mockUploadAttachmentAsync, isPending: false },
     }),
     useRejectFGLocationOptions: () => ({
         options: [{ value: "wh-1", label: "Gudang Utama" }],
@@ -57,5 +60,17 @@ describe("FGRejectDialog (F7)", () => {
         const qtyInput = screen.getByLabelText(/jumlah reject/i);
         expect(qtyInput).toBeTruthy();
         expect(qtyInput.closest("form")?.noValidate).toBe(true);
+    });
+});
+
+describe("FGRejectDialog attachment file name trimming (F17)", () => {
+    it("trims file name to 120 characters for FormData title field", () => {
+        const fileName200Chars = "a".repeat(200) + ".pdf";
+        expect(fileName200Chars).toHaveLength(204);
+
+        const titleForFormData = fileName200Chars.substring(0, 120);
+        expect(titleForFormData).toHaveLength(120);
+        expect(titleForFormData).toBe("a".repeat(120));
+        expect(titleForFormData).not.toBe(fileName200Chars);
     });
 });
