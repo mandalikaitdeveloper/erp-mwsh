@@ -513,3 +513,79 @@ Test migration Purchase yang dijaga guard tetap memakai hasil coordinator 16 Okt
 4. Proxy Vite `/api` di dev server tidak meneruskan request pada run ini.
 5. `apps/api/docs/application/inventory/fg/stock/reject/README.md:344` masih menyebut FG stock README sebagai "older scope document".
 6. Dokumen cutover: [2026-10-16-stock-condition-cutover.md](2026-10-16-stock-condition-cutover.md). Gate deploy #131 (komposisi saldo lama, `qty < 0` production) masih terbuka.
+
+## Integration C — Perbaikan U30 dan U24, UIT lanjutan, dan gate akhir S10
+
+Status: **succeeded**. UIT final 30 Pass, 0 Fail, 0 Not run. Semua gate S10 exit 0 atau gagal karena issue pre-existing yang sudah dicatat.
+
+### Konteks eksekusi
+
+| Item | Nilai |
+| --- | --- |
+| Owner | Worker claude:claude-opus-5-5 (Orca, task task_28fbbc42e035, dispatch ctx_94f41935ceca) |
+| Execution mode | 1 (FULL), executor orchestrated-pipeline |
+| Branch dan HEAD awal | feature/qc-incoming-po, ad55d7d3 |
+| Runtime | Bun 1.3.14, Python 3.14 + Playwright Chromium headless |
+
+### Perbaikan (commit 89ab3f29)
+
+| Item | File | RED | GREEN |
+| --- | --- | --- | --- |
+| U30 | `apps/web/src/features/inventory/fg/stock/reject/components/reject-dialog.tsx` | 3 test baru gagal: tidak ada `button` `Pilih File Dokumen` | `Button` fokus membuka input file tersembunyi lewat ref; 14/14 pass (folder reject) |
+| U24 | `apps/web/src/features/inventory/{rm,fg}/stock/components/adjust-dialog.tsx` | 2 test baru gagal: pesan API 400 `WAREHOUSE_STOCK_ROLE_INVALID` tanpa `details` tidak tampil | Blok `serverError` seperti reject dialog; 9/9 pass (3 file adjust) |
+
+Test: `apps/web/src/test/inventory/fg/stock/reject/reject-dialog.test.tsx`, `apps/web/src/test/inventory/stock-condition/adjust-dialog.test.tsx`. `apps/web/src/lib/utils/error.ts` tidak berubah.
+
+### Test slot
+
+| Owner | PostgreSQL | Redis db | Scope | Released |
+| --- | --- | --- | --- | --- |
+| Worker Integration C (Orca terminal term_55d439fd-5f90-482a-89a5-61e5febf8cf8) | flamboyan_stock_test (localhost) | 4 | backup, seed, fixture UIT, server lokal, `bun run test`, `bun run test:migration` | Ya, 17 Oktober 2026 sesudah restore |
+
+- `DATABASE_URL` divalidasi sebelum seed, fixture, start server, dan setiap runner (`.superpowers/pipeline/int-c/env.sh`). Credential tidak dicetak.
+- Backup sebelum seed: `pg_dump -Fc` (`.superpowers/pipeline/int-c/slot-baseline.dump`, tidak di-commit).
+- Sesudah UIT: fixture `UIT-SC-` dan aktor UIT 0 row. Sesudah runner DB: `pg_restore --clean` dari backup, exit 0. Hasil: fg_stocks 493, rm_stocks 790, stock_movements 0, accounts 5, 94 migration. Redis db 4 `dbsize` 0.
+
+### UIT
+
+Hasil per kasus: [Integration C results](../../testing/inventory-stock-condition-fe-uit.md#integration-c-results-17-october-2026).
+
+| Kasus | Status |
+| --- | --- |
+| U30, U20, U21, U22, U23, U24, U25, U29 | Pass |
+| U27 | Pass (expectation berubah; keputusan coordinator A) |
+
+- Total dua run: 30 Pass, 0 Fail, 0 Not run.
+- Dua attempt harness bukan defect produk: U21 (worker import mati karena salah PID saat restart web) dan U27 (konteks A1 belum login).
+
+### Bukti shutdown proses
+
+- Sebelum stop: API 16089, worker 22351, stub S3 16087 tanpa child; `bun run dev` 18357 dengan child vite 18360 tanpa grandchild.
+- Sesudah `kill`: `ps -p` exit 1; `lsof` listener 3000/3001/9555 exit 1; `pgrep` server/worker/stub/vite exit 1; `pgrep` Chromium Playwright exit 1.
+- api.log: `Shutting down server...`, `Shutdown complete`. Bukti: `.superpowers/pipeline/int-c/logs/shutdown-proof.txt`.
+
+### Gate akhir S10
+
+| Cwd | Command | Exit | Hasil |
+| --- | --- | --- | --- |
+| packages/shared | `bun run gate` | 0 | 778 pass, 0 fail |
+| apps/api | `bun run gate` | 0 | conventions 0 error, arch 21 pass, typecheck bersih |
+| apps/api | `bun run test` | 1 | 3481 pass, 2 fail. Kedua fail: `forecast-growth.seed.test.ts` (seed guard, #113). #137 tidak muncul |
+| apps/api | `bun run test:migration` | 1 | 42 pass, 2 fail. Kedua fail: guard Purchase menolak target non-`flamboyan_test` (`purchase-database-contract`, `purchase-index-plans`) |
+| apps/web | `bun run gate` | 0 | arch 9 pass, logic 1375 pass, typecheck bersih |
+| apps/web | `bun run test:ui` | 0 | 149 file, 1064 pass |
+| apps/web | `bun run build` | 0 | client dan SSR build selesai |
+| root | `bun run check:workflow` | 0 | 0 error |
+| root | `bun run check:parity` | 0 | 0 error, 0 warn |
+| root | `bun run check:security` | 0 | PASS (242 file berubah, 2 scope) |
+| root | `git diff --check 787097ed..HEAD` | 0 | bersih |
+
+Dua file Purchase yang ber-guard berjalan terpisah di flamboyan_test: 65 pass / 2 fail pre-existing (#139) / 3 skip (hasil coordinator 16 Oktober 2026).
+
+### Temuan untuk coordinator
+
+1. U27: route loader menahan halaman lama saat navigasi lambat; tidak ada indikator pending. Error loader menampilkan halaman route error, bukan teks komponen. Coordinator membuat issue lanjutan.
+2. U30: sesudah `Hapus lampiran`, fokus pindah ke container dialog.
+3. A4 mendapat 403 pada `GET /inventory/rm` dari picker RM dialog adjust.
+4. Halaman import mem-poll `GET …/import/status/:id` dengan 404 sebelum execute.
+5. Security evidence FE (`2026-10-16-stock-condition-fe-security-evidence.md`) belum menyebut commit 89ab3f29 (di luar ownership). Perubahan hanya merender pesan API sebagai teks React; tidak ada token, redirect, atau HTML.
