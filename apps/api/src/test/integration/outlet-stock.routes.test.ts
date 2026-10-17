@@ -40,8 +40,8 @@ const cleanup = async () => {
     await cleanupIntegrationClients();
 };
 
-const stock = (fg: string, period: Date, qty: number, updated_at: Date, location = outletId) =>
-    prisma.fGStock.create({ data: { fg_id: fgId[fg]!, location_id: location, period_month: period, qty, updated_at } });
+const stock = (fg: string, period: Date, qty: number, updated_at: Date, location = outletId, stock_condition: "GOOD" | "REJECT" = "GOOD") =>
+    prisma.fGStock.create({ data: { fg_id: fgId[fg]!, location_id: location, period_month: period, qty, updated_at, stock_condition } });
 
 beforeAll(async () => {
     await cleanup();
@@ -62,9 +62,10 @@ beforeAll(async () => {
     await stock("c", month(0), 0, at(3));                     // qty 0
     await stock("d", month(0), 3, at(20));                    // FG terhapus
     await stock("e", month(1), 9, at(30));                    // bulan depan saja
-    await stock("g", month(0), -2, at(4));                    // qty negatif
+    await stock("g", month(0), 2, at(4), outletId, "REJECT"); // hanya REJECT → stok tidak tersedia
     await stock("h", month(-1), 4, at(9));                    // baris lama, bukan as-of
     await stock("h", month(0), 6, at(5));                     // as-of
+    await stock("h", month(0), 9, at(60), outletId, "REJECT"); // REJECT bulan ini, bukan stok tersedia
     // f: tanpa data stok
 });
 beforeEach(flushRedis);
@@ -104,7 +105,7 @@ describe("GET /outlets/{code}/stock — without fg_codes", () => {
     });
 
     test("last_updated_at is the max updated_at of as-of rows of active FG in this outlet", async () => {
-        // Kandidat: a at(1), b at(2), c at(3), g at(4), h at(5). Bukan: d (terhapus), e (bulan depan), h lama at(9), lokasi lain at(40).
+        // Kandidat: a at(1), b at(2), c at(3), h at(5). Bukan: d (terhapus), e (bulan depan), h lama at(9), lokasi lain at(40), REJECT g at(4) dan h at(60).
         expect((await get()).body.data.last_updated_at).toBe(at(5).toISOString());
     });
 
@@ -150,7 +151,7 @@ describe("GET /outlets/{code}/stock — with fg_codes (spec U5/U7)", () => {
             ["ITSTK-A", 5, at(1).toISOString()],
             ["ITSTK-C", 0, at(3).toISOString()],
             ["ITSTK-F", 0, null],
-            ["ITSTK-G", -2, at(4).toISOString()],
+            ["ITSTK-G", 0, null],
             ["ITSTK-H", 6, at(5).toISOString()],
         ]);
         expect(res.body.data.next_cursor).toBeNull();
