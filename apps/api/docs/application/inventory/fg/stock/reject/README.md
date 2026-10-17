@@ -94,7 +94,7 @@ import {
   MOVEMENT_LOCATION_TYPE,
 } from "../../../../enums.js";
 import {
-  FGStockNonnegativeQuantitySchema,
+  FGStockBalanceQuantitySchema,
   FGStockQuantitySchema,
   StockBusinessDateSchema,
   StockConditionDocumentReferenceSchema,
@@ -121,7 +121,7 @@ export const RequestRejectFGSchema = z.strictObject({
 export type RequestRejectFGDTO = z.input<typeof RequestRejectFGSchema>;
 
 // ─── Response: reject or reversal document ─────────────────────────────
-const fgBalance = z.object({ before: FGStockNonnegativeQuantitySchema, after: FGStockNonnegativeQuantitySchema });
+const fgBalance = z.object({ before: FGStockBalanceQuantitySchema, after: FGStockBalanceQuantitySchema });
 
 export const ResponseRejectFGSchema = z.object({
   slug: z.string(),

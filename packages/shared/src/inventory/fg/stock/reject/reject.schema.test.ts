@@ -29,7 +29,7 @@ describe("RequestRejectFGSchema", () => {
     });
 
     test("rejects fractional, zero, or negative FG quantities", () => {
-        for (const qty of [1.5, 0, -1, "3"]) expect(ok(RequestRejectFGSchema, { ...request, qty })).toBe(false);
+        for (const qty of [1.5, 0, -1, "3", 1_000_000_001]) expect(ok(RequestRejectFGSchema, { ...request, qty })).toBe(false);
     });
 
     test("rejects a free stock_condition, a client actor, or a client status", () => {
@@ -104,6 +104,12 @@ describe("ResponseRejectFGSchema", () => {
             reversal_of: { slug: "rej-2026-10-0001", document_number: "RJF-202610-0001" },
         };
         expect(ResponseRejectFGSchema.parse(reversal).reversal_of?.slug).toBe("rej-2026-10-0001");
+    });
+
+    test("balances above the command cap parse; the document qty keeps the cap", () => {
+        const balances = { good: { before: 1_200_000_003, after: 1_200_000_000 }, reject: { before: 0, after: 3 } };
+        expect(ResponseRejectFGSchema.parse({ ...response, balances }).balances.good.after).toBe(1_200_000_000);
+        expect(ok(ResponseRejectFGSchema, { ...response, balances, qty: 1_000_000_001 })).toBe(false);
     });
 
     test("rejects missing balances, fractional quantities, and a negative balance", () => {

@@ -11,7 +11,8 @@ The FE track is under review. If the FE code changes, check this document again.
 | `ResponseStockConditionSchema`, `ResponseStockConditionDTO` | One condition document (RM or FG union on `entity_type`) |
 | `QueryStockConditionSchema`, `QueryStockConditionDTO`, `STOCK_CONDITION_SORT_KEYS` | List query |
 | `ParamStockConditionSchema`, `ParamStockConditionDTO` | `:slug` of the detail request |
-| `RMStockQuantitySchema`, `FGStockQuantitySchema`, `RMStockNonnegativeQuantitySchema`, `FGStockNonnegativeQuantitySchema` | Qty rules |
+| `RMStockQuantitySchema`, `FGStockQuantitySchema`, `RMStockNonnegativeQuantitySchema`, `FGStockNonnegativeQuantitySchema` | Qty rules of a command or an import row (cap 1,000,000,000) |
+| `RMStockBalanceQuantitySchema`, `FGStockBalanceQuantitySchema` | Response balance rules (no command cap, maximum `Number.MAX_SAFE_INTEGER`) |
 | `StockBusinessDateSchema`, `StockReasonSchema`, `StockNotesSchema`, `StockSlugSchema` | Shared field rules |
 | `StockConditionLocationSchema`, `StockConditionDocumentReferenceSchema` | Nested objects |
 

@@ -164,7 +164,7 @@ The source is `@erp/shared`. The backend file `stock.schema.ts` re-exports it.
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { RMStockConditionEnumSchema } from "../../../enums.js";
-import { RMStockNonnegativeQuantitySchema, RMStockQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
+import { RMStockBalanceQuantitySchema, RMStockQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
 
 const PeriodMonthSchema = z
   .string()
@@ -199,11 +199,11 @@ export type RequestAdjustRMStockDTO = z.input<typeof RequestAdjustRMStockSchema>
 // ─── Condition balances (contract §3) ──────────────────────────────────
 // physical = GOOD + HOLD + REJECT. available = GOOD on an operational (STANDARD) warehouse.
 const rmBalances = {
-    good_qty: RMStockNonnegativeQuantitySchema,
-    hold_qty: RMStockNonnegativeQuantitySchema,
-    reject_qty: RMStockNonnegativeQuantitySchema,
-    physical_qty: RMStockNonnegativeQuantitySchema,
-    available_qty: RMStockNonnegativeQuantitySchema,
+    good_qty: RMStockBalanceQuantitySchema,
+    hold_qty: RMStockBalanceQuantitySchema,
+    reject_qty: RMStockBalanceQuantitySchema,
+    physical_qty: RMStockBalanceQuantitySchema,
+    available_qty: RMStockBalanceQuantitySchema,
 };
 
 // ─── Response: List item ───────────────────────────────────────────────

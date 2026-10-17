@@ -30,6 +30,7 @@ describe("RequestAdjustRMStockSchema", () => {
         expect(ok(RequestAdjustRMStockSchema, { ...adjust, qty: 1.25 })).toBe(true);
         expect(ok(RequestAdjustRMStockSchema, { ...adjust, qty: 1.255 })).toBe(false);
         expect(ok(RequestAdjustRMStockSchema, { ...adjust, qty: 0 })).toBe(false);
+        expect(ok(RequestAdjustRMStockSchema, { ...adjust, qty: 1_000_000_001 })).toBe(false);
     });
 });
 
@@ -71,6 +72,15 @@ describe("ResponseRMStockSchema", () => {
         const { available_qty: _available, ...locationWithoutAvailable } = location;
         expect(ok(ResponseRMStockSchema, { ...row, locations: [locationWithoutAvailable] })).toBe(false);
         expect(ok(ResponseRMStockSchema, { ...row, reject_qty: -1 })).toBe(false);
+    });
+
+    test("aggregate balances above the command cap parse with two decimals", () => {
+        const big = { good_qty: 1_200_000_000.55, hold_qty: 8_456_892.37, reject_qty: 0, physical_qty: 1_208_456_892.92, available_qty: 1_200_000_000.55 };
+        const parsed = ResponseRMStockSchema.parse({ ...row, total: 1_208_456_892.92, ...big, locations: [{ ...location, qty: 1_208_456_892.92, ...big }] });
+        expect(parsed.good_qty).toBe(1_200_000_000.55);
+        expect(ok(ResponseRMStockSchema, { ...row, good_qty: 1_200_000_000.555 })).toBe(false);
+        const month = { period_month: "2026-10", total_qty: 1_208_456_892.92, ...big };
+        expect(ok(ResponseRMStockSummarySchema, { slug: "rm-a", barcode: "RM-A", name: "RM A", months: [month] })).toBe(true);
     });
 
     test("summary month cells carry condition balances next to total_qty", () => {

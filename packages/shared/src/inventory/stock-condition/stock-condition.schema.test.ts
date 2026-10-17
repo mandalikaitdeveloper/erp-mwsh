@@ -10,11 +10,13 @@ import {
     WarehouseStockRole,
 } from "../../enums.js";
 import {
+    FGStockBalanceQuantitySchema,
     FGStockNonnegativeQuantitySchema,
     FGStockQuantitySchema,
     ParamStockConditionSchema,
     QueryStockConditionSchema,
     ResponseStockConditionSchema,
+    RMStockBalanceQuantitySchema,
     RMStockNonnegativeQuantitySchema,
     RMStockQuantitySchema,
     StockBusinessDateSchema,
@@ -65,6 +67,33 @@ describe("stock quantity rules", () => {
         expect(ok(FGStockNonnegativeQuantitySchema, 0)).toBe(true);
         expect(ok(FGStockNonnegativeQuantitySchema, 0.5)).toBe(false);
         expect(ok(FGStockNonnegativeQuantitySchema, -1)).toBe(false);
+    });
+});
+
+describe("response balance quantities", () => {
+    test("FG balance is a nonnegative integer above the command cap, up to the safe integer limit", () => {
+        expect(ok(FGStockBalanceQuantitySchema, 0)).toBe(true);
+        expect(ok(FGStockBalanceQuantitySchema, 1_200_000_000)).toBe(true);
+        expect(ok(FGStockBalanceQuantitySchema, Number.MAX_SAFE_INTEGER)).toBe(true);
+        for (const bad of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, "1"]) {
+            expect(ok(FGStockBalanceQuantitySchema, bad)).toBe(false);
+        }
+    });
+
+    test("RM balance is a nonnegative two-decimal number above the command cap", () => {
+        for (const value of [0, 3.25, 8_456_892.37, 163_170_507.45, 1_200_000_000.55]) {
+            expect(ok(RMStockBalanceQuantitySchema, value)).toBe(true);
+        }
+        for (const bad of [-0.01, 3.255, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Number.POSITIVE_INFINITY, "1"]) {
+            expect(ok(RMStockBalanceQuantitySchema, bad)).toBe(false);
+        }
+    });
+
+    test("the command quantities keep the 1,000,000,000 cap", () => {
+        expect(ok(FGStockQuantitySchema, 1_000_000_001)).toBe(false);
+        expect(ok(FGStockNonnegativeQuantitySchema, 1_000_000_001)).toBe(false);
+        expect(ok(RMStockQuantitySchema, 1_000_000_001)).toBe(false);
+        expect(ok(RMStockNonnegativeQuantitySchema, 1_000_000_001)).toBe(false);
     });
 });
 
@@ -139,6 +168,23 @@ describe("ResponseStockConditionSchema", () => {
         expect(ok(ResponseStockConditionSchema, fgDocument)).toBe(true);
         expect(ok(ResponseStockConditionSchema, { ...fgDocument, to_condition: "HOLD" })).toBe(false);
         expect(ok(ResponseStockConditionSchema, { ...fgDocument, qty: 1.5 })).toBe(false);
+    });
+
+    test("balances and movement balances may exceed the command cap; the document qty may not", () => {
+        const large = {
+            ...rmDocument,
+            balances: { from: { before: 1_200_000_012.55, after: 1_200_000_000.05 }, to: { before: 0, after: 12.5 } },
+            movements: [
+                { stock_condition: "HOLD", type: "OUT", qty: 12.5, qty_before: 1_200_000_012.55, qty_after: 1_200_000_000.05 },
+                { stock_condition: "GOOD", type: "IN", qty: 12.5, qty_before: 0, qty_after: 12.5 },
+            ],
+        };
+        expect(ok(ResponseStockConditionSchema, large)).toBe(true);
+        expect(ok(ResponseStockConditionSchema, { ...large, qty: 1_000_000_001 })).toBe(false);
+        expect(ok(ResponseStockConditionSchema, {
+            ...large,
+            movements: [{ stock_condition: "HOLD", type: "OUT", qty: 1_000_000_001, qty_before: 1_200_000_012.55, qty_after: 199_999_999.55 }],
+        })).toBe(false);
     });
 
     test("rejects a response without condition fields, a bad version, or an unknown location type", () => {

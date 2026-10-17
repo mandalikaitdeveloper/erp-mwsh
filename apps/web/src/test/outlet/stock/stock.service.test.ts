@@ -65,6 +65,23 @@ describe("outlet stock service", () => {
         await expect(stockService.detail("x", { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" })).rejects.toMatchObject({ status: 502 });
     });
 
+    it("parses aggregate balances above the 1,000,000,000 command cap", async () => {
+        const big = { total_qty: 1_200_000_000, good_qty: 1_200_000_000, reject_qty: 0, physical_qty: 1_200_000_000, available_qty: 1_200_000_000 };
+        apiFetchMock.mockResolvedValueOnce({
+            items: [{ slug: "a", code: "A", name: "A", type: "RETAIL", sku_count: 2, ...big, last_updated_at: null }],
+            total: 1, page: 1, take: 25,
+        } as never);
+        const listed = await stockService.list({ page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
+        expect(listed.items[0]?.physical_qty).toBe(1_200_000_000);
+        apiFetchMock.mockResolvedValueOnce({
+            outlet: { slug: "a", code: "A", name: "A", type: "RETAIL" }, period_month: "2026-10",
+            summary: { sku_count: 2, ...big, last_updated_at: null },
+            items: [], total: 2, page: 1, take: 25,
+        } as never);
+        const detailed = await stockService.detail("a", { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
+        expect(detailed.summary.available_qty).toBe(1_200_000_000);
+    });
+
     it("propagates ApiClientError", async () => {
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(404, "Outlet tidak ditemukan"));
         await expect(stockService.detail("x", { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" })).rejects.toBeInstanceOf(ApiClientError);

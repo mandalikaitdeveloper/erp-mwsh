@@ -90,3 +90,18 @@ test("detail items and summary separate GOOD and REJECT; qty stays the physical 
     expect(ResponseOutletStockDetailSchema.safeParse({ ...detail, summary: summaryWithoutAvailable }).success).toBe(false);
     expect(ResponseOutletStockDetailSchema.safeParse({ ...detail, items: [{ ...item, reject_qty: 1.5 }] }).success).toBe(false);
 });
+
+test("summary and detail balances above the command cap parse (aggregates have no 1,000,000,000 cap)", () => {
+    const big = { total_qty: 1_200_000_000, good_qty: 1_200_000_000, reject_qty: 0, physical_qty: 1_200_000_000, available_qty: 1_200_000_000 };
+    const row = { slug: "toko-a", code: "OUT-A", name: "Toko A", type: "RETAIL", sku_count: 2, ...big, last_updated_at: null };
+    expect(ResponseOutletStockSchema.parse(row).physical_qty).toBe(1_200_000_000);
+    expect(ResponseOutletStockSchema.safeParse({ ...row, good_qty: 0.5 }).success).toBe(false);
+    const detail = {
+        outlet: { slug: "toko-a", code: "OUT-A", name: "Toko A", type: "RETAIL" },
+        period_month: "2026-10",
+        summary: { sku_count: 2, ...big, last_updated_at: null },
+        items: [],
+        total: 2, page: 1, take: 25,
+    };
+    expect(ResponseOutletStockDetailSchema.parse(detail).summary.available_qty).toBe(1_200_000_000);
+});

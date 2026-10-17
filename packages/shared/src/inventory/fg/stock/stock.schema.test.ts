@@ -65,6 +65,14 @@ describe("ResponseFGStockSchema", () => {
         expect(ok(ResponseFGStockSchema, { ...row, locations: [{ ...location, available_qty: -1 }] })).toBe(false);
     });
 
+    test("aggregate balances above the command cap parse", () => {
+        const big = { good_qty: 1_200_000_000, reject_qty: 0, physical_qty: 1_200_000_000, available_qty: 1_200_000_000 };
+        const parsed = ResponseFGStockSchema.parse({ ...row, total: 1_200_000_000, ...big, locations: [{ ...location, qty: 1_200_000_000, ...big }] });
+        expect(parsed.physical_qty).toBe(1_200_000_000);
+        const month = { period_month: "2026-10", total_qty: 1_200_000_000, ...big };
+        expect(ok(ResponseFGStockSummarySchema, { slug: "fg-1", code: "FG-1", name: "FG 1", months: [month] })).toBe(true);
+    });
+
     test("summary month cells carry GOOD/REJECT balances", () => {
         const month = { period_month: "2026-10", total_qty: 50, good_qty: 47, reject_qty: 3, physical_qty: 50, available_qty: 47 };
         expect(ResponseFGStockSummarySchema.parse({ slug: "fg-1", code: "FG-1", name: "FG 1", months: [month] }).months[0])

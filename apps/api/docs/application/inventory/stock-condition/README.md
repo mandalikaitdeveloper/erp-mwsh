@@ -79,7 +79,7 @@ import {
 } from "../../enums.js";
 
 // ─── Shared stock primitives (contract §2) ─────────────────────────────
-// RM reuses the Purchase quantity rules (Decimal(18,2)); do not add a second precision rule.
+// RM command quantities reuse the Purchase quantity rules (Decimal(18,2)).
 export const RMStockQuantitySchema = PurchaseQuantitySchema;
 export type RMStockQuantityDTO = z.infer<typeof RMStockQuantitySchema>;
 export const RMStockNonnegativeQuantitySchema = PurchaseNonnegativeDecimalSchema;
@@ -89,6 +89,20 @@ export const FGStockQuantitySchema = z.number().int("Qty FG harus bilangan bulat
 export type FGStockQuantityDTO = z.infer<typeof FGStockQuantitySchema>;
 export const FGStockNonnegativeQuantitySchema = z.number().int("Qty FG harus bilangan bulat").min(0).max(1_000_000_000);
 export type FGStockNonnegativeQuantityDTO = z.infer<typeof FGStockNonnegativeQuantitySchema>;
+
+// Response balances (one balance row or an aggregate such as a location sum or an outlet total)
+// do not have the 1,000,000,000 command cap. They stop at the safe integer limit of a JS number.
+// The two-decimal check uses toFixed: the multiply-and-round check rejects valid values above 10,000,000.
+const hasTwoDecimals = (value: number): boolean => Number(value.toFixed(2)) === value;
+export const RMStockBalanceQuantitySchema = z
+  .number()
+  .finite()
+  .min(0)
+  .max(Number.MAX_SAFE_INTEGER)
+  .refine(hasTwoDecimals, "Maksimal 2 angka desimal");
+export type RMStockBalanceQuantityDTO = z.infer<typeof RMStockBalanceQuantitySchema>;
+export const FGStockBalanceQuantitySchema = z.number().int("Qty FG harus bilangan bulat").min(0).max(Number.MAX_SAFE_INTEGER);
+export type FGStockBalanceQuantityDTO = z.infer<typeof FGStockBalanceQuantitySchema>;
 
 const isCalendarDate = (value: string): boolean => {
   const [year, month, day] = value.split("-").map(Number);
@@ -150,7 +164,8 @@ const documentFields = {
 const movement = <C extends typeof RMStockConditionEnumSchema | typeof FGStockConditionEnumSchema>(
   condition: C,
   qty: z.ZodType<number>,
-) => z.object({ stock_condition: condition, type: z.enum(MOVEMENT_TYPE), qty, qty_before: qty, qty_after: qty });
+  balanceQty: z.ZodType<number>,
+) => z.object({ stock_condition: condition, type: z.enum(MOVEMENT_TYPE), qty, qty_before: balanceQty, qty_after: balanceQty });
 
 export const ResponseStockConditionSchema = z.discriminatedUnion("entity_type", [
   z.object({
@@ -159,8 +174,8 @@ export const ResponseStockConditionSchema = z.discriminatedUnion("entity_type", 
     from_condition: RMStockConditionEnumSchema,
     to_condition: RMStockConditionEnumSchema,
     qty: RMStockQuantitySchema,
-    balances: z.object({ from: balance(RMStockNonnegativeQuantitySchema), to: balance(RMStockNonnegativeQuantitySchema) }),
-    movements: z.array(movement(RMStockConditionEnumSchema, RMStockNonnegativeQuantitySchema)),
+    balances: z.object({ from: balance(RMStockBalanceQuantitySchema), to: balance(RMStockBalanceQuantitySchema) }),
+    movements: z.array(movement(RMStockConditionEnumSchema, RMStockNonnegativeQuantitySchema, RMStockBalanceQuantitySchema)),
   }),
   z.object({
     ...documentFields,
@@ -168,8 +183,8 @@ export const ResponseStockConditionSchema = z.discriminatedUnion("entity_type", 
     from_condition: FGStockConditionEnumSchema,
     to_condition: FGStockConditionEnumSchema,
     qty: FGStockQuantitySchema,
-    balances: z.object({ from: balance(FGStockNonnegativeQuantitySchema), to: balance(FGStockNonnegativeQuantitySchema) }),
-    movements: z.array(movement(FGStockConditionEnumSchema, FGStockNonnegativeQuantitySchema)),
+    balances: z.object({ from: balance(FGStockBalanceQuantitySchema), to: balance(FGStockBalanceQuantitySchema) }),
+    movements: z.array(movement(FGStockConditionEnumSchema, FGStockNonnegativeQuantitySchema, FGStockBalanceQuantitySchema)),
   }),
 ]);
 export type ResponseStockConditionDTO = z.infer<typeof ResponseStockConditionSchema>;
@@ -307,6 +322,7 @@ This section is a summary of the changes. The full current behavior is in the RM
 - `idempotency_key` (UUID) is required. A request without it returns 422 `VALIDATION_ERROR`.
 - The body is a strict object. `stock_condition` and other unknown fields return 422. The adjust always targets `GOOD`.
 - RM `qty` follows `PurchaseQuantitySchema`: 0.01 to 1,000,000,000, with a maximum of 2 decimals. FG `qty` is an integer more than 0.
+- Response balances do not have the 1,000,000,000 command cap. RM balances use `RMStockBalanceQuantitySchema` (0 or more, a maximum of 2 decimals). FG balances use `FGStockBalanceQuantitySchema` (an integer of 0 or more). Both stop at `Number.MAX_SAFE_INTEGER`.
 - The response has `replayed: boolean`.
 - The first request returns 201 with `replayed: false` and writes one activity log.
 - A retry with the same key and the same payload returns 200 with `replayed: true` and the first result. It does not write a second log.
