@@ -27,6 +27,7 @@ import {
     fetchRmPlanningScope,
 } from "./rm-planning.scope.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
+import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import {
     RM_SELECT,
     makeZeroSalesHistory,
@@ -533,14 +534,7 @@ export const getForecastRm = async (
                     })),
                 },
             }),
-            db.rMStock.groupBy({
-                by: ["rm_id"] as ["rm_id"],
-                _sum: { qty: true },
-                where: {
-                    rm_id: { in: rmIds },
-                    period_month: monthDate(anchorYear, anchorMonth),
-                },
-            }),
+            loadOperationalRmStock(db, rmIds, anchorMonth, anchorYear),
             fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths, useDirectIssuance),
             fetchPreferredSupplierMap(db, rmIds),
             fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, useDirectIssuance),
@@ -572,11 +566,7 @@ export const getForecastRm = async (
         inner.set(`${s.month}|${s.year}`, s);
         ssByRmPeriod.set(s.rm_id, inner);
     }
-    const stockByRm = new Map<string, number>(
-        currentStockRows.map(
-            (r) => [r.rm_id, Number(r._sum.qty ?? 0)] as [string, number],
-        ),
-    );
+    const stockByRm = currentStockRows;
     const workOrderByRm = new Map(workOrders.map((row) => [row.rm_id, row]));
     const hiddenAtByRm = new Map(visibilities.map((row) => [row.rm_id, row.hidden_at]));
     const correctionByRm = new Map(corrections.map((row) => [row.rm_id, {
@@ -718,11 +708,7 @@ export const getForecastRmDetail = async (
                     })),
                 },
             }),
-            db.rMStock.groupBy({
-                by: ["rm_id"] as ["rm_id"],
-                _sum: { qty: true },
-                where: { rm_id, period_month: monthDate(year, month) },
-            }),
+            loadOperationalRmStock(db, [rm_id], month, year),
             fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, false),
             fetchPreferredSupplierMap(db, [rm_id]),
             fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, false),
@@ -753,7 +739,7 @@ export const getForecastRmDetail = async (
         forecasts,
         ssByPeriod,
         salesHistoryMap.get(rm_id) ?? makeZeroSalesHistory(salesHistoryMonths),
-        Number(currentStockRows[0]?._sum.qty ?? 0),
+        currentStockRows.get(rm_id) ?? 0,
         preferredMap.get(rm_id)?.leadTime ?? null,
         preferredMap.get(rm_id)?.moq ?? 0,
         recipeAvgMap.get(rm_id) ?? 0,

@@ -15,6 +15,7 @@ const toParams = (q: QueryFGStockDTO): Record<string, string> => {
     if (q.search) p.search = q.search;
     if (q.location_slug) p.location_slug = q.location_slug;
     if (q.period_month) p.period_month = q.period_month;
+    if (q.stock_condition) p.stock_condition = q.stock_condition;
     p.page = String(q.page ?? 1);
     p.take = String(q.take ?? 25);
     p.sortBy = (q.sortBy ?? "updated_at") as string;

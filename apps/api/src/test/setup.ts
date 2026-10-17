@@ -31,6 +31,11 @@ export async function resetDatabase(): Promise<void> {
   // finishGood parents — they are never cleared per-file, and a mid-run abort
   // leaves rows that poison a later full-suite run (observed as intermittent
   // forecast.service / forecast worker / receipt flakes).
+  // Condition documents: attachments and linked movements first, then reversals before their originals (RESTRICT FKs).
+  await prisma.stockDocumentAttachment.deleteMany();
+  await prisma.stockMovement.deleteMany({ where: { condition_document_id: { not: null } } });
+  await prisma.stockConditionDocument.deleteMany({ where: { reversal_of_id: { not: null } } });
+  await prisma.stockConditionDocument.deleteMany();
   await prisma.rMStock.deleteMany();
   await prisma.fGStock.deleteMany();
   await prisma.finishGoodForecastParam.deleteMany();

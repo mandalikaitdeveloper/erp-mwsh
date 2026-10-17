@@ -4,8 +4,10 @@ import { prisma } from "../../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../../config/redis.js";
 import { logger } from "../../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../../lib/utils/import.cache.js";
-import { applyRMStockImport } from "../bulk/bulk.upsert.js";
+import { applyRMStockImport, type BulkRMStockRow } from "../bulk/bulk.upsert.js";
 import {
+  RM_STOCK_IMPORT_HEADERS,
+  RMStockImportRowSchema,
   RMStockImportJobPayloadSchema,
   type RMStockImportJobPayload,
   type RMStockImportJobResult,
@@ -14,12 +16,11 @@ import {
 
 const PREFIX = "rm:stock:import";
 
+// Only the job data and progress are used, so tests drive the job without a queue.
 export async function processRMStockImportJob(
-  job: Job<RMStockImportJobPayload>,
+  job: Pick<Job<RMStockImportJobPayload>, "data" | "updateProgress">,
 ): Promise<RMStockImportJobResult> {
-  const { import_id, actorEmail, period_month } = RMStockImportJobPayloadSchema.parse(
-    job.data,
-  );
+  const { import_id, actorEmail, period_month } = RMStockImportJobPayloadSchema.parse(job.data);
 
   const [y, m] = period_month.split("-").map(Number);
   const periodMonthDate = new Date(Date.UTC(y!, m! - 1, 1));
@@ -51,6 +52,8 @@ export async function processRMStockImportJob(
       where: {
         slug: { in: locations },
         type: { has: "RAW_MATERIAL" },
+        // QC_INCOMING balances change only through QC documents.
+        stock_role: "STANDARD",
         deleted_at: null,
       },
       select: { id: true, slug: true },
@@ -64,12 +67,24 @@ export async function processRMStockImportJob(
   await job.updateProgress(40);
 
   const warnings: string[] = [];
-  const bulkRows: { rm_id: string; location_id: string; qty: number }[] = [];
+  const bulkRows: BulkRMStockRow[] = [];
   let skipped = 0;
 
   for (const r of validRows) {
-    const rmId = barcodeToId.get(r.barcode);
-    const locId = locToId.get(r.location);
+    // The cache comes from Redis: each row is parsed again before it reaches the writer (SEC-BE-07).
+    const row = RMStockImportRowSchema.safeParse({
+      [RM_STOCK_IMPORT_HEADERS.barcode]: r.barcode,
+      [RM_STOCK_IMPORT_HEADERS.location]: r.location,
+      [RM_STOCK_IMPORT_HEADERS.condition]: r.condition,
+      [RM_STOCK_IMPORT_HEADERS.qty]: r.qty,
+    });
+    if (!row.success) {
+      skipped++;
+      warnings.push(`Baris BARCODE=${r.barcode} LOCATION=${r.location} dilewati — data cache tidak valid`);
+      continue;
+    }
+    const rmId = barcodeToId.get(row.data[RM_STOCK_IMPORT_HEADERS.barcode]);
+    const locId = locToId.get(row.data[RM_STOCK_IMPORT_HEADERS.location]);
     if (!rmId || !locId) {
       skipped++;
       warnings.push(
@@ -77,7 +92,12 @@ export async function processRMStockImportJob(
       );
       continue;
     }
-    bulkRows.push({ rm_id: rmId, location_id: locId, qty: r.qty });
+    bulkRows.push({
+      rm_id: rmId,
+      location_id: locId,
+      stock_condition: row.data[RM_STOCK_IMPORT_HEADERS.condition],
+      qty: row.data[RM_STOCK_IMPORT_HEADERS.qty],
+    });
   }
 
   await job.updateProgress(60);
@@ -116,7 +136,10 @@ export const createRMStockImportWorker = () => {
 
   worker.on("failed", async (job) => {
     if (!job) return;
-    const importId = RMStockImportJobPayloadSchema.safeParse(job.data).data?.import_id;
+    const payload = RMStockImportJobPayloadSchema.safeParse(job.data);
+    // Without a valid payload there is no import_id, so no lock key to release.
+    if (!payload.success) return;
+    const importId = payload.data.import_id;
     await redisClient.del(`${PREFIX}:lock:${importId}`).catch((e: unknown) => {
       logger.error("RM stock import: gagal release lock saat job failed", {
         importId,

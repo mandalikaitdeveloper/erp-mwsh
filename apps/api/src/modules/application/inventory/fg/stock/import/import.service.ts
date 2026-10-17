@@ -25,54 +25,32 @@ import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service
 
 const PREFIX = "fg:stock:import";
 const MAX_ROWS = 5000;
-export const MAX_CELLS = 50_000;
 
-type RawCell = { code: string; location: string; qty: string };
+const IMPORT_FORMAT = [
+  FG_STOCK_IMPORT_HEADERS.code,
+  FG_STOCK_IMPORT_HEADERS.location,
+  FG_STOCK_IMPORT_HEADERS.condition,
+  FG_STOCK_IMPORT_HEADERS.qty,
+] as const;
 
-function longFormatCells(headers: string[], dataRows: string[][], codeIdx: number): RawCell[] {
-  if (!headers.includes(FG_STOCK_IMPORT_HEADERS.qty)) {
-    throw new BadRequestError(`Header wajib '${FG_STOCK_IMPORT_HEADERS.qty}' tidak ditemukan`);
-  }
-  const locationIdx = headers.indexOf(FG_STOCK_IMPORT_HEADERS.location);
-  const qtyIdx = headers.indexOf(FG_STOCK_IMPORT_HEADERS.qty);
-  // Empty QTY = not counted, same as an empty wide cell.
-  return dataRows.flatMap((r) => {
-    const qty = r[qtyIdx] ?? "";
-    return qty.trim() ? [{ code: r[codeIdx] ?? "", location: r[locationIdx] ?? "", qty }] : [];
-  });
-}
+type RawCell = { code: string; location: string; condition: string; qty: string };
 
-function wideFormatCells(
-  headers: string[],
-  dataRows: string[][],
-  codeIdx: number,
-  locationByUpper: Map<string, string>,
-  ambiguous: Set<string>,
-): RawCell[] {
-  const columns = headers.flatMap((header, index) => (index === codeIdx ? [] : [{ header, index }]));
-  if (columns.length === 0) {
+// Only CODE/LOCATION/CONDITION/QTY is accepted (spec §7.1); the old long and wide formats have no CONDITION.
+function conditionFormatCells(headers: string[], dataRows: string[][]): RawCell[] {
+  const missing = IMPORT_FORMAT.filter((header) => !headers.includes(header));
+  if (missing.length > 0) {
     throw new BadRequestError(
-      "Header harus CODE,LOCATION,QTY atau CODE diikuti slug gudang FG / kode outlet",
+      `Format file harus ${IMPORT_FORMAT.join("/")}. Kolom tidak ditemukan: ${missing.join(", ")}`,
     );
   }
-  const seen = new Set<string>();
-  const resolved = columns.map(({ header, index }) => {
-    if (ambiguous.has(header)) throw new BadRequestError(`Lokasi '${header}' ambigu`);
-    const location = locationByUpper.get(header);
-    if (!location) {
-      throw new BadRequestError(`Lokasi '${header}' tidak ditemukan (gunakan slug gudang FG atau kode outlet)`);
-    }
-    if (seen.has(location)) throw new BadRequestError(`Kolom lokasi '${header}' duplikat`);
-    seen.add(location);
-    return { location, index };
+  const [codeIdx, locationIdx, conditionIdx, qtyIdx] = IMPORT_FORMAT.map((header) => headers.indexOf(header));
+  // Empty QTY = not counted; an explicit 0 sets the condition balance to 0.
+  return dataRows.flatMap((r) => {
+    const qty = r[qtyIdx!] ?? "";
+    return qty.trim()
+      ? [{ code: r[codeIdx!] ?? "", location: r[locationIdx!] ?? "", condition: (r[conditionIdx!] ?? "").trim().toUpperCase(), qty }]
+      : [];
   });
-  // Empty cell = not counted; an explicit 0 still sets stock to 0.
-  return dataRows.flatMap((r) =>
-    resolved.flatMap(({ location, index }) => {
-      const qty = r[index] ?? "";
-      return qty.trim() ? [{ code: r[codeIdx] ?? "", location, qty }] : [];
-    }),
-  );
 }
 
 export const preview = async (
@@ -85,11 +63,8 @@ export const preview = async (
   }
 
   const headers = rawRows[0]!.map((h) => h.toUpperCase().trim());
-  if (!headers.includes(FG_STOCK_IMPORT_HEADERS.code)) {
-    throw new BadRequestError(`Header wajib '${FG_STOCK_IMPORT_HEADERS.code}' tidak ditemukan`);
-  }
-
   const dataRows = rawRows.slice(1).filter((r) => r.some((c) => c.trim()));
+  const cells = conditionFormatCells(headers, dataRows);
   if (dataRows.length > MAX_ROWS) {
     throw new PayloadTooLargeError(`File melebihi batas maksimum ${MAX_ROWS} baris`);
   }
@@ -97,7 +72,7 @@ export const preview = async (
   const [warehouses, outlets] = await Promise.all([
     prisma.warehouse.findMany({
       where: { type: { has: "FINISH_GOODS" }, deleted_at: null },
-      select: { slug: true },
+      select: { slug: true, stock_role: true },
     }),
     prisma.outlet.findMany({
       where: { deleted_at: null },
@@ -108,6 +83,8 @@ export const preview = async (
     ...warehouses.map((w) => w.slug),
     ...outlets.map((o) => o.code),
   ]);
+  // QC balances change only through QC documents (spec §7.1).
+  const qcLocations = new Set(warehouses.filter((w) => w.stock_role === "QC_INCOMING").map((w) => w.slug));
   // Warehouse slugs are lowercase and outlet codes uppercase, so CSV location codes match
   // case-insensitively and rows carry the stored form.
   const locationByUpper = new Map<string, string>();
@@ -120,19 +97,11 @@ export const preview = async (
   const canonicalLocation = (value: string) =>
     ambiguous.has(value.toUpperCase()) ? value : (locationByUpper.get(value.toUpperCase()) ?? value);
 
-  const codeIdx = headers.indexOf(FG_STOCK_IMPORT_HEADERS.code);
-  // Long format: CODE,LOCATION,QTY. Wide format: CODE + one column per FG warehouse slug / outlet code.
-  const cells = headers.includes(FG_STOCK_IMPORT_HEADERS.location)
-    ? longFormatCells(headers, dataRows, codeIdx)
-    : wideFormatCells(headers, dataRows, codeIdx, locationByUpper, ambiguous);
-  if (cells.length > MAX_CELLS) {
-    throw new PayloadTooLargeError(`File melebihi batas maksimum ${MAX_CELLS} entry`);
-  }
-
   const parsedRows = cells.map((cell) => {
     const rowObj = {
       [FG_STOCK_IMPORT_HEADERS.code]: cell.code,
       [FG_STOCK_IMPORT_HEADERS.location]: canonicalLocation(cell.location),
+      [FG_STOCK_IMPORT_HEADERS.condition]: cell.condition,
       [FG_STOCK_IMPORT_HEADERS.qty]: cell.qty,
     };
     const parsed = FGStockImportRowSchema.safeParse(rowObj);
@@ -140,6 +109,7 @@ export const preview = async (
       return {
         code: rowObj[FG_STOCK_IMPORT_HEADERS.code],
         location: rowObj[FG_STOCK_IMPORT_HEADERS.location],
+        condition: cell.condition,
         qty: 0,
         errors: parsed.error.issues.map((i) => i.message),
       };
@@ -147,10 +117,17 @@ export const preview = async (
     return {
       code: parsed.data[FG_STOCK_IMPORT_HEADERS.code],
       location: parsed.data[FG_STOCK_IMPORT_HEADERS.location],
+      condition: parsed.data[FG_STOCK_IMPORT_HEADERS.condition],
       qty: parsed.data[FG_STOCK_IMPORT_HEADERS.qty],
       errors: [] as string[],
     };
   });
+
+  const pairKey = (r: { code: string; location: string; condition: string }) => `${r.code}|${r.location}|${r.condition}`;
+  const pairCounts = new Map<string, number>();
+  for (const r of parsedRows) {
+    if (r.errors.length === 0) pairCounts.set(pairKey(r), (pairCounts.get(pairKey(r)) ?? 0) + 1);
+  }
 
   const codes = [...new Set(parsedRows.map((r) => r.code).filter(Boolean))];
   const fgs = await prisma.finishGood.findMany({
@@ -162,12 +139,16 @@ export const preview = async (
   const rows: FGStockImportPreviewRow[] = parsedRows.map((r) => {
     const errors = [...r.errors];
     if (errors.length === 0) {
+      if ((pairCounts.get(pairKey(r)) ?? 0) > 1)
+        errors.push(`Baris duplikat untuk ${FG_STOCK_IMPORT_HEADERS.code}/${FG_STOCK_IMPORT_HEADERS.location}/${FG_STOCK_IMPORT_HEADERS.condition} '${r.code}/${r.location}/${r.condition}'`);
       if (!knownCodes.has(r.code))
         errors.push(`FG dengan CODE '${r.code}' tidak ditemukan`);
       if (!knownLocations.has(r.location))
         errors.push(`Lokasi '${r.location}' tidak ditemukan`);
+      else if (qcLocations.has(r.location))
+        errors.push(`Lokasi '${r.location}' adalah gudang QC_INCOMING; saldonya hanya berubah melalui dokumen QC`);
     }
-    return { code: r.code, location: r.location, qty: r.qty, errors };
+    return { code: r.code, location: r.location, condition: r.condition, qty: r.qty, errors };
   });
 
   const valid = rows.filter((r) => r.errors.length === 0).length;

@@ -42,6 +42,7 @@ describe("warehouse.schema", () => {
             slug: "gudang-jakarta",
             name: "Gudang Jakarta",
             type: ["RAW_MATERIAL", "FINISH_GOODS"],
+            stock_role: "STANDARD",
             address: null,
             latitude: null,
             longitude: null,
@@ -59,6 +60,7 @@ describe("warehouse.schema", () => {
             slug: "gudang-x",
             name: "Gudang X",
             type: ["FINISH_GOODS"],
+            stock_role: "STANDARD",
             address: null,
             latitude: null,
             longitude: null,
@@ -69,6 +71,14 @@ describe("warehouse.schema", () => {
         });
         expect(missing.success).toBe(true);
         expect(missing.data!.outlets).toBeUndefined();
+    });
+
+    test("Response rejects a row without stock_role", () => {
+        const row = {
+            slug: "gudang-x", name: "Gudang X", type: ["FINISH_GOODS"], address: null, latitude: null,
+            longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
+        };
+        expect(ResponseWarehouseSchema.safeParse(row).success).toBe(false);
     });
 });
 

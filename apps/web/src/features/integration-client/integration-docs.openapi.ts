@@ -42,7 +42,9 @@ const OperationSchema = z.object({
     operationId: z.string(),
     summary: z.string(),
     tags: z.array(z.string()).min(1),
-    parameters: z.array(z.object({ name: z.string(), required: z.boolean(), description: z.string().optional(), schema: NodeSchema })),
+    parameters: z.array(z.object({
+        name: z.string(), in: z.enum(["query", "path"]), required: z.boolean(), description: z.string().optional(), schema: NodeSchema,
+    })),
     responses: z.record(z.string(), z.object({
         description: z.string(),
         content: z.object({ "application/json": z.object({ schema: NodeSchema }) }).optional(),
@@ -61,11 +63,11 @@ const DocumentSchema = z.object({
 });
 
 export type DocField = { name: string; type: string; required: boolean; description?: string; enumValues?: string[] };
-export type DocParam = { name: string; type: string; required: boolean; description?: string; constraints: string };
+export type DocParam = { name: string; in: "query" | "path"; type: string; required: boolean; description?: string; constraints: string };
 export type DocResponse = { status: string; description: string };
 export type DocEndpoint = {
     method: "GET"; path: string; operationId: string; summary: string; tag: string;
-    params: DocParam[]; itemSchema: string; responses: DocResponse[];
+    params: DocParam[]; itemSchema: string; envelopeFields: DocField[]; responses: DocResponse[];
 };
 export type IntegrationApiDoc = {
     title: string; version: string; description: string; serverPath: string; bearerFormat: string;
@@ -106,6 +108,13 @@ const itemSchemaOf = (operation: z.infer<typeof OperationSchema>): string => {
     return refName(ref);
 };
 
+// Field data selain halaman standar; katalog tidak punya, stok outlet punya outlet dan last_updated_at.
+const PAGE_FIELDS = new Set(["items", "next_cursor", "server_time"]);
+const envelopeFieldsOf = (operation: z.infer<typeof OperationSchema>): DocField[] => {
+    const data = operation.responses["200"]?.content?.["application/json"].schema.properties?.data;
+    return data ? fieldsOf(data).filter((field) => !PAGE_FIELDS.has(field.name)) : [];
+};
+
 export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
     const doc = DocumentSchema.parse(JSON.parse(raw));
     return {
@@ -121,10 +130,11 @@ export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
             summary: get.summary,
             tag: get.tags[0]!,
             params: get.parameters.map((param) => ({
-                name: param.name, type: typeLabel(param.schema), required: param.required,
+                name: param.name, in: param.in, type: typeLabel(param.schema), required: param.required,
                 description: param.description, constraints: constraintsOf(param.schema),
             })),
             itemSchema: itemSchemaOf(get),
+            envelopeFields: envelopeFieldsOf(get),
             responses: Object.entries(get.responses).map(([status, response]) => ({ status, description: response.description })),
         })),
         schemas: Object.fromEntries(Object.entries(doc.components.schemas).map(([name, node]) => [name, fieldsOf(node)])),

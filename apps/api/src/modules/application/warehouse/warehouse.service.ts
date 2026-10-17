@@ -1,4 +1,4 @@
-import { Prisma, type Warehouse } from "@prisma/client";
+import { Prisma, type Warehouse, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
@@ -15,6 +15,7 @@ const mapResponse = (w: Warehouse): Omit<ResponseWarehouseDTO, "outlets"> => ({
     slug:       w.slug,
     name:       w.name,
     type:       w.type,
+    stock_role: w.stock_role,
     address:    w.address,
     latitude:   w.latitude   != null ? Number(w.latitude)   : null,
     longitude:  w.longitude  != null ? Number(w.longitude)  : null,
@@ -47,6 +48,30 @@ const mapDetail = (w: WarehouseWithOutlets): ResponseWarehouseDTO => ({
         .sort((a, b) => a.name.localeCompare(b.name)),
 });
 
+// QC_INCOMING requires the RAW_MATERIAL type (contract §3); the database CHECK enforces the same rule.
+const assertStockRoleMatchesType = (stockRole: WarehouseStockRole, type: readonly WarehouseType[]): void => {
+    if (stockRole === "QC_INCOMING" && !type.includes("RAW_MATERIAL")) {
+        throw new BadRequestError("Gudang QC_INCOMING wajib bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
+    }
+};
+
+// The role is fixed once stock history or a PO reference exists (contract §3).
+const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
+    const [rmStock, fgStock, movement, po, receipt] = await Promise.all([
+        tx.rMStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
+        tx.fGStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
+        tx.stockMovement.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
+        tx.purchaseOrder.findFirst({ where: { destination_warehouse_id: warehouseId }, select: { id: true } }),
+        tx.purchaseReceipt.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
+    ]);
+    if (rmStock || fgStock || movement || po || receipt) {
+        throw new BadRequestError(
+            "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO",
+            "WAREHOUSE_STOCK_ROLE_LOCKED",
+        );
+    }
+};
+
 const generateWarehouseSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);
     let slug = base;
@@ -69,6 +94,7 @@ export const list = async (
         deleted_at: query.trash ? { not: null } : null,
         ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
         ...(query.type && { type: { has: query.type } }),
+        ...(query.stock_role && { stock_role: query.stock_role }),
     };
 
     const sortKey = WAREHOUSE_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
@@ -98,6 +124,7 @@ export const create = async (
     data: RequestWarehouseDTO,
     actorEmail: string,
 ): Promise<ResponseWarehouseDTO> => {
+    assertStockRoleMatchesType(data.stock_role ?? "STANDARD", data.type);
     try {
         const slug = await generateWarehouseSlug(data.name);
         const created = await prisma.warehouse.create({
@@ -105,6 +132,7 @@ export const create = async (
                 slug,
                 name:       data.name,
                 type:       data.type,
+                stock_role: data.stock_role,
                 address:    data.address  != null ? String(data.address)  : null,
                 latitude:   data.latitude != null ? Number(data.latitude)  : null,
                 longitude:  data.longitude != null ? Number(data.longitude) : null,
@@ -126,16 +154,30 @@ export const update = async (
     const existing = await prisma.warehouse.findFirst({ where: { slug } });
     if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
     try {
-        await prisma.warehouse.update({
-            where: { id: existing.id },
-            data: {
-                ...(data.name      !== undefined && { name:      data.name }),
-                ...(data.type      !== undefined && { type:      data.type }),
-                ...(data.address   !== undefined && { address:   data.address   != null ? String(data.address)   : null }),
-                ...(data.latitude  !== undefined && { latitude:  data.latitude  != null ? Number(data.latitude)  : null }),
-                ...(data.longitude !== undefined && { longitude: data.longitude != null ? Number(data.longitude) : null }),
-                updated_by: actorEmail,
-            },
+        await prisma.$transaction(async (tx) => {
+            // Row lock first (FOR UPDATE; lock order in lib/stock-ledger.ts): stock writers hold FOR SHARE on this row,
+            // so a PO destination or stock posting cannot attach between the history check and the role write.
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${existing.id} FOR UPDATE`;
+            const locked = await tx.warehouse.findUniqueOrThrow({
+                where: { id: existing.id },
+                select: { stock_role: true, type: true },
+            });
+            assertStockRoleMatchesType(data.stock_role ?? locked.stock_role, data.type ?? locked.type);
+            if (data.stock_role !== undefined && data.stock_role !== locked.stock_role) {
+                await assertStockRoleChangeable(tx, existing.id);
+            }
+            await tx.warehouse.update({
+                where: { id: existing.id },
+                data: {
+                    ...(data.name       !== undefined && { name:       data.name }),
+                    ...(data.type       !== undefined && { type:       data.type }),
+                    ...(data.stock_role !== undefined && { stock_role: data.stock_role }),
+                    ...(data.address    !== undefined && { address:    data.address   != null ? String(data.address)   : null }),
+                    ...(data.latitude   !== undefined && { latitude:   data.latitude  != null ? Number(data.latitude)  : null }),
+                    ...(data.longitude  !== undefined && { longitude:  data.longitude != null ? Number(data.longitude) : null }),
+                    updated_by: actorEmail,
+                },
+            });
         });
         const withOutlets = await prisma.warehouse.findUniqueOrThrow({
             where: { id: existing.id },

@@ -24,8 +24,10 @@ export const summaryHandler = async (c: Context) => {
 
 export const adjustHandler = async (c: Context) => {
     const body = getValidated<RequestAdjustRMStockDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await stockService.adjust(body, actorEmail);
+    const user = c.get("user") as RequestUser;
+    const data = await stockService.adjust(body, { id: user.id, email: user.email });
+    // An identical retry returns the first result without a second activity log (ST-05).
+    if (data.replayed) return sendSuccess(c, data, 200);
     await logActivity(c, "CREATE",
         `Stock RM ${data.rm_name} @${data.location_code} bulan ${data.period_month}: ${body.mode} ${body.qty} (${body.reason})`);
     return sendSuccess(c, data, 201);

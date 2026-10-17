@@ -284,9 +284,10 @@ describe("materialsService.detail", () => {
   });
 });
 
-test("negative exact-month stock clamps to zero and gap floors fractional stock", async () => {
+// Negative balances are rejected by rm_stocks_qty_nonnegative_check (S01); a zero exact month replaces the -2 fixture.
+test("zero exact-month stock wins over an older month and gap floors fractional stock", async () => {
   const rm = await createRM("STOCK-CLAMP");
-  await setStock(rm.id, "BOM-MS-CLAMP", 10, 2026, -2);
+  await setStock(rm.id, "BOM-MS-CLAMP", 10, 2026, 0);
   await setStock(rm.id, "BOM-MS-OLD", 9, 2026, 999);
   let result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
   expect(result.period.horizon).toBe(4);

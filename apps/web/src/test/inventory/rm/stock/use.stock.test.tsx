@@ -12,7 +12,7 @@ describe("RM stock adjustment BOM refresh", () => {
     const invalidate = vi.spyOn(client, "invalidateQueries");
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const { result } = renderHook(() => useFormRMStockAdjust(), { wrapper });
-    await act(async () => { await result.current.mutateAsync({ rm_slug: "rm-a", location_slug: "warehouse", mode: "IN", qty: 0.25, reason: "Koreksi" }); });
+    await act(async () => { await result.current.mutateAsync({ rm_slug: "rm-a", location_slug: "warehouse", mode: "IN", qty: 0.25, reason: "Koreksi", idempotency_key: "11111111-1111-4111-8111-111111111111" }); });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     for (const namespace of ["inventory.rm.stock", "forecast.recipes", "forecast.recipe.bom"]) expect(invalidate).toHaveBeenCalledWith({ queryKey: [namespace], type: "all" });
   });

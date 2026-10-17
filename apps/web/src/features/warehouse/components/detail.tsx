@@ -10,7 +10,7 @@ import { ParseDate, cn } from "@/lib/utils";
 import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet.schema";
 import { useWarehouse, useWarehouseActions } from "../use.warehouse";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
-import { WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
+import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_LABELS } from "../warehouse.constants";
 
 interface Props {
     slug: string;
@@ -82,6 +82,16 @@ export function WarehouseDetail({ slug }: Props) {
                                         {WAREHOUSE_TYPE_LABELS[t]}
                                     </span>
                                 ))}
+                                <span
+                                    className={cn(
+                                        "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase border",
+                                        warehouse.stock_role === "QC_INCOMING"
+                                            ? "bg-warning/10 text-warning border-warning/25"
+                                            : "bg-muted text-muted-foreground border-border",
+                                    )}
+                                >
+                                    {WAREHOUSE_STOCK_ROLE_LABELS[warehouse.stock_role] ?? warehouse.stock_role}
+                                </span>
                             </div>
                         </div>
 

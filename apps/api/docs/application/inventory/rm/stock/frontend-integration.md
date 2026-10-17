@@ -1,40 +1,31 @@
 # RM Stock — Frontend Integration Contract
 
-> **§C Gate:** Setiap endpoint di-implementasi FE hanya setelah semua baris §C terpenuhi.
->
-> Ref global: [`docs/CONVENTIONS.md`](../../../../CONVENTIONS.md) · [`docs/ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md)
+Backend scope: [`README.md`](./README.md). Condition rules: [`../../stock-condition/README.md`](../../stock-condition/README.md).
 
----
+## Shared schema (single source, no FE mirror)
 
-## Shared Schema (Single Source — no FE mirror)
+| Import | Use |
+| --- | --- |
+| `@erp/shared/inventory/rm/stock/stock.schema` | `QueryRMStockDTO`, `QueryRMStockSummaryDTO`, `RequestAdjustRMStockDTO`, `ResponseRMStockListDTO`, `ResponseRMStockSummaryListDTO`, `ResponseRMStockAdjustDTO` |
+| `@erp/shared/inventory/rm/stock/import/import.schema` | `ResponseRMStockImportDTO`, `ResponseRMStockImportPreviewDTO`, `RequestExecuteRMStockImportDTO`, `ResponseEnqueueRMStockImportDTO`, `ResponseRMStockImportStatusDTO` |
+| `@erp/shared/enums` | `RMStockConditionDTO` (`GOOD`, `HOLD`, `REJECT`) |
 
-```ts
-// packages/shared/src/inventory/rm/stock/stock.schema.ts — lihat README.md §3 untuk verbatim lengkap
-import {
-    QueryRMStockSchema, type QueryRMStockDTO,
-    RequestAdjustRMStockSchema, type RequestAdjustRMStockDTO,
-    ResponseRMStockSchema, type ResponseRMStockDTO,
-    ResponseRMStockListSchema, type ResponseRMStockListDTO,
-    ResponseRMStockSummarySchema, type ResponseRMStockSummaryDTO,
-    ResponseRMStockAdjustSchema, type ResponseRMStockAdjustDTO,
-} from "@erp/shared/inventory/rm/stock/stock.schema";
-```
+Each item, each `locations[]` entry, and each `months[]` entry has `good_qty`, `hold_qty`, `reject_qty`, `physical_qty`, and `available_qty`.
+`total`, `locations[].qty`, and `months[].total_qty` are the physical total (`GOOD + HOLD + REJECT`).
 
----
+## Endpoint table
 
-## Endpoint Table
+| Method | Path | Permission | Status | Service function |
+| --- | --- | --- | --- | --- |
+| `GET` | `/inventory/rm/stock` | `inventory:rm-stock:read` | 200, 401, 403, 422 | `list(params)` |
+| `GET` | `/inventory/rm/stock/summary` | `inventory:rm-stock:read` | 200, 401, 403, 422 | `summary(params)` |
+| `POST` | `/inventory/rm/stock/adjust` | `inventory:rm-stock:write` | 201, 200 (replay), 400, 401, 403, 404, 409, 422 | `adjust(body)` |
+| `POST` | `/inventory/rm/stock/import/preview` | `inventory:rm-stock:write` | 201, 400, 401, 403, 413 | `preview(file)` |
+| `GET` | `/inventory/rm/stock/import/preview/:import_id` | `inventory:rm-stock:read` | 200, 401, 403, 404, 422 | `getPreview(importId)` |
+| `POST` | `/inventory/rm/stock/import/execute` | `inventory:rm-stock:write` | 202, 400, 401, 403, 409, 422 | `execute(body)` |
+| `GET` | `/inventory/rm/stock/import/status/:import_id` | `inventory:rm-stock:read` | 200, 401, 403, 404, 422 | `getStatus(importId)` |
 
-| #   | Method | Full Path                             | Perm                    | Body / Query                       | Status | Errors                     |
-| --- | ------ | -------------------------------------- | ------------------------ | ------------------------------------ | ------ | --------------------------- |
-| 1   | `GET`  | `/api/app/inventory/rm/stock`          | `inventory:rm:read`      | query: `QueryRMStockDTO`             | `200`  | `401`, `403`, `422`         |
-| 2   | `GET`  | `/api/app/inventory/rm/stock/summary`  | `inventory:rm:read`      | —                                     | `200`  | `401`, `403`                |
-| 3   | `POST` | `/api/app/inventory/rm/stock/adjust`   | `inventory:rm:write`     | json: `RequestAdjustRMStockDTO`      | `201`  | `401`, `403`, `422`, `400`, `404` |
-
-> `422 VALIDATION_ERROR` (Zod fail) membawa `details[]` per-field — FE map via `handleApiFormError(error, form.setError)`. Lihat [`ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md).
-
----
-
-## Service (Full Code)
+## Service (`stock.service.ts`)
 
 ```ts
 // apps/web/src/features/inventory/rm/stock/stock.service.ts
@@ -43,40 +34,56 @@ import type {
     QueryRMStockDTO,
     RequestAdjustRMStockDTO,
     ResponseRMStockListDTO,
-    ResponseRMStockSummaryDTO,
+    QueryRMStockSummaryDTO,
+    ResponseRMStockSummaryListDTO,
     ResponseRMStockAdjustDTO,
 } from "@erp/shared/inventory/rm/stock/stock.schema";
 
 const BASE = "/inventory/rm/stock";
 
-const toParams = (q: QueryRMStockDTO): Record<string, string | number | boolean | undefined> => ({
-    search: q.search,
-    location_slug: q.location_slug,
-    page: q.page,
-    take: q.take,
-    sortBy: q.sortBy,
-    sortOrder: q.sortOrder,
-});
+const toParams = (q: QueryRMStockDTO): Record<string, string> => {
+    const p: Record<string, string> = {};
+    if (q.search) p.search = q.search;
+    if (q.location_slug) p.location_slug = q.location_slug;
+    if (q.period_month) p.period_month = q.period_month;
+    if (q.stock_condition) p.stock_condition = q.stock_condition;
+    p.page = String(q.page ?? 1);
+    p.take = String(q.take ?? 25);
+    p.sortBy = (q.sortBy ?? "updated_at") as string;
+    p.sortOrder = (q.sortOrder ?? "desc") as string;
+    return p;
+};
+
+const toSummaryParams = (q: QueryRMStockSummaryDTO): Record<string, string> => {
+    const p: Record<string, string> = {};
+    if (q.search) p.search = q.search;
+    p.page = String(q.page ?? 1);
+    p.take = String(q.take ?? 25);
+    p.sortBy = (q.sortBy ?? "barcode") as string;
+    p.sortOrder = (q.sortOrder ?? "asc") as string;
+    return p;
+};
 
 export const list = (params: QueryRMStockDTO): Promise<ResponseRMStockListDTO> =>
     apiFetch(BASE, { searchParams: toParams(params) });
 
-export const summary = (): Promise<ResponseRMStockSummaryDTO> =>
-    apiFetch(`${BASE}/summary`);
+export const summary = (params: QueryRMStockSummaryDTO): Promise<ResponseRMStockSummaryListDTO> =>
+    apiFetch(`${BASE}/summary`, { searchParams: toSummaryParams(params) });
 
 export const adjust = (body: RequestAdjustRMStockDTO): Promise<ResponseRMStockAdjustDTO> =>
     apiFetch(`${BASE}/adjust`, { method: "POST", json: body });
 ```
 
----
+- `toSummaryParams` does not send `period_month` or `period_month_to`. The API ignores them on the summary.
+- The service does not parse the response with Zod.
 
-## queryOptions Factory
+## queryOptions factory (`stock.queries.ts`)
 
 ```ts
 // apps/web/src/features/inventory/rm/stock/stock.queries.ts
 import { queryOptions } from "@tanstack/react-query";
 import * as stockService from "./stock.service";
-import type { QueryRMStockDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
+import type { QueryRMStockDTO, QueryRMStockSummaryDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
 
 export const stockQueries = {
     list: (params: QueryRMStockDTO) =>
@@ -84,134 +91,50 @@ export const stockQueries = {
             queryKey: ["inventory.rm.stock", params],
             queryFn: () => stockService.list(params),
         }),
-    summary: () =>
+    summary: (params: QueryRMStockSummaryDTO) =>
         queryOptions({
-            queryKey: ["inventory.rm.stock.summary"],
-            queryFn: () => stockService.summary(),
+            queryKey: ["inventory.rm.stock.summary", params],
+            queryFn: () => stockService.summary(params),
             staleTime: 30_000,
         }),
 };
 ```
 
----
+## Hooks (`use.stock.ts`)
 
-## Hooks (Full Code — entity-prefixed per frontend-query-hooks SOP)
+| Hook | Kind | Behavior |
+| --- | --- | --- |
+| `useRMStockList(params)` | READ | `useQuery(stockQueries.list(params))` |
+| `useRMStockSummary(params)` | READ | `useQuery(stockQueries.summary(params))` |
+| `useFormRMStockAdjust(open?)` | WRITE | `useMutation<ResponseRMStockAdjustDTO, ApiClientError, RequestAdjustRMStockDTO>`, mutation key `["inventory.rm.stock", "adjust"]`. Returns the mutation, `idempotencyKey`, and `resetIdempotencyKey`. |
+| `useRMStockTableState()` | TableState | URL search state of `/inventory/rm/stock/`: search (debounce 500 ms), sort, page, `location_slug`, `period_month`, `stock_condition`. |
+| `useRMStockSummaryTableState()` | TableState | URL search state of `/inventory/rm/stock/summary/`. |
+| `useRMStockQuery(params)` | QueryWrapper | `{ data: items, meta, isLoading, isFetching, isError, refetch }` |
+| `useRMStockSummaryQuery(params)` | QueryWrapper | Same shape for the summary. |
+| `useRMStockLocationOptions()` | Options | `RAW_MATERIAL` warehouses (`warehouseQueries.list({ type: "RAW_MATERIAL", take: 100 })`). Value is the slug. |
+| `useRMStockPickerOptions()` | Options | RM list (`inventoryRmQueries.list({ take: 500 })`) for the RM select of the adjust dialog. |
 
-```ts
-// apps/web/src/features/inventory/rm/stock/use.stock.ts
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
-import { notificationAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
-import { stockQueries } from "./stock.queries";
-import * as stockService from "./stock.service";
-import type {
-    QueryRMStockDTO,
-    RequestAdjustRMStockDTO,
-    ResponseRMStockAdjustDTO,
-} from "@erp/shared/inventory/rm/stock/stock.schema";
+Adjust idempotency key:
 
-const ROUTE_ID = "/(application)/inventory/rm/stock/";
-const ROUTE_PATH = "/inventory/rm/stock/";
+1. The hook makes a new UUID when the dialog opens (`open` changes to `true`).
+2. A retry with the same payload sends the same key. The API then returns 200 with `replayed: true`.
+3. If the payload changes, the hook makes a new key before it sends the request.
+4. After a success, the hook makes a new key for the next adjust.
 
-// READ — list
-export function useRMStockList(params: QueryRMStockDTO) {
-    return useQuery(stockQueries.list(params));
-}
+Cache invalidation after a successful adjust: `invalidateAllRMStockCaches` invalidates `inventory.rm.stock`, `inventory.rm.stock.summary`, `["inventory", "rm", "stock", "summary"]`, `inventory-rm-stock`, the outlet stock root, and the forecast roots. The hook also calls `invalidateRecipeBom`.
 
-// READ — summary
-export function useRMStockSummary() {
-    return useQuery(stockQueries.summary());
-}
+## RBAC wiring (FE)
 
-// WRITE — adjust
-export function useFormRMStockAdjust() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" });
+| Gate | Location | Key |
+| --- | --- | --- |
+| Route guard (list, summary) | `app/(application)/inventory/rm/stock/index.tsx`, `.../summary/index.tsx` | `inventory:rm-stock:read` |
+| Route guard (import) | `app/(application)/inventory/rm/stock/import/index.tsx` | `inventory:rm-stock:write` |
+| Adjust action | `components/table/columns.tsx` → `<Can perm={PERMISSIONS.inventory.rmStockWrite}>` | `inventory:rm-stock:write` |
+| Sidebar | `components/layout/sidebar.config.ts` | read entries `inventory:rm-stock:read`, import entry `inventory:rm-stock:write` |
 
-    return useMutation<ResponseRMStockAdjustDTO, ApiClientError, RequestAdjustRMStockDTO>({
-        mutationKey: ["inventory.rm.stock", "adjust"],
-        mutationFn: (body) => stockService.adjust(body),
-        onSuccess: () => {
-            setNotif({ title: "Adjust Stok RM", message: "Stok berhasil diadjust" });
-            invalidate();
-        },
-    });
-}
+The API `requirePerm` is the security boundary. The FE gates are UX only.
 
-// TABLE STATE — URL-based
-export function useRMStockTableState() {
-    const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID });
-    const patch = useCallback(
-        (next: Partial<QueryRMStockDTO>) =>
-            navigate({ from: ROUTE_PATH, search: (prev: QueryRMStockDTO) => ({ ...prev, ...next }) }),
-        [navigate],
-    );
-
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch, patch]);
-
-    const sortBy = search.sortBy ?? "updated_at";
-    const sortOrder = search.sortOrder ?? "desc";
-    const onSort = useCallback(
-        (key: string) => patch({
-            sortBy: key as QueryRMStockDTO["sortBy"],
-            sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
-            page: 1,
-        }),
-        [sortBy, sortOrder, patch],
-    );
-
-    const resetFilters = () => {
-        setSearchInput("");
-        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
-    };
-
-    const queryParams = useMemo<QueryRMStockDTO>(
-        () => ({ take: search.take ?? 25, page: search.page ?? 1, search: search.search ?? undefined, sortBy, sortOrder }),
-        [search, sortBy, sortOrder],
-    );
-
-    return {
-        search: searchInput, setSearch: setSearchInput, sortBy, sortOrder, onSort, resetFilters, queryParams,
-        setPage: (p: number) => patch({ page: p }),
-        setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_slug,
-    };
-}
-
-// QUERY WRAPPER
-export function useRMStockQuery(params: QueryRMStockDTO) {
-    const q = useRMStockList(params);
-    return { data: q.data?.items ?? [], meta: q.data, isLoading: q.isLoading, isFetching: q.isFetching, isError: q.isError, refetch: q.refetch };
-}
-```
-
----
-
-## RBAC Wiring (FE — 3 gates, plan Task 9)
-
-Identik pola FG (lihat [`../../fg/stock/frontend-integration.md`](../../fg/stock/frontend-integration.md) §RBAC-Wiring), substitusi kunci:
-
-| Gate | Lokasi | Kunci |
-|---|---|---|
-| Route guard | `app/(application)/inventory/rm/stock/index.tsx` → `beforeLoad` + `requirePermission` | `inventory:rm:read` |
-| Tombol Adjust | `columns.tsx` → `<Can perm={PERMISSIONS.inventory.rmWrite}>` | `inventory:rm:write` |
-| Sidebar entry | `sidebar.config.ts` grup "Bahan Baku (RM)" → `{ title: "Stok RM", url: "/inventory/rm/stock", perm: PERMISSIONS.inventory.rmRead }` | `inventory:rm:read` |
-
-Detail step: plan Task 9 Step 3/4/4b.
-
----
-
-## CRUD Flow Diagram
-
-### Adjust IN/OUT
+## Adjust flow
 
 ```mermaid
 sequenceDiagram
@@ -219,53 +142,34 @@ sequenceDiagram
     participant FE
     participant BE
 
-    User->>FE: Klik "Adjust" pada row RM → isi mode/qty/reason
-    FE->>BE: POST /inventory/rm/stock/adjust
-    BE-->>FE: 201 { rm_name, location_code, qty, qty_before, movement_id }
-    FE->>FE: invalidateQueries(["inventory.rm.stock"])
-    FE-->>User: Toast "Stok berhasil diadjust" + table refetch
+    User->>FE: Open the adjust dialog, select month, mode, qty, reason
+    FE->>BE: POST /inventory/rm/stock/adjust (idempotency_key)
+    alt first request
+        BE-->>FE: 201 { rm_name, location_code, period_month, qty, qty_before, movement_id, replayed: false }
+    else identical retry
+        BE-->>FE: 200 { ..., replayed: true }
+    end
+    FE->>FE: invalidate the stock caches
+    FE-->>User: Toast "Stok berhasil diadjust"
 ```
 
----
+## BE edge cases
 
-## BE Edge Cases
+| Case | API behavior | FE behavior |
+| --- | --- | --- |
+| Past month selected | The delta also changes `GOOD` of every later month. | The dialog shows `Koreksi bulan lalu ikut memperbarui saldo GOOD bulan-bulan sesudahnya.` |
+| OUT more than `GOOD` now or in a later month | 400 `STOCK_INSUFFICIENT` | The dialog passes the error to `handleApiFormError`. |
+| Month outside the correction window | 400 `BAD_REQUEST` | The month select offers the current month and the 6 months before it (`last7MonthOptions`). |
+| `QC_INCOMING` warehouse | 400 `WAREHOUSE_STOCK_ROLE_INVALID` | Show the API message. |
+| Same key, other payload | 409 `IDEMPOTENCY_CONFLICT` | The hook makes a new key when the payload changes. |
+| `stock_condition` in the adjust body | 422 | The form does not send it. The adjust always targets `GOOD`. |
+| Outlet code as `location_slug` | 404 `NOT_FOUND` `Lokasi tidak ditemukan`. RM has no outlet location. | The location select shows `RAW_MATERIAL` warehouses only. |
+| `barcode` is `null` | The response has `barcode: null`. | The table shows `—`. |
+| `qty` with more than 2 decimals | 422 `VALIDATION_ERROR` | The qty input has a step of `0.01`. |
 
-Identik dengan FG Stock (lihat [`../../fg/stock/frontend-integration.md`](../../fg/stock/frontend-integration.md) §BE-Edge-Cases), tambahan RM-spesifik:
+## Import wizard contract
 
-| Case                                                        | Behavior BE                                                     | Yang FE handle                                     |
-| -------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
-| `location_slug` menunjuk ke Outlet (bukan Warehouse)              | `404 NOT_FOUND` "Lokasi tidak ditemukan" — RM tidak menerima Outlet, beda dari FG | Location picker FE untuk RM **hanya** menampilkan Warehouse `RAW_MATERIAL`, tidak ada Outlet |
-| `barcode` null pada FG/RM row                                    | Response `barcode: null`                                            | Tabel tampilkan `-` atau nama sebagai fallback saat `barcode` kosong |
-| Qty Decimal precision (mis. adjust `0.005`)                       | Disimpan `Decimal(18,2)` — presisi dibatasi 2 desimal di DB          | Form input qty pakai step `0.01`, tampilkan sesuai `Decimal(18,2)` |
-
----
-
-## Import Wizard Contract
-
-Identik pola FG (lihat [`../../fg/stock/frontend-integration.md`](../../fg/stock/frontend-integration.md) §"Import Wizard Contract"), substitusi `FG`→`RM`, `CODE`→`BARCODE`.
-
-### Shared Schema (Single Source)
-
-```ts
-// packages/shared/src/inventory/rm/stock/import/import.schema.ts — lihat README.md §3 untuk verbatim lengkap
-import type {
-    ResponseRMStockImportDTO,
-    ResponseRMStockImportPreviewDTO,
-    ResponseEnqueueRMStockImportDTO,
-    ResponseRMStockImportStatusDTO,
-} from "@erp/shared/inventory/rm/stock/import/import.schema";
-```
-
-### Endpoint Table
-
-| #   | Method | Full Path                                              | Perm                  | Body / Query                                | Status | Errors                     |
-| --- | ------ | -------------------------------------------------------- | ------------------------ | ---------------------------------------------- | ------ | --------------------------- |
-| 1   | `POST` | `/api/app/inventory/rm/stock/import/preview`              | `inventory:rm:write`     | multipart: `file` (CSV)                        | `201`  | `401`, `403`, `400`, `413`  |
-| 2   | `GET`  | `/api/app/inventory/rm/stock/import/preview/:import_id`   | `inventory:rm:read`      | param: `import_id`                             | `200`  | `401`, `403`, `404`         |
-| 3   | `POST` | `/api/app/inventory/rm/stock/import/execute`               | `inventory:rm:write`     | json: `{ import_id }`                          | `202`  | `401`, `403`, `422`, `400`, `409` |
-| 4   | `GET`  | `/api/app/inventory/rm/stock/import/status/:import_id`    | `inventory:rm:read`      | param: `import_id`                             | `200`  | `401`, `403`, `404`         |
-
-### Service (Full Code)
+### Service (`import/import.service.ts`)
 
 ```ts
 // apps/web/src/features/inventory/rm/stock/import/import.service.ts
@@ -275,6 +179,7 @@ import type {
   ResponseRMStockImportPreviewDTO,
   ResponseEnqueueRMStockImportDTO,
   ResponseRMStockImportStatusDTO,
+  RequestExecuteRMStockImportDTO,
 } from "@erp/shared/inventory/rm/stock/import/import.schema";
 
 const BASE = "/inventory/rm/stock/import";
@@ -291,11 +196,11 @@ export const getPreview = (
   apiFetch(`${BASE}/preview/${importId}`);
 
 export const execute = (
-  importId: string,
+  body: RequestExecuteRMStockImportDTO,
 ): Promise<ResponseEnqueueRMStockImportDTO> =>
   apiFetch(`${BASE}/execute`, {
     method: "POST",
-    json: { import_id: importId },
+    json: body,
   });
 
 export const getStatus = (
@@ -304,7 +209,7 @@ export const getStatus = (
   apiFetch(`${BASE}/status/${importId}`);
 ```
 
-### queryOptions Factory
+### queryOptions factory (`import/import.queries.ts`)
 
 ```ts
 // apps/web/src/features/inventory/rm/stock/import/import.queries.ts
@@ -331,105 +236,59 @@ export const rmStockImportQueries = {
 };
 ```
 
-### Hooks (Full Code)
+The status query polls every 700 ms until the state is `completed` or `failed`.
 
-```ts
-// apps/web/src/features/inventory/rm/stock/import/use.import.ts
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSetAtom } from "jotai";
-import { notificationAtom, errorAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
-import { FetchError } from "@/lib/utils/error";
-import { rmStockImportQueries } from "./import.queries";
-import * as rmStockImportService from "./import.service";
-import type {
-  ResponseRMStockImportDTO,
-  ResponseEnqueueRMStockImportDTO,
-} from "@erp/shared/inventory/rm/stock/import/import.schema";
+### Hooks (`import/use.import.ts`)
 
-export function useRMStockImportActions() {
-  const setNotif = useSetAtom(notificationAtom);
-  const setError = useSetAtom(errorAtom);
-  const qc = useQueryClient();
+| Hook | Kind | Behavior |
+| --- | --- | --- |
+| `useRMStockImportActions()` | ACTION | `preview` (mutation key `["inventory.rm.stock.import", "preview"]`) and `execute` (`["inventory.rm.stock.import", "execute"]`). A 413 on preview shows `Gagal: File melebihi batas maksimum baris (5000 baris).` Returns `invalidateRMStock()`. |
+| `useRMStockImportPreview(importId)` | READ | `useQuery(rmStockImportQueries.preview(importId))` |
+| `useRMStockImportStatus(importId)` | READ | Status query plus `done`, `failed`, `progress`, and `result`. |
 
-  const preview = useMutation<ResponseRMStockImportDTO, ApiClientError, File>({
-    mutationKey: ["inventory.rm.stock.import", "preview"],
-    mutationFn: (file) => rmStockImportService.preview(file),
-    onSuccess: (r) =>
-      setNotif({
-        title: "Preview Import Stok",
-        message: `${r.valid}/${r.total} baris valid`,
-      }),
-    onError: (err) => {
-      if (err.status === 413) {
-        setError({ message: "Gagal: File melebihi batas maksimum baris (5000 baris)." });
-      } else {
-        FetchError(err, setError);
-      }
-    },
-  });
+`invalidateRMStock()` invalidates `inventory.rm.stock` and calls `invalidateRecipeBom`.
 
-  const execute = useMutation<
-    ResponseEnqueueRMStockImportDTO,
-    ApiClientError,
-    string
-  >({
-    mutationKey: ["inventory.rm.stock.import", "execute"],
-    mutationFn: (importId) => rmStockImportService.execute(importId),
-    onSuccess: () =>
-      setNotif({
-        title: "Import Stok",
-        message: "Import diproses di latar belakang",
-      }),
-    onError: (err) => FetchError(err, setError),
-  });
+### Import flow
 
-  return {
-    preview,
-    execute,
-    invalidateRMStock: () =>
-      qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }),
-  };
-}
+```mermaid
+sequenceDiagram
+    actor User
+    participant FE
+    participant BE
 
-export function useRMStockImportPreview(importId: string) {
-  return useQuery(rmStockImportQueries.preview(importId));
-}
-
-export function useRMStockImportStatus(importId: string) {
-  const q = useQuery(rmStockImportQueries.status(importId));
-  const done = q.data?.state === "completed";
-  return {
-    ...q,
-    done,
-    failed: q.data?.state === "failed",
-    progress: q.data?.progress ?? 0,
-    result: q.data?.result,
-  };
-}
+    User->>FE: Upload CSV (BARCODE, LOCATION, CONDITION, QTY)
+    FE->>BE: POST /inventory/rm/stock/import/preview (multipart file)
+    BE-->>FE: 201 { import_id, total, valid, invalid, rows, createdAt }
+    User->>FE: Select the target month, then execute
+    FE->>BE: POST /inventory/rm/stock/import/execute { import_id, period_month }
+    BE-->>FE: 202 { import_id, jobId, state: "queued" }
+    loop every 700 ms until completed or failed
+        FE->>BE: GET /inventory/rm/stock/import/status/:import_id
+        BE-->>FE: 200 { state, progress, result? }
+    end
+    FE->>FE: invalidateRMStock()
 ```
 
-### Import Wizard Flow Diagram
+### BE edge cases (import)
 
-Identik FG — lihat [`../../fg/stock/frontend-integration.md`](../../fg/stock/frontend-integration.md) §"Import Wizard Flow Diagram", substitusi endpoint prefix `/inventory/rm/stock/import` dan header CSV `BARCODE`.
+| Case | API behavior |
+| --- | --- |
+| A file without `CONDITION` (old format) | 400 `Format file harus BARCODE/LOCATION/CONDITION/QTY. Kolom tidak ditemukan: CONDITION` |
+| `QTY` empty | The row is skipped. It is not in `rows`. |
+| `QTY 0` | Sets the condition balance of the target month to 0. |
+| Row for a `QC_INCOMING` warehouse | The row is invalid in the preview. |
+| Same `BARCODE`, `LOCATION`, `CONDITION` twice | Both rows are invalid. |
+| Later months | `execute` changes the target month only. Later month rows keep their values. |
+| Preview older than 300 s | `GET .../preview/:import_id` returns 404 and `execute` returns 400. Upload the file again. |
+| Second execute for the same `import_id` | 409 `Proses import sedang berjalan` while the lock exists. |
+| Result | `result` has `import_id`, `period_month`, `total`, `applied`, `unchanged`, `skipped`, and `warnings`. |
 
-### BE Edge Cases (Import)
+## §C integration-ready gate
 
-Identik FG (lihat [`../../fg/stock/frontend-integration.md`](../../fg/stock/frontend-integration.md) §"BE Edge Cases (Import)"), tambahan RM-spesifik:
-
-| Case                                                        | Behavior BE                                                     | Yang FE handle                                     |
-| -------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
-| `LOCATION` menunjuk ke kode Outlet                                | Tidak match — Outlet tidak masuk `knownLocations` lookup untuk RM   | Baris ditandai invalid `"Lokasi '<x>' tidak ditemukan"` sama seperti lokasi asal-asalan, tanpa pesan khusus "outlet not allowed" |
-| `barcode` di file tidak sama persis (case-sensitive)              | Exact match ke `RawMaterial.barcode` — tidak ada fuzzy/trim ekstra di luar Zod `.min(1).max(50)` | Dokumentasikan di UI: barcode harus persis sama dengan master data |
-
----
-
-## §C Integration-Ready Gate
-
-| #   | Gate                                                                     | Status                                                        |
-| --- | -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| 1   | Documented — request + response schema in `frontend-integration.md`        | ✅                                                                  |
-| 2   | Single source — BE & FE import same `@erp/shared/inventory/rm/stock/stock.schema` (+ `import/import.schema`) | ✅ (no mirror to diff)                                              |
-| 3   | Parse test passes — real BE response passes `ResponseRMStockListSchema.safeParse()` | ⬜ BE test TBD (Task 5 integration test)                            |
-| 4   | Postman entry — `Inventory/RM/Stock/` folder (+ `Import/` sub-folder) di collection | ✅                                                                  |
-| 5   | FE mock (opsional)                                                         | N/A — BE dan FE dibangun paralel begitu shared schema commit        |
+| Item | Status |
+| --- | --- |
+| Documented | This file and [`README.md`](./README.md). |
+| Single source | The FE imports `@erp/shared/inventory/rm/stock/**` directly. |
+| Parse test | S09 live check: the list, summary, adjust, and import preview responses pass the shared schemas (`docs/superpowers/reviews/2026-10-16-stock-condition-verification.md`). |
+| Postman | Folders `Inventory` → `RM` → `Stock` and `Inventory` → `RM` → `Stock` → `Import`. |
+| UIT | `docs/testing/inventory-stock-condition-fe-uit.md` |

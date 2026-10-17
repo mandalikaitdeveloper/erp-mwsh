@@ -15,6 +15,7 @@ import {
     type ForecastTrend,
 } from "../../internal/forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
+import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 
 export type ManualForecastRmRequest = Required<
     Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">
@@ -203,11 +204,7 @@ export const updateManualRmForecast = async (
             });
             const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
             const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
-            const stockAgg = await tx.rMStock.aggregate({
-                where: { rm_id, period_month: monthDate(year, month) },
-                _sum: { qty: true },
-            });
-            const currentStock = Number(stockAgg._sum.qty ?? 0);
+            const currentStock = (await loadOperationalRmStock(tx, [rm_id], month, year)).get(rm_id) ?? 0;
 
             if (isOthers) {
                 const resolvedBase = final_forecast ?? Number(existing?.base_forecast ?? 0);
@@ -347,11 +344,7 @@ export const updateSafetyRatioRm = async (
                 add_ss_ratio,
                 manualRatio,
             );
-            const stockAgg = await tx.rMStock.aggregate({
-                where: { rm_id, period_month: monthDate(year, month) },
-                _sum: { qty: true },
-            });
-            const currentStock = Number(stockAgg._sum.qty ?? 0);
+            const currentStock = (await loadOperationalRmStock(tx, [rm_id], month, year)).get(rm_id) ?? 0;
             const needProduce = calculateNeedProduce(
                 existing?.is_actionable ?? true,
                 resolvedFinal,

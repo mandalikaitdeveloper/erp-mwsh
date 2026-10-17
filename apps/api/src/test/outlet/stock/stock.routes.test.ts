@@ -18,7 +18,14 @@ const token = (perms: string[]) =>
 const get = (path: string, auth?: string) =>
     app.request(`${base}${path}`, { headers: auth ? { Authorization: `Bearer ${auth}` } : {} });
 
+async function cleanupBig() {
+    const outlets = await prisma.outlet.findMany({ where: { code: { startsWith: P } }, select: { id: true } });
+    await prisma.fGStock.deleteMany({ where: { location_id: { in: outlets.map((row) => row.id) } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+}
+
 beforeAll(async () => {
+    await cleanupBig();
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
     await prisma.outlet.create({ data: { code: `${P}A`, slug: "ostkr-a", name: "OSTKR A" } });
     stock = await token(["outlet:stock:read"]);
@@ -26,6 +33,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+    await cleanupBig();
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
 });
 
@@ -59,6 +67,27 @@ test("detail keeps a year below 0100 literal in period_month", async () => {
     const body = await res.json();
     expect(body.data.period_month).toBe("0050-03");
     expect(ResponseOutletStockDetailSchema.safeParse(body.data).success).toBe(true);
+});
+
+test("two GOOD rows of 600,000,000 return 200 and pass the shared response schemas", async () => {
+    await cleanupBig();
+    const outlet = await prisma.outlet.create({ data: { code: `${P}BIG`, slug: "ostkr-big", name: "OSTKR BIG" } });
+    const fg = (code: string) => prisma.finishGood.create({ data: { code: `${P}${code}`, slug: `ostkr-${code.toLowerCase()}`, name: `OSTKR ${code}` } });
+    const [fg1, fg2] = [await fg("FG1"), await fg("FG2")];
+    const period_month = new Date("2026-10-01T00:00:00.000Z");
+    await prisma.fGStock.createMany({ data: [fg1, fg2].map((row) => ({ fg_id: row.id, location_id: outlet.id, stock_condition: "GOOD" as const, period_month, qty: 600_000_000 })) });
+
+    const summary = await get(`?search=${P}BIG&period_month=2026-10`, stock);
+    expect(summary.status).toBe(200);
+    const summaryBody = await summary.json();
+    expect(summaryBody.data.items[0]).toMatchObject({ total_qty: 1_200_000_000, good_qty: 1_200_000_000, physical_qty: 1_200_000_000, available_qty: 1_200_000_000 });
+    expect(ResponseOutletStockSchema.array().safeParse(summaryBody.data.items).success).toBe(true);
+
+    const detail = await get("/ostkr-big?period_month=2026-10", stock);
+    expect(detail.status).toBe(200);
+    const detailBody = await detail.json();
+    expect(detailBody.data.summary).toMatchObject({ total_qty: 1_200_000_000, good_qty: 1_200_000_000, available_qty: 1_200_000_000 });
+    expect(ResponseOutletStockDetailSchema.safeParse(detailBody.data).success).toBe(true);
 });
 
 test("invalid query returns 422 and unknown slug returns 404", async () => {

@@ -11,7 +11,12 @@ import {
 } from "@/components/ui/dialog";
 import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
-import { Form } from "@/components/ui/form/main";
+import { Form as BaseForm } from "@/components/ui/form/main";
+
+// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
+const Form = BaseForm as React.ComponentType<
+    React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }
+>;
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { cn } from "@/lib/utils";
@@ -25,7 +30,7 @@ import {
     type RequestWarehouseDTO,
     type ResponseWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
-import { WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
+import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_OPTIONS } from "../warehouse.constants";
 
 interface Props {
     open: boolean;
@@ -38,6 +43,7 @@ interface Props {
 const DEFAULTS: RequestWarehouseDTO = {
     name: "",
     type: [],
+    stock_role: "STANDARD",
     address: null,
     latitude: null,
     longitude: null,
@@ -62,6 +68,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                 ? {
                       name: warehouse.name,
                       type: warehouse.type,
+                      stock_role: warehouse.stock_role,
                       address: warehouse.address,
                       latitude: warehouse.latitude,
                       longitude: warehouse.longitude,
@@ -138,7 +145,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                     </div>
                 </DialogHeader>
 
-                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <div className="py-2 flex flex-col gap-3">
                         <InputForm
                             required
@@ -157,12 +164,14 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                 {WAREHOUSE_TYPE.map((t) => {
                                     const active = selectedTypes.includes(t);
                                     return (
-                                        <button
+                                        <Button
                                             key={t}
                                             type="button"
+                                            variant={active ? "default" : "outline"}
+                                            size="sm"
                                             aria-pressed={active}
                                             className={cn(
-                                                "py-2 text-[10px] font-black uppercase tracking-widest rounded-md border transition-all",
+                                                "py-2 text-[10px] font-black uppercase tracking-widest",
                                                 active
                                                     ? "bg-primary text-primary-foreground border-primary"
                                                     : "bg-card text-muted-foreground border-border hover:border-primary/40",
@@ -170,13 +179,52 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                             onClick={() => toggleType(t)}
                                         >
                                             {WAREHOUSE_TYPE_LABELS[t]}
-                                        </button>
+                                        </Button>
                                     );
                                 })}
                             </div>
                             {form.formState.errors.type && (
                                 <p className="text-[11px] font-medium text-destructive mt-1">
                                     {form.formState.errors.type.message as string}
+                                </p>
+                            )}
+                        </div>
+
+                        <div>
+                            <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
+                                PERAN STOK
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {WAREHOUSE_STOCK_ROLE_OPTIONS.map((opt) => {
+                                    const active = (form.watch("stock_role") ?? "STANDARD") === opt.value;
+                                    return (
+                                        <Button
+                                            key={opt.value}
+                                            type="button"
+                                            variant={active ? "default" : "outline"}
+                                            size="sm"
+                                            aria-pressed={active}
+                                            className={cn(
+                                                "py-2 text-[10px] font-black uppercase tracking-widest",
+                                                active
+                                                    ? "bg-primary text-primary-foreground border-primary"
+                                                    : "bg-card text-muted-foreground border-border hover:border-primary/40",
+                                            )}
+                                            onClick={() =>
+                                                form.setValue("stock_role", opt.value, {
+                                                    shouldDirty: true,
+                                                    shouldValidate: true,
+                                                })
+                                            }
+                                        >
+                                            {opt.label}
+                                        </Button>
+                                    );
+                                })}
+                            </div>
+                            {form.formState.errors.stock_role && (
+                                <p className="text-[11px] font-medium text-destructive mt-1">
+                                    {form.formState.errors.stock_role.message as string}
                                 </p>
                             )}
                         </div>

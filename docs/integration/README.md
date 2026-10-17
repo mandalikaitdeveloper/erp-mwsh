@@ -49,10 +49,12 @@ Sertakan `requestId` saat Anda melapor masalah.
 | 401 | `INTEGRATION_UNAUTHORIZED` | Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa. |
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` | Admin menangguhkan client. |
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope untuk endpoint ini. |
+| 404 | `NOT_FOUND` | Code outlet tidak ada, atau ERP sudah menghapus outlet itu (endpoint stok outlet). |
 | 400 | `INVALID_INPUT` | Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi `details`. |
-| 422 | `VALIDATION_ERROR` | Query tidak valid. Lihat `details`. |
+| 422 | `VALIDATION_ERROR` | Param atau query tidak valid, atau `fg_codes` berisi code FG yang tidak dikenal. Lihat `details`. |
 | 429 | `RATE_LIMIT_EXCEEDED` | Client melewati batas request (default 600 per menit). IP tanpa key yang valid juga dapat melewati batas global. Tunggu `Retry-After` detik. |
 | 429 | `RATE_LIMIT_BLOCKED` | ERP memblokir IP sementara karena IP terus melewati batas global. `Retry-After` berisi sisa waktu blokir (detik). |
+| 503 | `INTEGRATION_BUSY` | Koneksi database ERP sedang penuh (endpoint stok outlet). Tunggu `Retry-After` detik, lalu ulangi request. |
 
 ## Katalog
 
@@ -64,7 +66,8 @@ Endpoint (scope `integration:catalog:read`):
 ### Identitas record
 
 - `slug` adalah ID yang stabil. Nilai `slug` tidak berubah bila nama berubah.
-- `code` adalah kode SKU. ERP tidak mengubah `code`.
+- `code` finished goods adalah kode SKU. ERP tidak mengubah `code` finished goods.
+- `code` outlet dapat diubah oleh admin ERP. Pakai `slug` outlet sebagai kunci tetap di sistem Anda.
 - ERP tidak menyimpan harga jual finished goods. Aplikasi Anda memiliki harga jual.
 
 ### Filter
@@ -126,16 +129,60 @@ Lakukan full sync dan rekonsiliasi minimal satu kali setiap 24 jam.
 
 Abaikan field yang tidak dikenal. ERP dapat menambah field baru di `v1`. Perubahan breaking hanya terjadi di `v2`.
 
+## Stok outlet
+
+Endpoint (scope `integration:outlet-stock:read`):
+
+- `GET /outlets/{code}/stock`: stok finished goods saat ini di satu outlet.
+
+### Arti "stok saat ini"
+
+- ERP mengubah stok hanya saat admin melakukan import stok FG atau adjust stok manual.
+- Penjualan di outlet tidak mengubah stok ERP. Stok ini tidak live.
+- Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.
+- Baca `last_updated_at` untuk menilai umur data stok outlet.
+
+### Request
+
+1. Ambil `code` outlet terbaru dari katalog outlet.
+2. URL-encode `code` di path. Contoh: `OUT#1` menjadi `OUT%231`.
+3. Untuk cek finished goods tertentu, kirim `fg_codes=FG-001,FG-002` (1–100 code unik, total maksimal 1900 karakter).
+4. Untuk mengambil semua stok outlet, jangan kirim `fg_codes`. Ulangi request dengan `cursor=next_cursor` sampai `next_cursor` bernilai null.
+
+Jangan kirim `take` atau `cursor` bersama `fg_codes`. ERP menolak kombinasi ini dengan 422.
+
+### Response
+
+- Tanpa `fg_codes`: ERP mengirim finished goods dengan `qty` lebih dari 0, urut `fg_slug`.
+- Dengan `fg_codes`: ERP mengirim semua finished goods yang diminta dalam satu response, urut `fg_slug`.
+- `qty` hanya menghitung stok layak jual (kondisi GOOD). Stok reject tidak dihitung.
+- `qty` 0 atau kurang berarti stok tidak tersedia.
+- `updated_at` null berarti ERP tidak punya data stok finished goods itu di outlet itu.
+- Response tidak berisi periode atau bulan stok.
+
+### Bila ERP mengirim 404
+
+Admin ERP dapat mengubah `code` outlet. Bila Anda menerima 404, lakukan langkah ini:
+
+1. Cari outlet di katalog outlet dengan `slug` yang Anda simpan.
+2. Simpan `code` baru dari katalog.
+3. Ulangi request stok dengan `code` baru.
+
 ## Belum tersedia di v1
 
-Fitur ini belum tersedia: stok, reservasi (reserve, commit, release), riwayat mutasi stok, koreksi stok, ringkasan stok, allowlist barang atau gudang per client, dan harga jual.
-ERP saat ini menyimpan stok sebagai snapshot bulanan. Spec terpisah akan merancang kebutuhan ini.
+Fitur ini belum tersedia: stok real-time, stok gudang, reservasi (reserve, commit, release), riwayat mutasi stok, koreksi stok lewat API, allowlist barang atau gudang per client, dan harga jual.
+ERP saat ini menyimpan stok per bulan. Spec terpisah akan merancang stok real-time.
 
 ## Contoh
 
 ```bash
 curl -s -H "Authorization: Bearer $ERP_API_KEY" \
   "https://<host-erp>/api/integration/v1/catalog/finished-goods?updated_since=2026-10-01T00:00:00Z&take=500"
+```
+
+```bash
+curl -s -H "Authorization: Bearer $ERP_API_KEY" \
+  "https://<host-erp>/api/integration/v1/outlets/KMG/stock?fg_codes=FG-001,FG-002"
 ```
 
 Untuk membuat client Go, jalankan:
@@ -149,8 +196,8 @@ Perintah ini sudah diuji dengan `oapi-codegen v2.8.0` dan Go 1.26. Hasil `go bui
 ## Uji lokal (developer ERP)
 
 1. Jalankan Postgres, Redis, dan API server (`cd apps/api && bun src/server.ts`).
-2. Buat client dan key: `SEED_TARGET_DB=<nama-db> bun run integration:seed-client [code] [name]`.
-3. Uji semua endpoint dari file OpenAPI: `ERP_API_KEY=<key> bun run integration:smoke`.
+2. Buat client dan key: `SEED_TARGET_DB=<nama-db> bun run integration:seed-client [code] [name]`. Client baru dari script ini punya semua scope integrasi.
+3. Uji semua endpoint dari file OpenAPI: `ERP_API_KEY=<key> bun run integration:smoke`. Smoke test memanggil endpoint stok outlet dengan code outlet pertama dari katalog outlet. Bila katalog outlet kosong, smoke test mencetak `[SKIP]` untuk endpoint itu. Bila lookup katalog outlet gagal, smoke test mencetak `[FAIL] lookup code outlet → HTTP <status>` dan keluar dengan kode 1.
 
 ## Catatan operasional
 

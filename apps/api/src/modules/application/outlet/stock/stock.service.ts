@@ -11,8 +11,17 @@ import type {
 } from "./stock.schema.js";
 import { formatPeriodMonth, likePattern, resolvePeriodMonth } from "./stock.utils.js";
 
+type BalanceKey = "good_qty" | "reject_qty" | "physical_qty" | "available_qty";
 // SUM over Int qty can exceed int4, so Postgres returns bigint (Prisma: BigInt).
-type SummaryRow = Omit<ResponseOutletStockDTO, "total_qty"> & { total_qty: bigint };
+type BigBalances = { total_qty: bigint; good_qty: bigint; reject_qty: bigint };
+type SummaryRow = Omit<ResponseOutletStockDTO, "total_qty" | BalanceKey> & BigBalances;
+
+// Outlet FG balances: physical = GOOD + REJECT; available = GOOD (an outlet is an operational location).
+const toBalances = (row: BigBalances): Pick<ResponseOutletStockDTO, "total_qty" | BalanceKey> => {
+    const physical = toSafeNumber(row.total_qty);
+    const good = toSafeNumber(row.good_qty);
+    return { total_qty: physical, good_qty: good, reject_qty: toSafeNumber(row.reject_qty), physical_qty: physical, available_qty: good };
+};
 type CountRow = { total: number };
 
 // Numbers above 2^53 cannot round-trip through JSON numbers; fail loudly instead of corrupting.
@@ -54,23 +63,35 @@ export const list = async (
     const [items, counts] = await Promise.all([
         prisma.$queryRaw<SummaryRow[]>`
             WITH latest AS (
-                SELECT DISTINCT ON (s.fg_id, s.location_id) s.location_id, s.qty, s.updated_at
+                SELECT DISTINCT ON (s.fg_id, s.location_id, s.stock_condition) s.fg_id, s.location_id, s.stock_condition, s.qty, s.updated_at
                 FROM fg_stocks s
                 JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
                 WHERE s.period_month <= ${period}
                   AND s.location_id IN (SELECT id FROM outlets WHERE deleted_at IS NULL)
-                ORDER BY s.fg_id, s.location_id, s.period_month DESC
+                ORDER BY s.fg_id, s.location_id, s.stock_condition, s.period_month DESC
+            ), per_fg AS (
+                SELECT location_id, fg_id,
+                       SUM(qty) AS physical,
+                       COALESCE(SUM(qty) FILTER (WHERE stock_condition = 'GOOD'), 0) AS good,
+                       COALESCE(SUM(qty) FILTER (WHERE stock_condition = 'REJECT'), 0) AS reject,
+                       MAX(updated_at) AS updated_at
+                FROM latest
+                GROUP BY location_id, fg_id
             ), agg AS (
                 SELECT location_id,
-                       COUNT(*) FILTER (WHERE qty > 0)::int AS sku_count,
-                       COALESCE(SUM(qty) FILTER (WHERE qty > 0), 0)::bigint AS total_qty,
+                       COUNT(*) FILTER (WHERE physical > 0)::int AS sku_count,
+                       COALESCE(SUM(physical), 0)::bigint AS total_qty,
+                       COALESCE(SUM(good), 0)::bigint AS good_qty,
+                       COALESCE(SUM(reject), 0)::bigint AS reject_qty,
                        MAX(updated_at) AS last_updated_at
-                FROM latest
+                FROM per_fg
                 GROUP BY location_id
             )
             SELECT o.slug, o.code, o.name, o.type::text AS type,
                    COALESCE(a.sku_count, 0)::int AS sku_count,
                    COALESCE(a.total_qty, 0)::bigint AS total_qty,
+                   COALESCE(a.good_qty, 0)::bigint AS good_qty,
+                   COALESCE(a.reject_qty, 0)::bigint AS reject_qty,
                    a.last_updated_at
             FROM outlets o
             LEFT JOIN agg a ON a.location_id = o.id
@@ -82,7 +103,7 @@ export const list = async (
     ]);
 
     return {
-        items: items.map((row) => ({ ...row, total_qty: toSafeNumber(row.total_qty) })),
+        items: items.map((row) => ({ ...row, ...toBalances(row) })),
         total: counts[0]?.total ?? 0,
         page: query.page,
         take,
@@ -90,8 +111,8 @@ export const list = async (
     };
 };
 
-type DetailItemRow = ResponseOutletStockDetailDTO["items"][number];
-type DetailSummaryRow = Omit<ResponseOutletStockDetailDTO["summary"], "total_qty"> & { total_qty: bigint };
+type DetailItemRow = Omit<ResponseOutletStockDetailDTO["items"][number], "qty" | BalanceKey> & { qty: bigint; good_qty: bigint; reject_qty: bigint };
+type DetailSummaryRow = Omit<ResponseOutletStockDetailDTO["summary"], "total_qty" | BalanceKey> & BigBalances;
 
 const DETAIL_SORT: Record<QueryOutletStockDetailDTO["sortBy"], Prisma.Sql> = {
     code: Prisma.sql`f.code`,
@@ -113,12 +134,20 @@ export const detail = async (
     const { skip, take } = GetPagination(query.page, query.take);
     const period = resolvePeriodMonth(query.period_month);
     const latest = Prisma.sql`
-        latest AS (
-            SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at
+        conditions AS (
+            SELECT DISTINCT ON (s.fg_id, s.stock_condition) s.fg_id, s.stock_condition, s.qty, s.updated_at
             FROM fg_stocks s
             JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
             WHERE s.location_id = ${outlet.id} AND s.period_month <= ${period}
-            ORDER BY s.fg_id, s.period_month DESC
+            ORDER BY s.fg_id, s.stock_condition, s.period_month DESC
+        ), latest AS (
+            SELECT fg_id,
+                   SUM(qty)::bigint AS qty,
+                   COALESCE(SUM(qty) FILTER (WHERE stock_condition = 'GOOD'), 0)::bigint AS good_qty,
+                   COALESCE(SUM(qty) FILTER (WHERE stock_condition = 'REJECT'), 0)::bigint AS reject_qty,
+                   MAX(updated_at) AS updated_at
+            FROM conditions
+            GROUP BY fg_id
         )`;
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
     if (!query.include_zero) conditions.push(Prisma.sql`l.qty > 0`);
@@ -132,7 +161,9 @@ export const detail = async (
         prisma.$queryRaw<DetailSummaryRow[]>`
             WITH ${latest}
             SELECT COUNT(*) FILTER (WHERE qty > 0)::int AS sku_count,
-                   COALESCE(SUM(qty) FILTER (WHERE qty > 0), 0)::bigint AS total_qty,
+                   COALESCE(SUM(qty), 0)::bigint AS total_qty,
+                   COALESCE(SUM(good_qty), 0)::bigint AS good_qty,
+                   COALESCE(SUM(reject_qty), 0)::bigint AS reject_qty,
                    MAX(updated_at) AS last_updated_at
             FROM latest
         `,
@@ -140,7 +171,7 @@ export const detail = async (
             WITH ${latest}
             SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name,
                    c.name AS category_name, z.size AS size, u.name AS unit_name,
-                   l.qty, l.updated_at
+                   l.qty, l.good_qty, l.reject_qty, l.updated_at
             FROM latest l
             JOIN finish_goods f ON f.id = l.fg_id
             LEFT JOIN finish_good_categories c ON c.id = f.category_id
@@ -159,13 +190,17 @@ export const detail = async (
         `,
     ]);
 
+    const summaryRow = summaryRows[0];
     return {
         outlet: { slug: outlet.slug, code: outlet.code, name: outlet.name, type: outlet.type },
         period_month: formatPeriodMonth(period),
-        summary: summaryRows[0]
-            ? { ...summaryRows[0], total_qty: toSafeNumber(summaryRows[0].total_qty) }
-            : { sku_count: 0, total_qty: 0, last_updated_at: null },
-        items,
+        summary: summaryRow
+            ? { ...summaryRow, ...toBalances(summaryRow) }
+            : { sku_count: 0, ...toBalances({ total_qty: 0n, good_qty: 0n, reject_qty: 0n }), last_updated_at: null },
+        items: items.map((item) => {
+            const { total_qty: qty, ...balances } = toBalances({ total_qty: item.qty, good_qty: item.good_qty, reject_qty: item.reject_qty });
+            return { ...item, qty, ...balances };
+        }),
         total: counts[0]?.total ?? 0,
         page: query.page,
         take,

@@ -97,6 +97,7 @@ The responses do not include internal IDs (`Outlet.id`, `FinishGood.id`, `locati
 - **P:** the first day of `period_month` in UTC. If `period_month` is absent, P is the first day of the current UTC month.
 - **FG:** only rows of FG with `finish_goods.deleted_at IS NULL` count. The FG status is not filtered.
 - **Outlet:** only outlets with `outlets.deleted_at IS NULL` show. A trashed outlet returns 404 on the detail route.
+- **Balance limits:** `good_qty`, `reject_qty`, `physical_qty`, and `available_qty` are sums. They use `FGStockBalanceQuantitySchema`: an integer from 0 to `Number.MAX_SAFE_INTEGER`, without the 1,000,000,000 command cap.
 - **Location:** `fg_stocks.location_id` is polymorphic. The service reads only rows where `location_id` is an outlet ID. Warehouse rows never show in an outlet row.
 - **Counts:** qty 0 and negative qty do not count in `sku_count` and `total_qty`. Outlets without stock show `sku_count = 0`, `total_qty = 0`, `last_updated_at = null`.
 - **Detail rows:** if `include_zero = false`, rows with qty ≤ 0 do not show. If `include_zero = true`, they show.

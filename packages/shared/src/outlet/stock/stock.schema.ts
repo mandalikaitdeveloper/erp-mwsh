@@ -1,12 +1,21 @@
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 import { OUTLET_TYPE } from "../../enums.js";
+import { FGStockBalanceQuantitySchema } from "../../inventory/stock-condition/stock-condition.schema.js";
 
 const PeriodMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format bulan YYYY-MM");
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
 const take = zQueryNumber.pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25);
 const search = z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional();
 const sortOrder = z.enum(["asc", "desc"]).default("asc");
+
+// Outlet FG balances: physical = GOOD + REJECT; available = GOOD. total_qty and qty stay physical.
+const fgBalances = {
+  good_qty: FGStockBalanceQuantitySchema,
+  reject_qty: FGStockBalanceQuantitySchema,
+  physical_qty: FGStockBalanceQuantitySchema,
+  available_qty: FGStockBalanceQuantitySchema,
+};
 
 export const OUTLET_STOCK_SORT_KEYS = ["code", "name", "sku_count", "total_qty", "last_updated_at"] as const;
 export const OUTLET_STOCK_DETAIL_SORT_KEYS = ["code", "name", "qty", "updated_at"] as const;
@@ -30,6 +39,7 @@ export const ResponseOutletStockSchema = z.object({
   type: z.enum(OUTLET_TYPE),
   sku_count: z.number().int().nonnegative(),
   total_qty: z.number().int(),
+  ...fgBalances,
   last_updated_at: zDate.nullable(),
 });
 export type ResponseOutletStockDTO = z.infer<typeof ResponseOutletStockSchema>;
@@ -54,6 +64,7 @@ export type QueryOutletStockDetailDTO = z.infer<typeof QueryOutletStockDetailSch
 const OutletStockSummarySchema = z.object({
   sku_count: z.number().int().nonnegative(),
   total_qty: z.number().int(),
+  ...fgBalances,
   last_updated_at: zDate.nullable(),
 });
 
@@ -74,6 +85,7 @@ export const ResponseOutletStockDetailSchema = z.object({
     size: z.number().int().nullable(),
     unit_name: z.string().nullable(),
     qty: z.number().int(),
+    ...fgBalances,
     updated_at: zDate,
   })),
   total: z.number().int().nonnegative(),

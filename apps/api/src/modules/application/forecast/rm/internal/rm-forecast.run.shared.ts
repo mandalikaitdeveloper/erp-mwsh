@@ -25,6 +25,7 @@ import {
     type ForecastTrend,
 } from "../../internal/forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
+import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import {
     RM_SELECT,
     type ForecastRmPeriod,
@@ -609,14 +610,7 @@ export const runRmForecast = async (
     const [issuanceRows, currentStockRows, existingForecasts, setting, preferredSuppliers, forecastParams] =
         await Promise.all([
             fetchBomSalesMap(db, rmIds, histPeriods),
-            db.rMStock.groupBy({
-                by: ["rm_id"] as ["rm_id"],
-                _sum: { qty: true },
-                where: {
-                    rm_id: { in: rmIds },
-                    period_month: monthDate(start_year, start_month),
-                },
-            }),
+            loadOperationalRmStock(db, rmIds, start_month, start_year),
             db.rMForecast.findMany({
                 where: {
                     rm_id: { in: rmIds },
@@ -643,9 +637,7 @@ export const runRmForecast = async (
         ]);
 
     const issuanceMap = issuanceRows;
-    const stockMap = new Map<string, number>(
-        currentStockRows.map((r) => [r.rm_id, Number(r._sum.qty ?? 0)] as [string, number]),
-    );
+    const stockMap = currentStockRows;
     const addRatioMap = new Map<string, number>();
     for (const f of existingForecasts) {
         addRatioMap.set(`${f.rm_id}|${f.month}|${f.year}`, Number(f.additional_ratio ?? 0));

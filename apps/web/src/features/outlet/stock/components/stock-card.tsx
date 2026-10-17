@@ -1,5 +1,5 @@
-import { useMemo, useCallback } from "react";
-import { Search, AlertTriangle, Boxes, Hash, Calendar } from "lucide-react";
+import { useMemo, useCallback, useState } from "react";
+import { Search, AlertTriangle, Boxes, Hash, Calendar, CheckCircle2 } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -14,7 +14,8 @@ import { ApiClientError } from "@/lib/api";
 import type { QueryOutletStockDetailDTO } from "@erp/shared/outlet/stock/stock.schema";
 import { useOutletStockDetail, useOutletStockDetailTableState } from "../use.stock";
 import { formatQty, formatStockDate } from "../format";
-import { getOutletStockDetailColumns } from "./detail-columns";
+import { getOutletStockDetailColumns, type StockDetailItem } from "./detail-columns";
+import { FGRejectDialog, type RejectTarget } from "@/features/inventory/fg/stock/reject/components/reject-dialog";
 
 export function OutletStockCard({
     slug,
@@ -36,6 +37,7 @@ export function OutletStockCard({
         enabled && !trashed,
     );
     const { patch, search, setSearch } = useOutletStockDetailTableState(query, navigate);
+    const [rejectTarget, setRejectTarget] = useState<RejectTarget | null>(null);
 
     const onSort = useCallback(
         (key: string) => {
@@ -55,8 +57,18 @@ export function OutletStockCard({
                 sortBy: query.sortBy,
                 sortOrder: query.sortOrder,
                 onSort,
+                onReject: (item: StockDetailItem) => {
+                    setRejectTarget({
+                        fgSlug: item.fg_slug,
+                        fgName: item.fg_name,
+                        fgCode: item.fg_code,
+                        locationType: "OUTLET",
+                        locationSlug: slug,
+                        goodQty: item.good_qty,
+                    });
+                },
             }),
-        [query.sortBy, query.sortOrder, onSort],
+        [query.sortBy, query.sortOrder, onSort, slug],
     );
 
     const monthPickerValue = useMemo(() => {
@@ -112,7 +124,7 @@ export function OutletStockCard({
                 </div>
 
                 {data && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                         <InfoTile
                             icon={<Boxes className="size-3.5 text-primary" />}
                             label="SKU berstok"
@@ -120,10 +132,28 @@ export function OutletStockCard({
                             {formatQty(data.summary.sku_count)}
                         </InfoTile>
                         <InfoTile
-                            icon={<Hash className="size-3.5 text-info" />}
-                            label="Total qty"
+                            icon={<Hash className="size-3.5 text-foreground" />}
+                            label="Total Fisik"
                         >
                             {formatQty(data.summary.total_qty)}
+                        </InfoTile>
+                        <InfoTile
+                            icon={<CheckCircle2 className="size-3.5 text-success" />}
+                            label="Good"
+                        >
+                            {formatQty(data.summary.good_qty)}
+                        </InfoTile>
+                        <InfoTile
+                            icon={<AlertTriangle className="size-3.5 text-destructive" />}
+                            label="Reject"
+                        >
+                            {formatQty(data.summary.reject_qty)}
+                        </InfoTile>
+                        <InfoTile
+                            icon={<Hash className="size-3.5 text-primary" />}
+                            label="Tersedia"
+                        >
+                            {formatQty(data.summary.available_qty)}
                         </InfoTile>
                         <InfoTile
                             icon={<Calendar className="size-3.5 text-muted-foreground" />}
@@ -216,6 +246,14 @@ export function OutletStockCard({
                     />
                 )}
             </CardContent>
+
+            {rejectTarget && (
+                <FGRejectDialog
+                    open={rejectTarget !== null}
+                    onOpenChange={(v) => { if (!v) setRejectTarget(null); }}
+                    target={rejectTarget}
+                />
+            )}
         </Card>
     );
 }

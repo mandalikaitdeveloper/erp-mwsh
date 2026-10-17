@@ -49,11 +49,47 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
         },
         ...locColumns,
         {
+            id: "good_qty",
+            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-success">GOOD</span>,
+            cell: ({ row }) => (
+                <span className="font-mono font-bold text-sm text-foreground">
+                    {row.original.good_qty ?? 0}
+                </span>
+            ),
+        },
+        {
+            id: "hold_qty",
+            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-warning">HOLD</span>,
+            cell: ({ row }) => (
+                <span className="font-mono font-bold text-sm text-foreground">
+                    {row.original.hold_qty ?? 0}
+                </span>
+            ),
+        },
+        {
+            id: "reject_qty",
+            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-destructive">REJECT</span>,
+            cell: ({ row }) => (
+                <span className="font-mono font-bold text-sm text-foreground">
+                    {row.original.reject_qty ?? 0}
+                </span>
+            ),
+        },
+        {
+            id: "available_qty",
+            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-primary">TERSEDIA</span>,
+            cell: ({ row }) => (
+                <span className="font-mono font-bold text-sm text-foreground">
+                    {row.original.available_qty ?? 0}
+                </span>
+            ),
+        },
+        {
             id: "total",
             header: () => <span className="text-[9px] uppercase font-black tracking-widest text-muted-foreground">TOTAL</span>,
             cell: ({ row }) => (
-                <span className={`font-mono font-bold text-sm ${row.original.total < 0 ? "text-destructive" : "text-foreground"}`}>
-                    {row.original.total}
+                <span className={`font-mono font-bold text-sm ${(row.original.total ?? 0) < 0 ? "text-destructive" : "text-foreground"}`}>
+                    {row.original.total ?? row.original.physical_qty ?? 0}
                 </span>
             ),
         },

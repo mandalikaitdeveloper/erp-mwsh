@@ -1,6 +1,6 @@
 import type { ErrorHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { AppError, ValidationError } from '../lib/errors.js';
+import { AppError, ServiceUnavailableError, ValidationError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 
 export const errorHandler: ErrorHandler = (err, c) => {
@@ -21,6 +21,9 @@ export const errorHandler: ErrorHandler = (err, c) => {
   }
 
   if (err instanceof AppError) {
+    if (err instanceof ServiceUnavailableError && err.retryAfterSeconds !== undefined) {
+      c.header('Retry-After', String(err.retryAfterSeconds));
+    }
     return c.json(
       {
         success: false,

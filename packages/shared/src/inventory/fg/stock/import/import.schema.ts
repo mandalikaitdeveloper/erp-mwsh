@@ -1,10 +1,13 @@
 import { z } from "zod";
 
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
+import { FGStockCondition } from "../../../../enums.js";
+import { FGStockNonnegativeQuantitySchema } from "../../../stock-condition/stock-condition.schema.js";
 
 export const FG_STOCK_IMPORT_HEADERS = {
   code: "CODE",
   location: "LOCATION",
+  condition: "CONDITION",
   qty: "QTY",
 } as const;
 
@@ -17,9 +20,14 @@ export const FGStockImportRowSchema = z.object({
     .string()
     .min(1, "LOCATION wajib diisi")
     .max(255),
+  // QTY sets the absolute balance of this condition only; 0 sets it to zero. FG has no HOLD.
+  [FG_STOCK_IMPORT_HEADERS.condition]: z.enum(FGStockCondition, {
+    error: "CONDITION wajib GOOD atau REJECT",
+  }),
   [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
+    z.number({ error: "QTY wajib berupa angka" }).int("QTY harus integer").min(0, "QTY harus >= 0")
+      .pipe(FGStockNonnegativeQuantitySchema),
   ),
 });
 export type FGStockImportRowDTO = z.input<typeof FGStockImportRowSchema>;
@@ -42,6 +50,7 @@ export type ParamFGStockImportDTO = z.infer<typeof ParamFGStockImportSchema>;
 export type FGStockImportPreviewRow = {
   code: string;
   location: string;
+  condition: string;
   qty: number;
   errors: string[];
 };

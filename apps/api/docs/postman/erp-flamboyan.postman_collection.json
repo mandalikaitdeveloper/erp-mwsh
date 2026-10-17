@@ -88,6 +88,36 @@
       "key": "year",
       "value": "2026",
       "type": "string"
+    },
+    {
+      "key": "fg_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "stock_condition_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reject_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reject_version",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reject_attachment_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reject_occurred_on",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -7613,12 +7643,391 @@
                         "adjust"
                       ]
                     },
-                    "description": "Manual adjust stok FG (IN/OUT). Row-locked via SELECT...FOR UPDATE untuk cegah lost-update pada adjust bersamaan. Requires `inventory:fg:write`. Lazy-seed: row stock dibuat otomatis saat first IN.",
+                    "description": "Manual adjust stok FG (IN/OUT) on GOOD only. Requires inventory:fg-stock:write. Body: fg_slug, location_slug (FG warehouse slug or outlet code), optional period_month (YYYY-MM, 6 months back at most), mode, qty (integer > 0), reason, idempotency_key (UUID, required). stock_condition is not accepted. 201 replayed=false; 200 replay of the same key and payload (replayed=true); 400 WAREHOUSE_STOCK_ROLE_INVALID or STOCK_INSUFFICIENT; 404; 409 IDEMPOTENCY_CONFLICT; 422 without idempotency_key.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n    \"fg_id\": \"{{fg_id}}\",\n    \"location_id\": \"{{location_id}}\",\n    \"mode\": \"IN\",\n    \"qty\": 10,\n    \"reason\": \"Opening stock\"\n}"
+                      "raw": "{\n    \"fg_slug\": \"{{fg_slug}}\",\n    \"location_slug\": \"{{warehouse_slug}}\",\n    \"mode\": \"IN\",\n    \"qty\": 10,\n    \"reason\": \"Opening stock\",\n    \"idempotency_key\": \"{{$guid}}\"\n}"
                     }
                   }
+                },
+                {
+                  "name": "Reject",
+                  "description": "FG reject GOOD -> REJECT per location, reversal, and attachments. Base: /api/app/inventory/fg/stock/rejects. Docs: docs/application/inventory/fg/stock/reject/README.md",
+                  "item": [
+                    {
+                      "name": "Create FG Reject",
+                      "request": {
+                        "method": "POST",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          },
+                          {
+                            "key": "Content-Type",
+                            "value": "application/json",
+                            "type": "text"
+                          }
+                        ],
+                        "body": {
+                          "mode": "raw",
+                          "raw": "{\n  \"fg_slug\": \"{{fg_slug}}\",\n  \"location_type\": \"WAREHOUSE\",\n  \"location_slug\": \"{{warehouse_slug}}\",\n  \"occurred_on\": \"{{reject_occurred_on}}\",\n  \"qty\": 1,\n  \"reason\": \"Kemasan rusak\",\n  \"notes\": \"Opsional\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                          "options": {
+                            "raw": {
+                              "language": "json"
+                            }
+                          }
+                        },
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/fg/stock/rejects",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "fg",
+                            "stock",
+                            "rejects"
+                          ]
+                        },
+                        "description": "Move qty from GOOD to REJECT at one location. Requires inventory:fg-stock:reject. 201 new document; 200 replay of the same idempotency_key and payload; 400 STOCK_INSUFFICIENT, STOCK_DATE_INVALID, WAREHOUSE_STOCK_ROLE_INVALID; 404 STOCK_ITEM_NOT_FOUND, STOCK_LOCATION_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT, STOCK_POSTING_CONFLICT; 422."
+                      },
+                      "event": [
+                        {
+                          "listen": "prerequest",
+                          "script": {
+                            "type": "text/javascript",
+                            "exec": [
+                              "// Business date today in Asia/Jakarta (UTC+7).",
+                              "pm.collectionVariables.set(\"reject_occurred_on\", new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10));"
+                            ]
+                          }
+                        },
+                        {
+                          "listen": "test",
+                          "script": {
+                            "type": "text/javascript",
+                            "exec": [
+                              "pm.test(\"Create responds 201 or replay 200\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                              "const d = pm.response.json().data;",
+                              "pm.collectionVariables.set(\"reject_slug\", d.slug);",
+                              "pm.collectionVariables.set(\"reject_version\", String(d.version));"
+                            ]
+                          }
+                        }
+                      ],
+                      "response": []
+                    },
+                    {
+                      "name": "List FG Rejects",
+                      "request": {
+                        "method": "GET",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/fg/stock/rejects?page=1&take=25",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "fg",
+                            "stock",
+                            "rejects"
+                          ],
+                          "query": [
+                            {
+                              "key": "page",
+                              "value": "1"
+                            },
+                            {
+                              "key": "take",
+                              "value": "25"
+                            }
+                          ]
+                        },
+                        "description": "Paginated FG reject and reversal documents. Requires inventory:fg-stock:read and inventory:fg-stock:reject. Query: search (document_number prefix, FG code or name), status, fg_slug, location_type, location_slug, date_from, date_to, page, take (max 100), sortBy, sortOrder. 200; 401; 403; 422."
+                      },
+                      "event": [
+                        {
+                          "listen": "test",
+                          "script": {
+                            "type": "text/javascript",
+                            "exec": [
+                              "pm.test(\"List responds 200\", () => pm.response.to.have.status(200));"
+                            ]
+                          }
+                        }
+                      ],
+                      "response": []
+                    },
+                    {
+                      "name": "Detail FG Reject",
+                      "request": {
+                        "method": "GET",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/fg/stock/rejects/{{reject_slug}}",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "fg",
+                            "stock",
+                            "rejects",
+                            "{{reject_slug}}"
+                          ]
+                        },
+                        "description": "One FG reject document with balances and attachments. Requires inventory:fg-stock:read and inventory:fg-stock:reject. 200; 401; 403; 404 STOCK_DOCUMENT_NOT_FOUND."
+                      },
+                      "event": [
+                        {
+                          "listen": "test",
+                          "script": {
+                            "type": "text/javascript",
+                            "exec": [
+                              "pm.test(\"Detail responds 200\", () => pm.response.to.have.status(200));",
+                              "pm.collectionVariables.set(\"reject_version\", String(pm.response.json().data.version));"
+                            ]
+                          }
+                        }
+                      ],
+                      "response": []
+                    },
+                    {
+                      "name": "Upload FG Reject Attachment",
+                      "request": {
+                        "method": "POST",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "body": {
+                          "mode": "formdata",
+                          "formdata": [
+                            {
+                              "key": "file",
+                              "type": "file",
+                              "src": []
+                            },
+                            {
+                              "key": "title",
+                              "value": "Foto kemasan",
+                              "type": "text"
+                            },
+                            {
+                              "key": "expected_version",
+                              "value": "{{reject_version}}",
+                              "type": "text"
+                            },
+                            {
+                              "key": "idempotency_key",
+                              "value": "{{$guid}}",
+                              "type": "text"
+                            }
+                          ]
+                        },
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/fg/stock/rejects/{{reject_slug}}/attachments",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "fg",
+                            "stock",
+                            "rejects",
+                            "{{reject_slug}}",
+                            "attachments"
+                          ]
+                        },
+                        "description": "Multipart upload. File: PDF, JPEG, PNG, or WebP, maximum 50 MiB, content must match the MIME. Maximum 30 active attachments. Requires inventory:fg-stock:reject. 201; 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422."
+                      },
+                      "event": [
+                        {
+                          "listen": "test",
+                          "script": {
+                            "type": "text/javascript",
+                            "exec": [
+                              "pm.test(\"Upload responds 201 or replay 200\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                              "pm.collectionVariables.set(\"reject_attachment_slug\", pm.response.json().data.slug);"
+                            ]
+                          }
+                        }
+                      ],
+                      "response": []
+                    },
+                    {
+                      "name": "Download FG Reject Attachment",
+                      "request": {
+                        "method": "GET",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/fg/stock/rejects/{{reject_slug}}/attachments/{{reject_attachment_slug}}/download",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "fg",
+                            "stock",
+                            "rejects",
+                            "{{reject_slug}}",
+                            "attachments",
+                            "{{reject_attachment_slug}}",
+                            "download"
+                          ]
+                        },
+                        "description": "Returns a presigned URL and expires_at. Requires inventory:fg-stock:read and inventory:fg-stock:reject. 200; 404 for a deleted or unknown attachment."
+                      },
+                      "event": [
+                        {
+                          "listen": "test",
+                          "script": {
+                            "type": "text/javascript",
+                            "exec": [
+                              "pm.test(\"Download responds 200\", () => pm.response.to.have.status(200));"
+                            ]
+                          }
+                        }
+                      ],
+                      "response": []
+                    },
+                    {
+                      "name": "Delete FG Reject Attachment",
+                      "request": {
+                        "method": "DELETE",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          },
+                          {
+                            "key": "Content-Type",
+                            "value": "application/json",
+                            "type": "text"
+                          }
+                        ],
+                        "body": {
+                          "mode": "raw",
+                          "raw": "{\n  \"expected_version\": {{reject_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Salah unggah\"\n}",
+                          "options": {
+                            "raw": {
+                              "language": "json"
+                            }
+                          }
+                        },
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/fg/stock/rejects/{{reject_slug}}/attachments/{{reject_attachment_slug}}",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "fg",
+                            "stock",
+                            "rejects",
+                            "{{reject_slug}}",
+                            "attachments",
+                            "{{reject_attachment_slug}}"
+                          ]
+                        },
+                        "description": "Tombstone delete (metadata stays). Requires inventory:fg-stock:reverse-reject. Body: expected_version (number), idempotency_key, reason (required). Run Detail FG Reject first to load the current version. 200; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT; 422."
+                      },
+                      "response": []
+                    },
+                    {
+                      "name": "Reverse FG Reject",
+                      "request": {
+                        "method": "POST",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          },
+                          {
+                            "key": "Content-Type",
+                            "value": "application/json",
+                            "type": "text"
+                          }
+                        ],
+                        "body": {
+                          "mode": "raw",
+                          "raw": "{\n  \"expected_version\": {{reject_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Salah catat\"\n}",
+                          "options": {
+                            "raw": {
+                              "language": "json"
+                            }
+                          }
+                        },
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/fg/stock/rejects/{{reject_slug}}/reverse",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "fg",
+                            "stock",
+                            "rejects",
+                            "{{reject_slug}}",
+                            "reverse"
+                          ]
+                        },
+                        "description": "Creates a REVERSAL document (REJECT -> GOOD, full qty, business date today in Asia/Jakarta) and sets the original to REVERSED. Requires inventory:fg-stock:reverse-reject. Run Detail FG Reject first to load the current version. 201; 200 replay; 400 STOCK_DOCUMENT_STATE_INVALID, STOCK_INSUFFICIENT; 404; 409 STALE_VERSION, STOCK_DOCUMENT_REVERSED, IDEMPOTENCY_CONFLICT; 422."
+                      },
+                      "event": [
+                        {
+                          "listen": "test",
+                          "script": {
+                            "type": "text/javascript",
+                            "exec": [
+                              "pm.test(\"Reverse responds 201 or replay 200\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                            ]
+                          }
+                        }
+                      ],
+                      "response": []
+                    }
+                  ]
                 }
               ]
             },
@@ -9071,10 +9480,10 @@
                         "adjust"
                       ]
                     },
-                    "description": "Manual adjust stok RM (IN/OUT). Row-locked via SELECT...FOR UPDATE untuk cegah lost-update pada adjust bersamaan. Requires `inventory:rm:write`. Lazy-seed: row stock dibuat otomatis saat first IN.",
+                    "description": "Manual adjust stok RM (IN/OUT) on GOOD only. Requires inventory:rm-stock:write. Body: rm_slug, location_slug (STANDARD RM warehouse slug), optional period_month (YYYY-MM, 6 months back at most), mode, qty (> 0, 2 decimals), reason, idempotency_key (UUID, required). stock_condition is not accepted. 201 replayed=false; 200 replay of the same key and payload (replayed=true); 400 WAREHOUSE_STOCK_ROLE_INVALID (QC_INCOMING) or STOCK_INSUFFICIENT; 404; 409 IDEMPOTENCY_CONFLICT; 422 without idempotency_key.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n    \"rm_id\": \"{{rm_id}}\",\n    \"location_id\": \"{{location_id}}\",\n    \"mode\": \"IN\",\n    \"qty\": 10,\n    \"reason\": \"Opening stock\"\n}"
+                      "raw": "{\n    \"rm_slug\": \"{{rm_slug}}\",\n    \"location_slug\": \"{{warehouse_slug}}\",\n    \"mode\": \"IN\",\n    \"qty\": 10,\n    \"reason\": \"Opening stock\",\n    \"idempotency_key\": \"{{$guid}}\"\n}"
                     }
                   }
                 }
@@ -9810,6 +10219,106 @@
                 },
                 "description": "Read-only POST report; permission `inventory:rm-issuance:read`. Configure existing product/supplier slug matching the filters. No page/take/legacy selection fields. ALL ignores UI selection; SELECTED requires unique nonempty IDs (max 50,000). Optional columns are canonical allowlisted keys in requested order. Body max 16 MiB; emitted rows max 50,000. 200: JSON success envelope with typed flat title/columns/rows/total and dataset metadata. Errors: 400 invalid/unavailable projected columns or row cap; 401 unauthenticated; 403 permission denied; 409 stale/out-of-filter IDs; 413 body cap; 422 strict JSON validation. Alternate scope example:\n\n{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"year\": 2026,\n    \"month\": 10,\n    \"search\": \"example\",\n    \"sortBy\": \"total_qty\",\n    \"sortOrder\": \"desc\"\n  },\n  \"columns\": [\n    \"rm_barcode\",\n    \"rm_name\",\n    \"total_qty\",\n    \"locked\"\n  ]\n}"
               },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Stock Condition",
+          "description": "Read-only condition documents (RM and FG). Base: /api/app/inventory/stock-condition. Permission inventory:stock-condition:read. Docs: docs/application/inventory/stock-condition/README.md",
+          "item": [
+            {
+              "name": "List Stock Condition Documents",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/stock-condition?entity_type=FG&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "stock-condition"
+                  ],
+                  "query": [
+                    {
+                      "key": "entity_type",
+                      "value": "FG"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Paginated condition documents. Requires inventory:stock-condition:read. Query: search (document_number prefix), entity_type (RM|FG), status (POSTED|REVERSED), operation (RECLASSIFY|REVERSAL), location_type, location_slug, item_slug, date_from, date_to (YYYY-MM-DD), page, take (max 100), sortBy (created_at|occurred_on|document_number), sortOrder. 200; 401; 403; 422."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"List responds 200\", () => pm.response.to.have.status(200));",
+                      "const d = pm.response.json().data;",
+                      "pm.test(\"Paginated body\", () => pm.expect(d.items).to.be.an(\"array\"));",
+                      "if (d.items.length > 0) pm.collectionVariables.set(\"stock_condition_slug\", d.items[0].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Detail Stock Condition Document",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/stock-condition/{{stock_condition_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "stock-condition",
+                    "{{stock_condition_slug}}"
+                  ]
+                },
+                "description": "One condition document with balances and movements. Requires inventory:stock-condition:read. 200; 401; 403; 404 STOCK_DOCUMENT_NOT_FOUND; 422."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Detail responds 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ],
               "response": []
             }
           ]
