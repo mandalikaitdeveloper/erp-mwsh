@@ -589,3 +589,58 @@ Dua file Purchase yang ber-guard berjalan terpisah di flamboyan_test: 65 pass / 
 3. A4 mendapat 403 pada `GET /inventory/rm` dari picker RM dialog adjust.
 4. Halaman import mem-poll `GET …/import/status/:id` dengan 404 sebelum execute.
 5. Security evidence FE (`2026-10-16-stock-condition-fe-security-evidence.md`) belum menyebut commit 89ab3f29 (di luar ownership). Perubahan hanya merender pesan API sebagai teks React; tidak ada token, redirect, atau HTML.
+
+## Integration D — Perbaikan review cabang r1 (F1, F2)
+
+Status: **succeeded**. Review: [branch review r1](2026-10-16-stock-condition-code-branch-review-r1.md).
+
+### Konteks eksekusi
+
+| Item | Nilai |
+| --- | --- |
+| Owner | Worker claude:claude-opus-5-5 (Orca terminal term_60825f59-0365-40b8-bec9-98f3d71f4e2d, task task_aa1e6d19947c, dispatch ctx_6e82d16fe236) |
+| Branch dan HEAD awal | feature/qc-incoming-po, e261fc9a |
+| Commit | 1c4ef840 (F1), 13ace4e5 (F2) |
+
+### F1 — Invalidasi cache sesudah import stok
+
+- `apps/web/src/features/inventory/fg/stock/import/use.import.ts`: `invalidateFGStock` memakai `invalidateAllFGStockCaches` dan `invalidateRecipeBom`. Helper sama dengan jalur adjust dan reject FG.
+- `apps/web/src/features/inventory/rm/stock/import/use.import.ts`: `invalidateRMStock` memakai `invalidateAllRMStockCaches` dan `invalidateRecipeBom`. Helper sama dengan jalur adjust RM.
+- Forecast RM (`forecast-rm`, selain `run`) membaca saldo RM `GOOD` (`loadOperationalRmStock`). `invalidateRecipeBom` sudah menginvalidasi key ini.
+- Helper tidak dipindah. `use.reject.ts` tidak berubah.
+
+| Test | RED (sebelum perbaikan) | GREEN |
+| --- | --- | --- |
+| `apps/web/src/test/inventory/fg/stock/import/use.import.test.tsx` | 1 fail: key `stockQueries.summary(...)` (`inventory.fg.stock.summary`) tetap `stale` | 1 pass |
+| `apps/web/src/test/inventory/rm/stock/import/use.import.test.tsx` | 1 fail: key `stockQueries.summary(...)` (`inventory.rm.stock.summary`) tetap `stale` | 1 pass |
+
+Test mengisi cache dengan key dari factory aktual. Factory FG: `stockQueries`, `rejectQueries`, `outletStockQueries`, `forecastKeys`, `forecastOthersKeys`, `forecastRmKeys`, `recipeKeys`. Factory RM: `stockQueries`, `forecastKeys`, `forecastRmKeys`, `recipeKeys`. Test memeriksa bahwa setiap key mendapat data baru.
+
+### F2 — Recovery Migration 1
+
+- Cutover §4 ditulis ulang: backup §4.1, sifat kegagalan §4.2, recovery §4.3, dan bukti disposable §4.4.
+- Bukti memakai `flamboyan_stock_recovery_test` saja. Database tersebut dihapus pada akhir bukti (count 0).
+- Prosedur lama `pg_restore --clean --if-exists` gagal pada bukti: restore exit 1, 5 enum dan 2 tabel sisa, deploy ulang `42710`.
+- Prosedur baru: kosongkan schema `public`, `pg_restore --exit-on-error --single-transaction`, periksa objek sisa dan `_prisma_migrations`. Hasil: 0 objek sisa, lalu `prisma migrate deploy` exit 0 dengan 94 migration.
+- `prisma migrate resolve --rolled-back` sesudah restore memberi `P3011`. Prosedur lama langkah 4 juga salah untuk backup sebelum Migration 1.
+
+### Test slot
+
+| Owner | PostgreSQL | Redis db | Scope | Released |
+| --- | --- | --- | --- | --- |
+| Worker Integration D | flamboyan_stock_recovery_test (localhost, disposable) | tidak dipakai | bukti recovery F2 | Ya, 17 Oktober 2026. `dropdb` exit 0 |
+
+Worker tidak menjalankan runner terhadap `flamboyan_test` atau `flamboyan_stock_test`.
+
+### Gate
+
+| Cwd | Command | Exit | Hasil |
+| --- | --- | --- | --- |
+| apps/web | `bunx vitest run --config vitest.logic.config.ts` dua test import (RED) | 1 | 2 fail: key summary tetap `stale` |
+| apps/web | command yang sama (GREEN) | 0 | 2 pass |
+| root | `bun run gate` | 0 | shared 778 pass; api conventions 0 error, arch 21 pass; web arch 9 pass, logic 1377 pass, typecheck bersih |
+| apps/web | `bun run test:ui` | 0 | 149 file, 1064 pass |
+| root | `bun run check:security` | 0 | PASS (247 file berubah, 2 scope) |
+| root | `git diff --check 787097ed..HEAD` | 0 | bersih |
+
+Hasil `check:security` dan `git diff --check` di atas berasal dari HEAD 13ace4e5. Laporan worker mencatat hasil pada HEAD akhir.
