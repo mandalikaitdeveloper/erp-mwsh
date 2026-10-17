@@ -40,9 +40,9 @@ Response dates are ISO strings on the wire. `zDate` changes them to `Date`.
 - Functional exports that call `apiFetch` on `BASE = "/inventory/fg/stock/rejects"`. Path segments use `encodeURIComponent`.
 - Each function parses the body with the shared schema. If the body is not valid, it throws `ApiClientError(502, "Respons dokumen reject FG tidak valid. Coba lagi.")`.
 - `list` parses `{ items: ResponseRejectFGSchema[], total, page, take, query: QueryRejectFGSchema }` (a local wrapper of shared schemas).
-- `uploadAttachment` sends `FormData`. `deleteAttachment` sends JSON `{ expected_version, idempotency_key, reason? }`.
+- `uploadAttachment` sends `FormData`. `deleteAttachment` sends JSON `{ expected_version, idempotency_key, reason }`.
 
-The API requires `reason` on delete. A call without `reason` returns 422.
+The API requires `reason` on delete. The `deleteAttachment` body type of the service and the hook also requires `reason`.
 
 ## Query keys (`reject.queries.ts`)
 
@@ -87,14 +87,14 @@ Cache invalidation:
 
 Notes on the current UI:
 
-- The create dialog uploads the selected file after the create succeeds. The upload uses the file name as `title` and the version from the create response.
+- The create dialog uploads the selected file after the create succeeds. The upload sends the original file and the version from the create response. `title` is the first 120 characters of the file name, and `idempotency_key` is a new UUID.
 - If the upload fails, the document stays. The page shows `Dokumen reject berhasil disimpan, namun file lampiran gagal diunggah`.
 - The detail dialog has no upload control and no delete control. `deleteAttachment` has no UI consumer.
 - `Unduh` opens the presigned URL in a new tab only for an `http:` or `https:` URL (`getSafeDownloadUrl`).
 - `validateRejectAttachment` refuses a file larger than 50 MiB. It accepts a file when the MIME or the extension is in the allowlist. The API checks the content.
 - `isRejectReversable` shows the reverse action only for a `POSTED` `RECLASSIFY` document without `reversed_by` and `reversal_of`.
-- The history search placeholder names "alasan", but the API search does not match `reason` (README §4).
-- The default `occurred_on` comes from `new Date().toLocaleDateString("en-CA")`. This is the browser time zone. The API checks the date in Asia/Jakarta.
+- The history search placeholder is `Cari nomor dokumen / kode / nama produk...`. The API searches the document number prefix and the FG code or name (README §4).
+- The default `occurred_on` is today in Asia/Jakarta (`Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" })`). The API checks the date in Asia/Jakarta too.
 
 ## Flows
 
