@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { FGRejectDetailDialog } from "@/features/inventory/fg/stock/reject/components/reject-detail";
 import * as rejectHooks from "@/features/inventory/fg/stock/reject/use.reject";
 import type { ResponseRejectFGDTO } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
@@ -153,6 +153,73 @@ describe("FGRejectDetailDialog", () => {
 
         expect(screen.getByText("GOOD (Berkurang)")).toBeTruthy();
         expect(screen.getByText("REJECT (Bertambah)")).toBeTruthy();
+    });
+
+    it("calls reverse.mutateAsync with slug, expected_version, and trimmed reason on confirm (F16)", async () => {
+        const mockMutateAsync = vi.fn().mockResolvedValue({
+            ...baseMockReject,
+            slug: "rev-1",
+            operation: "REVERSAL",
+        });
+        vi.mocked(rejectHooks.useActionRejectFG).mockReturnValue({
+            reverse: { mutateAsync: mockMutateAsync, isPending: false } as never,
+            uploadAttachment: { mutateAsync: vi.fn(), isPending: false } as never,
+            deleteAttachment: { mutateAsync: vi.fn(), isPending: false } as never,
+            reverseIdempotencyKey: "test-key",
+            resetReverseIdempotencyKey: vi.fn(),
+        });
+
+        const reclassifyReject: ResponseRejectFGDTO = {
+            ...baseMockReject,
+            slug: "rej-orig-1",
+            document_number: "REJ-2026-0001",
+            operation: "RECLASSIFY",
+            version: 2,
+            reversal_of: null,
+            reversed_by: null,
+        };
+
+        vi.mocked(rejectHooks.useRejectFG).mockReturnValue({
+            reject: reclassifyReject,
+            rejects: undefined,
+            isLoading: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+        });
+
+        const onOpenChange = vi.fn();
+        const onReversed = vi.fn();
+
+        render(
+            <FGRejectDetailDialog
+                open={true}
+                onOpenChange={onOpenChange}
+                slug="rej-orig-1"
+                onReversed={onReversed}
+            />,
+        );
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: /balik dokumen \(reverse\)/i }));
+        });
+
+        const textarea = screen.getByPlaceholderText(/tuliskan alasan pembalikan/i);
+        await act(async () => {
+            fireEvent.change(textarea, { target: { value: "   Salah hitung stok   " } });
+        });
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", { name: /konfirmasi balik dokumen/i }));
+        });
+
+        expect(mockMutateAsync).toHaveBeenCalledWith({
+            slug: "rej-orig-1",
+            body: {
+                expected_version: 2,
+                reason: "Salah hitung stok",
+            },
+        });
     });
 });
 

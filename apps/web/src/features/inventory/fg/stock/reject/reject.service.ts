@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiFetch, ApiClientError } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
+    QueryRejectFGSchema,
     ResponseRejectFGSchema,
     type QueryRejectFGDTO,
     type RequestRejectFGDTO,
@@ -22,7 +23,7 @@ const PaginatedRejectFGSchema = z.object({
     total: z.number().int().nonnegative(),
     page: z.number().int().positive(),
     take: z.number().int().positive(),
-    query: z.record(z.string(), z.unknown()).default({}),
+    query: QueryRejectFGSchema,
 });
 
 export const list = async (
@@ -33,7 +34,7 @@ export const list = async (
     });
     const parsed = PaginatedRejectFGSchema.safeParse(res);
     if (!parsed.success) throw new ApiClientError(502, INVALID);
-    return parsed.data as PaginatedResponse<ResponseRejectFGDTO, QueryRejectFGDTO>;
+    return parsed.data;
 };
 
 export const detail = async (slug: string): Promise<ResponseRejectFGDTO> => {

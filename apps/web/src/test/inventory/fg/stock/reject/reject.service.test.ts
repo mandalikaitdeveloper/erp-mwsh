@@ -210,4 +210,40 @@ describe("rejectService", () => {
 
         await expect(rejectService.detail("rej-123")).rejects.toBeInstanceOf(ApiClientError);
     });
+
+    it("throws ApiClientError(502) when list response query has invalid property like take (F15)", async () => {
+        apiFetchMock.mockResolvedValueOnce({
+            items: [mockRejectItem],
+            total: 1,
+            page: 1,
+            take: 25,
+            query: { take: "salah" },
+        } as never);
+
+        await expect(rejectService.list()).rejects.toMatchObject({
+            status: 502,
+        });
+    });
+
+    it("passes a valid list response with typed query (F15)", async () => {
+        const validQuery = {
+            search: "defect",
+            status: "POSTED" as const,
+            page: 1,
+            take: 25,
+            sortBy: "created_at" as const,
+            sortOrder: "desc" as const,
+        };
+        apiFetchMock.mockResolvedValueOnce({
+            items: [mockRejectItem],
+            total: 1,
+            page: 1,
+            take: 25,
+            query: validQuery,
+        } as never);
+
+        const res = await rejectService.list();
+        expect(res.query).toEqual(validQuery);
+        expect(res.query.take).toBe(25);
+    });
 });

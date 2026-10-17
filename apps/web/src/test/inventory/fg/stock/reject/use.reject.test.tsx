@@ -22,6 +22,8 @@ import {
     useRejectFGLocationOptions,
 } from "@/features/inventory/fg/stock/reject/use.reject";
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const clients: QueryClient[] = [];
 function setup() {
     const store = createStore();
@@ -127,6 +129,83 @@ describe("useActionRejectFG", () => {
         for (const queryKey of expectedKeys) {
             expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
         }
+    });
+
+    it("manages reverse idempotency key lifecycle across retries, changes, and success (F16)", async () => {
+        const { Wrapper } = setup();
+        const { result } = renderHook(() => useActionRejectFG(), { wrapper: Wrapper });
+
+        // 1. First reverse call fails with network error after server posted
+        vi.mocked(rejectService.reverse).mockRejectedValueOnce(new Error("Network error"));
+
+        await act(async () => {
+            try {
+                await result.current.reverse.mutateAsync({
+                    slug: "rej-1",
+                    body: { expected_version: 1, reason: "Salah catat" },
+                });
+            } catch {
+                // expected
+            }
+        });
+
+        expect(rejectService.reverse).toHaveBeenCalledTimes(1);
+        const firstKey = vi.mocked(rejectService.reverse).mock.calls[0]?.[1]?.idempotency_key;
+        expect(firstKey).toMatch(UUID_REGEX);
+
+        // 2. Retry sends the same key
+        vi.mocked(rejectService.reverse).mockRejectedValueOnce(new Error("Network error"));
+
+        await act(async () => {
+            try {
+                await result.current.reverse.mutateAsync({
+                    slug: "rej-1",
+                    body: { expected_version: 1, reason: "Salah catat" },
+                });
+            } catch {
+                // expected
+            }
+        });
+
+        expect(rejectService.reverse).toHaveBeenCalledTimes(2);
+        const retryKey = vi.mocked(rejectService.reverse).mock.calls[1]?.[1]?.idempotency_key;
+        expect(retryKey).toBe(firstKey);
+
+        // 3. Changed reason sends a new key
+        vi.mocked(rejectService.reverse).mockResolvedValueOnce({
+            slug: "rev-1",
+            operation: "REVERSAL",
+        } as never);
+
+        await act(async () => {
+            await result.current.reverse.mutateAsync({
+                slug: "rej-1",
+                body: { expected_version: 1, reason: "Alasan baru yang benar" },
+            });
+        });
+
+        expect(rejectService.reverse).toHaveBeenCalledTimes(3);
+        const changedKey = vi.mocked(rejectService.reverse).mock.calls[2]?.[1]?.idempotency_key;
+        expect(changedKey).toMatch(UUID_REGEX);
+        expect(changedKey).not.toBe(firstKey);
+
+        // 4. After success the key rotates
+        vi.mocked(rejectService.reverse).mockResolvedValueOnce({
+            slug: "rev-2",
+            operation: "REVERSAL",
+        } as never);
+
+        await act(async () => {
+            await result.current.reverse.mutateAsync({
+                slug: "rej-1",
+                body: { expected_version: 2, reason: "Alasan baru yang benar" },
+            });
+        });
+
+        expect(rejectService.reverse).toHaveBeenCalledTimes(4);
+        const postSuccessKey = vi.mocked(rejectService.reverse).mock.calls[3]?.[1]?.idempotency_key;
+        expect(postSuccessKey).toMatch(UUID_REGEX);
+        expect(postSuccessKey).not.toBe(changedKey);
     });
 
     it("uploads attachment and invalidates reject query", async () => {

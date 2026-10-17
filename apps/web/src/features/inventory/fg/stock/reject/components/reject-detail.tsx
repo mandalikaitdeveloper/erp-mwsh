@@ -30,7 +30,7 @@ interface Props {
 
 export function FGRejectDetailDialog({ open, onOpenChange, slug, onReversed }: Props) {
     const { reject, isLoading, isError } = useRejectFG(undefined, open && slug ? slug : undefined);
-    const { reverse } = useActionRejectFG();
+    const { reverse } = useActionRejectFG(open);
     const setError = useSetAtom(errorAtom);
 
     const [isReversing, setIsReversing] = useState(false);
@@ -69,7 +69,6 @@ export function FGRejectDetailDialog({ open, onOpenChange, slug, onReversed }: P
                 slug,
                 body: {
                     expected_version: reject.version,
-                    idempotency_key: crypto.randomUUID(),
                     reason: reverseReason.trim(),
                 },
             });

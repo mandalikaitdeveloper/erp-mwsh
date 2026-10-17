@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
@@ -84,9 +84,28 @@ export function useFormRejectFG() {
 }
 
 // 3. ACTION — reverse and attachments
-export function useActionRejectFG() {
+export function useActionRejectFG(open?: boolean) {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
+    const [reverseIdempotencyKey, setReverseIdempotencyKey] = useState<string>(() => crypto.randomUUID());
+    const prevOpenRef = useRef<boolean | undefined>(open);
+    const reverseKeyRef = useRef<string>(reverseIdempotencyKey);
+    const lastReversePayloadKeyRef = useRef<string | null>(null);
+
+    const resetReverseIdempotencyKey = useCallback(() => {
+        const next = crypto.randomUUID();
+        reverseKeyRef.current = next;
+        setReverseIdempotencyKey(next);
+        lastReversePayloadKeyRef.current = null;
+        return next;
+    }, []);
+
+    useEffect(() => {
+        if (open && !prevOpenRef.current) {
+            resetReverseIdempotencyKey();
+        }
+        prevOpenRef.current = open;
+    }, [open, resetReverseIdempotencyKey]);
 
     const invalidateRejectsOnly = () =>
         qc.invalidateQueries({ queryKey: ["inventory.fg.stock.reject"], type: "all" });
@@ -94,12 +113,41 @@ export function useActionRejectFG() {
     const reverse = useMutation<
         ResponseRejectFGDTO,
         ApiClientError,
-        { slug: string; body: { expected_version: number; idempotency_key: string; reason: string } }
+        {
+            slug: string;
+            body: {
+                expected_version: number;
+                idempotency_key?: string;
+                reason: string;
+            };
+        }
     >({
         mutationKey: ["inventory.fg.stock.reject", "reverse"],
-        mutationFn: ({ slug, body }) => rejectService.reverse(slug, body),
+        mutationFn: ({ slug, body }) => {
+            const payloadCopy = {
+                slug,
+                expected_version: body.expected_version,
+                reason: body.reason,
+            };
+            const payloadKey = JSON.stringify(payloadCopy);
+            let activeKey = body.idempotency_key || reverseKeyRef.current;
+
+            if (lastReversePayloadKeyRef.current !== null && lastReversePayloadKeyRef.current !== payloadKey) {
+                activeKey = crypto.randomUUID();
+                reverseKeyRef.current = activeKey;
+                setReverseIdempotencyKey(activeKey);
+            }
+            lastReversePayloadKeyRef.current = payloadKey;
+
+            return rejectService.reverse(slug, {
+                expected_version: body.expected_version,
+                reason: body.reason,
+                idempotency_key: activeKey,
+            });
+        },
         onSuccess: () => {
             setNotif({ title: "Reverse Reject", message: "Dokumen reject FG berhasil dibatalkan (reverse)" });
+            resetReverseIdempotencyKey();
             void invalidateAllFGStockCaches(qc);
         },
     });
@@ -135,7 +183,13 @@ export function useActionRejectFG() {
         },
     });
 
-    return { reverse, uploadAttachment, deleteAttachment };
+    return {
+        reverse,
+        uploadAttachment,
+        deleteAttachment,
+        reverseIdempotencyKey,
+        resetReverseIdempotencyKey,
+    };
 }
 
 // Location options for reject — returns location_slug for both warehouse and outlet
