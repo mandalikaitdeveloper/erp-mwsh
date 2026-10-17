@@ -88,3 +88,7 @@ Command: `git diff 3a6925e7..464ab2f4 -- apps/web | grep -E "^\+" | grep -E "loc
 New findings: none.
 
 Status: PASS
+
+## Coordinator note after integration C (89ab3f29)
+
+Commit 89ab3f29 changes `reject-dialog.tsx` (the file picker becomes a focusable Button that opens the hidden file input through a ref) and both `adjust-dialog.tsx` files (non-field API errors are shown in the dialog). The file type, 50 MiB size check, 120-character title, URL guard, permission gating, and idempotency keys are unchanged. The displayed error text comes from the API `message` and React renders it as text. No new security finding. The whole-branch Codex review covers this commit. Status: PASS
