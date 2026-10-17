@@ -59,7 +59,7 @@ afterEach(async () => {
 
 describe("stockImportService.preview", () => {
   test("returns valid=0 when no rows match master", async () => {
-    const buffer = Buffer.from("CODE,LOCATION,QTY\nNOPE-CODE,nope-loc,10\n");
+    const buffer = Buffer.from("CODE,LOCATION,CONDITION,QTY\nNOPE-CODE,nope-loc,GOOD,10\n");
     const result = await importService.preview(buffer, ACTOR);
     expect(result.total).toBe(1);
     expect(result.valid).toBe(0);
@@ -78,7 +78,7 @@ describe("stockImportService.preview", () => {
       },
     });
     const wh = await seedWarehouse();
-    const buffer = Buffer.from(`CODE,LOCATION,QTY\n${fg.code},${wh.slug},25\n`);
+    const buffer = Buffer.from(`CODE,LOCATION,CONDITION,QTY\n${fg.code},${wh.slug},GOOD,25\n`);
 
     const result = await importService.preview(buffer, ACTOR);
     expect(result.valid).toBe(1);
@@ -86,15 +86,15 @@ describe("stockImportService.preview", () => {
   });
 
   test("throws 400 on empty file", async () => {
-    const buffer = Buffer.from("CODE,LOCATION,QTY\n");
+    const buffer = Buffer.from("CODE,LOCATION,CONDITION,QTY\n");
     await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({
       statusCode: 400,
     });
   });
 
   test("throws 413 when rows exceed MAX_ROWS", async () => {
-    const rows = Array.from({ length: 5001 }, (_, i) => `ROW-${i},LOC-${i},1`).join("\n");
-    const buffer = Buffer.from("CODE,LOCATION,QTY\n" + rows);
+    const rows = Array.from({ length: 5001 }, (_, i) => `ROW-${i},LOC-${i},GOOD,1`).join("\n");
+    const buffer = Buffer.from("CODE,LOCATION,CONDITION,QTY\n" + rows);
     await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({
       statusCode: 413,
     });
@@ -122,56 +122,49 @@ async function seedOutlet() {
   });
 }
 
-describe("stockImportService.preview — wide format", () => {
-  test("maps warehouse and outlet columns to canonical locations regardless of header case", async () => {
-    const fg = await seedFg("STKIMP-FG-W11");
+describe("stockImportService.preview — CONDITION format (S05, ST-15)", () => {
+  const FORMAT = "CODE/LOCATION/CONDITION/QTY";
+
+  test("rejects the old long and wide formats and names the new format", async () => {
+    const fg = await seedFg("STKIMP-FG-F01");
+    const wh = await seedWarehouse();
+    for (const csv of [`CODE,LOCATION,QTY\n${fg.code},${wh.slug},5\n`, `CODE,${wh.slug}\n${fg.code},5\n`]) {
+      const error = await importService.preview(Buffer.from(csv), ACTOR).catch((e: unknown) => e);
+      expect(error).toMatchObject({ statusCode: 400 });
+      expect(String((error as Error).message)).toContain(FORMAT);
+    }
+  });
+
+  test("accepts GOOD and REJECT and QTY 0 at a warehouse and an outlet; rejects HOLD", async () => {
+    const fg = await seedFg("STKIMP-FG-F02");
     const wh = await seedWarehouse();
     const outlet = await seedOutlet();
-    const buffer = Buffer.from(
-      `CODE,${wh.slug.toUpperCase()},${outlet.code.toLowerCase()}\n${fg.code},5,7\n`,
-    );
-
-    const result = await importService.preview(buffer, ACTOR);
-    expect(result.total).toBe(2);
-    expect(result.valid).toBe(2);
-    expect(result.rows).toEqual([
-      { code: fg.code, location: wh.slug, qty: 5, errors: [] },
-      { code: fg.code, location: outlet.code, qty: 7, errors: [] },
+    const result = await importService.preview(Buffer.from(
+      `CODE,LOCATION,CONDITION,QTY\n${fg.code},${wh.slug},GOOD,10\n${fg.code},${outlet.code},reject,0\n${fg.code},${wh.slug},HOLD,1\n`,
+    ), ACTOR);
+    expect(result.rows.map((r) => [r.location, r.condition, r.qty, r.errors.length > 0])).toEqual([
+      [wh.slug, "GOOD", 10, false],
+      [outlet.code, "REJECT", 0, false],
+      [wh.slug, "HOLD", 0, true],
     ]);
   });
 
-  test("skips empty cells but keeps explicit zero", async () => {
-    const a = await seedFg("STKIMP-FG-W12");
-    const b = await seedFg("STKIMP-FG-W13");
+  test("rejects duplicate CODE/LOCATION/CONDITION pairs in one file", async () => {
+    const fg = await seedFg("STKIMP-FG-F03");
     const wh = await seedWarehouse();
-    const buffer = Buffer.from(`CODE,${wh.slug}\n${a.code},0\n${b.code},\n`);
-
-    const result = await importService.preview(buffer, ACTOR);
-    expect(result.total).toBe(1);
-    expect(result.rows[0]).toMatchObject({ code: a.code, qty: 0, errors: [] });
+    const result = await importService.preview(Buffer.from(
+      `CODE,LOCATION,CONDITION,QTY\n${fg.code},${wh.slug},GOOD,1\n${fg.code},${wh.slug.toUpperCase()},GOOD,2\n${fg.code},${wh.slug},REJECT,3\n`,
+    ), ACTOR);
+    expect(result.rows.map((r) => r.errors.length > 0)).toEqual([true, true, false]);
+    expect(result.rows[0]!.errors.join(" ")).toContain("duplikat");
   });
 
-  test("throws 413 when wide cells exceed MAX_CELLS", async () => {
-    const columns = Math.ceil((importService.MAX_CELLS + 1) / 5000);
-    const whs = await Promise.all(
-      Array.from({ length: columns }, (_, i) =>
-        prisma.warehouse.create({
-          data: { slug: `stkimp-cap-${i}`, name: `StkImp Cap ${i}`, type: ["FINISH_GOODS"], updated_by: ACTOR },
-        }),
-      ),
-    );
-    const header = ["CODE", ...whs.map((w) => w.slug)].join(",");
-    const rows = Array.from({ length: 5000 }, (_, i) => [`FG-${i}`, ...whs.map(() => "1")].join(","));
-    const buffer = Buffer.from(`${header}\n${rows.join("\n")}\n`);
-    await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({ statusCode: 413 });
-  });
-
-  test("throws 400 naming the unknown location header", async () => {
-    const wh = await seedWarehouse();
-    const buffer = Buffer.from(`CODE,${wh.slug},LOKASI-ASING\nX,1,2\n`);
-    const error = await importService.preview(buffer, ACTOR).catch((e: unknown) => e);
-    expect(error).toMatchObject({ statusCode: 400 });
-    expect(String((error as Error).message)).toContain("LOKASI-ASING");
+  test("rejects a QC_INCOMING warehouse location", async () => {
+    const fg = await seedFg("STKIMP-FG-F04");
+    await prisma.warehouse.create({ data: { slug: "stkimp-cap-qc", name: "StkImp QC", type: ["RAW_MATERIAL", "FINISH_GOODS"], stock_role: "QC_INCOMING", updated_by: ACTOR } });
+    const result = await importService.preview(Buffer.from(`CODE,LOCATION,CONDITION,QTY\n${fg.code},stkimp-cap-qc,GOOD,1\n`), ACTOR);
+    expect(result.valid).toBe(0);
+    expect(result.rows[0]!.errors.join(" ")).toContain("QC_INCOMING");
   });
 });
 
@@ -179,7 +172,7 @@ describe("stockImportService.preview — long format location casing", () => {
   test("skips rows whose QTY cell is empty", async () => {
     const fg = await seedFg("STKIMP-FG-L12");
     const wh = await seedWarehouse();
-    const buffer = Buffer.from(`CODE,LOCATION,QTY\n${fg.code},${wh.slug},\n${fg.code},${wh.slug},4\n`);
+    const buffer = Buffer.from(`CODE,LOCATION,CONDITION,QTY\n${fg.code},${wh.slug},GOOD,\n${fg.code},${wh.slug},GOOD,4\n`);
 
     const result = await importService.preview(buffer, ACTOR);
     expect(result.total).toBe(1);
@@ -191,7 +184,7 @@ describe("stockImportService.preview — long format location casing", () => {
     const wh = await seedWarehouse();
     const outlet = await seedOutlet();
     const buffer = Buffer.from(
-      `CODE,LOCATION,QTY\n${fg.code},${wh.slug.toUpperCase()},1\n${fg.code},${outlet.code.toLowerCase()},2\n`,
+      `CODE,LOCATION,CONDITION,QTY\n${fg.code},${wh.slug.toUpperCase()},GOOD,1\n${fg.code},${outlet.code.toLowerCase()},GOOD,2\n`,
     );
 
     const result = await importService.preview(buffer, ACTOR);
@@ -219,6 +212,7 @@ describe("stockImportService.execute", () => {
         {
           code: "STKIMP-FG-001",
           location: "stkimp-wh-fg",
+          condition: "GOOD",
           qty: 10,
           errors: [],
         },
@@ -247,6 +241,7 @@ describe("stockImportService.execute", () => {
         {
           code: "STKIMP-FG-001",
           location: "stkimp-wh-fg",
+          condition: "GOOD",
           qty: 10,
           errors: [],
         },

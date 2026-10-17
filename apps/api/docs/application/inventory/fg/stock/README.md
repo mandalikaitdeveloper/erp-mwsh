@@ -2,323 +2,334 @@
 
 ## 0. Meta
 
-|                   |                                                                        |
-| ----------------- | ---------------------------------------------------------------------- |
-| **Base path**     | `/api/app/inventory/fg/stock`                                          |
-| **Source**        | `src/modules/application/inventory/fg/stock/`                          |
-| **Tests**         | `src/test/inventory/fg/stock/`                                         |
-| **Prisma models** | `FGStock`, `StockMovement` (polymorphic, shared with RM)               |
-| **Spec**          | `docs/superpowers/specs/2026-07-16-fg-rm-stock-monitoring-design.md`   |
-| **Plan**          | `docs/superpowers/plans/2026-07-16-fg-rm-stock-monitoring.md`          |
-| **Import spec**   | `docs/superpowers/specs/2026-07-20-fg-rm-stock-import-design.md`       |
-| **Import plan**   | `docs/superpowers/plans/2026-07-20-fg-rm-stock-import.md`              |
-| **Parent module** | [`docs/application/inventory/fg/README.md`](../README.md)              |
+| | |
+| --- | --- |
+| **Base path** | `/api/app/inventory/fg/stock` |
+| **Source** | `src/modules/application/inventory/fg/stock/` |
+| **Tests** | `src/test/inventory/fg/stock/` |
+| **Shared schema** | `packages/shared/src/inventory/fg/stock/stock.schema.ts`, `packages/shared/src/inventory/fg/stock/import/import.schema.ts` |
+| **Prisma models** | `FGStock`, `StockMovement` (shared by RM and FG) |
+| **Queue** | `QUEUES.FG_STOCK_IMPORT` (`fg-stock-import`) |
+| **Worker** | `createFGStockImportWorker()` in `import/queue/fg-stock-import.worker.ts` |
+| **Specs** | `docs/superpowers/specs/2026-07-16-fg-rm-stock-monitoring-design.md`, `docs/superpowers/specs/2026-07-20-fg-rm-stock-import-design.md`, `docs/superpowers/specs/2026-07-20-fg-rm-stock-monthly-history-design.md`, `docs/superpowers/specs/2026-10-16-inventory-stock-condition-design.md` |
+| **Contract** | `docs/superpowers/contracts/2026-10-16-qc-stock-contract.md` |
+| **Parent module** | [`../README.md`](../README.md) |
 
-Stock monitoring untuk Finish Goods: list stok pivot per lokasi (Warehouse FINISH_GOODS + Outlet), summary total, dan manual adjust IN/OUT. Backup sebelum modul Stock Opname (SO) tersedia. Lazy-seed: row `FGStock` dibuat saat first adjust `IN` — tidak ada seeding batch.
-
----
-
-## 1. Scope & Features
-
-### Dalam scope
-
-| Feature                  | Endpoint         |
-| ------------------------- | ---------------- |
-| List stok pivot per lokasi | `GET /`           |
-| Summary total FG           | `GET /summary`    |
-| Adjust manual FG (IN/OUT)  | `POST /adjust`    |
-| Import stok CSV (preview)  | `POST /import/preview` |
-| Fetch cached preview rows  | `GET /import/preview/:import_id` |
-| Import stok CSV (execute, async BullMQ) | `POST /import/execute` |
-| Poll job status             | `GET /import/status/:import_id` |
-
-### Di luar scope (fase ini)
-
-- Movement history (list + correction) — stock card
-- Stock Opname (SO) — modul terpisah, `ref_type=WAREHOUSE_COUNT` di `StockMovement`
-- Stock transfer — modul `inventory/transfer`
-- Goods receipt — modul `inventory/gr`
-- POS sales (Outlet FG OUT) — kontrak future
-- Low-stock alert / threshold notification
-- Sort by `total` qty — computed pivot value, bukan kolom DB (lihat §3 catatan `sortBy`)
+This scope shows the Finish Good stock per location and per month, and changes the `GOOD` balance with a manual adjust.
+It also sets condition balances for one month from a CSV import.
+Locations: Warehouses with the type `FINISH_GOODS` and outlets.
 
 ---
 
-## 2. Architecture & Flow
+## 1. Scope and features
 
-```
-GET / (list)
-    └─ stock.service.ts list()
-           ├─ location_id? → pre-resolve fg_id yang punya FGStock di lokasi tsb
-           ├─ Promise.all([finishGood.findMany, finishGood.count])  — GetPagination
-           ├─ fGStock.findMany({ fg_id: IN [...] })                 — batch, no N+1
-           └─ pivot JS: locations[] per FG + total sum
+| Feature | Endpoint |
+| --- | --- |
+| Stock list per location, as of one month | `GET /` |
+| Stock summary, 7 months per item | `GET /summary` |
+| Manual adjust of `GOOD` (IN/OUT) | `POST /adjust` |
+| Import preview (CSV) | `POST /import/preview` |
+| Get the cached preview rows | `GET /import/preview/:import_id` |
+| Import execute (async, BullMQ) | `POST /import/execute` |
+| Import job status | `GET /import/status/:import_id` |
+| FG reject documents (`/rejects`) | [`reject/README.md`](./reject/README.md) |
 
-POST /adjust
-    └─ stock.service.ts adjust()
-           └─ prisma.$transaction
-                  ├─ validasi lokasi (WH type FINISH_GOODS atau Outlet, deleted_at null)
-                  ├─ validasi FG (deleted_at null)
-                  ├─ SELECT qty, qty_before FROM fg_stocks WHERE fg_id=? AND location_id=? FOR UPDATE
-                  │      (row lock — cegah lost-update pada 2 adjust bersamaan)
-                  ├─ create StockMovement (ledger immutable)
-                  └─ upsert FGStock (create: lazy seed / update: qty baru)
-```
+Out of scope:
+
+- Stock card (movement history list) and movement correction.
+- Stock transfer, goods receipt, and stock opname documents.
+- Changes to `HOLD` or `REJECT` through adjust. The adjust always targets `GOOD`.
+- Balances of a `QC_INCOMING` warehouse. Only QC documents change them.
+- Sort by `total`. The total is a computed value, not a column.
+
+---
+
+## 2. Architecture and flow
+
+### Balance model
+
+- `fg_stocks` has one row for each FG item, location, `stock_condition`, and `period_month`.
+- A month without its own row has the balance of the latest earlier month (carry-forward).
+- A read takes the latest row with `period_month` on or before the target month, for each item, location, and condition.
+- `physical_qty` is `GOOD + REJECT`. `available_qty` is `GOOD` outside `QC_INCOMING` warehouses.
+- `total`, `locations[].qty`, and `months[].total_qty` are the physical total.
+
+### Adjust
 
 ```mermaid
 sequenceDiagram
     actor FE
-    participant Route as stock.route.ts
     participant Ctrl as stock.controller.ts
     participant Svc as stock.service.ts
+    participant Ledger as lib/stock-ledger.ts
     participant DB as Postgres
 
-    FE->>Route: POST /inventory/fg/stock/adjust
-    Route->>Ctrl: adjustHandler
-    Ctrl->>Svc: adjust(body, actorEmail)
-    Svc->>DB: BEGIN $transaction
-    Svc->>DB: validate location + FG
-    Svc->>DB: SELECT ... FOR UPDATE (row lock fg_stocks)
-    Svc->>DB: INSERT stock_movements
-    Svc->>DB: UPSERT fg_stocks
-    DB-->>Svc: COMMIT
-    Svc-->>Ctrl: { fg_code, location_code, qty, qty_before, movement_id }
-    Ctrl->>Ctrl: logActivity("Stock FG <fg_code> @<location_code>: IN/OUT qty (reason)")
-    Ctrl-->>FE: 201 { data }
+    FE->>Ctrl: POST /inventory/fg/stock/adjust (idempotency_key)
+    Ctrl->>Svc: adjust(body, { id, email })
+    Svc->>DB: find the movement with the same scope and key
+    alt same key and same payload
+        Svc-->>Ctrl: first result, replayed true
+        Ctrl-->>FE: 200 (no activity log)
+    else same key and another payload
+        Svc-->>FE: 409 IDEMPOTENCY_CONFLICT
+    else new key
+        Svc->>Svc: assertWithinCorrectionWindow(target month)
+        Svc->>DB: BEGIN, find item and location
+        Svc->>Ledger: lockStockWarehouse (QC_INCOMING returns 400)
+        Svc->>Ledger: lockStockItem, then check the replay again
+        Svc->>Ledger: postStockEntries(GOOD, delta)
+        Ledger->>DB: update the target month and every later month, insert stock_movements
+        DB-->>Svc: COMMIT
+        Ctrl->>Ctrl: logActivity
+        Ctrl-->>FE: 201, replayed false
+    end
 ```
 
-### Import Pipeline (BullMQ) — SET semantics, multi-location per file
+- The target month is `period_month`. If `period_month` is absent, the target month is the current UTC month.
+- The target month must be the current month or one of the 6 months before it.
+- `postStockEntries` adds the delta to the target month and to every later month of the same condition.
+- A backdated adjust thus changes the `GOOD` balance of each later month too.
+- If the target month or a later month becomes less than 0, the API returns 400 `STOCK_INSUFFICIENT`. Nothing changes.
+- The idempotency scope is `FG_STOCK_ADJUST:<actor id>`. The same key from another actor is a new request.
+- `request_hash` is a SHA-256 of `fg_slug`, `location_slug`, `period_month` (`null` if absent), `mode`, `qty`, and `reason`.
+- An absent `period_month` and an explicit current month thus give two different payloads.
+- The replay check runs before the correction window check. A retry of an old request returns 200 after its month leaves the window.
+- A concurrent identical request that commits first gives its result to the second request.
 
-Mengikuti `backend-import-pipeline` SOP. Kolom identitas: `CODE` (match `FinishGood.code`). File mengizinkan banyak baris per lokasi berbeda dalam satu upload (kolom `LOCATION`). Qty di file = **SET/replace** (nilai final), bukan delta — delta dihitung server-side saat bulk upsert. `reason` di-hardcode server-side: `"Stock Opname <Month> <Year>"` (Indonesia locale, ditentukan saat job dieksekusi, bukan saat preview).
-
-```
-POST /import/preview (multipart file)
-    └─ import.service.ts preview()
-           ├─ ParseCSV(buffer) → validasi header CODE/LOCATION/QTY
-           ├─ MAX_ROWS = 5000 → 413 PayloadTooLargeError bila lebih
-           ├─ FGStockImportRowSchema.safeParse per baris (skip-per-baris, tidak all-or-nothing)
-           ├─ batch lookup: FinishGood.code IN [...], Warehouse (type FINISH_GOODS), Outlet
-           ├─ cache payload { rows, total, valid, invalid } ke Redis (ImportCacheService, TTL 300s default)
-           └─ 201 { import_id, total, valid, invalid }
-
-GET /import/preview/:import_id → 200 cached rows (utk tabel preview FE) / 404 kadaluarsa
-
-POST /import/execute { import_id }
-    └─ import.service.ts execute()
-           ├─ Redis SET NX lock (EX 1800) → 409 bila sudah ada proses berjalan
-           ├─ re-check cache masih valid → 400 bila tidak
-           └─ enqueue BullMQ job (jobId = import_id, idempotent double-click) → 202 { jobId, state: "queued" }
-
-Worker (fg-stock-import.worker.ts, concurrency 1)
-    ├─ extendTTL cache ke 1800s (SEBELUM read — hindari race cache expired sebelum lock)
-    ├─ re-resolve CODE→fg_id & LOCATION→location_id (fresh lookup — master data bisa berubah antara preview↔execute)
-    └─ bulk/bulk.upsert.ts applyFGStockImport() — per (fg_id, location_id) group:
-           prisma.$transaction
-               ├─ SELECT qty FROM fg_stocks WHERE fg_id=? AND location_id=? FOR UPDATE (row lock)
-               ├─ delta = targetQty - currentQty
-               ├─ delta === 0 → unchanged++ (tanpa StockMovement)
-               ├─ delta ≠ 0 → create StockMovement + upsert FGStock
-               └─ catch P2002 (lazy-seed race) → skipped++ + warnings.push(...)
-
-GET /import/status/:import_id → 200 { state, progress, result? } (poll, job state dari BullMQ)
-```
+### Import pipeline (BullMQ)
 
 ```mermaid
 sequenceDiagram
     actor FE
-    participant Route as import.route.ts
     participant Svc as import.service.ts
     participant Redis
     participant Queue as BullMQ
     participant Worker as fg-stock-import.worker.ts
     participant DB as Postgres
 
-    FE->>Route: POST /import/preview (multipart CSV)
-    Route->>Svc: preview(buffer, ownerEmail)
-    Svc->>Svc: parse + Zod validate per row (skip-per-row)
-    Svc->>Redis: ImportCacheService.save(rows, TTL 300s)
-    Svc-->>FE: 201 { import_id, total, valid, invalid }
-
-    FE->>Route: POST /import/execute { import_id }
-    Route->>Svc: execute(import_id, actorEmail)
-    Svc->>Redis: SET NX lock (EX 1800)
-    Svc->>Queue: enqueue(jobId=import_id)
-    Svc-->>FE: 202 { jobId, state: "queued" }
-
-    Worker->>Redis: extendTTL(1800) then get(cache)
-    Worker->>DB: re-resolve CODE/LOCATION → id (fresh lookup)
-    loop per (fg_id, location_id) group
-        Worker->>DB: $transaction SELECT...FOR UPDATE → delta → StockMovement + upsert FGStock
-    end
-    Worker->>Redis: release lock + cache
-
-    FE->>Route: GET /import/status/:import_id (poll tiap 700ms)
-    Route->>Svc: getStatus(import_id, requesterEmail)
-    Svc-->>FE: 200 { state, progress, result? }
+    FE->>Svc: POST /import/preview (multipart file)
+    Svc->>Svc: ParseCSV, header check, row check
+    Svc->>Redis: save preview (fg:stock:import, TTL 300 s, owner = actor)
+    Svc-->>FE: 201 { import_id, total, valid, invalid, rows, createdAt }
+    FE->>Svc: POST /import/execute { import_id, period_month }
+    Svc->>Svc: assertWithinCorrectionWindow(period_month)
+    Svc->>Redis: SET lock NX EX 1800
+    Svc->>Queue: add job (jobId = import_id, attempts 3)
+    Svc-->>FE: 202 { import_id, jobId, state: queued }
+    Queue->>Worker: process job
+    Worker->>Redis: extend the cache TTL to 1800 s, read the preview
+    Worker->>DB: one transaction for each row: set the condition balance of the target month
+    Worker->>Redis: remove the cache and the lock
+    FE->>Svc: GET /import/status/:import_id (poll)
+    Svc-->>FE: 200 { state, progress, result }
 ```
+
+- `QTY` sets the absolute balance of one condition at one location for the target `period_month`.
+- The other conditions at that location do not change.
+- The import writes the target month only. It does not change the rows of later months.
+- The movement reason is `Stock Opname <month name> <year>`, for example `Stock Opname Oktober 2026`.
+- If the new balance is equal to the current balance, the row counts as `unchanged`. No movement is written.
+- `QTY 0` for a balance that is already 0, or that has no row, counts as `unchanged`.
+- The worker parses each cached row again. A row that is not valid any more is skipped with a warning.
+- The worker accepts only `STANDARD` warehouses. A warehouse that became `QC_INCOMING` after the preview is skipped with a warning.
 
 ### File map
 
 ```
 src/modules/application/inventory/fg/stock/
-├── stock.schema.ts      # re-export from @erp/shared
-├── stock.service.ts     # list / summary / adjust
-├── stock.controller.ts  # thin handler delegation
-├── stock.route.ts       # Hono router (mounted in fg.route.ts, before /:slug)
+├── stock.schema.ts              # re-export from @erp/shared
+├── stock.service.ts             # list / summary / adjust
+├── stock.controller.ts          # thin handlers, activity log
+├── stock.route.ts               # Hono router
+├── reject/                      # FG reject documents (see reject/README.md)
 └── import/
-    ├── import.schema.ts        # re-export from @erp/shared
-    ├── import.service.ts       # preview / getPreview / execute / getStatus
-    ├── import.controller.ts    # thin handler delegation
-    ├── import.route.ts         # mounted at fgStockRoute.route("/import", ...)
+    ├── import.schema.ts         # re-export from @erp/shared
+    ├── import.service.ts        # preview / getPreview / execute / getStatus
+    ├── import.controller.ts
+    ├── import.route.ts          # mounted at fgStockRoute.route("/import", ...)
     ├── queue/
-    │   ├── fg-stock-import.queue.ts   # enqueueFGStockImport, jobId=import_id
-    │   └── fg-stock-import.worker.ts  # createFGStockImportWorker, concurrency:1
+    │   ├── fg-stock-import.queue.ts   # enqueueFGStockImport, jobId = import_id
+    │   └── fg-stock-import.worker.ts  # processFGStockImportJob, concurrency 1
     └── bulk/
-        └── bulk.upsert.ts       # applyFGStockImport — per-group $transaction, no chunking
-
-src/test/inventory/fg/stock/
-├── stock.service.test.ts   # unit — business rules + race condition
-├── stock.routes.test.ts    # integration — HTTP full flow
-└── import/
-    ├── service.test.ts     # preview/execute/getPreview/getStatus
-    ├── bulk.test.ts        # SET semantics, race condition, dedup
-    └── route.test.ts       # HTTP integration (201/202/400/404/409/422)
+        └── bulk.upsert.ts       # applyFGStockImport, one transaction for each row
+src/lib/stock-ledger.ts          # lockStockWarehouse, lockStockItem, postStockEntries
 ```
 
 ---
 
-## 3. DTO / Schema (SSOT)
+## 3. DTO / schema (SSOT)
+
+The source is `@erp/shared`. The backend file `stock.schema.ts` re-exports it.
 
 ```ts
 // packages/shared/src/inventory/fg/stock/stock.schema.ts
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { FGStockConditionEnumSchema } from "../../../enums.js";
+import { FGStockBalanceQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
+
+const PeriodMonthSchema = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM");
 
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryFGStockSchema = z.object({
-    search: z.string().trim().optional(),
-    location_slug: z.string().optional(),
-    page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
-    take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
-    sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
-    // "total" is not sortable at DB level (computed via JS pivot over FGStock rows across
-    // locations, not a FinishGood column) — deferred to a future aggregate-query pass.
-    sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  search: z.string().trim().optional(),
+  location_slug: z.string().optional(),
+  period_month: PeriodMonthSchema.optional(),
+  stock_condition: FGStockConditionEnumSchema.optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
+  sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 export type QueryFGStockDTO = z.infer<typeof QueryFGStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
-export const RequestAdjustFGStockSchema = z.object({
-    fg_slug: z.string().min(1, "FG slug wajib diisi"),
-    location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
-    mode: z.enum(["IN", "OUT"]),
-    qty: z.number().int().positive("Qty harus > 0"),
-    reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
+// The server targets GOOD; the strict object rejects stock_condition.
+export const RequestAdjustFGStockSchema = z.strictObject({
+  fg_slug: z.string().min(1, "FG slug wajib diisi"),
+  location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
+  period_month: PeriodMonthSchema.optional(),
+  mode: z.enum(["IN", "OUT"]),
+  qty: z.number().int().positive("Qty harus > 0"),
+  reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
 });
-export type RequestAdjustFGStockDTO = z.input<typeof RequestAdjustFGStockSchema>;
+export type RequestAdjustFGStockDTO = z.input<
+  typeof RequestAdjustFGStockSchema
+>;
+
+// ─── Condition balances (contract §3) ──────────────────────────────────
+// physical = GOOD + REJECT (FG has no HOLD). available = GOOD.
+const fgBalances = {
+  good_qty: FGStockBalanceQuantitySchema,
+  reject_qty: FGStockBalanceQuantitySchema,
+  physical_qty: FGStockBalanceQuantitySchema,
+  available_qty: FGStockBalanceQuantitySchema,
+};
 
 // ─── Response: List item ───────────────────────────────────────────────
+// total and locations[].qty keep their meaning: the physical total.
 export const ResponseFGStockSchema = z.object({
-    slug: z.string(),
-    code: z.string(),
-    name: z.string(),
-    total: z.number().int(),
-    locations: z.array(
-        z.object({
-            location_code: z.string(),
-            location_name: z.string(),
-            qty: z.number().int(),
-        }),
-    ),
-    updated_at: zDate.nullable(),
+  slug: z.string(),
+  code: z.string(),
+  name: z.string(),
+  total: z.number().int(),
+  ...fgBalances,
+  locations: z.array(
+    z.object({
+      location_code: z.string(),
+      location_name: z.string(),
+      qty: z.number().int(),
+      ...fgBalances,
+    }),
+  ),
+  updated_at: zDate.nullable(),
 });
 export type ResponseFGStockDTO = z.infer<typeof ResponseFGStockSchema>;
 
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ──────────
-// SOP addendum — narrow exception to R005 "no ResponseListFeatureSchema": this wrapper
-// is a shared BE↔FE contract (not a derived `z.array(Response)`). See design spec §2.4.
 export const ResponseFGStockListSchema = z.object({
-    items: z.array(ResponseFGStockSchema),
-    total: z.number().int(),
-    page: z.number().int(),
-    take: z.number().int(),
-    query: QueryFGStockSchema,
+  items: z.array(ResponseFGStockSchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  take: z.number().int(),
+  query: QueryFGStockSchema,
 });
 export type ResponseFGStockListDTO = z.infer<typeof ResponseFGStockListSchema>;
 
-// ─── Response: Summary ─────────────────────────────────────────────────
-export const ResponseFGStockSummarySchema = z.object({
-    total_qty: z.number().int(),
-    total_skus: z.number().int(),
-    total_locations: z.number().int(),
+// ─── Query: Summary ─────────────────────────────────────────────────────
+export const QueryFGStockSummarySchema = z.object({
+  search: z.string().trim().optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
+  sortBy: z.enum(["code", "name"]).default("code"),
+  sortOrder: z.enum(["asc", "desc"]).default("asc"),
+  period_month: z.string().optional(),
+  period_month_to: z.string().optional(),
 });
-export type ResponseFGStockSummaryDTO = z.infer<typeof ResponseFGStockSummarySchema>;
+export type QueryFGStockSummaryDTO = z.infer<typeof QueryFGStockSummarySchema>;
+
+// ─── Response: Summary row (per SKU, 7 fixed month columns) ────────────
+export const ResponseFGStockSummarySchema = z.object({
+  slug: z.string(),
+  code: z.string(),
+  name: z.string(),
+  months: z.array(
+    z.object({
+      period_month: z.string(),
+      total_qty: z.number().int(),
+      ...fgBalances,
+    }),
+  ),
+});
+export type ResponseFGStockSummaryDTO = z.infer<
+  typeof ResponseFGStockSummarySchema
+>;
+
+export const ResponseFGStockSummaryListSchema = z.object({
+  items: z.array(ResponseFGStockSummarySchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  take: z.number().int(),
+  query: QueryFGStockSummarySchema,
+});
+export type ResponseFGStockSummaryListDTO = z.infer<
+  typeof ResponseFGStockSummaryListSchema
+>;
 
 // ─── Response: Adjust result ───────────────────────────────────────────
 export const ResponseFGStockAdjustSchema = z.object({
-    fg_code: z.string(),
-    location_code: z.string(),
-    qty: z.number().int(),
-    qty_before: z.number().int(),
-    movement_id: z.number().int(),
+  fg_code: z.string(),
+  location_code: z.string(),
+  period_month: z.string(),
+  qty: z.number().int(),
+  qty_before: z.number().int(),
+  movement_id: z.number().int(),
+  replayed: z.boolean(),
 });
-export type ResponseFGStockAdjustDTO = z.infer<typeof ResponseFGStockAdjustSchema>;
+export type ResponseFGStockAdjustDTO = z.infer<
+  typeof ResponseFGStockAdjustSchema
+>;
 ```
 
 ### Field table
 
-#### `QueryFGStockSchema`
+| Field | Meaning |
+| --- | --- |
+| `period_month` (query) | Target month `YYYY-MM` for the list. If absent, the current UTC month. |
+| `stock_condition` (query) | Keep the items with a balance more than 0 in this condition: `GOOD`, `REJECT`. The totals still show all conditions. |
+| `location_slug` (query) | Only this location. A `FINISH_GOODS` warehouse slug or an outlet `code`. An unknown value does not filter. |
+| `good_qty` | Latest `GOOD` balance. |
+| `reject_qty` | Latest `REJECT` balance. |
+| `physical_qty` | `GOOD + REJECT`. |
+| `available_qty` | `GOOD` outside `QC_INCOMING` warehouses. |
+| `total`, `locations[].qty`, `months[].total_qty` | Physical total. |
+| `idempotency_key` (adjust) | Required UUID. |
+| `qty` (adjust) | `z.number().int().positive()`: an integer more than 0. |
+| `period_month` (adjust) | Optional target month. If absent, the current UTC month. |
+| `replayed` (adjust response) | `false` on the first request. `true` on an identical retry. |
+| `qty`, `qty_before` (adjust response) | `GOOD` balance of the target month after and before the adjust. |
 
-| Field         | Type     | Constraint                                          |
-| -------------- | -------- | ---------------------------------------------------- |
-| `search`       | `string` | optional, trim — match FG `code`/`name` (contains)   |
-| `location_slug`| `string` | optional — filter FG yang punya stock di lokasi (dicocokkan ke `Warehouse.slug` atau `Outlet.code`) |
-| `page`         | `number` | default `1`                                          |
-| `take`         | `number` | default `25`, max `500`                              |
-| `sortBy`       | `enum`   | `code \| name \| updated_at`, default `updated_at`   |
-| `sortOrder`    | `enum`   | `asc \| desc`, default `desc`                        |
-
-#### `RequestAdjustFGStockSchema`
-
-| Field         | Type     | Constraint                          |
-| -------------- | -------- | ------------------------------------ |
-| `fg_slug`      | `string` | `FinishGood.slug`                     |
-| `location_slug`| `string` | `Warehouse.slug` atau `Outlet.code`   |
-| `mode`         | `enum`   | `IN \| OUT`                          |
-| `qty`          | `number` | int, `> 0`                           |
-| `reason`       | `string` | `1..255` char                        |
-
-#### `ResponseFGStockDTO` (list item)
-
-| Field         | Type                                                                 | Keterangan                                    |
-| -------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
-| `slug`         | `string`                                                               | `FinishGood.slug`                             |
-| `code`         | `string`                                                               | Kode FG                                       |
-| `name`         | `string`                                                               | Nama FG                                       |
-| `total`        | `number`                                                               | Sum `qty` lintas lokasi (JS-computed, not DB) |
-| `locations`    | `{ location_code, location_name, qty }[]`                             | Pivot per lokasi — bisa negatif (oversold)    |
-| `updated_at`   | `date \| null`                                                         | Max `updated_at` FGStock; `null` bila belum ada stock |
-
-#### `ResponseFGStockAdjustDTO`
-
-| Field           | Type     | Keterangan                                                       |
-| ---------------- | -------- | ------------------------------------------------------------------ |
-| `fg_code`        | `string` | Kode FG — dipakai activity log, bukan lookup ulang di controller  |
-| `location_code`  | `string` | `Warehouse.slug` atau `Outlet.code` — dipakai activity log        |
-| `qty`            | `number` | Qty setelah adjust (bisa negatif — oversold)                       |
-| `qty_before`     | `number` | Qty sebelum adjust (row-locked read, lihat §2)                     |
-| `movement_id`    | `number` | ID `StockMovement` yang dibuat                                     |
+- The adjust body is a strict object. `stock_condition` and other unknown fields return 422.
+- `QueryFGStockSummarySchema` accepts `period_month` and `period_month_to`. The service does not use them.
+- The summary always returns the 7 months that end at the current UTC month, oldest first.
 
 ### Import schema
 
 ```ts
 // packages/shared/src/inventory/fg/stock/import/import.schema.ts
 import { z } from "zod";
+
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
+import { FGStockCondition } from "../../../../enums.js";
+import { FGStockNonnegativeQuantitySchema } from "../../../stock-condition/stock-condition.schema.js";
 
 export const FG_STOCK_IMPORT_HEADERS = {
   code: "CODE",
   location: "LOCATION",
+  condition: "CONDITION",
   qty: "QTY",
 } as const;
 
@@ -331,15 +342,23 @@ export const FGStockImportRowSchema = z.object({
     .string()
     .min(1, "LOCATION wajib diisi")
     .max(255),
+  // QTY sets the absolute balance of this condition only; 0 sets it to zero. FG has no HOLD.
+  [FG_STOCK_IMPORT_HEADERS.condition]: z.enum(FGStockCondition, {
+    error: "CONDITION wajib GOOD atau REJECT",
+  }),
   [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
+    z.number({ error: "QTY wajib berupa angka" }).int("QTY harus integer").min(0, "QTY harus >= 0")
+      .pipe(FGStockNonnegativeQuantitySchema),
   ),
 });
 export type FGStockImportRowDTO = z.input<typeof FGStockImportRowSchema>;
 
 export const RequestExecuteFGStockImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
+  period_month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM"),
 });
 export type RequestExecuteFGStockImportDTO = z.input<
   typeof RequestExecuteFGStockImportSchema
@@ -353,6 +372,7 @@ export type ParamFGStockImportDTO = z.infer<typeof ParamFGStockImportSchema>;
 export type FGStockImportPreviewRow = {
   code: string;
   location: string;
+  condition: string;
   qty: number;
   errors: string[];
 };
@@ -390,6 +410,7 @@ export type ImportJobState =
 
 export type FGStockImportJobResult = {
   import_id: string;
+  period_month: string;
   total: number;
   applied: number;
   unchanged: number;
@@ -409,204 +430,218 @@ export type ResponseFGStockImportStatusDTO = {
 export const FGStockImportJobPayloadSchema = z.object({
   import_id: z.string().guid(),
   actorEmail: z.string().email(),
+  period_month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM"),
 });
+export type FGStockImportJobPayloadDTO = z.infer<typeof FGStockImportJobPayloadSchema>;
 export type FGStockImportJobPayload = z.infer<
   typeof FGStockImportJobPayloadSchema
 >;
 ```
 
-> Sebagian export response (`ResponseFGStockImportPreviewDTO`, `ResponseEnqueueFGStockImportDTO`, `ResponseFGStockImportStatusDTO`, `FGStockImportJobResult`) adalah **plain TS type**, bukan Zod schema — pola ini mengikuti precedent yang sudah ada di master `fg/import` (bukan penyimpangan baru); field-field ini tidak divalidasi ulang di boundary FE karena datang dari BullMQ job state / Redis cache internal, bukan direct user input.
+| Column | Rule |
+| --- | --- |
+| `CODE` | Required, 1 to 100 characters. Must match an active Finish Good. |
+| `LOCATION` | Required, 1 to 255 characters. |
+| `CONDITION` | `GOOD` or `REJECT`. `HOLD` is invalid: `CONDITION wajib GOOD atau REJECT`. |
+| `QTY` | An integer from 0 to 1,000,000,000 (`FGStockNonnegativeQuantitySchema`). `0` sets the balance to 0. An empty cell skips the row. |
 
-#### `FGStockImportRowSchema` (baris CSV)
-
-| Field      | Type     | Constraint                                    |
-| ----------- | -------- | ------------------------------------------------ |
-| `CODE`      | `string` | `1..100` char — match `FinishGood.code`           |
-| `LOCATION`  | `string` | `1..255` char — match `Warehouse.slug` (type `FINISH_GOODS`) atau `Outlet.code` |
-| `QTY`       | `number` | int, `>= 0` — preprocessed via `sanitizeNumber` (strip koma/spasi ribuan) |
-
-#### `ResponseFGStockImportDTO` (preview summary)
-
-| Field       | Type     | Keterangan                          |
-| ------------ | -------- | -------------------------------------- |
-| `import_id`  | `string` | UUID — key cache Redis + jobId BullMQ  |
-| `total`      | `number` | Total baris data (exclude header)      |
-| `valid`      | `number` | Baris tanpa error                      |
-| `invalid`    | `number` | Baris dengan ≥1 error                  |
-
-#### `FGStockImportJobResult` (hasil setelah worker selesai)
-
-| Field       | Type       | Keterangan                                                          |
-| ------------ | ---------- | ------------------------------------------------------------------------ |
-| `applied`    | `number`   | Baris dengan delta ≠ 0 — `StockMovement` dibuat + `FGStock` diupdate     |
-| `unchanged`  | `number`   | Baris dengan delta = 0 (qty file == qty existing) — tidak ada movement   |
-| `skipped`    | `number`   | Baris gagal karena `P2002` (race lazy-seed) — lihat `warnings` untuk detail |
-| `warnings`   | `string[]` | Pesan per baris yang skip (tidak menghentikan baris lain dalam batch)    |
+- The header row must contain `CODE`, `LOCATION`, `CONDITION`, and `QTY`, without case. Other columns are ignored.
+- The old long format (`CODE,LOCATION,QTY`) and the old wide format (one column for each location) are not accepted.
+- `LOCATION` matches a `FINISH_GOODS` warehouse slug or an outlet `code`, without case. The row keeps the stored form of the location.
+- A row for a `QC_INCOMING` warehouse is invalid.
+- Two rows with the same `CODE`, `LOCATION`, and `CONDITION` are both invalid.
+- `execute` requires `period_month` (`YYYY-MM`) in the correction window.
 
 ---
 
 ## 4. Routing
 
-| #   | Method | Full Path                             | Auth perm              | Body / Query                       | Status | Error utama          |
-| --- | ------ | -------------------------------------- | ----------------------- | ------------------------------------ | ------ | ---------------------- |
-| 1   | `GET`  | `/api/app/inventory/fg/stock`          | `inventory:fg:read`     | query: `QueryFGStockSchema`          | `200`  | `401`, `403`, `422`    |
-| 2   | `GET`  | `/api/app/inventory/fg/stock/summary`  | `inventory:fg:read`     | —                                     | `200`  | `401`, `403`           |
-| 3   | `POST` | `/api/app/inventory/fg/stock/adjust`   | `inventory:fg:write`    | json: `RequestAdjustFGStockSchema`   | `201`  | `401`, `403`, `422`, `400`, `404` |
-| 4   | `POST` | `/api/app/inventory/fg/stock/import/preview`         | `inventory:fg:write` | multipart: `file` (CSV)              | `201`  | `401`, `403`, `400`, `413` |
-| 5   | `GET`  | `/api/app/inventory/fg/stock/import/preview/:import_id` | `inventory:fg:read` | param: `ParamFGStockImportSchema`    | `200`  | `401`, `403`, `404` |
-| 6   | `POST` | `/api/app/inventory/fg/stock/import/execute`         | `inventory:fg:write` | json: `RequestExecuteFGStockImportSchema` | `202` | `401`, `403`, `422`, `400`, `409` |
-| 7   | `GET`  | `/api/app/inventory/fg/stock/import/status/:import_id` | `inventory:fg:read` | param: `ParamFGStockImportSchema`    | `200`  | `401`, `403`, `404` |
+| # | Method | Path | Permission | Body / query | Status | Errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `GET` | `/api/app/inventory/fg/stock` | `inventory:fg-stock:read` | query `QueryFGStockSchema` | 200 | 401, 403, 422 |
+| 2 | `GET` | `/api/app/inventory/fg/stock/summary` | `inventory:fg-stock:read` | query `QueryFGStockSummarySchema` | 200 | 401, 403, 422 |
+| 3 | `POST` | `/api/app/inventory/fg/stock/adjust` | `inventory:fg-stock:write` | json `RequestAdjustFGStockSchema` | 201, 200 (replay) | 400, 401, 403, 404, 409, 422 |
+| 4 | `POST` | `/api/app/inventory/fg/stock/import/preview` | `inventory:fg-stock:write` | multipart `file` (CSV) | 201 | 400, 401, 403, 413 |
+| 5 | `GET` | `/api/app/inventory/fg/stock/import/preview/:import_id` | `inventory:fg-stock:read` | param `ParamFGStockImportSchema` | 200 | 401, 403, 404, 422 |
+| 6 | `POST` | `/api/app/inventory/fg/stock/import/execute` | `inventory:fg-stock:write` | json `RequestExecuteFGStockImportSchema` | 202 | 400, 401, 403, 409, 422 |
+| 7 | `GET` | `/api/app/inventory/fg/stock/import/status/:import_id` | `inventory:fg-stock:read` | param `ParamFGStockImportSchema` | 200 | 401, 403, 404, 422 |
 
-### Catatan routing
-
-- `fgStockRoute` di-mount di `fg.route.ts` **sebelum** route `/:slug` (dinamis) — kalau tidak, `GET /stock` ketangkap sebagai `slug="stock"`.
-- `logActivity` dipanggil di `adjustHandler` dan `import/execute` (mutating); GET dan `import/preview` (write side-effect murni cache Redis, bukan DB) tidak logging.
-- Reuse permission existing FG master (`inventory:fg:read`/`inventory:fg:write`) — tidak ada permission granular khusus stock di fase ini.
-- `importRoute` di-mount di `fgStockRoute` via `fgStockRoute.route("/import", importRoute)` — route spesifik (`/import/*`) otomatis lebih presisi dari `/` list, tidak ada konflik ordering.
+- `importRoute` is mounted with `fgStockRoute.route("/import", importRoute)` before the stock paths.
+- The adjust writes one activity log on 201: `Stock FG <fg_code> @<location_code> bulan <period_month>: <mode> <qty> (<reason>)`. A replay writes no log.
+- `execute` writes the activity log `Import stock FG #<import_id> bulan <period_month>`.
+- The import cache, the job status, and the preview belong to the actor that made the preview. Another actor gets 404.
 
 ---
 
-## 5. Database / Index
+## 5. Database and index
 
 ```prisma
-enum MovementEntityType { FG RM }
-enum MovementType { IN OUT CORRECTION }
-
 model FGStock {
-  id          Int      @id @default(autoincrement())
-  fg_id       String   @db.VarChar(36)
-  location_id String   @db.VarChar(255)
-  qty         Int      @default(0)
-  qty_before  Int      @default(0)
-  updated_by  String?  @db.VarChar(100)
-  updated_at  DateTime @updatedAt
+  id              Int            @id @default(autoincrement())
+  fg_id           String         @db.VarChar(36)
+  location_id     String         @db.VarChar(255)
+  // Default GOOD keeps legacy rows and fixtures valid; writers set the condition explicitly.
+  stock_condition StockCondition @default(GOOD)
+  period_month    DateTime       @db.Date
+  qty             Int            @default(0)
+  qty_before      Int            @default(0)
+  updated_by      String?        @db.VarChar(100)
+  updated_at      DateTime       @updatedAt
 
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
-  @@unique([fg_id, location_id])
-  @@index([location_id])
+  @@unique([fg_id, location_id, stock_condition, period_month], name: "fg_stock_period_unique")
+  @@index([period_month, location_id, stock_condition, fg_id])
+  @@index([period_month, fg_id])
   @@index([updated_at])
+  @@index([location_id])
   @@map("fg_stocks")
 }
+```
 
+```prisma
 model StockMovement {
-  id               Int              @id @default(autoincrement())
-  entity_type      MovementEntityType
-  entity_id        String           @db.VarChar(36)
-  location_id      String           @db.VarChar(255)
-  type             MovementType
-  qty              Decimal          @db.Decimal(18, 2)
-  qty_before       Decimal          @db.Decimal(18, 2)
-  qty_after        Decimal          @db.Decimal(18, 2)
-  reason           String           @db.VarChar(255)
-  correction_of_id Int?
-  ref_type         String?          @db.VarChar(50)
-  ref_id           Int?
-  created_by       String           @db.VarChar(100)
-  created_at       DateTime         @default(now())
+  id                    Int                @id @default(autoincrement())
+  entity_type           MovementEntityType
+  entity_id             String             @db.VarChar(36)
+  location_id           String             @db.VarChar(255)
+  period_month          DateTime           @db.Date
+  type                  MovementType
+  qty                   Decimal            @db.Decimal(18, 2)
+  qty_before            Decimal            @db.Decimal(18, 2)
+  qty_after             Decimal            @db.Decimal(18, 2)
+  reason                String             @db.VarChar(255)
+  correction_of_id      Int?
+  // Legacy references stay as history; new postings use posting_group_id and condition_document_id.
+  ref_type              String?            @db.VarChar(50)
+  ref_id                Int?
+  stock_condition       StockCondition     @default(GOOD)
+  posting_group_id      String?            @db.Uuid
+  condition_document_id String?            @db.Uuid
+  // Idempotency for RM/FG adjustments without a document header; null on legacy movements.
+  idempotency_scope     String?            @db.VarChar(64)
+  idempotency_key       String?            @db.Uuid
+  request_hash          String?            @db.VarChar(64)
+  created_by            String             @db.VarChar(100)
+  created_at            DateTime           @default(now())
 
-  correction_of StockMovement?  @relation("MovementCorrection", fields: [correction_of_id], references: [id])
-  corrections   StockMovement[] @relation("MovementCorrection")
+  correction_of      StockMovement?          @relation("MovementCorrection", fields: [correction_of_id], references: [id])
+  corrections        StockMovement[]         @relation("MovementCorrection")
+  condition_document StockConditionDocument? @relation(fields: [condition_document_id], references: [id], onDelete: Restrict)
 
+  purchase_receipt_item PurchaseReceiptItem?
+
+  @@unique([idempotency_scope, idempotency_key])
   @@index([entity_type, entity_id])
   @@index([entity_type, entity_id, created_at])
+  @@index([entity_type, entity_id, period_month])
   @@index([location_id])
   @@index([correction_of_id])
+  @@index([posting_group_id])
+  @@index([condition_document_id])
   @@map("stock_movements")
 }
 ```
 
-### Catatan model
-
-- `FGStock.fg_id` — FK ke `FinishGood.id`, `onDelete: Cascade`. `FinishGood` model butuh reciprocal `fg_stocks FGStock[]` (Prisma menolak relasi satu sisi).
-- `location_id` — **tidak ada FK constraint** (nol referential integrity di DB level). Diisi `Warehouse.id` atau `Outlet.id`, divalidasi di service layer (`deleted_at IS NULL` + type guard WH type `FINISH_GOODS`). Dimitigasi via soft-delete pada Warehouse/Outlet.
-- `StockMovement` — ledger immutable, polymorphic (`entity_type` FG/RM). Koreksi via baris baru `type=CORRECTION` + `correction_of_id` (belum diimplementasi fase ini).
-- Lazy seed: row `FGStock` dibuat saat first `IN` adjust (via `upsert` di dalam `$transaction`).
-
-### Index design
-
-| Index                                     | Kolom                          | Tujuan                                    |
-| ------------------------------------------- | ------------------------------- | -------------------------------------------- |
-| `@@unique([fg_id, location_id])`            | composite                       | Unique lookup + upsert target                |
-| `@@index([location_id])`                    | `location_id`                   | Filter by location (list + pre-resolve)      |
-| `@@index([updated_at])`                     | `updated_at`                    | Sort list default                            |
-| `@@index([entity_type, entity_id])`         | `StockMovement` composite       | Stock card lookup (fase berikutnya)          |
-| `@@index([entity_type, entity_id, created_at])` | `StockMovement` composite    | Paginated stock card                         |
-
-> Import pipeline **tidak menambah model/migration baru** — reuse `FGStock` + `StockMovement` di atas. `MAX_ROWS = 5000` adalah service-level constant (`import.service.ts`), bukan constraint DB. Cache preview rows disimpan di Redis (`ImportCacheService`), bukan tabel.
+- `location_id` has no foreign key. The service resolves it from a `FINISH_GOODS` warehouse slug or an outlet `code`.
+- The adjust movement has `posting_group_id`, `idempotency_scope`, `idempotency_key`, and `request_hash`.
+- The `@@unique([idempotency_scope, idempotency_key])` index stops a second movement for the same key.
+- The import movement has no idempotency fields and no `posting_group_id`.
+- The import adds no model. `MAX_ROWS = 5000` is a service constant.
 
 ---
 
-## 6. Error Catalog
+## 6. Error catalog
 
-| HTTP  | Code           | Pesan                              | Trigger                                                                 |
-| ----- | --------------- | ------------------------------------ | -------------------------------------------------------------------------- |
-| `401` | `UNAUTHORIZED`  | Token tidak ada atau expired         | Header `Authorization` absen / invalid                                    |
-| `403` | `FORBIDDEN`     | Tidak punya izin                     | Tidak punya `inventory:fg:read`/`write`                                    |
-| `422` | `VALIDATION_ERROR` | Zod fail (`details` berisi array isu) | `mode`/`qty`/`reason`/`fg_slug`/`location_slug` tidak valid — via `validate` middleware, lihat [`ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md) |
-| `400` | `BAD_REQUEST`   | `"FG tidak ditemukan / sudah dihapus"` | `fg_slug` tidak ada di DB atau `deleted_at != null`                          |
-| `404` | `NOT_FOUND`     | `"Lokasi tidak ditemukan"`           | `location_id` tidak ada, ATAU ada tapi tipe salah (bukan WH FINISH_GOODS/Outlet) — satu error, tidak dibedakan dari "not found" murni |
-| `400` | `BAD_REQUEST`   | `"Konflik data, coba lagi"`          | `P2002` — race pada `upsert` create-branch (lazy seed pertama kali, dua adjust pertama bersamaan) |
+All errors use the shape `{ success: false, error, message, code }`.
 
-Concurrent adjust pada row yang **sudah ada** tidak menghasilkan error — dicegah lewat row lock (`SELECT ... FOR UPDATE`, lihat §2), bukan lewat error handling.
+### Stock endpoints
 
-### Import pipeline error catalog
+| HTTP | Code | Message | Trigger |
+| --- | --- | --- | --- |
+| 422 | `VALIDATION_ERROR` | Zod message | Query or body not valid. Examples: no `idempotency_key`, `stock_condition` in the adjust body, a bad `qty`, FG `stock_condition=HOLD` in the query. |
+| 400 | `BAD_REQUEST` | `Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)` | Adjust target month after the current month or more than 6 months back. |
+| 400 | `BAD_REQUEST` | `FG tidak ditemukan / sudah dihapus` | `fg_slug` not found or deleted. |
+| 404 | `NOT_FOUND` | `Lokasi tidak ditemukan` | `location_slug` is not a `FINISH_GOODS` warehouse slug or an outlet `code`, or it is deleted. |
+| 400 | `WAREHOUSE_STOCK_ROLE_INVALID` | `Saldo gudang QC_INCOMING hanya berubah melalui dokumen QC` | Adjust on a `QC_INCOMING` warehouse. |
+| 400 | `STOCK_INSUFFICIENT` | `Saldo kondisi stok tidak mencukupi` | An OUT makes `GOOD` less than 0 in the target month or a later month. |
+| 409 | `IDEMPOTENCY_CONFLICT` | `Idempotency key sudah dipakai untuk payload lain` | Same actor and key with another payload. |
+| 409 | `STOCK_POSTING_CONFLICT` | `Posting stok bentrok, coba lagi` or `Saldo stok berubah bersamaan, coba lagi` | A concurrent posting changed the same balance. Send the request again. |
+| 404 | `NOT_FOUND` | `Data tidak ditemukan` | A record was removed during the transaction. |
 
-| HTTP  | Endpoint                | Pesan                                              | Trigger                                                                 |
-| ----- | ------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `400` | `POST /import/preview`    | `"File kosong atau hanya berisi header"`               | CSV ≤ 1 baris (tidak ada data selain header)                                 |
-| `400` | `POST /import/preview`    | `"Header wajib '<CODE\|LOCATION\|QTY>' tidak ditemukan"` | Header CSV tidak mengandung salah satu dari 3 kolom wajib                    |
-| `413` | `POST /import/preview`    | `"File melebihi batas maksimum 5000 baris"`             | Jumlah baris data > `MAX_ROWS`                                               |
-| `404` | `GET /import/preview/:id` | `"Import preview tidak ditemukan atau sudah kadaluarsa"` | `import_id` tidak ada di cache Redis (TTL habis / salah owner)               |
-| `409` | `POST /import/execute`    | `"Proses import sedang berjalan"`                       | Redis lock (`SET NX`) sudah dipegang proses lain untuk `import_id` yang sama |
-| `400` | `POST /import/execute`    | `"Data preview tidak valid atau sudah kadaluarsa"`      | Cache preview tidak ada, atau `valid <= 0` (semua baris invalid)             |
-| `404` | `GET /import/status/:id`  | `"Job import tidak ditemukan"`                          | Job BullMQ tidak ada, atau `job.data.actorEmail` beda dari requester (owner-scoped) |
+### Import endpoints
 
-Baris CSV yang gagal Zod validate atau tidak match master data (CODE/LOCATION tidak ditemukan) **tidak menghentikan proses** — masuk ke `rows[].errors` di response preview (skip-per-baris). Baris yang lolos preview tapi kena `P2002` saat eksekusi (race lazy-seed antar baris duplikat lokasi yang sama) masuk ke `result.skipped` + `result.warnings[]`, bukan error HTTP (job tetap `completed`).
+| HTTP | Code | Message | Trigger |
+| --- | --- | --- | --- |
+| 400 | `BAD_REQUEST` | `File CSV wajib dilampirkan` | No multipart body or no `file` field. |
+| 400 | `BAD_REQUEST` | `Format file tidak valid. Hanya .csv yang diterima` | MIME type not in the CSV allowlist. |
+| 400 | `BAD_REQUEST` | `Ukuran file melebihi batas 10 MB` | File larger than 10 MB. |
+| 400 | `BAD_REQUEST` | `File kosong atau hanya berisi header` | No data row. |
+| 400 | `BAD_REQUEST` | `Format file harus CODE/LOCATION/CONDITION/QTY. Kolom tidak ditemukan: <columns>` | A required header is missing. |
+| 413 | `PAYLOAD_TOO_LARGE` | `File melebihi batas maksimum 5000 baris` | More than 5000 data rows. |
+| 404 | `NOT_FOUND` | `Import preview tidak ditemukan atau sudah kadaluarsa` | Get preview: cache expired, or another owner. |
+| 400 | `BAD_REQUEST` | `Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)` | Execute: `period_month` outside the correction window. |
+| 409 | `CONFLICT` | `Proses import sedang berjalan` | Execute: the lock for this `import_id` exists. |
+| 400 | `BAD_REQUEST` | `Data preview tidak valid atau sudah kadaluarsa` | Execute: no cache, another owner, or no valid row. |
+| 404 | `NOT_FOUND` | `Job import tidak ditemukan` | Status: no job, or another owner. |
+
+Row errors in the preview (`rows[].errors`):
+
+- Zod messages of `FGStockImportRowSchema`, for example `CODE wajib diisi`, `CONDITION wajib GOOD atau REJECT`, `QTY harus >= 0`.
+- `Baris duplikat untuk CODE/LOCATION/CONDITION '<id>/<location>/<condition>'`
+- `FG dengan CODE '<code>' tidak ditemukan`
+- `Lokasi '<location>' tidak ditemukan`
+- `Lokasi '<location>' adalah gudang QC_INCOMING; saldonya hanya berubah melalui dokumen QC`
+
+Worker warnings (`result.warnings`) name rows that the worker skipped:
+
+- `Baris CODE=<id> LOCATION=<location> dilewati — data cache tidak valid`
+- `Baris CODE=<id> LOCATION=<location> dilewati — master hilang antara preview dan execute`
+- `Lokasi <location_id> kini gudang QC_INCOMING — baris FG <id> (<condition>) dilewati`
+- `Konflik pada FG <id> @ lokasi <location_id> (<condition>) — baris dilewati`
 
 ---
 
 ## 7. Testing
 
-| File                     | Suite                                                          | Command                                                        |
-| ------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `stock.service.test.ts`   | `list` / `summary` / `adjust` (business rules + race condition) | `bun test src/test/inventory/fg/stock/stock.service.test.ts`   |
-| `stock.routes.test.ts`    | HTTP integration (200/201/401/403)                               | `bun test src/test/inventory/fg/stock/stock.routes.test.ts`    |
-| `import/service.test.ts`  | preview / execute / getPreview / getStatus (unit)                | `bun test src/test/inventory/fg/stock/import/service.test.ts` |
-| `import/bulk.test.ts`     | SET semantics, dedup, race condition (`FOR UPDATE` lock)         | `bun test src/test/inventory/fg/stock/import/bulk.test.ts`    |
-| `import/route.test.ts`    | HTTP integration (201/202/400/404/409/422)                       | `bun test src/test/inventory/fg/stock/import/route.test.ts`   |
+| File | Suites | Command |
+| --- | --- | --- |
+| `stock.service.test.ts` | `stockService.list`; `stockService.summary`; `stockService.adjust`; `stockService readers — condition balances (S04, ST-03/ST-09)`; `stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)`; `stockService.adjust — races (review r1 F2/F3)` | `bun test src/test/inventory/fg/stock/stock.service.test.ts` |
+| `stock.routes.test.ts` | `GET /api/app/inventory/fg/stock`; `GET /api/app/inventory/fg/stock/summary`; `POST /api/app/inventory/fg/stock/adjust` | `bun test src/test/inventory/fg/stock/stock.routes.test.ts` |
+| `import/service.test.ts` | `stockImportService.preview`; `stockImportService.preview — CONDITION format (S05, ST-15)`; `stockImportService.preview — long format location casing`; `stockImportService.execute`; `stockImportService.getPreview / getStatus` | `bun test src/test/inventory/fg/stock/import/service.test.ts` |
+| `import/bulk.test.ts` | `applyFGStockImport`; `applyFGStockImport zero rows`; `applyFGStockImport — CONDITION rows (S05, ST-15)`; `applyFGStockImport — target month only (spec §7.1, review r1 F1)` | `bun test src/test/inventory/fg/stock/import/bulk.test.ts` |
+| `import/worker.test.ts` | `processFGStockImportJob — preview to worker to balance`; `processFGStockImportJob — cached rows are parsed again (SEC-BE-07)`; `processFGStockImportJob — stock_role race (review r1 F2)` | `bun test src/test/inventory/fg/stock/import/worker.test.ts` |
+| `import/route.test.ts` | `POST /api/app/inventory/fg/stock/import/preview`; `POST /api/app/inventory/fg/stock/import/execute`; `GET /api/app/inventory/fg/stock/import/preview/:import_id`; `GET /api/app/inventory/fg/stock/import/status/:import_id` | `bun test src/test/inventory/fg/stock/import/route.test.ts` |
 
-**Key test case (race condition):** 2 parallel `adjust({ mode: "IN" })` pada `fg_id`+`location_id` yang sama → qty akhir = jumlah kedua adjust (bukan hilang salah satu) — memverifikasi row lock `FOR UPDATE` benar-benar mencegah lost update. Import pipeline punya test race serupa: `applyFGStockImport` vs `stockService.adjust` konkuren pada row yang sama.
-
-**Full suite:**
+Run the suites from `apps/api` with the test database and Redis of `apps/api/.env.test`:
 
 ```bash
-bun test src/test/inventory/fg/stock --serial
+bun test src/test/inventory/fg/stock
 ```
 
-> `--serial` wajib — test DB-backed (Postgres real, bukan mock) rentan race antar worker paralel kalau tidak.
+---
+
+## 8. Add-feature checklist
+
+1. Change the shared schema in `packages/shared/src/inventory/fg/stock/` first. Add shared tests.
+2. Write a failing service or route test, then change the service.
+3. Post every balance change through `postStockEntries` or the import writer. Keep the lock order of `lib/stock-ledger.ts`.
+4. Add a migration and an index only if a new query needs one.
+5. Update this README, `frontend-integration.md`, and the Postman folder.
+6. Run `bun run typecheck` and the tests in §7.
 
 ---
 
-## 8. Add-Feature Checklist
+## 9. Cross-references
 
-- [ ] Tambah/update Zod schema di `packages/shared/src/inventory/fg/stock/stock.schema.ts` (BE re-export saja, tidak duplikasi)
-- [ ] Tulis failing test terlebih dahulu (TDD), termasuk race-condition case untuk mutasi qty
-- [ ] Tambah/update index di `schema.prisma` dan buat migration
-- [ ] Update doc ini (section 1, 3, 4, 5, 6, 7) + `frontend-integration.md`
-- [ ] `rtk tsc --noEmit` — nol error
-- [ ] `bun test src/test/inventory/fg/stock` — semua pass
-
----
-
-## 9. Cross-References
-
-- **Parent module:** [`docs/application/inventory/fg/README.md`](../README.md)
-- **Global conventions:** [`docs/CONVENTIONS.md`](../../../../CONVENTIONS.md)
-- **Error handling:** [`docs/ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md)
-- **Database ER diagram:** [`docs/DATABASE.md`](../../../../DATABASE.md)
-- **RM Stock (mirror architecture):** [`../../rm/stock/README.md`](../../rm/stock/README.md)
-- **Postman:** `Inventory/FG/Stock/Import/` folder di `docs/postman/erp-flamboyan.postman_collection.json`
-- **Frontend contract:** [`frontend-integration.md`](./frontend-integration.md)
-- **Import pipeline SOP:** `backend-import-pipeline` skill
-- **Import spec/plan:** `docs/superpowers/specs/2026-07-20-fg-rm-stock-import-design.md`, `docs/superpowers/plans/2026-07-20-fg-rm-stock-import.md`
+- Parent module: [`../README.md`](../README.md)
+- Frontend contract: [`frontend-integration.md`](./frontend-integration.md)
+- Condition balances and documents: [`../../stock-condition/README.md`](../../stock-condition/README.md)
+- RM stock: [`../../rm/stock/README.md`](../../rm/stock/README.md)
+- Conventions: [`../../../../CONVENTIONS.md`](../../../../CONVENTIONS.md)
+- Error handling: [`../../../../ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md)
+- Database: [`../../../../DATABASE.md`](../../../../DATABASE.md)
+- Postman: folders `Inventory` → `FG` → `Stock` and `Inventory` → `FG` → `Stock` → `Import` in `apps/api/docs/postman/erp-flamboyan.postman_collection.json`
+- Skills: `backend-import-pipeline`, `backend-service`

@@ -5,8 +5,10 @@ import {
 } from "@erp/shared/inventory/rm/stock/stock.schema";
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/rm/stock/stock.service.js";
+import * as warehouseService from "../../../../modules/application/warehouse/warehouse.service.js";
 
 const ACTOR = "rm-stock.test@test.local";
+const ACTOR_USER = { id: "rm-stock-actor", email: ACTOR };
 const now = new Date();
 const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
 
@@ -210,8 +212,8 @@ describe("stockService.adjust", () => {
 
     test("creates RMStock + movement on first IN (lazy seed)", async () => {
         const result = await stockService.adjust(
-            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening" },
-            ACTOR,
+            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening", idempotency_key: crypto.randomUUID() },
+            ACTOR_USER,
         );
 
         expect(result.rm_name).toBe("Adjust Test RM");
@@ -219,7 +221,7 @@ describe("stockService.adjust", () => {
         expect(result.qty_before).toBe(0);
         expect(result.movement_id).toBeGreaterThan(0);
 
-        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, period_month: periodMonth } } });
+        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, stock_condition: "GOOD", period_month: periodMonth } } });
         expect(stock).not.toBeNull();
         expect(Number(stock!.qty)).toBe(10);
         expect(Number(stock!.qty_before)).toBe(0);
@@ -240,8 +242,8 @@ describe("stockService.adjust", () => {
         });
 
         const result = await stockService.adjust(
-            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 3, reason: "Carry" },
-            ACTOR,
+            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 3, reason: "Carry", idempotency_key: crypto.randomUUID() },
+            ACTOR_USER,
         );
 
         expect(result.qty_before).toBe(12);
@@ -255,43 +257,305 @@ describe("stockService.adjust", () => {
     });
 
     test("updates RMStock on subsequent IN", async () => {
-        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First" }, ACTOR);
-        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Second" }, ACTOR);
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
+        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Second", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
 
         expect(result.qty).toBe(15.5);
         expect(result.qty_before).toBe(10);
     });
 
-    test("reduces RMStock on OUT (allows negative)", async () => {
-        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First" }, ACTOR);
-        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell" }, ACTOR);
+    // Spec: a balance cannot become negative. S01 enforces it with rm_stocks_qty_nonnegative_check;
+    // S05 replaces the database error with the STOCK_INSUFFICIENT guard.
+    test("rejects an OUT that makes RMStock negative and keeps the balance", async () => {
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
+        await expect(
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
+        ).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
 
-        expect(result.qty).toBe(-5);
-        expect(result.qty_before).toBe(5);
+        const stock = await prisma.rMStock.findFirstOrThrow({ where: { rm_id: rmId, location_id: locId, period_month: periodMonth } });
+        expect(Number(stock.qty)).toBe(5);
+        expect(await prisma.stockMovement.count({ where: { entity_id: rmId, created_by: ACTOR } })).toBe(1);
     });
 
     test("throws 404 for invalid location_slug", async () => {
         await expect(
-            stockService.adjust({ rm_slug: rmSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
         ).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("throws 400 for soft-deleted RM", async () => {
         await prisma.rawMaterial.update({ where: { id: rmId }, data: { deleted_at: new Date() } });
         await expect(
-            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     test("race condition: 2 parallel IN adjusts don't lose an update", async () => {
-        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed" }, ACTOR);
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
 
         await Promise.all([
-            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent A" }, ACTOR),
-            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent B" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent A", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent B", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
         ]);
 
-        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, period_month: periodMonth } } });
+        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, stock_condition: "GOOD", period_month: periodMonth } } });
         expect(Number(stock!.qty)).toBe(21);
+    });
+});
+
+describe("stockService readers — condition balances (S04, ST-03/ST-09)", () => {
+    const COND_ACTOR = "rm-stock-cond.test@test.local";
+    const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+    const ids = { rm: "", std: "", other: "", qc: "" };
+
+    async function cleanupConditions() {
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "STK-TEST-COND" } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-COND" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-cond-" } } });
+    }
+
+    beforeEach(async () => {
+        await cleanupConditions();
+        ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-COND-RM", slug: "stk-test-cond-rm", name: "Cond RM" } })).id;
+        ids.std = (await prisma.warehouse.create({ data: { slug: "stk-cond-std", name: "Cond STD", type: ["RAW_MATERIAL"], updated_by: COND_ACTOR } })).id;
+        ids.other = (await prisma.warehouse.create({ data: { slug: "stk-cond-std-2", name: "Cond STD 2", type: ["RAW_MATERIAL"], updated_by: COND_ACTOR } })).id;
+        ids.qc = (await prisma.warehouse.create({ data: { slug: "stk-cond-qc", name: "Cond QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING", updated_by: COND_ACTOR } })).id;
+        // Rows only in the previous month: the current month carries every condition forward (ST-09).
+        await prisma.rMStock.createMany({ data: [
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "GOOD", period_month: previousMonth, qty: 50 },
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "HOLD", period_month: previousMonth, qty: 10 },
+            { rm_id: ids.rm, location_id: ids.std, stock_condition: "REJECT", period_month: previousMonth, qty: 5 },
+            { rm_id: ids.rm, location_id: ids.other, stock_condition: "REJECT", period_month: previousMonth, qty: 2.5 },
+            { rm_id: ids.rm, location_id: ids.qc, stock_condition: "GOOD", period_month: previousMonth, qty: 20 },
+        ] });
+    });
+    afterEach(cleanupConditions);
+
+    test("list separates physical and available per location and per item", async () => {
+        const result = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-COND" }));
+        const item = result.items.find((row) => row.slug === "stk-test-cond-rm")!;
+        expect(item).toMatchObject({ total: 87.5, good_qty: 70, hold_qty: 10, reject_qty: 7.5, physical_qty: 87.5, available_qty: 50 });
+        const byCode = new Map(item.locations.map((location) => [location.location_code, location]));
+        expect(byCode.get("stk-cond-std")).toMatchObject({ qty: 65, good_qty: 50, hold_qty: 10, reject_qty: 5, physical_qty: 65, available_qty: 50 });
+        expect(byCode.get("stk-cond-std-2")).toMatchObject({ qty: 2.5, good_qty: 0, hold_qty: 0, reject_qty: 2.5, physical_qty: 2.5, available_qty: 0 });
+        expect(byCode.get("stk-cond-qc")).toMatchObject({ qty: 20, good_qty: 20, hold_qty: 0, reject_qty: 0, physical_qty: 20, available_qty: 0 });
+    });
+
+    test("condition filter selects items with that balance and keeps the physical total", async () => {
+        const withHold = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "HOLD" }));
+        expect(withHold.items.map((row) => row.slug)).toEqual(["stk-test-cond-rm"]);
+        expect(withHold.items[0]).toMatchObject({ total: 87.5, physical_qty: 87.5, hold_qty: 10 });
+
+        await prisma.rMStock.updateMany({ where: { rm_id: ids.rm, stock_condition: "HOLD" }, data: { qty: 0 } });
+        const noHold = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "HOLD" }));
+        expect(noHold.items).toEqual([]);
+        expect(noHold.total).toBe(0);
+
+        const rejectAtOther = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "GOOD", location_slug: "stk-cond-std-2" }));
+        expect(rejectAtOther.items).toEqual([]);
+    });
+
+    test("summary carries every condition into a month without rows", async () => {
+        const result = await stockService.summary(QueryRMStockSummarySchema.parse({ search: "STK-TEST-COND" }));
+        const months = result.items.find((row) => row.slug === "stk-test-cond-rm")!.months;
+        const current = months.at(-1)!;
+        expect(current).toMatchObject({ total_qty: 87.5, good_qty: 70, hold_qty: 10, reject_qty: 7.5, physical_qty: 87.5, available_qty: 50 });
+        expect(months.at(-2)).toMatchObject({ total_qty: 87.5, available_qty: 50 });
+        expect(months.at(0)).toMatchObject({ total_qty: 0, good_qty: 0, hold_qty: 0, reject_qty: 0, physical_qty: 0, available_qty: 0 });
+    });
+});
+
+describe("stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)", () => {
+    const IDEM_ACTOR = { id: "rm-idem-actor", email: ACTOR };
+    const OTHER_ACTOR = { id: "rm-idem-other", email: ACTOR };
+    const ids = { rm: "", wh: "", qc: "" };
+    const rmSlug = "stk-test-idem-rm";
+    const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
+    const payload = (overrides: Partial<Parameters<typeof stockService.adjust>[0]> = {}) => ({
+        rm_slug: rmSlug, location_slug: "stk-idem-wh", mode: "IN" as const, qty: 5, reason: "Idem", idempotency_key: crypto.randomUUID(), ...overrides,
+    });
+    const stockOf = async (condition: "GOOD" | "HOLD" | "REJECT", period = periodMonth) =>
+        Number((await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: ids.rm, location_id: ids.wh, stock_condition: condition, period_month: period } } }))?.qty ?? NaN);
+
+    async function cleanupIdem() {
+        await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "STK-TEST-IDEM" } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-IDEM" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-idem-" } } });
+    }
+
+    beforeEach(async () => {
+        await cleanupIdem();
+        ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-IDEM-RM", slug: rmSlug, name: "Idem RM" } })).id;
+        ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-idem-wh", name: "Idem WH", type: ["RAW_MATERIAL"] } })).id;
+        ids.qc = (await prisma.warehouse.create({ data: { slug: "stk-idem-qc", name: "Idem QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
+    });
+    afterEach(cleanupIdem);
+
+    test("adjust changes GOOD only and keeps HOLD and REJECT", async () => {
+        await prisma.rMStock.createMany({ data: [
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 20 },
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "HOLD", period_month: periodMonth, qty: 10 },
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 5 },
+        ] });
+        const result = await stockService.adjust(payload({ mode: "OUT", qty: 15 }), IDEM_ACTOR);
+        expect(result).toMatchObject({ qty_before: 20, qty: 5, replayed: false });
+        expect(await stockOf("GOOD")).toBe(5);
+        expect(await stockOf("HOLD")).toBe(10);
+        expect(await stockOf("REJECT")).toBe(5);
+        const movement = await prisma.stockMovement.findUniqueOrThrow({ where: { id: result.movement_id } });
+        expect(movement.stock_condition).toBe("GOOD");
+        await expect(stockService.adjust(payload({ mode: "OUT", qty: 6 }), IDEM_ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+    });
+
+    test("rejects a QC_INCOMING warehouse", async () => {
+        await expect(stockService.adjust(payload({ location_slug: "stk-idem-qc" }), IDEM_ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        expect(await prisma.stockMovement.count({ where: { entity_id: ids.rm } })).toBe(0);
+    });
+
+    test("a backdated adjust moves later GOOD rows by the same delta and leaves other conditions", async () => {
+        await prisma.rMStock.createMany({ data: [
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: previousMonth, qty: 10 },
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 4 },
+            { rm_id: ids.rm, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 3 },
+        ] });
+        const period = `${previousMonth.getUTCFullYear()}-${String(previousMonth.getUTCMonth() + 1).padStart(2, "0")}`;
+        await stockService.adjust(payload({ period_month: period, qty: 2 }), IDEM_ACTOR);
+        expect(await stockOf("GOOD", previousMonth)).toBe(12);
+        expect(await stockOf("GOOD")).toBe(6);
+        expect(await stockOf("REJECT")).toBe(3);
+        await expect(stockService.adjust(payload({ period_month: period, mode: "OUT", qty: 7 }), IDEM_ACTOR)).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+    });
+
+    test("an identical retry posts once and replays the first result", async () => {
+        const request = payload();
+        const first = await stockService.adjust(request, IDEM_ACTOR);
+        const retry = await stockService.adjust({ ...request }, IDEM_ACTOR);
+        expect(first.replayed).toBe(false);
+        expect(retry).toEqual({ ...first, replayed: true });
+        expect(await stockOf("GOOD")).toBe(5);
+        expect(await prisma.stockMovement.count({ where: { entity_id: ids.rm } })).toBe(1);
+    });
+
+    test("the same key with a different payload returns 409 IDEMPOTENCY_CONFLICT", async () => {
+        const request = payload();
+        await stockService.adjust(request, IDEM_ACTOR);
+        await expect(stockService.adjust({ ...request, qty: 6 }, IDEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        await expect(stockService.adjust({ ...request, mode: "OUT" }, IDEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await stockOf("GOOD")).toBe(5);
+    });
+
+    test("a replay is found before the balance check", async () => {
+        await prisma.rMStock.create({ data: { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 5 } });
+        const request = payload({ mode: "OUT", qty: 5 });
+        await stockService.adjust(request, IDEM_ACTOR);
+        const retry = await stockService.adjust(request, IDEM_ACTOR);
+        expect(retry).toMatchObject({ replayed: true, qty: 0, qty_before: 5 });
+    });
+
+    test("concurrent identical requests post once", async () => {
+        const request = payload();
+        const results = await Promise.all([
+            stockService.adjust(request, IDEM_ACTOR),
+            stockService.adjust({ ...request }, IDEM_ACTOR),
+            stockService.adjust({ ...request }, IDEM_ACTOR),
+        ]);
+        expect(results.filter((r) => !r.replayed)).toHaveLength(1);
+        expect(new Set(results.map((r) => r.movement_id)).size).toBe(1);
+        expect(await stockOf("GOOD")).toBe(5);
+    });
+
+    test("keys are scoped per actor", async () => {
+        const request = payload();
+        await stockService.adjust(request, IDEM_ACTOR);
+        const other = await stockService.adjust(request, OTHER_ACTOR);
+        expect(other.replayed).toBe(false);
+        expect(await stockOf("GOOD")).toBe(10);
+    });
+});
+
+// ─── Deterministic races (code review r1 F2/F3) ─────────────────────────
+// A test transaction holds the RM row lock, so concurrent requests pass their early checks and wait.
+async function lockWaiters(): Promise<number> {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+    `;
+    return row?.waiting ?? 0;
+}
+
+async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+    for (let attempt = 0; attempt < 250; attempt += 1) {
+        if (await done()) return;
+        await Bun.sleep(20);
+    }
+    throw new Error("race setup timed out");
+}
+
+async function holdRawMaterialLock(rmId: string): Promise<{ release: () => Promise<void> }> {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE`;
+        taken();
+        await released;
+    }, { timeout: 20_000 });
+    await lockTaken;
+    return { release: async () => { release(); await holder; } };
+}
+
+describe("stockService.adjust — races (review r1 F2/F3)", () => {
+    const RACE_ACTOR = { id: "rm-race-actor", email: ACTOR };
+    const ids = { rm: "", wh: "" };
+
+    async function cleanupRace() {
+        await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "STK-TEST-RACE" } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-RACE" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-race-" } } });
+    }
+    beforeEach(async () => {
+        await cleanupRace();
+        ids.rm = (await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-RACE-RM", slug: "stk-test-race-rm", name: "Race RM" } })).id;
+        ids.wh = (await prisma.warehouse.create({ data: { slug: "stk-race-wh", name: "Race WH", type: ["RAW_MATERIAL"] } })).id;
+    });
+    afterEach(cleanupRace);
+
+    const request = (overrides: Partial<Parameters<typeof stockService.adjust>[0]> = {}) => ({
+        rm_slug: "stk-test-race-rm", location_slug: "stk-race-wh", mode: "IN" as const, qty: 5, reason: "Race", idempotency_key: crypto.randomUUID(), ...overrides,
+    });
+
+    test("a stock_role change and a concurrent adjust never both commit (F2)", async () => {
+        const hold = await holdRawMaterialLock(ids.rm);
+        const adjust = stockService.adjust(request(), RACE_ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        let roleSettled = false;
+        const roleChange = warehouseService.update("stk-race-wh", { stock_role: "QC_INCOMING" }, ACTOR).finally(() => { roleSettled = true; });
+        await waitUntil(async () => roleSettled || (await lockWaiters()) >= 2);
+        await hold.release();
+        const [adjusted, changed] = await Promise.allSettled([adjust, roleChange]);
+
+        expect([adjusted.status, changed.status]).not.toEqual(["fulfilled", "fulfilled"]);
+        expect(adjusted.status).toBe("fulfilled");
+        expect(changed.status === "rejected" && changed.reason).toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: ids.wh } })).stock_role).toBe("STANDARD");
+    });
+
+    test("two identical OUT requests for the whole balance post once and replay (F3)", async () => {
+        await prisma.rMStock.create({ data: { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 5 } });
+        const body = request({ mode: "OUT", qty: 5 });
+        const hold = await holdRawMaterialLock(ids.rm);
+        const first = stockService.adjust(body, RACE_ACTOR);
+        const second = stockService.adjust({ ...body }, RACE_ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        await hold.release();
+        const results = await Promise.all([first, second]);
+
+        expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+        expect(new Set(results.map((r) => r.movement_id)).size).toBe(1);
+        expect(await prisma.stockMovement.count({ where: { entity_id: ids.rm } })).toBe(1);
+        expect(Number((await prisma.rMStock.findFirstOrThrow({ where: { rm_id: ids.rm, period_month: periodMonth } })).qty)).toBe(0);
     });
 });

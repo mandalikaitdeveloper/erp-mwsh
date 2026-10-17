@@ -3,9 +3,10 @@ import type { PrismaClient } from "@prisma/client";
 import { monthDate } from "./forecast.period.utils.js";
 
 /**
- * Opening Finished Goods stock for a run/read window: the latest `fg_stocks`
- * snapshot per location at or before the anchor month, summed across
- * locations. Mirrors legacy `loadOpeningFinishedGoodsStock`, which did not
+ * Opening Finished Goods stock for a run/read window: the latest GOOD
+ * `fg_stocks` snapshot per location at or before the anchor month, summed
+ * across locations (warehouses and outlets). REJECT is never operational
+ * stock (ST-08). Mirrors legacy `loadOpeningFinishedGoodsStock`, which did not
  * require an exact anchor-month row.
  */
 export const loadOpeningFgStock = async (
@@ -21,6 +22,7 @@ export const loadOpeningFgStock = async (
             SELECT DISTINCT ON (s.fg_id, s.location_id) s.fg_id, s.qty
             FROM "fg_stocks" AS s
             WHERE s.fg_id IN (${Prisma.join(fgIds)})
+              AND s.stock_condition = 'GOOD'
               AND s.period_month <= ${monthDate(year, month)}
             ORDER BY s.fg_id, s.location_id, s.period_month DESC
         ) AS latest
@@ -29,4 +31,32 @@ export const loadOpeningFgStock = async (
     return new Map(
         rows.map((row) => [row.fg_id, Math.max(0, Number(row.qty))]),
     );
+};
+
+/**
+ * Operational Raw Material stock for one month: GOOD rows of that exact month
+ * outside QC_INCOMING warehouses (ST-08). HOLD, REJECT, and GOOD in a QC
+ * warehouse are not operational. Locations that are not QC warehouses keep
+ * their baseline scope.
+ */
+export const loadOperationalRmStock = async (
+    db: Pick<PrismaClient, "$queryRaw">,
+    rmIds: string[],
+    month: number,
+    year: number,
+): Promise<Map<string, number>> => {
+    if (rmIds.length === 0) return new Map();
+    const rows = await db.$queryRaw<Array<{ rm_id: string; qty: number }>>`
+        SELECT s.rm_id, SUM(s.qty)::float8 AS qty
+        FROM "rm_stocks" AS s
+        WHERE s.rm_id IN (${Prisma.join(rmIds)})
+          AND s.period_month = ${monthDate(year, month)}
+          AND s.stock_condition = 'GOOD'
+          AND NOT EXISTS (
+              SELECT 1 FROM "warehouses" AS w
+              WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING'
+          )
+        GROUP BY s.rm_id
+    `;
+    return new Map(rows.map((row) => [row.rm_id, Number(row.qty)]));
 };

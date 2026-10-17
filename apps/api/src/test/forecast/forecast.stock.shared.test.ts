@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { loadOpeningFgStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
+import { loadOpeningFgStock, loadOperationalRmStock } from "../../modules/application/forecast/internal/forecast.stock.shared.js";
 
 const ACTOR = "forecast.stock@test.local";
 const PREFIX = "FSTK-";
@@ -58,5 +58,49 @@ describe("loadOpeningFgStock — latest snapshot at or before the anchor month",
         const stock = await loadOpeningFgStock(prisma, [fg.id], 1, 2026);
         expect(stock.has(fg.id)).toBe(false);
         expect((await loadOpeningFgStock(prisma, [], 1, 2026)).size).toBe(0);
+    });
+});
+
+describe("operational stock readers — condition aware (ST-08)", () => {
+    const WH_PREFIX = "fstk-wh-";
+    const RM_PREFIX = "FSTK-RM-";
+    async function cleanupConditions() {
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH_PREFIX } } });
+    }
+    beforeEach(async () => { await cleanup(); await cleanupConditions(); });
+    afterEach(async () => { await cleanup(); await cleanupConditions(); });
+
+    test("FG opening stock sums GOOD on every warehouse and outlet and ignores REJECT", async () => {
+        const fg = await createFg("COND");
+        await prisma.fGStock.createMany({
+            data: [
+                { fg_id: fg.id, location_id: "WH-1", stock_condition: "GOOD", period_month: period("2026-01-01"), qty: 50 },
+                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "GOOD", period_month: period("2025-12-01"), qty: 20 },
+                { fg_id: fg.id, location_id: "OUTLET-1", stock_condition: "REJECT", period_month: period("2026-01-01"), qty: 5 },
+            ],
+        });
+        const stock = await loadOpeningFgStock(prisma, [fg.id], 1, 2026);
+        expect(stock.get(fg.id)).toBe(70);
+    });
+
+    test("RM operational stock uses GOOD on non-QC warehouses for the exact month", async () => {
+        const rm = await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}A`, slug: "fstk-rm-a", name: "FSTK RM A" } });
+        const std = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}std`, name: "FSTK STD", type: ["RAW_MATERIAL"] } });
+        const qc = await prisma.warehouse.create({ data: { slug: `${WH_PREFIX}qc`, name: "FSTK QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        const october = period("2026-10-01");
+        await prisma.rMStock.createMany({
+            data: [
+                { rm_id: rm.id, location_id: std.id, stock_condition: "GOOD", period_month: october, qty: 50 },
+                { rm_id: rm.id, location_id: std.id, stock_condition: "HOLD", period_month: october, qty: 10 },
+                { rm_id: rm.id, location_id: std.id, stock_condition: "REJECT", period_month: october, qty: 5 },
+                { rm_id: rm.id, location_id: qc.id, stock_condition: "GOOD", period_month: october, qty: 20 },
+                { rm_id: rm.id, location_id: std.id, stock_condition: "GOOD", period_month: period("2026-09-01"), qty: 999 },
+            ],
+        });
+        const stock = await loadOperationalRmStock(prisma, [rm.id], 10, 2026);
+        expect(stock.get(rm.id)).toBe(50);
+        expect((await loadOperationalRmStock(prisma, [], 10, 2026)).size).toBe(0);
     });
 });

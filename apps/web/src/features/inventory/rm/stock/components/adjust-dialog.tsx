@@ -1,9 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Form } from "@/components/ui/form/main";
+import { Form as BaseForm } from "@/components/ui/form/main";
+
+// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
+const Form = BaseForm as React.ComponentType<
+    React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }
+>;
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { RequestAdjustRMStockSchema, type RequestAdjustRMStockDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
@@ -20,10 +25,19 @@ type Props = {
 };
 
 export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: Props) {
-    const { mutateAsync, isPending } = useFormRMStockAdjust();
+    const { mutateAsync, isPending, idempotencyKey } = useFormRMStockAdjust(open);
+    const [serverError, setServerError] = useState<string | null>(null);
     const form = useForm<RequestAdjustRMStockDTO>({
         resolver: zodResolver(RequestAdjustRMStockSchema),
-        defaultValues: { rm_slug: rmSlug ?? "", location_slug: "", period_month: last7MonthOptions()[0]!.value, mode: "IN", qty: 0, reason: "" },
+        defaultValues: {
+            rm_slug: rmSlug ?? "",
+            location_slug: "",
+            period_month: last7MonthOptions()[0]!.value,
+            mode: "IN",
+            qty: 0,
+            reason: "",
+            idempotency_key: idempotencyKey,
+        },
     });
 
     useEffect(() => {
@@ -31,18 +45,25 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
     }, [rmSlug, form]);
 
     useEffect(() => {
-        if (!open) form.reset();
-    }, [open, form]);
+        if (!open) {
+            form.reset();
+            setServerError(null);
+        } else if (idempotencyKey) {
+            form.setValue("idempotency_key", idempotencyKey);
+        }
+    }, [open, idempotencyKey, form]);
 
     const { options: rmOptions, isLoading: rmOptionsLoading } = useRMStockPickerOptions();
     const { options: locationOptions, isLoading: locationsLoading } = useRMStockLocationOptions();
 
     const onSubmit = async (body: RequestAdjustRMStockDTO) => {
+        setServerError(null);
         try {
             await mutateAsync(body);
             onOpenChange(false);
         } catch (err) {
-            handleApiFormError(err, form.setError);
+            const handled = handleApiFormError(err, form.setError);
+            if (!handled && err instanceof Error) setServerError(err.message);
         }
     };
 
@@ -52,7 +73,7 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">Adjust Stok RM</DialogTitle>
                 </DialogHeader>
-                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <div className="space-y-4">
                         {(rmBarcode ?? rmSlug) && (
                             <div className="flex items-center gap-2 p-3 bg-muted rounded-md border border-border">
@@ -75,7 +96,7 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                         />
                         {form.watch("period_month") && form.watch("period_month") !== last7MonthOptions()[0]!.value && (
                             <div className="text-xs font-medium text-warning bg-warning/10 border border-warning/25 rounded-md p-2">
-                                Koreksi bulan lalu tidak otomatis memperbarui bulan-bulan sesudahnya — cek manual jika perlu.
+                                Koreksi bulan lalu ikut memperbarui saldo GOOD bulan-bulan sesudahnya.
                             </div>
                         )}
                         <SelectForm control={form.control} name="mode" label="Mode" placeholder="Pilih mode"
@@ -84,8 +105,16 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                                 { value: "OUT", label: "OUT (Keluar)" },
                             ]}
                         />
-                        <InputForm control={form.control} name="qty" label="Qty" type="number" required />
+                        <InputForm control={form.control} name="qty" label="Qty" type="number" step="0.01" required />
                         <InputForm control={form.control} name="reason" label="Alasan" placeholder="Wajib diisi" required />
+                        <div className="text-xs font-medium text-muted-foreground bg-muted/60 border border-border rounded-md p-2.5">
+                            Penyesuaian stok selalu mengubah saldo kondisi GOOD.
+                        </div>
+                        {serverError && (
+                            <div className="p-2.5 rounded-md border border-destructive/25 bg-destructive/10 text-xs font-medium text-destructive">
+                                {serverError}
+                            </div>
+                        )}
                     </div>
                     <div className="flex gap-2 pt-4 justify-end border-t mt-4">
                         <Button variant="ghost" size="sm" type="button" onClick={() => onOpenChange(false)} className="w-1/4">

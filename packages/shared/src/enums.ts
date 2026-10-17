@@ -87,6 +87,14 @@ export const PurchaseChargeBilledBy = ["SUPPLIER", "THIRD_PARTY"] as const;
 export const PurchaseOrderPaymentStatus = ["UNPAID", "PARTIALLY_PAID", "PAID"] as const;
 export const PurchaseOrderPaymentTermStatus = ["UNPAID", "PAID"] as const;
 export const PurchaseReceiptType = ["RECEIPT", "REVERSAL"] as const;
+// Stock condition. One database enum; the database rejects HOLD on FG rows.
+export const StockCondition = ["GOOD", "HOLD", "REJECT"] as const;
+export const WarehouseStockRole = ["STANDARD", "QC_INCOMING"] as const;
+export const ConditionDocumentStatus = ["POSTED", "REVERSED"] as const;
+export const ConditionDocumentOperation = ["RECLASSIFY", "REVERSAL"] as const;
+// Wire subsets per entity (no Prisma enum of their own): RM uses all three; FG never uses HOLD.
+export const RMStockCondition = ["GOOD", "HOLD", "REJECT"] as const;
+export const FGStockCondition = ["GOOD", "REJECT"] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
@@ -135,6 +143,12 @@ export const PurchaseOrderPaymentTermStatusEnumSchema = z.enum(PurchaseOrderPaym
 export const PurchaseOrderTermDocumentTypeEnumSchema = z.enum(PurchaseOrderTermDocumentType);
 export type PurchaseOrderTermDocumentTypeDTO = z.infer<typeof PurchaseOrderTermDocumentTypeEnumSchema>;
 export const PurchaseReceiptTypeEnumSchema = z.enum(PurchaseReceiptType);
+export const StockConditionEnumSchema = z.enum(StockCondition);
+export const RMStockConditionEnumSchema = z.enum(RMStockCondition, { error: "Kondisi RM harus GOOD, HOLD, atau REJECT" });
+export const FGStockConditionEnumSchema = z.enum(FGStockCondition, { error: "Kondisi FG harus GOOD atau REJECT" });
+export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang harus STANDARD atau QC_INCOMING" });
+export const ConditionDocumentStatusEnumSchema = z.enum(ConditionDocumentStatus);
+export const ConditionDocumentOperationEnumSchema = z.enum(ConditionDocumentOperation);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;
@@ -172,5 +186,11 @@ export type PurchaseChargeBilledByDTO = z.infer<typeof PurchaseChargeBilledByEnu
 export type PurchaseOrderPaymentStatusDTO = z.infer<typeof PurchaseOrderPaymentStatusEnumSchema>;
 export type PurchaseOrderPaymentTermStatusDTO = z.infer<typeof PurchaseOrderPaymentTermStatusEnumSchema>;
 export type PurchaseReceiptTypeDTO = z.infer<typeof PurchaseReceiptTypeEnumSchema>;
+export type StockConditionDTO = z.infer<typeof StockConditionEnumSchema>;
+export type RMStockConditionDTO = z.infer<typeof RMStockConditionEnumSchema>;
+export type FGStockConditionDTO = z.infer<typeof FGStockConditionEnumSchema>;
+export type WarehouseStockRoleDTO = z.infer<typeof WarehouseStockRoleEnumSchema>;
+export type ConditionDocumentStatusDTO = z.infer<typeof ConditionDocumentStatusEnumSchema>;
+export type ConditionDocumentOperationDTO = z.infer<typeof ConditionDocumentOperationEnumSchema>;
 
 export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;

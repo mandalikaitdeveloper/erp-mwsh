@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../lib/boundary.js";
-import { WAREHOUSE_TYPE, OUTLET_TYPE, type WarehouseTypeDTO } from "../enums.js";
+import {
+  WAREHOUSE_TYPE,
+  OUTLET_TYPE,
+  WarehouseStockRoleEnumSchema,
+  type WarehouseStockRoleDTO,
+  type WarehouseTypeDTO,
+} from "../enums.js";
 
 const emptyToNull = (v: unknown) =>
   typeof v === "string" && v.trim() === "" ? null : v;
@@ -18,14 +24,28 @@ export type WarehouseSuppliedOutletDTO = z.infer<typeof WarehouseSuppliedOutletS
 export const RequestWarehouseSchema = z.object({
   name: z.string().trim().min(2, "Nama gudang minimal 2 karakter").max(100, "Nama gudang maksimal 100 karakter"),
   type: z.array(z.enum(WAREHOUSE_TYPE)).min(1, "Minimal 1 tipe gudang (FG/RM)"),
+  stock_role: WarehouseStockRoleEnumSchema.optional(),
   address: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
 });
+// Rule: QC_INCOMING requires the RAW_MATERIAL type. The base schema has no refinement, so
+// consumers keep .partial()/.pick(); routes apply this check with .superRefine(validateWarehouseStockRole).
+// A partial update without type is checked by the service against the stored type.
+export function validateWarehouseStockRole(
+  value: { type?: readonly WarehouseTypeDTO[]; stock_role?: WarehouseStockRoleDTO },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.stock_role === "QC_INCOMING" && value.type !== undefined && !value.type.includes("RAW_MATERIAL")) {
+    ctx.addIssue({ code: "custom", path: ["stock_role"], message: "Gudang QC_INCOMING wajib bertipe RAW_MATERIAL" });
+  }
+}
+
 // Manual DTO (not z.input — avoids unknown leaked by z.preprocess).
 export type RequestWarehouseDTO = {
   name: string;
   type: WarehouseTypeDTO[];
+  stock_role?: WarehouseStockRoleDTO;
   address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -35,6 +55,7 @@ export const ResponseWarehouseSchema = z.object({
   slug: z.string(),
   name: z.string(),
   type: z.array(z.enum(WAREHOUSE_TYPE)),
+  stock_role: WarehouseStockRoleEnumSchema,
   address: z.string().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),
@@ -56,6 +77,7 @@ const queryBool = z.preprocess(
 export const QueryWarehouseSchema = z.object({
   search: z.string().trim().optional(),
   type: z.enum(WAREHOUSE_TYPE).optional(),
+  stock_role: WarehouseStockRoleEnumSchema.optional(),
   trash: queryBool.default(false).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),

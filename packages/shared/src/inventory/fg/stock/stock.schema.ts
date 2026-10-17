@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { FGStockConditionEnumSchema } from "../../../enums.js";
+import { FGStockBalanceQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
 
 const PeriodMonthSchema = z
   .string()
@@ -10,6 +12,7 @@ export const QueryFGStockSchema = z.object({
   search: z.string().trim().optional(),
   location_slug: z.string().optional(),
   period_month: PeriodMonthSchema.optional(),
+  stock_condition: FGStockConditionEnumSchema.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
   sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
@@ -18,29 +21,43 @@ export const QueryFGStockSchema = z.object({
 export type QueryFGStockDTO = z.infer<typeof QueryFGStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
-export const RequestAdjustFGStockSchema = z.object({
+// The server targets GOOD; the strict object rejects stock_condition.
+export const RequestAdjustFGStockSchema = z.strictObject({
   fg_slug: z.string().min(1, "FG slug wajib diisi"),
   location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
   period_month: PeriodMonthSchema.optional(),
   mode: z.enum(["IN", "OUT"]),
   qty: z.number().int().positive("Qty harus > 0"),
   reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
 });
 export type RequestAdjustFGStockDTO = z.input<
   typeof RequestAdjustFGStockSchema
 >;
 
+// ─── Condition balances (contract §3) ──────────────────────────────────
+// physical = GOOD + REJECT (FG has no HOLD). available = GOOD.
+const fgBalances = {
+  good_qty: FGStockBalanceQuantitySchema,
+  reject_qty: FGStockBalanceQuantitySchema,
+  physical_qty: FGStockBalanceQuantitySchema,
+  available_qty: FGStockBalanceQuantitySchema,
+};
+
 // ─── Response: List item ───────────────────────────────────────────────
+// total and locations[].qty keep their meaning: the physical total.
 export const ResponseFGStockSchema = z.object({
   slug: z.string(),
   code: z.string(),
   name: z.string(),
   total: z.number().int(),
+  ...fgBalances,
   locations: z.array(
     z.object({
       location_code: z.string(),
       location_name: z.string(),
       qty: z.number().int(),
+      ...fgBalances,
     }),
   ),
   updated_at: zDate.nullable(),
@@ -78,6 +95,7 @@ export const ResponseFGStockSummarySchema = z.object({
     z.object({
       period_month: z.string(),
       total_qty: z.number().int(),
+      ...fgBalances,
     }),
   ),
 });
@@ -104,6 +122,7 @@ export const ResponseFGStockAdjustSchema = z.object({
   qty: z.number().int(),
   qty_before: z.number().int(),
   movement_id: z.number().int(),
+  replayed: z.boolean(),
 });
 export type ResponseFGStockAdjustDTO = z.infer<
   typeof ResponseFGStockAdjustSchema

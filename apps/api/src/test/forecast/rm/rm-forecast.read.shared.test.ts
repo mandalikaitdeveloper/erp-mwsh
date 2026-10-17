@@ -358,9 +358,9 @@ describe("Forecast RM Open PO batched read", () => {
         const db = new Proxy(prisma, {
             get(target, prop, receiver) {
                 if (prop === "$queryRaw") {
-                    return (inputs: Prisma.Sql) => {
+                    return (...args: Parameters<typeof prisma.$queryRaw>) => {
                         rawCalls += 1;
-                        return Reflect.get(target, prop, receiver).apply(target, [inputs]);
+                        return Reflect.get(target, prop, receiver).apply(target, args);
                     };
                 }
                 return Reflect.get(target, prop, receiver);
@@ -379,8 +379,10 @@ describe("Forecast RM Open PO batched read", () => {
         expect(bySlug.get("rm-open-a")?.open_po_quantity).toBe(90);
         expect(bySlug.get("rm-open-b")?.open_po_quantity).toBe(35);
         // 2 = scope count + scope page, 1 = agregat Open PO total, 1 = agregat Open PO
-        // per bulan. Semuanya batched per halaman (tidak tumbuh per RM).
-        expect(rawCalls).toBe(4);
+        // per bulan, 1 = stok GOOD di luar gudang QC_INCOMING (peran gudang).
+        // Semuanya batched per halaman (tidak tumbuh per RM; halaman ini berisi dua RM).
+        expect(result.items.length).toBeGreaterThanOrEqual(2);
+        expect(rawCalls).toBe(5);
         void rmA;
     });
 

@@ -1,0 +1,374 @@
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import { ResponseRejectFGSchema } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
+import { ResponseDocumentAttachmentSchema } from "@erp/shared/inventory/document-attachment/document-attachment.schema";
+import pg from "pg";
+import prisma from "../../../../../config/prisma.js";
+import * as s3Lib from "../../../../../lib/s3.js";
+import * as rejectService from "../../../../../modules/application/inventory/fg/stock/reject/reject.service.js";
+
+// S06: FG reject reclassifies GOOD to REJECT at one location; reverse restores it once (ST-02/04/05/06/07/13).
+const ACTOR = { id: "fg-reject-actor", email: "fg-reject.test@test.local" };
+const OTHER_ACTOR = { id: "fg-reject-other", email: "fg-reject.test@test.local" };
+const P = "RJT-";
+const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
+
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const period = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
+const ids = { fg: "", wh: "", wh2: "", outlet: "" };
+
+async function cleanup() {
+    const docs = await prisma.stockConditionDocument.findMany({ where: { created_by: ACTOR.email }, select: { id: true } });
+    const docIds = docs.map((doc) => doc.id);
+    await prisma.stockMovement.deleteMany({ where: { OR: [{ created_by: ACTOR.email }, { condition_document_id: { in: docIds } }] } });
+    await prisma.stockDocumentAttachment.deleteMany({ where: { document_id: { in: docIds } } });
+    // Reversal documents reference their original (FK RESTRICT): delete them first.
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds }, reversal_of_id: { not: null } } });
+    await prisma.stockConditionDocument.deleteMany({ where: { id: { in: docIds } } });
+    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: P } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "rjt-" } } });
+    await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
+}
+
+beforeEach(async () => {
+    await cleanup();
+    putSpy.mockClear();
+    deleteSpy.mockClear();
+    ids.fg = (await prisma.finishGood.create({ data: { code: `${P}FG`, slug: "rjt-fg", name: "Reject FG" } })).id;
+    ids.wh = (await prisma.warehouse.create({ data: { slug: "rjt-wh", name: "Reject WH", type: ["FINISH_GOODS"] } })).id;
+    ids.wh2 = (await prisma.warehouse.create({ data: { slug: "rjt-wh-2", name: "Reject WH 2", type: ["FINISH_GOODS"] } })).id;
+    ids.outlet = (await prisma.outlet.create({ data: { code: `${P}OUT`, slug: "rjt-outlet", name: "Reject Outlet" } })).id;
+    await prisma.fGStock.createMany({ data: [
+        { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: period, qty: 50 },
+        { fg_id: ids.fg, location_id: ids.wh2, stock_condition: "GOOD", period_month: period, qty: 30 },
+        { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: period, qty: 20 },
+    ] });
+});
+afterEach(cleanup);
+afterAll(() => {
+    putSpy.mockRestore();
+    deleteSpy.mockRestore();
+    presignSpy.mockRestore();
+});
+
+const balance = async (location_id: string, stock_condition: "GOOD" | "REJECT") =>
+    (await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id, stock_condition, period_month: period } } }))?.qty ?? 0;
+
+const request = (overrides: Partial<Parameters<typeof rejectService.create>[0]> = {}) => ({
+    fg_slug: "rjt-fg", location_type: "WAREHOUSE" as const, location_slug: "rjt-wh", occurred_on: today,
+    qty: 3, reason: "Kemasan rusak", idempotency_key: crypto.randomUUID(), ...overrides,
+});
+
+const pdf = (name = "bukti.pdf") => new File([Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(16)])], name, { type: "application/pdf" });
+
+describe("rejectService.create", () => {
+    test("GOOD 50 becomes GOOD 47 and REJECT 3; the physical total stays 50 (ST-02, ST-13)", async () => {
+        const { document, replayed } = await rejectService.create(request(), ACTOR);
+        expect(replayed).toBe(false);
+        expect(ResponseRejectFGSchema.parse(document)).toEqual(document);
+        expect(document).toMatchObject({
+            status: "POSTED", operation: "RECLASSIFY", version: 1, qty: 3, occurred_on: today,
+            fg: { slug: "rjt-fg", code: `${P}FG`, name: "Reject FG" },
+            location: { type: "WAREHOUSE", slug: "rjt-wh", name: "Reject WH" },
+            balances: { good: { before: 50, after: 47 }, reject: { before: 0, after: 3 } },
+            reversal_of: null, reversed_by: null, attachments: [], created_by: ACTOR.email,
+        });
+        expect(await balance(ids.wh, "GOOD")).toBe(47);
+        expect(await balance(ids.wh, "REJECT")).toBe(3);
+        expect(await balance(ids.wh2, "GOOD")).toBe(30);
+        const movements = await prisma.stockMovement.findMany({ where: { posting_group_id: document.posting_group_id } });
+        expect(movements).toHaveLength(2);
+        expect(new Set(movements.map((m) => m.location_id))).toEqual(new Set([ids.wh]));
+        expect(movements.every((m) => m.condition_document_id !== null)).toBe(true);
+    });
+
+    test("an outlet keeps its own reject balance (ST-03)", async () => {
+        const { document } = await rejectService.create(request({ location_type: "OUTLET", location_slug: "rjt-outlet", qty: 5 }), ACTOR);
+        expect(document.location).toEqual({ type: "OUTLET", slug: "rjt-outlet", name: "Reject Outlet" });
+        expect(await balance(ids.outlet, "GOOD")).toBe(15);
+        expect(await balance(ids.outlet, "REJECT")).toBe(5);
+        expect(await balance(ids.wh, "REJECT")).toBe(0);
+    });
+
+    test("the full GOOD balance can be rejected; more than GOOD is rejected without any change (ST-04)", async () => {
+        await rejectService.create(request({ qty: 50 }), ACTOR);
+        expect(await balance(ids.wh, "GOOD")).toBe(0);
+        await expect(rejectService.create(request({ qty: 1 }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(await prisma.stockConditionDocument.count({ where: { created_by: ACTOR.email } })).toBe(1);
+        expect(await prisma.stockMovement.count({ where: { entity_id: ids.fg } })).toBe(2);
+    });
+
+    test("an identical retry replays the first document; a different payload is a conflict (ST-05)", async () => {
+        const body = request();
+        const first = await rejectService.create(body, ACTOR);
+        const retry = await rejectService.create({ ...body }, ACTOR);
+        expect(retry).toEqual({ document: first.document, replayed: true });
+        await expect(rejectService.create({ ...body, qty: 4 }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect((await rejectService.create(body, OTHER_ACTOR)).replayed).toBe(false);
+        expect(await balance(ids.wh, "REJECT")).toBe(6);
+    });
+
+    test("concurrent rejects never make GOOD negative (ST-06)", async () => {
+        const settled = await Promise.allSettled([
+            rejectService.create(request({ qty: 30 }), ACTOR),
+            rejectService.create(request({ qty: 30 }), ACTOR),
+        ]);
+        expect(settled.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+        expect(await balance(ids.wh, "GOOD")).toBe(20);
+        expect(await balance(ids.wh, "REJECT")).toBe(30);
+    });
+
+    test("rejects an unknown FG or location, a QC warehouse, and a date outside the window", async () => {
+        await expect(rejectService.create(request({ fg_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(rejectService.create(request({ location_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(rejectService.create(request({ location_type: "OUTLET", location_slug: "rjt-wh" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(rejectService.create(request({ occurred_on: "2099-01-01" }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rejectService.create(request({ occurred_on: "2020-01-01" }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await prisma.warehouse.create({ data: { slug: "rjt-qc", name: "Reject QC", type: ["RAW_MATERIAL", "FINISH_GOODS"], stock_role: "QC_INCOMING" } });
+        await expect(rejectService.create(request({ location_slug: "rjt-qc" }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+});
+
+describe("rejectService.reverse", () => {
+    test("reverses a document fully once and keeps the original (ST-07)", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const body = { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Salah input" };
+        const { document: reversal, replayed } = await rejectService.reverse(document.slug, body, ACTOR);
+        expect(replayed).toBe(false);
+        expect(ResponseRejectFGSchema.parse(reversal)).toEqual(reversal);
+        expect(reversal).toMatchObject({
+            operation: "REVERSAL", status: "POSTED", qty: 3, reason: "Salah input",
+            reversal_of: { slug: document.slug, document_number: document.document_number },
+            balances: { good: { before: 47, after: 50 }, reject: { before: 3, after: 0 } },
+        });
+        const original = await rejectService.detail(document.slug);
+        expect(original).toMatchObject({ status: "REVERSED", version: 2, reason: "Kemasan rusak", reversed_by: { slug: reversal.slug } });
+        expect(await balance(ids.wh, "GOOD")).toBe(50);
+        expect(await balance(ids.wh, "REJECT")).toBe(0);
+
+        expect(await rejectService.reverse(document.slug, body, ACTOR)).toEqual({ document: reversal, replayed: true });
+        await expect(rejectService.reverse(document.slug, { ...body, idempotency_key: crypto.randomUUID() }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+        await expect(rejectService.reverse(document.slug, { ...body, expected_version: 2, idempotency_key: crypto.randomUUID() }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+        await expect(rejectService.reverse(reversal.slug, { ...body, idempotency_key: crypto.randomUUID() }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("a stale version returns 409 STALE_VERSION", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        await expect(rejectService.reverse(document.slug, { expected_version: 5, idempotency_key: crypto.randomUUID(), reason: "Stale" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+    });
+
+    test("reverse is refused when the REJECT balance is no longer available", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        await prisma.fGStock.updateMany({ where: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT" }, data: { qty: 1 } });
+        await expect(rejectService.reverse(document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Retur sudah dikirim" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect((await rejectService.detail(document.slug)).status).toBe("POSTED");
+    });
+
+    test("an unknown document returns 404 STOCK_DOCUMENT_NOT_FOUND", async () => {
+        await expect(rejectService.reverse("scd-none", { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "x" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 404, code: "STOCK_DOCUMENT_NOT_FOUND" });
+    });
+});
+
+describe("rejectService.list", () => {
+    test("filters by location and status and pages the documents", async () => {
+        const first = await rejectService.create(request(), ACTOR);
+        await rejectService.create(request({ location_type: "OUTLET", location_slug: "rjt-outlet" }), ACTOR);
+        await rejectService.reverse(first.document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, ACTOR);
+        const atOutlet = await rejectService.list({ location_type: "OUTLET", location_slug: "rjt-outlet", fg_slug: "rjt-fg", page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" });
+        expect(atOutlet.items.map((d) => d.location.slug)).toEqual(["rjt-outlet"]);
+        const reversed = await rejectService.list({ status: "REVERSED", fg_slug: "rjt-fg", page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" });
+        expect(reversed.items.map((d) => d.slug)).toEqual([first.document.slug]);
+        const all = await rejectService.list({ fg_slug: "rjt-fg", page: 1, take: 2, sortBy: "created_at", sortOrder: "asc" });
+        expect(all.total).toBe(3);
+        expect(all.items).toHaveLength(2);
+        expect(all.items.every((d) => ResponseRejectFGSchema.safeParse(d).success)).toBe(true);
+    });
+});
+
+describe("rejectService attachments", () => {
+    test("upload, download, and delete keep a tombstone and bump the document version", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const body = { title: "Foto rusak", expected_version: 1, idempotency_key: crypto.randomUUID() };
+        const uploaded = await rejectService.uploadAttachment(document.slug, body, pdf(), ACTOR);
+        expect(uploaded.replayed).toBe(false);
+        expect(ResponseDocumentAttachmentSchema.parse(uploaded.attachment)).toMatchObject({ title: "Foto rusak", mime_type: "application/pdf", deleted_at: null });
+        expect(putSpy).toHaveBeenCalledTimes(1);
+        expect((await rejectService.uploadAttachment(document.slug, body, pdf(), ACTOR)).replayed).toBe(true);
+        expect(putSpy).toHaveBeenCalledTimes(1);
+
+        const detail = await rejectService.detail(document.slug);
+        expect(detail.version).toBe(2);
+        expect(detail.attachments.map((a) => a.slug)).toEqual([uploaded.attachment.slug]);
+
+        const download = await rejectService.getAttachmentDownload(document.slug, uploaded.attachment.slug);
+        expect(download.url).toStartWith("https://s3.test/");
+
+        const removed = await rejectService.removeAttachment(document.slug, uploaded.attachment.slug, { expected_version: 2, idempotency_key: crypto.randomUUID(), reason: "Salah file" }, ACTOR);
+        expect(removed.attachment.deleted_at).toBeInstanceOf(Date);
+        expect((await rejectService.detail(document.slug)).version).toBe(3);
+        await expect(rejectService.getAttachmentDownload(document.slug, uploaded.attachment.slug)).rejects.toMatchObject({ statusCode: 404 });
+        expect(await prisma.stockDocumentAttachment.count({ where: { slug: uploaded.attachment.slug } })).toBe(1);
+    });
+
+    test("an attachment of another document is not found", async () => {
+        const a = await rejectService.create(request(), ACTOR);
+        const b = await rejectService.create(request({ location_slug: "rjt-wh-2" }), ACTOR);
+        const uploaded = await rejectService.uploadAttachment(a.document.slug, { title: "A", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR);
+        await expect(rejectService.getAttachmentDownload(b.document.slug, uploaded.attachment.slug)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(rejectService.removeAttachment(b.document.slug, uploaded.attachment.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "x" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("rejects an invalid file, a stale version, and cleans the object when metadata fails", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const fake = new File([Buffer.from("not a pdf")], "x.pdf", { type: "application/pdf" });
+        await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 1, idempotency_key: crypto.randomUUID() }, fake, ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_FILE_INVALID" });
+        expect(putSpy).not.toHaveBeenCalled();
+        await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 9, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR))
+            .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test("the active attachment limit returns DOCUMENT_LIMIT_REACHED", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const row = await prisma.stockConditionDocument.findUniqueOrThrow({ where: { slug: document.slug } });
+        await prisma.stockDocumentAttachment.createMany({ data: Array.from({ length: 30 }, (_, i) => ({
+            slug: `rjt-att-${i}-${crypto.randomUUID()}`, document_id: row.id, title: `A${i}`, file_key: `rjt/${crypto.randomUUID()}.pdf`,
+            original_name: "a.pdf", mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR.email,
+            idempotency_key: crypto.randomUUID(), request_hash: "a".repeat(64),
+        })) });
+        await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_LIMIT_REACHED" });
+    });
+});
+
+describe("rejectService — Asia/Jakarta business date (SEC-BE-05)", () => {
+    // 2026-11-30T17:30Z is 00:30 WIB on 2026-12-01: still November in UTC, already December in Jakarta.
+    const DECEMBER = new Date("2026-12-01T00:00:00.000Z");
+    afterEach(() => { setSystemTime(); });
+
+    test("a reject and its reverse for today post at 00:30 WIB on the first day of a month", async () => {
+        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER, qty: 10 } });
+        setSystemTime(new Date("2026-11-30T17:30:00.000Z"));
+        const { document } = await rejectService.create(request({ occurred_on: "2026-12-01", qty: 2 }), ACTOR);
+        expect(document.occurred_on).toBe("2026-12-01");
+        const { document: reversal } = await rejectService.reverse(document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Awal bulan" }, ACTOR);
+        expect(reversal.occurred_on).toBe("2026-12-01");
+        expect((await prisma.fGStock.findUniqueOrThrow({ where: { fg_stock_period_unique: { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: DECEMBER } } })).qty).toBe(10);
+        await expect(rejectService.create(request({ occurred_on: "2026-12-02" }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_DATE_INVALID" });
+    });
+});
+
+describe("rejectService — concurrent identical requests (review r1 F3)", () => {
+    async function lockWaiters(): Promise<number> {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+            SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+        `;
+        return row?.waiting ?? 0;
+    }
+    async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+        for (let attempt = 0; attempt < 250; attempt += 1) {
+            if (await done()) return;
+            await Bun.sleep(20);
+        }
+        throw new Error("race setup timed out");
+    }
+    // A test transaction holds the document row lock, so both requests pass their early replay lookup and wait.
+    async function holdDocumentLock(slug: string): Promise<{ release: () => Promise<void> }> {
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM stock_condition_documents WHERE slug = ${slug} FOR UPDATE`;
+            taken();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+        return { release: async () => { release(); await holder; } };
+    }
+
+    test("two identical reverses with the same expected_version return one reversal", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const body = { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Ganda" };
+        const hold = await holdDocumentLock(document.slug);
+        const first = rejectService.reverse(document.slug, body, ACTOR);
+        const second = rejectService.reverse(document.slug, { ...body }, ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        await hold.release();
+        const results = await Promise.all([first, second]);
+
+        expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+        expect(new Set(results.map((r) => r.document.slug)).size).toBe(1);
+        expect(await balance(ids.wh, "REJECT")).toBe(0);
+        expect(await balance(ids.wh, "GOOD")).toBe(50);
+    });
+
+    test("two identical uploads return one attachment and delete the second object", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const body = { title: "Ganda", expected_version: 1, idempotency_key: crypto.randomUUID() };
+        const hold = await holdDocumentLock(document.slug);
+        const first = rejectService.uploadAttachment(document.slug, body, pdf(), ACTOR);
+        const second = rejectService.uploadAttachment(document.slug, { ...body }, pdf(), ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        await hold.release();
+        const results = await Promise.all([first, second]);
+
+        expect(results.map((r) => r.replayed).sort()).toEqual([false, true]);
+        expect(new Set(results.map((r) => r.attachment.slug)).size).toBe(1);
+        expect(putSpy).toHaveBeenCalledTimes(2);
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+        expect((await rejectService.detail(document.slug)).version).toBe(2);
+    });
+});
+
+describe("rejectService — identical upload at the attachment limit (review r2 F1)", () => {
+    test("the second identical upload returns the replay, not DOCUMENT_LIMIT_REACHED", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const row = await prisma.stockConditionDocument.findUniqueOrThrow({ where: { slug: document.slug } });
+        await prisma.stockDocumentAttachment.createMany({ data: Array.from({ length: 29 }, (_, i) => ({
+            slug: `rjt-lim-${i}-${crypto.randomUUID()}`, document_id: row.id, title: `L${i}`, file_key: `rjt/${crypto.randomUUID()}.pdf`,
+            original_name: "l.pdf", mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR.email,
+            idempotency_key: crypto.randomUUID(), request_hash: "a".repeat(64),
+        })) });
+        const body = { title: "Ke-30", expected_version: 1, idempotency_key: crypto.randomUUID() };
+
+        // Deterministic order: request B passes its first replay lookup; request A then commits the 30th
+        // attachment before B counts the active attachments. Prisma delegates create a new function on each
+        // access, so the hook sits on the pg driver: it runs A once, right before the first COUNT query.
+        let first: Awaited<ReturnType<typeof rejectService.uploadAttachment>> | undefined;
+        let interleaved = false;
+        const originalQuery = pg.Client.prototype.query;
+        const querySpy = spyOn(pg.Client.prototype, "query").mockImplementation(function (this: pg.Client, ...args: Parameters<pg.Client["query"]>) {
+            const config: unknown = args[0];
+            const text = typeof config === "string" ? config : typeof config === "object" && config !== null && "text" in config ? config.text : undefined;
+            if (!interleaved && typeof text === "string" && /count\(/i.test(text) && text.includes("stock_document_attachments")) {
+                interleaved = true;
+                return rejectService.uploadAttachment(document.slug, { ...body }, pdf(), ACTOR).then((result) => {
+                    first = result;
+                    return Reflect.apply(originalQuery, this, args);
+                });
+            }
+            return Reflect.apply(originalQuery, this, args);
+        // reason: pg.Client["query"] is an overloaded signature that a single implementation cannot express.
+        } as pg.Client["query"]);
+        try {
+            const second = await rejectService.uploadAttachment(document.slug, body, pdf(), ACTOR);
+            expect(interleaved).toBe(true);
+            expect(first?.replayed).toBe(false);
+            expect(second).toEqual({ attachment: first!.attachment, replayed: true });
+        } finally {
+            querySpy.mockRestore();
+        }
+        expect(await prisma.stockDocumentAttachment.count({ where: { document_id: row.id, deleted_at: null } })).toBe(30);
+        // The replayed request never stored an object: one upload for the first request only.
+        expect(putSpy).toHaveBeenCalledTimes(1);
+    });
+});

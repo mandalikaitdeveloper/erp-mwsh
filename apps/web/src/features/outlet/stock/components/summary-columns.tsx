@@ -90,12 +90,54 @@ export const getOutletStockSummaryColumns = (props: {
         ),
     },
     {
+        id: "good_qty",
+        accessorKey: "good_qty",
+        header: () => (
+            <div className="flex justify-end">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-success">GOOD</span>
+            </div>
+        ),
+        cell: ({ row }) => (
+            <div className="text-right font-mono tabular-nums text-sm font-semibold text-foreground">
+                {formatQty(row.original.good_qty ?? 0)}
+            </div>
+        ),
+    },
+    {
+        id: "reject_qty",
+        accessorKey: "reject_qty",
+        header: () => (
+            <div className="flex justify-end">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-destructive">REJECT</span>
+            </div>
+        ),
+        cell: ({ row }) => (
+            <div className="text-right font-mono tabular-nums text-sm font-semibold text-foreground">
+                {formatQty(row.original.reject_qty ?? 0)}
+            </div>
+        ),
+    },
+    {
+        id: "available_qty",
+        accessorKey: "available_qty",
+        header: () => (
+            <div className="flex justify-end">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-primary">TERSEDIA</span>
+            </div>
+        ),
+        cell: ({ row }) => (
+            <div className="text-right font-mono tabular-nums text-sm font-semibold text-foreground">
+                {formatQty(row.original.available_qty ?? 0)}
+            </div>
+        ),
+    },
+    {
         id: "total_qty",
         accessorKey: "total_qty",
         header: () => (
             <div className="flex justify-end">
                 <SortableHeader
-                    label="TOTAL QTY"
+                    label="TOTAL FISIK"
                     sortKey="total_qty"
                     activeSortBy={props.sortBy}
                     activeSortOrder={props.sortOrder}

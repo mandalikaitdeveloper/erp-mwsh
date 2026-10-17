@@ -155,6 +155,7 @@ Jangan kirim `take` atau `cursor` bersama `fg_codes`. ERP menolak kombinasi ini 
 
 - Tanpa `fg_codes`: ERP mengirim finished goods dengan `qty` lebih dari 0, urut `fg_slug`.
 - Dengan `fg_codes`: ERP mengirim semua finished goods yang diminta dalam satu response, urut `fg_slug`.
+- `qty` hanya menghitung stok layak jual (kondisi GOOD). Stok reject tidak dihitung.
 - `qty` 0 atau kurang berarti stok tidak tersedia.
 - `updated_at` null berarti ERP tidak punya data stok finished goods itu di outlet itu.
 - Response tidak berisi periode atau bulan stok.

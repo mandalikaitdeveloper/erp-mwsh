@@ -70,7 +70,7 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         fg_slug: "ID stabil finished goods. Nilai sama dengan slug di katalog finished goods.",
         fg_code: "Kode SKU finished goods. Nilai tidak berubah.",
         fg_name: "Nama finished goods.",
-        qty: "Stok saat ini. Nilai 0 atau kurang berarti stok tidak tersedia.",
+        qty: "Stok layak jual saat ini (kondisi GOOD). Stok reject tidak dihitung. Nilai 0 atau kurang berarti stok tidak tersedia.",
         updated_at: "Waktu tulis terakhir pada data stok yang menentukan qty. Null bila ERP tidak punya data stok FG ini di outlet ini.",
     },
 };

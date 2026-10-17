@@ -270,6 +270,7 @@ describe("normal receipt lifecycle", () => {
         rm_stock_period_unique: {
           rm_id: fixture.rm_ids[0]!,
           location_id: fixture.warehouse_id,
+          stock_condition: "GOOD",
           period_month: currentTestPeriod(),
         },
       },
@@ -485,6 +486,7 @@ describe("receipt idempotency and backdated propagation", () => {
     const stock = await prisma.rMStock.findUniqueOrThrow({
       where: { rm_stock_period_unique: {
         rm_id: first.rm_ids[0]!, location_id: first.warehouse_id,
+        stock_condition: "GOOD",
         period_month: currentTestPeriod(),
       } },
     });
@@ -520,6 +522,7 @@ describe("receipt idempotency and backdated propagation", () => {
     const stock = await prisma.rMStock.findUniqueOrThrow({
       where: { rm_stock_period_unique: {
         rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id,
+        stock_condition: "GOOD",
         period_month: currentTestPeriod(),
       } },
     });
@@ -600,7 +603,7 @@ describe("reversal behavior", () => {
     })).toMatchObject({ status: "ORDERED" });
     const stock = await prisma.rMStock.findUniqueOrThrow({
       where: { rm_stock_period_unique: {
-        rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id, period_month: currentTestPeriod(),
+        rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id, stock_condition: "GOOD", period_month: currentTestPeriod(),
       } },
       select: { qty: true },
     });
@@ -888,5 +891,50 @@ describe("reversal behavior", () => {
       where: { id: reversalItem.stock_movement_id! },
     });
     expect(movement.period_month).toEqual(currentTestPeriod());
+  });
+});
+
+describe("legacy receipt and stock conditions (S05 Langkah 3, ST-10)", () => {
+  test("receipt and reversal post GOOD only and keep HOLD and REJECT in every period", async () => {
+    const po = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const rmId = po.rm_ids[0]!;
+    const target = periodMonthsBack(1);
+    const current = currentTestPeriod();
+    await prisma.rMStock.createMany({ data: [
+      { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD", period_month: target, qty: 10, updated_by: ACTOR },
+      { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "HOLD", period_month: target, qty: 3, updated_by: ACTOR },
+      { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD", period_month: current, qty: 12, updated_by: ACTOR },
+      { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "REJECT", period_month: current, qty: 2, updated_by: ACTOR },
+    ] });
+    const balances = async () => (await prisma.rMStock.findMany({
+      where: { rm_id: rmId, location_id: po.warehouse_id },
+      orderBy: [{ period_month: "asc" }, { stock_condition: "asc" }],
+      select: { stock_condition: true, qty: true },
+    })).map((row) => `${row.stock_condition}:${Number(row.qty)}`);
+
+    const receipt = await receiptService.createReceipt(po.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: po.warehouse_slug,
+      receipt_date: target,
+      items: [{ po_item_slug: po.po_item_slugs[0]!, qty: 4 }],
+      notes: null,
+    }, ACTOR);
+    expect(await balances()).toEqual(["GOOD:14", "HOLD:3", "GOOD:16", "REJECT:2"]);
+    const item = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { receipt: { slug: receipt.slug } } });
+    const movement = await prisma.stockMovement.findUniqueOrThrow({ where: { id: item.stock_movement_id! } });
+    expect(movement.stock_condition).toBe("GOOD");
+    expect(Number(movement.qty_before)).toBe(10);
+
+    await receiptService.reverseReceipt(receipt.slug, {
+      expected_version: receipt.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: item.slug,
+      reason: "Koreksi kondisi",
+    }, ACTOR);
+    // The legacy reversal posts in the reversal period (current month), not in the receipt period.
+    expect(await balances()).toEqual(["GOOD:14", "HOLD:3", "GOOD:12", "REJECT:2"]);
+    const reversal = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { reversal_of_item_id: item.id } });
+    expect((await prisma.stockMovement.findUniqueOrThrow({ where: { id: reversal.stock_movement_id! } })).stock_condition).toBe("GOOD");
   });
 });

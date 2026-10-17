@@ -839,7 +839,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Stok saat ini. Nilai 0 atau kurang berarti stok tidak tersedia."
+            "description": "Stok layak jual saat ini (kondisi GOOD). Stok reject tidak dihitung. Nilai 0 atau kurang berarti stok tidak tersedia."
           },
           "updated_at": {
             "anyOf": [

@@ -2613,10 +2613,12 @@ const resolveDestinationWarehouseId = async (
         WHERE slug = ${slug}
           AND deleted_at IS NULL
           AND 'RAW_MATERIAL'::"WarehouseType" = ANY(type)
+          AND stock_role = 'STANDARD'
         FOR UPDATE
     `);
     const warehouse = rows[0];
-    if (!warehouse) throw new ValidationError("Gudang tujuan Raw Material tidak ditemukan atau tidak aktif");
+    // A QC_INCOMING warehouse is never a PO destination (contract §3).
+    if (!warehouse) throw new ValidationError("Gudang tujuan Raw Material STANDARD tidak ditemukan atau tidak aktif");
     return warehouse.id;
 };
 

@@ -5,8 +5,9 @@ import {
     isPrismaNotFoundError,
     isPrismaUniqueError,
 } from "../../../../../lib/prisma-errors.js";
-import { NotFoundError, BadRequestError } from "../../../../../lib/errors.js";
-import type { PaginatedResponse } from "../../../../../types/index.js";
+import { AppError, NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { lockStockItem, lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import type { PaginatedResponse, RequestUser } from "../../../../../types/index.js";
 import type {
     QueryFGStockDTO,
     QueryFGStockSummaryDTO,
@@ -16,21 +17,37 @@ import type {
     ResponseFGStockAdjustDTO,
 } from "./stock.schema.js";
 
-type FGWithStock = {
-    slug: string;
-    code: string;
-    name: string;
-    total: number;
-    locations: { location_code: string; location_name: string; qty: number }[];
-    updated_at: Date | null;
-};
+type FGWithStock = ResponseFGStockDTO;
 
+type FGStockCondition = NonNullable<QueryFGStockDTO["stock_condition"]>;
+type ConditionBalances = Pick<ResponseFGStockDTO, "good_qty" | "reject_qty" | "physical_qty" | "available_qty">;
+
+// Latest-as-of balance of one FG, location, and condition.
 type StockRow = {
     fg_id: string;
     location_id: string;
+    stock_condition: FGStockCondition;
     qty: number;
     updated_at: Date;
 };
+
+const emptyBalances = (): ConditionBalances => ({ good_qty: 0, reject_qty: 0, physical_qty: 0, available_qty: 0 });
+
+// physical = GOOD + REJECT (FG has no HOLD). available = GOOD outside QC_INCOMING warehouses (contract §3).
+function addBalance(target: ConditionBalances, condition: FGStockCondition, qty: number, operational: boolean): void {
+    if (condition === "GOOD") {
+        target.good_qty += qty;
+        if (operational) target.available_qty += qty;
+    } else {
+        target.reject_qty += qty;
+    }
+    target.physical_qty += qty;
+}
+
+async function qcWarehouseIds(): Promise<Set<string>> {
+    const rows = await prisma.warehouse.findMany({ where: { stock_role: "QC_INCOMING" }, select: { id: true } });
+    return new Set(rows.map((row) => row.id));
+}
 
 // ─── Period helpers ────────────────────────────────────────────────────
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -69,30 +86,6 @@ function last7Months(): Date[] {
     );
 }
 
-async function resolveExactOrAsOf(
-    tx: Prisma.TransactionClient,
-    fgId: string,
-    locationId: string,
-    targetMonth: Date,
-): Promise<{ exact: boolean; qty: number; qty_before: number }> {
-    const exact = await tx.$queryRaw<{ qty: number; qty_before: number }[]>`
-        SELECT qty, qty_before FROM fg_stocks
-        WHERE fg_id = ${fgId} AND location_id = ${locationId} AND period_month = ${targetMonth}
-        FOR UPDATE
-    `;
-    if (exact[0]) return { exact: true, qty: exact[0].qty, qty_before: exact[0].qty_before };
-
-    const asOf = await tx.$queryRaw<{ qty: number }[]>`
-        SELECT qty FROM fg_stocks
-        WHERE fg_id = ${fgId} AND location_id = ${locationId} AND period_month < ${targetMonth}
-        ORDER BY period_month DESC
-        LIMIT 1
-    `;
-    // Carry-forward: a month without its own row opens at the latest earlier month's qty.
-    const carried = asOf[0]?.qty ?? 0;
-    return { exact: false, qty: carried, qty_before: carried };
-}
-
 const pivotStocks = (
     fgs: {
         id: string;
@@ -103,6 +96,7 @@ const pivotStocks = (
     }[],
     stocks: StockRow[],
     locationMap: Map<string, { code: string; name: string }>,
+    qcIds: Set<string>,
     locationFilter?: string,
 ): FGWithStock[] => {
     const stockByFg = new Map<string, StockRow[]>();
@@ -118,17 +112,28 @@ const pivotStocks = (
             ? fgStocks.filter((s) => s.location_id === locationFilter)
             : fgStocks;
 
-        const locations = filtered.map((s) => ({
-            location_code: locationMap.get(s.location_id)?.code ?? "",
-            location_name: locationMap.get(s.location_id)?.name ?? "",
-            qty: s.qty,
+        const totals = emptyBalances();
+        const byLocation = new Map<string, ConditionBalances>();
+        for (const s of filtered) {
+            const operational = !qcIds.has(s.location_id);
+            const balances = byLocation.get(s.location_id) ?? emptyBalances();
+            addBalance(balances, s.stock_condition, s.qty, operational);
+            addBalance(totals, s.stock_condition, s.qty, operational);
+            byLocation.set(s.location_id, balances);
+        }
+        const locations = [...byLocation].map(([locationId, balances]) => ({
+            location_code: locationMap.get(locationId)?.code ?? "",
+            location_name: locationMap.get(locationId)?.name ?? "",
+            qty: balances.physical_qty,
+            ...balances,
         }));
 
         return {
             slug: fg.slug,
             code: fg.code,
             name: fg.name,
-            total: filtered.reduce((sum, s) => sum + s.qty, 0),
+            total: totals.physical_qty,
+            ...totals,
             locations,
             updated_at:
                 fgStocks.length > 0
@@ -189,7 +194,29 @@ export const list = async (
         resolvedLocationId = wh?.id ?? outlet?.id ?? undefined;
     }
 
-    if (resolvedLocationId) {
+    const periodMonth = query.period_month
+        ? parsePeriodMonth(query.period_month)
+        : currentPeriodMonth();
+    const locationFilter = resolvedLocationId
+        ? Prisma.sql`AND location_id = ${resolvedLocationId}`
+        : Prisma.empty;
+
+    if (query.stock_condition) {
+        // Items with a positive latest balance in the filtered condition; totals still show every condition.
+        const withCondition = await prisma.$queryRaw<{ fg_id: string }[]>`
+            SELECT DISTINCT latest.fg_id
+            FROM (
+                SELECT DISTINCT ON (fg_id, location_id) fg_id, qty
+                FROM fg_stocks
+                WHERE period_month <= ${periodMonth}
+                  AND stock_condition = ${query.stock_condition}::"StockCondition"
+                  ${locationFilter}
+                ORDER BY fg_id, location_id, period_month DESC
+            ) AS latest
+            WHERE latest.qty > 0
+        `;
+        fgWhere.id = { in: withCondition.map((s) => s.fg_id) };
+    } else if (resolvedLocationId) {
         const fgIdsAtLocation = await prisma.fGStock.findMany({
             where: { location_id: resolvedLocationId },
             select: { fg_id: true },
@@ -219,30 +246,23 @@ export const list = async (
         prisma.finishGood.count({ where: fgWhere }),
     ]);
 
-    const periodMonth = query.period_month
-        ? parsePeriodMonth(query.period_month)
-        : currentPeriodMonth();
-
     const fgIds = finishGoods.map((fg) => fg.id);
     let stocks: StockRow[] = [];
     if (fgIds.length > 0) {
-        const locationFilter = resolvedLocationId
-            ? Prisma.sql`AND location_id = ${resolvedLocationId}`
-            : Prisma.empty;
         stocks = await prisma.$queryRaw<StockRow[]>`
-            SELECT DISTINCT ON (fg_id, location_id) fg_id, location_id, qty, updated_at
+            SELECT DISTINCT ON (fg_id, location_id, stock_condition) fg_id, location_id, stock_condition, qty, updated_at
             FROM fg_stocks
             WHERE period_month <= ${periodMonth}
               AND fg_id IN (${Prisma.join(fgIds)})
               ${locationFilter}
-            ORDER BY fg_id, location_id, period_month DESC
+            ORDER BY fg_id, location_id, stock_condition, period_month DESC
         `;
     }
 
     const locIds = new Set(stocks.map((s) => s.location_id));
-    const [warehouses, outlets] =
+    const [[warehouses, outlets], qcIds] = await Promise.all([
         locIds.size > 0
-            ? await Promise.all([
+            ? Promise.all([
                   prisma.warehouse.findMany({
                       where: { id: { in: [...locIds] }, deleted_at: null },
                       select: { id: true, slug: true, name: true },
@@ -252,7 +272,9 @@ export const list = async (
                       select: { id: true, code: true, name: true },
                   }),
               ])
-            : [[], []];
+            : Promise.resolve([[], []] as const),
+        qcWarehouseIds(),
+    ]);
 
     const locationMap = new Map<string, { code: string; name: string }>();
     for (const w of warehouses)
@@ -265,6 +287,7 @@ export const list = async (
             finishGoods,
             stocks,
             locationMap,
+            qcIds,
             resolvedLocationId,
         ),
         total,
@@ -316,23 +339,30 @@ export const summary = async (
     const fgIds = finishGoods.map((f) => f.id);
 
     const months = last7Months();
-    const perMonth =
+    type SummaryStockRow = { fg_id: string; location_id: string; stock_condition: FGStockCondition; qty: number };
+    const [perMonth, qcIds] = await Promise.all([
         fgIds.length === 0
-            ? months.map(() => [] as { fg_id: string; location_id: string; qty: number }[])
-            : await Promise.all(
+            ? months.map((): SummaryStockRow[] => [])
+            : Promise.all(
                   months.map((m) =>
-                      prisma.$queryRaw<{ fg_id: string; location_id: string; qty: number }[]>`
-                          SELECT DISTINCT ON (fg_id, location_id) fg_id, location_id, qty
+                      prisma.$queryRaw<SummaryStockRow[]>`
+                          SELECT DISTINCT ON (fg_id, location_id, stock_condition) fg_id, location_id, stock_condition, qty
                           FROM fg_stocks
                           WHERE period_month <= ${m} AND fg_id IN (${Prisma.join(fgIds)})
-                          ORDER BY fg_id, location_id, period_month DESC
+                          ORDER BY fg_id, location_id, stock_condition, period_month DESC
                       `,
                   ),
-              );
+              ),
+        qcWarehouseIds(),
+    ]);
 
-    const sumByFg = perMonth.map((rows) => {
-        const map = new Map<string, number>();
-        for (const r of rows) map.set(r.fg_id, (map.get(r.fg_id) ?? 0) + r.qty);
+    const balancesByFg = perMonth.map((rows) => {
+        const map = new Map<string, ConditionBalances>();
+        for (const r of rows) {
+            const balances = map.get(r.fg_id) ?? emptyBalances();
+            addBalance(balances, r.stock_condition, r.qty, !qcIds.has(r.location_id));
+            map.set(r.fg_id, balances);
+        }
         return map;
     });
 
@@ -340,19 +370,71 @@ export const summary = async (
         slug: fg.slug,
         code: fg.code,
         name: fg.name,
-        months: months.map((m, i) => ({
-            period_month: formatPeriodMonth(m),
-            total_qty: sumByFg[i]!.get(fg.id) ?? 0,
-        })),
+        months: months.map((m, i) => {
+            const balances = balancesByFg[i]!.get(fg.id) ?? emptyBalances();
+            return { period_month: formatPeriodMonth(m), total_qty: balances.physical_qty, ...balances };
+        }),
     }));
 
     return { items, total, page: Number(query.page ?? 1), take, query };
 };
 
+// Idempotency scope per actor (contract §4): the same key from another actor is a new request.
+const ADJUST_SCOPE = "FG_STOCK_ADJUST";
+
+type AdjustActor = Pick<RequestUser, "id" | "email">;
+type ReplayClient = Pick<Prisma.TransactionClient, "stockMovement" | "finishGood" | "warehouse" | "outlet">;
+
+const adjustRequestHash = (data: RequestAdjustFGStockDTO): string =>
+    stockRequestHash({
+        fg_slug: data.fg_slug,
+        location_slug: data.location_slug,
+        period_month: data.period_month ?? null,
+        mode: data.mode,
+        qty: data.qty,
+        reason: data.reason,
+    });
+
+// Returns the first result for an identical retry; a different payload on the same key is a conflict.
+async function findAdjustReplay(
+    client: ReplayClient,
+    scope: string,
+    key: string,
+    requestHash: string,
+): Promise<ResponseFGStockAdjustDTO | null> {
+    const movement = await client.stockMovement.findFirst({
+        where: { idempotency_scope: scope, idempotency_key: key },
+    });
+    if (!movement) return null;
+    if (movement.request_hash !== requestHash) {
+        throw new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
+    }
+    const [fg, wh, outlet] = await Promise.all([
+        client.finishGood.findUnique({ where: { id: movement.entity_id }, select: { code: true } }),
+        client.warehouse.findUnique({ where: { id: movement.location_id }, select: { slug: true } }),
+        client.outlet.findUnique({ where: { id: movement.location_id }, select: { code: true } }),
+    ]);
+    return {
+        fg_code: fg?.code ?? "",
+        location_code: wh?.slug ?? outlet?.code ?? "",
+        period_month: formatPeriodMonth(movement.period_month),
+        qty: Number(movement.qty_after),
+        qty_before: Number(movement.qty_before),
+        movement_id: movement.id,
+        replayed: true,
+    };
+}
+
 export const adjust = async (
     data: RequestAdjustFGStockDTO,
-    actorEmail: string,
+    actor: AdjustActor,
 ): Promise<ResponseFGStockAdjustDTO> => {
+    const scope = `${ADJUST_SCOPE}:${actor.id}`;
+    const requestHash = adjustRequestHash(data);
+    // The replay lookup runs before the window and balance checks.
+    const replay = await findAdjustReplay(prisma, scope, data.idempotency_key, requestHash);
+    if (replay) return replay;
+
     const targetMonth = data.period_month
         ? parsePeriodMonth(data.period_month)
         : currentPeriodMonth();
@@ -384,65 +466,61 @@ export const adjust = async (
             }
             const locationId = wh?.id ?? outlet!.id;
             const locationCode = wh?.slug ?? outlet!.code;
+            if (wh) {
+                // Lock order (lib/stock-ledger.ts): warehouse share lock, then the role committed at lock time (review r1 F2).
+                const role = await lockStockWarehouse(tx, wh.id);
+                if (role === null) throw new NotFoundError("Lokasi tidak ditemukan");
+                if (role === "QC_INCOMING") {
+                    throw new BadRequestError(
+                        "Saldo gudang QC_INCOMING hanya berubah melalui dokumen QC",
+                        "WAREHOUSE_STOCK_ROLE_INVALID",
+                    );
+                }
+            }
+            // The item lock serializes identical requests; check the replay again before the balance check (review r1 F3).
+            await lockStockItem(tx, "FG", fg.id);
+            const concurrent = await findAdjustReplay(tx, scope, data.idempotency_key, requestHash);
+            if (concurrent) return concurrent;
 
-            const { qty: qtyBefore } = await resolveExactOrAsOf(tx, fg.id, locationId, targetMonth);
-            const qtyAfter =
-                data.mode === "IN" ? qtyBefore + data.qty : qtyBefore - data.qty;
-
-            const movement = await tx.stockMovement.create({
-                data: {
+            // Generic adjustment targets GOOD only; REJECT keeps its balance.
+            const [posting] = await postStockEntries(
+                tx,
+                [{
                     entity_type: "FG",
                     entity_id: fg.id,
                     location_id: locationId,
+                    stock_condition: "GOOD",
                     period_month: targetMonth,
-                    type: data.mode,
-                    qty: data.qty,
-                    qty_before: qtyBefore,
-                    qty_after: qtyAfter,
+                    delta: data.mode === "IN" ? data.qty : -data.qty,
+                }],
+                {
+                    posting_group_id: crypto.randomUUID(),
+                    actor: actor.email,
                     reason: data.reason,
-                    created_by: actorEmail,
+                    idempotency: { scope, key: data.idempotency_key, request_hash: requestHash },
                 },
-            });
-
-            await tx.fGStock.upsert({
-                where: {
-                    fg_stock_period_unique: {
-                        fg_id: fg.id,
-                        location_id: locationId,
-                        period_month: targetMonth,
-                    },
-                },
-                create: {
-                    fg_id: fg.id,
-                    location_id: locationId,
-                    period_month: targetMonth,
-                    qty: qtyAfter,
-                    qty_before: qtyBefore,
-                    updated_by: actorEmail,
-                },
-                update: {
-                    qty: qtyAfter,
-                    qty_before: qtyBefore,
-                    updated_by: actorEmail,
-                },
-            });
+            );
 
             return {
                 fg_code: fg.code,
                 location_code: locationCode,
                 period_month: formatPeriodMonth(targetMonth),
-                qty: qtyAfter,
-                qty_before: qtyBefore,
-                movement_id: movement.id,
+                qty: posting!.qty_after.toNumber(),
+                qty_before: posting!.qty_before.toNumber(),
+                movement_id: posting!.movement_id,
+                replayed: false,
             };
         });
     } catch (err) {
-        if (err instanceof NotFoundError || err instanceof BadRequestError)
-            throw err;
+        if (err instanceof AppError) throw err;
+        if (isPrismaUniqueError(err)) {
+            // A concurrent identical request committed first: return its result.
+            const concurrent = await findAdjustReplay(prisma, scope, data.idempotency_key, requestHash);
+            if (concurrent) return concurrent;
+            throw new ConflictError("Posting stok bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
+        }
         if (isPrismaNotFoundError(err))
             throw new NotFoundError("Data tidak ditemukan");
-        if (isPrismaUniqueError(err))
-            throw new BadRequestError("Konflik data, coba lagi");
         throw err;
     }
 };

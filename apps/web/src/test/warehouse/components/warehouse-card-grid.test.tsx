@@ -31,6 +31,7 @@ const WAREHOUSE: ResponseWarehouseDTO = {
     slug: "gudang-pusat",
     name: "Gudang Pusat",
     type: ["FINISH_GOODS"],
+    stock_role: "STANDARD",
     address: "Jl. Industri No. 1",
     latitude: -6.2088,
     longitude: 106.8456,

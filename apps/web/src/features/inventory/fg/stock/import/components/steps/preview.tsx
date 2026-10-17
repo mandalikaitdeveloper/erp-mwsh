@@ -9,6 +9,7 @@ import type {
   FGStockImportPreviewRow,
 } from "@erp/shared/inventory/fg/stock/import/import.schema";
 import { useState } from "react";
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { last7MonthOptions } from "@/shared/period-month-options";
 
@@ -65,52 +66,58 @@ export function PreviewStep({
               </span>
             </div>
           ) : (
-            <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 bg-muted z-10 border-b border-border">
-                <tr>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+            <Table className="w-full text-left border-collapse">
+              <TableHeader className="sticky top-0 bg-muted z-10 border-b border-border">
+                <TableRow>
+                  <TableHead className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Status
-                  </th>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+                  </TableHead>
+                  <TableHead className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Code
-                  </th>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+                  </TableHead>
+                  <TableHead className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Lokasi
-                  </th>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+                  </TableHead>
+                  <TableHead className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+                    Kondisi
+                  </TableHead>
+                  <TableHead className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Qty
-                  </th>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+                  </TableHead>
+                  <TableHead className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Error
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {previewData?.rows?.map((row: FGStockImportPreviewRow, i: number) => (
-                  <tr
+                  <TableRow
                     key={i}
                     className={cn(
                       "border-b border-border last:border-0 hover:bg-muted/50 transition-colors",
                       row.errors.length > 0 && "bg-destructive/10",
                     )}
                   >
-                    <td className="p-3">
+                    <TableCell className="p-3">
                       {row.errors.length > 0 ? (
                         <AlertCircle className="w-4 h-4 text-destructive" />
                       ) : (
                         <CheckCircle2 className="w-4 h-4 text-success" />
                       )}
-                    </td>
-                    <td className="p-3 font-mono text-[10px] font-bold text-muted-foreground whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="p-3 font-mono text-[10px] font-bold text-muted-foreground whitespace-nowrap">
                       {row.code}
-                    </td>
-                    <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="p-3 text-xs text-muted-foreground whitespace-nowrap">
                       {row.location}
-                    </td>
-                    <td className="p-3 text-sm font-bold text-foreground">
+                    </TableCell>
+                    <TableCell className="p-3 font-mono text-[10px] font-bold text-foreground uppercase whitespace-nowrap">
+                      {row.condition ?? "—"}
+                    </TableCell>
+                    <TableCell className="p-3 text-sm font-bold text-foreground">
                       {row.qty}
-                    </td>
-                    <td className="p-3 max-w-[240px]">
+                    </TableCell>
+                    <TableCell className="p-3 max-w-[240px]">
                       {row.errors.map((err: string, j: number) => (
                         <p
                           key={j}
@@ -119,11 +126,11 @@ export function PreviewStep({
                           • {err}
                         </p>
                       ))}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
         </CardContent>
       </Card>

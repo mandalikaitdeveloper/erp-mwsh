@@ -5,6 +5,7 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { FetchError } from "@/lib/utils/error";
+import { invalidateAllRMStockCaches } from "../use.stock";
 import { rmStockImportQueries } from "./import.queries";
 import * as rmStockImportService from "./import.service";
 import type {
@@ -54,7 +55,7 @@ export function useRMStockImportActions() {
     preview,
     execute,
     invalidateRMStock: () =>
-      Promise.all([qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }), invalidateRecipeBom(qc)]),
+      Promise.all([invalidateAllRMStockCaches(qc), invalidateRecipeBom(qc)]),
   };
 }
 

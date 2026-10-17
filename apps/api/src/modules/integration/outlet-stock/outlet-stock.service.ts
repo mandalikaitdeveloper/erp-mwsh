@@ -11,6 +11,9 @@ import {
 type ItemRow = ResponseIntegrationOutletStockItemDTO;
 type LastUpdatedRow = { last_updated_at: Date | null };
 
+// qty = stok layak jual: hanya baris GOOD. REJECT bukan stok tersedia (stock condition spec §143/§154).
+const GOOD_ONLY = Prisma.sql`s.stock_condition = 'GOOD'`;
+
 // "Saat ini" = hari pertama bulan berjalan UTC, sama dengan default view stok outlet (spec A5).
 const currentPeriodMonth = (now: Date): Date => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
@@ -34,7 +37,7 @@ const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, quer
             WITH latest AS (
                 SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at
                 FROM fg_stocks s
-                WHERE s.location_id = ${outletId} AND s.period_month <= ${period} AND s.fg_id IN (${Prisma.join(fgIds)})
+                WHERE s.location_id = ${outletId} AND s.period_month <= ${period} AND ${GOOD_ONLY} AND s.fg_id IN (${Prisma.join(fgIds)})
                 ORDER BY s.fg_id, s.period_month DESC
             )
             SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, COALESCE(l.qty, 0)::int AS qty, l.updated_at
@@ -49,7 +52,7 @@ const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, quer
         WITH latest AS (
             SELECT DISTINCT ON (s.fg_id) s.fg_id, s.qty, s.updated_at
             FROM fg_stocks s
-            WHERE s.location_id = ${outletId} AND s.period_month <= ${period}
+            WHERE s.location_id = ${outletId} AND s.period_month <= ${period} AND ${GOOD_ONLY}
             ORDER BY s.fg_id, s.period_month DESC
         )
         SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, l.qty, l.updated_at
@@ -82,7 +85,7 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
                 SELECT DISTINCT ON (s.fg_id) s.updated_at
                 FROM fg_stocks s
                 JOIN finish_goods f ON f.id = s.fg_id AND f.deleted_at IS NULL
-                WHERE s.location_id = ${outlet.id} AND s.period_month <= ${period}
+                WHERE s.location_id = ${outlet.id} AND s.period_month <= ${period} AND ${GOOD_ONLY}
                 ORDER BY s.fg_id, s.period_month DESC
             )
             SELECT MAX(updated_at) AS last_updated_at FROM latest
