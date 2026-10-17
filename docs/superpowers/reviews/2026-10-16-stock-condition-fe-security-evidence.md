@@ -56,4 +56,35 @@ Remediation:
 Re-review:
 Continuation launch verified all applied fixes. `bun run gate` and `bun run test:ui` pass with 0 failures. `bun run check:security -- --base 248fab61 --head HEAD` reports 0 findings across changed files.
 
+## Re-review after code-fe r2–r6
+
+Skill: frontend-security-review (checklist §1–§7), with rbac-permissions Checklist B for §1. Reviewer: integration worker, task `task_7a27bb47442c`, dispatch `ctx_0d0cd0a3ae6c`. Range: `git diff 3a6925e7..464ab2f4 -- apps/web`. File paths are under `apps/web/src/features/inventory/fg/stock/`.
+
+Security-relevant changes after r1, at HEAD `464ab2f4`:
+
+| Change | Location | Introduced | Check |
+| --- | --- | --- | --- |
+| URL guard for the attachment download | `reject/components/reject-guards.ts:32` (`getSafeDownloadUrl`), `reject/components/reject-detail.tsx:46-48` | `b8df470d` | Only `https:` and `http:` URLs open, with `"noopener,noreferrer"`. `javascript:` and `data:` URLs do not open. |
+| Upload type and size check | `reject/components/reject-guards.ts:4`, `:50` (`validateRejectAttachment`), `reject/components/reject-dialog.tsx:274`, `:278` | `b8df470d` | The input has an `accept` allowlist. A file above 50 MiB, or with no allowed MIME type and extension, does not enter state. The API checks the content. |
+| 120-character attachment title | `reject/components/reject-dialog.tsx:138` | `81a3b1b7` | `title` passes `RequestDocumentAttachmentSchema`. The file keeps its original name. Test: `src/test/inventory/fg/stock/reject/reject-dialog.test.tsx:66` (commit `da23e160`). |
+| Reverse idempotency key | `reject/use.reject.ts:90-108`, `:135-140`, `:150` | `7caee011` | The hook owns the key. A retry with the same payload sends the same key. A changed payload or a success makes a new key. |
+| Permission gate of the reject history | `components/index.tsx:93` (`<Can allOf={[fgStockRead, fgStockReject]}>`) | `d8bd89f3` | Matches the API: `GET /rejects` requires `inventory:fg-stock:read` and `inventory:fg-stock:reject` (`apps/api/src/modules/application/inventory/fg/stock/reject/reject.route.ts:39`). The FE gate is UX only. |
+| Response parsing | `reject/reject.service.ts:21-27`, `:35-36`, `:42-105` | `3a6925e7`, `7caee011` | Each response passes a shared Zod schema. A failed parse throws `ApiClientError(502)`. The list `query` uses `QueryRejectFGSchema` without a forced cast. |
+
+Changes in this integration task (`464ab2f4`): the Jakarta default date, the search placeholder, and the required `reason` type for `deleteAttachment`. They do not change a security boundary. `deleteAttachment` still has no UI consumer.
+
+| Area | Result | Evidence |
+| --- | --- | --- |
+| §1 Authorization | Pass | The new gate matches the API `requirePerm`. The reverse action stays in `<Can perm={PERMISSIONS.inventory.fgStockReverseReject}>` (`reject/components/reject-detail.tsx:370`). |
+| §2 Token storage | Pass | The range adds no `localStorage` or `sessionStorage` use. |
+| §3 Redirect safety | Pass | The only external navigation is the guarded `window.open`. The range adds no `navigate`, `window.location`, or `href` from user input. |
+| §4 Content rendering | Pass | The range adds no `dangerouslySetInnerHTML` or `innerHTML`. |
+| §5 Client-trust boundary | Pass | The dialogs handle mutation errors (`handleApiFormError`, `errorAtom`). The API stays authoritative for file content, quantity, and date. |
+| §6 Auth error handling | Pass | All calls use `apiFetch`. The range adds no ad-hoc refresh. |
+| §7 Env and secrets | Pass | The range adds no `VITE_*` variable. |
+
+Command: `git diff 3a6925e7..464ab2f4 -- apps/web | grep -E "^\+" | grep -E "localStorage|sessionStorage|dangerouslySetInnerHTML|VITE_|window\.location|navigate\(|href=|window\.open|innerHTML|eval\("` returned no line (exit 1).
+
+New findings: none.
+
 Status: PASS
