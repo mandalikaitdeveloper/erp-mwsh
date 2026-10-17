@@ -43,17 +43,21 @@ export const IntegrationCatalogCursorSchema = z.string().trim().min(1).max(512)
   });
 export type IntegrationCatalogCursorDTO = z.infer<typeof IntegrationCatalogCursorSchema>;
 
+// Daftar code dipisah koma (1–100, unik), dipakai codes katalog dan fg_codes stok outlet.
+// Total ≤ 1900 karakter: sanitizer global menolak query param > 2000 karakter dengan 400 tak terdokumentasi (review I1).
+export const integrationCodeList = (field: string) =>
+  z.string().max(1900, `${field} maksimal 1900 karakter total`)
+    .transform((raw) => raw.split(",").map((code) => code.trim()).filter(Boolean))
+    .pipe(z.array(z.string().max(100)).min(1, `${field} minimal 1`).max(100, `${field} maksimal 100`)
+      .refine((codes) => new Set(codes).size === codes.length, `${field} tidak boleh duplikat`));
+
 export const QueryIntegrationCatalogSchema = z.object({
   updated_since: z.iso.datetime({ offset: true, message: "updated_since harus ISO-8601 date-time" })
     .transform((value) => new Date(value)).optional(),
   cursor: IntegrationCatalogCursorSchema.optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(100),
   // Kebutuhan Ecommerce: ambil beberapa SKU sekaligus.
-  // Total ≤ 1900 karakter: sanitizer global menolak query param > 2000 karakter dengan 400 tak terdokumentasi (review I1).
-  codes: z.string().max(1900, "codes maksimal 1900 karakter total").transform((raw) => raw.split(",").map((code) => code.trim()).filter(Boolean))
-    .pipe(z.array(z.string().max(100)).min(1, "codes minimal 1").max(100, "codes maksimal 100")
-      .refine((codes) => new Set(codes).size === codes.length, "codes tidak boleh duplikat"))
-    .optional(),
+  codes: integrationCodeList("codes").optional(),
   search: z.string().trim().min(1).max(100).optional(),
 }).strict().superRefine((query, ctx) => {
   if (!query.cursor) return;

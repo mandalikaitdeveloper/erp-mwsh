@@ -69,7 +69,10 @@ export function ParamTable({ params }: { params: DocParam[] }) {
         <DocTable headers={["Parameter", "Kegunaan", "Contoh", "Batas"]}>
             {params.map((param) => (
                 <TableRow key={param.name}>
-                    <TableCell className={cn(cellBorder, "font-mono text-sm font-bold text-foreground")}>{param.name}</TableCell>
+                    <TableCell className={cn(cellBorder, "font-mono text-sm font-bold text-foreground")}>
+                        {param.name}
+                        {param.in === "path" && <span className="ml-2 rounded-md border border-info/25 bg-info/10 px-1.5 py-0.5 font-sans text-[10px] font-bold text-info">path</span>}
+                    </TableCell>
                     <TableCell className={wrapCell}>{PARAM_HINTS[param.name]?.use ?? param.description ?? "—"}</TableCell>
                     <TableCell className={cn(cellBorder, "font-mono text-muted-foreground")}>{PARAM_HINTS[param.name]?.example ?? "—"}</TableCell>
                     <TableCell className={cn(cellBorder, "text-muted-foreground")}>{param.constraints || "—"}</TableCell>

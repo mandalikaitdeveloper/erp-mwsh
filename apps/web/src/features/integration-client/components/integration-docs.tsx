@@ -18,7 +18,10 @@ import {
 import { pill } from "./table/columns";
 
 // OpenAPI hanya memuat security bearer; scope per endpoint diturunkan dari tag operasi.
-const TAG_SCOPE: Record<string, IntegrationScopeDTO> = { catalog: "integration:catalog:read" };
+const TAG_SCOPE: Record<string, IntegrationScopeDTO> = {
+    catalog: "integration:catalog:read",
+    "outlet-stock": "integration:outlet-stock:read",
+};
 
 const FLOW = ["Frontend POS / Ecommerce", "Backend Anda (menyimpan key)", "ERP"];
 
@@ -34,6 +37,17 @@ const ENVELOPE_EXAMPLE = `{
     "items": [ { "slug": "...", "code": "...", "...": "..." } ],
     "next_cursor": "JTdCJTIybSUy...",
     "server_time": "2026-10-15T08:38:22.051Z"
+  }
+}`;
+
+const STOCK_ENVELOPE_EXAMPLE = `{
+  "status": "success",
+  "data": {
+    "outlet": { "slug": "outlet-kemang", "code": "KMG", "name": "Outlet Kemang", "type": "RETAIL" },
+    "items": [ { "fg_slug": "...", "fg_code": "FG-001", "fg_name": "...", "qty": 12, "updated_at": "2026-10-03T02:10:00.000Z" } ],
+    "last_updated_at": "2026-10-03T02:10:00.000Z",
+    "next_cursor": null,
+    "server_time": "2026-10-16T08:00:00.000Z"
   }
 }`;
 
@@ -64,7 +78,8 @@ const downloadOpenApi = () => {
     URL.revokeObjectURL(url);
 };
 
-const sharedParams = sharedParamsOf(doc.endpoints);
+// Parameter katalog identik → tampil sekali; endpoint lain menampilkan parameternya sendiri.
+const sharedParams = sharedParamsOf(doc.endpoints.filter((endpoint) => endpoint.tag === "catalog"));
 
 export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
     const baseUrl = useIntegrationBaseUrl();
@@ -124,8 +139,9 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                             <CopyLine label="Base URL" value={baseUrl} />
                             <CopyLine label="Header" value={`Authorization: Bearer ${doc.bearerFormat}`} />
                         </div>
-                        <DocSection title="Tes koneksi" hint="Jalankan perintah ini dari terminal server Anda. Response 200 berarti key benar.">
+                        <DocSection title="Tes koneksi" hint="Jalankan perintah ini dari terminal server Anda. Response 200 berarti key benar. Perintah ini memanggil katalog; client tanpa scope katalog mendapat 403.">
                             <CodeBlock label="perintah tes" code={`curl -H "Authorization: Bearer $ERP_API_KEY" \\\n  "${baseUrl}${firstPath}?take=5"`} />
+                            <CodeBlock label="perintah cek stok" code={`curl -H "Authorization: Bearer $ERP_API_KEY" \\\n  "${baseUrl}/outlets/<code-outlet>/stock?fg_codes=<code-fg>"`} />
                         </DocSection>
                     </TabsContent>
 
@@ -143,9 +159,10 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                                             {!granted && <span className={cn(pill, "border-warning/25 bg-warning/10 text-warning")}>Client ini belum punya izin</span>}
                                         </div>
                                         <p className="text-sm text-muted-foreground">{ENDPOINT_PURPOSE[endpoint.operationId] ?? endpoint.summary}</p>
-                                        <MoreDetail label={`Lihat field response (${doc.schemas[endpoint.itemSchema]?.length ?? 0})`}>
+                                        <MoreDetail label={`Lihat field response (${(doc.schemas[endpoint.itemSchema]?.length ?? 0) + endpoint.envelopeFields.length})`}>
                                             <div className="flex flex-col gap-3">
-                                                {!sharedParams && <ParamTable params={endpoint.params} />}
+                                                {!(sharedParams && endpoint.tag === "catalog") && <ParamTable params={endpoint.params} />}
+                                                {endpoint.envelopeFields.length > 0 && <FieldTable fields={endpoint.envelopeFields} />}
                                                 <FieldTable fields={doc.schemas[endpoint.itemSchema] ?? []} />
                                             </div>
                                         </MoreDetail>
@@ -153,18 +170,30 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                                 );
                             })}
                         </div>
+                        <DocSection title="Aturan stok outlet" hint="Baca aturan ini sebelum memakai endpoint stok outlet.">
+                            <Bullets items={[
+                                <>Stok ini tidak live. ERP mengubah stok hanya saat admin melakukan import stok FG atau adjust stok manual. Penjualan di outlet tidak mengurangi stok ERP.</>,
+                                <>Baca <InlineCode>last_updated_at</InlineCode> untuk menilai umur data stok outlet.</>,
+                                <><InlineCode>qty</InlineCode> 0 atau kurang berarti stok tidak tersedia. <InlineCode>updated_at</InlineCode> null berarti ERP tidak punya data stok produk itu di outlet itu.</>,
+                                <>Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.</>,
+                                <>Bila ERP mengirim 404, cari outlet di katalog dengan <InlineCode>slug</InlineCode> yang Anda simpan. Ambil <InlineCode>code</InlineCode> terbaru, lalu ulangi request.</>,
+                            ]} />
+                        </DocSection>
                         {sharedParams && (
-                            <DocSection title="Parameter" hint="Semua opsional dan berlaku untuk semua endpoint di atas.">
+                            <DocSection title="Parameter katalog" hint="Semua opsional dan berlaku untuk kedua endpoint katalog di atas.">
                                 <ParamTable params={sharedParams} />
                             </DocSection>
                         )}
-                        <MoreDetail label="Lihat bentuk response">
-                            <CodeBlock label="bentuk response" code={ENVELOPE_EXAMPLE} />
+                        <MoreDetail label="Lihat bentuk response katalog">
+                            <CodeBlock label="bentuk response katalog" code={ENVELOPE_EXAMPLE} />
+                        </MoreDetail>
+                        <MoreDetail label="Lihat bentuk response stok outlet">
+                            <CodeBlock label="bentuk response stok outlet" code={STOCK_ENVELOPE_EXAMPLE} />
                         </MoreDetail>
                     </TabsContent>
 
                     <TabsContent value="sync" className="flex flex-col gap-6">
-                        <p className="text-sm text-foreground">Sync menjaga katalog di database Anda sama dengan ERP. Jalankan tiga jadwal ini.</p>
+                        <p className="text-sm text-foreground">Sync menjaga katalog di database Anda sama dengan ERP. Jalankan tiga jadwal ini. Endpoint stok outlet bukan untuk sync: panggil endpoint itu saat Anda butuh stok terbaru.</p>
                         <div className="grid gap-3 md:grid-cols-3">
                             {SYNC_SCHEDULE.map((item) => (
                                 <div key={item.when} className="rounded-md border border-border p-4">

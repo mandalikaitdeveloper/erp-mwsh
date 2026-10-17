@@ -39,6 +39,15 @@ export function isPrismaForeignKeyError(err: unknown): boolean {
     return false;
 }
 
+// P2028 juga dipakai untuk transaction yang kedaluwarsa (meta.operation "commit", timeout, timeTaken).
+// Hanya P2028 tanpa meta.operation dengan pesan "Unable to start a transaction" berarti pool penuh dalam maxWait.
+export function isPrismaTransactionStartTimeout(err: unknown): boolean {
+    if (!isPrismaError(err) || err.code !== "P2028") return false;
+    const meta: unknown = err.meta;
+    if (typeof meta === "object" && meta !== null && "operation" in meta) return false;
+    return typeof err.message === "string" && err.message.includes("Unable to start a transaction");
+}
+
 export function isPrismaSerializationError(err: unknown): boolean {
     return isPrismaError(err) && (err.code === "P2034" || err.code === "P2028");
 }

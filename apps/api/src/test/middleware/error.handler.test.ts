@@ -6,6 +6,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ServiceUnavailableError,
   ValidationError,
 } from "../../lib/errors.js";
 
@@ -26,6 +27,12 @@ function buildApp(): Hono {
   });
   app.get("/forbidden", () => {
     throw new ForbiddenError("Tidak diizinkan");
+  });
+  app.get("/busy", () => {
+    throw new ServiceUnavailableError("Sibuk", "INTEGRATION_BUSY", 1);
+  });
+  app.get("/unavailable", () => {
+    throw new ServiceUnavailableError("Tidak tersedia");
   });
   app.get("/http", () => {
     throw new HTTPException(418, { message: "Teapot" });
@@ -52,6 +59,8 @@ describe("canonical error envelope", () => {
     ["/conflict", 409, "STALE_PURCHASE_ORDER_VERSION"],
     ["/not-found", 404, "NOT_FOUND"],
     ["/forbidden", 403, "FORBIDDEN"],
+    ["/busy", 503, "INTEGRATION_BUSY"],
+    ["/unavailable", 503, "SERVICE_UNAVAILABLE"],
     ["/http", 418, "HTTP_EXCEPTION"],
     ["/plain", 500, "INTERNAL_SERVER_ERROR"],
   ] as const) {
@@ -68,6 +77,11 @@ describe("canonical error envelope", () => {
       if (path.startsWith("/validation")) expect(body).toHaveProperty("details");
     });
   }
+
+  test("ServiceUnavailableError sets Retry-After only when retryAfterSeconds is given", async () => {
+    expect((await buildApp().request("/busy")).headers.get("Retry-After")).toBe("1");
+    expect((await buildApp().request("/unavailable")).headers.get("Retry-After")).toBeNull();
+  });
 
   test("notFound retains path and method", async () => {
     const response = await buildApp().request("/missing", { method: "POST" });

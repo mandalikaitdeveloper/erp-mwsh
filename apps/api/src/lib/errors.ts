@@ -73,7 +73,9 @@ export class ImageProcessError extends AppError {
 }
 
 export class ServiceUnavailableError extends AppError {
-    constructor(message = "Service temporarily unavailable", code = "SERVICE_UNAVAILABLE") {
+    public readonly retryAfterSeconds?: number;
+    constructor(message = "Service temporarily unavailable", code = "SERVICE_UNAVAILABLE", retryAfterSeconds?: number) {
         super(message, 503, code);
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 }
