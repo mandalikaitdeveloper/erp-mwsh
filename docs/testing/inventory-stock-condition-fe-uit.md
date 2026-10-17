@@ -1,6 +1,6 @@
 # Inventory Stock Condition FE UIT
 
-Status: browser run on 17 October 2026 stopped at U30 (Fail). See [Results (17 October 2026)](#results-17-october-2026).
+Status: all 30 cases ran on 17 October 2026. 30 Pass, 0 Fail. See [Results (17 October 2026)](#results-17-october-2026) and [Integration C results](#integration-c-results-17-october-2026).
 The S09 API evidence is separate: `docs/superpowers/reviews/2026-10-16-stock-condition-verification.md` §S09.
 
 FE source of the controls in this document: branch `feature/qc-incoming-po-fe`, commit `7caee011`.
@@ -130,7 +130,7 @@ Do not record the `Authorization` header, cookies, tokens, or presigned URL quer
 | Area | Result |
 | --- | --- |
 | Automated API (S09 live check) | See the verification report §S09 |
-| Browser and visual | Partial run on 17 October 2026: 21 Pass, 1 Fail (U30), 8 Not run. See Results. |
+| Browser and visual | 17 October 2026: Integration B ran 22 cases (21 Pass, U30 Fail). Integration C fixed U30 and U24 and ran U30 again and the 8 cases that did not run. Final: 30 Pass, 0 Fail, 0 Not run. See Results and Integration C results. |
 | Business acceptance | Pending user assessment |
 
 ## Results (17 October 2026)
@@ -188,3 +188,47 @@ Observations (not case failures):
 Final balances before cleanup: W1 GOOD 46, REJECT 4; W2 GOOD 20, REJECT 3; O1 GOOD 10, REJECT 0; O2 GOOD 5, REJECT 1. Documents: 6 `RJF-`, 2 `RJR-`, 2 attachments.
 
 Cleanup: the `UIT-SC-` fixtures were deleted in the order of the Cleanup section. Then the UIT users, positions, and division were deleted through the API. The S3 stub kept objects in memory only and stopped at the end of the run.
+
+## Integration C results (17 October 2026)
+
+Run by the Integration C worker (task `task_28fbbc42e035`, dispatch `ctx_94f41935ceca`) on branch `feature/qc-incoming-po` at `89ab3f29`.
+Commit `89ab3f29` fixes U30 and U24. The FG reject file picker is a focusable `Button` that opens the hidden file input. The RM and FG adjust dialogs show an API error that has no field details.
+
+Environment: the same as Integration B, with these differences:
+
+- The project seed ran again (`SEED_TARGET_DB=flamboyan_stock_test`, exit 0). The fixtures F1–F3 and the actors A1–A6 were made again. A2, A3, and A4 got `warehouse:read` and `outlet:read` at setup.
+- The web server ran without the API `PORT` variable. With `PORT=3000`, Vite listened on port 3000 instead of 3001.
+- The harness is `.superpowers/pipeline/int-c/uit.py`. U30 now does the full keyboard flow. U24 now requires the API message in the dialog.
+
+Harness attempts (not product failures):
+
+- Run 1: U21 timed out at `Import Selesai!`. The worker had stopped the import worker process by mistake during the web restart. The job stayed queued. The import worker started again and completed the queued job. U21 and the cases after it ran again.
+- Run 2: U27 opened the page without an A1 session (redirect to `/login`). The harness logged in A1 first, then U27 and U29 ran again.
+
+| ID | State | Evidence (screenshot) | Network (method path → status) and notes |
+| --- | --- | --- | --- |
+| U30 | Pass | `u30-r2-reject-focus.png`, `u30-r2-attachment-selected.png`, `u30-r2-detail-attachment.png`, `u30-r2-reverse-box-focus.png` | Focus order: `TIPE LOKASI` → `LOKASI` → `TANGGAL KEJADIAN` → `JUMLAH REJECT` → `ALASAN REJECT` → `CATATAN` → `Pilih File Dokumen` → `Batal` → `Simpan Reject` → `Close`. `Enter` and `Space` on `Pilih File Dokumen` open the file chooser. With a file, Tab from `CATATAN` goes to `Hapus lampiran`, and `Enter` removes the file. `Enter` on `Simpan Reject`: `POST …/rejects` → 201 (`RJF-202610-00001`), `POST …/attachments` → 201. `Esc` closes the dialog. Reverse box: `Batal` and `Konfirmasi Balik Dokumen` are in the Tab order. |
+| U23 | Pass | `u23-after-adjust-replay.png`, `u23-backdated-note.png` | `POST /inventory/fg/stock/adjust` → 201 `replayed:false`. Resend of the same request (same body and token) → 200 `replayed:true`, same `idempotency_key`. W1 50 → 55 (one change of 5). The backdated note shows for `Sep 2026` only. |
+| U24 | Pass | `u24-q1-adjust-message.png` | The RM adjust dialog offers Q1 (`[WH] UIT-SC Q1`). `POST /inventory/rm/stock/adjust` → 400 `WAREHOUSE_STOCK_ROLE_INVALID`. The dialog stays open and shows `Saldo gudang QC_INCOMING hanya berubah melalui dokumen QC`. |
+| U20 | Pass | `u20-old-format-toast.png` | `POST /inventory/rm/stock/import/preview` → 400 `BAD_REQUEST`. The error toast shows `Format file harus BARCODE/LOCATION/CONDITION/QTY. Kolom tidak ditemukan: CONDITION`. |
+| U21 | Pass | `u21-preview.png`, `u21-result.png`, `u21-rm-after-import.png` | Preview → 201 (valid 3, invalid 1). The preview has the `KONDISI` column. The Q1 row error names `QC_INCOMING`. Execute for `Okt 2026` → 202, status → 200, `Import Selesai!`. After import: GOOD 16, HOLD 3, REJECT 0 (the `QTY 0` row), TERSEDIA 12, TOTAL 19, Q1 4 (no change). |
+| U22 | Pass | `u22-fg-preview-hold.png` | `POST /inventory/fg/stock/import/preview` → 201, `invalid` 1. The HOLD row shows `CONDITION wajib GOOD atau REJECT`. |
+| U25 | Pass | `u25-create-invalid.png`, `u25-edit-locked.png` | Create `FINISH_GOODS` with `QC Incoming`: `POST /warehouse` → 400 `WAREHOUSE_STOCK_ROLE_INVALID`, toast `Gudang QC_INCOMING wajib bertipe RAW_MATERIAL`. Edit Q1 to `Standard`: `PUT /warehouse/uit-sc-q1` → 400 `WAREHOUSE_STOCK_ROLE_LOCKED`, toast with the API message. |
+| U27 | Pass (expectation changed, see note 1) | `u27-loading-slow.png`, `u27b-slow-nav-1500ms.png`, `u27b-slow-nav-loaded.png`, `u27-error-blocked.png`, `u27-empty.png` | Loading: the route loader keeps the previous page until the stock list arrives. No table skeleton shows. Error: a blocked `GET /inventory/fg/stock` (`net::ERR_FAILED`) shows the route error page `Gagal Memuat Halaman` with `Coba Lagi`. Empty: `Tidak ada data ditemukan.` |
+| U29 | Pass | `u29-375-u01-fg-stock-a1.png`, `u29-375-u07-reject-dialog.png`, `u29-375-u11-reverse-box.png` | At 375 px for A1, A2, and A3: no horizontal page scroll. The table scrolls in its own container (`overflow-x: auto`, scroll width 1185, client width 291). The reject dialog and the detail dialog are 375 px wide, and the footer buttons show. The 1440 px checks are U01, U07, and U11. |
+
+Notes:
+
+1. U27: the coordinator classified the loading and error behavior as an expectation change, not a product defect. The route loader (`ensureQueryData`) is on `main`. The component text `Gagal memuat data stok. Silakan coba lagi.` and the table skeleton show only for a fetch on the open page. The coordinator files the follow-up issue.
+2. U30: after `Hapus lampiran`, focus goes to the dialog container, not to `Pilih File Dokumen`. The next Tab starts at the first field.
+
+Observations (not case failures):
+
+- A4 gets 403 on `GET /inventory/rm` (`inventory:rm:read`) from the RM picker of the adjust dialog. The `RM` select shows `Pilih RM`. The adjust still uses the RM of the row.
+- The import pages poll `GET …/import/status/:id` before execute. Each poll returns 404 `NOT_FOUND` until the user starts the import.
+
+Totals of the two runs: 30 Pass, 0 Fail, 0 Not run. U30 Fail in Integration B is fixed by `89ab3f29`.
+
+Final balances before cleanup: W1 GOOD 54, REJECT 1; W2 GOOD 20, REJECT 3; O1 GOOD 10; O2 GOOD 5, REJECT 1; R1 GOOD 12, HOLD 3, REJECT 0; Q1 GOOD 4. Documents: 1 `RJF-` (version 2), 1 attachment.
+
+Cleanup: the `UIT-SC-` fixtures were deleted in the order of the Cleanup section. Then the UIT users, positions, and division were deleted through the API. The S3 stub kept one object in memory only and stopped at the end of the run. Redis db 4 was flushed (`dbsize` 0).
