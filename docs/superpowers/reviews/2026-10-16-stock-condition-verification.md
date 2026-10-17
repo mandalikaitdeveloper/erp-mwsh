@@ -330,3 +330,114 @@ Suite api penuh — 4 fail sebelum fix materials:
 - P1B (ctx_47efbd8561a6): slot ditugaskan ulang ke BE executor, lalu dilepas sesudah commit kontrak. Tidak ada runner aktif.
 - Database berisi 93 migration, termasuk 20261016043000.
 - Jika migration berubah, pulihkan backup pre-S01 lebih dahulu (scratchpad worker, sha256 prefix 482fbf10c4cf4130).
+
+## S09 — Dokumentasi aktual, Postman, UIT, dan evidence security (Langkah 1–3 dan 5)
+
+Langkah 4 (root gate dan review seluruh branch) milik coordinator dan tidak termasuk bagian ini.
+
+### Konteks eksekusi
+
+| Item | Nilai |
+| --- | --- |
+| Owner | BE worker claude:claude-opus-5-5 (Orca, task task_2a776ceae320, dispatch ctx_3dd6f3b72c17) |
+| Execution mode | 1 (FULL); hanya dokumentasi, tanpa perubahan kode aplikasi, test, packages/shared, atau apps/web |
+| Worktree / branch | QC-Incoming / feature/qc-incoming-po, HEAD awal 56bfcb7e |
+| Sumber FE (read-only) | QC-Incoming-FE / feature/qc-incoming-po-fe, commit 7caee011 (bergerak dari 159eabb5 selama S09; dokumen memakai 7caee011) |
+| Test slot | flamboyan_stock_test / Redis db 4, ditugaskan ke worker ini untuk launch ini |
+
+### Perubahan
+
+- Dibuat: apps/api/docs/application/inventory/stock-condition/README.md dan frontend-integration.md.
+- Dibuat: apps/api/docs/application/inventory/fg/stock/reject/README.md dan frontend-integration.md.
+- Dibuat: docs/testing/inventory-stock-condition-fe-uit.md (U01–U30, actor A1–A6, fixture, Network proof, viewport, cleanup, risiko mutasi).
+- Diubah: apps/api/docs/DATABASE.md. Lima baris enum baru dan section Stock Condition (model, kolom, unique key, CHECK, index dari 20261016043000 dan 20261016050000).
+- Diubah: Postman collection. Folder baru Inventory → Stock Condition (2 request) dan Inventory → FG → Stock → Reject (7 request). Enam variable baru. Body dan deskripsi Adjust FG/RM Stock diganti ke kontrak aktual (slug, idempotency_key). Root dan folder lain tidak diganti; diff hanya menghapus 4 baris lama tersebut.
+
+### Verifikasi API nyata (Langkah 2)
+
+API dijalankan lokal dari source worktree ini (`bun src/server.ts`, port 3999) dengan env slot eksplisit. Script `.superpowers/pipeline/s09/env.sh` menolak target selain flamboyan_stock_test di localhost.
+Worker import hanya RM/FG stock import (tanpa bootstrap exchange rate). S3 memakai stub lokal (`s3-stub.ts`, port 9555); upload dan presign berjalan melalui kode API asli, objek hanya disimpan di memori stub.
+Script `.superpowers/pipeline/s09/live-check.ts` membuat fixture, mengirim request, dan mem-parse body sukses dengan shared schema. Log lengkap: `.superpowers/pipeline/s09/logs/live-check.md`.
+
+Hasil: 62 request, 0 mismatch status atau safeParse, 0 baris fixture tersisa.
+
+| Endpoint | Status sukses dan shared schema (safeParse PASS) | Status error yang diverifikasi |
+| --- | --- | --- |
+| GET /inventory/stock-condition | 200 paginated(ResponseStockConditionSchema) | 401, 403, 422 |
+| GET /inventory/stock-condition/:slug | 200 ResponseStockConditionSchema | 404 STOCK_DOCUMENT_NOT_FOUND |
+| GET /inventory/fg/stock/rejects | 200 paginated(ResponseRejectFGSchema) | 403 (read tanpa reject) |
+| POST /inventory/fg/stock/rejects | 201 dan 200 replay ResponseRejectFGSchema (gudang dan outlet) | 401, 403, 409 IDEMPOTENCY_CONFLICT, 400 STOCK_INSUFFICIENT, 422 tanpa key |
+| GET /inventory/fg/stock/rejects/:slug | 200 ResponseRejectFGSchema | 404 |
+| POST /inventory/fg/stock/rejects/:slug/reverse | 201 dan 200 replay ResponseRejectFGSchema | 403, 409 STALE_VERSION, 409 STOCK_DOCUMENT_REVERSED, 400 STOCK_DOCUMENT_STATE_INVALID |
+| POST /inventory/fg/stock/rejects/:slug/attachments | 201 dan 200 replay ResponseDocumentAttachmentSchema | 409 STALE_VERSION, 400 DOCUMENT_FILE_INVALID |
+| GET .../attachments/:attachment_slug/download | 200 ResponseDocumentAttachmentDownloadSchema | — |
+| DELETE .../attachments/:attachment_slug | 200 ResponseDocumentAttachmentSchema (tombstone) | 403, 422 tanpa reason |
+| POST /inventory/fg/stock/adjust | 201 replayed=false, 200 replayed=true, ResponseFGStockAdjustSchema | 422 tanpa key, 422 dengan stock_condition, 409 IDEMPOTENCY_CONFLICT |
+| POST /inventory/rm/stock/adjust | 201 ResponseRMStockAdjustSchema | 400 WAREHOUSE_STOCK_ROLE_INVALID (QC_INCOMING) |
+| GET /inventory/rm/stock, /summary | 200 ResponseRMStockListSchema, ResponseRMStockSummaryListSchema | — |
+| GET /inventory/fg/stock, /summary | 200 ResponseFGStockListSchema, ResponseFGStockSummaryListSchema | 422 stock_condition=HOLD |
+| POST /inventory/{rm,fg}/stock/import/preview | 201 ResponseRMStockImportSchema / ResponseFGStockImportSchema | 400 BAD_REQUEST format lama |
+| GET /inventory/rm/stock/import/preview/:id | 200 ResponseRMStockImportSchema (count) | — |
+| POST .../import/execute, GET .../import/status/:id | 202 dan 200; tidak ada shared Zod schema (type only), state completed | — |
+| POST /warehouse, GET /warehouse | 201 ResponseWarehouseSchema, 200 paginated(ResponseWarehouseSchema) | 400 WAREHOUSE_STOCK_ROLE_INVALID |
+| PUT /warehouse/:slug | — | 400 WAREHOUSE_STOCK_ROLE_LOCKED |
+| GET /outlet/stock, /outlet/stock/:slug | 200 paginated(ResponseOutletStockSchema), ResponseOutletStockDetailSchema | — |
+
+Catatan hasil saldo:
+- RM: good 7 (seluruhnya di gudang QC), hold 3, reject 2, physical 12, available 0. GOOD QC tidak dihitung available; import QTY 0 menetapkan GOOD gudang RM ke 0.
+- FG: good 58, reject 7, physical 65, available 58, total 65 sesudah reject, reverse, dan import REJECT.
+- Request Postman memakai path dan body yang sama dengan live check. Collection tidak dijalankan dengan Newman.
+
+### Command
+
+| Cwd | Command | Exit | Hasil |
+| --- | --- | --- | --- |
+| apps/api | `bun ../../.superpowers/pipeline/s09/live-check.ts` (env slot) | 0 | 62 request, 0 mismatch, 0 fixture tersisa |
+| apps/api | `bun ../../.superpowers/pipeline/s09/postman-upsert.ts` | 0 | 12 edit, 6 variable |
+| apps/api | `bun run postman:validate` | 0 | JSON valid (409.3 KB) |
+| root | `bun .superpowers/pipeline/s09/evidence-check.ts` | 0 | BE dan FE evidence PASS |
+| root | `bun run check:security` | 1 | 0 code finding; 1 evidence error: frontend-security-review tidak ada di branch BE |
+| root | `bun run check:workflow` | 0 | 0 error |
+| root | `git diff --check` | 0 | bersih |
+
+### Proses API dan test slot
+
+- PID: API 57026, worker 57028, stub S3 57024. Tidak ada child process (`pgrep -P` kosong).
+- Ketiga proses dihentikan dengan SIGTERM. Log API mencatat `Shutdown complete`. `ps`, `lsof` port 3999/9555, dan `pgrep` tidak menemukan proses tersisa.
+- Database: semua tabel fixture kembali ke 0 baris (documents, attachments, warehouses, finish_goods, raw_materials, outlets, movements, rm_stocks, fg_stocks, logging_activities).
+- Redis db 4: 17 key BullMQ dari run ini dihapus; `dbsize` 0, sama dengan kondisi awal.
+- Slot flamboyan_stock_test / Redis 4 dilepas pada akhir S09 Langkah 1–3 dan 5. Tidak ada runner aktif.
+
+### Evidence security (Langkah 5)
+
+- BE `docs/superpowers/reviews/2026-10-16-stock-condition-be-security-evidence.md`: Scope apps/api, Findings, Remediation, Re-review, `Status: PASS`, dan `backend-security-review`. Validator `validateEvidence` PASS.
+- FE `QC-Incoming-FE/docs/superpowers/reviews/2026-10-16-stock-condition-fe-security-evidence.md`: Scope apps/web, field wajib lengkap, `Status: PASS`, dan `frontend-security-review`. Validator PASS. File ini tidak diedit oleh S09.
+- `bun run check:security` pada branch BE gagal karena branch ini mengubah file apps/web (bridge S02B dan test) tanpa evidence FE. Evidence FE ada di branch FE. Jalankan ulang sesudah merge FE pada Langkah 4.
+- Commit terakhir evidence FE adalah 3a6925e7 (review r1). Re-review evidence tersebut belum mencakup fix r2–r4 (d8bd89f3, 159eabb5, 7caee011).
+
+### Pemetaan ST-01–ST-15
+
+| ST | Bukti API (S09 live check dan test) | Kasus UIT |
+| --- | --- | --- |
+| ST-01 | RD-04 (FG HOLD 422), IMP-06 (FG HOLD invalid), RD-01; stock-condition.schema.test.ts | U02, U03, U22 |
+| ST-02 | RJ-03, RD-05; reject.service.test.ts | U07 |
+| ST-03 | RJ-03 gudang, RJ-07 outlet | U01, U08 |
+| ST-04 | RJ-06 STOCK_INSUFFICIENT | U09 |
+| ST-05 | ADJ-02..04, RJ-04/05, AT-02/03, RV-02/04 | U10, U13, U23, U24 |
+| ST-06 | stock-ledger.test.ts (concurrency), reject.service.test.ts (concurrent identical) | API test saja |
+| ST-07 | RV-03..06 | U11, U12 |
+| ST-08 | RD-01 (available tanpa QC); stock-condition-availability.test.ts | U02 |
+| ST-09 | stock-ledger.test.ts (periods) | API test saja |
+| ST-10 | import service/bulk/worker test RM/FG | API test saja |
+| ST-11 | stock-condition.migration.test.ts | API test saja |
+| ST-12 | RJ-01/02/10, AT-06, RV-01, SC-01/02 (token non-system) | U05, U06, U12, U14, U15, U16 |
+| ST-13 | RJ-03 (lokasi sama, tanpa transfer); reject.service.test.ts | U07 |
+| ST-14 | Field physical/available pada RD-01, RD-05, RD-07, RD-08 | U01, U02, U04, U26–U29 |
+| ST-15 | IMP-01..08, ADJ-08 | U20–U22 |
+
+### Temuan untuk coordinator (tidak diperbaiki; di luar ownership S09)
+
+- Dokumen lama apps/api/docs/application/inventory/{rm,fg}/stock/README.md dan {rm,fg}/import/README.md masih menjelaskan perilaku sebelum kondisi stok. README stock-condition §7 menyatakan prioritasnya.
+- `validateWarehouseStockRole` tidak dipakai route warehouse; service mengembalikan 400 sesuai rule. Komentar schema menyebut route memakai superRefine.
+- FE 7caee011: tanggal default dialog reject memakai zona waktu browser; placeholder pencarian riwayat menyebut "alasan" yang tidak dicari API; `deleteAttachment` tidak punya UI; body `reason` delete bersifat opsional di FE tetapi wajib di API.
+- Browser UIT belum dijalankan.

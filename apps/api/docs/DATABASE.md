@@ -18,6 +18,11 @@ Sumber kebenaran tunggal untuk ER diagram dan struktur tabel. Diperbarui setiap 
 | `SupplierCurrency` | `IDR`, `USD`, `CNY`, `EUR` — *(direncanakan)* |
 | `MovementEntityType` | `FG`, `RM` — *(direncanakan: `docs/superpowers/plans/2026-07-16-fg-rm-stock-monitoring.md`)* |
 | `MovementType` | `IN`, `OUT`, `CORRECTION` — *(direncanakan, `CORRECTION` reserved untuk fase movement-history)* |
+| `StockCondition` | `GOOD`, `HOLD`, `REJECT` — FG rows never use `HOLD` (CHECK). See [Stock Condition](#stock-condition). |
+| `WarehouseStockRole` | `STANDARD`, `QC_INCOMING` |
+| `MovementLocationType` | `WAREHOUSE`, `OUTLET` |
+| `ConditionDocumentStatus` | `POSTED`, `REVERSED` |
+| `ConditionDocumentOperation` | `RECLASSIFY`, `REVERSAL` |
 
 ---
 
@@ -346,3 +351,116 @@ Open-by-RM / Forecast integration index coverage:
 - `PurchaseReceiptItem @@index([po_item_id])` supports net received aggregation and reversal subtraction.
 - `POWorkOrderAllocation @@index([work_order_id])`, `@@index([po_item_id])`, and `@@unique([work_order_id, po_item_id])` support Work Order OPEN/RESERVED/COVERED semantics.
 - `RMWorkOrder @@unique([rm_id, month, year])` and `@@index([year, month])` support Forecast-owned Work Order list filters.
+
+---
+
+## Stock Condition
+
+Migrations: `20261016043000_inventory_stock_condition` and `20261016050000_stock_condition_indexes`.
+Scope documents: [stock condition](application/inventory/stock-condition/README.md) and [FG reject](application/inventory/fg/stock/reject/README.md).
+
+Each RM and FG balance row has a condition. A condition document records one move of qty between two conditions at one location.
+The migration backfills every legacy `rm_stocks`, `fg_stocks`, and `stock_movements` row as `GOOD`.
+
+### Enums
+
+- `StockCondition`: `GOOD`, `HOLD`, `REJECT`. One database enum for RM and FG.
+- `WarehouseStockRole`: `STANDARD` (default), `QC_INCOMING`.
+- `MovementLocationType`: `WAREHOUSE`, `OUTLET`.
+- `ConditionDocumentStatus`: `POSTED` (default), `REVERSED`.
+- `ConditionDocumentOperation`: `RECLASSIFY`, `REVERSAL`.
+
+### Models
+
+```mermaid
+erDiagram
+    StockConditionDocument {
+        uuid     id PK
+        string   slug UK
+        string   document_number UK "VARCHAR(30)"
+        int      version "default 1, CHECK > 0"
+        ConditionDocumentStatus    status
+        ConditionDocumentOperation operation
+        MovementEntityType         entity_type "RM or FG"
+        string   entity_id "RawMaterial.id or FinishGood.id, no FK"
+        MovementLocationType       location_type
+        string   location_id "Warehouse.id or Outlet.id, no FK"
+        StockCondition from_condition
+        StockCondition to_condition
+        decimal  qty "Decimal(18,2), CHECK > 0"
+        date     occurred_on
+        string   reason "VARCHAR(500)"
+        string   notes "nullable, VARCHAR(2000)"
+        uuid     posting_group_id UK
+        string   source_type "nullable"
+        uuid     source_id "nullable"
+        string   idempotency_scope
+        uuid     idempotency_key
+        string   request_hash
+        uuid     reversal_of_id UK "nullable, self-FK"
+        string   created_by
+        datetime created_at
+        datetime updated_at
+    }
+    StockDocumentAttachment {
+        uuid     id PK
+        string   slug UK
+        uuid     document_id FK
+        string   title "VARCHAR(120)"
+        string   file_key UK
+        string   original_name
+        string   mime_type
+        int      size_bytes "CHECK 1..52428800"
+        string   uploaded_by
+        uuid     idempotency_key
+        string   request_hash
+        datetime created_at
+        datetime deleted_at "nullable, tombstone"
+        string   deleted_by "nullable"
+        string   delete_reason "nullable"
+        uuid     delete_idempotency_key "nullable"
+        string   delete_request_hash "nullable"
+    }
+    StockConditionDocument o|--o| StockConditionDocument : "reversal_of"
+    StockConditionDocument ||--o{ StockDocumentAttachment : "has"
+    StockConditionDocument ||--o{ StockMovement : "condition_document_id"
+```
+
+Changed models:
+
+| Model | New columns | Key and index changes |
+| --- | --- | --- |
+| `RMStock` (`rm_stocks`) | `stock_condition` (default `GOOD`) | Unique `rm_stock_period_unique (rm_id, location_id, stock_condition, period_month)` replaces `(rm_id, location_id, period_month)`. Index `(period_month, location_id, stock_condition, rm_id)` replaces `(period_month, location_id, rm_id)`. New index `(location_id)`. |
+| `FGStock` (`fg_stocks`) | `stock_condition` (default `GOOD`) | Unique `fg_stock_period_unique (fg_id, location_id, stock_condition, period_month)`. Index `(period_month, location_id, stock_condition, fg_id)`. New index `(location_id)`. |
+| `StockMovement` (`stock_movements`) | `stock_condition` (default `GOOD`), `posting_group_id`, `condition_document_id` (FK, `onDelete: Restrict`), `idempotency_scope`, `idempotency_key`, `request_hash` | Unique `(idempotency_scope, idempotency_key)`. Indexes `(posting_group_id)`, `(condition_document_id)`. |
+| `Warehouse` (`warehouses`) | `stock_role` (default `STANDARD`) | Index `(stock_role)` |
+
+`location_id` and `entity_id` stay polymorphic without an FK. The services check them against `Warehouse`, `Outlet`, `RawMaterial`, and `FinishGood`.
+
+### Constraints
+
+| Table | Constraint | Rule |
+| --- | --- | --- |
+| `rm_stocks` | `rm_stocks_qty_nonnegative_check` | `qty >= 0` |
+| `fg_stocks` | `fg_stocks_qty_nonnegative_check` | `qty >= 0` |
+| `fg_stocks` | `fg_stocks_condition_check` | `stock_condition <> 'HOLD'` |
+| `stock_movements` | `stock_movements_fg_condition_check` | FG movement is not `HOLD` |
+| `warehouses` | `warehouses_qc_incoming_type_check` | `QC_INCOMING` requires `RAW_MATERIAL` in `type` |
+| `stock_condition_documents` | `..._version_positive_check`, `..._qty_positive_check` | `version > 0`, `qty > 0` |
+| `stock_condition_documents` | `..._conditions_check` | `from_condition <> to_condition` |
+| `stock_condition_documents` | `..._fg_condition_check`, `..._fg_qty_integer_check` | FG without `HOLD`, FG `qty` is an integer |
+| `stock_condition_documents` | `..._reversal_check` | `operation = 'REVERSAL'` exactly when `reversal_of_id` is set |
+| `stock_document_attachments` | `..._size_check` | `size_bytes BETWEEN 1 AND 52428800` |
+
+Unique keys:
+
+- `stock_condition_documents`: `slug`, `document_number`, `posting_group_id`, `reversal_of_id`, and `(idempotency_scope, idempotency_key)` (`stock_condition_documents_idempotency_key`).
+- `stock_document_attachments`: `slug`, `file_key`, `(document_id, idempotency_key)`, `(document_id, delete_idempotency_key)`.
+
+Indexes on `stock_condition_documents`: `(entity_type, entity_id)`, `(location_id, created_at)`, `(status, created_at)`, `(created_at)`, `(source_type, source_id)`, and from `20261016050000`: `(occurred_on)`, `(entity_type, occurred_on)`.
+Index on `stock_document_attachments`: `(document_id, deleted_at)`.
+
+### Deploy risk
+
+- The `qty >= 0` CHECK fails the migration when a legacy `rm_stocks` or `fg_stocks` row is negative. Count such rows before deploy.
+- The backfill to `GOOD` is correct only when the stock owner confirms that old balances have no `HOLD` or `REJECT` qty. The cutover plan (S10) records this check.
