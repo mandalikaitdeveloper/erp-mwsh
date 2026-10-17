@@ -4,6 +4,7 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as positionService from "./position.service.js";
+import type { RequestUser } from "../../../../types/index.js";
 import type {
     RequestPositionDTO,
     RequestPositionPermissionDTO,
@@ -75,6 +76,7 @@ export async function assignPositionHandler(c: Context) {
     const result = await positionService.assignPositionToAccount(
         id,
         body.position_id,
+        c.get("user") as RequestUser,
     );
     await logActivity(
         c,
