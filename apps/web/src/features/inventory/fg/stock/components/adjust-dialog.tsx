@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -27,6 +27,7 @@ type Props = {
 
 export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Props) {
     const { mutateAsync, isPending, idempotencyKey } = useFormFGStockAdjust(open);
+    const [serverError, setServerError] = useState<string | null>(null);
     const form = useForm<RequestAdjustFGStockDTO>({
         resolver: zodResolver(RequestAdjustFGStockSchema),
         defaultValues: {
@@ -47,6 +48,7 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
     useEffect(() => {
         if (!open) {
             form.reset();
+            setServerError(null);
         } else if (idempotencyKey) {
             form.setValue("idempotency_key", idempotencyKey);
         }
@@ -55,11 +57,13 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
     const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
 
     const onSubmit = async (body: RequestAdjustFGStockDTO) => {
+        setServerError(null);
         try {
             await mutateAsync(body);
             onOpenChange(false);
         } catch (err) {
-            handleApiFormError(err, form.setError);
+            const handled = handleApiFormError(err, form.setError);
+            if (!handled && err instanceof Error) setServerError(err.message);
         }
     };
 
@@ -99,6 +103,11 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
                         <div className="text-xs font-medium text-muted-foreground bg-muted/60 border border-border rounded-md p-2.5">
                             Penyesuaian stok selalu mengubah saldo kondisi GOOD.
                         </div>
+                        {serverError && (
+                            <div className="p-2.5 rounded-md border border-destructive/25 bg-destructive/10 text-xs font-medium text-destructive">
+                                {serverError}
+                            </div>
+                        )}
                     </div>
                     <div className="flex gap-2 pt-4 justify-end border-t mt-4">
                         <Button variant="ghost" size="sm" type="button" onClick={() => onOpenChange(false)} className="w-1/4">

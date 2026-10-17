@@ -151,3 +151,61 @@ describe("FGRejectDialog default occurred_on (contract §2)", () => {
         expect(mockCreateAsync.mock.lastCall?.[0]).toMatchObject({ occurred_on: "2026-10-17" });
     });
 });
+
+describe("FGRejectDialog attachment picker keyboard access (UIT U30)", () => {
+    const target = { fgSlug: "fg-1", locationType: "WAREHOUSE" as const, locationSlug: "wh-1", goodQty: 10 };
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    function isTabbable(el: HTMLElement) {
+        return el instanceof HTMLButtonElement && !el.disabled && el.tabIndex >= 0 && el.closest("[hidden]") === null;
+    }
+
+    it("renders the picker as a focusable button that opens the hidden file input", () => {
+        const clickSpy = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+        renderWithProviders(<FGRejectDialog open={true} onOpenChange={vi.fn()} target={target} />);
+
+        const picker = screen.getByRole("button", { name: /pilih file dokumen/i });
+        expect(isTabbable(picker)).toBe(true);
+        expect(picker.getAttribute("type")).toBe("button");
+        picker.focus();
+        expect(document.activeElement).toBe(picker);
+
+        const fileInput = document.getElementById("reject-file-input");
+        expect(fileInput).toBeInstanceOf(HTMLInputElement);
+        expect(fileInput!.getAttribute("type")).toBe("file");
+        expect(fileInput!.getAttribute("accept")).toContain("application/pdf");
+
+        // Enter and Space activate a native <button> as a click event.
+        fireEvent.click(picker);
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        expect(clickSpy.mock.contexts[0]).toBe(fileInput);
+    });
+
+    it("keeps the remove button reachable and restores the picker after removal", () => {
+        renderWithProviders(<FGRejectDialog open={true} onOpenChange={vi.fn()} target={target} />);
+        const fileInput = document.getElementById("reject-file-input") as HTMLInputElement;
+        const file = new File(["%PDF-1.4"], "bukti.pdf", { type: "application/pdf" });
+
+        fireEvent.change(fileInput, { target: { files: [file] } });
+        const remove = screen.getByRole("button", { name: /hapus lampiran/i });
+        expect(isTabbable(remove)).toBe(true);
+
+        fireEvent.click(remove);
+        expect(screen.queryByText("bukti.pdf")).toBeNull();
+        expect(isTabbable(screen.getByRole("button", { name: /pilih file dokumen/i }))).toBe(true);
+    });
+
+    it("keeps size validation and the inline error", () => {
+        renderWithProviders(<FGRejectDialog open={true} onOpenChange={vi.fn()} target={target} />);
+        const fileInput = document.getElementById("reject-file-input") as HTMLInputElement;
+        const big = new File(["x"], "besar.pdf", { type: "application/pdf" });
+        Object.defineProperty(big, "size", { value: 51 * 1024 * 1024 });
+
+        fireEvent.change(fileInput, { target: { files: [big] } });
+        expect(screen.getByText(/melebihi batas maksimum 50 MB/i)).toBeTruthy();
+        expect(screen.getByRole("button", { name: /pilih file dokumen/i })).toBeTruthy();
+    });
+});

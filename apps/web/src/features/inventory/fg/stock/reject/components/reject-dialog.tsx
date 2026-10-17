@@ -60,6 +60,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
     const [attachment, setAttachment] = useState<File | null>(null);
     const [attachmentError, setAttachmentError] = useState<string | null>(null);
     const [serverError, setServerError] = useState<string | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     const todayJakarta = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date()); // YYYY-MM-DD format
 
@@ -268,6 +269,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                                 LAMPIRAN (OPSIONAL)
                             </label>
                             <input
+                                ref={fileInputRef}
                                 type="file"
                                 id="reject-file-input"
                                 className="hidden"
@@ -304,6 +306,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                                         onClick={() => {
                                             setAttachment(null);
                                             setAttachmentError(null);
+                                            if (fileInputRef.current) fileInputRef.current.value = "";
                                         }}
                                         aria-label="Hapus lampiran"
                                     >
@@ -315,13 +318,11 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    asChild
                                     className="border-dashed"
+                                    onClick={() => fileInputRef.current?.click()}
                                 >
-                                    <label htmlFor="reject-file-input" className="cursor-pointer">
-                                        <Upload className="h-3.5 w-3.5 mr-1.5" />
-                                        Pilih File Dokumen
-                                    </label>
+                                    <Upload className="h-3.5 w-3.5 mr-1.5" />
+                                    Pilih File Dokumen
                                 </Button>
                             )}
                         </div>

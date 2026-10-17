@@ -8,6 +8,7 @@ import * as fgStockHooks from "@/features/inventory/fg/stock/use.stock";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
+import { ApiClientError } from "@/lib/api";
 
 globalThis.ResizeObserver ??= class {
     observe() {}
@@ -166,5 +167,57 @@ describe("Stock Adjust Dialogs Production Path (F7)", () => {
         // Project error message for float input on integer field
         expect(screen.getByRole("alert").textContent).toContain("Invalid input: expected int, received number");
         expect(mutateAsyncMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("Stock Adjust Dialogs non-field API error (UIT U24)", () => {
+    const roleMessage = "Saldo gudang QC_INCOMING hanya berubah melalui dokumen QC";
+    const roleError = () =>
+        new ApiClientError(400, roleMessage, {
+            status: "error",
+            code: "WAREHOUSE_STOCK_ROLE_INVALID",
+            message: roleMessage,
+        });
+
+    async function fillAndSubmit(locationLabel: string, reason: string) {
+        fireEvent.click(screen.getByRole("combobox", { name: /lokasi/i }));
+        fireEvent.click(await screen.findByText(locationLabel));
+        fireEvent.change(screen.getByLabelText(/^qty/i), { target: { value: "5" } });
+        fireEvent.change(screen.getByPlaceholderText(/wajib diisi/i), { target: { value: reason } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
+    }
+
+    it("RMStockAdjustDialog shows the API message for a 400 without field details", async () => {
+        const mutateAsyncMock = vi.fn().mockRejectedValue(roleError());
+        const onOpenChange = vi.fn();
+        vi.mocked(rmStockHooks.useFormRMStockAdjust).mockReturnValue({
+            mutateAsync: mutateAsyncMock,
+            isPending: false,
+            idempotencyKey: "33333333-3333-4333-8333-333333333333",
+        } as any);
+
+        renderWithProviders(<RMStockAdjustDialog open={true} onOpenChange={onOpenChange} rmSlug="rm-1" />);
+        await fillAndSubmit("Gudang Utama", "Koreksi Q1");
+
+        await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText(roleMessage)).toBeTruthy();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it("FGStockAdjustDialog shows the API message for a 400 without field details", async () => {
+        const mutateAsyncMock = vi.fn().mockRejectedValue(roleError());
+        const onOpenChange = vi.fn();
+        vi.mocked(fgStockHooks.useFormFGStockAdjust).mockReturnValue({
+            mutateAsync: mutateAsyncMock,
+            isPending: false,
+            idempotencyKey: "44444444-4444-4444-8444-444444444444",
+        } as any);
+
+        renderWithProviders(<FGStockAdjustDialog open={true} onOpenChange={onOpenChange} fgSlug="fg-1" />);
+        await fillAndSubmit("Gudang FG", "Koreksi FG");
+
+        await waitFor(() => expect(mutateAsyncMock).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText(roleMessage)).toBeTruthy();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 });
