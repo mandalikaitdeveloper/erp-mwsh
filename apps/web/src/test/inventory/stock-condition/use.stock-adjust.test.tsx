@@ -277,4 +277,3 @@ describe("useFormFGStockAdjust idempotency key lifecycle", () => {
         }
     });
 });
-

@@ -124,5 +124,3 @@ export function getConditionBalanceLabels(
 
     return { goodLabel, rejectLabel };
 }
-
-

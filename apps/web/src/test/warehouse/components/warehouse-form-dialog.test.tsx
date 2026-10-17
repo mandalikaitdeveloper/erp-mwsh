@@ -49,4 +49,3 @@ describe("WarehouseFormDialog (F6)", () => {
         expect(rmButton.closest("form")?.noValidate).toBe(true);
     });
 });
-

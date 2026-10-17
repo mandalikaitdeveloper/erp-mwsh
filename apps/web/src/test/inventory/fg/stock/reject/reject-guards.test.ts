@@ -197,5 +197,3 @@ describe("reject-guards", () => {
         });
     });
 });
-
-

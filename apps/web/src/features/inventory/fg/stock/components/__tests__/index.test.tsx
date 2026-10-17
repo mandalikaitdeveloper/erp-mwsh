@@ -143,4 +143,3 @@ describe("FGStockList", () => {
         expect(screen.queryByRole("button", { name: /riwayat reject/i })).toBeNull();
     });
 });
-
