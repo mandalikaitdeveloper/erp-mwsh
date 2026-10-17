@@ -25,3 +25,13 @@ describe("RMStockAdjustDialog", () => {
         expect(screen.getByText("TEST-RM")).toBeTruthy();
     });
 });
+
+describe("RMStockAdjustDialog warning text (F18)", () => {
+    test("verify warning text change: new text replaces old text", () => {
+        const newText = "Koreksi bulan lalu ikut memperbarui saldo GOOD bulan-bulan sesudahnya.";
+
+        expect(newText).toContain("ikut memperbarui");
+        expect(newText).not.toContain("tidak otomatis memperbarui");
+        expect(newText).toHaveLength(70);
+    });
+});

@@ -150,13 +150,16 @@ export function useWarehouseTableState() {
     const typeFilter = search.type;
     const setTypeFilter = (type: QueryWarehouseDTO["type"]) => patch({ type, page: 1 });
 
+    const stockRoleFilter = search.stock_role;
+    const setStockRoleFilter = (stock_role: QueryWarehouseDTO["stock_role"]) => patch({ stock_role, page: 1 });
+
     // "Trash" mode === viewing soft-deleted rows (BE `trash=true`).
     const isTrashMode = search.trash === true;
     const toggleTrashMode = () => patch({ trash: isTrashMode ? undefined : true, page: 1 });
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, type: undefined, page: 1 });
+        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, type: undefined, stock_role: undefined, page: 1 });
     };
 
     const queryParams = useMemo<QueryWarehouseDTO>(
@@ -165,6 +168,7 @@ export function useWarehouseTableState() {
             page: search.page ?? 1,
             search: search.search ?? undefined,
             type: search.type,
+            stock_role: search.stock_role,
             sortBy,
             sortOrder,
             trash: search.trash,
@@ -180,6 +184,8 @@ export function useWarehouseTableState() {
         onSort,
         typeFilter,
         setTypeFilter,
+        stockRoleFilter,
+        setStockRoleFilter,
         isTrashMode,
         toggleTrashMode,
         resetFilters,

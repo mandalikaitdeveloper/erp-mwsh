@@ -38,6 +38,15 @@ describe("warehouseService.list", () => {
         const [, opts] = apiFetchMock.mock.calls[0];
         expect(opts?.searchParams).toMatchObject({ trash: true });
     });
+
+    it("forwards stock_role parameter", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
+
+        await warehouseService.list({ stock_role: "QC_INCOMING" });
+
+        const [, opts] = apiFetchMock.mock.calls[0];
+        expect(opts?.searchParams).toMatchObject({ stock_role: "QC_INCOMING" });
+    });
 });
 
 describe("warehouseService.detail / create / update", () => {

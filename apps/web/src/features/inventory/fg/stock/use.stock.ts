@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
@@ -6,6 +6,7 @@ import { useDebounce } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
+import { invalidateAllFGStockCaches } from "./reject/use.reject";
 import { stockQueries } from "./stock.queries";
 import * as stockService from "./stock.service";
 import type {
@@ -15,6 +16,7 @@ import type {
     QueryFGStockSummaryDTO,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
 import { QueryFGStockSchema, QueryFGStockSummarySchema } from "@erp/shared/inventory/fg/stock/stock.schema";
+import type { FGStockConditionDTO } from "@erp/shared/enums";
 import type { z } from "zod";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
@@ -38,20 +40,57 @@ export function useFGStockSummary(params: QueryFGStockSummaryDTO) {
     return useQuery(stockQueries.summary(params));
 }
 
-// 3. WRITE — adjust
-export function useFormFGStockAdjust() {
+// 3. WRITE — adjust with idempotency key lifecycle (S07 Langkah 6)
+export function useFormFGStockAdjust(open?: boolean) {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }), invalidateRecipeBom(qc)]);
+    const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
+    const prevOpenRef = useRef<boolean | undefined>(open);
+    const lastPayloadKeyRef = useRef<string | null>(null);
 
-    return useMutation<ResponseFGStockAdjustDTO, ApiClientError, RequestAdjustFGStockDTO>({
+    const resetIdempotencyKey = useCallback(() => {
+        const next = crypto.randomUUID();
+        setIdempotencyKey(next);
+        lastPayloadKeyRef.current = null;
+        return next;
+    }, []);
+
+    useEffect(() => {
+        if (open && !prevOpenRef.current) {
+            resetIdempotencyKey();
+        }
+        prevOpenRef.current = open;
+    }, [open, resetIdempotencyKey]);
+
+    const invalidate = () => Promise.all([invalidateAllFGStockCaches(qc), invalidateRecipeBom(qc)]);
+
+    const mutation = useMutation<ResponseFGStockAdjustDTO, ApiClientError, RequestAdjustFGStockDTO>({
         mutationKey: ["inventory.fg.stock", "adjust"],
-        mutationFn: (body) => stockService.adjust(body),
+        mutationFn: (body) => {
+            const payloadCopy = { ...body, idempotency_key: undefined };
+            const payloadKey = JSON.stringify(payloadCopy);
+            let activeKey = body.idempotency_key || idempotencyKey;
+
+            if (lastPayloadKeyRef.current !== null && lastPayloadKeyRef.current !== payloadKey) {
+                activeKey = crypto.randomUUID();
+                setIdempotencyKey(activeKey);
+            }
+            lastPayloadKeyRef.current = payloadKey;
+            return stockService.adjust({ ...body, idempotency_key: activeKey });
+        },
         onSuccess: () => {
             setNotif({ title: "Adjust Stok FG", message: "Stok berhasil diadjust" });
-            invalidate();
+            resetIdempotencyKey();
+            void invalidate();
         },
     });
+
+    return {
+        ...mutation,
+        idempotencyKey,
+        idempotency_key: idempotencyKey,
+        resetIdempotencyKey,
+    };
 }
 
 // 4. TABLE STATE — URL-based
@@ -88,7 +127,7 @@ export function useFGStockTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, location_slug: undefined, period_month: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+        patch({ search: undefined, location_slug: undefined, period_month: undefined, stock_condition: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
     };
 
     const queryParams = useMemo<QueryFGStockDTO>(
@@ -98,6 +137,7 @@ export function useFGStockTableState() {
             search: search.search ?? undefined,
             location_slug: search.location_slug ?? undefined,
             period_month: search.period_month ?? undefined,
+            stock_condition: search.stock_condition ?? undefined,
             sortBy,
             sortOrder,
         }),
@@ -116,8 +156,10 @@ export function useFGStockTableState() {
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_slug || !!search.period_month,
+        setStockCondition: (c: FGStockConditionDTO | undefined) => patch({ stock_condition: c, page: 1 }),
+        hasActiveFilters: !!searchInput || !!search.location_slug || !!search.period_month || !!search.stock_condition,
         location_slug: search.location_slug ?? undefined,
+        stock_condition: search.stock_condition ?? undefined,
     };
 }
 

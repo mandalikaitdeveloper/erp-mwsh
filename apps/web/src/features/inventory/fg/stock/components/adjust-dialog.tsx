@@ -3,7 +3,13 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Form } from "@/components/ui/form/main";
+import { Form as BaseForm } from "@/components/ui/form/main";
+
+// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
+const Form = BaseForm as React.ComponentType<
+    React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }
+>;
+
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { RequestAdjustFGStockSchema, type RequestAdjustFGStockDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
@@ -20,10 +26,18 @@ type Props = {
 };
 
 export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Props) {
-    const { mutateAsync, isPending } = useFormFGStockAdjust();
+    const { mutateAsync, isPending, idempotencyKey } = useFormFGStockAdjust(open);
     const form = useForm<RequestAdjustFGStockDTO>({
         resolver: zodResolver(RequestAdjustFGStockSchema),
-        defaultValues: { fg_slug: fgSlug ?? "", location_slug: "", period_month: last7MonthOptions()[0]!.value, mode: "IN", qty: 0, reason: "", idempotency_key: crypto.randomUUID() },
+        defaultValues: {
+            fg_slug: fgSlug ?? "",
+            location_slug: "",
+            period_month: last7MonthOptions()[0]!.value,
+            mode: "IN",
+            qty: 0,
+            reason: "",
+            idempotency_key: idempotencyKey,
+        },
     });
 
     useEffect(() => {
@@ -31,10 +45,12 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
     }, [fgSlug, form]);
 
     useEffect(() => {
-        if (!open) form.reset();
-        // BRIDGE (S02B → S07 Step 6 / S08 Step 5b): one idempotency key per dialog open; retries reuse it.
-        else form.setValue("idempotency_key", crypto.randomUUID());
-    }, [open, form]);
+        if (!open) {
+            form.reset();
+        } else if (idempotencyKey) {
+            form.setValue("idempotency_key", idempotencyKey);
+        }
+    }, [open, idempotencyKey, form]);
 
     const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
 
@@ -53,7 +69,7 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">Adjust Stok FG</DialogTitle>
                 </DialogHeader>
-                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <div className="space-y-4">
                         <div className="flex items-center gap-2 p-3 bg-muted rounded-md border border-border">
                             <Package className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -69,7 +85,7 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
                         />
                         {form.watch("period_month") && form.watch("period_month") !== last7MonthOptions()[0]!.value && (
                             <div className="text-xs font-medium text-warning bg-warning/10 border border-warning/25 rounded-md p-2">
-                                Koreksi bulan lalu tidak otomatis memperbarui bulan-bulan sesudahnya — cek manual jika perlu.
+                                Koreksi bulan lalu ikut memperbarui saldo GOOD bulan-bulan sesudahnya.
                             </div>
                         )}
                         <SelectForm control={form.control} name="mode" label="Mode" placeholder="Pilih mode"
@@ -78,8 +94,11 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
                                 { value: "OUT", label: "OUT (Keluar)" },
                             ]}
                         />
-                        <InputForm control={form.control} name="qty" label="Qty" type="number" required />
+                        <InputForm control={form.control} name="qty" label="Qty" type="number" step="1" required />
                         <InputForm control={form.control} name="reason" label="Alasan" placeholder="Wajib diisi" required />
+                        <div className="text-xs font-medium text-muted-foreground bg-muted/60 border border-border rounded-md p-2.5">
+                            Penyesuaian stok selalu mengubah saldo kondisi GOOD.
+                        </div>
                     </div>
                     <div className="flex gap-2 pt-4 justify-end border-t mt-4">
                         <Button variant="ghost" size="sm" type="button" onClick={() => onOpenChange(false)} className="w-1/4">

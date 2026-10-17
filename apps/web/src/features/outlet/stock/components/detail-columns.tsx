@@ -1,15 +1,19 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
+import { Button } from "@/components/ui/button";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
 import type { QueryOutletStockDetailDTO, ResponseOutletStockDetailDTO } from "@erp/shared/outlet/stock/stock.schema";
 import { formatQty, formatSize, formatStockDate } from "../format";
 
-type StockDetailItem = ResponseOutletStockDetailDTO["items"][number];
+export type StockDetailItem = ResponseOutletStockDetailDTO["items"][number];
 
 export const getOutletStockDetailColumns = (props: {
     sortBy: QueryOutletStockDetailDTO["sortBy"];
     sortOrder: QueryOutletStockDetailDTO["sortOrder"];
     onSort: (key: string) => void;
+    onReject?: (item: StockDetailItem) => void;
 }): ColumnDef<StockDetailItem>[] => [
     {
         id: "fg_code",
@@ -68,12 +72,42 @@ export const getOutletStockDetailColumns = (props: {
         ),
     },
     {
+        id: "good_qty",
+        accessorKey: "good_qty",
+        header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-success">GOOD</span>,
+        cell: ({ row }) => (
+            <div className="font-mono tabular-nums text-sm font-semibold text-foreground">
+                {formatQty(row.original.good_qty ?? 0)}
+            </div>
+        ),
+    },
+    {
+        id: "reject_qty",
+        accessorKey: "reject_qty",
+        header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-destructive">REJECT</span>,
+        cell: ({ row }) => (
+            <div className="font-mono tabular-nums text-sm font-semibold text-foreground">
+                {formatQty(row.original.reject_qty ?? 0)}
+            </div>
+        ),
+    },
+    {
+        id: "available_qty",
+        accessorKey: "available_qty",
+        header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-primary">TERSEDIA</span>,
+        cell: ({ row }) => (
+            <div className="font-mono tabular-nums text-sm font-semibold text-foreground">
+                {formatQty(row.original.available_qty ?? 0)}
+            </div>
+        ),
+    },
+    {
         id: "qty",
         accessorKey: "qty",
         header: () => (
             <div className="flex justify-end">
                 <SortableHeader
-                    label="QTY"
+                    label="TOTAL FISIK"
                     sortKey="qty"
                     activeSortBy={props.sortBy}
                     activeSortOrder={props.sortOrder}
@@ -109,5 +143,22 @@ export const getOutletStockDetailColumns = (props: {
                 {formatStockDate(row.original.updated_at)}
             </span>
         ),
+    },
+    {
+        id: "actions",
+        header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">AKSI</span>,
+        cell: ({ row }) =>
+            props.onReject ? (
+                <Can perm={PERMISSIONS.inventory.fgStockReject}>
+                    <Button
+                        variant="outline"
+                        size="xs"
+                        className="font-bold text-destructive hover:bg-destructive/10 border-destructive/25"
+                        onClick={() => props.onReject?.(row.original)}
+                    >
+                        Reject
+                    </Button>
+                </Can>
+            ) : null,
     },
 ];
