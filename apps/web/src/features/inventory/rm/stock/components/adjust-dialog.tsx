@@ -3,7 +3,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Form } from "@/components/ui/form/main";
+import { Form as BaseForm } from "@/components/ui/form/main";
+
+// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
+const Form = BaseForm as React.ComponentType<
+    React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }
+>;
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { RequestAdjustRMStockSchema, type RequestAdjustRMStockDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
@@ -64,7 +69,7 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">Adjust Stok RM</DialogTitle>
                 </DialogHeader>
-                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <div className="space-y-4">
                         {(rmBarcode ?? rmSlug) && (
                             <div className="flex items-center gap-2 p-3 bg-muted rounded-md border border-border">

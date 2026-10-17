@@ -7,6 +7,9 @@ import type { ApiClientError } from "@/lib/api";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { outletQueries } from "@/features/outlet/outlet.queries";
+import { OUTLET_STOCK_QUERY_ROOT } from "@/features/outlet/stock/stock.queries";
+import { forecastKeys } from "@/features/forecast/forecast.queries";
+import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import type { ResponseOutletDTO } from "@erp/shared/outlet/outlet.schema";
 import { rejectQueries } from "./reject.queries";
@@ -27,10 +30,11 @@ export const invalidateAllFGStockCaches = (qc: QueryClient) =>
         qc.invalidateQueries({ queryKey: ["inventory.fg.stock.summary"], type: "all" }),
         qc.invalidateQueries({ queryKey: ["inventory", "fg", "stock", "summary"], type: "all" }),
         qc.invalidateQueries({ queryKey: ["inventory-fg-stock"], type: "all" }),
-        qc.invalidateQueries({ queryKey: ["outlet-stock"], type: "all" }),
-        qc.invalidateQueries({ queryKey: ["forecast"], type: "all" }),
-        qc.invalidateQueries({ queryKey: ["forecast-others"], type: "all" }),
+        qc.invalidateQueries({ queryKey: OUTLET_STOCK_QUERY_ROOT, type: "all" }),
+        qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),
+        qc.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" }),
     ]);
+
 
 // 1. READ — list and detail via skipToken
 export function useRejectFG(params?: QueryRejectFGDTO, slug?: string) {

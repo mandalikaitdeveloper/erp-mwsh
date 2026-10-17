@@ -18,7 +18,7 @@ import { ParseDate, cn } from "@/lib/utils";
 import { Download, FileText, Loader2, RotateCcw } from "lucide-react";
 import { useRejectFG, useActionRejectFG } from "../use.reject";
 import * as rejectService from "../reject.service";
-import { getSafeDownloadUrl, isRejectReversable } from "./reject-guards";
+import { getSafeDownloadUrl, isRejectReversable, getConditionBalanceLabels } from "./reject-guards";
 import type { ResponseRejectFGDTO } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
 
 interface Props {
@@ -182,41 +182,50 @@ export function FGRejectDetailDialog({ open, onOpenChange, slug, onReversed }: P
                         </div>
 
                         {/* Balances Before & After */}
-                        <div className="p-3 bg-muted/20 rounded-md border border-border space-y-2">
-                            <span className="text-[10px] uppercase font-extrabold text-muted-foreground block tracking-wider">
-                                Perubahan Saldo Kondisi
-                            </span>
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="p-2 rounded bg-card border border-border">
-                                    <span className="text-[10px] font-bold text-success block">
-                                        GOOD (Berkurang)
+                        {(() => {
+                            const { goodLabel, rejectLabel } = getConditionBalanceLabels(
+                                reject.balances,
+                                reject.operation,
+                            );
+
+                            return (
+                                <div className="p-3 bg-muted/20 rounded-md border border-border space-y-2">
+                                    <span className="text-[10px] uppercase font-extrabold text-muted-foreground block tracking-wider">
+                                        Perubahan Saldo Kondisi
                                     </span>
-                                    <div className="font-mono text-xs mt-0.5">
-                                        <span className="text-muted-foreground">
-                                            {reject.balances.good.before}
-                                        </span>{" "}
-                                        →{" "}
-                                        <span className="font-bold text-foreground">
-                                            {reject.balances.good.after}
-                                        </span>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="p-2 rounded bg-card border border-border">
+                                            <span className="text-[10px] font-bold text-success block">
+                                                {goodLabel}
+                                            </span>
+                                            <div className="font-mono text-xs mt-0.5">
+                                                <span className="text-muted-foreground">
+                                                    {reject.balances.good.before}
+                                                </span>{" "}
+                                                →{" "}
+                                                <span className="font-bold text-foreground">
+                                                    {reject.balances.good.after}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="p-2 rounded bg-card border border-border">
+                                            <span className="text-[10px] font-bold text-destructive block">
+                                                {rejectLabel}
+                                            </span>
+                                            <div className="font-mono text-xs mt-0.5">
+                                                <span className="text-muted-foreground">
+                                                    {reject.balances.reject.before}
+                                                </span>{" "}
+                                                →{" "}
+                                                <span className="font-bold text-foreground">
+                                                    {reject.balances.reject.after}
+                                                </span>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="p-2 rounded bg-card border border-border">
-                                    <span className="text-[10px] font-bold text-destructive block">
-                                        REJECT (Bertambah)
-                                    </span>
-                                    <div className="font-mono text-xs mt-0.5">
-                                        <span className="text-muted-foreground">
-                                            {reject.balances.reject.before}
-                                        </span>{" "}
-                                        →{" "}
-                                        <span className="font-bold text-foreground">
-                                            {reject.balances.reject.after}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                            );
+                        })()}
 
                         {/* Reason and Notes */}
                         <div className="space-y-2">

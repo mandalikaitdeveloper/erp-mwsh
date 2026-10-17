@@ -99,4 +99,61 @@ describe("FGRejectDetailDialog", () => {
         expect(screen.getByText("REJ-2026-0001")).toBeTruthy();
         expect(screen.getByRole("button", { name: /balik dokumen \(reverse\)/i })).toBeTruthy();
     });
+
+    it("derives condition labels for REVERSAL document as GOOD (Bertambah) and REJECT (Berkurang)", () => {
+        vi.mocked(rejectHooks.useRejectFG).mockReturnValue({
+            reject: baseMockReject,
+            rejects: undefined,
+            isLoading: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+        });
+
+        render(
+            <FGRejectDetailDialog
+                open={true}
+                onOpenChange={vi.fn()}
+                slug="rej-reversal-1"
+            />,
+        );
+
+        expect(screen.getByText("GOOD (Bertambah)")).toBeTruthy();
+        expect(screen.getByText("REJECT (Berkurang)")).toBeTruthy();
+    });
+
+    it("derives condition labels for RECLASSIFY document as GOOD (Berkurang) and REJECT (Bertambah)", () => {
+        const reclassifyReject: ResponseRejectFGDTO = {
+            ...baseMockReject,
+            slug: "rej-orig-1",
+            document_number: "REJ-2026-0001",
+            operation: "RECLASSIFY",
+            balances: {
+                good: { before: 10, after: 5 },
+                reject: { before: 0, after: 5 },
+            },
+        };
+
+        vi.mocked(rejectHooks.useRejectFG).mockReturnValue({
+            reject: reclassifyReject,
+            rejects: undefined,
+            isLoading: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+        });
+
+        render(
+            <FGRejectDetailDialog
+                open={true}
+                onOpenChange={vi.fn()}
+                slug="rej-orig-1"
+            />,
+        );
+
+        expect(screen.getByText("GOOD (Berkurang)")).toBeTruthy();
+        expect(screen.getByText("REJECT (Bertambah)")).toBeTruthy();
+    });
 });
+
+

@@ -11,7 +11,12 @@ import {
 } from "@/components/ui/dialog";
 import { useSetAtom } from "jotai";
 import { Button } from "@/components/ui/button";
-import { Form } from "@/components/ui/form/main";
+import { Form as BaseForm } from "@/components/ui/form/main";
+
+// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
+const Form = BaseForm as React.ComponentType<
+    React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }
+>;
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { cn } from "@/lib/utils";
@@ -140,7 +145,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                     </div>
                 </DialogHeader>
 
-                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <div className="py-2 flex flex-col gap-3">
                         <InputForm
                             required

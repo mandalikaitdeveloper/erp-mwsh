@@ -4,7 +4,9 @@ import {
     validateRejectAttachment,
     MAX_REJECT_ATTACHMENT_SIZE_BYTES,
     isRejectReversable,
+    getConditionBalanceLabels,
 } from "@/features/inventory/fg/stock/reject/components/reject-guards";
+
 
 describe("reject-guards", () => {
     describe("getSafeDownloadUrl (F1 URL guard)", () => {
@@ -156,5 +158,44 @@ describe("reject-guards", () => {
             expect(isRejectReversable(undefined)).toBe(false);
         });
     });
+
+    describe("getConditionBalanceLabels (F14 balance labels)", () => {
+        it("returns GOOD (Berkurang) and REJECT (Bertambah) for standard reject reclassification", () => {
+            const labels = getConditionBalanceLabels(
+                {
+                    good: { before: 100, after: 90 },
+                    reject: { before: 0, after: 10 },
+                },
+                "RECLASSIFY",
+            );
+            expect(labels.goodLabel).toBe("GOOD (Berkurang)");
+            expect(labels.rejectLabel).toBe("REJECT (Bertambah)");
+        });
+
+        it("returns GOOD (Bertambah) and REJECT (Berkurang) for reversal document", () => {
+            const labels = getConditionBalanceLabels(
+                {
+                    good: { before: 90, after: 100 },
+                    reject: { before: 10, after: 0 },
+                },
+                "REVERSAL",
+            );
+            expect(labels.goodLabel).toBe("GOOD (Bertambah)");
+            expect(labels.rejectLabel).toBe("REJECT (Berkurang)");
+        });
+
+        it("handles unchanged balances gracefully", () => {
+            const labels = getConditionBalanceLabels(
+                {
+                    good: { before: 50, after: 50 },
+                    reject: { before: 5, after: 5 },
+                },
+                "OTHER",
+            );
+            expect(labels.goodLabel).toBe("GOOD (Tetap)");
+            expect(labels.rejectLabel).toBe("REJECT (Tetap)");
+        });
+    });
 });
+
 

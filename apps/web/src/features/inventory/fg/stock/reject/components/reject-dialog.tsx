@@ -14,7 +14,12 @@ import {
     DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Form } from "@/components/ui/form/main";
+import { Form as BaseForm } from "@/components/ui/form/main";
+
+// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
+const Form = BaseForm as React.ComponentType<
+    React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }
+>;
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
@@ -166,7 +171,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                     </DialogDescription>
                 </DialogHeader>
 
-                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} noValidate>
                     <div className="space-y-4 py-2">
                         {target && (
                             <div className="flex flex-col gap-1.5 p-3 bg-muted rounded-md border border-border">

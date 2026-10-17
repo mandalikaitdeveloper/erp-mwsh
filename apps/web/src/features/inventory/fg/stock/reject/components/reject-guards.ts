@@ -94,3 +94,35 @@ export function isRejectReversable(reject: {
     );
 }
 
+/**
+ * Derives condition balance change labels based on before/after balances and document operation.
+ */
+export function getConditionBalanceLabels(
+    balances: {
+        good: { before: number; after: number };
+        reject: { before: number; after: number };
+    },
+    operation?: string | null,
+): { goodLabel: string; rejectLabel: string } {
+    const isReversal = operation === "REVERSAL";
+    const goodDelta = balances.good.after - balances.good.before;
+    const rejectDelta = balances.reject.after - balances.reject.before;
+
+    const goodLabel =
+        goodDelta > 0 || (isReversal && goodDelta === 0)
+            ? "GOOD (Bertambah)"
+            : goodDelta < 0
+              ? "GOOD (Berkurang)"
+              : "GOOD (Tetap)";
+
+    const rejectLabel =
+        rejectDelta > 0
+            ? "REJECT (Bertambah)"
+            : rejectDelta < 0 || (isReversal && rejectDelta === 0)
+              ? "REJECT (Berkurang)"
+              : "REJECT (Tetap)";
+
+    return { goodLabel, rejectLabel };
+}
+
+

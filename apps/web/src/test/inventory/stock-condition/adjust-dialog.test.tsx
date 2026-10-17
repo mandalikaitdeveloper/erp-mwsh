@@ -81,7 +81,9 @@ describe("Stock Adjust Dialogs Production Path (F7)", () => {
         const qtyInput = screen.getByLabelText(/^qty/i);
         expect(qtyInput).toBeTruthy();
         expect(qtyInput.getAttribute("step")).toBe("0.01");
+        expect(qtyInput.closest("form")?.noValidate).toBe(true);
     });
+
 
     it("RMStockAdjustDialog submits two-decimal qty 10.55 to mutateAsync payload", async () => {
         const mutateAsyncMock = vi.fn().mockResolvedValue({});
@@ -141,6 +143,7 @@ describe("Stock Adjust Dialogs Production Path (F7)", () => {
 
         const qtyInput = screen.getByLabelText(/^qty/i);
         expect(qtyInput.getAttribute("step")).not.toBe("0.01");
+        expect(qtyInput.closest("form")?.noValidate).toBe(true);
 
         const locationTrigger = screen.getByRole("combobox", { name: /lokasi/i });
         fireEvent.click(locationTrigger);

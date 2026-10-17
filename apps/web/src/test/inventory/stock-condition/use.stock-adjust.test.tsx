@@ -179,6 +179,41 @@ describe("useFormRMStockAdjust idempotency key lifecycle", () => {
         expect(result.current.idempotencyKey).toMatch(UUID_REGEX);
         expect(result.current.idempotencyKey).not.toBe(keyBefore);
     });
+
+    it("invalidates all affected consumer query keys on successful RM adjustment (F13)", async () => {
+        const { client, Wrapper } = setup();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        vi.mocked(rmStockService.adjust).mockResolvedValue({} as never);
+
+        const { result } = renderHook(() => useFormRMStockAdjust(true), { wrapper: Wrapper });
+        const key = result.current.idempotencyKey;
+
+        const payload: RequestAdjustRMStockDTO = {
+            rm_slug: "rm-1",
+            location_slug: "wh-1",
+            mode: "IN",
+            qty: 5,
+            reason: "RM adjust",
+            idempotency_key: key,
+        };
+
+        await act(async () => {
+            await result.current.mutateAsync(payload);
+        });
+
+        const expectedKeys = [
+            ["inventory.rm.stock"],
+            ["inventory.rm.stock.summary"],
+            ["inventory", "rm", "stock", "summary"],
+            ["inventory-rm-stock"],
+            ["outlet-stock"],
+            ["forecast"],
+            ["forecast-others"],
+        ];
+        for (const queryKey of expectedKeys) {
+            expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+        }
+    });
 });
 
 describe("useFormFGStockAdjust idempotency key lifecycle", () => {
@@ -206,4 +241,40 @@ describe("useFormFGStockAdjust idempotency key lifecycle", () => {
         expect(fgStockService.adjust).toHaveBeenCalledWith(expect.objectContaining({ idempotency_key: key }));
         expect(result.current.idempotencyKey).not.toBe(key);
     });
+
+    it("invalidates all affected consumer query keys on successful FG adjustment (F13)", async () => {
+        const { client, Wrapper } = setup();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        vi.mocked(fgStockService.adjust).mockResolvedValue({} as never);
+
+        const { result } = renderHook(() => useFormFGStockAdjust(true), { wrapper: Wrapper });
+        const key = result.current.idempotencyKey;
+
+        const payload: RequestAdjustFGStockDTO = {
+            fg_slug: "fg-1",
+            location_slug: "wh-1",
+            mode: "IN",
+            qty: 3,
+            reason: "FG adjust",
+            idempotency_key: key,
+        };
+
+        await act(async () => {
+            await result.current.mutateAsync(payload);
+        });
+
+        const expectedKeys = [
+            ["inventory.fg.stock"],
+            ["inventory.fg.stock.summary"],
+            ["inventory", "fg", "stock", "summary"],
+            ["inventory-fg-stock"],
+            ["outlet-stock"],
+            ["forecast"],
+            ["forecast-others"],
+        ];
+        for (const queryKey of expectedKeys) {
+            expect(invalidate).toHaveBeenCalledWith({ queryKey, type: "all" });
+        }
+    });
 });
+

@@ -1,11 +1,15 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
+import { OUTLET_STOCK_QUERY_ROOT } from "@/features/outlet/stock/stock.queries";
+import { forecastKeys } from "@/features/forecast/forecast.queries";
+import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { stockQueries } from "./stock.queries";
 import * as stockService from "./stock.service";
 import type {
@@ -22,6 +26,18 @@ import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+
+export const invalidateAllRMStockCaches = (qc: QueryClient) =>
+    Promise.all([
+        qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["inventory.rm.stock.summary"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["inventory", "rm", "stock", "summary"], type: "all" }),
+        qc.invalidateQueries({ queryKey: ["inventory-rm-stock"], type: "all" }),
+        qc.invalidateQueries({ queryKey: OUTLET_STOCK_QUERY_ROOT, type: "all" }),
+        qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),
+        qc.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" }),
+    ]);
+
 
 type QueryRMStockOutput = z.infer<typeof QueryRMStockSchema>;
 type QueryRMStockSummaryOutput = z.infer<typeof QueryRMStockSummarySchema>;
@@ -61,7 +77,7 @@ export function useFormRMStockAdjust(open?: boolean) {
         prevOpenRef.current = open;
     }, [open, resetIdempotencyKey]);
 
-    const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }), invalidateRecipeBom(qc)]);
+    const invalidate = () => Promise.all([invalidateAllRMStockCaches(qc), invalidateRecipeBom(qc)]);
 
     const mutation = useMutation<ResponseRMStockAdjustDTO, ApiClientError, RequestAdjustRMStockDTO>({
         mutationKey: ["inventory.rm.stock", "adjust"],

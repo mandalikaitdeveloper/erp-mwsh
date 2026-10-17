@@ -44,5 +44,9 @@ describe("WarehouseFormDialog (F6)", () => {
             fireEvent.click(rmButton);
         });
         expect(rmButton.getAttribute("aria-pressed")).toBe("false");
+
+        // Form renders noValidate to allow Zod validation to handle inputs
+        expect(rmButton.closest("form")?.noValidate).toBe(true);
     });
 });
+

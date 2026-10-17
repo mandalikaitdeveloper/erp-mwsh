@@ -6,6 +6,7 @@ import { useDebounce } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
+import { invalidateAllFGStockCaches } from "./reject/use.reject";
 import { stockQueries } from "./stock.queries";
 import * as stockService from "./stock.service";
 import type {
@@ -61,7 +62,7 @@ export function useFormFGStockAdjust(open?: boolean) {
         prevOpenRef.current = open;
     }, [open, resetIdempotencyKey]);
 
-    const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }), invalidateRecipeBom(qc)]);
+    const invalidate = () => Promise.all([invalidateAllFGStockCaches(qc), invalidateRecipeBom(qc)]);
 
     const mutation = useMutation<ResponseFGStockAdjustDTO, ApiClientError, RequestAdjustFGStockDTO>({
         mutationKey: ["inventory.fg.stock", "adjust"],
