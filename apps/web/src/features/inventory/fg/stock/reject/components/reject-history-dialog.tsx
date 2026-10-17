@@ -60,7 +60,7 @@ export function FGRejectHistoryDialog({ open, onOpenChange, onSelectReject }: Pr
                     <div className="relative flex-1">
                         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                         <Input
-                            placeholder="Cari nomor dokumen / produk / alasan..."
+                            placeholder="Cari nomor dokumen / kode / nama produk..."
                             value={searchInput}
                             onChange={(e) => {
                                 setSearchInput(e.target.value);

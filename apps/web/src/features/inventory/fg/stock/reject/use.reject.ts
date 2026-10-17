@@ -171,7 +171,7 @@ export function useActionRejectFG(open?: boolean) {
         {
             slug: string;
             attachmentSlug: string;
-            body: { expected_version: number; idempotency_key: string; reason?: string };
+            body: { expected_version: number; idempotency_key: string; reason: string };
         }
     >({
         mutationKey: ["inventory.fg.stock.reject", "attachment", "delete"],

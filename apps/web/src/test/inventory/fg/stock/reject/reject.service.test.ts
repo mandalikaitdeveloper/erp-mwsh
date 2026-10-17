@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -245,5 +245,15 @@ describe("rejectService", () => {
         const res = await rejectService.list();
         expect(res.query).toEqual(validQuery);
         expect(res.query.take).toBe(25);
+    });
+});
+
+describe("deleteAttachment body type", () => {
+    it("requires reason, as the API route does", () => {
+        expectTypeOf<Parameters<typeof rejectService.deleteAttachment>[2]>().toEqualTypeOf<{
+            expected_version: number;
+            idempotency_key: string;
+            reason: string;
+        }>();
     });
 });

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FGRejectDialog } from "@/features/inventory/fg/stock/reject/components/reject-dialog";
 import { RequestDocumentAttachmentSchema } from "@erp/shared/inventory/document-attachment/document-attachment.schema";
@@ -117,5 +117,37 @@ describe("FGRejectDialog attachment upload payload (F17)", () => {
             idempotency_key: formData.get("idempotency_key"),
         });
         expect(parsed.success).toBe(true);
+    });
+});
+
+describe("FGRejectDialog default occurred_on (contract §2)", () => {
+    const originalTz = process.env.TZ;
+
+    afterEach(() => {
+        vi.useRealTimers();
+        if (originalTz === undefined) delete process.env.TZ;
+        else process.env.TZ = originalTz;
+    });
+
+    it("uses today in Asia/Jakarta, not the browser time zone", async () => {
+        process.env.TZ = "UTC";
+        vi.useFakeTimers({ toFake: ["Date"] });
+        // 2026-10-16 18:30 UTC is 2026-10-17 01:30 in Asia/Jakarta.
+        vi.setSystemTime(new Date("2026-10-16T18:30:00.000Z"));
+        mockCreateAsync.mockResolvedValueOnce({ slug: "rej-2", version: 1 });
+
+        renderWithProviders(
+            <FGRejectDialog
+                open={true}
+                onOpenChange={vi.fn()}
+                target={{ fgSlug: "fg-1", locationType: "WAREHOUSE", locationSlug: "wh-1", goodQty: 10 }}
+            />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/alasan reject/i), { target: { value: "Botol retak" } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan reject/i }));
+
+        await waitFor(() => expect(mockCreateAsync).toHaveBeenCalled());
+        expect(mockCreateAsync.mock.lastCall?.[0]).toMatchObject({ occurred_on: "2026-10-17" });
     });
 });

@@ -61,7 +61,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
     const [attachmentError, setAttachmentError] = useState<string | null>(null);
     const [serverError, setServerError] = useState<string | null>(null);
 
-    const todayJakarta = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD format
+    const todayJakarta = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date()); // YYYY-MM-DD format
 
     const form = useForm<RejectFormValues>({
         resolver: zodResolver(RejectFormSchema),

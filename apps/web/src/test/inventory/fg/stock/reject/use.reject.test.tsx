@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -273,5 +273,16 @@ describe("useRejectFGLocationOptions", () => {
         expect(result.current.options).toEqual([
             { value: "out-slug-1", label: "Outlet Tebet" },
         ]);
+    });
+});
+
+describe("useActionRejectFG deleteAttachment variables type", () => {
+    it("requires reason in the body, as the API route does", () => {
+        type DeleteVariables = Parameters<ReturnType<typeof useActionRejectFG>["deleteAttachment"]["mutateAsync"]>[0];
+        expectTypeOf<DeleteVariables["body"]>().toEqualTypeOf<{
+            expected_version: number;
+            idempotency_key: string;
+            reason: string;
+        }>();
     });
 });

@@ -92,7 +92,7 @@ export const downloadAttachment = async (
 export const deleteAttachment = async (
     slug: string,
     attachmentSlug: string,
-    body: { expected_version: number; idempotency_key: string; reason?: string },
+    body: { expected_version: number; idempotency_key: string; reason: string },
 ): Promise<ResponseDocumentAttachmentDTO> => {
     const res = await apiFetch<unknown>(
         `${BASE}/${encodeURIComponent(slug)}/attachments/${encodeURIComponent(attachmentSlug)}`,

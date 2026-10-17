@@ -106,4 +106,30 @@ describe("FGRejectHistoryDialog", () => {
 
         expect(screen.getByText("Tidak ada dokumen reject yang ditemukan.")).toBeTruthy();
     });
+
+    it("names only the fields that the API search matches in the search placeholder", () => {
+        vi.mocked(rejectHooks.useRejectFGQuery).mockReturnValue({
+            data: [],
+            meta: { items: [], total: 0, page: 1, take: 10, query: defaultQuery },
+            rejects: { items: [], total: 0, page: 1, take: 10, query: defaultQuery },
+            reject: undefined,
+            isLoading: false,
+            isError: false,
+            isFetching: false,
+            refetch: vi.fn(),
+        });
+
+        render(
+            <FGRejectHistoryDialog
+                open={true}
+                onOpenChange={vi.fn()}
+                onSelectReject={vi.fn()}
+            />,
+        );
+
+        // The API searches the document number prefix and the FG code or name (reject.service.ts list).
+        const input = screen.getByRole("textbox");
+        expect(input.getAttribute("placeholder")).toBe("Cari nomor dokumen / kode / nama produk...");
+        expect(input.getAttribute("placeholder")).not.toMatch(/alasan/i);
+    });
 });
