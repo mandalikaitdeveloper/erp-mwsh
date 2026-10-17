@@ -1,6 +1,6 @@
 # Inventory Stock Condition FE UIT
 
-Status: browser verification not run. This document is the test contract for a later authorized run.
+Status: browser run on 17 October 2026 stopped at U30 (Fail). See [Results (17 October 2026)](#results-17-october-2026).
 The S09 API evidence is separate: `docs/superpowers/reviews/2026-10-16-stock-condition-verification.md` §S09.
 
 FE source of the controls in this document: branch `feature/qc-incoming-po-fe`, commit `7caee011`.
@@ -26,6 +26,8 @@ Use non-system accounts for permission cases. A system position passes every che
 | A4 Stock writer | A1 + `inventory:fg-stock:write`, `inventory:rm-stock:write` | Adjust and import |
 | A5 Warehouse writer | `warehouse:read`, `warehouse:create`, `warehouse:update` | `stock_role` |
 | A6 No access | none of the keys above | Route guard and 403 |
+
+Permission dependency (17 October 2026 run, U07 attempt 1): the reject and adjust dialogs load location options with `GET /warehouse` and `GET /outlet`. Give A2, A3, and A4 also `warehouse:read` and `outlet:read`. Without these keys, the `LOKASI` list is empty and the user cannot write. Issue #111 tracks automatic permission dependencies.
 
 `inventory:stock-condition:read` has no FE consumer at `7caee011`. Do not test a stock-condition page.
 
@@ -128,5 +130,61 @@ Do not record the `Authorization` header, cookies, tokens, or presigned URL quer
 | Area | Result |
 | --- | --- |
 | Automated API (S09 live check) | See the verification report §S09 |
-| Browser and visual | Not run |
+| Browser and visual | Partial run on 17 October 2026: 21 Pass, 1 Fail (U30), 8 Not run. See Results. |
 | Business acceptance | Pending user assessment |
+
+## Results (17 October 2026)
+
+Run by the Integration B worker (task `task_e27d58ba9748`, dispatch `ctx_f7cd322dff8a`) on branch `feature/qc-incoming-po` at `ea1ac2f5`.
+
+Environment:
+
+- API `bun src/server.ts` on `localhost:3000`, import workers, and a local S3 stub on `127.0.0.1:9555`.
+- Database `flamboyan_stock_test`, Redis db 4. The project seed ran first (`SEED_TARGET_DB=flamboyan_stock_test`).
+- FE `bun run dev` on port 3001 with `VITE_API_URL=http://localhost:3000`. The Vite `/api` proxy returned the app 404 page, so the browser called the API directly (CORS allows `localhost:3001`).
+- Chromium headless (Playwright), time zone `Asia/Jakarta`, locale `id-ID`, viewport 1440 × 900.
+- Actors A1–A6: non-system positions and users made through `POST /rbac/positions` and `POST /users`. Fixtures F1–F3: warehouses through `POST /warehouse`; items, outlets, and opening balances through a seed script with `postStockEntries`.
+
+The run stopped at the first product Fail (U30), as the task instructions require. Screenshots are in [`docs/superpowers/reviews/assets/stock-condition-uit/`](../superpowers/reviews/assets/stock-condition-uit/). Network values are the browser requests under `/api/app`.
+
+| ID | State | Evidence (screenshot) | Network (method path → status) and notes |
+| --- | --- | --- | --- |
+| U01 | Pass | `u01-fg-stock-a1-1440.png` | `GET /inventory/fg/stock` → 200. Item has `good_qty`, `reject_qty`, `physical_qty`, `available_qty`, no `hold_qty`. No `HOLD` column. GOOD 85, REJECT 4, TERSEDIA 85, TOTAL 89. W2 23, O2 6. No horizontal scroll at 1440. |
+| U02 | Pass | `u02-rm-stock-a1-1440.png` | `GET /inventory/rm/stock` → 200, `available_qty` 10. GOOD 14, HOLD 2, REJECT 1, TERSEDIA 10, TOTAL 17. |
+| U03 | Pass | `u03-fg-kondisi-options.png`, `u03-rm-kondisi-options.png` | FG options GOOD, REJECT. RM options GOOD, HOLD, REJECT. `GET /inventory/fg/stock?stock_condition=REJECT…` → 200. |
+| U04 | Pass | `u04-fg-summary.png`, `u04-rm-summary.png` | `GET /inventory/{fg,rm}/stock/summary` → 200 with condition fields in `months[]`. October: FG `Fisik 89, Avail 85, G 85, R 4`; RM `Fisik 17, Avail 10, G 14, H 2, R 1`. |
+| U05 | Pass | `u05-fg-a1-no-write-controls.png` | No `Adjust`, `Reject`, or `Riwayat Reject`. No POST to `/api/app`. |
+| U06 | Pass | `u06-fg-a2-controls.png` | `Reject` and `Riwayat Reject` show. No `Adjust`. |
+| U07 attempt 1 | Fail (setup, see note 1) | `u07-attempt1-fail-empty-location.png` | `GET /warehouse` → 403, `GET /outlet` → 403. The `LOKASI` list was empty. No data was written. |
+| U07 | Pass | `u07-reject-dialog-filled.png`, `u07-reject-detail.png`, `u07-table-after.png` | `POST /inventory/fg/stock/rejects` → 201 (`RJF-202610-00001`), then list `GET` refetch → 200. Detail `GOOD (Berkurang) 50 → 47`, `REJECT (Bertambah) 0 → 3`. Table W1 50, GOOD 82, REJECT 7. |
+| U08 | Pass | `u08-table-after-outlet-reject.png` | `POST …/rejects` → 201, `location.type` `OUTLET`. O1 total stays 10 (REJECT changes). O2 6 and W2 23 do not change. REJECT 8. |
+| U09 | Pass | `u09-insufficient.png` | `POST …/rejects` → 400 `STOCK_INSUFFICIENT`. The dialog stays open with `Saldo kondisi stok tidak mencukupi`. W2 stays 23. |
+| U10 | Pass | `u10-after-network-failure.png`, `u10-after-retry.png` | The first POST reached the API (201) and the browser got a network failure. The retry used the same `idempotency_key` → 200 with the same `slug`. One document only; REJECT 9. |
+| U11 | Pass | `u11-empty-reason.png`, `u11-history-after-reverse.png` | Empty reason: `Alasan pembalikan wajib diisi`, no request. `POST …/reverse` (`expected_version` 1) → 201 `RJR-202610-00001`. History shows `RJF-202610-00001` as `REVERSED`. |
+| U12 | Pass | `u12-a2-no-reverse.png` | A2 on a `POSTED` detail: no `Balik Dokumen (Reverse)`. |
+| U13 | Pass | `u13-session2-conflict.png` | Session 1 `POST …/reverse` → 201. Session 2 → 409 `STALE_VERSION`; the box shows `Versi dokumen sudah berubah, muat ulang data`. |
+| U14 | Pass | `u14-a6-fg-redirect.png`, `u14-a6-rm-redirect.png` | Both routes redirect to `/` (Dashboard). There is no denied page. No stock GET in the browser. |
+| U15 | Pass | — | `POST …/rejects/:slug/reverse` with the A2 token, sent outside the page → 403 `FORBIDDEN`. |
+| U16 | Pass | `u16-no-session-login.png` | No session: redirect to `/login?next=%2Finventory%2Ffg%2Fstock…`. |
+| U17 | Pass | `u17-detail-attachment.png` | Create 201, `POST …/attachments` → 201, download → 200. `Unduh` opens a new tab. The URL is `http://127.0.0.1:9555/…` (local S3 stub), not `https`. |
+| U18 | Pass | `u18-51mib-message.png`, `u18-txt-upload-failed.png` | 51 MiB: `Ukuran file melebihi batas maksimum 50 MB`, no request. Renamed `.txt`: create 201, upload 400 `DOCUMENT_FILE_INVALID`, toast `Dokumen reject berhasil disimpan, namun file lampiran gagal diunggah`. |
+| U19 | Pass (expectation changed, see note 2) | `u19-long-name-uploaded.png` | File name 133 characters. Create 201, upload 201. |
+| U26 | Pass | `u26-outlet-stock-list.png`, `u26-outlet-detail-o2.png` | `GET /outlet/stock` → 200 and `GET /outlet/stock/uit-sc-o2` → 200 with `good_qty`, `reject_qty`, `available_qty`. Columns `GOOD`, `REJECT`, `TERSEDIA`, `TOTAL FISIK`. O2: 5, 1, 5, 6. |
+| U28 | Pass | `u28-history-empty.png`, `u28-history-loading.png`, `u28-history-error.png` | Empty: `Tidak ada dokumen reject yang ditemukan.` Loading: `Memuat riwayat reject...`. Blocked request: `Gagal memuat riwayat dokumen reject.` with `Coba Lagi`. |
+| U30 | **Fail** | `u30-fail.png`, `u30-reject-focus.png`, `u30-reverse-box-focus.png` | Reject dialog focus order: `TIPE LOKASI` → `LOKASI` → `TANGGAL KEJADIAN` → `JUMLAH REJECT` → `ALASAN REJECT` → `CATATAN` → `Batal` → `Simpan Reject` → `Close`. The `LAMPIRAN` control (`Pilih File Dokumen`) is not in the Tab order. A keyboard user cannot add an attachment. `Esc` closes the dialog. The reverse box: `Enter` opens it, `Batal` and `Konfirmasi Balik Dokumen` are in the Tab order. |
+| U20–U25, U27, U29 | Not run | — | The run stopped after the U30 Fail. |
+
+Notes:
+
+1. U07 attempt 1: the coordinator classified the empty `LOKASI` list as an actor setup gap, not a regression of this branch. The actors A2, A3, and A4 then got `warehouse:read` and `outlet:read` through `PUT /rbac/positions/:id/permissions`. See the permission dependency under Actors.
+2. U19: since `464ab2f4`, the FE cuts the attachment `title` to 120 characters. The upload succeeds. The expected 422 in the case matrix applies to `7caee011` only.
+3. U30 source: `reject-dialog.tsx` renders the file input with `className="hidden"` and a `<label>` as the visible control. Neither element can receive focus.
+
+Observations (not case failures):
+
+- A1 (read only) gets 403 on `GET /warehouse`, `GET /outlet`, and `GET /inventory/rm` from the option lookups of the stock pages. The pages still show the stock data. The `Lokasi` filter has no options for A1.
+- The Vite dev proxy (`vite.config.ts`, `/api` → `localhost:3000`) did not forward `/api` requests in this run. They returned the app 404 page.
+
+Final balances before cleanup: W1 GOOD 46, REJECT 4; W2 GOOD 20, REJECT 3; O1 GOOD 10, REJECT 0; O2 GOOD 5, REJECT 1. Documents: 6 `RJF-`, 2 `RJR-`, 2 attachments.
+
+Cleanup: the `UIT-SC-` fixtures were deleted in the order of the Cleanup section. Then the UIT users, positions, and division were deleted through the API. The S3 stub kept objects in memory only and stopped at the end of the run.

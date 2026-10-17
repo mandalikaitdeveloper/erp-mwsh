@@ -7,6 +7,12 @@ Shared contracts, imported directly (no local wire mirror):
 
 Permissions: `PERMISSIONS.inventory.fgStockRead`, `fgStockReject`, `fgStockReverseReject` from `@erp/shared/rbac/permissions`.
 
+Permission dependency (browser UIT, 17 October 2026): the reject dialog loads the `LOKASI` options with `GET /warehouse` and `GET /outlet` (`useRejectFGLocationOptions` in `use.reject.ts`). These endpoints require `warehouse:read` and `outlet:read`.
+
+- A user with `fgStockReject` but without `warehouse:read` and `outlet:read` gets 403 on both lookups. The `LOKASI` list is empty, so the user cannot create a reject.
+- Give a rejecter position `warehouse:read` and `outlet:read` together with `fgStockReject`.
+- The FG and RM adjust dialogs use the same lookups. Automatic permission dependencies are tracked in issue #111.
+
 FE source status in this document: FE worktree branch `feature/qc-incoming-po-fe`, commit `7caee011`, folder `apps/web/src/features/inventory/fg/stock/reject/`.
 The FE track is under review. If the FE code changes, check this document again.
 

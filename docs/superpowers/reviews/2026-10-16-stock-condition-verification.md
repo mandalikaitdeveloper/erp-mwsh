@@ -441,3 +441,75 @@ Catatan hasil saldo:
 - `validateWarehouseStockRole` tidak dipakai route warehouse; service mengembalikan 400 sesuai rule. Komentar schema menyebut route memakai superRefine.
 - FE 7caee011: tanggal default dialog reject memakai zona waktu browser; placeholder pencarian riwayat menyebut "alasan" yang tidak dicari API; `deleteAttachment` tidak punya UI; body `reason` delete bersifat opsional di FE tetapi wajib di API.
 - Browser UIT belum dijalankan.
+
+## Integration B — Browser UIT, cutover S10, dan gate akhir
+
+Status: **failed**. Browser UIT berhenti pada U30 Fail. Gate akhir S10 tidak dijalankan.
+
+### Konteks eksekusi
+
+| Item | Nilai |
+| --- | --- |
+| Owner | Worker claude:claude-opus-5-5 (Orca, task task_e27d58ba9748, dispatch ctx_f7cd322dff8a) |
+| Execution mode | 1 (FULL), executor orchestrated-pipeline |
+| Branch dan HEAD awal | feature/qc-incoming-po, ea1ac2f5 |
+| Runtime | Bun 1.3.14, Python 3.14.3 + Playwright Chromium headless |
+
+### Test slot
+
+| Owner | PostgreSQL | Redis db | Scope | Released |
+| --- | --- | --- | --- | --- |
+| Worker Integration B (Orca terminal term_f5e371b1-d016-4e3b-bcf9-20a85758c930) | flamboyan_stock_test (localhost) | 4 | backup baseline, seed project, fixture UIT, API/worker/web lokal | Ya, 17 Oktober 2026 11:18 WIB |
+
+- `DATABASE_URL` divalidasi sebelum seed, fixture, dan start server (`.superpowers/pipeline/int-b/env.sh`). Credential tidak dicetak.
+- apps/api tidak memiliki file `.env` development; env.sh menolak run bila file itu ada.
+- Tidak ada sesi lain pada flamboyan_stock_test saat mulai (`pg_stat_activity` kosong).
+- Backup baseline sebelum seed: `pg_dump -Fc`, `pg_restore --list` 683 baris (file lokal `.superpowers/pipeline/int-b/slot-baseline.dump`, tidak di-commit).
+- Sesudah run: fixture `UIT-SC-` dan aktor UIT dihapus. Hasil seed project tetap ada (fg_stocks 493 row, rm_stocks 790 row, stock_movements 0). Redis db 4: 9 key meta BullMQ dari API dihapus; `dbsize` 0.
+
+### Langkah dan evidence
+
+| Langkah | Command / aksi | Exit | Hasil |
+| --- | --- | --- | --- |
+| Item 1 | Edit `apps/api/docs/application/inventory/stock-condition/README.md` §7 | — | Link ke README dan frontend-integration RM/FG stock saat ini; import master-data dipisahkan dari import stok |
+| Seed | `SEED_TARGET_DB=flamboyan_stock_test bun prisma/seed.ts` (cwd apps/api, env.sh) | 0 | `Seed complete.`; FG Stock 493 row, RM Stock 790 row |
+| Rekonsiliasi | fixture JSON vs `fg_stocks`/`rm_stocks` per bulan | 0 | 0 selisih; semua row `GOOD`; 0 row `qty < 0` (cutover §2) |
+| Fixture | `bun .superpowers/pipeline/int-b/fixtures.ts setup` | 0 | 6 posisi dan 6 user via API (201), 4 gudang via API (201), FG/RM/outlet dan saldo F2/F3 via `postStockEntries` |
+| Server | API `bun src/server.ts` :3000, worker import, stub S3 :9555, web `bun run dev` :3001 | — | Health 200. Proxy Vite `/api` tidak meneruskan request; web dijalankan ulang dengan `VITE_API_URL=http://localhost:3000` |
+| UIT read-only | `python3 uit.py` U01–U06, U14, U16, U26, U28 | 0 | Semua Pass sesudah 3 koreksi harness (teks uppercase CSS, POST refresh auth, cache query riwayat) |
+| UIT U07 attempt 1 | `python3 uit.py` U07… | 0 | Fail: daftar `LOKASI` kosong; `GET /warehouse` dan `GET /outlet` 403. Tidak ada data ditulis. Coordinator memilih opsi B |
+| Grant aktor | `PUT /rbac/positions/:id/permissions` untuk A2, A3, A4 | 0 | Tambah `warehouse:read`, `outlet:read` |
+| UIT write | `python3 uit.py` U07–U10, U17–U19, U12, U15, U11, U13 | 0 | Semua Pass |
+| UIT U30 | `python3 uit.py U30` | 0 | **Fail**: kontrol lampiran tidak ada pada urutan Tab |
+| Cleanup | `fixtures.ts cleanup`, `fixtures.ts remove-actors` | 0 | Fixture dan aktor UIT 0 row |
+| Shutdown | `kill` API 62004, worker 62005, stub 62003, `bun run dev` 66704, vite 66707 | — | Lihat bukti di bawah |
+
+Hasil per kasus, screenshot, dan Network: [UIT Results](../../testing/inventory-stock-condition-fe-uit.md#results-17-october-2026). Screenshot: `docs/superpowers/reviews/assets/stock-condition-uit/`.
+
+Ringkasan UIT: 21 Pass, 1 Fail (U30), 8 Not run (U20–U25, U27, U29).
+
+### Bukti shutdown proses
+
+- Process tree sebelum stop: API 62004, worker 62005, stub S3 62003 tanpa child; `bun run dev` 66704 dengan child vite 66707 tanpa grandchild.
+- Sesudah `kill`: `ps -p 66707,66704,62004,62005,62003` exit 1; `lsof` listener 3000/3001/9555 exit 1; `pgrep` server/worker/stub/vite worktree exit 1; `pgrep` Chromium Playwright exit 1.
+- api.log: `Shutting down server...`, `Shutdown complete`.
+
+### Gate akhir (S10 Verification)
+
+| Cwd | Command | Status |
+| --- | --- | --- |
+| packages/shared | `bun run gate` | Tidak dijalankan (berhenti sesudah U30 Fail) |
+| apps/api | `bun run gate`, `bun run test`, `bun run test:migration` | Tidak dijalankan |
+| apps/web | `bun run gate`, `bun run test:ui`, `bun run build` | Tidak dijalankan |
+| root | `bun run check:workflow`, `bun run check:parity`, `bun run check:security`, `git diff --check 787097ed..HEAD` | Hanya check dokumentasi untuk commit Integration B (lihat report worker) |
+
+Test migration Purchase yang dijaga guard tetap memakai hasil coordinator 16 Oktober 2026: 65 pass / 2 fail pre-existing (#139) / 3 skip di flamboyan_test.
+
+### Temuan untuk coordinator
+
+1. U30 (defect): `reject-dialog.tsx` merender input file dengan `className="hidden"` dan `<label>` sebagai kontrol. Lampiran tidak dapat dipilih dengan keyboard.
+2. Dependensi izin: dialog reject dan adjust membutuhkan `warehouse:read` dan `outlet:read` untuk daftar lokasi (issue #111). Dicatat pada UIT dan reject frontend-integration.md.
+3. Reader A1 mendapat 403 pada lookup opsi (`/warehouse`, `/outlet`, `/inventory/rm`); filter `Lokasi` kosong untuk reader.
+4. Proxy Vite `/api` di dev server tidak meneruskan request pada run ini.
+5. `apps/api/docs/application/inventory/fg/stock/reject/README.md:344` masih menyebut FG stock README sebagai "older scope document".
+6. Dokumen cutover: [2026-10-16-stock-condition-cutover.md](2026-10-16-stock-condition-cutover.md). Gate deploy #131 (komposisi saldo lama, `qty < 0` production) masih terbuka.
