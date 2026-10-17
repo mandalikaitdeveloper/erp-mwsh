@@ -30,7 +30,7 @@
 - Scope PR: plan ini menjadi PR tersendiri ke main. Plan QC dimulai setelah PR ini merge.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus.
 
-## Status jeda (16 Oktober 2026, 18:10 WIB)
+## Status jeda (16 Oktober 2026, 18:10 WIB) — dilanjutkan dan selesai 17 Oktober 2026 (lihat ledger)
 
 Pipeline dijeda atas permintaan pengguna karena reviewer Codex mencapai batas pemakaian. Lanjutan:
 1. Jalankan code-fe r3 (Codex) atas 248fab61..d8bd89f3 di worktree QC-Incoming-FE; ronde 3 dari cap 5.
@@ -92,6 +92,11 @@ Hasil A1 (16 Oktober 2026):
 | code-be r1–r4 | codex:gpt-6.1-sol | cli read-only | 68b825ad → b1082d17 → ffaf74fd → 317181ec | 4 ronde; fix oleh claude (138b9852, b1082d17, ffaf74fd) | APPROVED r4 pada 317181ec; r1 F1 dan r3 F1 ditolak dengan bukti/keputusan pengguna | docs/superpowers/reviews/2026-10-16-stock-condition-code-be-review-r1..r4.md |
 | code-fe r1–r2 | codex:gpt-6.1-sol | cli read-only, worktree FE | b8df470d → 3a6925e7 → d8bd89f3 | 2 ronde REVISE; fix oleh agy (3a6925e7, d8bd89f3); verifikasi coordinator d8bd89f3: web gate 0 (1365/1365), test:ui 1050/1050, check:security PASS | r3 BELUM: Codex mencapai batas pemakaian (18:08 WIB); bukan approval | docs/superpowers/reviews/2026-10-16-stock-condition-code-fe-review-r1..r2.md |
 | Test migrasi Purchase yang dijaga guard | coordinator | lokal flamboyan_test (0 sesi lain, schema sendiri) | 317181ec | bun test purchase-index-plans + purchase-database-contract | 65 pass / 2 fail pre-existing (#139) | issue #131 |
+| code-fe r3–r6 | codex:gpt-6.1-sol | cli read-only, worktree FE | d8bd89f3 → 159eabb5 → 7caee011 → 6095f39c | r3–r5 fix oleh agy; r5 fix oleh claude-haiku-4-5 (keputusan pengguna); r6 ronde ekstra | loop ditutup: kode produksi bersih, F19 (test) diperbaiki di integrasi | code-fe-review-r3..r6.md |
+| Merge FE | coordinator | lokal | 54a989a0 + 6095f39c → 632fb21d | git merge --no-ff | tanpa konflik; root gate exit 0 | commit 632fb21d |
+| S09 dokumentasi | claude:claude-opus-5-5 | orca | 56bfcb7e → a25fada0 | docs API, Postman, UIT doc, DATABASE.md | 62 request live, 0 mismatch safeParse | s09-report.md |
+| Integrasi A–E | claude:claude-opus-5-5 | orca | 632fb21d → 2d9242d3 | F19, whitespace, docs lama, perbaikan FE kecil, UIT browser, S10, fix review branch r1/r2 | UIT 30 Pass / 0 Fail / 0 Not run; gate S10 lulus kecuali #113 dan 2 file guard Purchase (#139) | int-a..int-e-report.md |
+| code-branch r1–r3 | codex:gpt-6.1-sol | cli read-only | 0f75b547 → 77e3cf08 → 2d9242d3 | 3 ronde | APPROVED r3 pada 2d9242d3 | code-branch-review-r1..r3.md |
 
 ## Sumber wajib
 
