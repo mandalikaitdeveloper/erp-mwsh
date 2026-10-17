@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { ParamUserSchema } from "./user.schema.ts";
+import { ParamUserSchema, RequestUserSchema } from "./user.schema.ts";
 
 // Regression: Postgres uuid columns accept any hex 8-4-4-4-12 (no RFC 9562
 // version check), so param validation must use guid semantics, not strict
@@ -30,4 +30,10 @@ describe("ParamUserSchema id format (guid, not strict uuid)", () => {
     });
     expect(r.success).toBe(false);
   });
+});
+
+test("RequestUserSchema rejects the old position_id field as the only Role reference", () => {
+  const base = { email: "a@b.co", password: "Abcdef1!", first_name: "A", status: "ACTIVE" as const };
+  expect(RequestUserSchema.safeParse({ ...base, position_id: "11111111-1111-4111-8111-111111111111" }).success).toBe(false);
+  expect(RequestUserSchema.safeParse({ ...base, role_id: "11111111-1111-4111-8111-111111111111" }).success).toBe(true);
 });

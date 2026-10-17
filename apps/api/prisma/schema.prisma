@@ -139,31 +139,51 @@ model Division {
   id         String     @id @default(uuid())
   name       String     @db.VarChar(100)
   slug       String     @unique @db.VarChar(100)
+  parent_id  String?
+  parent     Division?  @relation("DivisionTree", fields: [parent_id], references: [id], onDelete: Restrict)
+  children   Division[] @relation("DivisionTree")
+  roles      Role[]
   created_at DateTime   @default(now())
   updated_at DateTime   @updatedAt
   deleted_at DateTime?
-  positions  Position[]
 
+  @@index([parent_id])
   @@index([deleted_at])
   @@map("divisions")
 }
 
 model Position {
+  id                String   @id @default(uuid())
+  name              String   @db.VarChar(100)
+  slug              String   @unique @db.VarChar(100)
+  rank              Int?
+  is_cross_division Boolean  @default(false)
+  is_system         Boolean  @default(false)
+  roles             Role[]
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@index([name])
+  @@index([rank])
+  @@map("positions")
+}
+
+model Role {
   id          String    @id @default(uuid())
+  slug        String    @unique @db.VarChar(200)
   division_id String
   division    Division  @relation(fields: [division_id], references: [id])
-  name        String    @db.VarChar(100)
-  slug        String    @unique @db.VarChar(100)
+  position_id String
+  position    Position  @relation(fields: [position_id], references: [id])
   permissions String[]
-  is_system   Boolean   @default(false)
+  accounts    Account[]
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
-  deleted_at  DateTime?
-  accounts    Account[]
 
+  @@unique([division_id, position_id])
   @@index([division_id])
-  @@index([deleted_at])
-  @@map("positions")
+  @@index([position_id])
+  @@map("roles")
 }
 
 model Account {
@@ -171,14 +191,14 @@ model Account {
   email         String         @unique @db.VarChar(100)
   password      String         @db.Text
   status        STATUS         @default(PENDING)
-  position_id   String
-  position      Position       @relation(fields: [position_id], references: [id])
+  role_id       String
+  role          Role           @relation(fields: [role_id], references: [id])
   created_at    DateTime       @default(now())
   updated_at    DateTime       @updatedAt
   user          User?
   refreshTokens RefreshToken[]
 
-  @@index([position_id])
+  @@index([role_id])
   @@index([email, status])
   @@map("accounts")
 }

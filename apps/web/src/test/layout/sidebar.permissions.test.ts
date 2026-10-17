@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     SIDEBAR_GROUPS,
+    SYSTEM_ADMIN_PERMS,
     filterSidebarGroups,
     type SidebarGroupConfig,
     type SidebarItemConfig,
@@ -53,7 +54,7 @@ const GATED = [
     "Toko / Outlet",
     "Suppliers",
     "Pengaturan Forecast",
-    "Divisi & Hak Akses",
+    "Struktur Organisasi",
     "Manajemen User",
     "Log Aktivitas",
 ] as const;
@@ -188,7 +189,7 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Gudang")).toBe(true);
         // Distinct permission domain from the outlet.
         expect(titles.has("Toko / Outlet")).toBe(false);
-        expect(titles.has("Divisi & Hak Akses")).toBe(false);
+        expect(titles.has("Struktur Organisasi")).toBe(false);
     });
 
     it("shows Toko / Outlet for a holder of outlet:read", () => {
@@ -196,7 +197,7 @@ describe("sidebar permission filtering", () => {
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Toko / Outlet")).toBe(true);
         expect(titles.has("Gudang")).toBe(false);
-        expect(titles.has("Divisi & Hak Akses")).toBe(false);
+        expect(titles.has("Struktur Organisasi")).toBe(false);
     });
 
     it("nests upload pages under Outlet without requiring outlet:read", () => {
@@ -274,7 +275,7 @@ describe("sidebar permission filtering", () => {
     it("unlocks admin surfaces for a user holding any system management permission", () => {
         const can = canFrom([PERMISSIONS.system.positionManage]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
-        expect(titles.has("Divisi & Hak Akses")).toBe(true);
+        expect(titles.has("Struktur Organisasi")).toBe(true);
         // Manajemen User gates on its own user:read key since the per-route
         // requirePerm migration — a system perm alone no longer unlocks it.
         expect(titles.has("Manajemen User")).toBe(false);
@@ -284,19 +285,32 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Log Aktivitas")).toBe(false);
     });
 
-    it("does not expose Settings for account-assignment permission alone", () => {
-        const groups = filterSidebarGroups(
-            SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.system.accountAssign]),
-        );
-        expect(titlesOf(groups).has("Divisi & Hak Akses")).toBe(false);
+    it("shows Struktur Organisasi for the account-assignment permission alone", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.system.accountAssign]));
+        expect(titlesOf(groups).has("Struktur Organisasi")).toBe(true);
+        expect(titlesOf(groups).has("Manajemen User")).toBe(false);
+    });
+
+    it("shows Struktur Organisasi for the role-management permission alone", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.system.roleManage]));
+        expect(titlesOf(groups).has("Struktur Organisasi")).toBe(true);
+    });
+
+    it("gates Struktur Organisasi on exactly the four READ_ANY keys and links it to /settings", () => {
+        expect([...SYSTEM_ADMIN_PERMS].sort()).toEqual([
+            PERMISSIONS.system.accountAssign,
+            PERMISSIONS.system.divisionManage,
+            PERMISSIONS.system.positionManage,
+            PERMISSIONS.system.roleManage,
+        ].sort());
+        expect(itemsOf(SIDEBAR_GROUPS, "Struktur Organisasi")[0]?.url).toBe("/settings");
     });
 
     it("shows Manajemen User only for a holder of user:read", () => {
         const can = canFrom([PERMISSIONS.user.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Manajemen User")).toBe(true);
-        expect(titles.has("Divisi & Hak Akses")).toBe(false);
+        expect(titles.has("Struktur Organisasi")).toBe(false);
         expect(titles.has("Inventory")).toBe(false);
     });
 

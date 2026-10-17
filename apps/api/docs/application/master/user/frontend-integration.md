@@ -201,7 +201,7 @@ sequenceDiagram
 
 - **Debounce**: 500ms lokal agar tidak membanjiri request ke backend.
 - **Empty search**: Mengembalikan halaman pertama data.
-- **Data filter**: User yang `is_system`, berposisi Developer, atau tidak `ACTIVE` otomatis tidak muncul di list (filter BE).
+- **Data filter**: BE tidak memuat Account yang status-nya bukan `ACTIVE`. BE juga tidak memuat Account yang Role-nya punya Position system atau slug `developer`.
 - **Labeling**: Karena `last_name` nullable, UI merender label dengan `first_name + (last_name ? " " + last_name : "")`.
 - **Akses**: Butuh `master:user:read`. Jika 403, UI form-selector menunjukkan state "Tidak punya akses memilih user".
 
@@ -212,4 +212,4 @@ sequenceDiagram
 - BE README: [`./README.md`](./README.md)
 - Konvensi: [`docs/CONVENTIONS.md`](../../../../CONVENTIONS.md)
 - AUTH: [`docs/AUTH.md`](../../../../AUTH.md)
-- Consumers: rbac position
+- Consumers: belum ada consumer di `apps/web`.

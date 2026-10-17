@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
+vi.mock("@/features/user/user.service", () => ({
+    list: vi.fn(),
+    detail: vi.fn(),
+    create: vi.fn(),
+    updateProfile: vi.fn(),
+    changeRole: vi.fn(),
+    changeStatus: vi.fn(),
+    resetPassword: vi.fn(),
+    hardDelete: vi.fn(),
+}));
+
+import * as userService from "@/features/user/user.service";
+import * as userRole from "@/features/user/user.role";
+import { useActionUser, useFormUser } from "@/features/user/use.user";
+import { CreateUserDialog } from "@/features/user/components/dialogs/create";
+import { ChangeRoleDialog } from "@/features/user/components/dialogs/change-role";
+import type { ResponseUserDTO } from "@/features/user/user.schema";
+
+const ROLE_ID = "22222222-2222-4222-8222-222222222222";
+const user: ResponseUserDTO = {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "staff@example.test",
+    status: "ACTIVE",
+    is_restricted: false,
+    role: { id: ROLE_ID, slug: "produksi-staff", name: "Produksi · Staff", is_system: false },
+    profile: { first_name: "Staff", last_name: null, photo: null, phone: null, whatsapp: null },
+    created_at: new Date("2026-10-16T00:00:00.000Z"),
+    updated_at: new Date("2026-10-16T00:00:00.000Z"),
+};
+
+afterEach(() => { cleanup(); vi.resetAllMocks(); });
+
+it("changeRole PATCHes through the service and refreshes the user list and detail", async () => {
+    vi.mocked(userService.changeRole).mockResolvedValue(user);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+    const { result } = renderHook(() => useActionUser("u1"), { wrapper });
+    await act(async () => { await result.current.changeRole.mutateAsync({ role_id: ROLE_ID }); });
+
+    expect(userService.changeRole).toHaveBeenCalledWith("u1", { role_id: ROLE_ID });
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+        ["user.list"], ["user.detail", "u1"], ["rbac.division"], ["rbac.role"], ["rbac.account"],
+    ]);
+});
+
+it("create refreshes the user list and the RBAC chart, Role and account views", async () => {
+    vi.mocked(userService.create).mockResolvedValue(user);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+    const { result } = renderHook(() => useFormUser(), { wrapper });
+    await act(async () => {
+        await result.current.create.mutateAsync({ email: "baru@example.test", password: "Passw0rd!", role_id: ROLE_ID, first_name: "Baru" });
+    });
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+        ["user.list"], ["rbac.division"], ["rbac.role"], ["rbac.account"],
+    ]);
+});
+
+it("CreateUserDialog excludes system Roles by requesting excludeSystem: true", () => {
+    const spy = vi.spyOn(userRole, "useRoleOptions").mockReturnValue({ options: [], isLoading: false });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+    render(<CreateUserDialog open={true} onClose={() => {}} />, { wrapper });
+    expect(spy).toHaveBeenCalledWith({ excludeSystem: true });
+});
+
+it("ChangeRoleDialog excludes system Roles by requesting excludeSystem: true", () => {
+    const spy = vi.spyOn(userRole, "useRoleOptions").mockReturnValue({ options: [], isLoading: false });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+    render(<ChangeRoleDialog user={user} open={true} onClose={() => {}} />, { wrapper });
+    expect(spy).toHaveBeenCalledWith({ excludeSystem: true });
+});

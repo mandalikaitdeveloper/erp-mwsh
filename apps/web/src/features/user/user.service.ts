@@ -15,7 +15,7 @@ export const list = async (params: QueryUserDTO = {}): Promise<ResponseUserListD
     const payload: unknown = await apiFetch(BASE, {
         searchParams: {
             search: params.search,
-            position_id: params.position_id,
+            role_id: params.role_id,
             status: params.status,
             page: params.page as number | undefined,
             take: params.take as number | undefined,
@@ -43,11 +43,11 @@ export const updateProfile = (
 ): Promise<ResponseUserDTO> =>
     apiFetch<unknown>(`${BASE}/${id}/profile`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
 
-export const changePosition = (
+export const changeRole = (
     id: string,
-    body: Pick<RequestUserDTO, "position_id">,
+    body: Pick<RequestUserDTO, "role_id">,
 ): Promise<ResponseUserDTO> =>
-    apiFetch<unknown>(`${BASE}/${id}/position`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
+    apiFetch<unknown>(`${BASE}/${id}/role`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
 
 export const changeStatus = (
     id: string,

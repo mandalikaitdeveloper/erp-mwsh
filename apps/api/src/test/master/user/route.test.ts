@@ -1,40 +1,27 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import app from "../../../app.js";
-import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { ResponseMasterUserSchema } from "../../../modules/application/master/user/user.schema.js";
+import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../../fixtures/rbac.js";
+import prisma from "../../../config/prisma.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const PREFIX = `mu-rt-${Date.now()}`;
 let superToken: string;
 let noPermToken: string;
-let divId: string;
-let posId: string;
-let acctId: string;
 
 beforeAll(async () => {
   superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS, is_system: true, email: "superadmin@test.local" });
   noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local" });
 
-  const div = await prisma.division.create({ data: { name: "MU Route Div", slug: `${PREFIX}-div` } });
-  divId = div.id;
-  const pos = await prisma.position.create({
-    data: { division_id: divId, name: "MU Route Staff", slug: `${PREFIX}-staff`, permissions: [], is_system: false },
-  });
-  posId = pos.id;
-  const acct = await prisma.account.create({
-    data: { email: `${PREFIX}-carol@t.local`, password: "x", status: "ACTIVE", position_id: posId, user: { create: { first_name: "Carol", last_name: "White" } } },
-  });
-  acctId = acct.id;
+  const role = await createRoleFixture(PREFIX, "staff");
+  const accountId = await createAccountFixture(PREFIX, "carol", role.roleId);
+  await prisma.user.update({ where: { account_id: accountId }, data: { first_name: "Carol", last_name: "White" } });
 });
 
-afterAll(async () => {
-  await prisma.account.delete({ where: { id: acctId } });
-  await prisma.position.delete({ where: { id: posId } });
-  await prisma.division.delete({ where: { id: divId } });
-});
+afterAll(() => cleanupRbacFixtures(PREFIX));
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
@@ -58,7 +45,7 @@ describe("GET /api/app/master/users", () => {
     expect(ResponseMasterUserSchema.safeParse(body.data.items[0]).success).toBe(true);
     const carol = body.data.items
       .map((i) => ResponseMasterUserSchema.parse(i))
-      .find((u) => u.email === `${PREFIX}-carol@t.local`);
+      .find((u) => u.email === `${PREFIX}-carol@test.local`);
     expect(carol?.first_name).toBe("Carol");
   });
 

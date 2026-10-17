@@ -10,6 +10,9 @@ import {
     isPrismaForeignKeyError,
 } from "../../../lib/prisma-errors.js";
 import { hashPassword } from "../../../lib/password.js";
+import { RBAC_GRANT, takeLock } from "../../../lib/rbac/locks.js";
+import { assertRoleAssignable, isProtectedRole } from "../../../lib/rbac/role-assignment.js";
+import { roleDisplayName } from "../../../lib/rbac/role-name.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type { Prisma } from "@prisma/client";
@@ -18,16 +21,16 @@ import type {
     RequestUserDTO,
     ResponseUserDTO,
 } from "./user.schema.js";
-import type { ResponsePositionOptionDTO } from "@erp/shared/rbac/position/position-options.schema";
+import type { ResponseRoleOptionDTO } from "@erp/shared/rbac/role/role-options.schema";
 
 // ── constants ─────────────────────────────────────────────────────────────────
 
-const POSITION_SELECT = {
+const ROLE_SELECT = {
     id: true,
-    name: true,
     slug: true,
-    is_system: true,
-} satisfies Prisma.PositionSelect;
+    division: { select: { name: true } },
+    position: { select: { name: true, is_system: true } },
+} satisfies Prisma.RoleSelect;
 const PROFILE_SELECT = {
     first_name: true,
     last_name: true,
@@ -35,112 +38,32 @@ const PROFILE_SELECT = {
     phone: true,
     whatsapp: true,
 } satisfies Prisma.UserSelect;
+const ACCOUNT_INCLUDE = {
+    role: { select: ROLE_SELECT },
+    user: { select: PROFILE_SELECT },
+} satisfies Prisma.AccountInclude;
 
-// ── exports ───────────────────────────────────────────────────────────────────
+type RoleSummaryRow = Prisma.RoleGetPayload<{ select: typeof ROLE_SELECT }>;
+type AccountWithRole = Prisma.AccountGetPayload<{ include: typeof ACCOUNT_INCLUDE }>;
 
-export async function list(
-    query: QueryUserDTO,
-    actorId: string,
-): Promise<PaginatedResponse<ResponseUserDTO, QueryUserDTO>> {
-    const page = Number(query.page ?? 1);
-    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
-    const search = query.search;
-    const position_id = query.position_id;
-    const status = query.status;
-    const where: Prisma.AccountWhereInput = {
-        id: { not: actorId },
-        position: { slug: { not: "developer" } },
-        ...(status && { status: status as import("@prisma/client").STATUS }),
-        ...(position_id && { position_id }),
-        ...(search && {
-            OR: [
-                {
-                    user: {
-                        first_name: { contains: search, mode: "insensitive" },
-                    },
-                },
-                {
-                    user: {
-                        last_name: { contains: search, mode: "insensitive" },
-                    },
-                },
-                { email: { contains: search, mode: "insensitive" } },
-            ],
-        }),
-    };
+// ── mappers ───────────────────────────────────────────────────────────────────
 
-    const [items, total] = await Promise.all([
-        prisma.account.findMany({
-            where,
-            orderBy: { created_at: "desc" },
-            skip,
-            take,
-            include: {
-                position: { select: POSITION_SELECT },
-                user: { select: PROFILE_SELECT },
-            },
-        }),
-        prisma.account.count({ where }),
-    ]);
-
+function toRoleSummary(role: RoleSummaryRow): ResponseRoleOptionDTO {
     return {
-        items: items.map((a) => ({
-            id: a.id,
-            email: a.email,
-            status: a.status,
-            is_restricted: isProtected(a.position),
-            position: {
-                id: a.position.id,
-                name: a.position.name,
-                slug: a.position.slug,
-                is_system: a.position.is_system,
-            },
-            profile: {
-                first_name: a.user?.first_name ?? "",
-                last_name: a.user?.last_name ?? null,
-                photo: a.user?.photo ?? null,
-                phone: a.user?.phone ?? null,
-                whatsapp: a.user?.whatsapp ?? null,
-            },
-            created_at: a.created_at,
-            updated_at: a.updated_at,
-        })),
-        total,
-        page,
-        take,
-        query, // echo-back — FE uses this to restore filter state (list SOP)
+        id: role.id,
+        slug: role.slug,
+        name: roleDisplayName(role.division, role.position),
+        is_system: role.position.is_system,
     };
 }
 
-export async function listPositionOptions(): Promise<ResponsePositionOptionDTO[]> {
-    return prisma.position.findMany({
-        where: { deleted_at: null },
-        select: POSITION_SELECT,
-        orderBy: { name: "asc" },
-    });
-}
-
-export async function getById(id: string): Promise<ResponseUserDTO> {
-    const account = await prisma.account.findFirst({
-        where: { id },
-        include: {
-            position: { select: POSITION_SELECT },
-            user: { select: PROFILE_SELECT },
-        },
-    });
-    if (!account) throw new NotFoundError("User tidak ditemukan");
-
+function toUserDTO(account: AccountWithRole): ResponseUserDTO {
     return {
         id: account.id,
         email: account.email,
         status: account.status,
-        is_restricted: isProtected(account.position),
-        position: {
-            id: account.position.id,
-            name: account.position.name,
-            slug: account.position.slug,
-            is_system: account.position.is_system,
-        },
+        is_restricted: isProtectedRole(account.role),
+        role: toRoleSummary(account.role),
         profile: {
             first_name: account.user?.first_name ?? "",
             last_name: account.user?.last_name ?? null,
@@ -153,62 +76,83 @@ export async function getById(id: string): Promise<ResponseUserDTO> {
     };
 }
 
+// ── exports ───────────────────────────────────────────────────────────────────
+
+export async function list(
+    query: QueryUserDTO,
+    actorId: string,
+): Promise<PaginatedResponse<ResponseUserDTO, QueryUserDTO>> {
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
+    const { search, role_id, status } = query;
+    const where: Prisma.AccountWhereInput = {
+        id: { not: actorId },
+        role: { slug: { not: "developer" } },
+        ...(status && { status }),
+        ...(role_id && { role_id }),
+        ...(search && {
+            OR: [
+                { user: { first_name: { contains: search, mode: "insensitive" } } },
+                { user: { last_name: { contains: search, mode: "insensitive" } } },
+                { email: { contains: search, mode: "insensitive" } },
+            ],
+        }),
+    };
+
+    const [items, total] = await Promise.all([
+        prisma.account.findMany({ where, orderBy: { created_at: "desc" }, skip, take, include: ACCOUNT_INCLUDE }),
+        prisma.account.count({ where }),
+    ]);
+
+    return {
+        items: items.map(toUserDTO),
+        total,
+        page,
+        take,
+        query, // echo-back — FE uses this to restore filter state (list SOP)
+    };
+}
+
+/** Roles for the User form. Roles in hidden Divisions are left out (spec §8). */
+export async function listRoleOptions(): Promise<ResponseRoleOptionDTO[]> {
+    const roles = await prisma.role.findMany({
+        where: { division: { deleted_at: null } },
+        select: ROLE_SELECT,
+        orderBy: [{ division: { name: "asc" } }, { position: { name: "asc" } }],
+    });
+    return roles.map(toRoleSummary);
+}
+
+export async function getById(id: string): Promise<ResponseUserDTO> {
+    const account = await prisma.account.findFirst({ where: { id }, include: ACCOUNT_INCLUDE });
+    if (!account) throw new NotFoundError("User tidak ditemukan");
+    return toUserDTO(account);
+}
+
 export async function create(
     data: Omit<RequestUserDTO, "status">,
+    actorId: string,
 ): Promise<ResponseUserDTO> {
-    const position = await prisma.position.findUnique({
-        where: { id: data.position_id, deleted_at: null },
-    });
-    if (!position) throw new NotFoundError("Posisi tidak ditemukan");
-    assertAssignablePosition(position);
-
     const hashedPw = await hashPassword(data.password);
 
     try {
-        const result = await prisma.$transaction(async (tx) => {
-            const acc = await tx.account.create({
+        return await prisma.$transaction(async (tx) => {
+            await takeLock(tx, RBAC_GRANT);
+            await assertRoleAssignable(tx, { actorId, targetAccountId: null, roleId: data.role_id, via: "user" });
+            const account = await tx.account.create({
                 data: {
                     email: data.email,
                     password: hashedPw,
                     status: "ACTIVE",
-                    position_id: data.position_id,
+                    role_id: data.role_id,
+                    user: { create: { first_name: data.first_name, last_name: data.last_name ?? null } },
                 },
-                include: { position: { select: POSITION_SELECT } },
+                include: ACCOUNT_INCLUDE,
             });
-            const user = await tx.user.create({
-                data: {
-                    account_id: acc.id,
-                    first_name: data.first_name,
-                    last_name: data.last_name ?? null,
-                },
-            });
-            return { acc, user };
+            return toUserDTO(account);
         });
-
-        return {
-            id: result.acc.id,
-            email: result.acc.email,
-            status: result.acc.status,
-            is_restricted: isProtected(result.acc.position),
-            position: {
-                id: result.acc.position.id,
-                name: result.acc.position.name,
-                slug: result.acc.position.slug,
-                is_system: result.acc.position.is_system,
-            },
-            profile: {
-                first_name: result.user.first_name,
-                last_name: result.user.last_name,
-                photo: null,
-                phone: null,
-                whatsapp: null,
-            },
-            created_at: result.acc.created_at,
-            updated_at: result.acc.updated_at,
-        };
     } catch (err) {
-        if (isPrismaUniqueError(err))
-            throw new ConflictError("Email sudah digunakan");
+        if (isPrismaUniqueError(err)) throw new ConflictError("Email sudah digunakan");
         throw err;
     }
 }
@@ -223,103 +167,48 @@ export async function update(
     const { first_name, last_name } = data;
 
     try {
-      const result = await prisma.$transaction(async (tx) => {
-        await tx.user.upsert({
-            where: { account_id: id },
-            create: { account_id: id, first_name: first_name ?? "", last_name: last_name ?? null },
-            update: { first_name, last_name },
+        const result = await prisma.$transaction(async (tx) => {
+            await tx.user.upsert({
+                where: { account_id: id },
+                create: { account_id: id, first_name: first_name ?? "", last_name: last_name ?? null },
+                update: { first_name, last_name },
+            });
+            return tx.account.update({
+                where: { id },
+                data: { updated_at: new Date() },
+                include: ACCOUNT_INCLUDE,
+            });
         });
-        const account = await tx.account.update({
-            where: { id },
-            data: { updated_at: new Date() },
-            include: {
-                position: { select: POSITION_SELECT },
-                user: { select: PROFILE_SELECT },
-            },
-        });
-        return account;
-      });
-
-      return {
-        id: result.id,
-        email: result.email,
-        status: result.status,
-        is_restricted: isProtected(result.position),
-        position: {
-            id: result.position.id,
-            name: result.position.name,
-            slug: result.position.slug,
-            is_system: result.position.is_system,
-        },
-        profile: {
-            first_name: result.user?.first_name ?? "",
-            last_name: result.user?.last_name ?? null,
-            photo: result.user?.photo ?? null,
-            phone: result.user?.phone ?? null,
-            whatsapp: result.user?.whatsapp ?? null,
-        },
-        created_at: result.created_at,
-        updated_at: result.updated_at,
-      };
+        return toUserDTO(result);
     } catch (err) {
-      if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
-      if (isPrismaForeignKeyError(err)) throw new ConflictError("User tidak dapat diperbarui");
-      throw err;
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+        if (isPrismaForeignKeyError(err)) throw new ConflictError("User tidak dapat diperbarui");
+        throw err;
     }
 }
 
-export async function changePosition(
+export async function changeRole(
     id: string,
-    data: Pick<RequestUserDTO, "position_id">,
-    actorId?: string,
+    data: Pick<RequestUserDTO, "role_id">,
+    actorId: string,
 ): Promise<ResponseUserDTO> {
     await fetchManageable(id, actorId);
 
-    const newPos = await prisma.position.findFirst({
-        where: { id: data.position_id, deleted_at: null },
-    });
-    if (!newPos) throw new NotFoundError("Posisi tidak ditemukan");
-    assertAssignablePosition(newPos);
-
     try {
-    const result = await prisma.$transaction(async (tx) => {
-        const acc = await tx.account.update({
-            where: { id },
-            data: { position_id: data.position_id },
-            include: {
-                position: { select: POSITION_SELECT },
-                user: { select: PROFILE_SELECT },
-            },
+        return await prisma.$transaction(async (tx) => {
+            await takeLock(tx, RBAC_GRANT);
+            await assertRoleAssignable(tx, { actorId, targetAccountId: id, roleId: data.role_id, via: "user" });
+            const account = await tx.account.update({
+                where: { id },
+                data: { role_id: data.role_id },
+                include: ACCOUNT_INCLUDE,
+            });
+            await revokeAllTokens(tx, id);
+            return toUserDTO(account);
         });
-        await revokeAllTokens(tx, id);
-        return acc;
-    });
-
-    return {
-        id: result.id,
-        email: result.email,
-        status: result.status,
-        is_restricted: isProtected(result.position),
-        position: {
-            id: result.position.id,
-            name: result.position.name,
-            slug: result.position.slug,
-            is_system: result.position.is_system,
-        },
-        profile: {
-            first_name: result.user?.first_name ?? "",
-            last_name: result.user?.last_name ?? null,
-            photo: result.user?.photo ?? null,
-            phone: result.user?.phone ?? null,
-            whatsapp: result.user?.whatsapp ?? null,
-        },
-        created_at: result.created_at,
-        updated_at: result.updated_at,
-    };
     } catch (err) {
-      if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
-      if (isPrismaForeignKeyError(err)) throw new ConflictError("Posisi tidak dapat ditetapkan");
-      throw err;
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+        throw err;
     }
 }
 
@@ -331,51 +220,27 @@ export async function changeStatus(
     await fetchManageable(id, actorId);
 
     try {
-    const result = await prisma.$transaction(async (tx) => {
-        const current = await tx.account.findUnique({
-            where: { id },
-            select: { id: true, status: true },
-        });
-        if (!current) throw new NotFoundError("User tidak ditemukan");
+        const result = await prisma.$transaction(async (tx) => {
+            const current = await tx.account.findUnique({
+                where: { id },
+                select: { id: true, status: true },
+            });
+            if (!current) throw new NotFoundError("User tidak ditemukan");
 
-        const acc = await tx.account.update({
-            where: { id },
-            data: { status: data.status, updated_at: new Date() },
-            include: {
-                position: { select: POSITION_SELECT },
-                user: { select: PROFILE_SELECT },
-            },
+            const acc = await tx.account.update({
+                where: { id },
+                data: { status: data.status, updated_at: new Date() },
+                include: ACCOUNT_INCLUDE,
+            });
+            if (data.status === "SUSPENDED") {
+                await revokeAllTokens(tx, id);
+            }
+            return acc;
         });
-        if (data.status === "SUSPENDED") {
-            await revokeAllTokens(tx, id);
-        }
-        return acc;
-    });
-
-    return {
-        id: result.id,
-        email: result.email,
-        status: result.status,
-        is_restricted: isProtected(result.position),
-        position: {
-            id: result.position.id,
-            name: result.position.name,
-            slug: result.position.slug,
-            is_system: result.position.is_system,
-        },
-        profile: {
-            first_name: result.user?.first_name ?? "",
-            last_name: result.user?.last_name ?? null,
-            photo: result.user?.photo ?? null,
-            phone: result.user?.phone ?? null,
-            whatsapp: result.user?.whatsapp ?? null,
-        },
-        created_at: result.created_at,
-        updated_at: result.updated_at,
-    };
+        return toUserDTO(result);
     } catch (err) {
-      if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
-      throw err;
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+        throw err;
     }
 }
 
@@ -384,12 +249,14 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
 
     const hashedPw = await hashPassword(newPassword);
 
-    try { await prisma.$transaction(async (tx) => {
-        await tx.account.update({ where: { id }, data: { password: hashedPw } });
-        await revokeAllTokens(tx, id);
-    }); } catch (err) {
-      if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
-      throw err;
+    try {
+        await prisma.$transaction(async (tx) => {
+            await tx.account.update({ where: { id }, data: { password: hashedPw } });
+            await revokeAllTokens(tx, id);
+        });
+    } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+        throw err;
     }
 
     return { success: true };
@@ -399,7 +266,7 @@ export async function hardDelete(id: string, actorId?: string): Promise<{ messag
     if (actorId && id === actorId) throw new ForbiddenError("Tidak dapat mengelola akun sendiri");
     const account = await prisma.account.findFirst({
         where: { id, status: "SUSPENDED" },
-        include: { position: { select: { slug: true, is_system: true } } },
+        include: { role: { select: { slug: true, position: { select: { is_system: true } } } } },
     });
     if (!account) {
         const live = await prisma.account.findFirst({
@@ -413,9 +280,9 @@ export async function hardDelete(id: string, actorId?: string): Promise<{ messag
         }
         throw new NotFoundError("User tidak ditemukan");
     }
-    if (isProtected(account.position)) {
+    if (isProtectedRole(account.role)) {
         throw new ForbiddenError(
-            "Tidak dapat mengelola user dengan posisi Developer atau System",
+            "Tidak dapat mengelola user dengan jabatan Developer atau System",
         );
     }
 
@@ -429,16 +296,6 @@ export async function hardDelete(id: string, actorId?: string): Promise<{ messag
 }
 
 // ── private helpers ───────────────────────────────────────────────────────────
-
-function isProtected(position: { slug: string; is_system: boolean }): boolean {
-    return position.slug === "developer" || position.is_system;
-}
-
-function assertAssignablePosition(position: { slug: string; is_system: boolean }): void {
-    if (isProtected(position)) {
-        throw new ForbiddenError("Posisi Developer atau System hanya dapat ditetapkan melalui RBAC");
-    }
-}
 
 async function revokeAllTokens(
     tx: Prisma.TransactionClient,
@@ -454,12 +311,12 @@ async function fetchManageable(id: string, actorId?: string) {
     if (actorId && id === actorId) throw new ForbiddenError("Tidak dapat mengelola akun sendiri");
     const account = await prisma.account.findFirst({
         where: { id },
-        include: { position: { select: POSITION_SELECT } },
+        include: { role: { select: ROLE_SELECT } },
     });
     if (!account) throw new NotFoundError("User tidak ditemukan");
-    if (isProtected(account.position)) {
+    if (isProtectedRole(account.role)) {
         throw new ForbiddenError(
-            "Tidak dapat mengelola user dengan posisi Developer atau System",
+            "Tidak dapat mengelola user dengan jabatan Developer atau System",
         );
     }
     return account;

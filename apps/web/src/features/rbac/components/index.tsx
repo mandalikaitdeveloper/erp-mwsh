@@ -1,71 +1,55 @@
 import { useMemo } from "react";
-import { Building2, ShieldCheck } from "lucide-react";
+import { ListOrdered, Network } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
-import { DivisionPanel } from "@/features/rbac/division/components";
-import { PositionPanel } from "@/features/rbac/position/components";
+import { OrgChartPanel } from "@/features/rbac/division/components/org-chart-panel";
+import { RankPanel } from "@/features/rbac/position/components/rank-panel";
+import { rbacAccess } from "@/features/rbac/rbac-access";
 
 export function RbacSettingsPage() {
-    usePageTitle("Divisi & Hak Akses");
-    const { has } = usePermissions();
-    const canDivision = has(PERMISSIONS.system.divisionManage);
-    const canPosition = has(PERMISSIONS.system.positionManage);
-
-    const tabs = useMemo(
-        () =>
-            [
-                canDivision && { value: "division", label: "Divisi", icon: Building2 },
-                canPosition && { value: "position", label: "Posisi", icon: ShieldCheck },
-            ].filter(Boolean) as { value: string; label: string; icon: typeof Building2 }[],
-        [canDivision, canPosition],
-    );
+    usePageTitle("Struktur Organisasi");
+    const { perms, isSuperAdmin } = usePermissions();
+    const access = useMemo(() => rbacAccess(perms, isSuperAdmin), [perms, isSuperAdmin]);
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
             <div>
                 <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                    Divisi & Hak Akses
+                    Struktur Organisasi
                 </h1>
                 <p className="text-sm text-muted-foreground font-medium">
-                    Kelola struktur organisasi: divisi, posisi (jabatan), dan hak akses.
+                    Atur divisi, posisi, jabatan, dan hak akses. Klik kotak divisi atau jabatan untuk membuka detailnya.
                 </p>
             </div>
 
-            {tabs.length === 0 ? (
+            {!access.canView ? (
                 <Card className="rounded-md border-border shadow-none">
                     <CardContent className="p-10 text-center text-sm text-muted-foreground">
-                        Anda tidak memiliki akses ke pengaturan RBAC.
+                        Anda tidak memiliki akses ke struktur organisasi.
                     </CardContent>
                 </Card>
             ) : (
-                <Tabs defaultValue={tabs[0].value}>
+                <Tabs defaultValue="chart">
                     <TabsList>
-                        {tabs.map((t) => (
-                            <TabsTrigger key={t.value} value={t.value} className="gap-1.5">
-                                <t.icon className="h-3.5 w-3.5" />
-                                {t.label}
+                        <TabsTrigger value="chart" className="gap-1.5">
+                            <Network className="h-3.5 w-3.5" aria-hidden />
+                            Bagan
+                        </TabsTrigger>
+                        {access.showRankTab && (
+                            <TabsTrigger value="rank" className="gap-1.5">
+                                <ListOrdered className="h-3.5 w-3.5" aria-hidden />
+                                Posisi & Rank
                             </TabsTrigger>
-                        ))}
+                        )}
                     </TabsList>
-                    {canDivision && (
-                        <TabsContent value="division" className="mt-4">
-                            <Card className="rounded-md border-border shadow-none">
-                                <CardContent className="p-4 md:p-6">
-                                    <DivisionPanel />
-                                </CardContent>
-                            </Card>
-                        </TabsContent>
-                    )}
-                    {canPosition && (
-                        <TabsContent value="position" className="mt-4">
-                            <Card className="rounded-md border-border shadow-none">
-                                <CardContent className="p-4 md:p-6">
-                                    <PositionPanel />
-                                </CardContent>
-                            </Card>
+                    <TabsContent value="chart" className="mt-4">
+                        <OrgChartPanel access={access} />
+                    </TabsContent>
+                    {access.showRankTab && (
+                        <TabsContent value="rank" className="mt-4">
+                            <RankPanel access={access} />
                         </TabsContent>
                     )}
                 </Tabs>

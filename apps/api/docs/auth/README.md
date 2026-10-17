@@ -3,9 +3,9 @@
 **Base path**: `/api/auth` (di-mount di `app.ts` via `app.route("/api/auth", authRoute)`; auth & infra di luar namespace core feature `/api/app/[module]`)
 **Source**: `api/src/modules/auth/` (di luar `modules/application/` — infra module)
 **Tests**: `api/src/test/auth/*.test.ts`, `api/src/lib/{password,paseto}.test.ts`
-**Prisma models**: `Account`, `User`, `Division`, `Position`, `Address`, `RefreshToken`, `SuspiciousActivity`
+**Prisma models**: `Account`, `User`, `Division`, `Position`, `Role`, `Address`, `RefreshToken`, `SuspiciousActivity`
 
-> **⚠️ BREAKING MIGRATION:** Tabel `roles`, `role_permissions`, `permissions` **dihapus**. Diganti `divisions` + `positions` (`permissions String[]`). `accounts.role_id` → `accounts.position_id`. Lihat [`docs/application/rbac/README.md`](../application/rbac/README.md) untuk full design.
+> **⚠️ BREAKING MIGRATION:** Account terhubung ke Role (Jabatan) lewat `accounts.role_id`. Role = Division × Position dan menyimpan `permissions String[]`. Position hanya master posisi (rank, flag lintas divisi). Lihat [`docs/application/rbac/README.md`](../application/rbac/README.md) untuk full design.
 **Library**: [`paseto`](https://www.npmjs.com/package/paseto) (panva) v3.local
 
 Modul otentikasi stateless berbasis **PASETO v3.local** dengan refresh-token rotation + reuse detection. Mendukung dua transport klien sekaligus: browser SPA (httpOnly cookie + Authorization header) dan mobile native (Authorization header only). Tidak ada session di Redis — verifikasi access token cuma decrypt + cek `exp` (zero DB hit di hot path).
@@ -32,7 +32,7 @@ Modul otentikasi stateless berbasis **PASETO v3.local** dengan refresh-token rot
 
 ### Out of scope (tidak dihandle di sini)
 
-- **RBAC / role-based authorization** — Dihandle di modul `rbac` (`Division` + `Position`). Token embed `perms: string[]` dari `position.permissions`; enforcement via `requirePerm()` middleware. Lihat [`docs/application/rbac/README.md`](../application/rbac/README.md).
+- **RBAC / role-based authorization** — Dihandle di modul `rbac` (`Division`, `Position`, `Role`). Token embed `perms: string[]` dari `role.permissions`; enforcement via `requirePerm()` middleware. Lihat [`docs/application/rbac/README.md`](../application/rbac/README.md).
 - **Email verification & password reset** — belum diimplementasikan.
 - **OAuth / social login** — modul terpisah saat dibutuhkan.
 - **Account lockout / brute-force protection** — login attempts dibatasi dengan key email+IP yang di-hash dan limiter per-IP; limiter global dan `/refresh` memakai namespace Redis terpisah.
@@ -242,8 +242,11 @@ type LoginResponseData = {
         id: string;
         email: string;
         status: "PENDING" | "ACTIVE" | "SUSPENDED";
-        role: string;                // Position.slug
-        permissions: string[];       // Position.permissions (String[])
+        role: string;                // Role.slug
+        position: { name: string; slug: string }; // master Position dari Role
+        division: { name: string; slug: string }; // Division dari Role
+        permissions: string[];       // Role.permissions (String[])
+        is_system: boolean;          // Role.position.is_system
         profile: { first_name: string; last_name: string | null; photo: string | null };
     };
     accessToken: string;             // "v3.local.<base64url>"
@@ -269,8 +272,11 @@ type MeResponseData = {
         id: string;
         email: string;
         status: "PENDING" | "ACTIVE" | "SUSPENDED";
-        role: string;                // Position.slug
-        permissions: string[];       // Position.permissions (String[])
+        role: string;                // Role.slug
+        position: { name: string; slug: string }; // master Position dari Role
+        division: { name: string; slug: string }; // Division dari Role
+        permissions: string[];       // Role.permissions (String[])
+        is_system: boolean;          // Role.position.is_system
         profile: { first_name: string; last_name: string | null; photo: string | null };
         created_at: string;
     };
@@ -284,7 +290,7 @@ type AccessClaims  = { sub: string; role: string; perms: string[]; type: "access
 type RefreshClaims = { sub: string; jti: string; fid: string; type: "refresh" };
 ```
 
-`sub` = `Account.id`. `role` = `Position.slug`. `perms` = `Position.permissions` snapshot saat login (token = cache; no DB query di hot path). `jti` = ID unik refresh row. `fid` = `family_id` (mengikat satu chain rotation). Klien tidak perlu (dan tidak bisa) baca claims — token opaque karena v3.local di-encrypt.
+`sub` = `Account.id`. `role` = `Role.slug`. `perms` = `Role.permissions` snapshot saat login (token = cache; no DB query di hot path). `jti` = ID unik refresh row. `fid` = `family_id` (mengikat satu chain rotation). Klien tidak perlu (dan tidak bisa) baca claims — token opaque karena v3.local di-encrypt.
 
 ---
 
@@ -334,7 +340,7 @@ Detail wiring (queryKey, mutationKey, invalidation, hook split) ada di **[`./fro
 
 ## 5. Database / Indexes
 
-Skema DB menggunakan **pemisahan credentials vs profile**: model `Account` menyimpan email/password/status/position, sedangkan model `User` menyimpan profil (nama, foto, telepon, dll). **RBAC sepenuhnya tabel-based** (configurable) — bukan enum. 5 positions di-seed: `DEVELOPER`, `SUPER_ADMIN`, `ADMIN`, `MANAGER`, `STAFF`.
+Skema DB menggunakan **pemisahan credentials vs profile**: model `Account` menyimpan email/password/status/role, sedangkan model `User` menyimpan profil (nama, foto, telepon, dll). **RBAC sepenuhnya tabel-based** (configurable) — bukan enum. Seed RBAC membuat Division `system`, Position system (`superadmin`, `developer`) dengan Role system-nya, dan Position level (`c-level`, `manager`, `kepala-unit`, `staff`).
 
 ### 5.1 Model `Account`
 
@@ -344,14 +350,14 @@ model Account {
   email         String         @unique @db.VarChar(100)
   password      String         @db.Text
   status        STATUS         @default(PENDING)
-  position_id   String
-  position      Position       @relation(fields: [position_id], references: [id])
+  role_id       String
+  role          Role           @relation(fields: [role_id], references: [id])
   created_at    DateTime       @default(now())
   updated_at    DateTime       @updatedAt
   user          User?
   refreshTokens RefreshToken[]
 
-  @@index([position_id])
+  @@index([role_id])
   @@index([email, status])
   @@map("accounts")
 }
@@ -390,47 +396,68 @@ model User {
 - `first_name` wajib; `last_name` nullable.
 - `onDelete: Cascade` dari `Account` → delete account otomatis drop profil.
 
-### 5.3 Model `Division` & `Position` (RBAC)
+### 5.3 Model `Division`, `Position` & `Role` (RBAC)
 
-> **⚠️ Diganti dari `Role`/`Permission`/`RolePermission`** — lihat [`docs/application/rbac/README.md`](../application/rbac/README.md) untuk full design & migration guide.
+> Desain lengkap dan migrasi ada di [`docs/application/rbac/README.md`](../application/rbac/README.md).
 
 ```prisma
 model Division {
   id         String     @id @default(uuid())
   name       String     @db.VarChar(100)
   slug       String     @unique @db.VarChar(100)
-  is_active  Boolean    @default(true)
+  parent_id  String?
+  parent     Division?  @relation("DivisionTree", fields: [parent_id], references: [id], onDelete: Restrict)
+  children   Division[] @relation("DivisionTree")
+  roles      Role[]
   created_at DateTime   @default(now())
   updated_at DateTime   @updatedAt
   deleted_at DateTime?
-  positions  Position[]
 
+  @@index([parent_id])
   @@index([deleted_at])
   @@map("divisions")
 }
 
 model Position {
+  id                String   @id @default(uuid())
+  name              String   @db.VarChar(100)
+  slug              String   @unique @db.VarChar(100)
+  rank              Int?
+  is_cross_division Boolean  @default(false)
+  is_system         Boolean  @default(false)
+  roles             Role[]
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@index([name])
+  @@index([rank])
+  @@map("positions")
+}
+
+model Role {
   id          String    @id @default(uuid())
+  slug        String    @unique @db.VarChar(200)
   division_id String
   division    Division  @relation(fields: [division_id], references: [id])
-  name        String    @db.VarChar(100)
-  slug        String    @unique @db.VarChar(100)
-  permissions String[]  // permission keys, e.g. ["inventory:view", "inventory:create"]
-  is_system   Boolean   @default(false)
+  position_id String
+  position    Position  @relation(fields: [position_id], references: [id])
+  permissions String[]
+  accounts    Account[]
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
-  deleted_at  DateTime?
-  accounts    Account[]
 
+  @@unique([division_id, position_id])
   @@index([division_id])
-  @@index([deleted_at])
-  @@map("positions")
+  @@index([position_id])
+  @@map("roles")
 }
 ```
 
-- 5 roles di-seed: `DEVELOPER`, `SUPER_ADMIN`, `ADMIN`, `MANAGER`, `STAFF`. Register assign `STAFF` (`DEFAULT_ROLE_SLUG`).
+- Role (Jabatan) = pasangan unik Division × Position. Permission disimpan di `Role.permissions`.
+- Position adalah master posisi lintas Division: `rank` dan `is_cross_division`. Position tidak menyimpan permission.
 - `Role.slug` = nilai yang masuk ke PASETO `AccessClaims.role`.
-- `Permission.key` = string yang masuk ke `AccessClaims.perms[]`.
+- `Role.permissions` = daftar key yang masuk ke `AccessClaims.perms[]`.
+- `Role.position.is_system` = nilai `AccessClaims.is_system`.
 
 ### 5.4 Model `RefreshToken`
 

@@ -16,6 +16,7 @@
         "seed": "bun prisma/seed.ts",
     "db:seed": "bun prisma/seed.ts",
     "db:seed:charge-categories": "bun prisma/seed-charge-categories.ts",
+    "db:seed:rbac": "bun prisma/seed-rbac.ts",
     "db:reset-purchase-v15": "NODE_ENV=test ALLOW_PURCHASE_V15_RESET=1 bun scripts/reset-purchase-v15.ts",
         "worker": "bun src/worker.ts",
         "worker:dev": "bun --hot src/worker.ts",

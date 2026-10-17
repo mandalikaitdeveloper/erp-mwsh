@@ -1,60 +1,29 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { listMasterUsers } from "../../../modules/application/master/user/user.service.js";
+import { cleanupRbacFixtures, createRoleFixture } from "../../fixtures/rbac.js";
 
 const PREFIX = `mu-svc-${Date.now()}`;
-let divId: string;
-let normalPosId: string;
-let sysPosId: string;
-let devPosId: string;
-let devPosCreated = false;
-const acctIds: string[] = [];
 
 beforeAll(async () => {
-  const div = await prisma.division.create({ data: { name: "MU Svc Div", slug: `${PREFIX}-div` } });
-  divId = div.id;
+  const normal = await createRoleFixture(PREFIX, "staff");
+  const sys = await createRoleFixture(PREFIX, "sys", { isSystem: true });
+  // The test reset seeds the `developer` Role (src/test/setup.ts → seedRbac).
+  const developer = await prisma.role.findUniqueOrThrow({ where: { slug: "developer" } });
 
-  const normal = await prisma.position.create({
-    data: { division_id: divId, name: "MU Staff", slug: `${PREFIX}-staff`, permissions: [], is_system: false },
-  });
-  normalPosId = normal.id;
-
-  const sys = await prisma.position.create({
-    data: { division_id: divId, name: "MU Sys", slug: `${PREFIX}-sys`, permissions: [], is_system: true },
-  });
-  sysPosId = sys.id;
-
-  // 'developer' slug is @unique and the filter checks it literally — upsert so we don't collide.
-  const existingDev = await prisma.position.findUnique({ where: { slug: "developer" } });
-  if (existingDev) {
-    devPosId = existingDev.id;
-  } else {
-    const dev = await prisma.position.create({
-      data: { division_id: divId, name: "MU Dev", slug: "developer", permissions: [], is_system: false },
+  const mk = async (email: string, status: "ACTIVE" | "SUSPENDED", roleId: string, first: string, last: string | null) => {
+    await prisma.account.create({
+      data: { email, password: "x", status, role_id: roleId, user: { create: { first_name: first, last_name: last } } },
     });
-    devPosId = dev.id;
-    devPosCreated = true;
-  }
-
-  const mk = async (email: string, status: "ACTIVE" | "SUSPENDED", positionId: string, first: string, last: string | null) => {
-    const a = await prisma.account.create({
-      data: { email, password: "x", status, position_id: positionId, user: { create: { first_name: first, last_name: last } } },
-    });
-    acctIds.push(a.id);
   };
 
-  await mk(`${PREFIX}-anna@t.local`, "ACTIVE", normalPosId, "Anna", "Smith");   // appears
-  await mk(`${PREFIX}-bob@t.local`, "SUSPENDED", normalPosId, "Bob", "Jones");  // excluded: suspended
-  await mk(`${PREFIX}-sys@t.local`, "ACTIVE", sysPosId, "Sysuser", null);       // excluded: is_system
-  await mk(`${PREFIX}-dev@t.local`, "ACTIVE", devPosId, "Devon", null);         // excluded: developer slug
+  await mk(`${PREFIX}-anna@t.local`, "ACTIVE", normal.roleId, "Anna", "Smith");   // appears
+  await mk(`${PREFIX}-bob@t.local`, "SUSPENDED", normal.roleId, "Bob", "Jones");  // excluded: suspended
+  await mk(`${PREFIX}-sys@t.local`, "ACTIVE", sys.roleId, "Sysuser", null);       // excluded: system Position
+  await mk(`${PREFIX}-dev@t.local`, "ACTIVE", developer.id, "Devon", null);       // excluded: developer slug
 });
 
-afterAll(async () => {
-  await prisma.account.deleteMany({ where: { id: { in: acctIds } } }); // cascade → user
-  await prisma.position.deleteMany({ where: { id: { in: [normalPosId, sysPosId] } } });
-  if (devPosCreated) await prisma.position.delete({ where: { id: devPosId } });
-  await prisma.division.delete({ where: { id: divId } });
-});
+afterAll(() => cleanupRbacFixtures(PREFIX));
 
 describe("listMasterUsers", () => {
   test("returns only ACTIVE, non-system, non-developer users with a profile", async () => {

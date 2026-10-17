@@ -15,8 +15,8 @@ export async function listUsersHandler(c: Context<{ Variables: { user: RequestUs
   return sendSuccess(c, await UserService.list(query, c.var.user.id));
 }
 
-export async function listPositionOptionsHandler(c: Context) {
-  return sendSuccess(c, await UserService.listPositionOptions());
+export async function listRoleOptionsHandler(c: Context) {
+  return sendSuccess(c, await UserService.listRoleOptions());
 }
 
 export async function getUserHandler(c: Context) {
@@ -26,8 +26,8 @@ export async function getUserHandler(c: Context) {
 
 export async function createUserHandler(c: Context<{ Variables: { user: RequestUser } }>) {
   const body = getValidated<Omit<RequestUserDTO, 'status'>>(c, "json");
-  const result = await UserService.create(body);
-  await logActivity(c, "CREATE", `User created: ${result.email}`);
+  const result = await UserService.create(body, c.var.user.id);
+  await logActivity(c, "CREATE", `User created: ${result.email} (${result.role.name})`);
   return sendSuccess(c, result, 201);
 }
 
@@ -39,11 +39,11 @@ export async function updateUserProfileHandler(c: Context) {
   return sendSuccess(c, result);
 }
 
-export async function changeUserPositionHandler(c: Context) {
+export async function changeUserRoleHandler(c: Context<{ Variables: { user: RequestUser } }>) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
-  const body = getValidated<Pick<RequestUserDTO, 'position_id'>>(c, "json");
-  const result = await UserService.changePosition(id, body, c.var.user.id);
-  await logActivity(c, "UPDATE", `User position changed: ${id} → ${result.position.name}`);
+  const body = getValidated<Pick<RequestUserDTO, 'role_id'>>(c, "json");
+  const result = await UserService.changeRole(id, body, c.var.user.id);
+  await logActivity(c, "UPDATE", `User role changed: ${id} → ${result.role.name}`);
   return sendSuccess(c, result);
 }
 

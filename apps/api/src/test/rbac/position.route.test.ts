@@ -1,265 +1,104 @@
-import { afterAll, describe, test, expect, beforeAll } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import app from "../../app.js";
-import prisma from "../../config/prisma.js";
 import { encryptAccess } from "../../lib/paseto.js";
-import { getAllPermissions } from "../../lib/permissions.js";
-import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
+import { ResponsePositionSchema } from "../../modules/application/rbac/position/position.schema.js";
+import { cleanupRbacFixtures } from "../fixtures/rbac.js";
+import { TEST_STAFF_ID } from "../setup.js";
 
-const ALL_PERMS = getAllPermissions().map((p) => p.key);
-const PREFIX = `rptst-${Date.now()}`;
-const ACTOR_EMAIL = `${PREFIX}@test.local`;
-let superToken: string;
+const BASE = "/api/app/rbac/positions";
+const PREFIX = `prt-${Date.now()}`;
+const ID = "11111111-1111-4111-8111-111111111111";
+const json = { "Content-Type": "application/json" };
+const staffToken = (perms: string[]) =>
+    encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
+
 let noPermToken: string;
+let positionToken: string;
+let roleToken: string;
+let assignOnlyToken: string;
 
 beforeAll(async () => {
-    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS, is_system: true, email: ACTOR_EMAIL });
-    noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local" });
+    noPermToken = await staffToken([]);
+    positionToken = await staffToken(["system:position:manage"]);
+    roleToken = await staffToken(["system:role:manage"]);
+    assignOnlyToken = await staffToken(["system:account:assign"]);
 });
 
-afterAll(async () => {
-    await prisma.loggingActivity.deleteMany({ where: { email: ACTOR_EMAIL } });
-    await prisma.position.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-    await prisma.division.deleteMany({ where: { slug: { startsWith: PREFIX } } });
-});
+afterAll(() => cleanupRbacFixtures(PREFIX));
 
-const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
-const json = { "Content-Type": "application/json" };
-
-describe("GET /api/app/rbac/positions", () => {
-    test("401 without token", async () => {
-        const res = await app.request("/api/app/rbac/positions");
-        expect(res.status).toBe(401);
+const send = (method: string, path: string, token?: string, body?: object) =>
+    app.request(`${BASE}${path}`, {
+        method,
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? json : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
     });
 
-    test("403 without permission", async () => {
-        const res = await app.request("/api/app/rbac/positions", { headers: auth(noPermToken) });
-        expect(res.status).toBe(403);
-    });
-});
+const MUTATIONS: Array<[string, string, object?]> = [
+    ["POST", "", { name: "x" }],
+    ["PATCH", `/${ID}`, { name: "x" }],
+    ["PUT", "/order", { ids: [ID] }],
+    ["DELETE", `/${ID}`],
+];
 
-describe("POST /api/app/rbac/positions", () => {
-    test("201 creates position with server-generated slug", async () => {
-        const div = await prisma.division.create({
-            data: { name: "PosRouteDiv", slug: `${PREFIX}-prd` },
-        });
-        const name = `${PREFIX} Test Position`;
-        const res = await app.request("/api/app/rbac/positions", {
-            method: "POST",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({
-                division_id: div.id,
-                name,
-                permissions: [],
-            }),
-        });
-        expect(res.status).toBe(201);
-        const body = (await res.json()) as { data: { id: string; slug: string } };
-        expect(body.data.slug).toBe(`${PREFIX}-test-position`);
-        await prisma.position.delete({ where: { id: body.data.id } });
-        await prisma.division.delete({ where: { id: div.id } });
+describe("Position routes — auth", () => {
+    test("401 without a token and 403 without an RBAC key", async () => {
+        for (const [method, path, body] of [["GET", ""] as [string, string], ...MUTATIONS]) {
+            expect((await send(method, path, undefined, body)).status).toBe(401);
+            expect((await send(method, path, noPermToken, body)).status).toBe(403);
+        }
     });
 
-    test("ignores client-supplied slug in body", async () => {
-        const div = await prisma.division.create({
-            data: { name: "PosIgnoreSlugDiv", slug: `${PREFIX}-pisd` },
-        });
-        const name = `${PREFIX} Ignore Slug Pos`;
-        const res = await app.request("/api/app/rbac/positions", {
-            method: "POST",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({
-                division_id: div.id,
-                name,
-                slug: "client-slug-should-be-ignored",
-                permissions: [],
-            }),
-        });
-        expect(res.status).toBe(201);
-        const body = (await res.json()) as { data: { id: string; slug: string } };
-        expect(body.data.slug).toBe(`${PREFIX}-ignore-slug-pos`);
-        expect(body.data.slug).not.toBe("client-slug-should-be-ignored");
-        await prisma.position.delete({ where: { id: body.data.id } });
-        await prisma.division.delete({ where: { id: div.id } });
+    test("PUT order: 413 for a body over 64 KiB", async () => {
+        expect((await send("PUT", "/order", positionToken, { ids: Array(3_000).fill(ID) })).status).toBe(413);
     });
 
-    test("422 on invalid permission key at create", async () => {
-        // Create must validate keys the same way PUT /:id/permissions does —
-        // otherwise unknown/legacy keys enter the DB through the create path.
-        const div = await prisma.division.create({
-            data: { name: "PosBadPermDiv", slug: `${PREFIX}-pbpd` },
-        });
-        const res = await app.request("/api/app/rbac/positions", {
-            method: "POST",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({
-                division_id: div.id,
-                name: `${PREFIX} Bad Perm Pos`,
-                permissions: ["inventory:view"],
-            }),
-        });
-        expect(res.status).toBe(422);
-        await prisma.division.delete({ where: { id: div.id } });
-    });
-
-    test("409 on duplicate name", async () => {
-        const div = await prisma.division.create({
-            data: { name: "PosDupDiv", slug: `${PREFIX}-pdd` },
-        });
-        const name = `${PREFIX} Dup Position`;
-        await prisma.position.create({
-            data: { division_id: div.id, name, slug: `${PREFIX}-dup-seed`, permissions: [] },
-        });
-        const res = await app.request("/api/app/rbac/positions", {
-            method: "POST",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ division_id: div.id, name, permissions: [] }),
-        });
-        expect(res.status).toBe(409);
-        await prisma.position.deleteMany({ where: { division_id: div.id } });
-        await prisma.division.delete({ where: { id: div.id } });
-    });
-
-    test("404 for a missing Division", async () => {
-        const res = await app.request("/api/app/rbac/positions", {
-            method: "POST",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({
-                division_id: "11111111-1111-4111-8111-111111111111",
-                name: `${PREFIX} Missing Division`,
-                permissions: [],
-            }),
-        });
-        expect(res.status).toBe(404);
-    });
-
-    test("404 for a hidden Division", async () => {
-        const hidden = await prisma.division.create({
-            data: {
-                name: `${PREFIX} Hidden Division`,
-                slug: `${PREFIX}-hidden-division`,
-                deleted_at: new Date(),
-            },
-        });
-        const res = await app.request("/api/app/rbac/positions", {
-            method: "POST",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({
-                division_id: hidden.id,
-                name: `${PREFIX} Hidden Target`,
-                permissions: [],
-            }),
-        });
-        expect(res.status).toBe(404);
-    });
-
-    test("strips is_system on create and update", async () => {
-        const div = await prisma.division.create({
-            data: { name: `${PREFIX} System Boundary Division`, slug: `${PREFIX}-system-boundary-div` },
-        });
-        const createRes = await app.request("/api/app/rbac/positions", {
-            method: "POST",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({
-                division_id: div.id,
-                name: `${PREFIX} System Boundary`,
-                permissions: [],
-                is_system: true,
-            }),
-        });
-        expect(createRes.status).toBe(201);
-        const createdBody = (await createRes.json()) as { data: { id: string; is_system: boolean } };
-        expect(createdBody.data.is_system).toBe(false);
-        expect(
-            (await prisma.position.findUniqueOrThrow({ where: { id: createdBody.data.id } })).is_system,
-        ).toBe(false);
-
-        const updateRes = await app.request(`/api/app/rbac/positions/${createdBody.data.id}`, {
-            method: "PATCH",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ is_system: true }),
-        });
-        expect(updateRes.status).toBe(200);
-        const updatedBody = (await updateRes.json()) as { data: { is_system: boolean } };
-        expect(updatedBody.data.is_system).toBe(false);
-        expect(
-            (await prisma.position.findUniqueOrThrow({ where: { id: createdBody.data.id } })).is_system,
-        ).toBe(false);
+    test("account:assign reads only; role:manage may create but not edit, order or delete", async () => {
+        expect((await send("GET", "", assignOnlyToken)).status).toBe(200);
+        for (const [method, path, body] of MUTATIONS) {
+            expect((await send(method, path, assignOnlyToken, body)).status).toBe(403);
+        }
+        expect((await send("POST", "", roleToken, { name: `${PREFIX} By Role` })).status).toBe(201);
+        for (const [method, path, body] of MUTATIONS.slice(1)) {
+            expect((await send(method, path, roleToken, body)).status).toBe(403);
+        }
     });
 });
 
-describe("PATCH /api/app/rbac/positions/:id", () => {
-    test("404 moving a Position to a hidden Division keeps its original Division", async () => {
-        const originalDivision = await prisma.division.create({
-            data: {
-                name: `${PREFIX} Original Update Division`,
-                slug: `${PREFIX}-original-update-division`,
-            },
-        });
-        const hiddenDivision = await prisma.division.create({
-            data: {
-                name: `${PREFIX} Hidden Route Update Division`,
-                slug: `${PREFIX}-hidden-route-update-division`,
-                deleted_at: new Date(),
-            },
-        });
-        const position = await prisma.position.create({
-            data: {
-                division_id: originalDivision.id,
-                name: `${PREFIX} Hidden Move Route`,
-                slug: `${PREFIX}-hidden-move-route`,
-                permissions: [],
-            },
-        });
-
-        const res = await app.request(`/api/app/rbac/positions/${position.id}`, {
-            method: "PATCH",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ division_id: hiddenDivision.id }),
-        });
-        expect(res.status).toBe(404);
-
-        const persisted = await prisma.position.findUniqueOrThrow({
-            where: { id: position.id },
-            select: { division_id: true },
-        });
-        expect(persisted.division_id).toBe(originalDivision.id);
-    });
-});
-
-describe("PUT /api/app/rbac/positions/:id/permissions", () => {
-    test("200 replaces permissions", async () => {
-        const div = await prisma.division.create({
-            data: { name: "PermRouteDiv", slug: `${PREFIX}-prd2` },
-        });
-        const pos = await prisma.position.create({
-            data: { division_id: div.id, name: "PP", slug: `${PREFIX}-pp`, permissions: [] },
-        });
-        const res = await app.request(`/api/app/rbac/positions/${pos.id}/permissions`, {
-            method: "PUT",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ permissions: ["system:division:manage"] }),
-        });
+describe("Position routes — behaviour", () => {
+    test("GET returns contract-valid rows; include_system is a strict boolean", async () => {
+        const res = await send("GET", "?include_system=true", positionToken);
         expect(res.status).toBe(200);
-        const body = (await res.json()) as { data: { permissions: string[] } };
-        expect(body.data.permissions).toContain("system:division:manage");
-        await prisma.position.delete({ where: { id: pos.id } });
-        await prisma.division.delete({ where: { id: div.id } });
+        const body = (await res.json()) as { data: unknown };
+        expect(ResponsePositionSchema.array().safeParse(body.data).success).toBe(true);
+        expect((await send("GET", "?include_system=yes", positionToken)).status).toBe(422);
     });
 
-    test("422 on invalid permission key", async () => {
-        const div = await prisma.division.create({
-            data: { name: "BadPermDiv", slug: `${PREFIX}-bpd` },
-        });
-        const pos = await prisma.position.create({
-            data: { division_id: div.id, name: "BP", slug: `${PREFIX}-bp`, permissions: [] },
-        });
-        const res = await app.request(`/api/app/rbac/positions/${pos.id}/permissions`, {
-            method: "PUT",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ permissions: ["invalid:key:xxx"] }),
-        });
-        expect(res.status).toBe(422);
-        await prisma.position.delete({ where: { id: pos.id } });
-        await prisma.division.delete({ where: { id: div.id } });
+    test("PUT /order: 422 for duplicate ids, 409 POSITION_ORDER_STALE for a stale set, 200 for the full set", async () => {
+        expect((await send("PUT", "/order", positionToken, { ids: [ID, ID] })).status).toBe(422);
+        const stale = await send("PUT", "/order", positionToken, { ids: [ID] });
+        expect(stale.status).toBe(409);
+        expect(((await stale.json()) as { code: string }).code).toBe("POSITION_ORDER_STALE");
+
+        const list = (await (await send("GET", "", positionToken)).json()) as { data: Array<{ id: string }> };
+        const ok = await send("PUT", "/order", positionToken, { ids: list.data.map((p) => p.id) });
+        expect(ok.status).toBe(200);
+    });
+
+    test("PATCH and DELETE of a system Position return 403", async () => {
+        const all = (await (await send("GET", "?include_system=true", positionToken)).json()) as {
+            data: Array<{ id: string; is_system: boolean }>;
+        };
+        const system = all.data.find((p) => p.is_system);
+        if (!system) throw new Error("seeded system Position missing");
+        expect((await send("PATCH", `/${system.id}`, positionToken, { name: `${PREFIX} X` })).status).toBe(403);
+        expect((await send("DELETE", `/${system.id}`, positionToken)).status).toBe(403);
+    });
+
+    test("POST 409 for a duplicate name; DELETE 200 for an unused Position", async () => {
+        const created = await send("POST", "", positionToken, { name: `${PREFIX} Temp` });
+        expect(created.status).toBe(201);
+        const { data } = (await created.json()) as { data: { id: string } };
+        expect((await send("POST", "", positionToken, { name: `${PREFIX} temp` })).status).toBe(409);
+        expect((await send("DELETE", `/${data.id}`, positionToken)).status).toBe(200);
     });
 });

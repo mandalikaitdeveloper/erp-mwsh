@@ -5,17 +5,35 @@ import { PURCHASE_CHARGE_CATEGORY_SEEDS, seedPurchaseChargeCategories } from "..
 
 const seededSlugs = PURCHASE_CHARGE_CATEGORY_SEEDS.filter((seed) => !seed.is_system).map((seed) => seed.slug);
 const READ = PERMISSIONS.master.chargeCategoryRead;
+const ROLE_SLUG = "staff-purchasing";
+const FIXTURE_DIVISION_SLUG = "cc-seed-purchasing";
 let restorePermissions: string[] | null = null;
+let createdRoleFixture = false;
 
 const cleanup = async () => {
     await prisma.purchaseChargeCategory.deleteMany({ where: { slug: { in: seededSlugs }, charges: { none: {} } } });
     if (restorePermissions) {
-        await prisma.position.update({ where: { slug: "staff-purchasing" }, data: { permissions: restorePermissions } });
+        await prisma.role.update({ where: { slug: ROLE_SLUG }, data: { permissions: restorePermissions } });
         restorePermissions = null;
+    }
+    if (createdRoleFixture) {
+        await prisma.role.deleteMany({ where: { slug: ROLE_SLUG } });
+        await prisma.division.deleteMany({ where: { slug: FIXTURE_DIVISION_SLUG } });
+        createdRoleFixture = false;
     }
 };
 beforeEach(cleanup);
 afterEach(cleanup);
+
+// The test DB does not hold dev fixtures. Create the Role this seed targets when it is missing.
+async function staffPurchasingRole() {
+    const existing = await prisma.role.findUnique({ where: { slug: ROLE_SLUG } });
+    if (existing) return existing;
+    const division = await prisma.division.create({ data: { name: "CC Seed Purchasing", slug: FIXTURE_DIVISION_SLUG } });
+    const staff = await prisma.position.findUniqueOrThrow({ where: { slug: "staff" } });
+    createdRoleFixture = true;
+    return prisma.role.create({ data: { slug: ROLE_SLUG, division_id: division.id, position_id: staff.id, permissions: [] } });
+}
 
 describe("seedPurchaseChargeCategories", () => {
     test("creates every category with its classification and is idempotent", async () => {
@@ -38,13 +56,12 @@ describe("seedPurchaseChargeCategories", () => {
         expect(await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: "freight" } })).toMatchObject({ name: "Freight Laut", billed_by: "SUPPLIER", is_active: false });
     });
 
-    test("grants the picker permission to Staff Purchasing once, keeping its other permissions", async () => {
-        const position = await prisma.position.findUnique({ where: { slug: "staff-purchasing" } });
-        if (!position) throw new Error("test DB must have the staff-purchasing position");
-        restorePermissions = position.permissions;
-        await prisma.position.update({ where: { slug: "staff-purchasing" }, data: { permissions: ["purchase:po:local:read"] } });
+    test("grants the picker permission to the Staff Purchasing Role once, keeping its other permissions", async () => {
+        const role = await staffPurchasingRole();
+        restorePermissions = role.permissions;
+        await prisma.role.update({ where: { slug: ROLE_SLUG }, data: { permissions: ["purchase:po:local:read"] } });
         expect((await seedPurchaseChargeCategories(prisma)).permissionGranted).toBe(true);
         expect((await seedPurchaseChargeCategories(prisma)).permissionGranted).toBe(false);
-        expect((await prisma.position.findUniqueOrThrow({ where: { slug: "staff-purchasing" } })).permissions).toEqual(["purchase:po:local:read", READ]);
+        expect((await prisma.role.findUniqueOrThrow({ where: { slug: ROLE_SLUG } })).permissions).toEqual(["purchase:po:local:read", READ]);
     });
 });

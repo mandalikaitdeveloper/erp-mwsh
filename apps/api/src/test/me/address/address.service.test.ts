@@ -14,13 +14,13 @@ const PREFIX = `addrsvc-${Date.now()}`;
 let userId: string;
 
 beforeAll(async () => {
-    const position = await prisma.position.findUniqueOrThrow({ where: { slug: "staff" } });
+    const staffRole = await prisma.role.findUniqueOrThrow({ where: { slug: "staff" } });
     const account = await prisma.account.create({
         data: {
             email:       `${PREFIX}@example.com`,
             password:    await hashPassword("Pass1!"),
             status:      "ACTIVE",
-            position_id: position.id,
+            role_id: staffRole.id,
         },
     });
     const user = await prisma.user.create({

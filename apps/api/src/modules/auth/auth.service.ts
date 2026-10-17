@@ -14,6 +14,28 @@ import { redisClient } from "../../config/redis.js";
 import { logger } from "../../lib/logger.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
 import type { RefreshClaims } from "../../lib/paseto.js";
+import type { Prisma } from "@prisma/client";
+
+const SESSION_ROLE_SELECT = {
+    slug: true,
+    permissions: true,
+    division: { select: { name: true, slug: true } },
+    position: { select: { name: true, slug: true, is_system: true } },
+} satisfies Prisma.RoleSelect;
+
+type SessionRole = Prisma.RoleGetPayload<{ select: typeof SESSION_ROLE_SELECT }>;
+
+// The session shape stays as before #109 (plan refinement 1): `role` is the Role
+// slug, `position` and `division` are the master names. The FE builds the display name.
+function sessionAccess(role: SessionRole) {
+    return {
+        role: role.slug,
+        position: { name: role.position.name, slug: role.position.slug },
+        division: role.division,
+        permissions: role.permissions,
+        is_system: role.position.is_system,
+    };
+}
 
 /** Revoked/rotated credentials must not spend the active account's rate-limit quota. */
 export async function getActiveRefreshRateLimitAccount(claims: RefreshClaims): Promise<string | null> {
@@ -66,7 +88,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     const account = await prisma.account.findUnique({
         where: { email: input.email },
         include: {
-            position: { select: { name: true, slug: true, permissions: true, is_system: true, division: { select: { name: true, slug: true } } } },
+            role: { select: SESSION_ROLE_SELECT },
             user: true,
         },
     });
@@ -95,10 +117,10 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
         },
     });
 
-    const perms = account.position.permissions;
+    const access = sessionAccess(account.role);
 
     const [accessToken, refreshToken] = await Promise.all([
-        encryptAccess({ sub: account.id, role: account.position.slug, perms, is_system: account.position.is_system, email: account.email }),
+        encryptAccess({ sub: account.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: account.email }),
         encryptRefresh({ sub: account.id, jti, fid: familyId }),
     ]);
 
@@ -107,11 +129,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
             id: account.id,
             email: account.email,
             status: account.status,
-            role: account.position.slug,
-            position: { name: account.position.name, slug: account.position.slug },
-            division: account.position.division,
-            permissions: perms,
-            is_system: account.position.is_system,
+            ...access,
             profile: {
                 first_name: account.user?.first_name ?? "",
                 last_name: account.user?.last_name ?? null,
@@ -187,10 +205,10 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
         throw new UnauthorizedError("Refresh token reuse detected");
     }
 
-    // Fetch current position + permissions for new access token
+    // Fetch the current Role + permissions for the new access token
     const account = await prisma.account.findUnique({
         where: { id: record.account_id },
-        include: { position: { select: { slug: true, permissions: true, is_system: true } } },
+        include: { role: { select: { slug: true, permissions: true, position: { select: { is_system: true } } } } },
     });
 
     try {
@@ -203,10 +221,14 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
         throw error;
     }
 
-    const perms = account.position.permissions;
-
     const [accessToken, refreshToken] = await Promise.all([
-        encryptAccess({ sub: account.id, role: account.position.slug, perms, is_system: account.position.is_system, email: account.email }),
+        encryptAccess({
+            sub: account.id,
+            role: account.role.slug,
+            perms: account.role.permissions,
+            is_system: account.role.position.is_system,
+            email: account.email,
+        }),
         encryptRefresh({ sub: account.id, jti: newJtiValue, fid: claims.fid }),
     ]);
 
@@ -256,24 +278,18 @@ export async function me(sub: string) {
         where: { id: sub },
         include: {
             user: true,
-            position: { select: { name: true, slug: true, permissions: true, is_system: true, division: { select: { name: true, slug: true } } } },
+            role: { select: SESSION_ROLE_SELECT },
         },
     });
 
     assertActiveAccount(account);
-
-    const perms = account.position.permissions;
 
     return {
         account: {
             id: account.id,
             email: account.email,
             status: account.status,
-            role: account.position.slug,
-            position: { name: account.position.name, slug: account.position.slug },
-            division: account.position.division,
-            permissions: perms,
-            is_system: account.position.is_system,
+            ...sessionAccess(account.role),
             profile: {
                 first_name: account.user?.first_name ?? "",
                 last_name: account.user?.last_name ?? null,

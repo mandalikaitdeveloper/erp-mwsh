@@ -2,27 +2,32 @@
 
 **Base path**: `/api/app/rbac/divisions`
 **Source**: `src/modules/application/rbac/division/`
-**Tests**: `src/test/rbac/division/`
+**Shared schema**: `packages/shared/src/rbac/division/division.schema.ts`
+**Tests**: `src/test/rbac/division.service.test.ts`, `src/test/rbac/division.route.test.ts`
 **Prisma model**: `Division`
 
-Modul ini mengelola data Divisi (grouping tingkat teratas untuk organisasi). Setiap Division dapat memiliki banyak Position.
+Modul ini mengelola pohon Divisi. Setiap Division boleh punya satu induk (`parent_id`) dan banyak sub-divisi. Role (Division × Position) bernaung di Division.
 
 ---
 
 ## 1. Scope & Fitur
 
-| Fitur                | Endpoint                                       | Catatan                                                                                                                        |
-| :------------------- | :--------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
-| List Division        | `GET /api/app/rbac/divisions`                  | Mendukung paginasi dan pencarian (name).                                                                                       |
-| Detail Division      | `GET /api/app/rbac/divisions/:id`              | Menampilkan detail berdasarkan UUID.                                                                                           |
-| Create Division      | `POST /api/app/rbac/divisions`                 | Slug **auto-generated** dari `name` (server-side, immutable). Validasi nama duplikat.                                          |
-| Update Division      | `PATCH /api/app/rbac/divisions/:id`            | Edit `name` saja — slug tidak pernah berubah. Validasi nama duplikat.                                                          |
-| Change Visibility    | `PATCH /api/app/rbac/divisions/:id/visibility` | `?action=hide` soft-delete; `?action=show` restore. 409 jika sudah dalam state tersebut atau masih ada akun aktif (hide only). |
-| Hard Delete Division | `DELETE /api/app/rbac/divisions/:id/hard`      | Hapus fisik. Gagal (409) jika masih ada Position.                                                                              |
+| Fitur                | Endpoint                                       | Gate                     | Catatan                                                                                                   |
+| :------------------- | :--------------------------------------------- | :----------------------- | :-------------------------------------------------------------------------------------------------------- |
+| List Division        | `GET /api/app/rbac/divisions`                  | `READ_ANY`               | Daftar datar Division aktif untuk picker. Filter `parent_id`, `search`; paginasi.                         |
+| Tree Division        | `GET /api/app/rbac/divisions/tree`             | `READ_ANY`               | Pohon Division aktif dengan Role dan `account_count`.                                                     |
+| Detail Division      | `GET /api/app/rbac/divisions/:id`              | `READ_ANY`               | Division aktif saja. Division tersembunyi → 404.                                                          |
+| Create Division      | `POST /api/app/rbac/divisions`                 | `system:division:manage` | Slug dibuat server dari `name`. Induk harus aktif. Nama unik di antara saudara.                           |
+| Update Division      | `PATCH /api/app/rbac/divisions/:id`            | `system:division:manage` | Ubah `name` dan/atau `parent_id` (pindah induk). Slug tidak berubah.                                      |
+| Change Visibility    | `PATCH /api/app/rbac/divisions/:id/visibility` | `system:division:manage` | `?action=hide` set `deleted_at`; `?action=show` hapus `deleted_at`.                                       |
+| Hard Delete Division | `DELETE /api/app/rbac/divisions/:id/hard`      | `system:division:manage` | Hapus fisik. Ditolak jika ada sub-divisi atau Role.                                                       |
 
-### Out of scope (tidak dihandle di sini)
+`READ_ANY` = salah satu dari `system:division:manage`, `system:position:manage`, `system:role:manage`, `system:account:assign`.
 
-- Manajemen hak akses — lihat modul `rbac/position` dan `rbac/permission`.
+### Out of scope
+
+- Role dan permission → [`../role/README.md`](../role/README.md).
+- Daftar Division tersembunyi. Tidak ada endpoint yang mengembalikan Division tersembunyi (follow-up #114).
 
 ---
 
@@ -31,52 +36,50 @@ Modul ini mengelola data Divisi (grouping tingkat teratas untuk organisasi). Set
 ### Layer map
 
 ```text
-┌────────────── routes/division.route.ts ──────────────┐
-│ Hono router + validate('json', RequestDivisionSchema) │
-└──────────────────────┬───────────────────────────────┘
+┌────────────── division.route.ts ──────────────────────┐
+│ READ_ANY / requirePerm("system:division:manage")      │
+│ validate("param" | "query" | "json", Schema)          │
+└──────────────────────┬────────────────────────────────┘
                        ▼
-┌──────────── controller/division.controller.ts ───────┐
-│ - parse Query lewat QueryDivisionSchema.parse        │
-│ - panggil divisionService                            │
-│ - CreateLogger audit (activity log)                  │
-└──────────────────────┬───────────────────────────────┘
+┌──────────── division.controller.ts ───────────────────┐
+│ getValidated → DivisionService → logActivity          │
+└──────────────────────┬────────────────────────────────┘
                        ▼
-┌─────────── service/division.service.ts ──────────────┐
-│ - Prisma $transaction (atomic) untuk mutasi          │
-│ - Validasi constraint (cek relasi Position)          │
-│ - P2002 / P2003 / P2025 catch menjadi AppError(400)  │
-└──────────────────────┬───────────────────────────────┘
+┌─────────── division.service.ts ───────────────────────┐
+│ $transaction + takeLock(DIVISION_TREE)                │
+│ hide: takeLock(DIVISION_TREE) → takeLock(RBAC_GRANT)  │
+│ wouldCreateCycle / buildTree (src/lib/rbac/…)         │
+└──────────────────────┬────────────────────────────────┘
                        ▼
               Prisma → PostgreSQL
 ```
 
-### Mermaid: Create flow
+### Mermaid: Pindah induk (PATCH /:id)
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor FE as Frontend
-    participant R as division.routes
-    participant C as DivisionController
+    participant R as division.route
     participant S as DivisionService
     participant DB as Prisma/PG
 
-    FE->>R: POST /api/app/rbac/divisions
-    R->>R: validate('json', RequestDivisionSchema)
-    R->>C: create(c)
-    C->>S: DivisionService.create(body)
-    S->>DB: findFirst({ name, insensitive }) — cek duplikat nama
-    alt nama sudah dipakai
-        DB-->>S: existing row
-        S-->>C: throw ConflictError(409)
-        C-->>FE: 409 "Nama Division sudah digunakan"
-    else nama tersedia
-        S->>S: slug = normalizeSlug(name)
-        S->>DB: create({ data: { name, slug } })
-        DB-->>S: row | P2002 (race backstop)
-        S-->>C: dto
-        C->>DB: CreateLogger (audit)
-        C-->>FE: 201 Created
+    FE->>R: PATCH /api/app/rbac/divisions/:id { parent_id }
+    R->>R: requirePerm(system:division:manage) + validate
+    R->>S: updateDivision(id, body)
+    S->>DB: BEGIN; pg_advisory_xact_lock(DIVISION_TREE)
+    S->>DB: findFirst Division aktif
+    alt Division slug "system"
+        S-->>FE: 409 "Divisi System tidak dapat dipindah"
+    else induk baru tidak ada / tersembunyi
+        S-->>FE: 404 "Divisi induk tidak ditemukan"
+    else induk baru = diri sendiri atau keturunan
+        S-->>FE: 409 code DIVISION_CYCLE
+    else nama bentrok di induk baru
+        S-->>FE: 409 "Nama divisi sudah digunakan di induk yang sama"
+    else valid
+        S->>DB: update { name, parent_id }; COMMIT
+        S-->>FE: 200 ResponseDivisionDTO
     end
 ```
 
@@ -84,254 +87,296 @@ sequenceDiagram
 
 ## 3. DTO / Schemas (end-to-end SSOT)
 
-**Source**: `src/modules/application/rbac/division/division.schema.ts`. Semua DTO ditarik dari Zod schema yang sama (Single Source of Truth). **FE wajib mirror schema ini 1:1** — lihat `../frontend-integration.md` untuk peta mirror.
-
-> **Aturan dokumentasi**: setiap schema **wajib** ditulis dalam tiga bentuk: (a) block Zod verbatim, (b) tabel field, (c) tipe TS yang di-export. Diff antara ketiganya = bug yang harus difix di kode atau dokumen.
+**Source**: `packages/shared/src/rbac/division/division.schema.ts`. File BE `division.schema.ts` hanya `export * from "@erp/shared/rbac/division/division.schema"`.
 
 ### 3.1 `RequestDivisionSchema` — POST / & PATCH /:id (partial)
 
-**Zod chain (verbatim dari `division.schema.ts`)**:
-
 ```ts
+const DivisionIdSchema = z.string({ message: "ID divisi harus berupa teks" }).guid("ID divisi tidak valid");
+
 export const RequestDivisionSchema = z.object({
-    name: z
-        .string({ message: "Nama wajib diisi" })
-        .min(1, "Nama wajib diisi")
-        .max(100, "Nama maksimal 100 karakter"),
+  name: RbacEntityNameSchema,
+  parent_id: DivisionIdSchema.nullable().optional(),
 });
-```
-
-**Field detail**:
-
-| Field  | Type     | Required | Default | Constraint           | Error msg            | Catatan                                                            |
-| :----- | :------- | :------- | :------ | :------------------- | :------------------- | :----------------------------------------------------------------- |
-| `name` | `string` | ✅       | —       | `min(1)`, `max(100)` | `"Nama wajib diisi"` | Slug **tidak** ada di body — auto-generated di service, immutable. |
-
-> **`slug` write-once**: `slug` bukan input klien. Service men-generate dari `name` via `normalizeSlug()` saat `create`, dan tidak pernah menulis ulang `slug` saat `update` — jika klien tetap mengirim `slug` di body, field itu di-strip oleh Zod (unknown key) sebelum sampai ke service.
-
-**TS DTO**:
-
-```ts
 export type RequestDivisionDTO = z.input<typeof RequestDivisionSchema>;
 ```
 
-### 3.2 `ResponseDivisionSchema` / `ResponseDivisionDTO`
-
-**Zod chain (verbatim)**:
+`RbacEntityNameSchema` (`packages/shared/src/rbac/name.schema.ts`):
 
 ```ts
-export const ResponseDivisionSchema = RequestDivisionSchema.extend({
-    id: z.string().guid(),
-    slug: z.string(),
-    created_at: z.date(),
-    updated_at: z.date(),
-    deleted_at: z.date().nullable(),
-});
+export const RbacEntityNameSchema = z
+  .string({ message: "Nama wajib diisi" })
+  .trim()
+  .min(1, "Nama wajib diisi")
+  .max(100, "Nama maksimal 100 karakter")
+  .refine((name) => /[a-z0-9]/i.test(name), {
+    message: "Nama harus mengandung minimal satu huruf atau angka",
+  });
+```
 
+| Field       | Type             | Required | Constraint                                    | Catatan                                                                                 |
+| :---------- | :--------------- | :------- | :-------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| `name`      | `string`         | ✅       | trim, `1..100`, minimal satu huruf atau angka | Unik di antara saudara dengan induk yang sama (case-insensitive).                       |
+| `parent_id` | `string \| null` | ❌       | GUID                                          | `null` atau tidak dikirim = Divisi puncak. Pada PATCH, tidak dikirim = induk tidak berubah. |
+
+> `slug` bukan input. Service membuat slug dari `name` saat create. Jika slug sudah dipakai, service menambah `-2`, `-3`. Slug tidak berubah saat update.
+
+### 3.2 `ResponseDivisionSchema`
+
+```ts
+export const ResponseDivisionSchema = z.object({
+  id: z.string().guid(),
+  name: z.string(),
+  slug: z.string(),
+  parent_id: z.string().guid().nullable(),
+  created_at: zDate,
+  updated_at: zDate,
+  deleted_at: zDate.nullable(),
+});
 export type ResponseDivisionDTO = z.infer<typeof ResponseDivisionSchema>;
 ```
 
-**Catatan transformasi service**: `slug` ditambahkan eksplisit di sini (bukan lagi warisan dari `RequestDivisionSchema`, karena request tidak membawa `slug`).
-Tidak ada post-processing spesifik; mapping dilakukan 1:1 dari object Prisma ke Schema via type assertion jika sesuai (tidak ada relasi kompleks yang diformat).
+### 3.3 `ParamDivisionSchema` — `:id`
 
-### 3.3 `<DetailResponse>` — GET /:id
-
-Untuk `Division`, `<DetailResponse>` bernilai sama dengan `ResponseDivisionDTO` karena belum ada nested relations yang diekspos di level detail ini.
+```ts
+export const ParamDivisionSchema = z.object({
+  id: z.string({ message: "ID wajib diisi" }).guid("ID divisi tidak valid"),
+});
+export type ParamDivisionDTO = z.infer<typeof ParamDivisionSchema>;
+```
 
 ### 3.4 `QueryDivisionSchema` — GET /
 
-**Zod chain (verbatim)**:
-
 ```ts
 export const QueryDivisionSchema = z.object({
-    page: z.number().int().min(1).default(1).optional(),
-    take: z.number().int().min(1).max(100).default(20).optional(),
-    search: z.string().optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
+  parent_id: DivisionIdSchema.optional(),
 });
-
 export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 ```
 
-**Field detail**:
-
-| Param    | Type     | Default | Constraint | Catatan            |
-| :------- | :------- | :------ | :--------- | :----------------- |
-| `page`   | `number` | `1`     | `> 0`      | —                  |
-| `take`   | `number` | `20`    | `1..100`   | —                  |
-| `search` | `string` | —       | —          | ILIKE pada `name`. |
+| Param       | Type     | Default | Constraint | Catatan                      |
+| :---------- | :------- | :------ | :--------- | :--------------------------- |
+| `page`      | `number` | `1`     | `≥ 1`      | —                            |
+| `take`      | `number` | `20`    | `1..500`   | —                            |
+| `search`    | `string` | —       | max 100    | `contains` insensitive pada `name`. |
+| `parent_id` | `string` | —       | GUID       | Sub-divisi langsung dari induk ini. |
 
 ### 3.5 `ChangeVisibilityQuerySchema` — PATCH /:id/visibility
 
-**Zod chain (verbatim)**:
-
 ```ts
 export const ChangeVisibilityQuerySchema = z.object({
-    action: z.enum(["hide", "show"]),
+  action: z.enum(["hide", "show"], { message: "Aksi tidak valid" }),
 });
-
-export type ChangeVisibilityQueryDTO = z.infer<
-    typeof ChangeVisibilityQuerySchema
->;
+export type ChangeVisibilityQueryDTO = z.infer<typeof ChangeVisibilityQuerySchema>;
 ```
 
-**Field detail**:
+### 3.6 `ResponseDivisionListSchema` — GET /
 
-| Param    | Type               | Required | Catatan                                                                          |
-| :------- | :----------------- | :------- | :------------------------------------------------------------------------------- |
-| `action` | `"hide" \| "show"` | ✅       | `hide` = soft-delete (set `deleted_at`); `show` = restore (`deleted_at = null`). |
+```ts
+export const ResponseDivisionListSchema = z.object({
+  items: z.array(ResponseDivisionSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryDivisionSchema.partial(),
+});
+export type ResponseDivisionListDTO = z.infer<typeof ResponseDivisionListSchema>;
+```
 
-### 3.7 Enum referensi (Prisma)
+### 3.7 `ResponseDivisionTreeNodeSchema` — GET /tree
 
-Tidak ada enum spesifik untuk Division.
+```ts
+export const ResponseDivisionTreeRoleSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  position: z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    rank: z.number().int().nullable(),
+    is_system: z.boolean(),
+    is_cross_division: z.boolean(),
+  }),
+  account_count: z.number().int().nonnegative(),
+});
+export type ResponseDivisionTreeRoleDTO = z.infer<typeof ResponseDivisionTreeRoleSchema>;
 
-### 3.8 Catatan integrasi FE
+export type ResponseDivisionTreeNodeDTO = {
+  id: string;
+  name: string;
+  slug: string;
+  parent_id: string | null;
+  roles: ResponseDivisionTreeRoleDTO[];
+  children: ResponseDivisionTreeNodeDTO[];
+};
 
-Schema di atas adalah kontrak. FE mirror di:
+export const ResponseDivisionTreeNodeSchema: z.ZodType<ResponseDivisionTreeNodeDTO> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    parent_id: z.string().nullable(),
+    roles: z.array(ResponseDivisionTreeRoleSchema),
+    children: z.array(ResponseDivisionTreeNodeSchema),
+  }),
+);
+```
 
-- Schema: `app/src/features/rbac/division/division.schema.ts`
-- DTO export: `RequestDivisionDTO`, `ResponseDivisionDTO`, `QueryDivisionDTO`, `ChangeVisibilityQueryDTO`
+Aturan respons `GET /tree`:
 
-Detail mirror ada di [./frontend-integration.md](./frontend-integration.md).
+- Respons adalah array root node (bare array), bukan objek paginasi.
+- Hanya Division aktif (`deleted_at = null`). Sub-divisi dari Division tersembunyi juga tidak tampil.
+- `roles` diurutkan: Role system (rank `null`) dulu, lalu menurut `rank`, lalu nama Position.
+- `roles[].name` = `"<Divisi> · <Posisi>"`.
+- `account_count` menghitung Account dengan semua status.
+- Service membaca satu query per tabel, lalu menyusun pohon di memori (`buildTree`, `src/lib/rbac/division-tree.ts`).
+
+### 3.8 Enum referensi
+
+Tidak ada enum untuk Division.
 
 ---
 
 ## 4. Routing untuk integrasi Frontend
 
-Semua endpoint terproteksi `authMiddleware` (**PASETO Bearer, stateless**).
+Semua endpoint di bawah `authenticate` (PASETO Bearer).
 
-### 4.1 Daftar endpoint
+| #   | Method | Path              | Gate                     | Body / Query                          | Response (status)                            | Error utama               |
+| :-- | :----- | :---------------- | :----------------------- | :------------------------------------ | :------------------------------------------- | :------------------------ |
+| 1   | GET    | `/`               | `READ_ANY`               | `QueryDivisionDTO`                    | `ResponseDivisionListDTO` (**200**)          | 401 / 403 / 422           |
+| 2   | GET    | `/tree`           | `READ_ANY`               | —                                     | `ResponseDivisionTreeNodeDTO[]` (**200**)    | 401 / 403                 |
+| 3   | GET    | `/:id`            | `READ_ANY`               | `ParamDivisionDTO`                    | `ResponseDivisionDTO` (**200**)              | 401 / 403 / 404 / 422     |
+| 4   | POST   | `/`               | `system:division:manage` | `RequestDivisionDTO`                  | `ResponseDivisionDTO` (**201**)              | 403 / 404 / 409 / 422     |
+| 5   | PATCH  | `/:id`            | `system:division:manage` | `Partial<RequestDivisionDTO>`         | `ResponseDivisionDTO` (**200**)              | 403 / 404 / 409 / 422     |
+| 6   | PATCH  | `/:id/visibility` | `system:division:manage` | `ChangeVisibilityQueryDTO` (query)    | `{ message }` (**200**)                      | 403 / 404 / 409 / 422     |
+| 7   | DELETE | `/:id/hard`       | `system:division:manage` | —                                     | `{ message }` (**200**)                      | 403 / 404 / 409 / 422     |
 
-| #   | Method | Path              | Body / Query                       | Body type | Response (status)               | Error utama                     |
-| :-- | :----- | :---------------- | :--------------------------------- | :-------- | :------------------------------ | :------------------------------ |
-| 1   | GET    | `/`               | `QueryDivisionDTO`                 | —         | `{ data, len }` (**200**)       | 422                             |
-| 2   | POST   | `/`               | `RequestDivisionDTO`               | JSON      | `ResponseDivisionDTO` (**201**) | 422 / 409 (nama duplikat)       |
-| 3   | GET    | `/:id`            | —                                  | —         | `ResponseDivisionDTO` (**200**) | 404                             |
-| 4   | PATCH  | `/:id`            | `Partial<RequestDivisionDTO>`      | JSON      | `ResponseDivisionDTO` (**200**) | 422 / 404 / 409 (nama duplikat) |
-| 5   | PATCH  | `/:id/visibility` | `ChangeVisibilityQueryDTO` (query) | —         | `{ message }` (**200**)         | 404 / 409 (state/akun aktif)    |
-| 6   | DELETE | `/:id/hard`       | —                                  | —         | `{ message }` (**200**)         | 404 / 409 (positions exist)     |
+Router mendaftarkan `/tree` sebelum `/:id`.
 
-### 4.2 Konvensi response
-
-```jsonc
-{ "query": null | <echo>, "status": "success", "data": <payload> }
-```
-
-Error:
+### 4.1 Konvensi response
 
 ```jsonc
-{ "status": "error", "message": "<pesan>" }
+// sukses
+{ "status": "success", "data": <payload> }
+// error
+{ "success": false, "error": "<ErrorClass>", "message": "<pesan>", "code": "<CODE>", "requestId": "<id>" }
 ```
 
-### 4.3 Contoh integrasi frontend
-
-Snippet ringkasan ada di [./frontend-integration.md](./frontend-integration.md).
-
-### 4.4 Header & auth
+### 4.2 Header & auth
 
 - `Authorization: Bearer <accessToken>`
-- `Content-Type: application/json` untuk mutasi.
+- `Content-Type: application/json` untuk POST dan PATCH `/:id`.
+
+### 4.3 Locks
+
+Semua mutasi mengambil `DIVISION_TREE` (`7301001`) di awal transaksi. Hide juga mengambil `RBAC_GRANT` (`7301003`) setelah `DIVISION_TREE`, jadi hide berurutan dengan setiap assign Role. Service membaca pohon dan mengecek siklus setelah kunci didapat.
 
 ---
 
 ## 5. Database / Indexes
 
-Model `Division` di `prisma/schema.prisma`:
-
 ```prisma
 model Division {
-  id         String     @id @default(uuid()) @db.Uuid
+  id         String     @id @default(uuid())
   name       String     @db.VarChar(100)
   slug       String     @unique @db.VarChar(100)
-  created_at DateTime   @default(now()) @db.Timestamptz(3)
-  updated_at DateTime   @updatedAt @db.Timestamptz(3)
-  deleted_at DateTime?  @db.Timestamptz(3)
+  parent_id  String?
+  parent     Division?  @relation("DivisionTree", fields: [parent_id], references: [id], onDelete: Restrict)
+  children   Division[] @relation("DivisionTree")
+  roles      Role[]
+  created_at DateTime   @default(now())
+  updated_at DateTime   @updatedAt
+  deleted_at DateTime?
 
-  positions  Position[]
-
+  @@index([parent_id])
+  @@index([deleted_at])
   @@map("divisions")
 }
 ```
+
+Migrasi `prisma/migrations/20261016120000_rbac_org_structure/` menambah `parent_id` (null untuk semua Division lama).
 
 ---
 
 ## 6. Error catalog
 
-| HTTP | Pesan                                          | Trigger                                                                                                                                                |
-| :--- | :--------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 422  | `Validation failed`                            | Body/query gagal Zod (`ValidationError`).                                                                                                              |
-| 409  | `Nama Division sudah digunakan`                | `create`/`update` — nama duplikat (case-insensitive), termasuk terhadap Division yang sudah di-hide (soft-deleted). Dicek **sebelum** slug digenerate. |
-| 409  | `Slug sudah digunakan`                         | Prisma `P2002` — race backstop kalau dua request paralel lolos cek nama lalu tabrakan slug (jarang terjadi setelah app-level guard).                   |
-| 404  | `Division tidak ditemukan`                     | ID tidak ada di DB (semua endpoint).                                                                                                                   |
-| 409  | `Divisi sudah disembunyikan`                   | `PATCH /:id/visibility?action=hide` saat `deleted_at` sudah ada.                                                                                       |
-| 409  | `Divisi sudah terlihat`                        | `PATCH /:id/visibility?action=show` saat `deleted_at` sudah null.                                                                                      |
-| 409  | `Divisi memiliki {n} akun aktif`               | `PATCH /:id/visibility?action=hide` — ada akun aktif di division.                                                                                      |
-| 409  | `Hapus {n} position dulu sebelum hapus divisi` | `DELETE /:id/hard` — masih ada Position (termasuk soft-deleted).                                                                                       |
-| 500  | `Internal Server Error`                        | Kesalahan backend tidak terduga.                                                                                                                       |
+| HTTP | Code               | Pesan                                                                 | Trigger                                                                                     |
+| :--- | :----------------- | :-------------------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
+| 422  | `VALIDATION_ERROR` | `Validasi gagal`                                                      | Body, query, atau param gagal Zod.                                                          |
+| 404  | `NOT_FOUND`        | `Divisi tidak ditemukan`                                              | ID tidak ada. GET `/:id` dan PATCH `/:id` juga untuk Division tersembunyi.                  |
+| 404  | `NOT_FOUND`        | `Divisi induk tidak ditemukan`                                        | POST/PATCH — `parent_id` tidak ada atau tersembunyi.                                        |
+| 409  | `DIVISION_CYCLE`   | `Divisi tidak dapat dipindah ke dirinya sendiri atau ke sub-divisinya` | PATCH — induk baru = Division itu sendiri atau keturunannya.                               |
+| 409  | `CONFLICT`         | `Nama divisi sudah digunakan di induk yang sama`                      | POST/PATCH — nama bentrok dengan saudara (case-insensitive, saudara tersembunyi ikut dihitung). |
+| 409  | `CONFLICT`         | `Slug divisi sudah digunakan`                                         | POST — Prisma `P2002` (race backstop).                                                      |
+| 409  | `CONFLICT`         | `Divisi System tidak dapat dipindah`                                  | PATCH — `parent_id` berubah untuk Division slug `system`.                                   |
+| 409  | `CONFLICT`         | `Divisi System tidak dapat disembunyikan`                             | Hide Division slug `system`.                                                                |
+| 409  | `CONFLICT`         | `Divisi sudah disembunyikan`                                          | Hide saat `deleted_at` sudah ada.                                                           |
+| 409  | `CONFLICT`         | `Divisi memiliki {n} sub-divisi aktif`                                | Hide — ada sub-divisi aktif.                                                                |
+| 409  | `CONFLICT`         | `Divisi memiliki {n} akun`                                            | Hide — ada Account (semua status) di Role Division ini.                                     |
+| 409  | `CONFLICT`         | `Divisi sudah terlihat`                                               | Show saat `deleted_at` sudah null.                                                          |
+| 409  | `CONFLICT`         | `Tampilkan divisi induk terlebih dahulu`                              | Show — induk masih tersembunyi.                                                             |
+| 409  | `CONFLICT`         | `Divisi System tidak dapat dihapus`                                   | Hard delete Division slug `system`.                                                         |
+| 409  | `CONFLICT`         | `Hapus {n} sub-divisi dulu sebelum hapus divisi`                      | Hard delete — ada sub-divisi (termasuk yang tersembunyi).                                   |
+| 409  | `CONFLICT`         | `Hapus {n} jabatan dulu sebelum hapus divisi`                         | Hard delete — ada Role di Division ini.                                                     |
+| 403  | `FORBIDDEN`        | `Permission required: system:division:manage`                        | Mutasi tanpa key.                                                                           |
+| 403  | `FORBIDDEN`        | `One permission required: system:division:manage, system:position:manage, system:role:manage, system:account:assign` | Baca tanpa key `READ_ANY`.          |
+| 401  | `UNAUTHORIZED`     | —                                                                     | Token tidak ada atau tidak valid.                                                           |
 
 ---
 
 ## 7. Testing
 
-Lokasi: `src/test/rbac/`.
-
-### 7.1 Setup global
-
-Mocking ENV, Prisma, Logger, dan Redis.
-
-### 7.2 Service test (`division.service.test.ts`)
-
-| Suite                        | Test cases                                                                                                                                                           |
-| :--------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createDivision`             | Insert OK + slug auto-generated dari `name`; duplicate name (case-insensitive) → ConflictError; duplicate name terhadap Division yang sudah di-hide → ConflictError. |
-| `listDivisions`              | Paginated, exclude soft-deleted.                                                                                                                                     |
-| `getDivision`                | Found by ID, NotFoundError.                                                                                                                                          |
-| `updateDivision`             | Update name → slug **tidak berubah** (immutability assertion); rename ke nama yang sudah dipakai Division lain → ConflictError.                                      |
-| `changeVisibilitiesDivision` | hide sets deleted_at; show clears deleted_at; hide-again → ConflictError; show-visible → ConflictError.                                                              |
-| `hardDeleteDivision`         | Delete tanpa positions OK; ada positions → ConflictError.                                                                                                            |
-
-### 7.3 Routes test (`division.route.test.ts`)
-
-Simulasi HTTP `app.request()`: JWT PASETO valid, Zod validation gagal (422), 201 create dengan slug server-generated, slug yang dikirim klien di body **diabaikan** (response tetap pakai slug hasil `normalizeSlug`), 409 duplicate name, sukses operasi CRUD.
-
-### 7.4 Menjalankan test
+| File                                     | Suite                                                                                                  |
+| :--------------------------------------- | :----------------------------------------------------------------------------------------------------- |
+| `src/test/rbac/division.service.test.ts` | `createDivision`, `listDivisions and getDivision`, `updateDivision`, `changeVisibilitiesDivision`, `hardDeleteDivision`, `getDivisionTree` |
+| `src/test/rbac/division.route.test.ts`   | `Division routes — auth`, `Division routes — behaviour` (termasuk dua pemindahan paralel yang membentuk siklus: satu 200, satu 409) |
+| `src/test/rbac/rbac-access.route.test.ts` | Pemegang `system:account:assign` saja: baca 200, setiap mutasi 403                                    |
 
 ```bash
-bun test src/test/rbac/
+cd apps/api && bun test --serial src/test/rbac/division.service.test.ts src/test/rbac/division.route.test.ts
 ```
+
+Test memakai Postgres dan Redis test (`apps/api/.env.test`).
 
 ---
 
 ## 8. Postman testing
 
-Folder `RBAC -> Division` dalam `api/docs/postman/erp-flamboyan.postman_collection.json`.
+Folder `RBAC → Division` di `apps/api/docs/postman/erp-flamboyan.postman_collection.json`.
 
 ---
 
 ## 9. Activity log
 
-Setiap mutasi sukses men-trigger `CreateLogger`:
-
-```ts
-{
-  activity:    "CREATE" | "UPDATE" | "DELETE",
-  description: "Division {slug}: {name}",
-  email:       <account.email>
-}
-```
+| Operasi | Activity | Deskripsi                                                    |
+| :------ | :------- | :----------------------------------------------------------- |
+| Create  | `CREATE` | `Divisi "<name>" dibuat` (+ ` di bawah <parent_id>` jika ada induk) |
+| Update  | `UPDATE` | `Divisi "<name>" diperbarui (induk: <parent_id \| puncak>)`  |
+| Hide    | `DELETE` | `Divisi "<name>" disembunyikan`                              |
+| Show    | `UPDATE` | `Divisi "<name>" ditampilkan kembali`                        |
+| Delete  | `DELETE` | `Divisi "<name>" dihapus permanen`                           |
 
 ---
 
 ## 10. Checklist saat menambah fitur ke Division
 
-- [ ] Tambah field di `RequestDivisionSchema`.
-- [ ] Update frontend schema.
-- [ ] Sesuaikan service.
-- [ ] `bun test` hijau.
-- [ ] **Jangan** tambahkan `slug` kembali ke `RequestDivisionSchema` — slug immutable, write-once, di-generate service layer dari `name`. Lihat design spec [`docs/superpowers/specs/2026-07-08-rbac-slug-immutable-design.md`](../../../superpowers/specs/2026-07-08-rbac-slug-immutable-design.md).
+- [ ] Ubah schema di `packages/shared/src/rbac/division/division.schema.ts`.
+- [ ] Tulis test sebelum implementasi (TDD).
+- [ ] Ambil kunci `DIVISION_TREE` di setiap mutasi struktur baru.
+- [ ] Jangan tambah `slug` ke `RequestDivisionSchema`. Slug dibuat sekali oleh service.
+- [ ] Update dokumen ini dan folder Postman.
+- [ ] Jalankan `cd apps/api && bun run typecheck` dan test di §7.
 
 ---
 
 ## 11. Referensi silang
 
-- Arsitektur global: [ARCHITECTURE.md](../../../ARCHITECTURE.md)
-- Konvensi SOP: [CONVENTIONS.md](../../../CONVENTIONS.md)
+- Module index: [../README.md](../README.md)
+- Role: [../role/README.md](../role/README.md)
+- Konvensi: [CONVENTIONS.md](../../../CONVENTIONS.md)
+- Error format: [ERROR_HANDLING.md](../../../ERROR_HANDLING.md)
+- FE contract: [./frontend-integration.md](./frontend-integration.md)

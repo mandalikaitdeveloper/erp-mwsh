@@ -1,21 +1,26 @@
-import { describe, test, expect } from "bun:test";
+import { afterAll, describe, test, expect } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { hashPassword } from "../../lib/password.js";
-import { decryptRefresh } from "../../lib/paseto.js";
+import { decryptAccess, decryptRefresh } from "../../lib/paseto.js";
 import { login, refresh, logout, me } from "../../modules/auth/auth.service.js";
+import { cleanupRbacFixtures, createRoleFixture } from "../fixtures/rbac.js";
 
 const device = { ip: "127.0.0.1", userAgent: "bun-test/1.0" };
 const PASSWORD = "Password1!";
+const PREFIX = `auth-svc-${Date.now()}`;
+
+afterAll(() => cleanupRbacFixtures(PREFIX));
+
 /** Register was removed — seed accounts directly via Prisma. */
-async function createAccount(email: string, firstName = "Svc") {
-    const role = await prisma.position.findUnique({ where: { slug: "staff" } });
-    if (!role) throw new Error("STAFF position not found — run seed first");
+async function createAccount(email: string, firstName = "Svc", roleSlug = "staff") {
+    const role = await prisma.role.findUnique({ where: { slug: roleSlug } });
+    if (!role) throw new Error(`Role ${roleSlug} not found — check src/test/setup.ts`);
     const acc = await prisma.account.create({
         data: {
             email,
             password: await hashPassword(PASSWORD),
             status: "ACTIVE",
-            position_id: role.id,
+            role_id: role.id,
         },
     });
     await prisma.user.create({
@@ -209,5 +214,63 @@ describe("me", () => {
 
     test("throws UnauthorizedError for unknown account id", () => {
         expect(me("non-existent-id")).rejects.toThrow("Invalid credentials");
+    });
+});
+
+// ── Role claims (#109) ────────────────────────────────────────────────
+describe("Role claims", () => {
+    test("a staff login keeps the session shape and carries non-system claims", async () => {
+        await createAccount("claims-staff@example.com");
+        const result = await login({ email: "claims-staff@example.com", password: PASSWORD }, device);
+        expect(result.user).toMatchObject({
+            role: "staff",
+            is_system: false,
+            position: { name: "Staff", slug: "staff" },
+            division: { name: "Test Unit", slug: "test-unit" },
+            permissions: [],
+        });
+        expect(await decryptAccess(result.accessToken)).toMatchObject({ role: "staff", is_system: false, perms: [] });
+    });
+
+    test("is_system comes from the Role's Position", async () => {
+        await createAccount("claims-sys@example.com", "Sys", "superadmin");
+        const result = await login({ email: "claims-sys@example.com", password: PASSWORD }, device);
+        expect(result.user).toMatchObject({
+            role: "superadmin",
+            is_system: true,
+            position: { name: "Super Admin", slug: "superadmin" },
+            division: { name: "System", slug: "system" },
+        });
+        expect(await decryptAccess(result.accessToken)).toMatchObject({ role: "superadmin", is_system: true });
+    });
+
+    test("refresh reads the current Role keys (system:role:manage after the migration)", async () => {
+        const fixture = await createRoleFixture(PREFIX, "posmgr", { permissions: ["system:position:manage"] });
+        const email = `${PREFIX}-posmgr@test.local`;
+        const acc = await prisma.account.create({
+            data: { email, password: await hashPassword(PASSWORD), status: "ACTIVE", role_id: fixture.roleId },
+        });
+        await prisma.user.create({ data: { account_id: acc.id, first_name: "PosMgr" } });
+        const first = await login({ email, password: PASSWORD }, device);
+        expect((await decryptAccess(first.accessToken)).perms).toEqual(["system:position:manage"]);
+
+        // Migration step 8 adds the key to the Role while the old token lives.
+        await prisma.role.update({
+            where: { id: fixture.roleId },
+            data: { permissions: ["system:position:manage", "system:role:manage"] },
+        });
+        const next = await refresh(first.refreshToken, device);
+        expect((await decryptAccess(next.accessToken)).perms).toContain("system:role:manage");
+    });
+
+    test("me returns the same session shape as login", async () => {
+        const acc = await createAccount("claims-me@example.com", "Me");
+        const result = await me(acc.id);
+        expect(result.account).toMatchObject({
+            role: "staff",
+            is_system: false,
+            position: { name: "Staff", slug: "staff" },
+            division: { name: "Test Unit", slug: "test-unit" },
+        });
     });
 });

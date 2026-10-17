@@ -6,13 +6,13 @@
 **Prisma model:** — (tidak ada tabel Permission; keys didefinisikan di `src/lib/permissions.ts`)
 **Status:** 🚧 Implementasi pending
 
-Read-only scope. Expose daftar permission key yang tersedia (developer-defined) ke frontend — dipakai UI permission manager saat admin meng-assign permissions ke Position.
+Read-only scope. Endpoint ini mengembalikan daftar permission key (developer-defined) ke frontend. UI editor permission memakai daftar ini saat admin mengatur `permissions` Role (Jabatan).
 
 **Tidak ada operasi tulis di scope ini.** Permission key lifecycle = developer tambah di `src/lib/permissions.ts` → deploy → tersedia di API.
 
 ### Out of scope
-- Assign permission ke Position → [`position/`](../position/README.md) (`PUT /positions/:id/permissions`)
-- Definisi permission key → `src/lib/permissions.ts` (developer-controlled)
+- Atur permission Role → [`role/`](../role/README.md) (`PUT /roles/:id/permissions`)
+- Definisi permission key → `packages/shared/src/rbac/permissions.ts` (developer-controlled, re-export di `src/lib/permissions.ts`)
 
 ---
 
@@ -20,7 +20,20 @@ Read-only scope. Expose daftar permission key yang tersedia (developer-defined) 
 
 | Fitur | Endpoint | Permission |
 |---|---|---|
-| List available permission keys | `GET /permissions` | `system:position:manage` |
+| List available permission keys | `GET /permissions` | `READ_ANY` |
+
+`READ_ANY` = salah satu dari `system:division:manage`, `system:position:manage`, `system:role:manage`, `system:account:assign` (`rbac.shared.ts`).
+
+### Key modul RBAC
+
+| Key | Deskripsi | Mengatur |
+|---|---|---|
+| `system:division:manage` | Kelola divisi | Pohon Divisi |
+| `system:position:manage` | Kelola posisi & urutan rank | Master Posisi, urutan rank, flag lintas divisi |
+| `system:role:manage` | Kelola jabatan & hak akses | Role dan `permissions`-nya (key baru) |
+| `system:account:assign` | Assign akun ke jabatan | Assign Account ke Role |
+
+Deskripsi di atas sama dengan registry `packages/shared/src/rbac/permissions.ts`.
 
 ---
 
@@ -29,7 +42,7 @@ Read-only scope. Expose daftar permission key yang tersedia (developer-defined) 
 ```
 permission.route.ts
   ├── authenticate
-  ├── requirePerm('system:position:manage')
+  ├── READ_ANY (requireAnyPerm)
   └── permission.controller.ts
         └── getAllPermissions() dari src/lib/permissions.ts
               (zero DB — pure in-memory)
@@ -45,7 +58,7 @@ sequenceDiagram
     participant Lib
 
     Admin->>Route: GET /permissions
-    Route->>Route: authenticate + requirePerm()
+    Route->>Route: authenticate + READ_ANY
     Route->>Controller: listPermissions(c)
     Controller->>Lib: getAllPermissions()
     Lib-->>Controller: Array<{ key, description, module }>
@@ -111,7 +124,7 @@ export function getAllPermissions(): Array<{ key: string; description: string; m
 }
 ```
 
-Field `permissions String[]` pada tabel `positions` menyimpan key string (misal `"inventory:view"`). Validitas key dicek saat `PUT /positions/:id/permissions`.
+Field `permissions String[]` pada tabel `roles` menyimpan key string (misal `"supplier:read"`). Validitas key dicek saat `PUT /roles/:id/permissions` (422 jika key tidak ada di registry).
 
 ---
 
@@ -120,7 +133,7 @@ Field `permissions String[]` pada tabel `positions` menyimpan key string (misal 
 | HTTP | Code | Message | Trigger |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | `Token tidak valid` | Tidak ada access token / expired |
-| 403 | `FORBIDDEN` | `Permission required: system:position:manage` | Tidak punya permission |
+| 403 | `FORBIDDEN` | `One permission required: system:division:manage, system:position:manage, system:role:manage, system:account:assign` | Tidak punya satu pun key `READ_ANY` |
 
 Tidak ada 404/409 — endpoint read-only dari konstanta.
 
@@ -136,6 +149,7 @@ Suite minimal:
 - `GET /permissions` → 200, array berisi semua keys dari `getAllPermissions()`
 - `GET /permissions` tanpa auth → 401
 - `GET /permissions` tanpa permission → 403
+- `GET /permissions` dengan setiap key `READ_ANY` saja → 200
 
 ---
 
@@ -145,7 +159,7 @@ Saat modul baru ditambahkan (mis. Finance):
 
 - [ ] Tambah entry di `src/lib/permissions.ts` (`FINANCE: { ... }`)
 - [ ] Tambah tipe ke `PermissionKey` union kalau dipakai di `requirePerm()`
-- [ ] Instruksikan admin assign key baru ke Position via `PUT /positions/:id/permissions`
+- [ ] Instruksikan admin menambah key baru ke Role via `PUT /roles/:id/permissions`
 - [ ] Tidak perlu migrasi DB (String[] fleksibel)
 - [ ] `rtk tsc --noEmit`
 - [ ] `bun test src/test/rbac/`
@@ -155,7 +169,8 @@ Saat modul baru ditambahkan (mis. Finance):
 ## 9. Referensi Silang
 
 - Module index: [`../README.md`](../README.md)
-- Position scope: [`../position/README.md`](../position/README.md)
+- Role scope: [`../role/README.md`](../role/README.md)
 - Permission constants: `src/lib/permissions.ts`
 - Design spec: [`docs/superpowers/specs/2026-06-16-rbac-division-position-design.md`](../../../superpowers/specs/2026-06-16-rbac-division-position-design.md)
+- Design spec struktur organisasi: [`docs/superpowers/specs/2026-10-16-rbac-org-structure-design.md`](../../../../../../docs/superpowers/specs/2026-10-16-rbac-org-structure-design.md)
 - Frontend integration: [`./frontend-integration.md`](./frontend-integration.md)

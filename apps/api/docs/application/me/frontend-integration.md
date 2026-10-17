@@ -61,10 +61,11 @@ export const ResponseMeProfileSchema = z.object({
         id: z.string().guid(),
         email: z.string().email(),
         status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
-        position: z.object({
-            name: z.string(),
+        role: z.object({
             slug: z.string(),
-            division: z.object({ name: z.string() }),
+            name: z.string(), // "<Divisi> · <Posisi>"
+            division: z.object({ name: z.string(), slug: z.string() }),
+            position: z.object({ name: z.string(), slug: z.string() }),
         }),
         created_at: z.string(),
     }),
@@ -87,10 +88,11 @@ export const ResponseMeProfileSchema = z.object({
         id: z.string().guid(),
         email: z.string().email(),
         status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
-        position: z.object({
-            name: z.string(),
+        role: z.object({
             slug: z.string(),
-            division: z.object({ name: z.string() }),
+            name: z.string(), // "<Divisi> · <Posisi>"
+            division: z.object({ name: z.string(), slug: z.string() }),
+            position: z.object({ name: z.string(), slug: z.string() }),
         }),
         created_at: z.date(),
     }),

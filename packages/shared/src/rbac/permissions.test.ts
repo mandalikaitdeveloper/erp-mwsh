@@ -266,3 +266,8 @@ test("outlet stock read permission key is registered", () => {
   expect(isValidPermissionKey("outlet:stock:read")).toBe(true);
   expect(getAllPermissionKeys()).toEqual(expect.arrayContaining(["outlet:stock:read"]));
 });
+
+test("system role management key is registered", () => {
+  expect(PERMISSIONS.system.roleManage).toBe("system:role:manage");
+  expect(isValidPermissionKey("system:role:manage")).toBe(true);
+});

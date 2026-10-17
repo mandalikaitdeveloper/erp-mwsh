@@ -13,7 +13,7 @@
 - BE scope doc ([`./README.md`](./README.md)) — Zod schema source, endpoint detail, error catalog.
 - Auth global ([`AUTH.md`](../../../AUTH.md)) — PASETO Bearer + 401-refresh (TANPA CSRF).
 
-Scope ini bersifat **Read-Only**. Modul Permission menyediakan daftar kunci akses (permissions keys) yang tersedia di sistem, yang dikontrol via source code backend (`src/lib/permissions.ts`), untuk ditugaskan ke dalam entitas Position.
+Scope ini bersifat **Read-Only**. Modul Permission menyediakan daftar kunci akses (permissions keys) yang tersedia di sistem, yang dikontrol via source code backend (`src/lib/permissions.ts`), untuk dipasang pada Role (Jabatan).
 
 ---
 
@@ -219,8 +219,13 @@ sequenceDiagram
 
 ## 8. Edge Cases & Per-Scope Quirks
 
-- Daftar permission tidak memiliki database model sendiri; daftar tersebut didefinisikan secara konstan melalui Typescript di Backend (`api/src/lib/permissions.ts`), dan dipaparkan melalui modul `permission` ini agar frontend selalu mengetahui semua kunci yang valid yang dapat diatur ke posisi (*Position*).
-- Frontend bertanggung jawab untuk menyajikan data kunci permission tersebut menggunakan pengelompokan (*grouping*) ke dalam UI Checkbox agar admin dapat menyimpannya ke dalam record sebuah Position di endpoint `/api/app/rbac/positions`.
+- Daftar permission tidak memiliki database model sendiri; daftar tersebut didefinisikan secara konstan melalui Typescript di Backend (`api/src/lib/permissions.ts`), dan dipaparkan melalui modul `permission` ini agar frontend selalu mengetahui semua kunci yang valid yang dapat diatur ke Role (Jabatan).
+- Permission dimiliki oleh Role (Jabatan), bukan oleh Position. Position hanya master posisi (rank, flag lintas divisi) dan tidak menyimpan permission.
+- Frontend menampilkan key per `module` sebagai checkbox. Admin menyimpan daftar key ke Role lewat `PUT /api/app/rbac/roles/:id/permissions` (gate `system:role:manage`). Endpoint ini mengganti seluruh daftar key Role. Kontrak lengkap ada di [`../role/frontend-integration.md`](../role/frontend-integration.md).
+- Aturan delegasi: aktor non-system hanya boleh menambah key yang aktor miliki saat ini. BE membaca permission aktor dari DB, bukan dari token. Menghapus key selalu boleh.
+- Jika aktor menambah key yang tidak aktor miliki, BE mengembalikan 403 `Tidak dapat menambahkan hak akses yang tidak Anda miliki: <keys>`. Pesan menyebut setiap key yang ditolak.
+- Jika Role adalah Role system, BE mengembalikan 422 `Jabatan system memiliki akses penuh otomatis. Daftar hak akses tidak dipakai.` UI menampilkan "Akses penuh (otomatis)" sebagai ganti editor permission.
+- Key yang tidak ada di registry `packages/shared/src/rbac/permissions.ts` mendapat 422 `Permission key tidak valid: <keys>`.
 
 ---
 

@@ -30,12 +30,11 @@ import {
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
+import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
 import type { RmNavigationGroup } from "@/features/forecast/rm/planning-navigation";
 
-export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [
-  PERMISSIONS.system.divisionManage,
-  PERMISSIONS.system.positionManage,
-];
+/** Opens /settings (Struktur Organisasi). Same keys as BE READ_ANY (spec §8). */
+export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [...RBAC_READ_PERMISSIONS];
 
 export type SidebarItemConfig = {
   title?: string;
@@ -587,7 +586,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: PERMISSIONS.user.read,
       },
       {
-        title: "Divisi & Hak Akses",
+        title: "Struktur Organisasi",
         url: "/settings",
         icon: ShieldCheck,
         perm: SYSTEM_ADMIN_PERMS,

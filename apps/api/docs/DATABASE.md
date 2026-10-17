@@ -34,18 +34,27 @@ erDiagram
         uuid   id PK
         string name
         string slug UK
+        uuid   parent_id FK "nullable, tree Division"
         datetime deleted_at "nullable"
         datetime created_at
         datetime updated_at
     }
     Position {
         uuid     id PK
-        uuid     division_id FK
         string   name
         string   slug UK
-        string[] permissions "array of perm keys"
+        int      rank "nullable, null untuk Position system"
+        bool     is_cross_division
         bool     is_system
-        datetime deleted_at "nullable"
+        datetime created_at
+        datetime updated_at
+    }
+    Role {
+        uuid     id PK
+        string   slug UK
+        uuid     division_id FK
+        uuid     position_id FK "unik bersama division_id"
+        string[] permissions "array of perm keys"
         datetime created_at
         datetime updated_at
     }
@@ -54,7 +63,7 @@ erDiagram
         string   email UK
         string   password
         STATUS   status
-        uuid     position_id FK
+        uuid     role_id FK
         datetime deleted_at "nullable"
         datetime created_at
         datetime updated_at
@@ -207,8 +216,10 @@ erDiagram
         datetime         updated_at
     }
 
-    Division ||--o{ Position : "has many"
-    Position ||--o{ Account : "has many"
+    Division |o--o{ Division : "parent of"
+    Division ||--o{ Role : "has many"
+    Position ||--o{ Role : "has many"
+    Role     ||--o{ Account : "has many"
     Account  ||--o| User    : "has one"
     User     ||--o{ Address : "has many"
     Account  ||--o{ RefreshToken : "has many"
@@ -231,7 +242,7 @@ erDiagram
 ## Soft-Delete Convention
 
 Model dengan `deleted_at DateTime?`:
-- `Division`, `Position`, `Account`, `User`, `FinishGood`, `Supplier` *(direncanakan)*
+- `Division`, `Account`, `User`, `FinishGood`, `Supplier` *(direncanakan)*
 
 Soft-delete berarti: `deleted_at = null` = aktif; `deleted_at = not null` = di trash.
 
@@ -263,7 +274,7 @@ Soft-delete berarti: `deleted_at = null` = aktif; `deleted_at = not null` = di t
 
 - [`docs/CONVENTIONS.md`](CONVENTIONS.md) — response casing, pagination, null rules
 - [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) — error shape
-- [`docs/AUTH.md`](AUTH.md) — auth model (`Account`, `Position`, `permissions`)
+- [`docs/AUTH.md`](AUTH.md) — auth model (`Account`, `Role`, `permissions`)
 
 ---
 

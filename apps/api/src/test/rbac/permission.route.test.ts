@@ -34,4 +34,11 @@ describe("GET /api/app/rbac/permissions", () => {
         const res = await app.request("/api/app/rbac/permissions", { headers: auth(noPermToken) });
         expect(res.status).toBe(403);
     });
+
+    test("200 for each RBAC_READ_KEYS key alone", async () => {
+        for (const key of ["system:division:manage", "system:position:manage", "system:role:manage", "system:account:assign"]) {
+            const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [key], is_system: false, email: "staff@test.local" });
+            expect((await app.request("/api/app/rbac/permissions", { headers: auth(token) })).status).toBe(200);
+        }
+    });
 });

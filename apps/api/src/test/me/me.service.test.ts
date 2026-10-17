@@ -7,6 +7,7 @@ import {
     getProfile, updateProfile, changePassword, uploadPhoto, deletePhoto,
 } from "../../modules/application/me/me.service.js";
 import { UnauthorizedError, ValidationError, AppError } from "../../lib/errors.js";
+import { ResponseMeProfileSchema } from "../../modules/application/me/me.schema.js";
 
 // Use spyOn (not mock.module) so the mock is scoped to this file and doesn't
 // bleed into s3.test.ts / image.test.ts which test the real implementations.
@@ -21,15 +22,14 @@ let accountId: string;
 let userId: string;
 
 beforeAll(async () => {
-    // Get seeded staff position
-    const position = await prisma.position.findUniqueOrThrow({ where: { slug: "staff" } });
+    const staffRole = await prisma.role.findUniqueOrThrow({ where: { slug: "staff" } });
 
     const account = await prisma.account.create({
         data: {
             email:       `${PREFIX}@example.com`,
             password:    await hashPassword("OldPassword1!"),
             status:      "ACTIVE",
-            position_id: position.id,
+            role_id: staffRole.id,
         },
     });
     accountId = account.id;
@@ -61,9 +61,13 @@ describe("getProfile", () => {
         expect(result.account.id).toBe(accountId);
         expect(result.account.email).toBe(`${PREFIX}@example.com`);
         expect(result.account.status).toBe("ACTIVE");
-        expect(result.account.position).toHaveProperty("name");
-        expect(result.account.position).toHaveProperty("slug");
-        expect(result.account.position.division).toHaveProperty("name");
+        expect(result.account.role).toEqual({
+            slug: "staff",
+            name: "Test Unit · Staff",
+            division: { name: "Test Unit", slug: "test-unit" },
+            position: { name: "Staff", slug: "staff" },
+        });
+        expect(ResponseMeProfileSchema.safeParse(result).success).toBe(true);
         expect(result.profile.first_name).toBe("Test");
         expect(result.profile.last_name).toBe("User");
         expect(result.profile.phone).toBe("08111");

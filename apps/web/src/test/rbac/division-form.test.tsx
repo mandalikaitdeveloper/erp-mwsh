@@ -3,71 +3,47 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-vi.mock("@/features/rbac/division/use.division", () => ({
-    useDivisions: vi.fn(),
-    useFormDivision: vi.fn(),
-    useActionDivision: vi.fn(),
-}));
+vi.mock("@/features/rbac/division/use.division", () => ({ useFormDivision: vi.fn() }));
 
-import { DivisionFormDialog } from "@/features/rbac/division/components";
+import { DivisionCreateDialog } from "@/features/rbac/division/components/division-create-dialog";
 import { useFormDivision } from "@/features/rbac/division/use.division";
 
+const PARENT_ID = "00000000-0000-4000-8000-000000000001";
 const createMutateAsync = vi.fn();
-const updateMutateAsync = vi.fn();
 
-function renderDialog(defaultValues?: Parameters<typeof DivisionFormDialog>[0]["defaultValues"]) {
+function renderDialog(parent: { id: string; name: string } | null) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <QueryClientProvider client={queryClient}>
-            <DivisionFormDialog
-                open
-                onOpenChange={() => {}}
-                title={defaultValues ? "Edit Divisi" : "Tambah Divisi"}
-                defaultValues={defaultValues}
-            />
+            <DivisionCreateDialog open onOpenChange={() => {}} parent={parent} />
         </QueryClientProvider>,
     );
 }
 
-describe("DivisionFormDialog", () => {
+describe("DivisionCreateDialog", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         createMutateAsync.mockResolvedValue({});
-        updateMutateAsync.mockResolvedValue({});
         vi.mocked(useFormDivision).mockReturnValue({
             create: { mutateAsync: createMutateAsync, isPending: false },
-            update: { mutateAsync: updateMutateAsync, isPending: false },
+            update: { mutateAsync: vi.fn(), isPending: false },
         } as never);
     });
 
-    test("submits create using only the public name field", async () => {
-        renderDialog();
-
+    test("creates a top-level Division with only the name", async () => {
+        renderDialog(null);
+        expect(screen.getByRole("dialog", { name: "Tambah Divisi Puncak" })).toBeDefined();
         fireEvent.change(screen.getByLabelText(/NAMA DIVISI/), { target: { value: "Operasional" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-
         await waitFor(() => expect(createMutateAsync).toHaveBeenCalledWith({ name: "Operasional" }));
         expect(createMutateAsync.mock.calls[0]?.[0]).not.toHaveProperty("slug");
     });
 
-    test("submits edit without a client-owned slug", async () => {
-        renderDialog({
-            id: "00000000-0000-4000-8000-000000000001",
-            name: "Operasional",
-            slug: "operasional",
-            created_at: new Date("2026-01-01"),
-            updated_at: new Date("2026-01-01"),
-            deleted_at: null,
-        });
-
-        fireEvent.change(screen.getByLabelText(/NAMA DIVISI/), { target: { value: "Operasi" } });
+    test("creates a sub-division under the given parent", async () => {
+        renderDialog({ id: PARENT_ID, name: "Operasional" });
+        expect(screen.getByRole("dialog", { name: "Tambah Sub-divisi" })).toBeDefined();
+        fireEvent.change(screen.getByLabelText(/NAMA DIVISI/), { target: { value: "Gudang" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-
-        await waitFor(() => expect(updateMutateAsync).toHaveBeenCalledWith({
-            id: "00000000-0000-4000-8000-000000000001",
-            body: { name: "Operasi" },
-        }));
-        expect(updateMutateAsync.mock.calls[0]?.[0].body).not.toHaveProperty("slug");
-        expect(screen.queryByLabelText("SLUG")).toBeNull();
+        await waitFor(() => expect(createMutateAsync).toHaveBeenCalledWith({ name: "Gudang", parent_id: PARENT_ID }));
     });
 });

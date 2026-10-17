@@ -1,34 +1,33 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, test, expect, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { useMemo, useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { PermissionsDialog } from "@/features/rbac/position/components/permissions-dialog";
 import { createStore, Provider as JotaiProvider } from "jotai";
+import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
+import { PermissionsDialog } from "@/features/rbac/role/components/permissions-dialog";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import { usePermissionEditor } from "@/features/rbac/position/use.permission-editor";
+import { usePermissionEditor } from "@/features/rbac/role/use.permission-editor";
 
-vi.mock("@/features/rbac/position/use.permission-editor", () => ({ usePermissionEditor: vi.fn() }));
+vi.mock("@/features/rbac/role/use.permission-editor", () => ({ usePermissionEditor: vi.fn() }));
 
-const POSITION_ID = "00000000-0000-4000-8000-000000000002";
-const DIVISION_ID = "00000000-0000-4000-8000-000000000001";
-const MANAGE = "system:position:manage";
+const ROLE_ID = "00000000-0000-4000-8000-000000000002";
+const MANAGE = "system:role:manage";
 const DIVISION_MANAGE = "system:division:manage";
-const position = {
-    id: POSITION_ID,
-    division_id: DIVISION_ID,
-    name: "Staff",
-    slug: "staff",
-    is_system: false,
+const NOW = new Date("2026-01-01");
+const role: ResponseRoleDTO = {
+    id: ROLE_ID,
+    slug: "operasional-staff",
+    name: "Operasional · Staff",
+    division: { id: "00000000-0000-4000-8000-000000000001", name: "Operasional", slug: "operasional" },
+    position: { id: "00000000-0000-4000-8000-000000000003", name: "Staff", slug: "staff", rank: 3, is_system: false, is_cross_division: false },
     permissions: [MANAGE, DIVISION_MANAGE],
-    division: { id: DIVISION_ID, name: "Operasional", slug: "operasional" },
-    created_at: new Date("2026-01-01"),
-    updated_at: new Date("2026-01-01"),
-    deleted_at: null,
+    account_count: 1,
+    created_at: NOW,
+    updated_at: NOW,
 };
-
 const catalog = [
-    { key: MANAGE, description: "Kelola posisi", module: "SYSTEM" },
+    { key: MANAGE, description: "Kelola jabatan", module: "SYSTEM" },
     { key: DIVISION_MANAGE, description: "Kelola divisi", module: "SYSTEM" },
 ];
 let latestMutate: ReturnType<typeof vi.fn>;
@@ -40,7 +39,7 @@ function renderDialog() {
         id: "account-1",
         email: "staff@example.com",
         status: "ACTIVE",
-        role: "staff",
+        role: "operasional-staff",
         permissions: [MANAGE],
         is_system: false,
         profile: { first_name: "Staff", last_name: null, photo: null },
@@ -48,7 +47,7 @@ function renderDialog() {
     return render(
         <JotaiProvider store={store}>
             <QueryClientProvider client={queryClient}>
-                <PermissionsDialog open onOpenChange={() => {}} position={position} />
+                <PermissionsDialog open onOpenChange={() => {}} role={role} />
             </QueryClientProvider>
         </JotaiProvider>,
     );
@@ -58,8 +57,8 @@ describe("PermissionsDialog", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(usePermissionEditor).mockImplementation(({ onSaved }) => {
-            const [selected, setSelected] = useState(() => new Set(position.permissions));
-            const initial = useMemo(() => new Set(position.permissions), []);
+            const [selected, setSelected] = useState(() => new Set(role.permissions));
+            const initial = useMemo(() => new Set(role.permissions), []);
             const [activeScope, setActiveScope] = useState("all");
             const [search, setSearch] = useState("");
             const toggleScope = (keys: readonly string[]) => setSelected((current) => {
@@ -74,7 +73,7 @@ describe("PermissionsDialog", () => {
             latestMutate = mutate;
             return {
                 catalog,
-                detail: position,
+                detail: role,
                 selected,
                 initial,
                 activeScope,
@@ -91,24 +90,26 @@ describe("PermissionsDialog", () => {
                 retry: vi.fn(),
                 canSave: added.length > 0 || removed.length > 0,
                 save: () => {
-                    mutate({ id: position.id, body: { permissions: [...selected] } }, { onSuccess: onSaved });
+                    mutate({ id: role.id, body: { permissions: [...selected] } }, { onSuccess: onSaved });
                 },
                 updatePermissions: { mutate, isPending: false },
+                copyFrom: vi.fn(),
+                copiedFrom: null,
+                isCopying: false,
             } as never;
         });
     });
 
     test("uses accessible group and permission controls", async () => {
         renderDialog();
-
         const divisionCheckbox = await screen.findByRole("checkbox", { name: /Kelola divisi/i });
         expect(screen.getByRole("button", { name: "Batalkan pilihan" })).toBeDefined();
         expect(divisionCheckbox.hasAttribute("disabled")).toBe(false);
     });
 
-    test("requires explicit confirmation only when removing own position-manage permission", async () => {
+    test("requires explicit confirmation only when removing own role-manage permission", async () => {
         renderDialog();
-        const manageCheckbox = await screen.findByRole("checkbox", { name: /Kelola posisi/i });
+        const manageCheckbox = await screen.findByRole("checkbox", { name: /Kelola jabatan/i });
         await waitFor(() => expect(manageCheckbox.getAttribute("data-state")).toBe("checked"));
 
         fireEvent.click(manageCheckbox);
@@ -122,7 +123,7 @@ describe("PermissionsDialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Hak Akses" }));
         fireEvent.click(await screen.findByRole("button", { name: "Tetap Simpan" }));
         expect(latestMutate).toHaveBeenCalledWith(
-            { id: POSITION_ID, body: { permissions: [DIVISION_MANAGE] } },
+            { id: ROLE_ID, body: { permissions: [DIVISION_MANAGE] } },
             expect.any(Object),
         );
     });
@@ -137,7 +138,7 @@ describe("PermissionsDialog", () => {
 
         expect(screen.queryByRole("dialog", { name: "Konfirmasi Kehilangan Akses" })).toBeNull();
         expect(latestMutate).toHaveBeenCalledWith(
-            { id: POSITION_ID, body: { permissions: [MANAGE] } },
+            { id: ROLE_ID, body: { permissions: [MANAGE] } },
             expect.any(Object),
         );
     });

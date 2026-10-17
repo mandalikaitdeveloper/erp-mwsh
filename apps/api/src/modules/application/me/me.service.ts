@@ -13,7 +13,8 @@ import {
     deleteObject,
     presignUrl,
 } from "../../../lib/s3.js";
-import { findUserOrThrow } from "./me.shared.js";
+import { roleDisplayName } from "../../../lib/rbac/role-name.js";
+import { findUserOrThrow, PROFILE_ACCOUNT_SELECT } from "./me.shared.js";
 import type { RequestMeProfileDTO, RequestMePasswordDTO } from "./me.schema.js";
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -33,23 +34,7 @@ export async function updateProfile(
         const updated = await prisma.user.update({
             where: { id: user.id },
             data: { first_name, last_name, phone, whatsapp },
-            include: {
-                account: {
-                    select: {
-                        id: true,
-                        email: true,
-                        status: true,
-                        created_at: true,
-                        position: {
-                            select: {
-                                name: true,
-                                slug: true,
-                                division: { select: { name: true } },
-                            },
-                        },
-                    },
-                },
-            },
+            include: { account: { select: PROFILE_ACCOUNT_SELECT } },
         });
         return toProfileDTO(updated);
     } catch (err) {
@@ -152,10 +137,11 @@ function toProfileDTO(user: UserWithAccount) {
             id: account.id,
             email: account.email,
             status: account.status,
-            position: {
-                name: account.position.name,
-                slug: account.position.slug,
-                division: { name: account.position.division.name },
+            role: {
+                slug: account.role.slug,
+                name: roleDisplayName(account.role.division, account.role.position),
+                division: account.role.division,
+                position: account.role.position,
             },
             created_at: account.created_at.toISOString(),
         },

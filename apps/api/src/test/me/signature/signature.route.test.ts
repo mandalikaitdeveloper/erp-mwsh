@@ -18,10 +18,10 @@ let userA: string;
 let userB: string;
 
 async function createOwner(suffix: string) {
-    const position = await prisma.position.findUniqueOrThrow({ where: { slug: "staff" } });
+    const staffRole = await prisma.role.findUniqueOrThrow({ where: { slug: "staff" } });
     const email = `${PREFIX}-${suffix}@example.com`;
     const account = await prisma.account.create({
-        data: { email, password: "dummy", status: "ACTIVE", position_id: position.id },
+        data: { email, password: "dummy", status: "ACTIVE", role_id: staffRole.id },
     });
     const user = await prisma.user.create({ data: { account_id: account.id, first_name: "Sig", last_name: suffix } });
     const token = await encryptAccess({ sub: account.id, role: "staff", perms: [], is_system: false, email });

@@ -18,7 +18,7 @@ import { SelectForm } from "@/components/ui/form/select";
 import { generateStrongPassword } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormUser } from "../../use.user";
-import { usePositionOptions } from "../../user.position";
+import { useRoleOptions } from "../../user.role";
 import { RequestUserSchema } from "../../user.schema";
 
 const CreateUserSchema = RequestUserSchema.omit({ status: true });
@@ -26,7 +26,7 @@ type Props = { open: boolean; onClose: () => void };
 
 export function CreateUserDialog({ open, onClose }: Props) {
     const [showPassword, setShowPassword] = useState(false);
-    const { options, isLoading } = usePositionOptions();
+    const { options, isLoading } = useRoleOptions({ excludeSystem: true });
     const { create } = useFormUser();
 
     const form = useForm<z.input<typeof CreateUserSchema>>({
@@ -34,7 +34,7 @@ export function CreateUserDialog({ open, onClose }: Props) {
         defaultValues: {
             email: "",
             password: "",
-            position_id: "",
+            role_id: "",
             first_name: "",
             last_name: undefined,
         },
@@ -63,7 +63,7 @@ export function CreateUserDialog({ open, onClose }: Props) {
                         <UserPlus className="size-5 text-primary" /> Tambah User
                     </DialogTitle>
                     <DialogDescription>
-                        Buat akun user baru. User langsung berstatus aktif sesuai posisi yang
+                        Buat akun user baru. User langsung berstatus aktif sesuai jabatan yang
                         dipilih.
                     </DialogDescription>
                 </DialogHeader>
@@ -83,10 +83,10 @@ export function CreateUserDialog({ open, onClose }: Props) {
                     />
                     <SelectForm
                         control={form.control}
-                        error={form.formState.errors.position_id}
-                        name="position_id"
-                        label="Posisi"
-                        placeholder="Pilih posisi"
+                        error={form.formState.errors.role_id}
+                        name="role_id"
+                        label="Jabatan"
+                        placeholder="Pilih jabatan"
                         options={options}
                         isLoading={isLoading}
                         canSearching

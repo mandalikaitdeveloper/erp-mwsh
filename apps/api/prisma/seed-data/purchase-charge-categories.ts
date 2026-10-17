@@ -47,10 +47,10 @@ export async function seedPurchaseChargeCategories(client: SeedClient): Promise<
         await client.purchaseChargeCategory.upsert({ where: { slug: seed.slug }, update: {}, create: { ...seed } });
         created += 1;
     }
-    const position = await client.position.findUnique({ where: { slug: "staff-purchasing" }, select: { permissions: true } });
-    const permissionGranted = position !== null && !position.permissions.includes(PERMISSIONS.master.chargeCategoryRead);
+    const role = await client.role.findUnique({ where: { slug: "staff-purchasing" }, select: { permissions: true } });
+    const permissionGranted = role !== null && !role.permissions.includes(PERMISSIONS.master.chargeCategoryRead);
     if (permissionGranted) {
-        await client.position.update({ where: { slug: "staff-purchasing" }, data: { permissions: { push: PERMISSIONS.master.chargeCategoryRead } } });
+        await client.role.update({ where: { slug: "staff-purchasing" }, data: { permissions: { push: PERMISSIONS.master.chargeCategoryRead } } });
     }
     return { created, permissionGranted };
 }

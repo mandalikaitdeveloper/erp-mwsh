@@ -19,9 +19,9 @@ export const RequestUserSchema = z.object({
       /[^A-Za-z0-9]/,
       "Password harus memiliki setidaknya satu karakter spesial",
     ),
-  position_id: z
-    .string({ message: "Position ID harus berupa teks" })
-    .guid("ID posisi tidak valid"),
+  role_id: z
+    .string({ message: "Jabatan wajib dipilih" })
+    .guid("ID jabatan tidak valid"),
   first_name: z
     .string({ message: "Nama depan harus berupa teks" })
     .trim()
@@ -47,10 +47,10 @@ export const ResponseUserSchema = z.object({
     message: "Status tidak valid",
   }),
   is_restricted: z.boolean({ message: "is_restricted harus berupa boolean" }),
-  position: z.object({
+  role: z.object({
     id: z.string().guid(),
-    name: z.string(),
     slug: z.string(),
+    name: z.string(),
     is_system: z.boolean(),
   }),
   profile: z.object({
@@ -67,9 +67,9 @@ export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 
 export const QueryUserSchema = z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
-  position_id: z
-    .string({ message: "Position ID harus berupa teks" })
-    .guid("ID posisi tidak valid")
+  role_id: z
+    .string({ message: "Jabatan wajib dipilih" })
+    .guid("ID jabatan tidak valid")
     .optional(),
   status: z
     .enum(STATUS, { message: "Status tidak valid" })

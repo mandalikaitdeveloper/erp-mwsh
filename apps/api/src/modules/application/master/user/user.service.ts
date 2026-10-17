@@ -21,7 +21,7 @@ export async function listMasterUsers(
 
     const where: Prisma.AccountWhereInput = {
         status: "ACTIVE",
-        position: { is_system: false, slug: { not: "developer" } },
+        role: { slug: { not: "developer" }, position: { is_system: false } },
         user: { isNot: null },
         ...(search
             ? {

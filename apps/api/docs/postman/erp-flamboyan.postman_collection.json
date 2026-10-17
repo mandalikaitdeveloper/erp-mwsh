@@ -31,6 +31,11 @@
       "type": "string"
     },
     {
+      "key": "role_id",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "address_id",
       "value": "",
       "type": "string"
@@ -291,11 +296,11 @@
     },
     {
       "name": "RBAC",
-      "description": "Manajemen RBAC: Division \u2192 Position \u2192 Permission. Base: /api/app/rbac. Docs: docs/application/rbac/README.md",
+      "description": "Manajemen RBAC: Division \u2192 Position \u2192 Role \u2192 Account \u2192 Permission. Base: /api/app/rbac. Docs: docs/application/rbac/README.md",
       "item": [
         {
           "name": "Division",
-          "description": "CRUD Divisi. Base: /api/app/rbac/divisions. Docs: docs/application/rbac/division/README.md",
+          "description": "Pohon Divisi. Base: /api/app/rbac/divisions. Docs: docs/application/rbac/division/README.md",
           "item": [
             {
               "name": "List Divisions",
@@ -340,6 +345,33 @@
               }
             },
             {
+              "name": "Division Tree",
+              "description": "Pohon Divisi aktif (bare array root node) dengan Role dan account_count. Gate READ_ANY.",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/rbac/divisions/tree",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "rbac",
+                    "divisions",
+                    "tree"
+                  ]
+                }
+              }
+            },
+            {
               "name": "Create Division",
               "request": {
                 "method": "POST",
@@ -357,7 +389,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"name\": \"Operations\"\n}",
+                  "raw": "{\n    \"name\": \"Operations\",\n    \"parent_id\": null\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -429,6 +461,53 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{\n    \"name\": \"Operations Updated\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/rbac/divisions/{{division_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "rbac",
+                    "divisions",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{division_id}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update Division - Change Parent",
+              "description": "Contoh pindah induk. Ganti nilai parent_id dengan id Divisi induk. Induk = diri sendiri atau sub-divisi \u2192 409 DIVISION_CYCLE; induk tersembunyi \u2192 404.",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"parent_id\": \"{{division_id}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -534,7 +613,7 @@
         },
         {
           "name": "Position",
-          "description": "CRUD Posisi Jabatan. Base: /api/app/rbac/positions. Docs: docs/application/rbac/position/README.md",
+          "description": "Master Posisi dan urutan rank. Base: /api/app/rbac/positions. Docs: docs/application/rbac/position/README.md",
           "item": [
             {
               "name": "List Positions",
@@ -548,7 +627,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/rbac/positions",
+                  "raw": "{{base_url}}/api/app/rbac/positions?include_system=false",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -560,24 +639,8 @@
                   ],
                   "query": [
                     {
-                      "key": "page",
-                      "value": "1",
-                      "disabled": true
-                    },
-                    {
-                      "key": "take",
-                      "value": "20",
-                      "disabled": true
-                    },
-                    {
-                      "key": "search",
-                      "value": "",
-                      "disabled": true
-                    },
-                    {
-                      "key": "division_id",
-                      "value": "{{division_id}}",
-                      "disabled": true
+                      "key": "include_system",
+                      "value": "false"
                     }
                   ]
                 }
@@ -601,7 +664,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"division_id\": \"{{division_id}}\",\n    \"name\": \"Staff Gudang\",\n    \"permissions\": [\n        \"inventory:view\"\n    ]\n}",
+                  "raw": "{\n    \"name\": \"Manager\",\n    \"is_cross_division\": false\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -618,38 +681,6 @@
                     "app",
                     "rbac",
                     "positions"
-                  ]
-                }
-              }
-            },
-            {
-              "name": "Get Position",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/rbac/positions/{{position_id}}",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "rbac",
-                    "positions",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "{{position_id}}"
-                    }
                   ]
                 }
               }
@@ -672,7 +703,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"name\": \"Staff Gudang Updated\"\n}",
+                  "raw": "{\n    \"name\": \"Manager\",\n    \"is_cross_division\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -701,8 +732,8 @@
               }
             },
             {
-              "name": "Update Permissions",
-              "description": "PUT \u2014 replace seluruh permissions array untuk position ini.",
+              "name": "Reorder Positions",
+              "description": "ids harus sama persis dengan set Posisi non-system saat ini, jika tidak 409 POSITION_ORDER_STALE.",
               "request": {
                 "method": "PUT",
                 "header": [
@@ -719,7 +750,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"permissions\": [\n        \"inventory:view\",\n        \"inventory:rm:manage\"\n    ]\n}",
+                  "raw": "{\n    \"ids\": [\n        \"{{position_id}}\"\n    ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -727,7 +758,7 @@
                   }
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/rbac/positions/{{position_id}}/permissions",
+                  "raw": "{{base_url}}/api/app/rbac/positions/order",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -736,21 +767,13 @@
                     "app",
                     "rbac",
                     "positions",
-                    ":id",
-                    "permissions"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "{{position_id}}"
-                    }
+                    "order"
                   ]
                 }
               }
             },
             {
-              "name": "Soft Delete Position",
-              "description": "Blokir jika masih di-assign ke user aktif atau is_system=true.",
+              "name": "Delete Position",
               "request": {
                 "method": "DELETE",
                 "header": [
@@ -780,9 +803,173 @@
                   ]
                 }
               }
+            }
+          ]
+        },
+        {
+          "name": "Role",
+          "description": "Jabatan (Division \u00d7 Position) dan permission-nya. Base: /api/app/rbac/roles. Docs: docs/application/rbac/role/README.md",
+          "item": [
+            {
+              "name": "List Roles",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/rbac/roles?division_id={{division_id}}&page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "rbac",
+                    "roles"
+                  ],
+                  "query": [
+                    {
+                      "key": "division_id",
+                      "value": "{{division_id}}"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                }
+              }
             },
             {
-              "name": "Hard Delete Position",
+              "name": "Get Role",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/rbac/roles/{{role_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "rbac",
+                    "roles",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{role_id}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create Role",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"division_id\": \"{{division_id}}\",\n    \"position_id\": \"{{position_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/rbac/roles",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "rbac",
+                    "roles"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update Role Permissions",
+              "description": "Ganti seluruh daftar key. Role system \u2192 422. Key yang tidak dimiliki aktor \u2192 403 (aturan delegasi).",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"permissions\": [\n        \"supplier:read\"\n    ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/rbac/roles/{{role_id}}/permissions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "rbac",
+                    "roles",
+                    ":id",
+                    "permissions"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{role_id}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Delete Role",
               "request": {
                 "method": "DELETE",
                 "header": [
@@ -793,7 +980,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/rbac/positions/{{position_id}}/hard",
+                  "raw": "{{base_url}}/api/app/rbac/roles/{{role_id}}",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -801,14 +988,13 @@
                     "api",
                     "app",
                     "rbac",
-                    "positions",
-                    ":id",
-                    "hard"
+                    "roles",
+                    ":id"
                   ],
                   "variable": [
                     {
                       "key": "id",
-                      "value": "{{position_id}}"
+                      "value": "{{role_id}}"
                     }
                   ]
                 }
@@ -849,10 +1035,54 @@
         },
         {
           "name": "Account",
-          "description": "Operasi RBAC pada akun: assign position.",
+          "description": "Operasi RBAC pada akun: daftar akun dan penetapan jabatan.",
           "item": [
             {
-              "name": "Assign Position to Account",
+              "name": "List Accounts",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/rbac/accounts?search=&role_id={{role_id}}&page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "rbac",
+                    "accounts"
+                  ],
+                  "query": [
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "role_id",
+                      "value": "{{role_id}}"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Assign Role to Account",
+              "description": "Aturan proteksi dan delegasi berlaku. Divisi tersembunyi \u2192 409 ROLE_DIVISION_HIDDEN. Refresh token target dicabut.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -869,7 +1099,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n    \"position_id\": \"{{position_id}}\"\n}",
+                  "raw": "{\n    \"role_id\": \"{{role_id}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -877,7 +1107,7 @@
                   }
                 },
                 "url": {
-                  "raw": "{{base_url}}/api/app/rbac/accounts/{{account_id}}/position",
+                  "raw": "{{base_url}}/api/app/rbac/accounts/{{account_id}}/role",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -887,7 +1117,7 @@
                     "rbac",
                     "accounts",
                     ":id",
-                    "position"
+                    "role"
                   ],
                   "variable": [
                     {
@@ -4066,6 +4296,32 @@
           "response": []
         },
         {
+          "name": "Role Options",
+          "description": "Role untuk selector User. Role dari Divisi tersembunyi tidak ikut.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/users/role-options",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "users",
+                "role-options"
+              ]
+            }
+          }
+        },
+        {
           "name": "Detail User",
           "request": {
             "method": "GET",
@@ -4117,7 +4373,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"newuser@example.com\",\n  \"password\": \"Password1!\",\n  \"position_id\": \"{{position_id}}\",\n  \"first_name\": \"John\",\n  \"last_name\": \"Doe\"\n}",
+              "raw": "{\n  \"email\": \"newuser@example.com\",\n  \"password\": \"Password1!\",\n  \"role_id\": \"{{role_id}}\",\n  \"first_name\": \"John\",\n  \"last_name\": \"Doe\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4167,21 +4423,32 @@
           "response": []
         },
         {
-          "name": "Change Position",
+          "name": "Change Role",
           "request": {
             "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
-                "value": "Bearer {{access_token}}"
+                "value": "Bearer {{access_token}}",
+                "type": "text"
               },
               {
                 "key": "Content-Type",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               }
             ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"role_id\": \"{{role_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "url": {
-              "raw": "{{base_url}}/api/app/users/{{user_id}}/position",
+              "raw": "{{base_url}}/api/app/users/{{user_id}}/role",
               "host": [
                 "{{base_url}}"
               ],
@@ -4189,21 +4456,17 @@
                 "api",
                 "app",
                 "users",
-                "{{user_id}}",
-                "position"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"position_id\": \"{{position_id}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+                ":id",
+                "role"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{user_id}}"
                 }
-              }
+              ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Change Status - ACTIVE",

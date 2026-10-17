@@ -8,11 +8,11 @@ import {
 } from "./user.schema.js";
 import {
   listUsersHandler,
-  listPositionOptionsHandler,
+  listRoleOptionsHandler,
   getUserHandler,
   createUserHandler,
   updateUserProfileHandler,
-  changeUserPositionHandler,
+  changeUserRoleHandler,
   changeUserStatusHandler,
   resetUserPasswordHandler,
   hardDeleteUserHandler,
@@ -26,9 +26,9 @@ userRoute.get(    "/",
   validate("query", QueryUserSchema),
   listUsersHandler);
 
-userRoute.get(    "/position-options",
+userRoute.get(    "/role-options",
   requirePerm("user:read"),
-  listPositionOptionsHandler);
+  listRoleOptionsHandler);
 
 userRoute.get(    "/:id",
   requirePerm("user:read"),
@@ -47,11 +47,11 @@ userRoute.patch(  "/:id/profile",
     .refine((d) => Object.keys(d).some((k) => d[k as keyof typeof d] !== undefined), { message: 'Minimal satu field harus diisi' })),
   updateUserProfileHandler);
 
-userRoute.patch(  "/:id/position",
+userRoute.patch(  "/:id/role",
   requirePerm("user:update"),
   validate("param", ParamUserSchema),
-  validate("json",  RequestUserSchema.pick({ position_id: true })),
-  changeUserPositionHandler);
+  validate("json",  RequestUserSchema.pick({ role_id: true })),
+  changeUserRoleHandler);
 
 userRoute.patch(  "/:id/status",
   requirePerm("user:update"),

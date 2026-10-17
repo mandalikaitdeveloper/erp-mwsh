@@ -13,8 +13,9 @@ should import shared contracts directly.
 
 Dates travel as ISO strings and shared `zDate` parses Date values.
 First names are trimmed and nonempty; blank last names normalize to null.
-Pagination permits take 1–500. Position options use the shared
-`rbac/position/position-options.schema` contract.
+Pagination permits take 1–500. Role options use the shared
+`rbac/role/role-options.schema` contract (`ResponseRoleOptionDTO`:
+`id`, `slug`, `name`, `is_system`). Roles in hidden Divisions are not in the list.
 
 All endpoints require authentication and an active account. The success
 envelope is unwrapped by `apiFetch`.
@@ -22,21 +23,33 @@ envelope is unwrapped by `apiFetch`.
 | Method | Relative path | Permission | Input | Data / status |
 |---|---|---|---|---|
 | GET | / | user:read | QueryUserDTO | PaginatedResponse<ResponseUserDTO, QueryUserDTO> / 200 |
-| GET | /position-options | user:read | — | ResponsePositionOptionDTO[] / 200 |
+| GET | /role-options | user:read | — | ResponseRoleOptionDTO[] / 200 |
 | GET | /:id | user:read | GUID | ResponseUserDTO / 200 |
 | POST | / | user:create | RequestUserDTO without status | ResponseUserDTO / 201 |
 | PATCH | /:id/profile | user:update | first_name / last_name, partial | ResponseUserDTO / 200 |
-| PATCH | /:id/position | user:update | position_id | ResponseUserDTO / 200 |
+| PATCH | /:id/role | user:update | role_id | ResponseUserDTO / 200 |
 | PATCH | /:id/status | user:update | status | ResponseUserDTO / 200 |
 | POST | /:id/reset-password | user:update | password | { success: true } / 200 |
 | DELETE | /:id/hard | user:delete | GUID | { message: string } / 200 |
 
-401 = unauthenticated; 403 = permission/protected/self-target rejection;
-422 = invalid input; 404 = missing user/position; 409 = duplicate email or
-hard-delete conflict. Profile PATCH requires at least one defined field.
-Suspend/unsuspend use status. Reset accepts an admin-supplied password without
-echoing it. Hard-delete requires SUSPENDED. Protected positions
-(`is_system` or developer slug) cannot be assigned through User Management.
+401 = unauthenticated; 403 = permission, protected-target, self-target or
+delegation rejection; 422 = invalid input; 404 = missing user or Role;
+409 = duplicate email, hard-delete conflict, or `ROLE_DIVISION_HIDDEN`.
+Profile PATCH requires at least one defined field. Suspend/unsuspend use
+status. Reset accepts an admin-supplied password without echoing it.
+Hard-delete requires SUSPENDED.
+
+Role assignment rules for `POST /` and `PATCH /:id/role`:
+
+- System Roles (Position `is_system`) and the `developer` Role are rejected
+  for every actor (403). Assign them through RBAC only.
+- Delegation: a non-system actor can assign only a Role whose keys the actor
+  holds now in the DB. Otherwise the API returns 403 with the missing keys.
+- A Role in a hidden Division returns 409 with code `ROLE_DIVISION_HIDDEN`.
+- `PATCH /:id/role` revokes the refresh tokens of the target account.
+
+The old Position-based options and assign paths are removed. See [README §0.1](README.md#01-permission-guard-sejak-2026-07-15).
+The response field `position` is now `role: { id, slug, name, is_system }`.
 
 ## Current source excerpts
 
@@ -68,9 +81,9 @@ export const RequestUserSchema = z.object({
       /[^A-Za-z0-9]/,
       "Password harus memiliki setidaknya satu karakter spesial",
     ),
-  position_id: z
-    .string({ message: "Position ID harus berupa teks" })
-    .guid("ID posisi tidak valid"),
+  role_id: z
+    .string({ message: "Jabatan wajib dipilih" })
+    .guid("ID jabatan tidak valid"),
   first_name: z
     .string({ message: "Nama depan harus berupa teks" })
     .trim()
@@ -96,10 +109,10 @@ export const ResponseUserSchema = z.object({
     message: "Status tidak valid",
   }),
   is_restricted: z.boolean({ message: "is_restricted harus berupa boolean" }),
-  position: z.object({
+  role: z.object({
     id: z.string().guid(),
-    name: z.string(),
     slug: z.string(),
+    name: z.string(),
     is_system: z.boolean(),
   }),
   profile: z.object({
@@ -116,9 +129,9 @@ export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 
 export const QueryUserSchema = z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
-  position_id: z
-    .string({ message: "Position ID harus berupa teks" })
-    .guid("ID posisi tidak valid")
+  role_id: z
+    .string({ message: "Jabatan wajib dipilih" })
+    .guid("ID jabatan tidak valid")
     .optional(),
   status: z
     .enum(STATUS, { message: "Status tidak valid" })
@@ -160,7 +173,7 @@ export const list = async (params: QueryUserDTO = {}): Promise<ResponseUserListD
     const payload: unknown = await apiFetch(BASE, {
         searchParams: {
             search: params.search,
-            position_id: params.position_id,
+            role_id: params.role_id,
             status: params.status,
             page: params.page as number | undefined,
             take: params.take as number | undefined,
@@ -188,11 +201,11 @@ export const updateProfile = (
 ): Promise<ResponseUserDTO> =>
     apiFetch<unknown>(`${BASE}/${id}/profile`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
 
-export const changePosition = (
+export const changeRole = (
     id: string,
-    body: Pick<RequestUserDTO, "position_id">,
+    body: Pick<RequestUserDTO, "role_id">,
 ): Promise<ResponseUserDTO> =>
-    apiFetch<unknown>(`${BASE}/${id}/position`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
+    apiFetch<unknown>(`${BASE}/${id}/role`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
 
 export const changeStatus = (
     id: string,
@@ -231,38 +244,36 @@ export const userQueries = {
 };
 ```
 
-### apps/web/src/features/user/user.position.ts
+### apps/web/src/features/user/user.role.ts
 
 ```ts
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
-import {
-  ResponsePositionOptionSchema,
-  type ResponsePositionOptionDTO,
-} from "@erp/shared/rbac/position/position-options.schema";
+import { ResponseRoleOptionSchema, type ResponseRoleOptionDTO } from "@erp/shared/rbac/role/role-options.schema";
 
-const listPositions = async (): Promise<ResponsePositionOptionDTO[]> => {
-  const response: unknown = await apiFetch("/users/position-options");
-  return ResponsePositionOptionSchema.array().parse(response);
+export const ROLE_OPTIONS_QUERY_KEY = ["user.role-options"] as const;
+
+export const listRoleOptions = async (): Promise<ResponseRoleOptionDTO[]> => {
+    const response: unknown = await apiFetch("/users/role-options");
+    return ResponseRoleOptionSchema.array().parse(response);
 };
 
-export const positionQueries = {
-  options: () =>
-    queryOptions({
-      queryKey: ["user.position-options"],
-      queryFn: listPositions,
-      staleTime: 5 * 60 * 1000,
-    }),
+export const toRoleSelectOptions = (items: readonly ResponseRoleOptionDTO[]): { value: string; label: string }[] =>
+    items.map((role) => ({ value: role.id, label: role.name }));
+
+export const roleOptionQueries = {
+    options: () =>
+        queryOptions({
+            queryKey: ROLE_OPTIONS_QUERY_KEY,
+            queryFn: listRoleOptions,
+            staleTime: 5 * 60 * 1000,
+        }),
 };
 
-/** Position dropdown options `{ value, label }` for `SelectForm` / `SelectFilter`. */
-export function usePositionOptions() {
-  const { data, isLoading } = useQuery(positionQueries.options());
-  const options = (data ?? []).map((p) => ({
-    value: p.id,
-    label: `${p.name} (${p.slug})`,
-  }));
-  return { options, isLoading };
+/** Role dropdown options `{ value, label }` for `SelectForm` / `SelectFilter`. */
+export function useRoleOptions() {
+    const { data, isLoading } = useQuery(roleOptionQueries.options());
+    return { options: toRoleSelectOptions(data ?? []), isLoading };
 }
 ```
 
@@ -279,6 +290,7 @@ import { FetchError } from "@/lib/utils/error";
 import { useDebounce } from "@/shared/hooks";
 import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
+import { invalidateKeys, RBAC_KEYS } from "@/features/rbac/rbac-keys";
 import type {
     QueryUserDTO,
     ResponseUserDTO,
@@ -289,6 +301,9 @@ import type { RequestUserDTO } from "./user.schema";
 // `useNavigate` resolves `from` against the fullPath (group stripped).
 const ROUTE_ID = "/(application)/user/";
 const ROUTE_PATH = "/user/";
+
+// A new account or a Role change moves account counts in the RBAC chart, Role sheets and RBAC account lists.
+const RBAC_ACCOUNT_VIEWS = [RBAC_KEYS.division, RBAC_KEYS.role, RBAC_KEYS.account] as const;
 
 // 6.1 READ
 export function useUserList(params: QueryUserDTO = {}) {
@@ -311,6 +326,7 @@ export function useFormUser(id?: string) {
         onSuccess: () => {
             setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
             invalidate();
+            invalidateKeys(qc, RBAC_ACCOUNT_VIEWS);
         },
         onError: (err) => setErr({ message: err.message }),
     });
@@ -335,7 +351,7 @@ export function useFormUser(id?: string) {
     return { create, updateProfile };
 }
 
-// 6.3 ACTION — changePosition, changeStatus, resetPassword, hardDelete
+// 6.3 ACTION — changeRole, changeStatus, resetPassword, hardDelete
 export function useActionUser(id: string) {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
@@ -345,15 +361,16 @@ export function useActionUser(id: string) {
         qc.invalidateQueries({ queryKey: ["user.detail", id], type: "all" });
     };
 
-    const changePosition = useMutation<
+    const changeRole = useMutation<
         ResponseUserDTO,
         ApiClientError,
-        Pick<RequestUserDTO, "position_id">
+        Pick<RequestUserDTO, "role_id">
     >({
-        mutationFn: (body) => userService.changePosition(id, body),
+        mutationFn: (body) => userService.changeRole(id, body),
         onSuccess: () => {
-            setNotif({ title: "Ganti Posisi", message: "Posisi berhasil diubah" });
+            setNotif({ title: "Ganti Jabatan", message: "Jabatan berhasil diubah" });
             invalidate();
+            invalidateKeys(qc, RBAC_ACCOUNT_VIEWS);
         },
         onError: (err) => setErr({ message: err.message }),
     });
@@ -386,7 +403,7 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    return { changePosition, changeStatus, resetPassword, hardDelete };
+    return { changeRole, changeStatus, resetPassword, hardDelete };
 }
 
 // 6.4 TableState — URL state via TanStack Router
@@ -413,7 +430,7 @@ export function useUserTableState() {
             take: search.take ?? 20,
             page: search.page ?? 1,
             search: search.search,
-            position_id: search.position_id,
+            role_id: search.role_id,
             status: search.status,
         }),
         [search],
@@ -423,14 +440,14 @@ export function useUserTableState() {
         search: searchInput,
         setSearch: setSearchInput,
         status: search.status,
-        positionId: search.position_id,
+        roleId: search.role_id,
         page: search.page ?? 1,
         take: search.take ?? 20,
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setStatus: (s?: QueryUserDTO["status"]) => patch({ status: s, page: 1 }),
-        setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
+        setRole: (rid?: string) => patch({ role_id: rid, page: 1 }),
     };
 }
 
@@ -451,9 +468,10 @@ export function useUserQuery(params: QueryUserDTO) {
 
 The route guards user:read and prefetches the shared userQueries.list factory.
 Create controls require user:create; update controls require user:update;
-hard-delete controls require user:delete. Position lookup requires user:read.
+hard-delete controls require user:delete. Role lookup requires user:read.
 List/detail invalidation uses type: "all"; dialogs map server validation through
-handleApiFormError. List excludes the actor and developer accounts, while
+handleApiFormError. Create and Role changes also invalidate the RBAC query roots
+`rbac.division`, `rbac.role` and `rbac.account`. List excludes the actor and developer accounts, while
 protected accounts are marked restricted.
 
 ```mermaid

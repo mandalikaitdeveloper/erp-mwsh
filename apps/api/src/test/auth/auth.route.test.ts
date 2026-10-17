@@ -23,14 +23,14 @@ async function get(path: string, token: string) {
 
 /** Register endpoint is gone — seed accounts directly. */
 async function createAccount(email: string) {
-  const staff = await prisma.position.findUnique({ where: { slug: 'staff' } });
-  if (!staff) throw new Error('STAFF position not found — run seed first');
+  const staff = await prisma.role.findUnique({ where: { slug: 'staff' } });
+  if (!staff) throw new Error('STAFF role not found — check src/test/setup.ts');
   const acc = await prisma.account.create({
     data: {
       email,
       password: await hashPassword(PASSWORD),
       status: 'ACTIVE',
-      position_id: staff.id,
+      role_id: staff.id,
     },
   });
   await prisma.user.create({

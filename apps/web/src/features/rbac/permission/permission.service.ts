@@ -3,5 +3,5 @@ import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/perm
 
 const BASE = "/rbac/permissions";
 
-// Read-only catalog. Gated by `system:position:manage`.
+// Read-only catalog. Gate READ_ANY (division, position, role manage or account assign).
 export const list = (): Promise<ResponsePermissionItemDTO[]> => apiFetch(BASE);

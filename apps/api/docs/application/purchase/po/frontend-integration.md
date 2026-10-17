@@ -66,8 +66,8 @@ the later scoped fragrance mutation could proceed only after `3b6a46a`.
 | `purchase:candidates:fragrance:read` | Fragrance bucket and scoped compare |
 | `purchase:candidates:fragrance:create` | Scoped fragrance add/create draft action; valid only with fragrance read |
 
-No non-system Position is auto-granted; assignment is an explicit Position
-management operation. Route guard / `<Can>` / sidebar all key on these keys.
+No non-system Role is auto-granted; assignment is an explicit Role
+permission management operation. Route guard / `<Can>` / sidebar all key on these keys.
 Open PO drill-down is shown only when the account has `purchase:po:read`; the Forecast RM list can still show the server-owned aggregate field without granting the drill-down.
 
 Role bundles:
@@ -79,7 +79,7 @@ Role bundles:
 | Buyer combined | Both bundles | `BOTH` on generic create/replace |
 | Legacy reader | `po:read` | Combined card/list and legacy supplier compare only |
 
-Route guards/sidebar hide unavailable surfaces, but backend service classification remains authoritative. Assignment to non-system Positions is manual deployment work, not implied by registry presence.
+Route guards/sidebar hide unavailable surfaces, but backend service classification remains authoritative. Assignment to non-system Roles is manual deployment work, not implied by registry presence.
 
 ## Request Shapes (derived at route)
 
