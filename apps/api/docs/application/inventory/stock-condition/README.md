@@ -275,7 +275,12 @@ Errors of the changed endpoints are in §7.
 
 ## 7. Changes to existing endpoints
 
-The older scope documents `../rm/stock/README.md`, `../fg/stock/README.md`, `../rm/import/README.md`, and `../fg/import/README.md` describe the behavior before this change. This section has priority where they differ.
+This section is a summary of the changes. The full current behavior is in the RM and FG stock scope documents:
+
+- [`../rm/stock/README.md`](../rm/stock/README.md) and [`../fg/stock/README.md`](../fg/stock/README.md): stock read, adjust, and the stock import (section "Import pipeline (BullMQ)").
+- [`../rm/stock/frontend-integration.md`](../rm/stock/frontend-integration.md) and [`../fg/stock/frontend-integration.md`](../fg/stock/frontend-integration.md): the FE contract for the same endpoints.
+
+`../rm/import/README.md` and `../fg/import/README.md` document the RM and FG master-data import. They do not document the stock import.
 
 ### 7.1 RM and FG stock reads
 
