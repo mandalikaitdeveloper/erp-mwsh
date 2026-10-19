@@ -25,10 +25,17 @@ import {
 } from "../incoming/incoming.schema.js";
 
 // ─── Request items ───────────────────────────────────────────────────────────
+// Goods Issue takes GOOD or HOLD stock only. REJECT stock stays in QC custody (user decision 19 October 2026).
+// Responses keep RMStockConditionEnumSchema, so historic REJECT items still parse.
+export const QCIssueSourceConditionSchema = RMStockConditionEnumSchema.extract(["GOOD", "HOLD"], {
+  error: "Kondisi sumber Goods Issue harus GOOD atau HOLD",
+});
+export type QCIssueSourceConditionDTO = z.infer<typeof QCIssueSourceConditionSchema>;
+
 export const QCIssueItemInputSchema = z.strictObject({
   lot_slug: StockSlugSchema,
   expected_lot_version: QCVersionSchema,
-  source_condition: RMStockConditionEnumSchema,
+  source_condition: QCIssueSourceConditionSchema,
   qty: RMStockQuantitySchema,
 });
 export type QCIssueItemInputDTO = z.input<typeof QCIssueItemInputSchema>;

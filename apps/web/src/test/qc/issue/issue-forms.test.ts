@@ -1,13 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { buildEventItems, buildIssueItems, issueLotAvailable, loanOverdue } from "@/features/qc/issue/issue-forms";
 
-const lot = { hold_qty: 40, good_qty: 50, free_good_qty: 30, reject_qty: 10 };
+const lot = { hold_qty: 40, good_qty: 50, free_good_qty: 30 };
 
 describe("issueLotAvailable", () => {
-  test("GOOD uses the GOOD that no handover document holds; HOLD and REJECT use their balances", () => {
+  test("GOOD uses the GOOD that no handover document holds; HOLD uses its balance", () => {
     expect(issueLotAvailable(lot, "GOOD")).toBe(30);
     expect(issueLotAvailable(lot, "HOLD")).toBe(40);
-    expect(issueLotAvailable(lot, "REJECT")).toBe(10);
   });
 });
 
@@ -16,11 +15,11 @@ describe("buildIssueItems", () => {
     const result = buildIssueItems([
       { lot_slug: "lot-1", expected_lot_version: 3, source_condition: "HOLD", qty: 2 },
       { lot_slug: "lot-2", expected_lot_version: 1, source_condition: "GOOD", qty: null },
-      { lot_slug: "lot-1", expected_lot_version: 3, source_condition: "REJECT", qty: 1.5 },
+      { lot_slug: "lot-1", expected_lot_version: 3, source_condition: "GOOD", qty: 1.5 },
     ]);
     expect(result.items).toEqual([
       { lot_slug: "lot-1", expected_lot_version: 3, source_condition: "HOLD", qty: 2 },
-      { lot_slug: "lot-1", expected_lot_version: 3, source_condition: "REJECT", qty: 1.5 },
+      { lot_slug: "lot-1", expected_lot_version: 3, source_condition: "GOOD", qty: 1.5 },
     ]);
     expect(result.wireRows).toEqual([0, 2]);
   });

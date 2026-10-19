@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
@@ -29,10 +29,25 @@ const counted = ResponseQCIncomingSchema.parse({
     }],
 });
 
+beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    HTMLElement.prototype.hasPointerCapture = () => false;
+    HTMLElement.prototype.releasePointerCapture = vi.fn();
+});
+
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
 });
+
+const openWith = async (incoming: typeof counted) => {
+    const { client, wrapper } = setupQueryClient();
+    client.setQueryData(qcIncomingKeys.detail(incoming.slug), incoming);
+    render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={incoming.slug} />, { wrapper });
+    expect(await screen.findByText("LOT-0001")).toBeTruthy();
+};
 
 const postButton = () => screen.getByRole("button", { name: "Posting Pengeluaran" });
 
@@ -70,5 +85,14 @@ describe("IssueDialog", () => {
 
         expect(screen.queryByText("LOT-0001")).toBeNull();
         expect(postButton().hasAttribute("disabled")).toBe(true);
+    });
+
+    // Review r1 F1 (user decision 19 October 2026): Goods Issue takes GOOD or HOLD stock only.
+    it("offers only GOOD and HOLD as the source condition", async () => {
+        await openWith(counted);
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Kondisi" }));
+
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "HOLD"]);
     });
 });

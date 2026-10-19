@@ -10,8 +10,8 @@ import { SelectFilter, SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { QCIssuePurpose, QCIssueType, RMStockCondition, type QCIssuePurposeDTO, type QCIssueTypeDTO } from "@erp/shared/enums";
-import { RequestQCIssueSchema, validateQCIssueRequest } from "@erp/shared/qc/issue/issue.schema";
+import { QCIssuePurpose, QCIssueType, type QCIssuePurposeDTO, type QCIssueTypeDTO } from "@erp/shared/enums";
+import { QCIssueSourceConditionSchema, RequestQCIssueSchema, validateQCIssueRequest } from "@erp/shared/qc/issue/issue.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
 import { useIssueCreate } from "../use.issue";
@@ -54,7 +54,8 @@ const pathMapper = (wireRows: readonly number[]) => (path: string): FieldPath<Va
 
 const TYPE_OPTIONS = QCIssueType.map((value) => ({ value, label: ISSUE_TYPE[value] }));
 const PURPOSE_OPTIONS = QCIssuePurpose.map((value) => ({ value, label: ISSUE_PURPOSE[value] }));
-const CONDITION_OPTIONS = RMStockCondition.map((value) => ({ value, label: value }));
+// Goods Issue takes GOOD or HOLD stock only; REJECT stays in QC custody.
+const CONDITION_OPTIONS = QCIssueSourceConditionSchema.options.map((value) => ({ value, label: value }));
 
 const blank = (): Values => ({
   type: "LOAN",

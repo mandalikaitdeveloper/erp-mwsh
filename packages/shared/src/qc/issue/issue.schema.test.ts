@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {
   ParamQCIssueSchema,
+  QCIssueSourceConditionSchema,
   QueryQCIssueSchema,
   RequestQCIssueSchema,
   ResponseQCIssueListSchema,
@@ -46,6 +47,15 @@ describe("RequestQCIssueSchema", () => {
     expect(createRequest.safeParse({ ...loan, type: "TRANSFER" }).success).toBe(false);
     expect(createRequest.safeParse({ ...loan, purpose: "PRODUCTION" }).success).toBe(false);
     expect(createRequest.safeParse({ ...loan, items: [{ ...loan.items[0], source_condition: "QC" }] }).success).toBe(false);
+  });
+
+  // Review r1 F1 (user decision 19 October 2026): REJECT stock stays in QC custody.
+  test("Goods Issue takes GOOD or HOLD stock only and refuses REJECT", () => {
+    const reject = createRequest.safeParse({ ...loan, items: [{ ...loan.items[0], source_condition: "REJECT" }] });
+    expect(issuePaths(reject)).toContain("items.0.source_condition");
+    expect(reject.success ? [] : reject.error.issues.map((issue) => issue.message)).toContain("Kondisi sumber Goods Issue harus GOOD atau HOLD");
+    expect(createRequest.safeParse({ ...loan, items: [{ ...loan.items[0], source_condition: "GOOD" }] }).success).toBe(true);
+    expect(QCIssueSourceConditionSchema.options).toEqual(["GOOD", "HOLD"]);
   });
 
   test("purpose OTHER needs a detail; consumption needs a reason and has no due date", () => {
@@ -124,6 +134,14 @@ describe("ResponseQCIssueSchema", () => {
     });
     expect(parsed.items?.[0]?.outstanding_qty).toBe(2);
     expect(parsed.created_at).toBeInstanceOf(Date);
+  });
+
+  test("still parses a historic item that took REJECT stock", () => {
+    const item = {
+      slug: "issue-item-r", lot: lotReference, source_condition: "REJECT", issued_qty: 1, returned_qty: 0, settled_qty: 0, outstanding_qty: 0,
+      returns: [], settlements: [],
+    };
+    expect(ResponseQCIssueSchema.parse({ ...issue, items: [item] }).items?.[0]?.source_condition).toBe("REJECT");
   });
 
   test("rejects a response without the loan summary or with a negative outstanding quantity", () => {

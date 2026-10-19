@@ -1,17 +1,21 @@
-import type { RMStockConditionDTO } from "@erp/shared/enums";
-import type { QCIssueEventItemInputDTO, QCIssueItemInputDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
+import type {
+  QCIssueEventItemInputDTO,
+  QCIssueItemInputDTO,
+  QCIssueSourceConditionDTO,
+  ResponseQCIssueDTO,
+} from "@erp/shared/qc/issue/issue.schema";
 import { keepRows } from "../qc-form";
 
 // Form rows of the issue dialogs. Number inputs give null when blank.
-export type IssueRow = { lot_slug: string; expected_lot_version: number; source_condition: RMStockConditionDTO; qty: number | null };
+export type IssueRow = { lot_slug: string; expected_lot_version: number; source_condition: QCIssueSourceConditionDTO; qty: number | null };
 export type EventRow = { issue_item_slug: string; expected_lot_version: number; qty: number | null };
 
-type LotBalance = { hold_qty: number; free_good_qty: number; reject_qty: number };
+type LotBalance = { hold_qty: number; free_good_qty: number };
 
 // Quantity of one lot condition that a new issue can take. GOOD held by a handover document is not free.
 // The API rechecks the balance under lock.
-export const issueLotAvailable = (lot: LotBalance, condition: RMStockConditionDTO): number =>
-  condition === "GOOD" ? lot.free_good_qty : condition === "HOLD" ? lot.hold_qty : lot.reject_qty;
+export const issueLotAvailable = (lot: LotBalance, condition: QCIssueSourceConditionDTO): number =>
+  condition === "GOOD" ? lot.free_good_qty : lot.hold_qty;
 
 const filled = (value: number | null): value is number => value !== null && value !== 0;
 
