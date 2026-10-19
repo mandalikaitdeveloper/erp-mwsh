@@ -56,6 +56,18 @@
 | P2 FE Q13 commit (Haiku sesi 3) | claude:claude-haiku-4-5 | orca, QC-Incoming-FE | c2946324 → 5d1f836d | spec p2-fe-q13-final.txt | succeeded, tetapi 57 test hanya typeof dan endpoint reject hilang | dispatch ctx_f1c21b5d8da6 |
 | P2 FE Q13 koreksi | claude:claude-opus-5-5 | orca, QC-Incoming-FE | 5d1f836d → 595f86e9 | spec p2-fe-q13-opus.txt; coordinator re-run web check 0, vitest qc 131 pass | succeeded | dispatch ctx_dbd756e0eb97 |
 
+| P2 BE fix CR-3..CR-7 | claude:claude-opus-5-5 | orca | 8c5f91b8 → 8552f157 | spec p2-be-cr.txt | succeeded | dispatch ctx_759d8003a2bc |
+| code-be r1–r4 | codex:gpt-6.1-sol | cli (read-only) | 8552f157 → 4391da37 | run-review.sh | r1–r3 REVISE (F1–F6 medium), r4 APPROVED | docs/superpowers/reviews/2026-10-19-qc-incoming-code-be-review-r1..r4.md; fixes ctx_d59a7689e7d3, ctx_d6298a2a48b4, ctx_c42d6fe43cbe |
+| P2 FE Q14 (Haiku) | claude:claude-haiku-4-5 | orca | 5c5d9b54 → (tanpa commit) | spec p2-fe-q14.txt | failed (17 error TS); pengguna memindahkan seluruh FE ke Opus | dispatch ctx_557dd1820496 |
+| P2 FE Q13 attachment, Q14–Q16, Q16R | claude:claude-opus-5-5 | orca, QC-Incoming-FE | 595f86e9 → a869471a | spec p2-fe-q13-attach.txt, p2-fe-opus.txt, p2-fe-cont.txt | succeeded | dispatch ctx_e58298e28952, ctx_69a69ac9c60f, ctx_f5a56611ee57 |
+| code-fe r1–r3 | codex:gpt-6.1-sol (r1), codex:gpt-6-luna medium (r2–r3) | cli (read-only) | a869471a → 8bcb223a | run-review.sh | r1–r2 REVISE (F1–F5 medium/low), r3 APPROVED | docs/superpowers/reviews/2026-10-19-qc-incoming-code-fe-review-r1..r3.md; fixes ctx_4e3c2d26f463, ctx_3619fc97b7f6 |
+| Merge FE → branch QC | coordinator | — | 5347b3f0 + ece7c2e2 → 1bb76e39 | git merge --no-ff | 0 | parity 0, api typecheck 0, web check 0 |
+| INT-A docs, Postman, UIT doc | claude:claude-opus-5-5 | orca | 1bb76e39 → 3a0908f9 | spec int-a.txt; live check 59 request, 0 mismatch | succeeded | dispatch ctx_73a25604e2a6 |
+| INT-B UIT, Q18, cutover | claude:claude-opus-5-5 | orca | 3a0908f9 → 8b414958 | spec int-b.txt; UIT 32/3 (D1, D2) | failed (cacat produk) | dispatch ctx_4a005f24f3a2; sesi lanjut sendiri dan dihentikan |
+| INT-C D1/D2, UIT ulang | claude:claude-opus-5-5 | orca | fe86c447 → 2ef53170 | spec int-c.txt; UIT 35/0 | succeeded | dispatch ctx_8210d46d47a7 |
+| Whole-branch r1–r2 | codex:gpt-6-luna medium | cli (read-only) | 2ef53170 → b81c0269 | run-review.sh | r1 REVISE (F1 medium, keputusan pengguna GOOD/HOLD; F2 low), r2 APPROVED | docs/superpowers/reviews/2026-10-19-qc-incoming-code-branch-review-r1..r2.md; fix ctx_e12666fcaf70 |
+| Guarded migration tests | coordinator | — | 1bb76e39 | bun test 3 file guarded di flamboyan_test / Redis 2 | 67 pass, 2 fail #139 | komentar #139 |
+
 - Contract SHA: ebf5e014. Guarded migration tests yang dijalankan coordinator pada P4: purchase-database-contract, purchase-index-plans (#139), dan rbac-org-structure (guard flamboyan_test/flamboyan_rbac_test).
 
 ## Sumber wajib
