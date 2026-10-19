@@ -3,6 +3,7 @@ import { Prisma, type QCAuditEventType, type QCIncomingStatus } from "@prisma/cl
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import type { QCLotReferenceDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -269,4 +270,63 @@ export async function refreshIncomingStatuses(tx: QCClient, incomingIds: readonl
             },
         });
     }
+}
+
+/** Locks the Incoming documents of the lots, then the lots (issue and status paths keep the global lock order). */
+export async function lockLotsWithIncomings(tx: QCClient, lotIds: readonly string[]): Promise<LockedLot[]> {
+    const unique = [...new Set(lotIds)];
+    if (unique.length === 0) return [];
+    const owners = await tx.qCLot.findMany({ where: { id: { in: unique } }, select: { incoming_id: true } });
+    const incomingIds = [...new Set(owners.map((owner) => owner.incoming_id))].sort();
+    await tx.$queryRaw`SELECT id FROM qc_incomings WHERE id = ANY(${incomingIds}::uuid[]) ORDER BY id FOR UPDATE`;
+    return lockLots(tx, unique);
+}
+
+// ─── Lot reference for issue and handover responses ──────────────────────────
+export const lotReferenceSelect = {
+    id: true,
+    slug: true,
+    lot_code: true,
+    supplier_batch: true,
+    version: true,
+    incoming: {
+        select: {
+            slug: true, incoming_number: true, sj_number: true, sj_date: true,
+            qc_warehouse: { select: { slug: true, name: true } },
+            destination_warehouse: { select: { slug: true, name: true } },
+            po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
+        },
+    },
+    incoming_item: {
+        select: {
+            uom_snapshot: true,
+            po_item: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } } } },
+        },
+    },
+} satisfies Prisma.QCLotSelect;
+export type LotReferenceRow = Prisma.QCLotGetPayload<{ select: typeof lotReferenceSelect }>;
+
+export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
+    slug: lot.slug,
+    lot_code: lot.lot_code,
+    supplier_batch: lot.supplier_batch,
+    version: lot.version,
+    incoming_slug: lot.incoming.slug,
+    incoming_number: lot.incoming.incoming_number,
+    po_slug: lot.incoming.po.slug,
+    po_number: lot.incoming.po.po_number,
+    sj_number: lot.incoming.sj_number,
+    rm: {
+        slug: lot.incoming_item.po_item.rm.slug,
+        code: lot.incoming_item.po_item.rm_code_snapshot ?? lot.incoming_item.po_item.rm.barcode,
+        name: lot.incoming_item.po_item.rm_name_snapshot || lot.incoming_item.po_item.rm.name,
+        uom: lot.incoming_item.uom_snapshot ?? lot.incoming_item.po_item.rm.unit?.name ?? null,
+    },
+    qc_warehouse: lot.incoming.qc_warehouse,
+    destination_warehouse: lot.incoming.destination_warehouse,
+});
+
+/** Category read for every PO behind the given lots (QC access that shows PO references, contract §5). */
+export function assertLotCategories(actor: QCActor, lots: ReadonlyArray<{ incoming: { po: { supplier: SupplierCategory } } }>, action: PurchaseCategoryAction = "read"): void {
+    for (const lot of lots) assertPurchaseCategory(actor, lot.incoming.po.supplier, action);
 }
