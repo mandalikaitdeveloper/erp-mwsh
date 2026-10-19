@@ -2,10 +2,10 @@
 
 Scope: apps/api QC Incoming, Goods Issue, handover, and attachment APIs; QC shared helpers; Purchase supplier coverage readers (PO, receipt cutover, discrepancy, forecast open-PO); warehouse QC guards (Q03–Q12)
 Skills: backend-security-review, rbac-permissions, backend-testing
-Findings: 9 findings (0 high, 1 medium, 8 low). Q12R Langkah 1 records them with a proposed fix. No finding is fixed in this launch.
-Remediation: Pending. The coordinator gives a disposition for each finding (Q12R Langkah 2). The continuation launch applies the accepted fixes (Q12R Langkah 3).
-Re-review: Pending until the continuation launch applies the accepted fixes and runs the scanner and the BE gate again.
-Status: OPEN
+Findings: 9 findings (0 high, 1 medium, 8 low). Q12R Langkah 1 recorded them with a proposed fix. The continuation launch fixed the 7 accepted findings. SEC-QC-05 and SEC-QC-09 are accepted risks.
+Remediation: CLOSED. Each finding with the decision "Accept, fix" or "Partial" has a fix commit and a RED → GREEN test (see Remediation record). SEC-QC-05 and SEC-QC-09 are accepted risks.
+Re-review: Done in the continuation launch on the code at 265326e9. The scanner reports 0 code findings, and the BE gate passes (see Re-review result).
+Status: PASS
 
 ## Context
 
@@ -16,6 +16,7 @@ Status: OPEN
 | Execution mode | 1 (FULL), executor orchestrated-pipeline |
 | Reviewed range | b682d580..662be381 (contract commit ebf5e014) |
 | Commits | d510ebea (Q03), 8a293a8e (Q04), 36007028 (Q05), 10749984 (Q06), 4b5996e4 (Q08), e34045ab (Q07), f3c6805f (Q09), 51dbd00d (Q10), 9fd95517 (Q11), 662be381 (Q12) |
+| Continuation launch | BE executor claude:claude-opus-5-5, Orca task task_2bb9905fff9c, dispatch ctx_8a37b273f7a8; base 064f421e; fixes 5869856e..265326e9 |
 | Review method | Manual checklist review of the diff with backend-security-review and rbac-permissions Checklist B/C; automated scan `bun scripts/check-security-quality.ts --base b682d580 --head HEAD` |
 
 ## Automated scan
@@ -56,7 +57,7 @@ Log: `.superpowers/pipeline/qc/reports/logs/q12r-security-scan.log`.
 
 - The FE track (apps/web) has its own evidence file (Q16R).
 - Code review note (not a security finding): a count uses `expected_qty = lot.received_qty`, so "sesuai SJ" means "equal to the quantity received for the lot". The contract says `matches_sj` records actual = SJ; one lot per item with received = SJ gives the same result. The coordinator can confirm the interpretation in Q12R Langkah 4.
-- The scanner run and this review use the committed content at 662be381. No source file changed in this launch after 662be381.
+- The Q12R Langkah 1 scanner run and review used the committed content at 662be381. The continuation launch changed source files after 662be381 (see Remediation record).
 
 ## Coordinator disposition (receiving-code-review, 19 October 2026)
 
@@ -73,7 +74,33 @@ Log: `.superpowers/pipeline/qc/reports/logs/q12r-security-scan.log`.
 | SEC-QC-09 | Accept risk | Slugs hold random UUIDs, and the Purchase PO detail uses the same 403 behavior. Consistency wins. |
 | Note: count `expected_qty` | Accept the interpretation | Receive records the received quantity per SJ, so received = SJ for a lot created from the SJ line. Keep it. The whole-branch review can challenge it. |
 
+## Remediation record (continuation launch, Q12R Langkah 3)
+
+Each fix started with a failing test (RED), then the fix made it pass (GREEN). Logs are in `.superpowers/pipeline/qc/reports/logs/` (gitignored).
+
+| ID | Decision | Commit | Test (file › name) | RED → GREEN |
+| --- | --- | --- | --- | --- |
+| SEC-QC-01 | Accept, fix | 5869856e | handover.approval.test.ts › "the author of a material revision cannot decide that revision at the QC or the RM stage (SEC-QC-01)"; boundary: "a notes-only revision keeps the revision and its author; that actor can still decide" | RED: the reviser's approveQc resolved. GREEN: 400 QC_APPROVAL_ACTOR_INVALID for the reviser at the QC stage (approve and reject) and the RM stage; another actor approves. |
+| SEC-QC-02 | Accept, fix | 73de1001 | incoming.service.test.ts, issue.service.test.ts, handover.service.test.ts › "a retry after the actor lost the category key is refused, not replayed (SEC-QC-02)" | RED: the retry without the category key resolved as a replay (3 fail). GREEN: 403; the same actor with the key still replays. The check covers the replay before the transaction and the replay after a concurrent unique violation. |
+| SEC-QC-03 | Accept, fix (arch test only) | a40e7a6d | src/test/arch/receipt-legacy-writer.arch.test.ts › "SEC-QC-03: src/modules/** does not use the legacy createReceipt writer outside its service" | RED: a temporary probe file under src/modules imported createReceipt and the test failed; the probe was deleted. GREEN: 0 offenders. The test allows only receipt.service.ts. |
+| SEC-QC-04 | Accept, fix | 3793f8d2 | attachment.routes.test.ts › "upload and download check the key of the owner type before the body limit and the owner lookup (SEC-QC-04)" | RED: an issue writer got 413 for a 52 MiB upload to an INCOMING owner. GREEN: 403 before bodyLimit and before the owner lookup (upload and download); the owner key holder still gets 413 and 404. |
+| SEC-QC-05 | Accept risk | — | — | Tracked with the stock track retention job (#136). |
+| SEC-QC-06 | Accept, fix | bd457f73 | warehouse.service.test.ts › "clean returns 409 with the slugs of trashed warehouses that QC documents reference (SEC-QC-06)" | RED: raw PrismaClientKnownRequestError from deleteMany. GREEN: ConflictError 409 with the slug; the warehouse stays in the trash. |
+| SEC-QC-07 | Partial | 08612e5b | handover.service.test.ts › "document numbers keep increasing past 99,999 in one month (SEC-QC-07)" | RED: 409 STOCK_POSTING_CONFLICT on the number after 99999. GREEN: 100000, then 100001. The lock contention is an accepted risk. |
+| SEC-QC-08 | Accept, fix | 77fcf336; 5d0812e8 (migration order test) | src/test/qc/qc.list-indexes.test.ts › "qc_issues and qc_handovers have list indexes on occurred_on and created_at (SEC-QC-08)" | RED: no index found. GREEN after migration 20261019110000_qc_list_indexes on the test slot (prisma migrate deploy with the validated test DATABASE_URL; bunx prisma generate). |
+| SEC-QC-09 | Accept risk | — | — | Same 403 behavior as the Purchase PO detail. |
+
+The coordinator extended the ownership to one assertion in `apps/api/src/test/migration/qc-incoming.migration.test.ts`. The QC migration must now sort before the QC list index migration (5d0812e8).
+
+## Re-review result
+
+The automated scan and the BE gate ran again after the fixes. The commands, exit codes, and results are in the continuation report `.superpowers/pipeline/qc/reports/p2-be-cont-report.md`.
+
+- Scanner (track range): `bun scripts/check-security-quality.ts --base b682d580 --head HEAD` reports 0 code findings and no evidence error.
+- Scanner (default range `main..HEAD`): 0 code findings. The frontend evidence error comes from the apps/web files of the contract commit ebf5e014. The FE evidence file (Q16R) closes it.
+- The Q12R code review found two more defects. Both are fixed with a test: 2e81f0bb (a COUNT correction on a lot with a RECEIVE correction) and 265326e9 (lot changes of one Goods Issue with two conditions of one lot).
+
 ## Checkpoint
 
-Outcome: checkpoint. Stopped row: Q12R Langkah 1.
-The worker does not fix the findings in this launch (plan Q12R Langkah 1).
+Outcome: closed. Stopped row: Q12R Langkah 3.
+The continuation launch fixed every accepted finding and ran the BE testing gate and backend-code-review.
