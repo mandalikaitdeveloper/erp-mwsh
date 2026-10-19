@@ -57,6 +57,15 @@ import {
 } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { toTermDocumentDTO, type TermDocumentRow } from "./term-document/term-document.utils.js";
+import { derivePurchaseOrderStatusFromCoverage } from "../internal/purchase.coverage.utils.js";
+import {
+    loadPurchaseOrderCoverageStatus,
+    loadSupplierCoverage,
+    loadSupplierCoverageForItems,
+    summarizeSupplierCoverage,
+    type SupplierCoverageRow,
+    type SupplierCoverageSummary,
+} from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { PurchaseOrderCategory } from "@erp/shared/enums";
 import {
@@ -199,6 +208,7 @@ export function derivePurchaseOrderSource(
     return "MIXED";
 }
 
+// Legacy line shape kept for existing callers: netReceived already includes count corrections.
 export function derivePurchaseOrderStatus(
     lines: ReadonlyArray<{
         ordered: Prisma.Decimal.Value;
@@ -207,31 +217,13 @@ export function derivePurchaseOrderStatus(
         missing: Prisma.Decimal.Value;
     }>,
 ): Exclude<PurchaseOrderStatus, "DRAFT"> {
-    const totalNetReceived = lines.reduce(
-        (sum, line) => sum.plus(line.netReceived),
-        new Prisma.Decimal(0),
-    );
-    const allEffectiveZero = lines.every((line) => {
-        const effective = new Prisma.Decimal(line.ordered).minus(
-            line.cancelled,
-        );
-        return effective.equals(0);
-    });
-    const allCovered = lines.every((line) => {
-        const effective = new Prisma.Decimal(line.ordered).minus(
-            line.cancelled,
-        );
-        const open = Prisma.Decimal.max(
-            effective.minus(line.netReceived).minus(line.missing),
-            new Prisma.Decimal(0),
-        );
-        return open.equals(0);
-    });
-
-    if (totalNetReceived.equals(0) && allEffectiveZero) return "CANCELLED";
-    if (allCovered) return "RECEIVED";
-    if (totalNetReceived.greaterThan(0)) return "PARTIALLY_RECEIVED";
-    return "ORDERED";
+    return derivePurchaseOrderStatusFromCoverage(lines.map((line) => ({
+        ordered: line.ordered,
+        cancelled: line.cancelled,
+        netReceipts: line.netReceived,
+        netCorrections: 0,
+        legacyMissing: line.missing,
+    })));
 }
 
 /**
@@ -244,42 +236,8 @@ export async function derivePurchaseOrderStatusFromDb(
     tx: Prisma.TransactionClient,
     poId: string,
 ): Promise<Exclude<PurchaseOrderStatus, "DRAFT">> {
-    const rows = await tx.$queryRaw<Array<{
-        ordered: Prisma.Decimal;
-        cancelled: Prisma.Decimal;
-        net_received: Prisma.Decimal;
-        missing: Prisma.Decimal;
-    }>>(Prisma.sql`
-        SELECT
-            item.ordered_qty AS ordered,
-            item.cancelled_qty AS cancelled,
-            COALESCE(SUM(
-                CASE
-                    WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
-                    WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
-                    ELSE 0
-                END
-            ), 0)::numeric AS net_received,
-            COALESCE(SUM(
-                CASE
-                    WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty
-                    WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty
-                    ELSE 0
-                END
-            ), 0)::numeric AS missing
-        FROM "purchase_order_items" AS item
-        LEFT JOIN "purchase_receipt_items" AS receipt_item
-            ON receipt_item.po_item_id = item.id
-        WHERE item.po_id = ${poId}
-        GROUP BY item.id
-        ORDER BY item.id
-    `);
-    return derivePurchaseOrderStatus(rows.map((row) => ({
-        ordered: row.ordered,
-        cancelled: row.cancelled,
-        netReceived: row.net_received,
-        missing: row.missing,
-    })));
+    // Supplier coverage (receipts + count corrections + legacy missing) decides the status (contract §11).
+    return loadPurchaseOrderCoverageStatus(tx, poId);
 }
 
 export function assertCancellationDistribution(input: {
@@ -755,6 +713,7 @@ export type PurchaseOrderItemPayload = {
     line_total_idr: Prisma.Decimal;
     open_qty: Prisma.Decimal;
     allocations: WorkOrderAllocationPayload[];
+    qc?: SupplierCoverageSummary;
 };
 
 export type ReceiptItemPayload = {
@@ -771,6 +730,8 @@ export type ReceiptItemPayload = {
     is_reversible: boolean;
     created_by: string;
     created_at: Date;
+    qc_lot?: { slug: string; lot_code: string } | null;
+    count_adjustment_qty?: number;
 };
 
 export type ReceiptSummaryPayload = {
@@ -782,6 +743,7 @@ export type ReceiptSummaryPayload = {
     original_receipt_slug: string | null;
     created_by: string;
     created_at: Date;
+    qc_incoming?: { slug: string; incoming_number: string } | null;
     items: ReceiptItemPayload[];
 };
 
@@ -796,6 +758,7 @@ export type PurchaseOrderDetailPayload = {
     supplier: { slug: string; code: string; name: string; currency?: ResponsePurchaseOrderDTO["currency"] } & PurchaseOrderSupplierCategory;
     items: PurchaseOrderItemPayload[];
     receipts: ReceiptSummaryPayload[];
+    qc?: SupplierCoverageSummary;
     timeline: ResponsePurchaseOrderDTO["timeline"];
     timeline_legacy_skipped?: boolean;
     charges: Array<{
@@ -950,6 +913,7 @@ export function mapPurchaseOrderDetail(
                 cancelled_qty: toNumber(allocation.cancelled_qty),
                 active_qty: toNumber(allocation.active_qty),
             })),
+            qc: item.qc,
         })),
         receipts: payload.receipts.map((receipt) => ({
             slug: receipt.slug,
@@ -960,6 +924,7 @@ export function mapPurchaseOrderDetail(
             original_receipt_slug: receipt.original_receipt_slug,
             created_by: receipt.created_by,
             created_at: receipt.created_at,
+            qc_incoming: receipt.qc_incoming,
             items: receipt.items.map((item) => ({
                 slug: item.slug,
                 po_item_slug: item.po_item_slug,
@@ -974,6 +939,8 @@ export function mapPurchaseOrderDetail(
                 is_reversible: item.is_reversible,
                 created_by: item.created_by,
                 created_at: item.created_at,
+                qc_lot: item.qc_lot,
+                count_adjustment_qty: item.count_adjustment_qty,
             })),
         })),
         timeline: payload.timeline,
@@ -1021,6 +988,7 @@ export function mapPurchaseOrderDetail(
         missing_qty: toNumber(missingQty),
         cancelled_qty: toNumber(cancelledQty),
         open_qty: toNumber(openQty),
+        qc: payload.qc,
     };
     return ResponsePurchaseOrderSchema.parse(raw);
 }
@@ -1061,6 +1029,7 @@ export type PurchaseOrderListRowPayload = {
     cancelled_qty: Prisma.Decimal;
     open_qty: Prisma.Decimal;
     correction_requested?: boolean;
+    qc?: SupplierCoverageSummary;
 };
 
 export function mapPurchaseOrderListRow(
@@ -1104,6 +1073,7 @@ export function mapPurchaseOrderListRow(
         cancelled_qty: toNumber(row.cancelled_qty),
         open_qty: toNumber(row.open_qty),
         correction_requested: row.correction_requested,
+        qc: row.qc,
     });
 }
 
@@ -1350,17 +1320,17 @@ export async function resolveDetail(
                             },
                         },
                     },
-                    receipts: {
-                        select: { type: true, qty: true, missing_qty: true },
-                    },
                 },
             },
             receipts: {
                 orderBy: { created_at: "asc" },
                 include: {
                     warehouse: { select: { slug: true, name: true } },
+                    qc_incomings: { select: { slug: true, incoming_number: true } },
                     items: {
                         include: {
+                            qc_lots: { select: { slug: true, lot_code: true } },
+                            quantity_corrections: { select: { delta_qty: true } },
                             po_item: {
                                 select: {
                                     slug: true,
@@ -1407,32 +1377,17 @@ export async function resolveDetail(
         supplierMaterials.map((material) => [material.raw_material_id, material.lead_time]),
     );
     const exchangeRate = new Prisma.Decimal(po.exchange_rate);
+    const coverageRows = await loadSupplierCoverage(prisma, [po.id]);
+    const coverageByItemId = new Map(coverageRows.map((row) => [row.po_item_id, row]));
     const detailItems: PurchaseOrderItemPayload[] = po.items.map((item) => {
-        const netReceivedQty = item.receipts.reduce(
-            (sum, receiptItem) =>
-                sum.plus(
-                    receiptItem.type === "RECEIPT"
-                        ? receiptItem.qty
-                        : receiptItem.qty.neg(),
-                ),
-            new Prisma.Decimal(0),
-        );
-        const missingQty = item.receipts.reduce(
-            (sum, receiptItem) =>
-                sum.plus(
-                    receiptItem.type === "RECEIPT"
-                        ? receiptItem.missing_qty
-                        : receiptItem.missing_qty.neg(),
-                ),
-            new Prisma.Decimal(0),
-        );
+        const coverage = coverageByItemId.get(item.id);
+        // supplier_received = net receipts + net count corrections; missing keeps the legacy settled meaning.
+        const netReceivedQty = coverage?.supplier_received_qty ?? new Prisma.Decimal(0);
+        const missingQty = coverage?.legacy_missing_qty ?? new Prisma.Decimal(0);
         const orderedQty = item.ordered_qty;
         // Rows written by the previous API during rollout have null snapshots.
         const fallback = lineSnapshot(orderedQty, item.unit_price, exchangeRate);
-        const openQty = Prisma.Decimal.max(
-            orderedQty.minus(item.cancelled_qty).minus(netReceivedQty).minus(missingQty),
-            new Prisma.Decimal(0),
-        );
+        const openQty = coverage?.open_qty ?? orderedQty.minus(item.cancelled_qty);
         return {
             slug: item.slug,
             rm_slug: item.rm.slug,
@@ -1464,6 +1419,7 @@ export async function resolveDetail(
                     allocation.cancelled_qty,
                 ),
             })),
+            qc: summarizeSupplierCoverage(coverage ? [coverage] : []),
         };
     });
 
@@ -1485,10 +1441,15 @@ export async function resolveDetail(
                 reversal_reason: item.reversal_reason,
                 reversal_of_item_slug: item.reversal_of?.slug ?? null,
                 reversed_by_item_slug: item.reversed_by?.slug ?? null,
+                // A receipt item of a QC lot is corrected through QC, never through the legacy reversal.
                 is_reversible:
-                    item.type === "RECEIPT" && item.qty.gt(0) && item.reversed_by === null,
+                    item.type === "RECEIPT" && item.qty.gt(0) && item.reversed_by === null && item.qc_lots.length === 0,
                 created_by: item.created_by,
                 created_at: item.created_at,
+                qc_lot: item.qc_lots[0] ?? null,
+                count_adjustment_qty: Number(item.quantity_corrections
+                    .reduce((sum, correction) => sum.plus(correction.delta_qty), new Prisma.Decimal(0))
+                    .toFixed(2)) + 0,
             }));
             return {
                 slug: receipt.slug,
@@ -1502,6 +1463,7 @@ export async function resolveDetail(
                     : null,
                 created_by: receipt.created_by,
                 created_at: receipt.created_at,
+                qc_incoming: receipt.qc_incomings[0] ?? null,
                 items,
             };
         },
@@ -1516,6 +1478,7 @@ export async function resolveDetail(
         supplier: po.supplier,
         items: detailItems,
         receipts: receiptSummaries,
+        qc: summarizeSupplierCoverage(coverageRows),
         timeline: mapPurchaseOrderTimeline(po.changes),
         timeline_legacy_skipped: hasSkippedPurchaseOrderTimeline(po.changes),
         charges: po.charges,
@@ -1535,14 +1498,6 @@ export const detail = async (slug: string, actor: RequestUser): Promise<Response
 // a stronger permission (write/order/delete) on this supplier — skips the redundant read check.
 export const detailForWrite = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
     resolveDetail(slug, actor, false);
-
-type PurchaseOrderListAggregateRow = {
-    po_id: string;
-    ordered_qty: Prisma.Decimal;
-    cancelled_qty: Prisma.Decimal;
-    net_received_qty: Prisma.Decimal;
-    missing_qty: Prisma.Decimal;
-};
 
 type PurchaseOrderListFilters = Pick<
     QueryPurchaseOrderDTO,
@@ -1693,48 +1648,21 @@ export const list = async (
         searchPage ? Number(searchPage[0]?.total ?? 0n) : prisma.purchaseOrder.count({ where }),
     ]);
 
-    const aggregates = rows.length === 0
-        ? []
-        : await prisma.$queryRaw<PurchaseOrderListAggregateRow[]>(Prisma.sql`
-            WITH receipt_totals AS (
-                SELECT
-                    pri.po_item_id,
-                    SUM(
-                        CASE
-                            WHEN pri.type = 'RECEIPT' THEN pri.qty
-                            WHEN pri.type = 'REVERSAL' THEN -pri.qty
-                            ELSE 0
-                        END
-                    ) AS net_received_qty
-                    ,SUM(CASE WHEN pri.type = 'RECEIPT' THEN pri.missing_qty WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty ELSE 0 END) AS missing_qty
-                FROM purchase_receipt_items AS pri
-                JOIN purchase_order_items AS poi ON poi.id = pri.po_item_id
-                WHERE poi.po_id IN (${Prisma.join(rows.map((row) => row.id))})
-                GROUP BY pri.po_item_id
-            )
-            SELECT
-                poi.po_id,
-                COALESCE(SUM(poi.ordered_qty), 0) AS ordered_qty,
-                COALESCE(SUM(poi.cancelled_qty), 0) AS cancelled_qty,
-                COALESCE(SUM(rt.net_received_qty), 0) AS net_received_qty,
-                COALESCE(SUM(rt.missing_qty), 0) AS missing_qty
-            FROM purchase_order_items AS poi
-            LEFT JOIN receipt_totals AS rt ON rt.po_item_id = poi.id
-            WHERE poi.po_id IN (${Prisma.join(rows.map((row) => row.id))})
-            GROUP BY poi.po_id
-        `);
-    const aggregateByPoId = new Map(aggregates.map((aggregate) => [aggregate.po_id, aggregate]));
+    const coverageRows = await loadSupplierCoverage(prisma, rows.map((row) => row.id));
+    const coverageByPoId = new Map<string, SupplierCoverageRow[]>();
+    for (const coverage of coverageRows) {
+        coverageByPoId.set(coverage.po_id, [...(coverageByPoId.get(coverage.po_id) ?? []), coverage]);
+    }
+    const sumOf = (list: readonly SupplierCoverageRow[], pick: (row: SupplierCoverageRow) => Prisma.Decimal) =>
+        list.reduce((sum, row) => sum.plus(pick(row)), new Prisma.Decimal(0));
 
     const items = rows.map((row) => {
-        const aggregate = aggregateByPoId.get(row.id);
-        const orderedQty = aggregate?.ordered_qty ?? new Prisma.Decimal(0);
-        const cancelledQty = aggregate?.cancelled_qty ?? new Prisma.Decimal(0);
-        const netReceivedQty = aggregate?.net_received_qty ?? new Prisma.Decimal(0);
-        const missingQty = aggregate?.missing_qty ?? new Prisma.Decimal(0);
-        const openQty = Prisma.Decimal.max(
-            orderedQty.minus(cancelledQty).minus(netReceivedQty).minus(missingQty),
-            new Prisma.Decimal(0),
-        );
+        const coverage = coverageByPoId.get(row.id) ?? [];
+        const orderedQty = sumOf(coverage, (line) => line.ordered_qty);
+        const cancelledQty = sumOf(coverage, (line) => line.cancelled_qty);
+        const netReceivedQty = sumOf(coverage, (line) => line.supplier_received_qty);
+        const missingQty = sumOf(coverage, (line) => line.legacy_missing_qty);
+        const openQty = sumOf(coverage, (line) => line.open_qty);
         return mapPurchaseOrderListRow({
             slug: row.slug,
             po_number: row.po_number,
@@ -1772,16 +1700,11 @@ export const list = async (
             open_qty: openQty,
             // Latest approval decides it, so reason-only corrections and item-less drafts are flagged too.
             correction_requested: row.status === "DRAFT" && row.approvals[0]?.decision === "CORRECTION_REQUESTED",
+            qc: summarizeSupplierCoverage(coverage),
         });
     });
 
     return { items, total, page, take: limit, query };
-};
-
-type PurchaseOrderLineReceiptRow = {
-    po_item_id: string;
-    net_received_qty: Prisma.Decimal;
-    missing_qty: Prisma.Decimal;
 };
 
 /**
@@ -1861,16 +1784,8 @@ export const listLines = async (
     const next = windowRows[lookBehind + limit];
     if (rows.length === 0) return { items: [], total, page, take: limit, query };
 
-    const [receiptTotals, supplierMaterials] = await Promise.all([
-        prisma.$queryRaw<PurchaseOrderLineReceiptRow[]>(Prisma.sql`
-            SELECT
-                pri.po_item_id,
-                COALESCE(SUM(CASE WHEN pri.type = 'RECEIPT' THEN pri.qty WHEN pri.type = 'REVERSAL' THEN -pri.qty ELSE 0 END), 0) AS net_received_qty,
-                COALESCE(SUM(CASE WHEN pri.type = 'RECEIPT' THEN pri.missing_qty WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty ELSE 0 END), 0) AS missing_qty
-            FROM purchase_receipt_items AS pri
-            WHERE pri.po_item_id IN (${Prisma.join(rows.map((row) => row.id))})
-            GROUP BY pri.po_item_id
-        `),
+    const [coverageRows, supplierMaterials] = await Promise.all([
+        loadSupplierCoverageForItems(prisma, rows.map((row) => row.id)),
         prisma.supplierMaterial.findMany({
             where: {
                 supplier_id: { in: [...new Set(rows.map((row) => row.po.supplier_id))] },
@@ -1879,20 +1794,17 @@ export const listLines = async (
             select: { supplier_id: true, raw_material_id: true, lead_time: true },
         }),
     ]);
-    const receiptByItemId = new Map(receiptTotals.map((row) => [row.po_item_id, row]));
+    const coverageByItemId = new Map(coverageRows.map((row) => [row.po_item_id, row]));
     const leadTimeByPair = new Map(
         supplierMaterials.map((material) => [`${material.supplier_id}:${material.raw_material_id}`, material.lead_time]),
     );
     const zero = new Prisma.Decimal(0);
 
     const items = rows.map((row, index): ResponsePurchaseOrderLineDTO => {
-        const receipt = receiptByItemId.get(row.id);
-        const netReceivedQty = new Prisma.Decimal(receipt?.net_received_qty ?? zero);
-        const missingQty = new Prisma.Decimal(receipt?.missing_qty ?? zero);
-        const openQty = Prisma.Decimal.max(
-            row.ordered_qty.minus(row.cancelled_qty).minus(netReceivedQty).minus(missingQty),
-            zero,
-        );
+        const coverage = coverageByItemId.get(row.id);
+        const netReceivedQty = coverage?.supplier_received_qty ?? zero;
+        const missingQty = coverage?.legacy_missing_qty ?? zero;
+        const openQty = coverage?.open_qty ?? Prisma.Decimal.max(row.ordered_qty.minus(row.cancelled_qty), zero);
         // Rows written by the previous API during rollout have null snapshots.
         const fallback = lineSnapshot(row.ordered_qty, row.unit_price, new Prisma.Decimal(row.po.exchange_rate));
         const leadTime = leadTimeByPair.get(`${row.po.supplier_id}:${row.rm_id}`) ?? null;
@@ -1921,6 +1833,7 @@ export const listLines = async (
                 expected_delivery_date: toDate(row.expected_delivery_date),
                 estimated_arrival_date: leadTime === null ? null : new Date(row.po.po_date.getTime() + leadTime * MS_PER_DAY),
                 notes: row.notes,
+                qc: summarizeSupplierCoverage(coverage ? [coverage] : []),
             },
             continues_from_previous: index === 0 && previous?.po_id === row.po_id,
             continues_on_next: index === rows.length - 1 && next?.po_id === row.po_id,
@@ -2010,14 +1923,7 @@ export const listApprovals = async (
             orderBy,
             include: {
                 supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
-                items: {
-                    select: {
-                        id: true,
-                        ordered_qty: true,
-                        cancelled_qty: true,
-                        receipts: { select: { type: true, qty: true, missing_qty: true } },
-                    },
-                },
+                items: { select: { id: true } },
                 approvals: {
                     where: { decision: "PENDING" },
                     orderBy: { submission_no: "desc" },
@@ -2029,33 +1935,16 @@ export const listApprovals = async (
         prisma.purchaseOrder.count({ where }),
     ]);
 
+    const coverageRows = await loadSupplierCoverage(prisma, rows.map((row) => row.id));
     const items = rows.map((row) => {
-        const orderedQty = row.items.reduce(
-            (sum, item) => sum.plus(item.ordered_qty),
-            new Prisma.Decimal(0),
-        );
-        const cancelledQty = row.items.reduce(
-            (sum, item) => sum.plus(item.cancelled_qty),
-            new Prisma.Decimal(0),
-        );
-        const netReceivedQty = row.items.reduce(
-            (sum, item) => sum.plus(item.receipts.reduce(
-                (receiptSum, receipt) => receiptSum.plus(receipt.type === "RECEIPT" ? receipt.qty : receipt.qty.neg()),
-                new Prisma.Decimal(0),
-            )),
-            new Prisma.Decimal(0),
-        );
-        const missingQty = row.items.reduce(
-            (sum, item) => sum.plus(item.receipts.reduce(
-                (receiptSum, receipt) => receiptSum.plus(receipt.type === "RECEIPT" ? receipt.missing_qty : receipt.missing_qty.neg()),
-                new Prisma.Decimal(0),
-            )),
-            new Prisma.Decimal(0),
-        );
-        const openQty = Prisma.Decimal.max(
-            orderedQty.minus(cancelledQty).minus(netReceivedQty).minus(missingQty),
-            new Prisma.Decimal(0),
-        );
+        const coverage = coverageRows.filter((line) => line.po_id === row.id);
+        const sumOf = (pick: (line: SupplierCoverageRow) => Prisma.Decimal) =>
+            coverage.reduce((sum, line) => sum.plus(pick(line)), new Prisma.Decimal(0));
+        const orderedQty = sumOf((line) => line.ordered_qty);
+        const cancelledQty = sumOf((line) => line.cancelled_qty);
+        const netReceivedQty = sumOf((line) => line.supplier_received_qty);
+        const missingQty = sumOf((line) => line.legacy_missing_qty);
+        const openQty = sumOf((line) => line.open_qty);
         const base = mapPurchaseOrderListRow({
             slug: row.slug,
             po_number: row.po_number,
@@ -3153,29 +3042,6 @@ async function buildCorrectionRows(
     });
 }
 
-async function loadCoverageByItem(
-    tx: Prisma.TransactionClient,
-    poId: string,
-): Promise<Map<string, { netReceived: Prisma.Decimal; missing: Prisma.Decimal }>> {
-    const rows = await tx.$queryRaw<
-        Array<{ po_item_id: string; net: Prisma.Decimal; missing: Prisma.Decimal }>
-    >(Prisma.sql`
-        SELECT r.po_item_id, COALESCE(SUM(
-            CASE
-                WHEN r.type = 'RECEIPT' THEN r.qty
-                WHEN r.type = 'REVERSAL' THEN -r.qty
-                ELSE 0
-            END
-        ), 0) AS net,
-        COALESCE(SUM(CASE WHEN r.type = 'RECEIPT' THEN r.missing_qty WHEN r.type = 'REVERSAL' THEN -r.missing_qty ELSE 0 END), 0) AS missing
-        FROM "purchase_receipt_items" r
-        JOIN "purchase_order_items" poi ON poi.id = r.po_item_id
-        WHERE poi.po_id = ${poId}
-        GROUP BY r.po_item_id
-    `);
-    return new Map(rows.map((row) => [row.po_item_id, { netReceived: row.net, missing: row.missing }]));
-}
-
 export const payPurchaseOrderPaymentTerm = async (
     slug: string,
     termSlug: string,
@@ -3304,7 +3170,7 @@ export const cancelPurchaseOrder = async (
 
         const items = await lockPurchaseOrderItems(tx, po.id);
         const itemsBySlug = new Map(items.map((item) => [item.slug, item]));
-        const coverageByItem = await loadCoverageByItem(tx, po.id);
+        const coverageByItem = new Map((await loadSupplierCoverage(tx, [po.id])).map((row) => [row.po_item_id, row]));
         const allocations = await tx.pOWorkOrderAllocation.findMany({
             where: { po_item: { po_id: po.id } },
         });
@@ -3350,11 +3216,11 @@ export const cancelPurchaseOrder = async (
                 ),
             });
 
-            const netReceived = coverageByItem.get(item.id)?.netReceived ?? new Prisma.Decimal(0);
-            const missingQty = coverageByItem.get(item.id)?.missing ?? new Prisma.Decimal(0);
-            const effectiveOrdered = item.ordered_qty.minus(item.cancelled_qty);
+            // Supplier open quantity minus the quantity that active Incoming documents still reserve.
+            const coverage = coverageByItem.get(item.id);
             const outstanding = Prisma.Decimal.max(
-                effectiveOrdered.minus(netReceived).minus(missingQty),
+                (coverage?.open_qty ?? item.ordered_qty.minus(item.cancelled_qty))
+                    .minus(coverage?.active_incoming_qty ?? 0),
                 new Prisma.Decimal(0),
             );
             if (
@@ -3436,9 +3302,9 @@ export const cancelPurchaseOrder = async (
             cancelled:
                 cancelledByItemId.get(item.id) ?? item.cancelled_qty,
             netReceived:
-                coverageByItem.get(item.id)?.netReceived ?? new Prisma.Decimal(0),
+                coverageByItem.get(item.id)?.supplier_received_qty ?? new Prisma.Decimal(0),
             missing:
-                coverageByItem.get(item.id)?.missing ?? new Prisma.Decimal(0),
+                coverageByItem.get(item.id)?.legacy_missing_qty ?? new Prisma.Decimal(0),
         }));
         const finalStatus = derivePurchaseOrderStatus(
             finalItems.map((item) => ({

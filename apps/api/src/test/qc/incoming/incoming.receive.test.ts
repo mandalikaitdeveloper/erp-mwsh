@@ -1,0 +1,198 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import * as ledger from "../../../lib/stock-ledger.js";
+import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import {
+    balanceOf,
+    cleanupQcIncoming,
+    createInput,
+    jakartaDate,
+    jakartaPeriod,
+    LOCAL_PURCHASE_KEYS,
+    QC_INCOMING_KEYS,
+    seedQcContext,
+    staffActor,
+    SYSTEM_ACTOR,
+    type QcContext,
+} from "./incoming.fixture.js";
+
+beforeEach(cleanupQcIncoming);
+afterEach(cleanupQcIncoming);
+
+const arrival = async (ctx: QcContext, sjQty: number[] = ctx.po.po_item_slugs.map(() => 60)) =>
+    (await incomingService.create(createInput(ctx, {
+        items: ctx.po.po_item_slugs.map((slug, index) => ({ po_item_slug: slug, sj_qty: sjQty[index]! })),
+    }), SYSTEM_ACTOR)).incoming;
+
+const receiveInput = (ctx: QcContext, items: Array<{ index?: number; qty: number; batch?: string; reason?: string }>, overrides: Partial<{
+    expected_version: number; expected_po_version: number; received_on: string; idempotency_key: string;
+}> = {}) => ({
+    expected_version: overrides.expected_version ?? 1,
+    expected_po_version: overrides.expected_po_version ?? 1,
+    idempotency_key: overrides.idempotency_key ?? crypto.randomUUID(),
+    received_on: overrides.received_on ?? jakartaDate(),
+    items: items.map((item) => ({
+        po_item_slug: ctx.po.po_item_slugs[item.index ?? 0]!,
+        received_qty: item.qty,
+        ...(item.batch !== undefined && { supplier_batch: item.batch }),
+        ...(item.reason !== undefined && { over_receipt_reason: item.reason }),
+    })),
+});
+
+describe("QC receive into HOLD (QC-02, QC-03, QC-04)", () => {
+    test("receive 60 of PO 100 posts HOLD at the QC warehouse and keeps 40 open", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [60]);
+        const { incoming: received, replayed } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }]), SYSTEM_ACTOR);
+
+        expect(replayed).toBe(false);
+        expect(received.status).toBe("QUANTITY_CHECK");
+        expect(received.version).toBe(2);
+        expect(received.received_on).toBe(jakartaDate());
+        expect(received.po).toMatchObject({ status: "PARTIALLY_RECEIVED", version: 2 });
+        expect(received.receipt?.receipt_number).toMatch(/^RCV-\d{6}-\d{4}$/);
+        const lot = received.items?.[0]?.lots[0];
+        expect(lot).toMatchObject({ received_qty: 60, accepted_qty: 60, hold_qty: 60, good_qty: 0, reject_qty: 0, counted_at: null });
+        expect(lot?.lot_code).toMatch(/^LOT-\d{6}-\d{5}$/);
+        expect(received.items?.[0]).toMatchObject({ allocated_qty: 0, received_qty: 60 });
+        expect(received.summary).toMatchObject({ received_qty: 60, hold_qty: 60, supplier_open_qty: 40, lot_count: 1, counted_lot_count: 0 });
+
+        const period = jakartaPeriod();
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", period)).toBe(60);
+        // QC stock is not operational stock: nothing lands in GOOD or at the RM destination (QC-25).
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "GOOD", period)).toBeNull();
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.destination.id, "GOOD", period)).toBeNull();
+
+        const receipt = await prisma.purchaseReceipt.findFirstOrThrow({ where: { po_id: ctx.po.po_id }, include: { items: true } });
+        expect(receipt.warehouse_id).toBe(ctx.qcWarehouse.id);
+        expect(receipt.items.map((item) => Number(item.qty))).toEqual([60]);
+        const movement = await prisma.stockMovement.findUniqueOrThrow({ where: { id: receipt.items[0]!.stock_movement_id! } });
+        expect(movement).toMatchObject({ location_id: ctx.qcWarehouse.id, stock_condition: "HOLD", type: "IN" });
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id } });
+        // The operational destination of the PO stays the RM warehouse.
+        expect(po.destination_warehouse_id).toBe(ctx.destination.id);
+        const [coverage] = await loadSupplierCoverage(prisma, [ctx.po.po_id]);
+        expect(coverage?.supplier_received_qty.toNumber()).toBe(60);
+        expect(coverage?.active_incoming_qty.toNumber()).toBe(0);
+        expect(coverage?.in_qc_qty.toNumber()).toBe(60);
+        expect(received.timeline?.map((event) => event.event_type)).toEqual(["INCOMING_CREATED", "INCOMING_RECEIVED"]);
+    });
+
+    test("full receive makes the PO RECEIVED while the lot stays HOLD", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [100]);
+        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 100 }]), SYSTEM_ACTOR);
+        expect(received.po.status).toBe("RECEIVED");
+        expect(received.summary.hold_qty).toBe(100);
+        expect(received.summary.supplier_open_qty).toBe(0);
+    });
+
+    test("different supplier batches stay separate lots with their own receipt items", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [100]);
+        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [
+            { qty: 40, batch: "B-1" }, { qty: 60, batch: "B-2" },
+        ]), SYSTEM_ACTOR);
+        const lots = received.items?.[0]?.lots ?? [];
+        expect(lots.map((lot) => [lot.supplier_batch, lot.hold_qty]).sort()).toEqual([["B-1", 40], ["B-2", 60]]);
+        expect(new Set(lots.map((lot) => lot.receipt_item_slug)).size).toBe(2);
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(100);
+    });
+
+    test("an item that did not arrive stays open on the PO and its allocation is released", async () => {
+        const ctx = await seedQcContext({ ordered: [100, 50] });
+        const incoming = await arrival(ctx, [100, 50]);
+        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ index: 0, qty: 100 }]), SYSTEM_ACTOR);
+        expect(received.items?.map((item) => item.allocated_qty)).toEqual([0, 0]);
+        const coverage = await loadSupplierCoverage(prisma, [ctx.po.po_id]);
+        const openById = new Map(coverage.map((row) => [row.po_item_id, row.open_qty.toNumber()]));
+        expect(ctx.po.po_item_ids.map((id) => openById.get(id))).toEqual([0, 50]);
+        expect(received.po.status).toBe("PARTIALLY_RECEIVED");
+        expect(await prisma.purchaseReceiptItem.count({ where: { po_item_id: ctx.po.po_item_ids[1]! } })).toBe(0);
+    });
+
+    test("over-receipt follows the Purchase guard: reason above the remaining quantity, never above 110%", async () => {
+        const ctx = await seedQcContext({ ordered: [10] });
+        const incoming = await arrival(ctx, [11]);
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 11 }]), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 12, reason: "Bonus supplier" }]), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
+        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 11, reason: "Bonus supplier" }]), SYSTEM_ACTOR);
+        expect(received.summary.received_qty).toBe(11);
+        const item = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { po_item_id: ctx.po.po_item_ids[0]! } });
+        expect(item.over_receipt_reason).toBe("Bonus supplier");
+    });
+
+    test("received_on sets the receipt date and stock period and cannot be in the future or before the SJ date", async () => {
+        const ctx = await seedQcContext({ ordered: [10] });
+        const incoming = await arrival(ctx, [10]);
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 10 }], { received_on: jakartaDate(1) }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 400 });
+        await prisma.qCIncoming.update({ where: { slug: incoming.slug }, data: { sj_date: new Date(`${jakartaDate()}T00:00:00.000Z`) } });
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 10 }], { received_on: jakartaDate(-1) }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 400 });
+        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 10 }]), SYSTEM_ACTOR);
+        const receipt = await prisma.purchaseReceipt.findFirstOrThrow({ where: { po_id: ctx.po.po_id } });
+        expect(received.received_on).toBe(jakartaDate());
+        expect(receipt.receipt_date.toISOString().slice(0, 10)).toBe(jakartaDate());
+    });
+});
+
+describe("QC receive idempotency, versions, and rollback (QC-22)", () => {
+    test("an identical retry returns the first receipt; key reuse, stale versions, and a second receive are rejected", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [60]);
+        const input = receiveInput(ctx, [{ qty: 60 }]);
+        const first = await incomingService.receive(incoming.slug, input, SYSTEM_ACTOR);
+        const retry = await incomingService.receive(incoming.slug, input, SYSTEM_ACTOR);
+        expect(retry.replayed).toBe(true);
+        expect(retry.incoming.receipt?.slug).toBe(first.incoming.receipt?.slug);
+        expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(60);
+        await expect(incomingService.receive(incoming.slug, { ...input, items: [{ ...input.items[0]!, received_qty: 59 }] }, SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }], { expected_version: 2, expected_po_version: 2 }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_STATE_INVALID" });
+    });
+
+    test("stale Incoming or PO version changes nothing", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [60]);
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }], { expected_version: 3 }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }], { expected_po_version: 4 }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
+        expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
+    });
+
+    test("a failure after the stock posting rolls back the receipt, lot, HOLD balance, and PO", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const incoming = await arrival(ctx, [60]);
+        const original = ledger.postStockEntries;
+        const spy = spyOn(ledger, "postStockEntries").mockImplementationOnce(async (...args: Parameters<typeof original>) => {
+            await original(...args);
+            throw new Error("forced failure after posting");
+        });
+        try {
+            await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }]), SYSTEM_ACTOR)).rejects.toThrow("forced failure after posting");
+        } finally {
+            spy.mockRestore();
+        }
+        expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
+        expect(await prisma.qCLot.count({ where: { incoming: { slug: incoming.slug } } })).toBe(0);
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBeNull();
+        expect(await prisma.stockMovement.count({ where: { entity_id: ctx.po.rm_ids[0]! } })).toBe(0);
+        const after = await incomingService.detail(incoming.slug, SYSTEM_ACTOR);
+        expect(after).toMatchObject({ status: "AWAITING_RECEIPT", version: 1, po: { version: 1, status: "ORDERED" } });
+        expect(after.items?.[0]?.allocated_qty).toBe(60);
+    });
+
+    test("receive needs the PO category receive key", async () => {
+        const ctx = await seedQcContext({ ordered: [100], category: "FRAGRANCE" });
+        const incoming = await arrival(ctx, [60]);
+        const localOnly = staffActor([...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS]);
+        await expect(incomingService.receive(incoming.slug, receiveInput(ctx, [{ qty: 60 }]), localOnly)).rejects.toMatchObject({ statusCode: 403 });
+    });
+});

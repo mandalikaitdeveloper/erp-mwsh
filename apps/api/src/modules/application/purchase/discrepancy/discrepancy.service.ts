@@ -10,6 +10,7 @@ import {
   purchaseOrderCategoriesForAction,
 } from "../po/po.service.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { supplierCoverageCtes } from "../internal/purchase.coverage.shared.js";
 
 type DiscrepancyRow = {
   po_item_slug: string;
@@ -87,8 +88,26 @@ export const listPurchaseOrderDiscrepancies = async (
       : Prisma.sql`missing_value_idr`;
   const sortOrder = query.sort_order === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 
+  // Receipts and count corrections are aggregated per item before the join (shared supplier coverage).
+  // missing_qty here is the shortfall against supplier_received; legacy missing stays a discrepancy.
   const filteredCte = Prisma.sql`
-    WITH aggregated AS (
+    WITH scoped_items AS (
+      SELECT i.id, i.ordered_qty, i.cancelled_qty
+      FROM purchase_order_items i
+      JOIN purchase_orders po ON po.id = i.po_id
+      JOIN suppliers s ON s.id = po.supplier_id
+      JOIN raw_materials rm ON rm.id = i.rm_id
+      WHERE ${where}
+    ),
+    ${supplierCoverageCtes(Prisma.raw("scoped_items"))},
+    receipt_dates AS (
+      SELECT ri.po_item_id, MAX(r.receipt_date) AS last_receipt_date
+      FROM purchase_receipt_items ri
+      JOIN purchase_receipts r ON r.id = ri.receipt_id AND r.po_id = ri.po_id
+      WHERE ri.po_item_id IN (SELECT id FROM scoped_items)
+      GROUP BY ri.po_item_id
+    ),
+    aggregated AS (
       SELECT
         i.slug AS po_item_slug, po.slug AS po_slug, COALESCE(po.po_number, po.slug) AS po_number, po.po_date,
         s.slug AS supplier_slug, s.code AS supplier_code, s.name AS supplier_name,
@@ -97,18 +116,17 @@ export const listPurchaseOrderDiscrepancies = async (
         i.rm_uom_snapshot, rm.slug AS rm_slug, rm.barcode AS rm_code, rm.name AS rm_name,
         u.name AS rm_uom, w.slug AS warehouse_slug, w.name AS warehouse_name,
         i.ordered_qty, i.cancelled_qty, i.unit_price, po.exchange_rate,
-        COALESCE(SUM(CASE WHEN ri.type = 'RECEIPT' THEN ri.qty WHEN ri.type = 'REVERSAL' THEN -ri.qty ELSE 0 END), 0) AS net_received_qty,
-        MAX(r.receipt_date) AS last_receipt_date
-      FROM purchase_order_items i
+        sc.supplier_received_qty AS net_received_qty,
+        rd.last_receipt_date
+      FROM scoped_items si
+      JOIN purchase_order_items i ON i.id = si.id
       JOIN purchase_orders po ON po.id = i.po_id
       JOIN suppliers s ON s.id = po.supplier_id
       JOIN raw_materials rm ON rm.id = i.rm_id
       LEFT JOIN units u ON u.id = rm.unit_id
       LEFT JOIN warehouses w ON w.id = po.destination_warehouse_id
-      LEFT JOIN purchase_receipt_items ri ON ri.po_item_id = i.id AND ri.po_id = i.po_id
-      LEFT JOIN purchase_receipts r ON r.id = ri.receipt_id AND r.po_id = ri.po_id
-      WHERE ${where}
-      GROUP BY i.id, po.id, s.id, rm.id, u.id, w.id
+      JOIN supplier_coverage sc ON sc.po_item_id = si.id
+      LEFT JOIN receipt_dates rd ON rd.po_item_id = si.id
     ), calculated AS (
       SELECT *, GREATEST(ordered_qty - cancelled_qty - net_received_qty, 0) AS missing_qty
       FROM aggregated

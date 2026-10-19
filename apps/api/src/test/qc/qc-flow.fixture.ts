@@ -1,0 +1,56 @@
+import prisma from "../../config/prisma.js";
+import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
+import type { ResponseQCIncomingDTO } from "../../modules/application/qc/incoming/incoming.schema.js";
+import { createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming/incoming.fixture.js";
+
+// End-to-end QC fixture through the real services: arrival, receive, count, and optional decision.
+export type CountedLot = { ctx: QcContext; incoming: ResponseQCIncomingDTO; lotSlug: string; lotId: string };
+
+export const receiveAndCount = async (ctx: QcContext, qty: number, decision: { good?: number; reject?: number } = {}): Promise<Omit<CountedLot, "ctx">> => {
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } });
+    const { incoming } = await incomingService.create(createInput(ctx, {
+        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: qty }], expected_po_version: po.version,
+    }), SYSTEM_ACTOR);
+    let current = (await incomingService.receive(incoming.slug, {
+        expected_version: 1, expected_po_version: po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty }],
+    }, SYSTEM_ACTOR)).incoming;
+    const lot = current.items![0]!.lots[0]!;
+    current = (await incomingService.recordCounts(incoming.slug, {
+        expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
+        count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: true }],
+    }, SYSTEM_ACTOR)).incoming;
+    const good = decision.good ?? 0;
+    const reject = decision.reject ?? 0;
+    if (good + reject > 0) {
+        const counted = current.items![0]!.lots[0]!;
+        current = (await incomingService.recordDecisions(incoming.slug, {
+            expected_version: current.version, idempotency_key: crypto.randomUUID(),
+            decision_items: [{ lot_slug: counted.slug, expected_lot_version: counted.version, good_qty: good, reject_qty: reject, ...(reject > 0 && { reason: "Reject fixture" }) }],
+        }, SYSTEM_ACTOR)).incoming;
+    }
+    const row = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { id: true } });
+    return { incoming: current, lotSlug: lot.slug, lotId: row.id };
+};
+
+/** A counted lot of a new PO; HOLD = qty − good − reject. */
+export const seedCountedLot = async (input: { qty?: number; good?: number; reject?: number; category?: "LOCAL" | "IMPORT" | "FRAGRANCE" } = {}): Promise<CountedLot> => {
+    const qty = input.qty ?? 100;
+    const ctx = await seedQcContext({ ordered: [qty], ...(input.category && { category: input.category }) });
+    return { ctx, ...(await receiveAndCount(ctx, qty, { good: input.good ?? 0, reject: input.reject ?? 0 })) };
+};
+
+export const lotState = async (slug: string) => {
+    const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug } });
+    return {
+        version: lot.version,
+        accepted: Number(lot.accepted_qty),
+        good: Number(lot.good_qty),
+        hold: Number(lot.hold_qty),
+        reject: Number(lot.reject_qty),
+        allocated: Number(lot.allocated_good_qty),
+        issued: Number(lot.issued_permanent_qty),
+        loan: Number(lot.loan_outstanding_qty),
+        handed: Number(lot.handed_over_qty),
+    };
+};
