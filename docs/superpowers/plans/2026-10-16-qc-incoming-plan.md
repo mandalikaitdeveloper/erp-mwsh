@@ -10,13 +10,20 @@
 
 ## Execution Context
 
-- Execution mode: `PENDING` — dipilih setelah plan disetujui.
-- Executor: `PENDING` — dipilih setelah execution mode.
+- Plan approval: disetujui pengguna pada 19 Oktober 2026 (review plan r4 APPROVED pada 862cd7dc; F7 low diperbaiki pada a8c6afa4).
+- Execution mode: `1`
+- Executor: `orchestrated-pipeline`
+- Transport: `orca`
+- BE executor: `claude:claude-opus-5-5`
+- FE executor: `claude:claude-haiku-4-5` (keputusan pengguna; AGY tidak dipakai sesudah hasil plan stok)
+- Reviewer: `codex:gpt-6.1-sol`
+- Review cap: 5
+- Worktree: BE dan coordinator memakai worktree QC-Incoming. Track FE memakai worktree Orca QC-Incoming-FE (branch feature/qc-incoming-po-fe), di-reset ke commit kontrak Q02 sebelum fan-out (pola Amendment A1 plan stok).
 - Base dan target PR: main, kecuali pengguna memberi instruksi eksplisit lain.
 - Branch desain saat ini: feature/qc-incoming-po.
 - Baseline implementasi yang diperiksa: dbf0dae1d56324fa22741b115d6a008833844747. Rebaseline R1: 005858f9 (main sesudah PR #145 dan PR #138). Lihat Amendment R1.
 - Approval spec: pengguna menyatakan approve, 16 Oktober 2026 pukul 11:23 WIB.
-- Status plan: review plan r4 APPROVED pada 862cd7dc (r1–r3 REVISE, semua temuan diperbaiki; F7 low diperbaiki). Menunggu approval pengguna dan Execution Context; belum mengizinkan implementasi.
+- Status plan: disetujui; implementasi mengikuti orchestrated-pipeline setelah readiness check. Review plan r1–r3 REVISE (F1–F6 diperbaiki), r4 APPROVED.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus. Sesudah R1, Bun 1.3.14 tersedia; R1 tidak mengklaim test lulus.
 - Tracking GitHub: milestone #4 QC Incoming PO; issue #123 (gate review), #124 (Q00–Q02), #125 (Q03–Q12R), #126 (Q13–Q16R), #127 (Q17–Q18).
 
