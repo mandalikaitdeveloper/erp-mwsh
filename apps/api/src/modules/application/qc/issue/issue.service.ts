@@ -31,6 +31,7 @@ import {
     toQcAttachment,
     toQty,
     writeAuditEvents,
+    ZERO,
     type LockedLot,
     type QCActor,
     type QCClient,
@@ -242,12 +243,23 @@ async function assertQcWarehouse(tx: QCClient, warehouseId: string): Promise<voi
     }
 }
 
-/** Updates lot balances with one statement: signed changes per column, version + 1. */
-async function applyLotChanges(tx: QCClient, changes: ReadonlyArray<{ lotId: string; good?: Prisma.Decimal; hold?: Prisma.Decimal; reject?: Prisma.Decimal; issued?: Prisma.Decimal; loan?: Prisma.Decimal }>): Promise<void> {
-    const zero = new Prisma.Decimal(0);
-    const rows = changes.map((change) => Prisma.sql`(${change.lotId}::uuid, ${(change.good ?? zero).toFixed(2)}::numeric,
-        ${(change.hold ?? zero).toFixed(2)}::numeric, ${(change.reject ?? zero).toFixed(2)}::numeric,
-        ${(change.issued ?? zero).toFixed(2)}::numeric, ${(change.loan ?? zero).toFixed(2)}::numeric)`);
+type LotChange = { lotId: string; good?: Prisma.Decimal; hold?: Prisma.Decimal; reject?: Prisma.Decimal; issued?: Prisma.Decimal; loan?: Prisma.Decimal };
+const LOT_COLUMNS = ["good", "hold", "reject", "issued", "loan"] as const;
+
+/**
+ * Updates lot balances with one statement: signed changes per column, version + 1. Changes are summed per lot
+ * first, because UPDATE … FROM applies only one source row to a target row (one issue can hold GOOD and HOLD of a lot).
+ */
+async function applyLotChanges(tx: QCClient, changes: readonly LotChange[]): Promise<void> {
+    const totals = new Map<string, Record<(typeof LOT_COLUMNS)[number], Prisma.Decimal>>();
+    for (const change of changes) {
+        const total = totals.get(change.lotId) ?? { good: ZERO, hold: ZERO, reject: ZERO, issued: ZERO, loan: ZERO };
+        for (const column of LOT_COLUMNS) total[column] = total[column].plus(change[column] ?? ZERO);
+        totals.set(change.lotId, total);
+    }
+    const rows = [...totals].map(([lotId, total]) => Prisma.sql`(${lotId}::uuid, ${total.good.toFixed(2)}::numeric,
+        ${total.hold.toFixed(2)}::numeric, ${total.reject.toFixed(2)}::numeric,
+        ${total.issued.toFixed(2)}::numeric, ${total.loan.toFixed(2)}::numeric)`);
     await tx.$executeRaw`
         UPDATE qc_lots AS lot
         SET good_qty = lot.good_qty + change.good, hold_qty = lot.hold_qty + change.hold, reject_qty = lot.reject_qty + change.reject,

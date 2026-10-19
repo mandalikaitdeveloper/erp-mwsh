@@ -210,6 +210,37 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
     });
 });
 
+describe("Goods Issue with two conditions of one lot (Q12R code review)", () => {
+    const ledger = (lot: CountedLot, condition: "GOOD" | "HOLD") => balanceOf(lot.ctx.po.rm_ids[0]!, lot.ctx.qcWarehouse.id, condition, jakartaPeriod());
+    const twoConditions = async (lot: CountedLot, type: "CONSUMPTION" | "LOAN", good: number, hold: number) => {
+        const version = (await lotState(lot.lotSlug)).version;
+        const input = issueInput(lot, { type, qty: good, condition: "GOOD", version });
+        return { ...input, items: [...input.items, { lot_slug: lot.lotSlug, expected_lot_version: version, source_condition: "HOLD" as const, qty: hold }] };
+    };
+
+    test("a loan, its returns, and a consumption reversal keep the lot balances equal to the ledger", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 4 });
+        const loan = (await issueService.create(await twoConditions(lot, "LOAN", 2, 3), SYSTEM_ACTOR)).issue;
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2, hold: 3, loan: 5 });
+        expect([await ledger(lot, "GOOD"), await ledger(lot, "HOLD")]).toEqual([2, 3]);
+
+        const version = (await lotState(lot.lotSlug)).version;
+        await issueService.recordReturns(loan.slug, {
+            expected_version: loan.version, idempotency_key: crypto.randomUUID(),
+            event_items: loan.items!.map((item) => ({ issue_item_slug: item.slug, qty: item.issued_qty, expected_lot_version: version })),
+        }, SYSTEM_ACTOR);
+        // Returns go to HOLD (spec A6).
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2, hold: 8, loan: 0 });
+        expect([await ledger(lot, "GOOD"), await ledger(lot, "HOLD")]).toEqual([2, 8]);
+
+        const consumption = (await issueService.create(await twoConditions(lot, "CONSUMPTION", 1, 2), SYSTEM_ACTOR)).issue;
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 1, hold: 6, issued: 3 });
+        await issueService.reverse(consumption.slug, { expected_version: consumption.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
+        expect(await lotState(lot.lotSlug)).toMatchObject({ good: 2, hold: 8, issued: 0 });
+        expect([await ledger(lot, "GOOD"), await ledger(lot, "HOLD")]).toEqual([2, 8]);
+    });
+});
+
 describe("Goods Issue idempotency and access", () => {
     test("a retry after the actor lost the category key is refused, not replayed (SEC-QC-02)", async () => {
         const lot = await seedCountedLot({ qty: 10 });
