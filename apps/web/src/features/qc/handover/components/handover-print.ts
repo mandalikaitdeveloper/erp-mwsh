@@ -82,6 +82,8 @@ export const renderHandoverPrintHtml = (data: ResponseQCHandoverPrintDataDTO): s
 export function printHandover(data: ResponseQCHandoverPrintDataDTO): boolean {
   const win = window.open("", "_blank", "width=1200,height=800");
   if (!win) return false;
+  // The print HTML has an inline script; cut its link to the app window before the write.
+  win.opener = null;
   win.document.open();
   win.document.write(renderHandoverPrintHtml(data));
   win.document.close();

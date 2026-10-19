@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { ResponseQCHandoverPrintDataSchema, type ResponseQCHandoverPrintDataDTO } from "@erp/shared/qc/handover/handover.schema";
-import { buildHandoverPrintDocument, renderHandoverPrintHtml } from "@/features/qc/handover/components/handover-print";
+import { buildHandoverPrintDocument, printHandover, renderHandoverPrintHtml } from "@/features/qc/handover/components/handover-print";
 import { wireHandover, wireHandoverPrintData } from "../qc.fixtures";
 
 // Server print data as the service returns it (parsed by the shared schema).
@@ -85,5 +85,42 @@ describe("renderHandoverPrintHtml", () => {
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).toContain("BELUM DISETUJUI");
     expect(html.match(/class="sig-box"/g)).toHaveLength(5);
+  });
+});
+
+describe("printHandover", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // A fake popup records whether it still had a link to the app window when the HTML was written.
+  const fakePopup = () => {
+    const written: Array<{ html: string; opener: unknown }> = [];
+    const popup = {
+      opener: {} as unknown,
+      document: {
+        open: vi.fn(),
+        write: vi.fn((html: string) => written.push({ html, opener: popup.opener })),
+        close: vi.fn(),
+      },
+    };
+    return { popup, written };
+  };
+
+  test("cuts the link to the app window before it writes the escaped print HTML", () => {
+    const { popup, written } = fakePopup();
+    vi.stubGlobal("window", { open: vi.fn(() => popup) });
+    const data = printData({ suppliers: [{ slug: "s", code: "S1", name: "<script>alert(1)</script>" }] });
+
+    expect(printHandover(data)).toBe(true);
+
+    expect(written).toEqual([{ html: renderHandoverPrintHtml(data), opener: null }]);
+    expect(written[0]?.html).not.toContain("<script>alert(1)</script>");
+    expect(popup.document.close).toHaveBeenCalledTimes(1);
+  });
+
+  test("returns false when a popup blocker stops the window", () => {
+    vi.stubGlobal("window", { open: vi.fn(() => null) });
+    expect(printHandover(printData())).toBe(false);
   });
 });
