@@ -95,4 +95,26 @@ describe("IssueDialog", () => {
 
         expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "HOLD"]);
     });
+
+    // Review r1 F2: a new lot row starts on the condition that has a free balance.
+    const withBalance = (free_good_qty: number, hold_qty: number) => ResponseQCIncomingSchema.parse({
+        ...counted,
+        items: counted.items!.map((item) => ({
+            ...item,
+            lots: item.lots.map((lot) => ({ ...lot, good_qty: free_good_qty, free_good_qty, hold_qty, reject_qty: 100 - free_good_qty - hold_qty })),
+        })),
+    });
+    const conditionTrigger = () => screen.getByRole("combobox", { name: "Kondisi" });
+
+    it.each([
+        { free_good_qty: 60, hold_qty: 0, expected: "GOOD" },
+        { free_good_qty: 0, hold_qty: 40, expected: "HOLD" },
+        { free_good_qty: 60, hold_qty: 40, expected: "HOLD" },
+        { free_good_qty: 0, hold_qty: 0, expected: "HOLD" },
+    ])("starts a lot row with free GOOD $free_good_qty and HOLD $hold_qty on $expected", async ({ free_good_qty, hold_qty, expected }) => {
+        await openWith(withBalance(free_good_qty, hold_qty));
+
+        expect(conditionTrigger().textContent).toContain(expected);
+        expect(screen.getByText(new RegExp(`tersedia ${expected}`))).toBeTruthy();
+    });
 });

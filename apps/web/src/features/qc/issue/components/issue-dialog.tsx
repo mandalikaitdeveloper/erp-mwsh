@@ -11,7 +11,12 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QCIssuePurpose, QCIssueType, type QCIssuePurposeDTO, type QCIssueTypeDTO } from "@erp/shared/enums";
-import { QCIssueSourceConditionSchema, RequestQCIssueSchema, validateQCIssueRequest } from "@erp/shared/qc/issue/issue.schema";
+import {
+  QCIssueSourceConditionSchema,
+  RequestQCIssueSchema,
+  validateQCIssueRequest,
+  type QCIssueSourceConditionDTO,
+} from "@erp/shared/qc/issue/issue.schema";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
 import { useIssueCreate } from "../use.issue";
@@ -74,9 +79,13 @@ const blank = (): Values => ({
 const countedLots = (incoming: ResponseQCIncomingDTO | undefined): Lot[] =>
   (incoming?.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at !== null).map((lot) => ({ ...lot, rmName: item.rm.name, uom: item.rm.uom })));
 
-// One HOLD row per counted lot.
+// One row per counted lot. The row starts on the condition that has a free balance.
+// It starts on HOLD when both conditions or neither condition has a free balance.
+const startCondition = (lot: Lot): QCIssueSourceConditionDTO =>
+  issueLotAvailable(lot, "GOOD") > 0 && issueLotAvailable(lot, "HOLD") <= 0 ? "GOOD" : "HOLD";
+
 const lotRows = (lots: readonly Lot[]): IssueRow[] =>
-  lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: "HOLD", qty: null }));
+  lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: startCondition(lot), qty: null }));
 
 export function IssueDialog({ open, onOpenChange, incomingSlug }: {
   open: boolean;
@@ -106,7 +115,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
     form.reset({ ...blank(), rows: lotRows(lots) });
   }, [open, incomingSlug, form]);
 
-  // A new Incoming choice starts one HOLD row per counted lot.
+  // A new Incoming choice starts one row per counted lot.
   const lotKey = lots.map((lot) => lot.slug).join(",");
   useEffect(() => {
     form.setValue("rows", lotRows(lots));
