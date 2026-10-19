@@ -118,6 +118,94 @@
       "key": "reject_occurred_on",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "qc_today",
+      "value": ""
+    },
+    {
+      "key": "qc_po_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_po_version",
+      "value": ""
+    },
+    {
+      "key": "qc_po_item_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_warehouse_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_rm_warehouse_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_incoming_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_incoming_version",
+      "value": ""
+    },
+    {
+      "key": "qc_lot_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_lot_version",
+      "value": ""
+    },
+    {
+      "key": "qc_count_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_decision_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_issue_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_issue_version",
+      "value": ""
+    },
+    {
+      "key": "qc_issue_item_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_return_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_settlement_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_handover_slug",
+      "value": ""
+    },
+    {
+      "key": "qc_handover_version",
+      "value": ""
+    },
+    {
+      "key": "qc_handover_revision",
+      "value": ""
+    },
+    {
+      "key": "qc_surrendered_by_account_id",
+      "value": ""
+    },
+    {
+      "key": "qc_attachment_slug",
+      "value": ""
     }
   ],
   "item": [
@@ -11348,6 +11436,1869 @@
                   }
                 }
               ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "QC",
+      "description": "QC Incoming module: arrival, receipt into HOLD, count, decision, correction, Goods Issue, handover to RM, and attachments. Scope docs: apps/api/docs/application/qc/. Every QC action also needs the Purchase category key of the PO (purchase:po:<category>:read/receive/reverse). Run the requests in folder order with fixtures; the test scripts store slugs and versions.",
+      "item": [
+        {
+          "name": "Incoming",
+          "item": [
+            {
+              "name": "List QC Incoming",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Requires qc:incoming:read. Rows are limited to the Purchase categories that the actor can read. Query: search (prefix of incoming_number or sj_number), status, po_slug, qc_warehouse_slug, destination_warehouse_slug, date_from, date_to (sj_date), page, take, sortBy, sortOrder. 200 paginated list."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Create QC Incoming (arrival)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming"
+                  ]
+                },
+                "description": "Allocate PO remaining quantity to one arrival. Requires qc:incoming:create and the PO category receive key. Send expected_po_version as a number. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH (no remaining), WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_MISMATCH; 403; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"po_slug\": \"{{qc_po_slug}}\",\n  \"expected_po_version\": {{qc_po_version}},\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"notes\": \"Opsional\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"sj_qty\": 10\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Business date today in Asia/Jakarta (UTC+7).",
+                      "pm.collectionVariables.set(\"qc_today\", new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Detail QC Incoming",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}"
+                  ]
+                },
+                "description": "Requires qc:incoming:read and the PO category read key. 200 detail with items, lots, counts, decisions, corrections, timeline, attachments. 404 QC_DOCUMENT_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Edit QC Incoming",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}"
+                  ]
+                },
+                "description": "Edit before receive (AWAITING_RECEIPT only). Requires qc:incoming:create and the category receive key. Optional sj_number, sj_date, qc_warehouse_slug, notes, items. 200 (new or replay); 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"notes\": \"Catatan revisi\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Receive QC Incoming into HOLD",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/receive",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "receive"
+                  ]
+                },
+                "description": "Post the PO receipt at the QC warehouse and one lot per row into HOLD. Requires qc:incoming:receive and the category receive key. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH (NO_REMAINING, REASON_REQUIRED, OVER_TOLERANCE), STOCK_DATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"received_on\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"received_qty\": 10,\n      \"supplier_batch\": \"BATCH-A\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Business date today in Asia/Jakarta (UTC+7).",
+                      "pm.collectionVariables.set(\"qc_today\", new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Record QC counts",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/counts",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "counts"
+                  ]
+                },
+                "description": "Count lots on the server date. A non-zero delta writes a PurchaseReceiptQuantityCorrection and moves HOLD. matches_sj=true is valid only for an item with one lot (else 400 QC_QUANTITY_MISMATCH). Requires qc:incoming:count and the category receive key. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH (count NO_REMAINING, OVER_TOLERANCE), STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"matches_sj\": false,\n      \"actual_qty\": 9,\n      \"reason\": \"Kurang 1 dari SJ\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Record QC decisions",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/decisions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "decisions"
+                  ]
+                },
+                "description": "Move HOLD to GOOD and REJECT on counted lots. Requires qc:incoming:decide and the category read key. REJECT creates no supplier claim. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"decision_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"good_qty\": 8,\n      \"reject_qty\": 1,\n      \"reason\": \"Segel rusak\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Correct QC Incoming event",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/corrections",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "corrections"
+                  ]
+                },
+                "description": "Reverse one RECEIVE (source = lot slug), COUNT (count slug), or DECISION (decision slug) one time. RECEIVE and COUNT need expected_po_version and the category reverse key; DECISION needs the category read key. Requires qc:incoming:correct. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"correction_kind\": \"DECISION\",\n  \"source_event_slug\": \"{{qc_decision_slug}}\",\n  \"reason\": \"Salah input keputusan\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Cancel QC Incoming",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/cancel",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "cancel"
+                  ]
+                },
+                "description": "Cancel before receive (AWAITING_RECEIPT only) and release the allocation. Requires qc:incoming:cancel and the category receive key. 200 (new or replay); 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"reason\": \"Kedatangan batal\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Goods Issue",
+          "item": [
+            {
+              "name": "List QC Goods Issue",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Requires qc:issue:read. Query: search (issue_number prefix), type, purpose, status, qc_warehouse_slug, incoming_slug, lot_slug, due_before, date_from, date_to, page, take, sortBy, sortOrder. 200 paginated list."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Create QC Goods Issue (loan)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue"
+                  ]
+                },
+                "description": "Issue from a counted lot. CONSUMPTION needs reason and refuses due_date; OTHER needs purpose_detail. Requires qc:issue:write and the category read key of every lot. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT (free quantity), WAREHOUSE_STOCK_ROLE_INVALID, STOCK_DATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"type\": \"LOAN\",\n  \"purpose\": \"SAMPLING\",\n  \"occurred_on\": \"{{qc_today}}\",\n  \"recipient_name\": \"Lab R&D\",\n  \"custodian_location\": \"Lab lantai 2\",\n  \"due_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"source_condition\": \"GOOD\",\n      \"qty\": 2\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Business date today in Asia/Jakarta (UTC+7).",
+                      "pm.collectionVariables.set(\"qc_today\", new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) { pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug); pm.collectionVariables.set(\"qc_lot_version\", String(item.lot.version)); }",
+                      "if (item && item.returns.length) pm.collectionVariables.set(\"qc_return_slug\", item.returns[item.returns.length - 1].slug);",
+                      "if (item && item.settlements.length) pm.collectionVariables.set(\"qc_settlement_slug\", item.settlements[item.settlements.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Detail QC Goods Issue",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}"
+                  ]
+                },
+                "description": "Requires qc:issue:read and the category read key of every lot. 200 detail. 404 QC_DOCUMENT_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) { pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug); pm.collectionVariables.set(\"qc_lot_version\", String(item.lot.version)); }",
+                      "if (item && item.returns.length) pm.collectionVariables.set(\"qc_return_slug\", item.returns[item.returns.length - 1].slug);",
+                      "if (item && item.settlements.length) pm.collectionVariables.set(\"qc_settlement_slug\", item.settlements[item.settlements.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Record QC loan return",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/returns",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "returns"
+                  ]
+                },
+                "description": "Return a loan quantity into HOLD. LOAN in POSTED or PARTIALLY_RETURNED only. Requires qc:issue:return. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH (above outstanding); 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"notes\": \"Kembali sebagian\",\n  \"event_items\": [\n    {\n      \"issue_item_slug\": \"{{qc_issue_item_slug}}\",\n      \"qty\": 1,\n      \"expected_lot_version\": {{qc_lot_version}}\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) { pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug); pm.collectionVariables.set(\"qc_lot_version\", String(item.lot.version)); }",
+                      "if (item && item.returns.length) pm.collectionVariables.set(\"qc_return_slug\", item.returns[item.returns.length - 1].slug);",
+                      "if (item && item.settlements.length) pm.collectionVariables.set(\"qc_settlement_slug\", item.settlements[item.settlements.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Reverse QC loan return",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/returns/{{qc_return_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "returns",
+                    "{{qc_return_slug}}",
+                    "reverse"
+                  ]
+                },
+                "description": "Reverse one return when its HOLD is still free. Requires qc:issue:reverse. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"reason\": \"Salah catat pengembalian\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) { pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug); pm.collectionVariables.set(\"qc_lot_version\", String(item.lot.version)); }",
+                      "if (item && item.returns.length) pm.collectionVariables.set(\"qc_return_slug\", item.returns[item.returns.length - 1].slug);",
+                      "if (item && item.settlements.length) pm.collectionVariables.set(\"qc_settlement_slug\", item.settlements[item.settlements.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Settle QC loan",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/settlements",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "settlements"
+                  ]
+                },
+                "description": "Turn an outstanding loan into consumption without a stock movement. Requires qc:issue:settle. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"reason\": \"Sampel habis dipakai\",\n  \"event_items\": [\n    {\n      \"issue_item_slug\": \"{{qc_issue_item_slug}}\",\n      \"qty\": 1,\n      \"expected_lot_version\": {{qc_lot_version}}\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) { pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug); pm.collectionVariables.set(\"qc_lot_version\", String(item.lot.version)); }",
+                      "if (item && item.returns.length) pm.collectionVariables.set(\"qc_return_slug\", item.returns[item.returns.length - 1].slug);",
+                      "if (item && item.settlements.length) pm.collectionVariables.set(\"qc_settlement_slug\", item.settlements[item.settlements.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Reverse QC loan settlement",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/settlements/{{qc_settlement_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "settlements",
+                    "{{qc_settlement_slug}}",
+                    "reverse"
+                  ]
+                },
+                "description": "Reopen the loan quantity of one settlement. Requires qc:issue:reverse. 201 new, 200 replay; 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"reason\": \"Salah catat penyelesaian\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) { pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug); pm.collectionVariables.set(\"qc_lot_version\", String(item.lot.version)); }",
+                      "if (item && item.returns.length) pm.collectionVariables.set(\"qc_return_slug\", item.returns[item.returns.length - 1].slug);",
+                      "if (item && item.settlements.length) pm.collectionVariables.set(\"qc_settlement_slug\", item.settlements[item.settlements.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Reverse QC Goods Issue",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/issue/{{qc_issue_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "issue",
+                    "{{qc_issue_slug}}",
+                    "reverse"
+                  ]
+                },
+                "description": "Reverse the whole issue after all returns and settlements are reversed. Requires qc:issue:reverse. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_DOWNSTREAM_EXISTS; 409 WAREHOUSE_ARCHIVED (QC warehouse in the trash); 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_issue_version}},\n  \"reason\": \"Pengeluaran batal\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_issue_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_issue_version\", String(d.version));",
+                      "const item = (d.items || [])[0];",
+                      "if (item) { pm.collectionVariables.set(\"qc_issue_item_slug\", item.slug); pm.collectionVariables.set(\"qc_lot_version\", String(item.lot.version)); }",
+                      "if (item && item.returns.length) pm.collectionVariables.set(\"qc_return_slug\", item.returns[item.returns.length - 1].slug);",
+                      "if (item && item.settlements.length) pm.collectionVariables.set(\"qc_settlement_slug\", item.settlements[item.settlements.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Handover",
+          "item": [
+            {
+              "name": "List QC Handover",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Requires qc:handover:read. Query: search (handover_number prefix), status, pending_stage (QC or RM approval queue), source_warehouse_slug, destination_warehouse_slug, date_from, date_to, page, take, sortBy, sortOrder. 200 paginated list."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Create QC Handover draft",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover"
+                  ]
+                },
+                "description": "Draft that reserves free GOOD of the lots. Requires qc:handover:write and the category read key of every lot. 201 new, 200 replay; 400 WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_MISMATCH, QC_STATE_INVALID, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"source_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"destination_warehouse_slug\": \"{{qc_rm_warehouse_slug}}\",\n  \"occurred_on\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"qty\": 1\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Business date today in Asia/Jakarta (UTC+7).",
+                      "pm.collectionVariables.set(\"qc_today\", new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Detail QC Handover",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}"
+                  ]
+                },
+                "description": "Requires qc:handover:read and the category read key. 200 detail with items, approvals (effective), timeline, attachments."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Revise QC Handover",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}"
+                  ]
+                },
+                "description": "Revise before receive. New items or warehouses (or any revise of REJECTED) return to DRAFT and add 1 to revision; notes or date only keep the revision. Requires qc:handover:write. 200; 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_handover_version}},\n  \"notes\": \"Catatan revisi\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Submit QC Handover",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}/submit",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}",
+                    "submit"
+                  ]
+                },
+                "description": "DRAFT to PENDING_QC_APPROVAL. Requires qc:handover:submit. 200; 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_handover_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Approve QC Handover (QC stage)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}/approve-qc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}",
+                    "approve-qc"
+                  ]
+                },
+                "description": "Kepala QC approval of the current revision. The maker and the revision author cannot decide. Requires qc:handover:approve-qc. 200; 400 QC_STATE_INVALID, QC_APPROVAL_ACTOR_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_handover_version}},\n  \"expected_revision\": {{qc_handover_revision}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Approve QC Handover (RM stage)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}/approve-rm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}",
+                    "approve-rm"
+                  ]
+                },
+                "description": "Kepala Gudang RM approval after the QC stage, by another actor. Requires qc:handover:approve-rm. 200; 400 QC_STATE_INVALID, QC_APPROVAL_ACTOR_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_handover_version}},\n  \"expected_revision\": {{qc_handover_revision}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Reject QC Handover",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}/reject",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}",
+                    "reject"
+                  ]
+                },
+                "description": "Reject the active stage and release the GOOD allocation. Route: approve-qc or approve-rm key; service: the key of the active stage. 200; 400 QC_STATE_INVALID, QC_APPROVAL_ACTOR_INVALID; 403; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_handover_version}},\n  \"expected_revision\": {{qc_handover_revision}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Qty tidak sesuai\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Receive QC Handover in RM",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}/receive",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}",
+                    "receive"
+                  ]
+                },
+                "description": "Confirm the physical receipt of an APPROVED revision: QC GOOD out, RM GOOD in, one posting group. surrendered_by_user_slug is the account id of an active user. Optional items must match the document. Requires qc:handover:receive. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_handover_version}},\n  \"expected_revision\": {{qc_handover_revision}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"surrendered_by_user_slug\": \"{{qc_surrendered_by_account_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Print data QC Handover",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}/print-data",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}",
+                    "print-data"
+                  ]
+                },
+                "description": "Server print data of the current revision: five signature positions, suppliers, references, watermark. Requires qc:handover:read and qc:handover:print. 200. A GET is not proof of a physical print."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Reverse QC Handover",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}",
+                    "reverse"
+                  ]
+                },
+                "description": "Reverse a RECEIVED handover one time after the physical return. Requires qc:handover:reverse. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT (RM stock used); 409 WAREHOUSE_ARCHIVED (QC warehouse in the trash); 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_handover_version}},\n  \"reason\": \"Barang kembali ke QC\",\n  \"physical_return_confirmed\": true,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Cancel QC Handover",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/handover/{{qc_handover_slug}}/cancel",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "handover",
+                    "{{qc_handover_slug}}",
+                    "cancel"
+                  ]
+                },
+                "description": "Cancel before receive and release the GOOD allocation. Requires qc:handover:cancel. 200; 400 QC_STATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_handover_version}},\n  \"reason\": \"Penyerahan batal\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_handover_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_handover_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_handover_revision\", String(d.revision));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Attachment",
+          "item": [
+            {
+              "name": "Upload QC attachment",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/attachment/INCOMING/{{qc_incoming_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "attachment",
+                    "INCOMING",
+                    "{{qc_incoming_slug}}"
+                  ]
+                },
+                "description": "Upload one PDF/JPEG/PNG/WebP file (max 50 MiB, max 30 active) to an owner: INCOMING, ISSUE, or HANDOVER. expected_version is the owner version. Requires the owner write key (qc:incoming:create, qc:issue:write, qc:handover:write) and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "title",
+                      "value": "Foto SJ",
+                      "type": "text"
+                    },
+                    {
+                      "key": "expected_version",
+                      "value": "{{qc_incoming_version}}",
+                      "type": "text"
+                    },
+                    {
+                      "key": "idempotency_key",
+                      "value": "{{$guid}}",
+                      "type": "text"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_attachment_slug\", d.slug);",
+                      "if (d.owner_version) pm.collectionVariables.set(\"qc_incoming_version\", String(d.owner_version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Download QC attachment",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/attachment/INCOMING/{{qc_incoming_slug}}/{{qc_attachment_slug}}/download",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "attachment",
+                    "INCOMING",
+                    "{{qc_incoming_slug}}",
+                    "{{qc_attachment_slug}}",
+                    "download"
+                  ]
+                },
+                "description": "Presigned URL with inline Content-Disposition. Requires the owner read key and the category read key. 200 { url, expires_at }; 404 for an unknown or deleted attachment."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Delete QC attachment",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/attachment/INCOMING/{{qc_incoming_slug}}/{{qc_attachment_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "attachment",
+                    "INCOMING",
+                    "{{qc_incoming_slug}}",
+                    "{{qc_attachment_slug}}"
+                  ]
+                },
+                "description": "Tombstone delete; the metadata stays. Requires the owner write key and the category read key. 200 (new or replay); 404; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION; 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"reason\": \"Salah unggah\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                      "const d = pm.response.json().data;",
+                      "if (d.owner_version) pm.collectionVariables.set(\"qc_incoming_version\", String(d.owner_version));"
+                    ]
+                  }
+                }
+              ],
+              "response": []
             }
           ]
         }
