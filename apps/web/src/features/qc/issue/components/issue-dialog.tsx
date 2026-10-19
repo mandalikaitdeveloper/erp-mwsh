@@ -73,6 +73,10 @@ const blank = (): Values => ({
 const countedLots = (incoming: ResponseQCIncomingDTO | undefined): Lot[] =>
   (incoming?.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at !== null).map((lot) => ({ ...lot, rmName: item.rm.name, uom: item.rm.uom })));
 
+// One HOLD row per counted lot.
+const lotRows = (lots: readonly Lot[]): IssueRow[] =>
+  lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: "HOLD", qty: null }));
+
 export function IssueDialog({ open, onOpenChange, incomingSlug }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -97,13 +101,14 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
     if (!open) return;
     setSelected(incomingSlug);
     setSearch("");
-    form.reset(blank());
+    // A cached Incoming gives its lots in the same render; the reset keeps them, or the field array stays empty.
+    form.reset({ ...blank(), rows: lotRows(lots) });
   }, [open, incomingSlug, form]);
 
   // A new Incoming choice starts one HOLD row per counted lot.
   const lotKey = lots.map((lot) => lot.slug).join(",");
   useEffect(() => {
-    form.setValue("rows", lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, source_condition: "HOLD", qty: null })));
+    form.setValue("rows", lotRows(lots));
   }, [lotKey, form]);
 
   const incomingOptions = (candidates.data?.items ?? [])

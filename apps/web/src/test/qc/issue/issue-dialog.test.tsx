@@ -1,0 +1,43 @@
+/** @vitest-environment jsdom */
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/qc/incoming/incoming.service", () => ({ list: vi.fn(), detail: vi.fn() }));
+vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
+
+import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
+import { wireIncoming } from "../qc.fixtures";
+import { setupQueryClient } from "../qc.render";
+
+const counted = ResponseQCIncomingSchema.parse({
+    ...wireIncoming,
+    status: "QUALITY_CHECK",
+    items: [{
+        slug: "item-1", po_item_slug: "poi-1", rm: { slug: "rm-1", code: "RM01", name: "Alkohol", uom: "KG" },
+        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 100, difference_qty: 0,
+        lots: [{
+            slug: "lot-1", lot_code: "LOT-0001", version: 3, supplier_batch: null, receipt_item_slug: "rci-1",
+            received_qty: 100, accepted_qty: 100, counted_at: "2026-10-17T10:00:00.000Z", good_qty: 100, hold_qty: 0, reject_qty: 0,
+            allocated_good_qty: 0, free_good_qty: 100, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            counts: [], decisions: [], corrections: [],
+        }],
+    }],
+});
+
+describe("IssueDialog", () => {
+    // UIT D2: opened from the Incoming detail, the detail is already in the cache when the dialog opens.
+    it("shows the counted lot rows when it opens with a cached Incoming", async () => {
+        const { client, wrapper } = setupQueryClient();
+        client.setQueryData(qcIncomingKeys.detail(counted.slug), counted);
+        const view = render(<IssueDialog open={false} onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
+
+        view.rerender(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />);
+
+        expect(await screen.findByText("LOT-0001")).toBeTruthy();
+        expect(document.getElementById("rows.0.qty")).not.toBeNull();
+    });
+});
