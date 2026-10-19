@@ -6,6 +6,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
     assertLotCategories,
+    assertWarehouseNotArchived,
     dateOnly,
     downstreamExists,
     findQcReplay,
@@ -534,6 +535,7 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
             throw downstreamExists("Balik pengembalian dan penyelesaian pinjaman terlebih dahulu");
         }
         await assertQcWarehouse(tx, issue.qc_warehouse_id);
+        await assertWarehouseNotArchived(tx, issue.qc_warehouse_id);
         const postingGroupId = crypto.randomUUID();
         await postStockEntries(tx, items.map((item) => ledgerEntry(lots.get(item.lot_id)!, item.source_condition, posting.period, item.issued_qty)),
             { posting_group_id: postingGroupId, actor: actor.email, reason: "QC Goods Issue reversal" });

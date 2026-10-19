@@ -11,6 +11,7 @@ import {
     quantityMismatch,
     serverBusinessDate,
     assertPermission,
+    assertWarehouseNotArchived,
     resolveActorName,
     dateOnly,
     destinationMismatch,
@@ -723,6 +724,7 @@ export const reverse = async (slug: string, data: ReverseHandoverInput, actor: Q
         if (handover.version !== data.expected_version) throw staleVersion();
         const items = await tx.qCHandoverItem.findMany({ where: { handover_id: handover.id } });
         for (const id of [handover.source_warehouse_id, handover.destination_warehouse_id].sort()) await lockStockWarehouse(tx, id);
+        await assertWarehouseNotArchived(tx, handover.source_warehouse_id);
         const postingGroupId = crypto.randomUUID();
         await postStockEntries(tx, items.flatMap((item) => {
             const lot = lots.get(item.lot_id)!;

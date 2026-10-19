@@ -26,6 +26,17 @@ export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukup
 export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
 export const approvalActorInvalid = (message: string) => new BadRequestError(message, "QC_APPROVAL_ACTOR_INVALID");
 
+/**
+ * Refuses a reversal that posts stock into a trashed warehouse. Call it after the warehouse row lock (FOR SHARE),
+ * so an archive (FOR UPDATE) cannot run between this check and the posting.
+ */
+export async function assertWarehouseNotArchived(tx: QCClient, warehouseId: string): Promise<void> {
+    const warehouse = await tx.warehouse.findUnique({ where: { id: warehouseId }, select: { deleted_at: true } });
+    if (!warehouse || warehouse.deleted_at !== null) {
+        throw new ConflictError("Gudang tujuan stok sudah diarsipkan; pulihkan gudang terlebih dahulu", "WAREHOUSE_ARCHIVED");
+    }
+}
+
 /** A unique violation that is not an application error: a concurrent request committed first. */
 export const isConcurrentUniqueViolation = (err: unknown): boolean => !(err instanceof AppError) && isPrismaUniqueError(err);
 

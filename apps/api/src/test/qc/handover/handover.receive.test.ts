@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import { loadOperationalRmStock } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
+import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor } from "../incoming/incoming.fixture.js";
 import { lotState, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
@@ -168,5 +169,18 @@ describe("Handover reverse (Q11 Langkah 4)", () => {
         expect(after).toEqual(before);
         expect(after.handover.status).toBe("RECEIVED");
         expect(after.qcGood).toBe(0);
+    });
+
+    test("(Q12R CR-4) a reverse into an archived QC warehouse is refused with 409 and changes nothing", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const approved = await approvedHandover(lot, 10);
+        const received = (await handoverService.receive(approved.slug, receiveInput(approved), rmClerk)).handover;
+        // The archive guard allows it: the QC lot has no balance and the handover is RECEIVED.
+        await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, "admin@test.local");
+        const before = await snapshot(lot, received.slug);
+        await expect(handoverService.reverse(received.slug, {
+            expected_version: received.version, idempotency_key: crypto.randomUUID(), reason: "Retur", physical_return_confirmed: true,
+        }, rmHead)).rejects.toMatchObject({ code: "WAREHOUSE_ARCHIVED", statusCode: 409 });
+        expect(await snapshot(lot, received.slug)).toEqual(before);
     });
 });

@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
+import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -207,6 +208,18 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
         expect(reopened.items?.[0]).toMatchObject({ settled_qty: 0, outstanding_qty: 5 });
         expect(await lotState(lot.lotSlug)).toMatchObject({ loan: 5, issued: 0 });
         expect(await holdOf(lot)).toBe(holdBefore);
+    });
+
+    test("(Q12R CR-4) a reversal into an archived QC warehouse is refused with 409 and changes nothing", async () => {
+        const lot = await seedCountedLot({ qty: 10 });
+        const consumed = (await issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 10 }), SYSTEM_ACTOR)).issue;
+        // The archive guard allows it: the lot has no balance and no open loan.
+        await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, "admin@test.local");
+        const before = { lot: await lotState(lot.lotSlug), hold: await holdOf(lot), status: (await issueService.detail(consumed.slug, SYSTEM_ACTOR)).status };
+        await expect(issueService.reverse(consumed.slug, { expected_version: consumed.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_ARCHIVED", statusCode: 409 });
+        expect({ lot: await lotState(lot.lotSlug), hold: await holdOf(lot), status: (await issueService.detail(consumed.slug, SYSTEM_ACTOR)).status }).toEqual(before);
+        expect(before.status).toBe("POSTED");
     });
 });
 
