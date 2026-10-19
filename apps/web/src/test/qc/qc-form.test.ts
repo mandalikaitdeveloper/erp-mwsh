@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { FieldPath } from "react-hook-form";
 import { ApiClientError } from "@/lib/api";
-import { applyQCIssues, keepRows, showQCApiError, todayInJakarta } from "@/features/qc/qc-form";
+import { applyQCIssues, keepRows, showQCApiError, syncRows, todayInJakarta } from "@/features/qc/qc-form";
 
 type Values = { sj_number: string; rows: Array<{ qty: number | null; reason: string }> };
 
@@ -77,5 +77,26 @@ describe("todayInJakarta", () => {
     // 2026-10-18T18:30Z is 2026-10-19 01:30 in Jakarta (UTC+7).
     expect(todayInJakarta(new Date("2026-10-18T18:30:00.000Z"))).toBe("2026-10-19");
     expect(todayInJakarta(new Date("2026-10-19T16:59:00.000Z"))).toBe("2026-10-19");
+  });
+});
+
+describe("syncRows", () => {
+  type Row = { slug: string; qty: number | null };
+  const blank = (slug: string): Row => ({ slug, qty: null });
+
+  test("orders the rows as the current items and keeps typed values by slug", () => {
+    const rows: Row[] = [{ slug: "a", qty: 1 }, { slug: "b", qty: 2 }];
+    expect(syncRows(rows, ["b", "a"], (row) => row.slug, blank)).toEqual([{ slug: "b", qty: 2 }, { slug: "a", qty: 1 }]);
+  });
+
+  test("drops the row of an item that left the list and adds a blank row for a new item", () => {
+    // A 409 reload: item b has no room left, item c is new and comes before a.
+    const rows: Row[] = [{ slug: "a", qty: 1 }, { slug: "b", qty: 2 }];
+    expect(syncRows(rows, ["c", "a"], (row) => row.slug, blank)).toEqual([{ slug: "c", qty: null }, { slug: "a", qty: 1 }]);
+  });
+
+  test("returns the same array when nothing changed, so the form is not written again", () => {
+    const rows: Row[] = [{ slug: "a", qty: 1 }];
+    expect(syncRows(rows, ["a"], (row) => row.slug, blank)).toBe(rows);
   });
 });

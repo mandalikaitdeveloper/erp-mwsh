@@ -14,7 +14,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { RequestQCIncomingSchema, validateQCIncomingRequest } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCreate, useQCWarehouseOptions } from "../use.incoming";
 import { arrivalRoom, buildArrivalItems, type ArrivalRow } from "../incoming-forms";
-import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
+import { applyQCIssues, optionalText, showQCApiError, syncRows, todayInJakarta } from "../../qc-form";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 type Values = { sj_number: string; sj_date: string; qc_warehouse_slug: string; notes: string; rows: ArrivalRow[] };
@@ -59,6 +59,14 @@ export function IncomingCreateDialog({ open, onOpenChange, po }: {
   useEffect(() => {
     if (open) form.reset(initialValues(items));
   }, [open, form]);
+
+  // A 409 reload can change which PO items have room. Keep each typed quantity on its own item.
+  const itemKey = items.map((item) => item.slug).join(",");
+  useEffect(() => {
+    const rows = form.getValues("rows");
+    const next = syncRows(rows, items.map((item) => item.slug), (row) => row.po_item_slug, (slug) => ({ po_item_slug: slug, sj_qty: null }));
+    if (next !== rows) form.setValue("rows", [...next]);
+  }, [itemKey, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const { items: wireItems, wireRows } = buildArrivalItems(values.rows);

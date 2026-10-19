@@ -8,7 +8,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
 import { useIssueReturn } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
-import { applyQCIssues, optionalText, showQCApiError } from "../../qc-form";
+import { applyQCIssues, optionalText, showQCApiError, syncRows } from "../../qc-form";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 type Item = NonNullable<ResponseQCIssueDTO["items"]>[number];
@@ -29,8 +29,18 @@ export const eventRowPath = (wireRows: readonly number[], path: string): `rows.$
 export const outstandingItems = (issue: ResponseQCIssueDTO): Item[] => (issue.items ?? []).filter((item) => item.outstanding_qty > 0);
 
 // The lot version comes from the current detail, so a retry after a 409 reload sends the new version.
-export const eventRows = (items: Item[]): EventRow[] =>
-  items.map((item) => ({ issue_item_slug: item.slug, expected_lot_version: item.lot.version, qty: null }));
+const eventRow = (item: Item): EventRow => ({ issue_item_slug: item.slug, expected_lot_version: item.lot.version, qty: null });
+
+export const eventRows = (items: Item[]): EventRow[] => items.map(eventRow);
+
+// Rows matched to the current outstanding items by slug (see syncRows).
+export const syncEventRows = (rows: readonly EventRow[], items: Item[]): readonly EventRow[] => {
+  const bySlug = new Map(items.map((item) => [item.slug, item]));
+  return syncRows(rows, [...bySlug.keys()], (row) => row.issue_item_slug, (slug) => {
+    const item = bySlug.get(slug);
+    return item ? eventRow(item) : { issue_item_slug: slug, expected_lot_version: 0, qty: null };
+  });
+};
 
 export function IssueEventRows<T extends FieldValues & { rows: EventRow[] }>({ items, control, errors }: {
   items: Item[];
@@ -79,6 +89,14 @@ export function IssueReturnDialog({ open, onOpenChange, issue }: {
   useEffect(() => {
     if (open) form.reset({ notes: "", rows: eventRows(outstandingItems(issue)) });
   }, [open, form]);
+
+  // A 409 reload can change the outstanding items. Keep each typed quantity on its own item.
+  const itemKey = items.map((item) => item.slug).join(",");
+  useEffect(() => {
+    const rows = form.getValues("rows");
+    const next = syncEventRows(rows, items);
+    if (next !== rows) form.setValue("rows", [...next]);
+  }, [itemKey, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const versions = new Map(items.map((item) => [item.slug, item.lot.version]));

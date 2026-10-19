@@ -25,6 +25,20 @@ export function keepRows<TRow, TItem>(
   return { items, wireRows };
 }
 
+// Form rows in the order of the current items, matched by slug. A 409 reload can add, remove, or
+// move an item; an input bound by index would then send its value for another item. A row of an
+// item that left the list is dropped, so it is never sent. Unchanged rows give the same array.
+export function syncRows<TRow>(
+  rows: readonly TRow[],
+  slugs: readonly string[],
+  slugOf: (row: TRow) => string,
+  blank: (slug: string) => TRow,
+): readonly TRow[] {
+  const bySlug = new Map(rows.map((row) => [slugOf(row), row]));
+  const next = slugs.map((slug) => bySlug.get(slug) ?? blank(slug));
+  return next.length === rows.length && next.every((row, index) => row === rows[index]) ? rows : next;
+}
+
 // Optional text: a blank value is left out of the request.
 export const optionalText = (value: string | undefined): string | undefined => value?.trim() || undefined;
 

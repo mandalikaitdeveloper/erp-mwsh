@@ -9,7 +9,7 @@ import { useIssueSettle } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
-import { IssueEventRows, eventRowPath, eventRows, outstandingItems } from "./issue-return-dialog";
+import { IssueEventRows, eventRowPath, eventRows, outstandingItems, syncEventRows } from "./issue-return-dialog";
 
 type Values = { reason: string; rows: EventRow[] };
 
@@ -33,6 +33,14 @@ export function IssueSettlementDialog({ open, onOpenChange, issue }: {
   useEffect(() => {
     if (open) form.reset({ reason: "", rows: eventRows(outstandingItems(issue)) });
   }, [open, form]);
+
+  // A 409 reload can change the outstanding items. Keep each typed quantity on its own item.
+  const itemKey = items.map((item) => item.slug).join(",");
+  useEffect(() => {
+    const rows = form.getValues("rows");
+    const next = syncEventRows(rows, items);
+    if (next !== rows) form.setValue("rows", [...next]);
+  }, [itemKey, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const versions = new Map(items.map((item) => [item.slug, item.lot.version]));
