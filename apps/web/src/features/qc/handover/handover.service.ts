@@ -1,96 +1,80 @@
 import { apiFetch } from "@/lib/api";
-import type { RequestQCHandoverDTO, ResponseQCHandoverDTO, ResponseQCHandoverPrintDataDTO } from "@erp/shared/qc/handover/handover.schema";
-import type { QCVersionDTO, QCIdempotencyKeyDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { PaginatedResponse } from "@erp/shared";
+import {
+  QueryQCHandoverSchema,
+  ResponseQCHandoverPrintDataSchema,
+  ResponseQCHandoverSchema,
+  type QCHandoverItemInputDTO,
+  type QueryQCHandoverDTO,
+  type RequestQCHandoverDTO,
+  type ResponseQCHandoverDTO,
+  type ResponseQCHandoverPrintDataDTO,
+} from "@erp/shared/qc/handover/handover.schema";
+import { parseQCResponse, qcPageSchema } from "../incoming/qc-response";
 
-export const handoverService = {
-  async list(query: {
-    page?: number;
-    take?: number;
-    search?: string;
-    status?: string;
-    incoming_slug?: string;
-    sortBy?: string;
-    sortOrder?: "asc" | "desc";
-  }): Promise<ResponseQCHandoverDTO> {
-    return apiFetch("/qc/handover", { searchParams: query });
-  },
+const BASE = "/qc/handover";
+const INVALID = "Respons penyerahan RM tidak valid. Coba lagi.";
+const PageSchema = qcPageSchema(ResponseQCHandoverSchema, QueryQCHandoverSchema);
 
-  async detail(slug: string): Promise<ResponseQCHandoverDTO> {
-    return apiFetch(`/qc/handover/${slug}`);
-  },
+const path = (slug: string, action?: string): string => `${BASE}/${encodeURIComponent(slug)}${action ? `/${action}` : ""}`;
+const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"): Promise<ResponseQCHandoverDTO> =>
+  parseQCResponse(ResponseQCHandoverSchema, await apiFetch<unknown>(url, { method, json: body }), INVALID);
 
-  async create(data: RequestQCHandoverDTO): Promise<ResponseQCHandoverDTO> {
-    return apiFetch("/qc/handover", { method: "POST", json: data });
-  },
+export const list = async (
+  query: Partial<QueryQCHandoverDTO> = {},
+): Promise<PaginatedResponse<ResponseQCHandoverDTO, QueryQCHandoverDTO>> =>
+  parseQCResponse(PageSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
 
-  async edit(
-    slug: string,
-    data: RequestQCHandoverDTO & { expected_version: QCVersionDTO }
-  ): Promise<ResponseQCHandoverDTO> {
-    return apiFetch(`/qc/handover/${slug}`, { method: "PATCH", json: data });
-  },
+export const detail = async (slug: string): Promise<ResponseQCHandoverDTO> =>
+  parseQCResponse(ResponseQCHandoverSchema, await apiFetch<unknown>(path(slug)), INVALID);
 
-  async submit(
-    slug: string,
-    data: { expected_version: QCVersionDTO; idempotency_key: QCIdempotencyKeyDTO }
-  ): Promise<ResponseQCHandoverDTO> {
-    return apiFetch(`/qc/handover/${slug}/submit`, { method: "POST", json: data });
-  },
+export const printData = async (slug: string): Promise<ResponseQCHandoverPrintDataDTO> =>
+  parseQCResponse(ResponseQCHandoverPrintDataSchema, await apiFetch<unknown>(path(slug, "print-data")), INVALID);
 
-  async approveQC(
-    slug: string,
-    data: {
-      expected_version: QCVersionDTO;
-      decision: "APPROVED" | "REJECTED";
-      reason?: string;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  ): Promise<ResponseQCHandoverDTO> {
-    return apiFetch(`/qc/handover/${slug}/approve-qc`, { method: "POST", json: data });
-  },
+// Request bodies follow the field picks of apps/api qc/handover/handover.route.ts.
+export const create = (
+  body: Pick<RequestQCHandoverDTO, "idempotency_key" | "notes">
+    & Required<Pick<RequestQCHandoverDTO, "source_warehouse_slug" | "destination_warehouse_slug" | "occurred_on">>
+    & { items: QCHandoverItemInputDTO[] },
+): Promise<ResponseQCHandoverDTO> => post(BASE, body);
 
-  async approveRM(
-    slug: string,
-    data: {
-      expected_version: QCVersionDTO;
-      decision: "APPROVED" | "REJECTED";
-      reason?: string;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  ): Promise<ResponseQCHandoverDTO> {
-    return apiFetch(`/qc/handover/${slug}/approve-rm`, { method: "POST", json: data });
-  },
+export const edit = (
+  slug: string,
+  body: Pick<RequestQCHandoverDTO, "idempotency_key" | "source_warehouse_slug" | "destination_warehouse_slug" | "occurred_on" | "notes" | "items">
+    & Required<Pick<RequestQCHandoverDTO, "expected_version">>,
+): Promise<ResponseQCHandoverDTO> => post(path(slug), body, "PATCH");
 
-  async receive(
-    slug: string,
-    data: { expected_version: QCVersionDTO; idempotency_key: QCIdempotencyKeyDTO }
-  ): Promise<ResponseQCHandoverDTO> {
-    return apiFetch(`/qc/handover/${slug}/receive`, { method: "POST", json: data });
-  },
+export const submit = (
+  slug: string,
+  body: Pick<RequestQCHandoverDTO, "idempotency_key"> & Required<Pick<RequestQCHandoverDTO, "expected_version">>,
+): Promise<ResponseQCHandoverDTO> => post(path(slug, "submit"), body);
 
-  async cancel(
-    slug: string,
-    data: {
-      expected_version: QCVersionDTO;
-      reason: string;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  ): Promise<ResponseQCHandoverDTO> {
-    return apiFetch(`/qc/handover/${slug}/cancel`, { method: "POST", json: data });
-  },
+// Approve and reject act on one revision; a newer revision refuses the decision.
+type DecideBody = Pick<RequestQCHandoverDTO, "idempotency_key"> & Required<Pick<RequestQCHandoverDTO, "expected_version" | "expected_revision">>;
 
-  async reverse(
-    slug: string,
-    data: {
-      expected_version: QCVersionDTO;
-      reason: string;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  ): Promise<ResponseQCHandoverDTO> {
-    return apiFetch(`/qc/handover/${slug}/reverse`, { method: "POST", json: data });
-  },
+export const approveQc = (slug: string, body: DecideBody): Promise<ResponseQCHandoverDTO> => post(path(slug, "approve-qc"), body);
 
-  async printData(slug: string): Promise<ResponseQCHandoverPrintDataDTO> {
-    return apiFetch(`/qc/handover/${slug}/print-data`);
-  },
-};
+export const approveRm = (slug: string, body: DecideBody): Promise<ResponseQCHandoverDTO> => post(path(slug, "approve-rm"), body);
+
+// Rejects the active stage; the API requires the approval key of that stage.
+export const reject = (
+  slug: string,
+  body: DecideBody & Required<Pick<RequestQCHandoverDTO, "reason">>,
+): Promise<ResponseQCHandoverDTO> => post(path(slug, "reject"), body);
+
+// surrendered_by_user_slug is the account id of the active user who surrenders the goods.
+export const receive = (
+  slug: string,
+  body: DecideBody & Pick<RequestQCHandoverDTO, "items"> & Required<Pick<RequestQCHandoverDTO, "surrendered_by_user_slug">>,
+): Promise<ResponseQCHandoverDTO> => post(path(slug, "receive"), body);
+
+export const cancel = (
+  slug: string,
+  body: Pick<RequestQCHandoverDTO, "idempotency_key"> & Required<Pick<RequestQCHandoverDTO, "expected_version" | "reason">>,
+): Promise<ResponseQCHandoverDTO> => post(path(slug, "cancel"), body);
+
+export const reverse = (
+  slug: string,
+  body: Pick<RequestQCHandoverDTO, "idempotency_key">
+    & Required<Pick<RequestQCHandoverDTO, "expected_version" | "reason" | "physical_return_confirmed">>,
+): Promise<ResponseQCHandoverDTO> => post(path(slug, "reverse"), body);

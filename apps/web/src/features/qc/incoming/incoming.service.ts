@@ -1,104 +1,79 @@
 import { apiFetch } from "@/lib/api";
-import type {
-  RequestQCIncomingDTO,
-  ResponseQCIncomingDTO,
-  QCVersionDTO,
-  QCIdempotencyKeyDTO,
+import type { PaginatedResponse } from "@erp/shared";
+import {
+  QueryQCIncomingSchema,
+  ResponseQCIncomingSchema,
+  type QCIncomingCountItemInputDTO,
+  type QCIncomingDecisionItemInputDTO,
+  type QCIncomingItemInputDTO,
+  type QueryQCIncomingDTO,
+  type RequestQCIncomingDTO,
+  type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import { parseQCResponse, qcPageSchema } from "./qc-response";
 
-export const incomingService = {
-  async list(query: {
-    page?: number;
-    take?: number;
-    search?: string;
-    status?: string;
-    po_slug?: string;
-    qc_warehouse_slug?: string;
-    destination_warehouse_slug?: string;
-    dateFrom?: string;
-    dateTo?: string;
-    sortBy?: string;
-    sortOrder?: "asc" | "desc";
-  }): Promise<ResponseQCIncomingDTO> {
-    return apiFetch("/qc/incoming", { searchParams: query });
-  },
+const BASE = "/qc/incoming";
+const INVALID = "Respons QC Incoming tidak valid. Coba lagi.";
+const PageSchema = qcPageSchema(ResponseQCIncomingSchema, QueryQCIncomingSchema);
 
-  async detail(slug: string): Promise<ResponseQCIncomingDTO> {
-    return apiFetch(`/qc/incoming/${slug}`);
-  },
+const path = (slug: string, action?: string): string => `${BASE}/${encodeURIComponent(slug)}${action ? `/${action}` : ""}`;
+const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"): Promise<ResponseQCIncomingDTO> =>
+  parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(url, { method, json: body }), INVALID);
 
-  async create(data: RequestQCIncomingDTO): Promise<ResponseQCIncomingDTO> {
-    return apiFetch("/qc/incoming", { method: "POST", json: data });
-  },
+export const list = async (
+  query: Partial<QueryQCIncomingDTO> = {},
+): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> =>
+  parseQCResponse(PageSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
 
-  async edit(slug: string, data: RequestQCIncomingDTO & { expected_version: QCVersionDTO }): Promise<ResponseQCIncomingDTO> {
-    return apiFetch(`/qc/incoming/${slug}`, { method: "PATCH", json: data });
-  },
+export const detail = async (slug: string): Promise<ResponseQCIncomingDTO> =>
+  parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug)), INVALID);
 
-  async receive(
-    slug: string,
-    data: RequestQCIncomingDTO & {
-      expected_version: QCVersionDTO;
-      items: Array<{ po_item_slug: string; received_qty: number; over_receipt_reason?: string }>;
-    }
-  ): Promise<ResponseQCIncomingDTO> {
-    return apiFetch(`/qc/incoming/${slug}/receive`, { method: "POST", json: data });
-  },
+// Request bodies follow the field picks of apps/api qc/incoming/incoming.route.ts.
+export const create = (
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "destination_warehouse_slug" | "notes">
+    & Required<Pick<RequestQCIncomingDTO, "po_slug" | "expected_po_version" | "sj_number" | "sj_date" | "qc_warehouse_slug">>
+    & { items: Array<Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "sj_qty">>> },
+): Promise<ResponseQCIncomingDTO> => post(BASE, body);
 
-  async count(
-    slug: string,
-    data: RequestQCIncomingDTO & {
-      expected_version: QCVersionDTO;
-      count_items: Array<{
-        lot_slug: string;
-        expected_lot_version: QCVersionDTO;
-        matches_sj: boolean;
-        actual_qty?: number;
-        reason?: string;
-        over_receipt_reason?: string;
-      }>;
-    }
-  ): Promise<ResponseQCIncomingDTO> {
-    return apiFetch(`/qc/incoming/${slug}/counts`, { method: "POST", json: data });
-  },
+export const edit = (
+  slug: string,
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "sj_number" | "sj_date" | "qc_warehouse_slug" | "notes">
+    & Required<Pick<RequestQCIncomingDTO, "expected_version">>
+    & { items?: Array<Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "sj_qty">>> },
+): Promise<ResponseQCIncomingDTO> => post(path(slug), body, "PATCH");
 
-  async decide(
-    slug: string,
-    data: RequestQCIncomingDTO & {
-      expected_version: QCVersionDTO;
-      decision_items: Array<{
-        lot_slug: string;
-        expected_lot_version: QCVersionDTO;
-        good_qty: number;
-        reject_qty: number;
-        reason?: string;
-        notes?: string;
-      }>;
-    }
-  ): Promise<ResponseQCIncomingDTO> {
-    return apiFetch(`/qc/incoming/${slug}/decisions`, { method: "POST", json: data });
-  },
+export const receive = (
+  slug: string,
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "notes">
+    & Required<Pick<RequestQCIncomingDTO, "expected_version" | "expected_po_version" | "received_on">>
+    & {
+      items: Array<Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch">
+        & Required<Pick<QCIncomingItemInputDTO, "received_qty">>>;
+    },
+): Promise<ResponseQCIncomingDTO> => post(path(slug, "receive"), body);
 
-  async correct(
-    slug: string,
-    data: RequestQCIncomingDTO & {
-      expected_version: QCVersionDTO;
-      correction_kind: "RECEIVE" | "COUNT" | "DECISION";
-      source_event_slug: string;
-      reason: string;
-    }
-  ): Promise<ResponseQCIncomingDTO> {
-    return apiFetch(`/qc/incoming/${slug}/corrections`, { method: "POST", json: data });
-  },
+export const count = (
+  slug: string,
+  body: Pick<RequestQCIncomingDTO, "idempotency_key">
+    & Required<Pick<RequestQCIncomingDTO, "expected_version" | "expected_po_version">>
+    & { count_items: QCIncomingCountItemInputDTO[] },
+): Promise<ResponseQCIncomingDTO> => post(path(slug, "counts"), body);
 
-  async cancel(
-    slug: string,
-    data: {
-      expected_version: QCVersionDTO;
-      reason: string;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  ): Promise<ResponseQCIncomingDTO> {
-    return apiFetch(`/qc/incoming/${slug}/cancel`, { method: "POST", json: data });
-  },
-};
+export const decide = (
+  slug: string,
+  body: Pick<RequestQCIncomingDTO, "idempotency_key">
+    & Required<Pick<RequestQCIncomingDTO, "expected_version">>
+    & { decision_items: QCIncomingDecisionItemInputDTO[] },
+): Promise<ResponseQCIncomingDTO> => post(path(slug, "decisions"), body);
+
+// RECEIVE and COUNT corrections need expected_po_version; the API rejects them without it.
+export const correct = (
+  slug: string,
+  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "expected_po_version">
+    & Required<Pick<RequestQCIncomingDTO, "expected_version" | "correction_kind" | "source_event_slug" | "reason">>,
+): Promise<ResponseQCIncomingDTO> => post(path(slug, "corrections"), body);
+
+export const cancel = (
+  slug: string,
+  body: Pick<RequestQCIncomingDTO, "idempotency_key"> & Required<Pick<RequestQCIncomingDTO, "expected_version" | "reason">>,
+): Promise<ResponseQCIncomingDTO> => post(path(slug, "cancel"), body);

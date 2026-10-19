@@ -1,63 +1,82 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ApiClientError } from "@/lib/api";
-import { issueService } from "./issue.service.js";
-import { issueQueries } from "./issue.queries.js";
-import { incomingQueries } from "../incoming/incoming.queries.js";
-import type { RequestQCIssueDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import type { QueryQCIssueDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
+import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { qcIncomingKeys } from "../incoming/incoming.queries";
+import { useQCMutation } from "../incoming/qc-mutation";
+import * as issueService from "./issue.service";
+import { issueQueries, qcIssueKeys } from "./issue.queries";
 
-type ListParams = Parameters<typeof issueService.list>[0];
+// The hook owns idempotency_key (see useQCMutation); callers send the rest of the body.
+type Vars<T> = Omit<T, "idempotency_key">;
+type ReverseVars = Vars<Parameters<typeof issueService.reverse>[1]>;
 
-export function useIssueList(params: ListParams) {
-  return useQuery(issueQueries.list(params));
+// Issue movements change the lot balances on the Incoming detail (permanent issue, outstanding loan).
+const own = (slug: string) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug), qcIncomingKeys.all];
+const reloadOwn = (slug: string) => [qcIssueKeys.lists(), qcIssueKeys.detail(slug)];
+
+export function useIssueList(query: Partial<QueryQCIssueDTO>) {
+  return useQuery(issueQueries.list(query));
 }
 
-export function useIssueDetail(slug: string) {
-  return useQuery(issueQueries.detail(slug));
+// skipToken (not enabled) also blocks a manual refetch without a slug.
+export function useIssueDetail(slug: string | undefined) {
+  return useQuery({
+    ...issueQueries.detail(slug ?? ""),
+    queryFn: slug ? issueQueries.detail(slug).queryFn : skipToken,
+  });
 }
 
 export function useIssueCreate() {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIssueDTO, ApiClientError, RequestQCIssueDTO>({
-    mutationFn: (data: Parameters<typeof issueService.create>[0]) => issueService.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(issueQueries.lists());
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIssueDTO, Vars<Parameters<typeof issueService.create>[0]>>({
+    mutationFn: (body, idempotency_key) => issueService.create({ ...body, idempotency_key }),
+    invalidates: () => [qcIssueKeys.lists(), qcIncomingKeys.all],
+    alsoInvalidate: invalidateAllRMStockCaches,
+    // The lot versions come from the Incoming detail.
+    reloads: () => [qcIncomingKeys.all],
   });
 }
 
 export function useIssueReturn(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIssueDTO, ApiClientError, Parameters<typeof issueService.return>[1]>({
-    mutationFn: (data: Parameters<typeof issueService.return>[1]) => issueService.return(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(issueQueries.detail(slug));
-      queryClient.invalidateQueries(issueQueries.lists());
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIssueDTO, Vars<Parameters<typeof issueService.recordReturn>[1]>>({
+    mutationFn: (body, idempotency_key) => issueService.recordReturn(slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => reloadOwn(slug),
   });
 }
 
+// A settlement turns the outstanding loan into consumption without a stock movement.
 export function useIssueSettle(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIssueDTO, ApiClientError, Parameters<typeof issueService.settle>[1]>({
-    mutationFn: (data: Parameters<typeof issueService.settle>[1]) => issueService.settle(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(issueQueries.detail(slug));
-      queryClient.invalidateQueries(issueQueries.lists());
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIssueDTO, Vars<Parameters<typeof issueService.settle>[1]>>({
+    mutationFn: (body, idempotency_key) => issueService.settle(slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    reloads: () => reloadOwn(slug),
   });
 }
 
 export function useIssueReverse(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIssueDTO, ApiClientError, Parameters<typeof issueService.reverse>[1]>({
-    mutationFn: (data: Parameters<typeof issueService.reverse>[1]) => issueService.reverse(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(issueQueries.detail(slug));
-      queryClient.invalidateQueries(issueQueries.lists());
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIssueDTO, ReverseVars>({
+    mutationFn: (body, idempotency_key) => issueService.reverse(slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => reloadOwn(slug),
+  });
+}
+
+export function useIssueReverseReturn(slug: string) {
+  return useQCMutation<ResponseQCIssueDTO, ReverseVars & { event_slug: string }>({
+    mutationFn: ({ event_slug, ...body }, idempotency_key) => issueService.reverseReturn(slug, event_slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => reloadOwn(slug),
+  });
+}
+
+// A settlement reversal reopens the loan without a stock movement.
+export function useIssueReverseSettlement(slug: string) {
+  return useQCMutation<ResponseQCIssueDTO, ReverseVars & { event_slug: string }>({
+    mutationFn: ({ event_slug, ...body }, idempotency_key) => issueService.reverseSettlement(slug, event_slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    reloads: () => reloadOwn(slug),
   });
 }

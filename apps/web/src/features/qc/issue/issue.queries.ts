@@ -1,22 +1,24 @@
 import { queryOptions } from "@tanstack/react-query";
-import { issueService } from "./issue.service.js";
+import type { QueryQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
+import * as issueService from "./issue.service";
 
-type ListParams = Parameters<typeof issueService.list>[0];
+// Contract §13 key root: qc.issue. Mutations invalidate by these prefixes.
+export const qcIssueKeys = {
+  all: ["qc.issue"] as const,
+  lists: () => [...qcIssueKeys.all, "list"] as const,
+  list: (query: Partial<QueryQCIssueDTO>) => [...qcIssueKeys.lists(), query] as const,
+  detail: (slug: string) => [...qcIssueKeys.all, "detail", slug] as const,
+};
 
 export const issueQueries = {
-  list: (params: ListParams) =>
+  list: (query: Partial<QueryQCIssueDTO>) =>
     queryOptions({
-      queryKey: ["qc_issue", "list", params],
-      queryFn: () => issueService.list(params),
+      queryKey: qcIssueKeys.list(query),
+      queryFn: () => issueService.list(query),
     }),
-
   detail: (slug: string) =>
     queryOptions({
-      queryKey: ["qc_issue", slug],
+      queryKey: qcIssueKeys.detail(slug),
       queryFn: () => issueService.detail(slug),
     }),
-
-  lists: () => ({
-    queryKey: ["qc_issue", "list"],
-  }),
 };

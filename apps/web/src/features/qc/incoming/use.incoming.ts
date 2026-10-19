@@ -1,95 +1,90 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ApiClientError } from "@/lib/api";
-import { incomingService } from "./incoming.service.js";
-import { incomingQueries } from "./incoming.queries.js";
-import { issueQueries } from "../issue/issue.queries.js";
-import { handoverQueries } from "../handover/handover.queries.js";
-import type { RequestQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { discrepancyKeys } from "@/features/purchase/discrepancy/discrepancy.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import * as incomingService from "./incoming.service";
+import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
+import { useQCMutation } from "./qc-mutation";
 
-type ListParams = Parameters<typeof incomingService.list>[0];
+// The hook owns idempotency_key (see useQCMutation); callers send the rest of the body.
+type Vars<T> = Omit<T, "idempotency_key">;
 
-export function useIncomingList(params: ListParams) {
-  return useQuery(incomingQueries.list(params));
+// Allocation, receipt, and count change the PO: detail, list, open lines, discrepancy, and RM planning (contract §13).
+const PURCHASE_KEYS = [purchasePoKeys.all, discrepancyKeys.all, candidatesKeys.all, forecastRmKeys.all];
+const own = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
+
+export function useIncomingList(query: Partial<QueryQCIncomingDTO>) {
+  return useQuery(incomingQueries.list(query));
 }
 
-export function useIncomingDetail(slug: string) {
-  return useQuery(incomingQueries.detail(slug));
+// skipToken (not enabled) also blocks a manual refetch without a slug.
+export function useIncomingDetail(slug: string | undefined) {
+  return useQuery({
+    ...incomingQueries.detail(slug ?? ""),
+    queryFn: slug ? incomingQueries.detail(slug).queryFn : skipToken,
+  });
 }
 
 export function useIncomingCreate() {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIncomingDTO, ApiClientError, RequestQCIncomingDTO>({
-    mutationFn: (data: Parameters<typeof incomingService.create>[0]) => incomingService.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.create>[0]>>({
+    mutationFn: (body, idempotency_key) => incomingService.create({ ...body, idempotency_key }),
+    invalidates: () => [qcIncomingKeys.lists(), ...PURCHASE_KEYS],
+    reloads: (body) => [purchasePoKeys.detail(body.po_slug)],
   });
 }
 
 export function useIncomingEdit(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIncomingDTO, ApiClientError, Parameters<typeof incomingService.edit>[1]>({
-    mutationFn: (data: Parameters<typeof incomingService.edit>[1]) => incomingService.edit(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(incomingQueries.detail(slug));
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.edit>[1]>>({
+    mutationFn: (body, idempotency_key) => incomingService.edit(slug, { ...body, idempotency_key }),
+    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
+    reloads: () => own(slug),
   });
 }
 
 export function useIncomingReceive(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIncomingDTO, ApiClientError, Parameters<typeof incomingService.receive>[1]>({
-    mutationFn: (data: Parameters<typeof incomingService.receive>[1]) => incomingService.receive(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(incomingQueries.detail(slug));
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.receive>[1]>>({
+    mutationFn: (body, idempotency_key) => incomingService.receive(slug, { ...body, idempotency_key }),
+    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => own(slug),
   });
 }
 
 export function useIncomingCount(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIncomingDTO, ApiClientError, Parameters<typeof incomingService.count>[1]>({
-    mutationFn: (data: Parameters<typeof incomingService.count>[1]) => incomingService.count(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(incomingQueries.detail(slug));
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.count>[1]>>({
+    mutationFn: (body, idempotency_key) => incomingService.count(slug, { ...body, idempotency_key }),
+    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => own(slug),
   });
 }
 
+// HOLD to GOOD/REJECT changes stock conditions only; the PO coverage stays the same.
 export function useIncomingDecide(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIncomingDTO, ApiClientError, Parameters<typeof incomingService.decide>[1]>({
-    mutationFn: (data: Parameters<typeof incomingService.decide>[1]) => incomingService.decide(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(incomingQueries.detail(slug));
-      queryClient.invalidateQueries(incomingQueries.lists());
-      queryClient.invalidateQueries(handoverQueries.lists());
-    },
+  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.decide>[1]>>({
+    mutationFn: (body, idempotency_key) => incomingService.decide(slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => own(slug),
   });
 }
 
 export function useIncomingCorrect(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIncomingDTO, ApiClientError, Parameters<typeof incomingService.correct>[1]>({
-    mutationFn: (data: Parameters<typeof incomingService.correct>[1]) => incomingService.correct(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(incomingQueries.detail(slug));
-      queryClient.invalidateQueries(incomingQueries.lists());
-      queryClient.invalidateQueries(issueQueries.lists());
-    },
+  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
+    mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
+    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => own(slug),
   });
 }
 
 export function useIncomingCancel(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCIncomingDTO, ApiClientError, Parameters<typeof incomingService.cancel>[1]>({
-    mutationFn: (data: Parameters<typeof incomingService.cancel>[1]) => incomingService.cancel(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(incomingQueries.detail(slug));
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.cancel>[1]>>({
+    mutationFn: (body, idempotency_key) => incomingService.cancel(slug, { ...body, idempotency_key }),
+    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
+    reloads: () => own(slug),
   });
 }

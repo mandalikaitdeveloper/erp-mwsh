@@ -1,90 +1,62 @@
 import { apiFetch } from "@/lib/api";
-import type { RequestQCIssueDTO, ResponseQCIssueDTO } from "@erp/shared/qc/issue/issue.schema";
-import type { QCVersionDTO, QCIdempotencyKeyDTO } from "@erp/shared/qc/incoming/incoming.schema";
+import type { PaginatedResponse } from "@erp/shared";
+import {
+  QueryQCIssueSchema,
+  ResponseQCIssueSchema,
+  type QCIssueEventItemInputDTO,
+  type QCIssueItemInputDTO,
+  type QueryQCIssueDTO,
+  type RequestQCIssueDTO,
+  type ResponseQCIssueDTO,
+} from "@erp/shared/qc/issue/issue.schema";
+import { parseQCResponse, qcPageSchema } from "../incoming/qc-response";
 
-export const issueService = {
-  async list(query: {
-    page?: number;
-    take?: number;
-    search?: string;
-    status?: string;
-    type?: string;
-    incoming_slug?: string;
-    sortBy?: string;
-    sortOrder?: "asc" | "desc";
-  }): Promise<ResponseQCIssueDTO> {
-    return apiFetch("/qc/issue", { searchParams: query });
-  },
+const BASE = "/qc/issue";
+const INVALID = "Respons Goods Issue QC tidak valid. Coba lagi.";
+const PageSchema = qcPageSchema(ResponseQCIssueSchema, QueryQCIssueSchema);
 
-  async detail(slug: string): Promise<ResponseQCIssueDTO> {
-    return apiFetch(`/qc/issue/${slug}`);
-  },
+const path = (slug: string, ...rest: string[]): string =>
+  [`${BASE}/${encodeURIComponent(slug)}`, ...rest.map(encodeURIComponent)].join("/");
+const post = async (url: string, body: object): Promise<ResponseQCIssueDTO> =>
+  parseQCResponse(ResponseQCIssueSchema, await apiFetch<unknown>(url, { method: "POST", json: body }), INVALID);
 
-  async create(data: RequestQCIssueDTO): Promise<ResponseQCIssueDTO> {
-    return apiFetch("/qc/issue", { method: "POST", json: data });
-  },
+export const list = async (
+  query: Partial<QueryQCIssueDTO> = {},
+): Promise<PaginatedResponse<ResponseQCIssueDTO, QueryQCIssueDTO>> =>
+  parseQCResponse(PageSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
 
-  async return(
-    slug: string,
-    data: RequestQCIssueDTO & {
-      expected_version: QCVersionDTO;
-      return_items: Array<{
-        issue_item_slug: string;
-        expected_lot_version: QCVersionDTO;
-        qty: number;
-      }>;
-    }
-  ): Promise<ResponseQCIssueDTO> {
-    return apiFetch(`/qc/issue/${slug}/returns`, { method: "POST", json: data });
-  },
+export const detail = async (slug: string): Promise<ResponseQCIssueDTO> =>
+  parseQCResponse(ResponseQCIssueSchema, await apiFetch<unknown>(path(slug)), INVALID);
 
-  async settle(
-    slug: string,
-    data: RequestQCIssueDTO & {
-      expected_version: QCVersionDTO;
-      settlement_items: Array<{
-        issue_item_slug: string;
-        expected_lot_version: QCVersionDTO;
-        qty: number;
-      }>;
-      reason: string;
-    }
-  ): Promise<ResponseQCIssueDTO> {
-    return apiFetch(`/qc/issue/${slug}/settlements`, { method: "POST", json: data });
-  },
+// Request bodies follow the field picks of apps/api qc/issue/issue.route.ts.
+export const create = (
+  body: Pick<RequestQCIssueDTO, "idempotency_key" | "purpose_detail" | "custodian_location" | "due_date" | "reason" | "notes">
+    & Required<Pick<RequestQCIssueDTO, "type" | "purpose" | "occurred_on" | "recipient_name">>
+    & { items: QCIssueItemInputDTO[] },
+): Promise<ResponseQCIssueDTO> => post(BASE, body);
 
-  async reverse(
-    slug: string,
-    data: {
-      expected_version: QCVersionDTO;
-      reason: string;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  ): Promise<ResponseQCIssueDTO> {
-    return apiFetch(`/qc/issue/${slug}/reverse`, { method: "POST", json: data });
-  },
+// Loan return of one or more issue items (event_items).
+export const recordReturn = (
+  slug: string,
+  body: Pick<RequestQCIssueDTO, "idempotency_key" | "notes">
+    & Required<Pick<RequestQCIssueDTO, "expected_version">>
+    & { event_items: QCIssueEventItemInputDTO[] },
+): Promise<ResponseQCIssueDTO> => post(path(slug, "returns"), body);
 
-  async reverseReturn(
-    slug: string,
-    eventSlug: string,
-    data: {
-      expected_version: QCVersionDTO;
-      reason: string;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  ): Promise<ResponseQCIssueDTO> {
-    return apiFetch(`/qc/issue/${slug}/returns/${eventSlug}/reverse`, { method: "POST", json: data });
-  },
+// Settles the outstanding loan quantity as consumption (event_items).
+export const settle = (
+  slug: string,
+  body: Pick<RequestQCIssueDTO, "idempotency_key">
+    & Required<Pick<RequestQCIssueDTO, "expected_version" | "reason">>
+    & { event_items: QCIssueEventItemInputDTO[] },
+): Promise<ResponseQCIssueDTO> => post(path(slug, "settlements"), body);
 
-  async reverseSettle(
-    slug: string,
-    eventSlug: string,
-    data: {
-      expected_version: QCVersionDTO;
-      reason: string;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  ): Promise<ResponseQCIssueDTO> {
-    return apiFetch(`/qc/issue/${slug}/settlements/${eventSlug}/reverse`, { method: "POST", json: data });
-  },
-};
+type ReverseBody = Pick<RequestQCIssueDTO, "idempotency_key"> & Required<Pick<RequestQCIssueDTO, "expected_version" | "reason">>;
+
+export const reverse = (slug: string, body: ReverseBody): Promise<ResponseQCIssueDTO> => post(path(slug, "reverse"), body);
+
+export const reverseReturn = (slug: string, eventSlug: string, body: ReverseBody): Promise<ResponseQCIssueDTO> =>
+  post(path(slug, "returns", eventSlug, "reverse"), body);
+
+export const reverseSettlement = (slug: string, eventSlug: string, body: ReverseBody): Promise<ResponseQCIssueDTO> =>
+  post(path(slug, "settlements", eventSlug, "reverse"), body);

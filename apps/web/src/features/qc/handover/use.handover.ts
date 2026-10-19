@@ -1,110 +1,111 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ApiClientError } from "@/lib/api";
-import { handoverService } from "./handover.service.js";
-import { handoverQueries } from "./handover.queries.js";
-import { incomingQueries } from "../incoming/incoming.queries.js";
-import type { RequestQCHandoverDTO, ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import type { QueryQCHandoverDTO, ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
+import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { qcIncomingKeys } from "../incoming/incoming.queries";
+import { useQCMutation } from "../incoming/qc-mutation";
+import * as handoverService from "./handover.service";
+import { handoverQueries, qcHandoverKeys } from "./handover.queries";
 
-type ListParams = Parameters<typeof handoverService.list>[0];
+// The hook owns idempotency_key (see useQCMutation); callers send the rest of the body.
+type Vars<T> = Omit<T, "idempotency_key">;
+type DecideVars = Vars<Parameters<typeof handoverService.approveQc>[1]>;
 
-export function useHandoverList(params: ListParams) {
-  return useQuery(handoverQueries.list(params));
+// Approval does not change a balance: refresh the queue and the detail only (contract §13).
+const own = (slug: string) => [qcHandoverKeys.lists(), qcHandoverKeys.detail(slug)];
+// Allocation and transfer also change the lot balances on the Incoming detail.
+const withLots = (slug: string) => [...own(slug), qcIncomingKeys.all];
+
+export function useHandoverList(query: Partial<QueryQCHandoverDTO>) {
+  return useQuery(handoverQueries.list(query));
 }
 
-export function useHandoverDetail(slug: string) {
-  return useQuery(handoverQueries.detail(slug));
+// skipToken (not enabled) also blocks a manual refetch without a slug.
+export function useHandoverDetail(slug: string | undefined) {
+  return useQuery({
+    ...handoverQueries.detail(slug ?? ""),
+    queryFn: slug ? handoverQueries.detail(slug).queryFn : skipToken,
+  });
 }
 
-export function useHandoverPrintData(slug: string) {
-  return useQuery(handoverQueries.printData(slug));
+export function useHandoverPrintData(slug: string | undefined) {
+  return useQuery({
+    ...handoverQueries.printData(slug ?? ""),
+    queryFn: slug ? handoverQueries.printData(slug).queryFn : skipToken,
+  });
 }
 
 export function useHandoverCreate() {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCHandoverDTO, ApiClientError, RequestQCHandoverDTO>({
-    mutationFn: (data: Parameters<typeof handoverService.create>[0]) => handoverService.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(handoverQueries.lists());
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.create>[0]>>({
+    mutationFn: (body, idempotency_key) => handoverService.create({ ...body, idempotency_key }),
+    invalidates: () => [qcHandoverKeys.lists(), qcIncomingKeys.all],
+    // The lot versions come from the Incoming detail.
+    reloads: () => [qcIncomingKeys.all],
   });
 }
 
 export function useHandoverEdit(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCHandoverDTO, ApiClientError, Parameters<typeof handoverService.edit>[1]>({
-    mutationFn: (data: Parameters<typeof handoverService.edit>[1]) => handoverService.edit(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(handoverQueries.detail(slug));
-      queryClient.invalidateQueries(handoverQueries.lists());
-    },
+  return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.edit>[1]>>({
+    mutationFn: (body, idempotency_key) => handoverService.edit(slug, { ...body, idempotency_key }),
+    invalidates: () => withLots(slug),
+    reloads: () => own(slug),
   });
 }
 
 export function useHandoverSubmit(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCHandoverDTO, ApiClientError, Parameters<typeof handoverService.submit>[1]>({
-    mutationFn: (data: Parameters<typeof handoverService.submit>[1]) => handoverService.submit(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(handoverQueries.detail(slug));
-      queryClient.invalidateQueries(handoverQueries.lists());
-    },
+  return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.submit>[1]>>({
+    mutationFn: (body, idempotency_key) => handoverService.submit(slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    reloads: () => own(slug),
   });
 }
 
 export function useHandoverApproveQC(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCHandoverDTO, ApiClientError, Parameters<typeof handoverService.approveQC>[1]>({
-    mutationFn: (data: Parameters<typeof handoverService.approveQC>[1]) => handoverService.approveQC(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(handoverQueries.detail(slug));
-      queryClient.invalidateQueries(handoverQueries.lists());
-    },
+  return useQCMutation<ResponseQCHandoverDTO, DecideVars>({
+    mutationFn: (body, idempotency_key) => handoverService.approveQc(slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    reloads: () => own(slug),
   });
 }
 
 export function useHandoverApproveRM(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCHandoverDTO, ApiClientError, Parameters<typeof handoverService.approveRM>[1]>({
-    mutationFn: (data: Parameters<typeof handoverService.approveRM>[1]) => handoverService.approveRM(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(handoverQueries.detail(slug));
-      queryClient.invalidateQueries(handoverQueries.lists());
-    },
+  return useQCMutation<ResponseQCHandoverDTO, DecideVars>({
+    mutationFn: (body, idempotency_key) => handoverService.approveRm(slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    reloads: () => own(slug),
+  });
+}
+
+// Rejects the active stage; the API requires the approval key of that stage.
+export function useHandoverReject(slug: string) {
+  return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.reject>[1]>>({
+    mutationFn: (body, idempotency_key) => handoverService.reject(slug, { ...body, idempotency_key }),
+    invalidates: () => own(slug),
+    reloads: () => own(slug),
   });
 }
 
 export function useHandoverReceive(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCHandoverDTO, ApiClientError, Parameters<typeof handoverService.receive>[1]>({
-    mutationFn: (data: Parameters<typeof handoverService.receive>[1]) => handoverService.receive(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(handoverQueries.detail(slug));
-      queryClient.invalidateQueries(handoverQueries.lists());
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.receive>[1]>>({
+    mutationFn: (body, idempotency_key) => handoverService.receive(slug, { ...body, idempotency_key }),
+    invalidates: () => withLots(slug),
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => own(slug),
   });
 }
 
 export function useHandoverCancel(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCHandoverDTO, ApiClientError, Parameters<typeof handoverService.cancel>[1]>({
-    mutationFn: (data: Parameters<typeof handoverService.cancel>[1]) => handoverService.cancel(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(handoverQueries.detail(slug));
-      queryClient.invalidateQueries(handoverQueries.lists());
-    },
+  return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.cancel>[1]>>({
+    mutationFn: (body, idempotency_key) => handoverService.cancel(slug, { ...body, idempotency_key }),
+    invalidates: () => withLots(slug),
+    reloads: () => own(slug),
   });
 }
 
 export function useHandoverReverse(slug: string) {
-  const queryClient = useQueryClient();
-  return useMutation<ResponseQCHandoverDTO, ApiClientError, Parameters<typeof handoverService.reverse>[1]>({
-    mutationFn: (data: Parameters<typeof handoverService.reverse>[1]) => handoverService.reverse(slug, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries(handoverQueries.detail(slug));
-      queryClient.invalidateQueries(handoverQueries.lists());
-      queryClient.invalidateQueries(incomingQueries.lists());
-    },
+  return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.reverse>[1]>>({
+    mutationFn: (body, idempotency_key) => handoverService.reverse(slug, { ...body, idempotency_key }),
+    invalidates: () => withLots(slug),
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => own(slug),
   });
 }
