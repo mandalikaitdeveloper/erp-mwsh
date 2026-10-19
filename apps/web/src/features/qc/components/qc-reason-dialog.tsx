@@ -73,7 +73,11 @@ export function QCReasonDialog({
                 <Checkbox
                   id={confirmId}
                   checked={form.watch("confirmed")}
-                  onCheckedChange={(checked) => form.setValue("confirmed", checked === true, { shouldValidate: false })}
+                  onCheckedChange={(checked) => {
+                    // confirmed is not a registered field, so handleSubmit never clears its error.
+                    form.setValue("confirmed", checked === true, { shouldValidate: false });
+                    form.clearErrors("confirmed");
+                  }}
                   aria-invalid={Boolean(errors.confirmed)}
                 />
                 <label htmlFor={confirmId} className="text-xs font-semibold text-foreground">
