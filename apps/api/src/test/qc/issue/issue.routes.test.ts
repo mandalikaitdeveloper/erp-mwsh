@@ -54,6 +54,10 @@ describe("POST /qc/issue", () => {
         expect((await send(tokens.staff, BASE, loanBody({
             items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD", qty: 1 }, { lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD", qty: 1 }],
         }))).status).toBe(422);
+        // Review r1 F1: REJECT stock stays in QC custody.
+        const reject = await send(tokens.staff, BASE, loanBody({ items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "REJECT", qty: 1 }] }));
+        expect(reject.status).toBe(422);
+        expect(await reject.json()).toMatchObject({ code: "VALIDATION_ERROR" });
         const payload = loanBody();
         const first = await send(tokens.staff, BASE, payload);
         expect(first.status).toBe(201);

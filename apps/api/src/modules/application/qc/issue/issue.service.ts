@@ -330,6 +330,11 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIs
 
 // ─── Create ──────────────────────────────────────────────────────────────────
 export const create = async (data: CreateIssueInput, actor: QCActor): Promise<IssueResult> => {
+    // Goods Issue takes GOOD or HOLD stock only; REJECT stays in QC custody (user decision 19 October 2026).
+    // The route schema refuses REJECT first; this check also covers a caller that skips the route.
+    if (data.items.some((item) => item.source_condition === "REJECT")) {
+        throw new BadRequestError("Goods Issue hanya mengambil stok GOOD atau HOLD", "QC_ISSUE_CONDITION_INVALID");
+    }
     const reason = data.reason?.trim() || null;
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_ISSUE_CREATE", actor.id),

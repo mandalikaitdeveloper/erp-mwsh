@@ -67,6 +67,16 @@ describe("Goods Issue CONSUMPTION (QC-10)", () => {
         expect(await lotState(lot.lotSlug)).toMatchObject({ good: 8, allocated: 8, issued: 2 });
     });
 
+    // Review r1 F1 (user decision 19 October 2026): REJECT stock stays in QC custody, also for a caller that skips the route schema.
+    test("an issue from REJECT stock is refused and changes nothing", async () => {
+        const lot = await seedCountedLot({ qty: 10, reject: 5 });
+        const before = await lotState(lot.lotSlug);
+        await expect(issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 1, condition: "REJECT", version: before.version }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_ISSUE_CONDITION_INVALID", statusCode: 400 });
+        expect(await lotState(lot.lotSlug)).toEqual(before);
+        expect(await prisma.qCIssue.count({ where: { items: { some: { lot_id: lot.lotId } } } })).toBe(0);
+    });
+
     test("two concurrent issues never spend the same lot quantity (QC-14, QC-22)", async () => {
         const lot = await seedCountedLot({ qty: 10 });
         const results = await Promise.allSettled([
