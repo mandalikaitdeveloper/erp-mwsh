@@ -1,0 +1,55 @@
+import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { QCAttachmentOwnerTypeEnumSchema } from "../../enums.js";
+import {
+  DOCUMENT_ATTACHMENT_MAX_ACTIVE,
+  DOCUMENT_ATTACHMENT_MAX_BYTES,
+  DOCUMENT_ATTACHMENT_MIME_TYPES,
+} from "../../inventory/document-attachment/document-attachment.schema.js";
+import { StockReasonSchema, StockSlugSchema } from "../../inventory/stock-condition/stock-condition.schema.js";
+
+// Same limits as the term-document and stock document attachments (contract §10).
+export const QC_ATTACHMENT_MAX_BYTES = DOCUMENT_ATTACHMENT_MAX_BYTES;
+export const QC_ATTACHMENT_MAX_ACTIVE = DOCUMENT_ATTACHMENT_MAX_ACTIVE;
+export const QC_ATTACHMENT_MIME_TYPES = DOCUMENT_ATTACHMENT_MIME_TYPES;
+
+// Base request for upload (multipart: title, expected_version, idempotency_key) and
+// delete (JSON: expected_version, idempotency_key, reason). Routes pick and require fields.
+// The owner comes from the path (owner_type + owner_slug); the request has no owner id.
+// expected_version is the version of the owner document; it accepts a multipart string.
+export const RequestQCAttachmentSchema = z.strictObject({
+  title: z.string().trim().min(1, "Judul lampiran wajib diisi").max(120, "Judul maksimal 120 karakter").optional(),
+  expected_version: zQueryNumber.pipe(z.number().int("Versi harus bilangan bulat").positive("Versi harus > 0")),
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
+  reason: StockReasonSchema.optional(),
+});
+export type RequestQCAttachmentDTO = z.input<typeof RequestQCAttachmentSchema>;
+
+// The internal file_key never goes on the wire. owner_version is the new owner version on mutation responses.
+export const ResponseQCAttachmentSchema = z.strictObject({
+  slug: z.string(),
+  owner_type: QCAttachmentOwnerTypeEnumSchema,
+  title: z.string(),
+  original_name: z.string(),
+  mime_type: z.enum(QC_ATTACHMENT_MIME_TYPES),
+  size_bytes: z.number().int().positive().max(QC_ATTACHMENT_MAX_BYTES),
+  uploaded_by: z.string(),
+  created_at: zDate,
+  deleted_at: zDate.nullable(),
+  owner_version: z.number().int().positive().optional(),
+});
+export type ResponseQCAttachmentDTO = z.infer<typeof ResponseQCAttachmentSchema>;
+
+export const ResponseQCAttachmentDownloadSchema = z.strictObject({
+  url: z.url(),
+  expires_at: zDate,
+});
+export type ResponseQCAttachmentDownloadDTO = z.infer<typeof ResponseQCAttachmentDownloadSchema>;
+
+// Routes: /qc/attachment/:owner_type/:owner_slug and /qc/attachment/:owner_type/:owner_slug/:attachment_slug(/download).
+export const ParamQCAttachmentSchema = z.object({
+  owner_type: QCAttachmentOwnerTypeEnumSchema,
+  owner_slug: StockSlugSchema,
+  attachment_slug: StockSlugSchema.optional(),
+});
+export type ParamQCAttachmentDTO = z.infer<typeof ParamQCAttachmentSchema>;

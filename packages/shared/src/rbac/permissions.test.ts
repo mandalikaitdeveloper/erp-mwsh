@@ -271,3 +271,38 @@ test("system role management key is registered", () => {
   expect(PERMISSIONS.system.roleManage).toBe("system:role:manage");
   expect(isValidPermissionKey("system:role:manage")).toBe(true);
 });
+
+test("registers QC Incoming, Goods Issue, and handover permissions", () => {
+  expect(PERMISSIONS.qc.incomingRead).toBe("qc:incoming:read");
+  expect(PERMISSIONS.qc.incomingCreate).toBe("qc:incoming:create");
+  expect(PERMISSIONS.qc.incomingReceive).toBe("qc:incoming:receive");
+  expect(PERMISSIONS.qc.incomingCount).toBe("qc:incoming:count");
+  expect(PERMISSIONS.qc.incomingDecide).toBe("qc:incoming:decide");
+  expect(PERMISSIONS.qc.incomingCorrect).toBe("qc:incoming:correct");
+  expect(PERMISSIONS.qc.incomingCancel).toBe("qc:incoming:cancel");
+  expect(PERMISSIONS.qc.issueRead).toBe("qc:issue:read");
+  expect(PERMISSIONS.qc.issueWrite).toBe("qc:issue:write");
+  expect(PERMISSIONS.qc.issueReturn).toBe("qc:issue:return");
+  expect(PERMISSIONS.qc.issueSettle).toBe("qc:issue:settle");
+  expect(PERMISSIONS.qc.issueReverse).toBe("qc:issue:reverse");
+  expect(PERMISSIONS.qc.handoverRead).toBe("qc:handover:read");
+  expect(PERMISSIONS.qc.handoverWrite).toBe("qc:handover:write");
+  expect(PERMISSIONS.qc.handoverSubmit).toBe("qc:handover:submit");
+  expect(PERMISSIONS.qc.handoverApproveQc).toBe("qc:handover:approve-qc");
+  expect(PERMISSIONS.qc.handoverApproveRm).toBe("qc:handover:approve-rm");
+  expect(PERMISSIONS.qc.handoverReceive).toBe("qc:handover:receive");
+  expect(PERMISSIONS.qc.handoverCancel).toBe("qc:handover:cancel");
+  expect(PERMISSIONS.qc.handoverReverse).toBe("qc:handover:reverse");
+  expect(PERMISSIONS.qc.handoverPrint).toBe("qc:handover:print");
+  const qcKeys = getAllPermissions().filter((permission) => permission.module === "qc");
+  expect(qcKeys).toHaveLength(21);
+  expect(qcKeys.every((permission) => permission.key.startsWith("qc:") && permission.group !== undefined)).toBe(true);
+});
+
+test("QC permissions do not replace the Purchase category boundary", () => {
+  // Access to PO references still needs purchase:po:<category>:read/receive/reverse.
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(33);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("qc:")).some((key) => /fragrance|import|local/.test(key))).toBe(false);
+  expect(isValidPermissionKey("qc:incoming:approve")).toBe(false);
+  expect(isValidPermissionKey("qc:read")).toBe(false);
+});

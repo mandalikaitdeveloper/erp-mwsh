@@ -14,6 +14,7 @@ import {
   PurchaseOrderPaymentTermResponseSchema,
   PurchaseOrderTimelineEntrySchema,
   PurchaseOrderAmendAuditSchema,
+  PurchaseOrderQCSummarySchema,
   ResponsePurchaseOrderLineSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
@@ -998,5 +999,88 @@ describe("payment term documents on the PO contract", () => {
     expect(PurchaseOrderTimelineEntrySchema.safeParse({ type: "PAYMENT_TERM_DOCUMENT_ADDED", reason: null, actor: "u", created_at: "2026-10-14T03:00:00.000Z", before: { version: 4 }, after }).success).toBe(true);
     expect(PurchaseOrderTimelineEntrySchema.safeParse({ type: "PAYMENT_TERM_DOCUMENT_REMOVED", reason: "Salah", actor: "u", created_at: "2026-10-14T03:00:00.000Z", before: { version: 4 }, after }).success).toBe(true);
     expect(PurchaseOrderTimelineEntrySchema.safeParse({ type: "PAYMENT_TERM_DOCUMENT_REMOVED", reason: null, actor: "u", created_at: "2026-10-14T03:00:00.000Z", before: { version: 4 }, after }).success).toBe(false);
+  });
+});
+
+describe("QC supplier coverage summary on PO responses (additive)", () => {
+  const qc = {
+    active_incoming_qty: 0, received_qc_qty: 100, count_adjustment_qty: -2, in_qc_qty: 93,
+    supplier_received_qty: 98, legacy_settled_missing_qty: 0, supplier_open_qty: 2,
+  };
+  const order = {
+    slug: "po-qc", po_number: "PO-202610-0001",
+    supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+    category: "LOCAL" as const, source: "MANUAL" as const, status: "PARTIALLY_RECEIVED" as const,
+    currency: "IDR" as const, exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
+    version: 7, po_date: new Date("2026-10-01T00:00:00.000Z"), expected_delivery_date: null, notes: null,
+    subtotal_amount: 100, subtotal_amount_idr: 100, total_amount: 100, total_amount_idr: 100,
+    supplier_payable_amount: 100, supplier_payable_amount_idr: 100, payment_status: "UNPAID" as const,
+    ordered_by: "buyer@test.local", ordered_at: new Date("2026-10-01T09:00:00.000Z"), cancelled_by: null, cancelled_at: null,
+    created_by: "buyer@test.local", updated_by: "buyer@test.local", created_at: new Date("2026-10-01T08:00:00.000Z"),
+    updated_at: new Date("2026-10-06T09:00:00.000Z"), item_count: 1,
+    ordered_qty: 100, net_received_qty: 100, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
+  };
+  const item = {
+    slug: "poi-qc", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+    ordered_qty: 100, net_received_qty: 100, missing_qty: 0, cancelled_qty: 0, open_qty: 0,
+    manual_qty: 100, unit_price: 1, unit_price_idr: 1, line_total: 100, line_total_idr: 100,
+    expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
+  };
+
+  test("a count shortage is a signed adjustment; supplier open quantity stays nonnegative", () => {
+    expect(PurchaseOrderQCSummarySchema.parse(qc).count_adjustment_qty).toBe(-2);
+    expect(PurchaseOrderQCSummarySchema.safeParse({ ...qc, supplier_open_qty: -1 }).success).toBe(false);
+    expect(PurchaseOrderQCSummarySchema.safeParse({ ...qc, in_qc_qty: 1.001 }).success).toBe(false);
+    expect(PurchaseOrderQCSummarySchema.safeParse({ ...qc, count_adjustment_qty: 0.005 }).success).toBe(false);
+  });
+
+  test("PO header and items accept the QC summary and keep parsing without it", () => {
+    expect(ResponsePurchaseOrderSchema.safeParse({ ...order, items: [item] }).success).toBe(true);
+    const parsed = ResponsePurchaseOrderSchema.parse({ ...order, qc, items: [{ ...item, qc }] });
+    expect(parsed.qc?.supplier_open_qty).toBe(2);
+    expect(parsed.items?.[0]?.qc?.received_qc_qty).toBe(100);
+  });
+
+  test("receipt summaries link the QC Incoming and lot when present", () => {
+    const receipt = {
+      slug: "receipt-a", receipt_number: "RCV-202610-0001", type: "RECEIPT" as const,
+      warehouse: { slug: "gudang-qc", name: "Gudang QC" }, receipt_date: new Date("2026-10-05T00:00:00.000Z"),
+      original_receipt_slug: null, created_by: "qc@test.local", created_at: new Date("2026-10-05T02:00:00.000Z"),
+      items: [{
+        slug: "receipt-item-a", po_item_slug: "poi-qc", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        type: "RECEIPT" as const, qty: 100, missing_qty: 0, over_receipt_reason: null, reversal_reason: null,
+        reversal_of_item_slug: null, reversed_by_item_slug: null, is_reversible: false,
+        created_by: "qc@test.local", created_at: new Date("2026-10-05T02:00:00.000Z"),
+      }],
+    };
+    expect(ResponsePurchaseOrderSchema.safeParse({ ...order, receipts: [receipt] }).success).toBe(true);
+    const parsed = ResponsePurchaseOrderSchema.parse({
+      ...order,
+      receipts: [{
+        ...receipt,
+        qc_incoming: { slug: "incoming-a", incoming_number: "QCI-202610-0001" },
+        items: receipt.items.map((row) => ({ ...row, qc_lot: { slug: "lot-a", lot_code: "LOT-202610-0001" }, count_adjustment_qty: -2 })),
+      }],
+    });
+    expect(parsed.receipts?.[0]?.qc_incoming?.incoming_number).toBe("QCI-202610-0001");
+    expect(parsed.receipts?.[0]?.items[0]?.count_adjustment_qty).toBe(-2);
+  });
+
+  test("PO line accepts the QC summary and keeps parsing without it", () => {
+    const line = {
+      po: {
+        slug: "po-qc", po_number: "PO-202610-0001", category: "LOCAL", status: "PARTIALLY_RECEIVED", currency: "IDR",
+        po_date: "2026-10-01T00:00:00.000Z", supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+      },
+      line: {
+        slug: "poi-qc", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        ordered_qty: 100, net_received_qty: 98, missing_qty: 0, cancelled_qty: 0, open_qty: 2,
+        unit_price: 1, unit_price_idr: 1, line_total: 100, line_total_idr: 100,
+        expected_delivery_date: null, estimated_arrival_date: null, notes: null,
+      },
+      continues_from_previous: false, continues_on_next: false,
+    };
+    expect(ResponsePurchaseOrderLineSchema.safeParse(line).success).toBe(true);
+    expect(ResponsePurchaseOrderLineSchema.parse({ ...line, line: { ...line.line, qc } }).line.qc?.count_adjustment_qty).toBe(-2);
   });
 });

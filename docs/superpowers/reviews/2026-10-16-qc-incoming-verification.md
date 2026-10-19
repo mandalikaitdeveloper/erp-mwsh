@@ -141,7 +141,7 @@ Test yang membaca missing_qty berada di apps/api/src/test/purchase, apps/api/src
 
 ## Q01 — Model QC, lot, transaksi turunan, dan koreksi coverage
 
-Status: selesai. Commit Q01: `feat(qc): add incoming custody and handover models` (SHA dicatat pada bagian Q02).
+Status: selesai. Commit Q01: 1c700c1f `feat(qc): add incoming custody and handover models`. Migration SHA: 1c700c1f.
 
 ### Perubahan
 
@@ -203,3 +203,67 @@ Pemetaan acceptance pada level database:
 - Deploy migration QC memerlukan migration stok lebih dahulu (gate #131).
 - CREATE UNIQUE INDEX pada purchase_order_items dan purchase_receipt_items mengunci write tabel tersebut selama index dibuat. Jalankan deploy pada jam sepi jika tabel besar.
 - Backup target test pre-Q01 ada di scratchpad worker (sha256 prefix 098e3b6469581e6e). Pulihkan backup ini lebih dahulu jika migration Q01 berubah.
+
+Hook pre-commit Q01 lulus normal: parity dan check-affected (4 task: @erp/api#build, @erp/api#check, @erp/shared#check, @erp/web#check). Log: .superpowers/pipeline/qc/reports/logs/q01-commit.log.
+
+## Q02 — Shared DTO, enum, dan permission QC
+
+Status: selesai. Commit kontrak: `feat(shared): define QC incoming issue and handover contracts`. Contract SHA dicatat pada laporan P1 dan pada plan oleh coordinator.
+
+### Perubahan
+
+- packages/shared/src/enums.ts: wrapper z.enum dan DTO untuk semua enum QC.
+- packages/shared/src/qc/incoming/incoming.schema.ts: primitif QC bersama (QCVersion, QCIdempotencyKey, QCSignedQuantity, referensi gudang/RM/lot, timeline event), item input (item, count, decision), Request/Response/Query/Param Incoming, helper `validateQCIncomingRequest`.
+- packages/shared/src/qc/issue/issue.schema.ts: item input (item, event item), Request/Response/Query/Param Goods Issue, helper `validateQCIssueRequest`.
+- packages/shared/src/qc/handover/handover.schema.ts: item input, Request/Response/Query/Param penyerahan, QCActor, print-data response, konstanta posisi TTD dan watermark, helper `validateQCHandoverRequest`.
+- packages/shared/src/qc/attachment/attachment.schema.ts: Request/Response/Download/Param lampiran QC; batas sama dengan term-document.
+- packages/shared/src/purchase/po/po.schema.ts (additive): PurchaseOrderQCSummarySchema; field opsional `qc` pada header PO, item PO, dan line PO; `qc_incoming`, `qc_lot`, dan `count_adjustment_qty` opsional pada ringkasan receipt PO.
+- packages/shared/src/purchase/receipt/receipt.schema.ts (additive): `qc_incoming`, `qc_lot`, dan `quantity_corrections` opsional. Receipt lama tetap dapat diparse.
+- packages/shared/src/rbac/permissions.ts: grup `qc` dengan 21 key kontrak §5. seed-rbac.ts tidak berubah; Role (Jabatan) non-system tidak diberi key baru.
+- apps/web/src/features/rbac/permission/permission-scopes.ts: scope qc-incoming, qc-issue, dan qc-handover (R1-F1).
+- Test: empat file test schema QC baru; tambahan test pada po.schema.test.ts, receipt.schema.test.ts, rbac/permissions.test.ts, dan apps/web/src/test/rbac/permission-scopes.test.ts.
+
+### Keputusan kontrak (klarifikasi dalam batas kontrak)
+
+- Base Request tanpa refinement, karena Zod menolak .pick()/.partial() pada object yang memiliki refinement. Route memilih field per operasi lalu memanggil `.superRefine(validateQCIncomingRequest | validateQCIssueRequest | validateQCHandoverRequest)`.
+- Item input diekspor sebagai schema dasar (pola PurchaseOrderChargeInputSchema). Route create Incoming memakai `QCIncomingItemInputSchema.pick({ po_item_slug, sj_qty })`, sehingga received_qty ditolak pada create.
+- Request bersifat strict: status, actor (created_by, posted_by, approved_by, received_by), revision, dan owner_id ditolak.
+- Item return dan settlement memakai field `event_items` (kontrak: "return/settlement items").
+- `expected_revision` ditambahkan pada base request penyerahan untuk menolak approval/receive pada revision lama (Q10 "wrong revision").
+- `surrendered_by_user_slug` berisi account id (guid). Tabel users tidak memiliki slug; identitas user pada wire adalah id.
+- Item keputusan menerima `reason` opsional; helper mewajibkan reason jika reject_qty > 0 (kontrak §2: reason wajib pada reject).
+- Response memiliki satu projection untuk list dan detail. Detail menambah items, timeline, approvals, corrections, dan attachments melalui field opsional yang terdefinisi.
+- Response mutation dapat membawa `replayed` opsional untuk replay idempotent.
+
+### Evidence
+
+| Cwd | Command | Exit | Hasil | Log |
+| --- | --- | --- | --- | --- |
+| packages/shared | `bun test src/qc src/purchase/po/po.schema.test.ts src/purchase/receipt/receipt.schema.test.ts src/rbac/permissions.test.ts` (RED) | 1 | 33 pass, 7 fail, 5 error: empat modul QC tidak ditemukan, PurchaseOrderQCSummarySchema tidak ada, key qc tidak ada, link QC receipt hilang | .superpowers/pipeline/qc/reports/logs/q02-red-shared.log |
+| apps/web | `bunx vitest run src/test/rbac/permission-scopes.test.ts` (RED) | 1 | 7 pass, 1 fail: key qc:* terklasifikasi unknown | .superpowers/pipeline/qc/reports/logs/q02-red-web.log |
+| packages/shared | command RED yang sama (GREEN) | 0 | 159 pass, 0 fail, 7 file | .superpowers/pipeline/qc/reports/logs/q02-green-shared.log |
+| apps/web | `bunx vitest run src/test/rbac/permission-scopes.test.ts` (GREEN) | 0 | 8 pass | .superpowers/pipeline/qc/reports/logs/q02-green-web.log |
+| packages/shared | `bun run gate` | 0 | conventions 0 error, tsc lulus, 852 pass | .superpowers/pipeline/qc/reports/logs/q02-shared-gate.log |
+| apps/api | `bun run check:conventions` / `bun run check:arch` / `bun run typecheck` | 0 / 0 / 0 | 0 error / 21 pass / tanpa error | .superpowers/pipeline/qc/reports/logs/q02-api-{conventions,arch,typecheck}.log |
+| apps/api | `NODE_ENV=test bun test --serial src/test/rbac src/test/activity-log/permissions.test.ts src/test/me` (regresi registry) | 0 | 170 pass | .superpowers/pipeline/qc/reports/logs/q02-api-rbac.log |
+| apps/web | `bun run check` | 0 | conventions, arch, typecheck lulus | .superpowers/pipeline/qc/reports/logs/q02-web-check.log |
+| apps/web | `bunx vitest run src/test/rbac` (regresi registry) | 0 | 19 file, 103 pass | .superpowers/pipeline/qc/reports/logs/q02-web-rbac.log |
+| root | `bun scripts/check-parity.ts --strict` | 0 | 0 error | .superpowers/pipeline/qc/reports/logs/q02-parity.log |
+
+### Handoff BE/FE (export shared)
+
+- `@erp/shared/qc/incoming/incoming.schema`: RequestQCIncomingSchema/DTO, ResponseQCIncomingSchema/DTO, QueryQCIncomingSchema/DTO, ParamQCIncomingSchema/DTO, QCIncomingItemInputSchema/DTO, QCIncomingCountItemInputSchema/DTO, QCIncomingDecisionItemInputSchema/DTO, validateQCIncomingRequest, QC_INCOMING_SORT_KEYS, QCVersionSchema/DTO, QCIdempotencyKeySchema/DTO, QCSignedQuantitySchema/DTO, QCWarehouseReferenceSchema/DTO, QCRawMaterialReferenceSchema/DTO, QCLotReferenceSchema/DTO, QCTimelineEventSchema/DTO.
+- `@erp/shared/qc/issue/issue.schema`: RequestQCIssueSchema/DTO, ResponseQCIssueSchema/DTO, QueryQCIssueSchema/DTO, ParamQCIssueSchema/DTO, QCIssueItemInputSchema/DTO, QCIssueEventItemInputSchema/DTO, validateQCIssueRequest, QC_ISSUE_SORT_KEYS.
+- `@erp/shared/qc/handover/handover.schema`: RequestQCHandoverSchema/DTO, ResponseQCHandoverSchema/DTO, ResponseQCHandoverPrintDataSchema/DTO, QueryQCHandoverSchema/DTO, ParamQCHandoverSchema/DTO, QCHandoverItemInputSchema/DTO, QCActorSchema/DTO, validateQCHandoverRequest, QC_HANDOVER_SORT_KEYS, QC_HANDOVER_SIGNATURE_POSITIONS, QC_HANDOVER_WATERMARKS.
+- `@erp/shared/qc/attachment/attachment.schema`: RequestQCAttachmentSchema/DTO, ResponseQCAttachmentSchema/DTO, ResponseQCAttachmentDownloadSchema/DTO, ParamQCAttachmentSchema/DTO, QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MAX_ACTIVE, QC_ATTACHMENT_MIME_TYPES.
+- `@erp/shared/purchase/po/po.schema`: PurchaseOrderQCSummarySchema/DTO; field opsional `qc`, `qc_incoming`, `qc_lot`, `count_adjustment_qty`.
+- `@erp/shared/purchase/receipt/receipt.schema`: field opsional `qc_incoming`, `qc_lot`, `quantity_corrections`.
+- `@erp/shared/enums` (juga `@erp/shared`): array QC, `QC*EnumSchema`, dan `QC*DTO`.
+- `@erp/shared/rbac/permissions`: `PERMISSIONS.qc.*` (21 key).
+- Export map package (`"./*": "./src/*.ts"`) sudah mencakup subpath qc; package.json dan index.ts tidak berubah.
+
+## Test slot (P1)
+
+- Slot flamboyan_stock_test / Redis 4 dilepas sesudah commit Q02. Tidak ada runner aktif.
+- Database berisi 97 migration, termasuk 20261019090000_qc_incoming.
+- Jika migration Q01 berubah, pulihkan backup pre-Q01 lebih dahulu (scratchpad worker, sha256 prefix 098e3b6469581e6e).
