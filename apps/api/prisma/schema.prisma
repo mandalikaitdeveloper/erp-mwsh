@@ -2142,6 +2142,8 @@ model QCIssue {
   @@index([qc_warehouse_id, created_at])
   @@index([recipient_name])
   @@index([due_date])
+  @@index([occurred_on])
+  @@index([created_at])
   @@index([issue_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_issues_issue_number_trgm_idx")
   @@map("qc_issues")
 }
@@ -2284,6 +2286,8 @@ model QCHandover {
   @@index([status, created_at])
   @@index([source_warehouse_id, created_at])
   @@index([destination_warehouse_id, created_at])
+  @@index([occurred_on])
+  @@index([created_at])
   @@index([handover_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_handovers_handover_number_trgm_idx")
   @@map("qc_handovers")
 }
