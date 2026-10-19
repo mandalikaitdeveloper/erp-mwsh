@@ -11,7 +11,10 @@ import {
     createHandler,
     detailHandler,
     listHandler,
+    printDataHandler,
+    receiveHandler,
     rejectHandler,
+    reverseHandler,
     reviseHandler,
     submitHandler,
 } from "./handover.controller.js";
@@ -38,6 +41,14 @@ const DecideHandoverSchema = RequestQCHandoverSchema
 const RejectHandoverSchema = RequestQCHandoverSchema
     .pick({ expected_version: true, expected_revision: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, expected_revision: true, reason: true });
+// Receive: received_by is the server actor; surrendered_by_user_slug is the account id of an active user.
+const ReceiveHandoverSchema = RequestQCHandoverSchema
+    .pick({ expected_version: true, expected_revision: true, idempotency_key: true, surrendered_by_user_slug: true, items: true })
+    .required({ expected_version: true, expected_revision: true, surrendered_by_user_slug: true })
+    .superRefine(validateQCHandoverRequest);
+const ReverseHandoverSchema = RequestQCHandoverSchema
+    .pick({ expected_version: true, idempotency_key: true, reason: true, physical_return_confirmed: true })
+    .required({ expected_version: true, reason: true, physical_return_confirmed: true });
 const CancelHandoverSchema = RequestQCHandoverSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
@@ -58,6 +69,17 @@ handoverRoute.post(
     validate("param", ParamQCHandoverSchema),
     validate("json", RejectHandoverSchema),
     rejectHandler,
+);
+
+handoverRoute.post("/:slug/receive", requirePerm(PERMISSIONS.qc.handoverReceive), validate("param", ParamQCHandoverSchema), validate("json", ReceiveHandoverSchema), receiveHandler);
+handoverRoute.post("/:slug/reverse", requirePerm(PERMISSIONS.qc.handoverReverse), validate("param", ParamQCHandoverSchema), validate("json", ReverseHandoverSchema), reverseHandler);
+// Print data needs read and print (contract §5).
+handoverRoute.get(
+    "/:slug/print-data",
+    requirePerm(PERMISSIONS.qc.handoverRead),
+    requirePerm(PERMISSIONS.qc.handoverPrint),
+    validate("param", ParamQCHandoverSchema),
+    printDataHandler,
 );
 
 export default handoverRoute;

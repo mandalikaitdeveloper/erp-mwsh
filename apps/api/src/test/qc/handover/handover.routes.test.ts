@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
+import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcIncoming, jakartaDate, LOCAL_PURCHASE_KEYS } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
@@ -115,5 +116,43 @@ describe("approval routes /qc/handover", () => {
         expect(sameActor.status).toBe(400);
         expect(ResponseQCHandoverSchema.safeParse(afterQc.data).success).toBe(true);
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Approved QC handover" } } })).toBe(1);
+    });
+});
+
+describe("receive and reverse routes /qc/handover", () => {
+    test("receive needs qc:handover:receive and a surrenderer; reverse needs qc:handover:reverse and the physical return confirmation", async () => {
+        const maker = { id: "55555555-0000-0000-0000-000000000001", role: "staff", perms: [], email: "maker@test.local", is_system: true };
+        const draft = (await handoverService.create({
+            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 10 }],
+        }, maker)).handover;
+        const pending = (await handoverService.submit(draft.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
+        const qc = (await handoverService.approveQc(draft.slug, { expected_version: pending.version, expected_revision: 1, idempotency_key: crypto.randomUUID() },
+            { ...maker, id: "55555555-0000-0000-0000-000000000002", email: "qc@test.local" })).handover;
+        const approved = (await handoverService.approveRm(draft.slug, { expected_version: qc.version, expected_revision: 1, idempotency_key: crypto.randomUUID() },
+            { ...maker, id: "55555555-0000-0000-0000-000000000003", email: "rm@test.local" })).handover;
+
+        const receiver = await token([PERMISSIONS.qc.handoverReceive, ...LOCAL_PURCHASE_KEYS]);
+        const path = `${BASE}/${draft.slug}/receive`;
+        const receiveBody = { expected_version: approved.version, expected_revision: 1, idempotency_key: crypto.randomUUID(), surrendered_by_user_slug: TEST_STAFF_ID };
+        expect((await send(tokens.writer, "POST", path, receiveBody)).status).toBe(403);
+        expect((await send(receiver, "POST", path, { ...receiveBody, surrendered_by_user_slug: undefined })).status).toBe(422);
+        expect((await send(receiver, "POST", path, { ...receiveBody, received_by: "someone" })).status).toBe(422);
+        const received = await send(receiver, "POST", path, receiveBody);
+        expect(received.status).toBe(201);
+        const receivedBody = await received.json() as HandoverBody;
+        expect(ResponseQCHandoverSchema.safeParse(receivedBody.data).success).toBe(true);
+        expect((await send(receiver, "POST", path, receiveBody)).status).toBe(200);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: "Received QC handover" } } })).toBe(1);
+
+        const reverser = await token([PERMISSIONS.qc.handoverReverse, ...LOCAL_PURCHASE_KEYS]);
+        const reversePath = `${BASE}/${draft.slug}/reverse`;
+        const reverseBody = { expected_version: receivedBody.data.version, idempotency_key: crypto.randomUUID(), reason: "Retur", physical_return_confirmed: true };
+        expect((await send(receiver, "POST", reversePath, reverseBody)).status).toBe(403);
+        expect((await send(reverser, "POST", reversePath, { ...reverseBody, physical_return_confirmed: false })).status).toBe(422);
+        expect((await send(reverser, "POST", reversePath, { ...reverseBody, physical_return_confirmed: undefined })).status).toBe(422);
+        const reversed = await send(reverser, "POST", reversePath, reverseBody);
+        expect(reversed.status).toBe(201);
+        expect(((await reversed.json()) as HandoverBody).data.status).toBe("REVERSED");
     });
 });

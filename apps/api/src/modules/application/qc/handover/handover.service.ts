@@ -1,13 +1,15 @@
 import { Prisma, type QCHandoverStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError } from "../../../../lib/errors.js";
-import { lockStockWarehouse } from "../../../../lib/stock-ledger.js";
+import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
     approvalActorInvalid,
     assertLotCategories,
+    quantityMismatch,
+    serverBusinessDate,
     assertPermission,
     resolveActorName,
     dateOnly,
@@ -37,7 +39,12 @@ import {
     type QCClient,
     type QCIdempotency,
 } from "../internal/qc.shared.js";
-import type { QueryQCHandoverDTO, ResponseQCHandoverDTO } from "./handover.schema.js";
+import {
+    QC_HANDOVER_SIGNATURE_POSITIONS,
+    type QueryQCHandoverDTO,
+    type ResponseQCHandoverDTO,
+    type ResponseQCHandoverPrintDataDTO,
+} from "./handover.schema.js";
 
 // Handover of GOOD lots from one QC warehouse to one RM warehouse (direct handover, no IN_TRANSIT).
 // Draft, submit, and approval reserve GOOD on the lots; REJECTED and CANCELLED release it; RECEIVED consumes it.
@@ -64,6 +71,15 @@ export type ReviseHandoverInput = {
 };
 export type SubmitHandoverInput = { expected_version: number; idempotency_key: string };
 export type CancelHandoverInput = { expected_version: number; idempotency_key: string; reason: string };
+export type ReceiveHandoverInput = {
+    expected_version: number;
+    expected_revision: number;
+    idempotency_key: string;
+    surrendered_by_user_slug: string;
+    // Optional physical verification: when present it must match the document exactly (spec A5).
+    items?: HandoverItemInput[] | undefined;
+};
+export type ReverseHandoverInput = { expected_version: number; idempotency_key: string; reason: string; physical_return_confirmed: true };
 export type DecideHandoverInput = { expected_version: number; expected_revision: number; idempotency_key: string; reason?: string | undefined };
 
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
@@ -573,3 +589,197 @@ async function decide(action: ApprovalAction, slug: string, data: DecideHandover
 export const approveQc = (slug: string, data: DecideHandoverInput, actor: QCActor): Promise<HandoverResult> => decide("APPROVE_QC", slug, data, actor);
 export const approveRm = (slug: string, data: DecideHandoverInput, actor: QCActor): Promise<HandoverResult> => decide("APPROVE_RM", slug, data, actor);
 export const reject = (slug: string, data: DecideHandoverInput, actor: QCActor): Promise<HandoverResult> => decide("REJECT", slug, data, actor);
+
+// ─── Receive into RM, reverse, print-data (Q11) ──────────────────────────────
+/** The surrendering officer: an active account (wire field surrendered_by_user_slug holds the account id). */
+async function resolveSurrenderer(tx: QCClient, accountId: string): Promise<{ id: string; name: string }> {
+    const account = await tx.account.findUnique({ where: { id: accountId }, select: { id: true, email: true, status: true, user: { select: { deleted_at: true } } } });
+    if (!account || account.status !== "ACTIVE" || account.user?.deleted_at) throw stateInvalid("Petugas penyerah tidak ditemukan atau tidak aktif");
+    return { id: account.id, name: await resolveActorName(tx, account.id, account.email) };
+}
+
+/**
+ * Confirms the full physical handover of an APPROVED revision in one transaction: QC GOOD out of the
+ * lots and the QC warehouse, RM GOOD into the destination, one posting group, the consumed allocation,
+ * the receiver snapshot, and the audit. Either side failing rolls back everything; a retry replays.
+ */
+export const receive = async (slug: string, data: ReceiveHandoverInput, actor: QCActor): Promise<HandoverResult> => {
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_HANDOVER_RECEIVE", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({
+            slug, expected_version: data.expected_version, expected_revision: data.expected_revision,
+            surrendered_by_user_slug: data.surrendered_by_user_slug, items: itemsHash(data.items),
+        }),
+    };
+    const replay = await replayBeforeTransaction(idempotency);
+    if (replay) return replay;
+    const posting = serverBusinessDate();
+    const identity = await findHandoverIdentity(slug);
+
+    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+        const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
+        await assertHandoverCategories(tx, [...lots.keys()], actor);
+        const concurrent = await findQcReplay(tx, idempotency);
+        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (handover.status !== "APPROVED") throw stateInvalid("Hanya dokumen yang sudah disetujui dua tahap yang dapat diterima");
+        if (handover.version !== data.expected_version || handover.revision !== data.expected_revision) throw staleVersion();
+        const items = await tx.qCHandoverItem.findMany({ where: { handover_id: handover.id }, include: { lot: { select: { slug: true } } } });
+        if (data.items) {
+            const physical = new Map(data.items.map((item) => [item.lot_slug, new Prisma.Decimal(item.qty)]));
+            const matches = physical.size === items.length && items.every((item) => physical.get(item.lot.slug)?.equals(item.qty));
+            // A different physical quantity needs a revised and re-approved document; a partial handover uses another document.
+            if (!matches) throw quantityMismatch("Jumlah fisik berbeda dari dokumen; revisi dokumen dan ajukan approval ulang");
+        }
+        for (const item of items) {
+            const lot = lots.get(item.lot_id)!;
+            if (lot.allocated_good_qty.lt(item.qty) || lot.good_qty.lt(item.qty)) throw insufficientBalance(`Alokasi GOOD lot ${lot.lot_code} tidak mencukupi`);
+        }
+        const surrenderer = await resolveSurrenderer(tx, data.surrendered_by_user_slug);
+        for (const id of [handover.source_warehouse_id, handover.destination_warehouse_id].sort()) await lockStockWarehouse(tx, id);
+        const postingGroupId = crypto.randomUUID();
+        await postStockEntries(tx, items.flatMap((item) => {
+            const lot = lots.get(item.lot_id)!;
+            return [
+                { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.source_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty.negated() },
+                { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.destination_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty },
+            ];
+        }), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC handover receive" });
+        const changes = items.map((item) => Prisma.sql`(${item.lot_id}::uuid, ${item.qty.toFixed(2)}::numeric)`);
+        await tx.$executeRaw`
+            UPDATE qc_lots AS lot
+            SET good_qty = lot.good_qty - change.qty, allocated_good_qty = lot.allocated_good_qty - change.qty,
+                handed_over_qty = lot.handed_over_qty + change.qty, version = lot.version + 1, updated_at = NOW()
+            FROM (VALUES ${Prisma.join(changes)}) AS change(id, qty)
+            WHERE lot.id = change.id
+        `;
+        await tx.qCHandover.update({
+            where: { id: handover.id },
+            data: {
+                status: "RECEIVED",
+                surrendered_by_id: surrenderer.id,
+                surrendered_by_name: surrenderer.name,
+                received_by: actor.email,
+                received_by_id: actor.id,
+                received_by_name: await resolveActorName(tx, actor.id, actor.email),
+                received_at: new Date(),
+                receive_posting_group_id: postingGroupId,
+                version: { increment: 1 },
+            },
+        });
+        await writeAuditEvents(tx, [{
+            event_type: "HANDOVER_RECEIVED", owner: { handover_id: handover.id }, actor, idempotency, posting_group_id: postingGroupId,
+            payload: { revision: handover.revision, surrendered_by: surrenderer.id },
+        }]);
+        return { id: handover.id, replayed: false };
+    }, TX_OPTIONS));
+};
+
+/**
+ * Reverses a RECEIVED transfer once after the officer confirms the physical return: RM GOOD out of the
+ * destination (the ledger refuses a used balance), GOOD back to the QC lots. REVERSED is terminal and the
+ * supplier coverage of the PO does not change.
+ */
+export const reverse = async (slug: string, data: ReverseHandoverInput, actor: QCActor): Promise<HandoverResult> => {
+    if (data.physical_return_confirmed !== true) throw stateInvalid("Konfirmasi barang kembali fisik wajib");
+    const reason = data.reason.trim();
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_HANDOVER_REVERSE", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({ slug, expected_version: data.expected_version, reason, physical_return_confirmed: true }),
+    };
+    const replay = await replayBeforeTransaction(idempotency);
+    if (replay) return replay;
+    const posting = serverBusinessDate();
+    const identity = await findHandoverIdentity(slug);
+
+    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+        const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
+        await assertHandoverCategories(tx, [...lots.keys()], actor);
+        const concurrent = await findQcReplay(tx, idempotency);
+        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (handover.status !== "RECEIVED") throw stateInvalid("Hanya dokumen yang sudah diterima yang dapat dibalik, satu kali");
+        if (handover.version !== data.expected_version) throw staleVersion();
+        const items = await tx.qCHandoverItem.findMany({ where: { handover_id: handover.id } });
+        for (const id of [handover.source_warehouse_id, handover.destination_warehouse_id].sort()) await lockStockWarehouse(tx, id);
+        const postingGroupId = crypto.randomUUID();
+        await postStockEntries(tx, items.flatMap((item) => {
+            const lot = lots.get(item.lot_id)!;
+            return [
+                { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.destination_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty.negated() },
+                { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.source_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty },
+            ];
+        }), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC handover reversal" });
+        const changes = items.map((item) => Prisma.sql`(${item.lot_id}::uuid, ${item.qty.toFixed(2)}::numeric)`);
+        await tx.$executeRaw`
+            UPDATE qc_lots AS lot
+            SET good_qty = lot.good_qty + change.qty, handed_over_qty = lot.handed_over_qty - change.qty,
+                version = lot.version + 1, updated_at = NOW()
+            FROM (VALUES ${Prisma.join(changes)}) AS change(id, qty)
+            WHERE lot.id = change.id
+        `;
+        await tx.qCHandover.update({
+            where: { id: handover.id },
+            data: {
+                status: "REVERSED", reversed_by: actor.email, reversed_by_id: actor.id, reversed_at: new Date(),
+                reverse_reason: reason, reverse_posting_group_id: postingGroupId, version: { increment: 1 },
+            },
+        });
+        await writeAuditEvents(tx, [{
+            event_type: "HANDOVER_REVERSED", owner: { handover_id: handover.id }, actor, idempotency, posting_group_id: postingGroupId,
+            payload: { reason },
+        }]);
+        return { id: handover.id, replayed: false };
+    }, TX_OPTIONS));
+};
+
+const WATERMARK: Partial<Record<QCHandoverStatus, ResponseQCHandoverPrintDataDTO["watermark"]>> = {
+    DRAFT: "NOT_APPROVED",
+    PENDING_QC_APPROVAL: "NOT_APPROVED",
+    PENDING_RM_APPROVAL: "NOT_APPROVED",
+    REJECTED: "REJECTED",
+    CANCELLED: "CANCELLED",
+    REVERSED: "REVERSED",
+};
+
+/**
+ * Server print data of the current revision: five signature positions from server actors and times,
+ * suppliers, references, and the status watermark. A GET of this data is not proof of a physical print.
+ */
+export const printData = async (slug: string, actor: QCActor): Promise<ResponseQCHandoverPrintDataDTO> => {
+    const row = await loadHandoverRow(prisma, { slug });
+    assertLotCategories(actor, row.items.map((item) => item.lot));
+    const effective = (stage: "QC" | "RM") =>
+        row.approvals.find((approval) => approval.revision === row.revision && approval.stage === stage && approval.decision === "APPROVED") ?? null;
+    const qc = effective("QC");
+    const rm = effective("RM");
+    const creatorName = await resolveActorName(prisma, row.created_by_id, row.created_by);
+    const signer = (name: string | null, email: string | null, signedAt: Date | null) => ({ name, email, signed_at: signedAt });
+    const byPosition = {
+        CREATED_BY: signer(creatorName, row.created_by, row.created_at),
+        QC_APPROVER: qc ? signer(qc.actor_name, qc.actor_email, qc.created_at) : signer(null, null, null),
+        RM_APPROVER: rm ? signer(rm.actor_name, rm.actor_email, rm.created_at) : signer(null, null, null),
+        SURRENDERED_BY: row.surrendered_by_id ? signer(row.surrendered_by_name, null, row.received_at) : signer(null, null, null),
+        RECEIVED_BY: row.received_by_id ? signer(row.received_by_name, row.received_by, row.received_at) : signer(null, null, null),
+    };
+    const suppliers = new Map(row.items.map((item) => {
+        const supplier = item.lot.incoming.po.supplier;
+        return [supplier.slug, { slug: supplier.slug, code: supplier.code, name: supplier.name }];
+    }));
+    const references = new Map(row.items.map((item) => [item.lot.incoming.slug, {
+        po_slug: item.lot.incoming.po.slug,
+        po_number: item.lot.incoming.po.po_number,
+        incoming_slug: item.lot.incoming.slug,
+        incoming_number: item.lot.incoming.incoming_number,
+        sj_number: item.lot.incoming.sj_number,
+        sj_date: dateOnly(item.lot.incoming.sj_date),
+    }]));
+    return {
+        handover: mapHandover(row, true),
+        suppliers: [...suppliers.values()],
+        references: [...references.values()],
+        signatures: QC_HANDOVER_SIGNATURE_POSITIONS.map((position) => ({ position, ...byPosition[position] })),
+        watermark: WATERMARK[row.status] ?? null,
+        generated_at: new Date(),
+    };
+};

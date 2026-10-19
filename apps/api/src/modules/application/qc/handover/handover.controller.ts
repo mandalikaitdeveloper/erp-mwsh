@@ -76,3 +76,27 @@ export const rejectHandler = async (c: QCContext) => {
     if (!result.replayed) await logActivity(c, "UPDATE", `Rejected QC handover ${result.handover.handover_number} (${result.handover.slug}): ${input.reason ?? ""}`);
     return sendSuccess(c, body(result), 200);
 };
+
+export const receiveHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCHandoverDTO>(c, "param");
+    const input = getValidated<handoverService.ReceiveHandoverInput>(c, "json");
+    const result = await handoverService.receive(slug, input, c.get("user"));
+    if (result.replayed) return sendSuccess(c, body(result), 200);
+    await logActivity(c, "CREATE", `Received QC handover ${result.handover.handover_number} (${result.handover.slug}) into RM stock, revision ${input.expected_revision}`);
+    return sendSuccess(c, body(result), 201);
+};
+
+export const reverseHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCHandoverDTO>(c, "param");
+    const input = getValidated<handoverService.ReverseHandoverInput>(c, "json");
+    const result = await handoverService.reverse(slug, input, c.get("user"));
+    if (result.replayed) return sendSuccess(c, body(result), 200);
+    await logActivity(c, "CREATE", `Reversed QC handover ${result.handover.handover_number} (${result.handover.slug}): ${input.reason}`);
+    return sendSuccess(c, body(result), 201);
+};
+
+// GET print data: no activity log; the read is not proof of a physical print.
+export const printDataHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCHandoverDTO>(c, "param");
+    return sendSuccess(c, await handoverService.printData(slug, c.get("user")), 200);
+};
