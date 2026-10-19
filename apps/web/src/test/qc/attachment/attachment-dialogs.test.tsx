@@ -12,6 +12,7 @@ import { ApiClientError } from "@/lib/api";
 import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import { AttachmentDeleteDialog } from "@/features/qc/attachment/components/attachment-delete-dialog";
 import { AttachmentUploadDialog } from "@/features/qc/attachment/components/attachment-upload-dialog";
+import { defaultQCAttachmentTitle } from "@/features/qc/attachment/qc-attachment-files";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { setupQueryClient } from "../qc.render";
 
@@ -53,6 +54,29 @@ describe("AttachmentUploadDialog", () => {
         await screen.findByText("Judul terlalu panjang");
         // The title field shows the issue; the dialog shows no second copy of it.
         expect(screen.getAllByRole("alert").map((node) => node.textContent)).toEqual(["Judul terlalu panjang"]);
+    });
+});
+
+describe("AttachmentUploadDialog title", () => {
+    const pick = (name: string, type: string) => {
+        const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+        if (!input) throw new Error("file input not rendered");
+        fireEvent.change(input, { target: { files: [new File(["x"], name, { type })] } });
+    };
+    const title = () => screen.getByRole("textbox") as HTMLInputElement;
+
+    it("follows the chosen file until the officer types a title", () => {
+        const { wrapper } = setupQueryClient();
+        render(<AttachmentUploadDialog open onOpenChange={vi.fn()} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={4} />, { wrapper });
+
+        pick("SJ-01.pdf", "application/pdf");
+        expect(title().value).toBe(defaultQCAttachmentTitle("SJ-01.pdf"));
+        pick("Foto-Lot.png", "image/png");
+        expect(title().value).toBe(defaultQCAttachmentTitle("Foto-Lot.png"));
+
+        fireEvent.change(title(), { target: { value: "Surat jalan asli" } });
+        pick("Foto-2.png", "image/png");
+        expect(title().value).toBe("Surat jalan asli");
     });
 });
 

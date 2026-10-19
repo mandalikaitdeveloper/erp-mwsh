@@ -4,17 +4,14 @@ import { useForm } from "react-hook-form";
 import { Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form as BaseForm } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { RequestQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { showQCApiError } from "../../qc-form";
+import { QCForm, QCFormError } from "../../components/qc-ui";
 import { useAttachmentUpload } from "../use.attachment";
 import { defaultQCAttachmentTitle } from "../qc-attachment-files";
 import { AttachmentDropzone } from "./attachment-dropzone";
-
-// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
-const Form = BaseForm as React.ComponentType<React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }>;
 
 // The form edits only the title; the hook adds expected_version and idempotency_key.
 const UploadFormSchema = RequestQCAttachmentSchema.pick({ title: true }).required({ title: true });
@@ -50,7 +47,8 @@ export function AttachmentUploadDialog({
   const chooseFile = (next: File | null) => {
     setFile(next);
     setFileError(undefined);
-    if (next && !form.getValues("title")) form.setValue("title", defaultQCAttachmentTitle(next.name), { shouldValidate: true });
+    // The title follows the chosen file until the officer types one (an automatic value is not dirty).
+    if (next && !form.getFieldState("title").isDirty) form.setValue("title", defaultQCAttachmentTitle(next.name), { shouldValidate: true });
   };
 
   const submit = form.handleSubmit(({ title }) => {
@@ -82,14 +80,10 @@ export function AttachmentUploadDialog({
             <DialogDescription className="text-[11px] text-muted-foreground">Satu file per unggahan. Ulangi untuk file berikutnya.</DialogDescription>
           </div>
         </DialogHeader>
-        <Form methods={form} onSubmit={submit} noValidate className="flex flex-col gap-3">
+        <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           <InputForm name="title" control={form.control} label="Judul" error={form.formState.errors.title} maxLength={120} />
           <AttachmentDropzone file={file} onFileChange={chooseFile} error={fileError} />
-          {form.formState.errors.root && (
-            <p role="alert" className="text-xs text-destructive">
-              {form.formState.errors.root.message}
-            </p>
-          )}
+          <QCFormError message={form.formState.errors.root?.message} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Batal
@@ -98,7 +92,7 @@ export function AttachmentUploadDialog({
               {upload.isPending ? "Mengunggah..." : "Unggah"}
             </Button>
           </div>
-        </Form>
+        </QCForm>
       </DialogContent>
     </Dialog>
   );

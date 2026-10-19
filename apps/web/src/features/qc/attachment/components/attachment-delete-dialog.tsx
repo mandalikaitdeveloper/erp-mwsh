@@ -4,15 +4,12 @@ import { useForm } from "react-hook-form";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form as BaseForm } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { showQCApiError } from "../../qc-form";
+import { QCForm, QCFormError } from "../../components/qc-ui";
 import { useAttachmentDelete } from "../use.attachment";
-
-// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
-const Form = BaseForm as React.ComponentType<React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }>;
 
 // The API requires a reason; the hook adds expected_version and idempotency_key.
 const DeleteFormSchema = RequestQCAttachmentSchema.pick({ reason: true }).required({ reason: true });
@@ -68,13 +65,9 @@ export function AttachmentDeleteDialog({
             </DialogDescription>
           </div>
         </DialogHeader>
-        <Form methods={form} onSubmit={submit} noValidate className="flex flex-col gap-3">
+        <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           <TextareaForm name="reason" control={form.control} label="Alasan penghapusan" error={form.formState.errors.reason} maxLength={500} />
-          {form.formState.errors.root && (
-            <p role="alert" className="text-xs text-destructive">
-              {form.formState.errors.root.message}
-            </p>
-          )}
+          <QCFormError message={form.formState.errors.root?.message} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Batal
@@ -83,7 +76,7 @@ export function AttachmentDeleteDialog({
               {deleteAttachment.isPending ? "Menghapus..." : "Hapus"}
             </Button>
           </div>
-        </Form>
+        </QCForm>
       </DialogContent>
     </Dialog>
   );
