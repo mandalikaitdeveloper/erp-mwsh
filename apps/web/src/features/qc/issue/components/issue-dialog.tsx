@@ -234,7 +234,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Batal
             </Button>
-            <Button type="submit" size="sm" disabled={isSubmitting || lots.length === 0}>
+            <Button type="submit" size="sm" disabled={isSubmitting || rows.fields.length === 0}>
               {isSubmitting ? "Menyimpan..." : "Posting Pengeluaran"}
             </Button>
           </div>

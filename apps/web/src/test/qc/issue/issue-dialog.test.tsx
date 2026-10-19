@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
@@ -8,6 +8,7 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({ list: vi.fn(), detai
 vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
 
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import * as incomingService from "@/features/qc/incoming/incoming.service";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { wireIncoming } from "../qc.fixtures";
@@ -28,6 +29,13 @@ const counted = ResponseQCIncomingSchema.parse({
     }],
 });
 
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
+
+const postButton = () => screen.getByRole("button", { name: "Posting Pengeluaran" });
+
 describe("IssueDialog", () => {
     // UIT D2: opened from the Incoming detail, the detail is already in the cache when the dialog opens.
     it("shows the counted lot rows when it opens with a cached Incoming", async () => {
@@ -39,5 +47,28 @@ describe("IssueDialog", () => {
 
         expect(await screen.findByText("LOT-0001")).toBeTruthy();
         expect(document.getElementById("rows.0.qty")).not.toBeNull();
+    });
+
+    it("shows the counted lot rows when the Incoming detail loads after the dialog opens", async () => {
+        vi.mocked(incomingService.detail).mockResolvedValue(counted);
+        const { wrapper } = setupQueryClient();
+        render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
+
+        expect(await screen.findByText("LOT-0001")).toBeTruthy();
+        expect(incomingService.detail).toHaveBeenCalledWith(counted.slug);
+        expect(postButton().hasAttribute("disabled")).toBe(false);
+    });
+
+    it("disables the post button while no lot row exists", async () => {
+        const { client, wrapper } = setupQueryClient();
+        client.setQueryData(qcIncomingKeys.detail(counted.slug), counted);
+        render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
+        expect(await screen.findByText("LOT-0001")).toBeTruthy();
+        expect(postButton().hasAttribute("disabled")).toBe(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Hapus baris lot LOT-0001" }));
+
+        expect(screen.queryByText("LOT-0001")).toBeNull();
+        expect(postButton().hasAttribute("disabled")).toBe(true);
     });
 });
