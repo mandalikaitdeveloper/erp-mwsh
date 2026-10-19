@@ -71,3 +71,12 @@ export const correctionHandler = async (c: QCContext) => {
         `Corrected QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.correction_kind} ${body.source_event_slug} (${body.reason})`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
+
+export const decisionHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const body = getValidated<incomingService.DecideIncomingInput>(c, "json");
+    const { incoming, replayed } = await incomingService.recordDecisions(slug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
+    await logActivity(c, "CREATE", `Decided QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.decision_items.length} lot`);
+    return sendSuccess(c, { ...incoming, replayed }, 201);
+};

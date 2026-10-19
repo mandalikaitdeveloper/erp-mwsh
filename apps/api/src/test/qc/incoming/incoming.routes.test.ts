@@ -179,3 +179,33 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Corrected QC Incoming" } } })).toBe(1);
     });
 });
+
+describe("POST /qc/incoming/:slug/decisions", () => {
+    test("needs qc:incoming:decide; 422 for a zero total or a reject without reason; 201 then 200 on retry", async () => {
+        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }))).json() as IncomingBody;
+        const received = await (await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
+        })).json() as { data: { version: number; po: { version: number }; items: Array<{ lots: Array<{ slug: string; version: number }> }> } };
+        const lot = received.data.items[0]!.lots[0]!;
+        const counted = await (await send(tokens.local, "POST", `${BASE}/${created.data.slug}/counts`, {
+            expected_version: received.data.version, expected_po_version: received.data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: true }],
+        })).json() as { data: { version: number; items: Array<{ lots: Array<{ slug: string; version: number }> }> } };
+        const countedLot = counted.data.items[0]!.lots[0]!;
+        const path = `${BASE}/${created.data.slug}/decisions`;
+        const body = {
+            expected_version: counted.data.version, idempotency_key: crypto.randomUUID(),
+            decision_items: [{ lot_slug: countedLot.slug, expected_lot_version: countedLot.version, good_qty: 80, reject_qty: 20, reason: "Rusak" }],
+        };
+        const noDecide = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
+        expect((await send(noDecide, "POST", path, body)).status).toBe(403);
+        expect((await send(tokens.local, "POST", path, { ...body, decision_items: [{ ...body.decision_items[0], good_qty: 0, reject_qty: 0 }] })).status).toBe(422);
+        expect((await send(tokens.local, "POST", path, { ...body, decision_items: [{ ...body.decision_items[0], reason: undefined }] })).status).toBe(422);
+        const first = await send(tokens.local, "POST", path, body);
+        expect(first.status).toBe(201);
+        expect(ResponseQCIncomingSchema.safeParse(((await first.json()) as IncomingBody).data).success).toBe(true);
+        expect((await send(tokens.local, "POST", path, body)).status).toBe(200);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: "Decided QC Incoming" } } })).toBe(1);
+    });
+});

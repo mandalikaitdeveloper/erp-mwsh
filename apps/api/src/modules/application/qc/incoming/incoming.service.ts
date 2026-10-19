@@ -87,6 +87,18 @@ export type CountIncomingInput = {
         over_receipt_reason?: string | undefined;
     }>;
 };
+export type DecideIncomingInput = {
+    expected_version: number;
+    idempotency_key: string;
+    decision_items: Array<{
+        lot_slug: string;
+        expected_lot_version: number;
+        good_qty: number;
+        reject_qty: number;
+        reason?: string | undefined;
+        notes?: string | undefined;
+    }>;
+};
 export type CorrectIncomingInput = {
     expected_version: number;
     expected_po_version?: number | undefined;
@@ -1211,6 +1223,148 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
     }, TX_OPTIONS));
 };
 
-async function correctDecision(_context: CorrectionContext): Promise<void> {
-    throw stateInvalid("Koreksi keputusan belum tersedia");
+async function correctDecision({ tx, incoming, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
+    const decision = await tx.qCDecision.findFirst({
+        where: { incoming_id: incoming.id, slug: data.source_event_slug },
+        include: { corrections: { select: { id: true } } },
+    });
+    if (!decision) throw qcNotFound("Keputusan sumber koreksi tidak ditemukan pada Incoming ini");
+    const [lot] = await lockLots(tx, [decision.lot_id]);
+    if (!lot) throw qcNotFound("Lot tidak ditemukan");
+    if (decision.corrections.length > 0) throw stateInvalid("Keputusan sudah dikoreksi");
+    // GOOD reserved by a handover or consumed downstream blocks an unsafe reversal.
+    if (lot.good_qty.minus(lot.allocated_good_qty).lt(decision.good_qty) || lot.reject_qty.lt(decision.reject_qty)) {
+        throw downstreamExists("Saldo keputusan sudah dialokasikan atau dipakai dokumen lain; selesaikan dokumen terkait");
+    }
+    const postingGroupId = crypto.randomUUID();
+    const total = decision.good_qty.plus(decision.reject_qty);
+    if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+    await postStockEntries(tx, [
+        { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const, period_month: occurredOn.period, delta: total },
+        ...(decision.good_qty.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "GOOD" as const, period_month: occurredOn.period, delta: decision.good_qty.negated() }] : []),
+        ...(decision.reject_qty.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "REJECT" as const, period_month: occurredOn.period, delta: decision.reject_qty.negated() }] : []),
+    ], { posting_group_id: postingGroupId, actor: actor.email, reason: "QC decision correction" });
+    const correctionId = crypto.randomUUID();
+    await tx.qCIncomingCorrection.create({
+        data: {
+            id: correctionId,
+            slug: `qcx-${crypto.randomUUID()}`,
+            incoming_id: incoming.id,
+            kind: "DECISION",
+            decision_id: decision.id,
+            reason: data.reason.trim(),
+            posting_group_id: postingGroupId,
+            occurred_on: occurredOn.date,
+            created_by: actor.email,
+            created_by_id: actor.id,
+        },
+    });
+    await tx.qCLot.update({
+        where: { id: lot.id },
+        data: {
+            hold_qty: { increment: total },
+            good_qty: { decrement: decision.good_qty },
+            reject_qty: { decrement: decision.reject_qty },
+            version: { increment: 1 },
+        },
+    });
+    await refreshIncomingStatuses(tx, [incoming.id]);
+    await writeAuditEvents(tx, [{
+        event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
+        source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
+        payload: { kind: "DECISION", source_event_slug: data.source_event_slug },
+    }]);
 }
+
+// ─── Quality decisions per lot (Q08) ─────────────────────────────────────────
+const decisionItemsHash = (items: DecideIncomingInput["decision_items"]) =>
+    items.map((item) => ({
+        lot_slug: item.lot_slug,
+        expected_lot_version: item.expected_lot_version,
+        good_qty: new Prisma.Decimal(item.good_qty).toFixed(2),
+        reject_qty: new Prisma.Decimal(item.reject_qty).toFixed(2),
+        reason: item.reason?.trim() || null,
+        notes: item.notes?.trim() || null,
+    })).sort((left, right) => left.lot_slug.localeCompare(right.lot_slug));
+
+/**
+ * Moves HOLD quantities of counted lots to GOOD and REJECT in one posting group. The rest stays HOLD,
+ * other lots keep their own state, and REJECT creates no supplier claim or replacement obligation.
+ */
+export const recordDecisions = async (slug: string, data: DecideIncomingInput, actor: QCActor): Promise<IncomingResult> => {
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_INCOMING_DECIDE", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({ slug, expected_version: data.expected_version, items: decisionItemsHash(data.decision_items) }),
+    };
+    const replay = await replayBeforeTransaction(idempotency);
+    if (replay) return replay;
+    const occurredOn = serverBusinessDate();
+    const identity = await findIncomingIdentity(slug);
+
+    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+        const supplier = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: identity.po_id }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
+        assertPurchaseCategory(actor, supplier.supplier, "read");
+        const incoming = await lockIncoming(tx, identity.id);
+        const concurrent = await findQcReplay(tx, idempotency);
+        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
+        if (incoming.version !== data.expected_version) throw staleVersion();
+        const lots = await lockIncomingLots(tx, incoming.id, data.decision_items);
+
+        const decisions = data.decision_items.map((row) => {
+            const lot = lots.get(row.lot_slug)!;
+            if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
+            const good = new Prisma.Decimal(row.good_qty);
+            const reject = new Prisma.Decimal(row.reject_qty);
+            if (good.plus(reject).lte(0)) throw quantityMismatch("Jumlah GOOD dan REJECT harus lebih dari 0");
+            if (good.plus(reject).gt(lot.hold_qty)) throw insufficientBalance(`Keputusan lot ${lot.lot_code} melebihi saldo HOLD`);
+            return { row, lot, good, reject, id: crypto.randomUUID() };
+        });
+
+        const postingGroupId = crypto.randomUUID();
+        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+        await postStockEntries(tx, decisions.flatMap(({ lot, good, reject }) => [
+            { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD" as const, period_month: occurredOn.period, delta: good.plus(reject).negated() },
+            ...(good.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "GOOD" as const, period_month: occurredOn.period, delta: good }] : []),
+            ...(reject.gt(0) ? [{ entity_type: "RM" as const, entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "REJECT" as const, period_month: occurredOn.period, delta: reject }] : []),
+        ]), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC quality decision" });
+        await tx.qCDecision.createMany({
+            data: decisions.map(({ id, row, lot, good, reject }) => ({
+                id,
+                slug: `qcd-${crypto.randomUUID()}`,
+                incoming_id: incoming.id,
+                lot_id: lot.id,
+                good_qty: good,
+                reject_qty: reject,
+                reason: row.reason?.trim() || null,
+                notes: row.notes?.trim() || null,
+                posting_group_id: postingGroupId,
+                occurred_on: occurredOn.date,
+                created_by: actor.email,
+                created_by_id: actor.id,
+            })),
+        });
+        const lotUpdates = decisions.map(({ lot, good, reject }) => Prisma.sql`(${lot.id}::uuid, ${good.toFixed(2)}::numeric, ${reject.toFixed(2)}::numeric)`);
+        await tx.$executeRaw`
+            UPDATE qc_lots AS lot
+            SET hold_qty = lot.hold_qty - change.good - change.reject, good_qty = lot.good_qty + change.good,
+                reject_qty = lot.reject_qty + change.reject, version = lot.version + 1, updated_at = NOW()
+            FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, good, reject)
+            WHERE lot.id = change.id
+        `;
+        await refreshIncomingStatuses(tx, [incoming.id]);
+        await writeAuditEvents(tx, decisions.map(({ id, lot, good, reject }, index) => ({
+            event_type: "INCOMING_DECIDED" as const,
+            owner: { incoming_id: incoming.id },
+            actor,
+            lot_id: lot.id,
+            source_type: "QC_DECISION",
+            source_id: id,
+            posting_group_id: postingGroupId,
+            ...(index === 0 && { idempotency }),
+            payload: { good_qty: good.toFixed(2), reject_qty: reject.toFixed(2) },
+        })));
+        return { id: incoming.id, replayed: false };
+    }, TX_OPTIONS));
+};

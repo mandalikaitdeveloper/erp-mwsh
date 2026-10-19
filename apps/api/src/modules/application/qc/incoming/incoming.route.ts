@@ -16,6 +16,7 @@ import {
     correctionHandler,
     countHandler,
     createHandler,
+    decisionHandler,
     detailHandler,
     listHandler,
     receiveHandler,
@@ -52,6 +53,10 @@ const ReceiveIncomingSchema = RequestQCIncomingSchema
 const CountIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, count_items: true })
     .required({ expected_version: true, expected_po_version: true, count_items: true })
+    .superRefine(validateQCIncomingRequest);
+const DecideIncomingSchema = RequestQCIncomingSchema
+    .pick({ expected_version: true, idempotency_key: true, decision_items: true })
+    .required({ expected_version: true, decision_items: true })
     .superRefine(validateQCIncomingRequest);
 // RECEIVE and COUNT corrections change the supplier coverage, so they carry the PO version.
 const CorrectIncomingSchema = RequestQCIncomingSchema
@@ -99,6 +104,13 @@ incomingRoute.post(
     validate("param", ParamQCIncomingSchema),
     validate("json", CountIncomingSchema),
     countHandler,
+);
+incomingRoute.post(
+    "/:slug/decisions",
+    requirePerm(PERMISSIONS.qc.incomingDecide),
+    validate("param", ParamQCIncomingSchema),
+    validate("json", DecideIncomingSchema),
+    decisionHandler,
 );
 incomingRoute.post(
     "/:slug/corrections",
