@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
+import { QueryQCIssueSchema } from "../../../modules/application/qc/issue/issue.schema.js";
 import * as warehouseService from "../../../modules/application/warehouse/warehouse.service.js";
 import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
@@ -177,6 +178,26 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
         expect(await holdOf(lot)).toBe(10);
         await expect(issueService.reverse(loan.slug, { expected_version: reversed.version, idempotency_key: crypto.randomUUID(), reason: "Lagi" }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "QC_STATE_INVALID" });
+    });
+
+    test("(code-be r1 F2) a reversed LOAN shows outstanding 0 on the reverse, detail, and list responses; history stays", async () => {
+        const lot = await seedCountedLot({ qty: 10 });
+        const loan = (await issueService.create(issueInput(lot, { type: "LOAN", qty: 6 }), SYSTEM_ACTOR)).issue;
+        expect(loan.summary.outstanding_qty).toBe(6);
+        const reversed = (await issueService.reverse(loan.slug, { expected_version: loan.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR)).issue;
+        expect(await lotState(lot.lotSlug)).toMatchObject({ loan: 0 });
+        const expectReversed = (issue: typeof reversed) => {
+            expect(issue.status).toBe("REVERSED");
+            expect(issue.summary).toMatchObject({ issued_qty: 6, returned_qty: 0, settled_qty: 0, outstanding_qty: 0 });
+        };
+        expectReversed(reversed);
+        expect(reversed.items?.[0]).toMatchObject({ issued_qty: 6, outstanding_qty: 0 });
+        const detail = await issueService.detail(loan.slug, SYSTEM_ACTOR);
+        expectReversed(detail);
+        expect(detail.items?.[0]).toMatchObject({ issued_qty: 6, outstanding_qty: 0 });
+        const list = await issueService.list(QueryQCIssueSchema.parse({ search: loan.issue_number }), SYSTEM_ACTOR);
+        expect(list.items.map((row) => row.slug)).toEqual([loan.slug]);
+        expectReversed(list.items[0]!);
     });
 
     test("a return reversal needs the returned HOLD to be free; a settlement reversal reopens the loan without stock", async () => {

@@ -93,6 +93,8 @@ const outstandingOf = (item: { issued_qty: Prisma.Decimal; returned_qty: Prisma.
     type === "LOAN" ? item.issued_qty.minus(item.returned_qty).minus(item.settled_qty) : new Prisma.Decimal(0);
 
 function mapIssue(row: IssueRow, detail: boolean): ResponseQCIssueDTO {
+    // A reversed issue has no outstanding loan; the issued, returned, and settled quantities stay as history.
+    const outstanding = (item: IssueRow["items"][number]) => row.status === "REVERSED" ? ZERO : outstandingOf(item, row.type);
     return {
         slug: row.slug,
         issue_number: row.issue_number,
@@ -118,7 +120,7 @@ function mapIssue(row: IssueRow, detail: boolean): ResponseQCIssueDTO {
             issued_qty: toQty(sumDecimal(row.items, (item) => item.issued_qty)),
             returned_qty: toQty(sumDecimal(row.items, (item) => item.returned_qty)),
             settled_qty: toQty(sumDecimal(row.items, (item) => item.settled_qty)),
-            outstanding_qty: toQty(sumDecimal(row.items, (item) => outstandingOf(item, row.type))),
+            outstanding_qty: toQty(sumDecimal(row.items, outstanding)),
             item_count: row.items.length,
         },
         ...(detail && {
@@ -129,7 +131,7 @@ function mapIssue(row: IssueRow, detail: boolean): ResponseQCIssueDTO {
                 issued_qty: toQty(item.issued_qty),
                 returned_qty: toQty(item.returned_qty),
                 settled_qty: toQty(item.settled_qty),
-                outstanding_qty: toQty(outstandingOf(item, row.type)),
+                outstanding_qty: toQty(outstanding(item)),
                 returns: item.returns.map((entry) => ({
                     slug: entry.slug, qty: toQty(entry.qty), notes: entry.notes, occurred_on: dateOnly(entry.occurred_on),
                     created_by: entry.created_by, created_at: entry.created_at, reversed: entry.corrections.length > 0,
