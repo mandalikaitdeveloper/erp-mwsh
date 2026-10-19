@@ -14,6 +14,13 @@ import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.u
 import {
     assertPurchaseCategory,
     dateOnly,
+    downstreamExists,
+    hasDownstream,
+    insufficientBalance,
+    lockLots,
+    refreshIncomingStatuses,
+    serverBusinessDate,
+    type LockedLot,
     findQcReplay,
     isConcurrentUniqueViolation,
     nextQcNumbers,
@@ -67,6 +74,27 @@ export type UpdateIncomingInput = {
     items?: IncomingItemInput[] | undefined;
 };
 export type CancelIncomingInput = { expected_version: number; idempotency_key: string; reason: string };
+export type CountIncomingInput = {
+    expected_version: number;
+    expected_po_version: number;
+    idempotency_key: string;
+    count_items: Array<{
+        lot_slug: string;
+        expected_lot_version: number;
+        matches_sj: boolean;
+        actual_qty?: number | undefined;
+        reason?: string | undefined;
+        over_receipt_reason?: string | undefined;
+    }>;
+};
+export type CorrectIncomingInput = {
+    expected_version: number;
+    expected_po_version?: number | undefined;
+    idempotency_key: string;
+    correction_kind: "RECEIVE" | "COUNT" | "DECISION";
+    source_event_slug: string;
+    reason: string;
+};
 export type ReceiveIncomingInput = {
     expected_version: number;
     expected_po_version: number;
@@ -808,3 +836,381 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         return { id: incoming.id, replayed: false };
     }, TX_OPTIONS));
 };
+
+// ─── Count and supplier coverage correction (Q06) ────────────────────────────
+/** Locks the requested lots of one Incoming and checks their expected versions. */
+async function lockIncomingLots(tx: QCClient, incomingId: string, requested: ReadonlyArray<{ lot_slug: string; expected_lot_version: number }>): Promise<Map<string, LockedLot>> {
+    const identities = await tx.qCLot.findMany({ where: { incoming_id: incomingId, slug: { in: requested.map((row) => row.lot_slug) } }, select: { id: true } });
+    if (identities.length !== new Set(requested.map((row) => row.lot_slug)).size) throw qcNotFound("Lot tidak ditemukan pada Incoming ini");
+    const lots = await lockLots(tx, identities.map((lot) => lot.id));
+    const bySlug = new Map(lots.map((lot) => [lot.slug, lot]));
+    for (const row of requested) {
+        const lot = bySlug.get(row.lot_slug)!;
+        if (lot.receive_corrections.length > 0) throw stateInvalid(`Lot ${lot.lot_code} sudah dikoreksi penerimaannya`);
+        if (lot.version !== row.expected_lot_version) throw staleVersion();
+    }
+    return bySlug;
+}
+
+/** Recomputes the PO status after a coverage change and increments the PO version under the PO lock. */
+async function updatePurchaseOrderCoverage(tx: QCClient, poId: string, expectedVersion: number, actorEmail: string): Promise<void> {
+    const status = await loadPurchaseOrderCoverageStatus(tx, poId);
+    const updated = await tx.purchaseOrder.updateMany({
+        where: { id: poId, version: expectedVersion },
+        data: { status, version: { increment: 1 }, updated_by: actorEmail },
+    });
+    if (updated.count !== 1) throw staleVersion();
+}
+
+const countItemsHash = (items: CountIncomingInput["count_items"]) =>
+    items.map((item) => ({
+        lot_slug: item.lot_slug,
+        expected_lot_version: item.expected_lot_version,
+        matches_sj: item.matches_sj,
+        actual_qty: item.actual_qty === undefined ? null : new Prisma.Decimal(item.actual_qty).toFixed(2),
+        reason: item.reason?.trim() || null,
+        over_receipt_reason: item.over_receipt_reason?.trim() || null,
+    })).sort((left, right) => left.lot_slug.localeCompare(right.lot_slug));
+
+/**
+ * Records counts on the server date. A non-zero delta against the accepted quantity writes an immutable
+ * PurchaseReceiptQuantityCorrection, moves HOLD through the ledger, and changes the supplier coverage and
+ * the PO status in the same transaction. A zero delta records only the count. The SJ and receipt stay unchanged.
+ */
+export const recordCounts = async (slug: string, data: CountIncomingInput, actor: QCActor): Promise<IncomingResult> => {
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_INCOMING_COUNT", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({ slug, expected_version: data.expected_version, expected_po_version: data.expected_po_version, items: countItemsHash(data.count_items) }),
+    };
+    const replay = await replayBeforeTransaction(idempotency);
+    if (replay) return replay;
+    const occurredOn = serverBusinessDate();
+    const identity = await findIncomingIdentity(slug);
+
+    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+        const po = await lockPurchaseOrder(tx, identity.po_id);
+        assertPurchaseCategory(actor, po, "receive");
+        const incoming = await lockIncoming(tx, identity.id);
+        const concurrent = await findQcReplay(tx, idempotency);
+        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
+        if (incoming.version !== data.expected_version) throw staleVersion();
+        if (po.version !== data.expected_po_version) throw staleVersion();
+        const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
+
+        const counts = data.count_items.map((row) => {
+            const lot = lots.get(row.lot_slug)!;
+            // A recount needs the whole custody in HOLD; decisions, issues, loans, and handovers block it.
+            if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan, pengeluaran, atau penyerahan`);
+            const expected = lot.received_qty;
+            const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
+            const delta = actual.minus(lot.accepted_qty);
+            if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
+            return { row, lot, expected, actual, delta };
+        });
+
+        // Positive deltas use the receipt over-receipt guard per PO item (contract §7).
+        const byItem = new Map<string, typeof counts>();
+        for (const count of counts) byItem.set(count.lot.po_item_id, [...(byItem.get(count.lot.po_item_id) ?? []), count]);
+        const coverage = new Map((await loadSupplierCoverageForItems(tx, [...byItem.keys()])).map((row) => [row.po_item_id, row]));
+        for (const [poItemId, itemCounts] of byItem) {
+            const net = sumDecimal(itemCounts, (count) => count.delta);
+            if (net.lte(0)) continue;
+            const line = coverage.get(poItemId);
+            const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(line?.active_incoming_qty ?? 0);
+            const positive = itemCounts.filter((count) => count.delta.gt(0));
+            const check = classifyOverReceipt(remaining, net, positive.every((count) => Boolean(count.row.over_receipt_reason?.trim())));
+            if (check === "NO_REMAINING") throw quantityMismatch("Kelebihan hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
+            if (check === "REASON_REQUIRED") throw quantityMismatch("Alasan over-receipt wajib diisi untuk kelebihan hitung");
+            if (check === "OVER_TOLERANCE") throw quantityMismatch("Kelebihan hitung melebihi toleransi 10%");
+        }
+
+        const moving = counts.filter((count) => !count.delta.isZero());
+        const postingGroupId = moving.length > 0 ? crypto.randomUUID() : null;
+        const countRows = counts.map((count) => ({ ...count, id: crypto.randomUUID() }));
+        await tx.qCCount.createMany({
+            data: countRows.map(({ id, row, lot, expected, actual, delta }) => ({
+                id,
+                slug: `qcc-${crypto.randomUUID()}`,
+                incoming_id: incoming.id,
+                lot_id: lot.id,
+                matches_sj: row.matches_sj,
+                expected_qty: expected,
+                previous_qty: lot.accepted_qty,
+                actual_qty: actual,
+                delta_qty: delta,
+                reason: row.reason?.trim() || null,
+                posting_group_id: delta.isZero() ? null : postingGroupId,
+                occurred_on: occurredOn.date,
+                created_by: actor.email,
+                created_by_id: actor.id,
+            })),
+        });
+        if (moving.length > 0) {
+            await tx.purchaseReceiptQuantityCorrection.createMany({
+                data: countRows.filter((count) => !count.delta.isZero()).map(({ id, row, lot, delta }) => ({
+                    slug: `prqc-${crypto.randomUUID()}`,
+                    po_id: po.id,
+                    po_item_id: lot.po_item_id,
+                    receipt_item_id: lot.receipt_item_id,
+                    count_id: id,
+                    delta_qty: delta,
+                    over_receipt_reason: delta.gt(0) ? row.over_receipt_reason?.trim() || null : null,
+                    occurred_on: occurredOn.date,
+                    created_by: actor.email,
+                })),
+            });
+            if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+            await postStockEntries(tx, moving.map(({ lot, delta }) => ({
+                entity_type: "RM",
+                entity_id: lot.rm_id,
+                location_id: incoming.qc_warehouse_id,
+                stock_condition: "HOLD",
+                period_month: occurredOn.period,
+                delta,
+            })), { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC count correction" });
+        }
+        const lotUpdates = counts.map(({ lot, delta }) => Prisma.sql`(${lot.id}::uuid, ${delta.toFixed(2)}::numeric)`);
+        await tx.$executeRaw`
+            UPDATE qc_lots AS lot
+            SET accepted_qty = lot.accepted_qty + change.delta, hold_qty = lot.hold_qty + change.delta,
+                counted_at = NOW(), version = lot.version + 1, updated_at = NOW()
+            FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, delta)
+            WHERE lot.id = change.id
+        `;
+        await refreshIncomingStatuses(tx, [incoming.id]);
+        if (moving.length > 0) await updatePurchaseOrderCoverage(tx, po.id, data.expected_po_version, actor.email);
+        await writeAuditEvents(tx, countRows.map(({ id, lot, delta }, index) => ({
+            event_type: "INCOMING_COUNTED" as const,
+            owner: { incoming_id: incoming.id },
+            actor,
+            lot_id: lot.id,
+            source_type: "QC_COUNT",
+            source_id: id,
+            posting_group_id: delta.isZero() ? null : postingGroupId,
+            ...(index === 0 && { idempotency }),
+            payload: { delta_qty: delta.toFixed(2) },
+        })));
+        return { id: incoming.id, replayed: false };
+    }, TX_OPTIONS));
+};
+
+// ─── Corrections (Q06 RECEIVE/COUNT, Q08 DECISION) ───────────────────────────
+type CorrectionContext = {
+    tx: QCClient;
+    incoming: LockedIncoming;
+    po: LockedPo | null;
+    data: CorrectIncomingInput;
+    actor: QCActor;
+    occurredOn: ReturnType<typeof serverBusinessDate>;
+    idempotency: QCIdempotency;
+};
+
+async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
+    const lotIdentity = await tx.qCLot.findFirst({ where: { incoming_id: incoming.id, slug: data.source_event_slug }, select: { id: true } });
+    if (!lotIdentity) throw qcNotFound("Lot sumber koreksi tidak ditemukan pada Incoming ini");
+    const [lot] = await lockLots(tx, [lotIdentity.id]);
+    if (!lot || lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
+    if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan, pengeluaran, atau penyerahan; selesaikan dokumen terkait");
+    if (!lot.accepted_qty.equals(lot.received_qty)) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
+    if (lot.hold_qty.lt(lot.received_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi penerimaan");
+
+    const original = await tx.purchaseReceiptItem.findUniqueOrThrow({
+        where: { id: lot.receipt_item_id },
+        select: { id: true, receipt: { select: { receipt_date: true } } },
+    });
+    const receiptNumber = await nextPurchaseReceiptNumber(tx, occurredOn.period);
+    if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+    const postingGroupId = crypto.randomUUID();
+    const [posting] = await postStockEntries(tx, [{
+        entity_type: "RM", entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD",
+        period_month: occurredOn.period, delta: lot.received_qty.negated(),
+    }], { posting_group_id: postingGroupId, actor: actor.email, reason: `QC receive correction ${receiptNumber}` });
+    // A legacy-shaped REVERSAL receipt keeps the original receipt as history and nets the supplier coverage.
+    const reversalReceiptId = crypto.randomUUID();
+    const reversalItemId = crypto.randomUUID();
+    await tx.purchaseReceipt.create({
+        data: {
+            id: reversalReceiptId,
+            slug: `receipt-${crypto.randomUUID()}`,
+            receipt_number: receiptNumber,
+            po_id: incoming.po_id,
+            warehouse_id: incoming.qc_warehouse_id,
+            type: "REVERSAL",
+            receipt_date: occurredOn.date,
+            original_receipt_date: original.receipt.receipt_date,
+            original_period_month: new Date(Date.UTC(original.receipt.receipt_date.getUTCFullYear(), original.receipt.receipt_date.getUTCMonth(), 1)),
+            idempotency_key: data.idempotency_key,
+            request_hash: idempotency.hash,
+            po_version: (po?.version ?? 0) + 1,
+            notes: data.reason.trim(),
+            created_by: actor.email,
+        },
+    });
+    await tx.purchaseReceiptItem.create({
+        data: {
+            id: reversalItemId,
+            slug: `receipt-item-${crypto.randomUUID()}`,
+            receipt_id: reversalReceiptId,
+            po_id: incoming.po_id,
+            po_item_id: lot.po_item_id,
+            type: "REVERSAL",
+            qty: lot.received_qty,
+            missing_qty: 0,
+            reversal_of_item_id: original.id,
+            reversal_reason: data.reason.trim(),
+            stock_movement_id: posting!.movement_id,
+            created_by: actor.email,
+        },
+    });
+    const correctionId = crypto.randomUUID();
+    await tx.qCIncomingCorrection.create({
+        data: {
+            id: correctionId,
+            slug: `qcx-${crypto.randomUUID()}`,
+            incoming_id: incoming.id,
+            kind: "RECEIVE",
+            lot_id: lot.id,
+            reversal_receipt_item_id: reversalItemId,
+            reason: data.reason.trim(),
+            posting_group_id: postingGroupId,
+            occurred_on: occurredOn.date,
+            created_by: actor.email,
+            created_by_id: actor.id,
+        },
+    });
+    await tx.qCLot.update({
+        where: { id: lot.id },
+        data: { accepted_qty: 0, hold_qty: 0, version: { increment: 1 } },
+    });
+    await tx.qCIncomingItem.update({ where: { id: lot.incoming_item_id }, data: { received_qty: { decrement: lot.received_qty } } });
+    await refreshIncomingStatuses(tx, [incoming.id], { reason: data.reason.trim(), actorEmail: actor.email });
+    await updatePurchaseOrderCoverage(tx, incoming.po_id, data.expected_po_version!, actor.email);
+    await writeAuditEvents(tx, [{
+        event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
+        source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
+        payload: { kind: "RECEIVE", source_event_slug: data.source_event_slug, qty: lot.received_qty.toFixed(2) },
+    }]);
+}
+
+async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
+    const count = await tx.qCCount.findFirst({
+        where: { incoming_id: incoming.id, slug: data.source_event_slug },
+        include: { corrections: { select: { id: true } }, receipt_correction: { select: { id: true, delta_qty: true } } },
+    });
+    if (!count) throw qcNotFound("Hitung sumber koreksi tidak ditemukan pada Incoming ini");
+    const [lot] = await lockLots(tx, [count.lot_id]);
+    if (!lot) throw qcNotFound("Lot tidak ditemukan");
+    if (count.corrections.length > 0) throw stateInvalid("Hitung sudah dikoreksi");
+    const active = await tx.qCCount.findMany({
+        where: { lot_id: lot.id, corrections: { none: {} } },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
+        select: { id: true },
+    });
+    if (active[0]?.id !== count.id) throw stateInvalid("Hanya hitung terakhir lot yang dapat dikoreksi");
+    // Dependency guard before any ledger posting (R3-F6): decisions, issues, loans, and handovers block the reversal.
+    if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan, pengeluaran, atau penyerahan; selesaikan dokumen terkait");
+    if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
+
+    const delta = count.delta_qty.negated();
+    const postingGroupId = delta.isZero() ? null : crypto.randomUUID();
+    const correctionId = crypto.randomUUID();
+    await tx.qCIncomingCorrection.create({
+        data: {
+            id: correctionId,
+            slug: `qcx-${crypto.randomUUID()}`,
+            incoming_id: incoming.id,
+            kind: "COUNT",
+            count_id: count.id,
+            reason: data.reason.trim(),
+            posting_group_id: postingGroupId,
+            occurred_on: occurredOn.date,
+            created_by: actor.email,
+            created_by_id: actor.id,
+        },
+    });
+    if (!delta.isZero()) {
+        await tx.purchaseReceiptQuantityCorrection.create({
+            data: {
+                slug: `prqc-${crypto.randomUUID()}`,
+                po_id: incoming.po_id,
+                po_item_id: lot.po_item_id,
+                receipt_item_id: lot.receipt_item_id,
+                incoming_correction_id: correctionId,
+                reversal_of_id: count.receipt_correction!.id,
+                delta_qty: delta,
+                occurred_on: occurredOn.date,
+                created_by: actor.email,
+            },
+        });
+        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+        await postStockEntries(tx, [{
+            entity_type: "RM", entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD",
+            period_month: occurredOn.period, delta,
+        }], { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC count correction reversal" });
+    }
+    await tx.qCLot.update({
+        where: { id: lot.id },
+        data: {
+            accepted_qty: { increment: delta },
+            hold_qty: { increment: delta },
+            // The lot returns to QUANTITY_CHECK when no active count remains.
+            ...(active.length === 1 && { counted_at: null }),
+            version: { increment: 1 },
+        },
+    });
+    await refreshIncomingStatuses(tx, [incoming.id]);
+    if (!delta.isZero()) await updatePurchaseOrderCoverage(tx, incoming.po_id, data.expected_po_version!, actor.email);
+    await writeAuditEvents(tx, [{
+        event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
+        source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
+        payload: { kind: "COUNT", source_event_slug: data.source_event_slug, delta_qty: delta.toFixed(2) },
+    }]);
+}
+
+/**
+ * Reverses one source event once (RECEIVE lot, COUNT, or DECISION) on the server date after its dependency
+ * guards. RECEIVE and COUNT change the supplier coverage, so they need the category reverse key and the PO version.
+ */
+export const correct = async (slug: string, data: CorrectIncomingInput, actor: QCActor): Promise<IncomingResult> => {
+    const idempotency: QCIdempotency = {
+        scope: qcScope("QC_INCOMING_CORRECT", actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({
+            slug, expected_version: data.expected_version, expected_po_version: data.expected_po_version,
+            correction_kind: data.correction_kind, source_event_slug: data.source_event_slug, reason: data.reason.trim(),
+        }),
+    };
+    const replay = await replayBeforeTransaction(idempotency);
+    if (replay) return replay;
+    const occurredOn = serverBusinessDate();
+    const identity = await findIncomingIdentity(slug);
+    const affectsCoverage = data.correction_kind !== "DECISION";
+
+    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+        let po: LockedPo | null = null;
+        if (affectsCoverage) {
+            po = await lockPurchaseOrder(tx, identity.po_id);
+            assertPurchaseCategory(actor, po, "reverse");
+        } else {
+            const supplier = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: identity.po_id }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
+            assertPurchaseCategory(actor, supplier.supplier, "read");
+        }
+        const incoming = await lockIncoming(tx, identity.id);
+        const concurrent = await findQcReplay(tx, idempotency);
+        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
+        if (incoming.version !== data.expected_version) throw staleVersion();
+        if (po && po.version !== data.expected_po_version) throw staleVersion();
+        const context: CorrectionContext = { tx, incoming, po, data, actor, occurredOn, idempotency };
+        if (data.correction_kind === "RECEIVE") await correctReceive(context);
+        else if (data.correction_kind === "COUNT") await correctCount(context);
+        else await correctDecision(context);
+        return { id: incoming.id, replayed: false };
+    }, TX_OPTIONS));
+};
+
+async function correctDecision(_context: CorrectionContext): Promise<void> {
+    throw stateInvalid("Koreksi keputusan belum tersedia");
+}

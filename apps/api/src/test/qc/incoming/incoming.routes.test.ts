@@ -133,3 +133,49 @@ describe("POST /qc/incoming/:slug/receive", () => {
         expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
     });
 });
+
+describe("POST /qc/incoming/:slug/counts and /corrections", () => {
+    const receiveOne = async () => {
+        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }))).json() as IncomingBody;
+        const received = await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
+        });
+        return (await received.json()) as { data: { slug: string; version: number; po: { version: number }; items: Array<{ lots: Array<{ slug: string; version: number; counts: Array<{ slug: string }> }> }> } };
+    };
+
+    test("counts need qc:incoming:count and the category receive key; 201 then corrections need qc:incoming:correct", async () => {
+        const { data } = await receiveOne();
+        const lot = data.items[0]!.lots[0]!;
+        const countPath = `${BASE}/${data.slug}/counts`;
+        const countBody = {
+            expected_version: data.version, expected_po_version: data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
+        };
+        const noCount = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingReceive, ...LOCAL_PURCHASE_KEYS]);
+        expect((await send(noCount, "POST", countPath, countBody)).status).toBe(403);
+        expect((await send(tokens.local, "POST", countPath, { ...countBody, count_items: [{ ...countBody.count_items[0], actual_qty: undefined }] })).status).toBe(422);
+        expect((await send(tokens.local, "POST", countPath, { ...countBody, count_items: [{ ...countBody.count_items[0], reason: undefined }] })).status).toBe(422);
+        const counted = await send(tokens.local, "POST", countPath, countBody);
+        expect(counted.status).toBe(201);
+        const countedBody = await counted.json() as { data: { version: number; po: { version: number }; items: Array<{ lots: Array<{ counts: Array<{ slug: string }> }> }> } };
+        expect(ResponseQCIncomingSchema.safeParse(countedBody.data).success).toBe(true);
+        expect((await send(tokens.local, "POST", countPath, countBody)).status).toBe(200);
+
+        const correctionPath = `${BASE}/${data.slug}/corrections`;
+        const correctionBody = {
+            expected_version: countedBody.data.version, expected_po_version: countedBody.data.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT", source_event_slug: countedBody.data.items[0]!.lots[0]!.counts[0]!.slug, reason: "Salah hitung",
+        };
+        const noCorrect = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
+        expect((await send(noCorrect, "POST", correctionPath, correctionBody)).status).toBe(403);
+        // RECEIVE and COUNT corrections also need the Purchase category reverse key.
+        const noReverse = await token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        expect((await send(noReverse, "POST", correctionPath, correctionBody)).status).toBe(403);
+        expect((await send(tokens.local, "POST", correctionPath, { ...correctionBody, expected_po_version: undefined })).status).toBe(422);
+        expect((await send(tokens.local, "POST", correctionPath, { ...correctionBody, correction_kind: "OTHER" })).status).toBe(422);
+        const corrected = await send(tokens.local, "POST", correctionPath, correctionBody);
+        expect(corrected.status).toBe(201);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: "Corrected QC Incoming" } } })).toBe(1);
+    });
+});

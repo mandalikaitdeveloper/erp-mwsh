@@ -11,7 +11,16 @@ import {
     RequestQCIncomingSchema,
     validateQCIncomingRequest,
 } from "./incoming.schema.js";
-import { cancelHandler, createHandler, detailHandler, listHandler, receiveHandler, updateHandler } from "./incoming.controller.js";
+import {
+    cancelHandler,
+    correctionHandler,
+    countHandler,
+    createHandler,
+    detailHandler,
+    listHandler,
+    receiveHandler,
+    updateHandler,
+} from "./incoming.controller.js";
 
 const incomingRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -40,6 +49,20 @@ const ReceiveIncomingSchema = RequestQCIncomingSchema
     .required({ expected_version: true, expected_po_version: true, received_on: true })
     .extend({ items: z.array(ReceiveItemSchema).min(1, "Minimal 1 item").max(100, "Maksimal 100 item") })
     .superRefine(validateQCIncomingRequest);
+const CountIncomingSchema = RequestQCIncomingSchema
+    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, count_items: true })
+    .required({ expected_version: true, expected_po_version: true, count_items: true })
+    .superRefine(validateQCIncomingRequest);
+// RECEIVE and COUNT corrections change the supplier coverage, so they carry the PO version.
+const CorrectIncomingSchema = RequestQCIncomingSchema
+    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, correction_kind: true, source_event_slug: true, reason: true })
+    .required({ expected_version: true, correction_kind: true, source_event_slug: true, reason: true })
+    .superRefine((value, ctx) => {
+        validateQCIncomingRequest(value, ctx);
+        if (value.correction_kind !== "DECISION" && value.expected_po_version === undefined) {
+            ctx.addIssue({ code: "custom", path: ["expected_po_version"], message: "Versi PO wajib untuk koreksi penerimaan atau hitung" });
+        }
+    });
 const CancelIncomingSchema = RequestQCIncomingSchema
     .pick({ expected_version: true, idempotency_key: true, reason: true })
     .required({ expected_version: true, reason: true });
@@ -68,6 +91,21 @@ incomingRoute.post(
     validate("param", ParamQCIncomingSchema),
     validate("json", ReceiveIncomingSchema),
     receiveHandler,
+);
+
+incomingRoute.post(
+    "/:slug/counts",
+    requirePerm(PERMISSIONS.qc.incomingCount),
+    validate("param", ParamQCIncomingSchema),
+    validate("json", CountIncomingSchema),
+    countHandler,
+);
+incomingRoute.post(
+    "/:slug/corrections",
+    requirePerm(PERMISSIONS.qc.incomingCorrect),
+    validate("param", ParamQCIncomingSchema),
+    validate("json", CorrectIncomingSchema),
+    correctionHandler,
 );
 
 export default incomingRoute;

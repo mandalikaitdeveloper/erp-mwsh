@@ -52,3 +52,22 @@ export const receiveHandler = async (c: QCContext) => {
         `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}`);
     return sendSuccess(c, { ...incoming, replayed }, 201);
 };
+
+export const countHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const body = getValidated<incomingService.CountIncomingInput>(c, "json");
+    const { incoming, replayed } = await incomingService.recordCounts(slug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
+    await logActivity(c, "CREATE", `Counted QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.count_items.length} lot`);
+    return sendSuccess(c, { ...incoming, replayed }, 201);
+};
+
+export const correctionHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const body = getValidated<incomingService.CorrectIncomingInput>(c, "json");
+    const { incoming, replayed } = await incomingService.correct(slug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
+    await logActivity(c, "CREATE",
+        `Corrected QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.correction_kind} ${body.source_event_slug} (${body.reason})`);
+    return sendSuccess(c, { ...incoming, replayed }, 201);
+};

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Prisma, type QCAuditEventType } from "@prisma/client";
+import { Prisma, type QCAuditEventType, type QCIncomingStatus } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
@@ -211,3 +211,62 @@ export const toQcAttachment = (row: AttachmentRow, ownerVersion?: number): Respo
     size_bytes: row.size_bytes, uploaded_by: row.uploaded_by, created_at: row.created_at, deleted_at: row.deleted_at,
     ...(ownerVersion !== undefined && { owner_version: ownerVersion }),
 });
+
+// ─── Lots and Incoming status ────────────────────────────────────────────────
+/** Locks lots in id order (lock order: PO, Incoming, lots, documents, balances) and returns their current rows. */
+export async function lockLots(tx: QCClient, ids: readonly string[]) {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
+    return tx.qCLot.findMany({
+        where: { id: { in: unique } },
+        include: { receive_corrections: { select: { id: true } } },
+        orderBy: { id: "asc" },
+    });
+}
+export type LockedLot = Awaited<ReturnType<typeof lockLots>>[number];
+
+/** Custody outside HOLD (decision, Goods Issue, loan, allocation, or handover) blocks a recount or a correction. */
+export const hasDownstream = (lot: Pick<LockedLot, "good_qty" | "reject_qty" | "issued_permanent_qty" | "loan_outstanding_qty" | "handed_over_qty" | "allocated_good_qty">): boolean =>
+    [lot.good_qty, lot.reject_qty, lot.issued_permanent_qty, lot.loan_outstanding_qty, lot.handed_over_qty, lot.allocated_good_qty]
+        .some((value) => new Prisma.Decimal(value).gt(0));
+
+type StatusLot = { counted_at: Date | null; hold_qty: Prisma.Decimal.Value; loan_outstanding_qty: Prisma.Decimal.Value; corrected: boolean };
+
+/**
+ * Incoming inspection status from its lots (spec §12): a lot without a count keeps QUANTITY_CHECK; HOLD or an
+ * outstanding loan keeps QUALITY_CHECK; otherwise INSPECTION_COMPLETED. All lots corrected by RECEIVE → CANCELLED.
+ */
+export function deriveIncomingStatus(lots: readonly StatusLot[]): Exclude<QCIncomingStatus, "AWAITING_RECEIPT"> {
+    const active = lots.filter((lot) => !lot.corrected);
+    if (active.length === 0) return "CANCELLED";
+    if (active.some((lot) => lot.counted_at === null)) return "QUANTITY_CHECK";
+    if (active.some((lot) => new Prisma.Decimal(lot.hold_qty).gt(0) || new Prisma.Decimal(lot.loan_outstanding_qty).gt(0))) return "QUALITY_CHECK";
+    return "INSPECTION_COMPLETED";
+}
+
+/** Recomputes the status of received Incoming documents and increments their version (caller holds their locks). */
+export async function refreshIncomingStatuses(tx: QCClient, incomingIds: readonly string[], cancel?: { reason: string; actorEmail: string }): Promise<void> {
+    const incomings = await tx.qCIncoming.findMany({
+        where: { id: { in: [...new Set(incomingIds)] } },
+        select: {
+            id: true, status: true,
+            lots: { select: { counted_at: true, hold_qty: true, loan_outstanding_qty: true, receive_corrections: { select: { id: true } } } },
+        },
+    });
+    for (const incoming of incomings) {
+        const status = incoming.status === "AWAITING_RECEIPT"
+            ? incoming.status
+            : deriveIncomingStatus(incoming.lots.map((lot) => ({ ...lot, corrected: lot.receive_corrections.length > 0 })));
+        await tx.qCIncoming.update({
+            where: { id: incoming.id },
+            data: {
+                status,
+                version: { increment: 1 },
+                ...(status === "CANCELLED" && incoming.status !== "CANCELLED" && cancel && {
+                    cancel_reason: cancel.reason, cancelled_by: cancel.actorEmail, cancelled_at: new Date(),
+                }),
+            },
+        });
+    }
+}
