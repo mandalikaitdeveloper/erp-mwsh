@@ -42,3 +42,13 @@ export const cancelHandler = async (c: QCContext) => {
     if (!replayed) await logActivity(c, "UPDATE", `Cancelled QC Incoming ${incoming.incoming_number} (${incoming.slug}): ${body.reason}`);
     return sendSuccess(c, { ...incoming, replayed }, 200);
 };
+
+export const receiveHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCIncomingDTO>(c, "param");
+    const body = getValidated<incomingService.ReceiveIncomingInput>(c, "json");
+    const { incoming, replayed } = await incomingService.receive(slug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
+    await logActivity(c, "CREATE",
+        `Received QC Incoming ${incoming.incoming_number} (${incoming.slug}) into HOLD, receipt ${incoming.receipt?.receipt_number ?? "-"}`);
+    return sendSuccess(c, { ...incoming, replayed }, 201);
+};

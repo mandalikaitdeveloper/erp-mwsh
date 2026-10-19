@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { ConflictError } from "../../../../lib/errors.js";
 import {
     derivePurchaseOrderStatusFromCoverage,
     deriveSupplierCoverage,
@@ -205,4 +206,22 @@ export function summarizeSupplierCoverage(rows: readonly SupplierCoverageRow[]):
         legacy_settled_missing_qty: toQty(sum((row) => row.legacy_missing_qty)),
         supplier_open_qty: toQty(sum((row) => row.open_qty)),
     };
+}
+
+/**
+ * Monthly Purchase receipt number (RCV-YYYYMM-0001) from the shared document sequence, for receipts
+ * that QC Incoming posts. The sequence row lock serializes the number inside the caller's transaction.
+ */
+export async function nextPurchaseReceiptNumber(db: SupplierCoverageDb, period: Date): Promise<string> {
+    const periodKey = `${period.getUTCFullYear()}${String(period.getUTCMonth() + 1).padStart(2, "0")}`;
+    const [row] = await db.$queryRaw<Array<{ sequence_value: number }>>`
+        INSERT INTO purchase_document_sequences (document_type, period_key, next_value, updated_at)
+        VALUES ('RECEIPT', ${periodKey}, 2, NOW())
+        ON CONFLICT (document_type, period_key)
+        DO UPDATE SET next_value = purchase_document_sequences.next_value + 1, updated_at = NOW()
+        WHERE purchase_document_sequences.next_value <= 9999
+        RETURNING next_value - 1 AS sequence_value
+    `;
+    if (!row) throw new ConflictError("Nomor receipt bulanan sudah habis", "PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED");
+    return `RCV-${periodKey}-${String(row.sequence_value).padStart(4, "0")}`;
 }

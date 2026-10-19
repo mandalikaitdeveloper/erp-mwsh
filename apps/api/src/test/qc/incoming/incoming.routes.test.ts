@@ -6,7 +6,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { cleanupQcIncoming, createInput, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
+import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
 
 // Q04 Langkah 5: every Incoming route has a validator and a permission (QC-24).
 const BASE = "/api/app/qc/incoming";
@@ -104,5 +104,32 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
         const replay = await send(tokens.local, "POST", `${BASE}/${slug}/cancel`, { expected_version: 2, idempotency_key: cancelKey, reason: "Batal" });
         expect(replay.status).toBe(200);
         expect(await prisma.loggingActivity.count({ where: { description: { contains: `Cancelled QC Incoming` } } })).toBe(1);
+    });
+});
+
+describe("POST /qc/incoming/:slug/receive", () => {
+    test("needs qc:incoming:receive; 201 once, 200 on retry, 422 on create-only fields or a missing received_on", async () => {
+        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx))).json() as IncomingBody;
+        const path = `${BASE}/${created.data.slug}/receive`;
+        const payload = {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60, supplier_batch: "B-ROUTE" }],
+        };
+        expect((await app.request(path, { method: "POST", body: JSON.stringify(payload) })).status).toBe(401);
+        const noReceive = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCreate, ...LOCAL_PURCHASE_KEYS]);
+        expect((await send(noReceive, "POST", path, payload)).status).toBe(403);
+        expect((await send(tokens.local, "POST", path, { ...payload, received_on: undefined })).status).toBe(422);
+        expect((await send(tokens.local, "POST", path, { ...payload, items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60, sj_qty: 60 }] })).status).toBe(422);
+        expect((await send(tokens.local, "POST", path, { ...payload, items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 0 }] })).status).toBe(422);
+
+        const first = await send(tokens.local, "POST", path, payload);
+        expect(first.status).toBe(201);
+        const body = await first.json() as IncomingBody;
+        expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
+        expect(body.data.status).toBe("QUANTITY_CHECK");
+        const retry = await send(tokens.local, "POST", path, payload);
+        expect(retry.status).toBe(200);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: `Received QC Incoming` } } })).toBe(1);
+        expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
     });
 });

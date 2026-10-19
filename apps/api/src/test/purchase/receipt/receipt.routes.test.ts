@@ -9,6 +9,9 @@ import {
   seedReceivedPo,
   seedOrderedPo,
 } from "./receipt.fixtures.js";
+import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { cleanupQcIncoming, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 
 let receiptCreateToken: string;
 let receiptReverseToken: string;
@@ -19,7 +22,10 @@ const ACTOR = "receipt-route@test.local";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
 
-afterEach(cleanupReceiptFixtures);
+afterEach(async () => {
+  await cleanupQcIncoming();
+  await cleanupReceiptFixtures();
+});
 
 beforeAll(async () => {
   receiptCreateToken = await encryptAccess({
@@ -101,7 +107,8 @@ describe("receipt route auth matrix", () => {
     expect(res.status).toBe(403);
   });
 
-  test("system position bypasses permission checks", async () => {
+  // QC cutover (Q05): the system position passes the permission check, then the direct receipt is refused.
+  test("system position bypasses permission checks and reaches the QC cutover guard", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const res = await app.request(
       `/api/app/purchase/po/${fixture.po_slug}/receipts`,
@@ -118,12 +125,13 @@ describe("receipt route auth matrix", () => {
         }),
       },
     );
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "QC_RECEIPT_REQUIRED" });
   });
 });
 
 describe("receipt route lifecycle", () => {
-  test("201 posts a receipt whose real serialized response parses the shared schema", async () => {
+  test("400 QC_RECEIPT_REQUIRED: a new direct receipt goes through QC Incoming and changes nothing", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const response = await app.request(
       `/api/app/purchase/po/${fixture.po_slug}/receipts`,
@@ -140,14 +148,37 @@ describe("receipt route lifecycle", () => {
         }),
       },
     );
-    expect(response.status).toBe(201);
-    const body = await response.json() as { data: object };
-    expect(ResponsePurchaseReceiptSchema.safeParse(body.data).success).toBe(true);
-    expect((body.data as { items: Array<{ missing_qty: number }> }).items[0]!.missing_qty).toBe(2);
-    expect(body.data).not.toHaveProperty("stock_movement_id");
-    expect((body.data as { items: object[] }).items[0]).not.toHaveProperty(
-      "stock_movement_id",
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "QC_RECEIPT_REQUIRED" });
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(0);
+    expect(await prisma.rMStock.count({ where: { rm_id: fixture.rm_ids[0]! } })).toBe(0);
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id } });
+    expect(po).toMatchObject({ status: "ORDERED", version: 1 });
+  });
+
+  test("400 QC_RECEIPT_REQUIRED: the legacy reversal cannot reverse a receipt item of a QC lot", async () => {
+    const ctx = await seedQcContext({ ordered: [10] });
+    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
+    const { incoming: received } = await incomingService.receive(incoming.slug, {
+      expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+      items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 10 }],
+    }, SYSTEM_ACTOR);
+    const response = await app.request(
+      `/api/app/purchase/po/receipts/${received.receipt!.slug}/reverse`,
+      {
+        method: "POST",
+        headers: json(superToken),
+        body: JSON.stringify({
+          expected_version: received.po.version,
+          idempotency_key: crypto.randomUUID(),
+          receipt_item_slug: received.items![0]!.lots[0]!.receipt_item_slug,
+          reason: "Coba reversal langsung",
+        }),
+      },
     );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "QC_RECEIPT_REQUIRED" });
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
   });
 
   test("201 reversal parses the shared schema and persists activity", async () => {
@@ -278,6 +309,7 @@ describe("receipt route lifecycle", () => {
     expect(response.status).toBe(404);
   });
 
+  // A receipt posted before the cutover stays replayable with its original key and payload.
   test("exact receipt retry returns the original 201 response without duplicating the receipt", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const idempotencyKey = crypto.randomUUID();
@@ -291,13 +323,10 @@ describe("receipt route lifecycle", () => {
       notes: null,
     };
 
-    const first = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
-      method: "POST",
-      headers: json(receiptCreateToken),
-      body: JSON.stringify(body),
-    });
-    const firstBody = await first.json() as { data: unknown };
-    const firstData = ResponsePurchaseReceiptSchema.parse(firstBody.data);
+    const firstData = ResponsePurchaseReceiptSchema.parse(await receiptServiceModule.createReceipt(fixture.po_slug, {
+      ...body,
+      receipt_date: new Date(body.receipt_date),
+    }, ACTOR, { id: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:receive"], is_system: false, email: ACTOR }));
     const activityCountAfterFirst = await prisma.loggingActivity.count({ where: { email: ACTOR } });
 
     const retry = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
@@ -309,7 +338,6 @@ describe("receipt route lifecycle", () => {
     const retryData = ResponsePurchaseReceiptSchema.parse(retryBody.data);
     const activityCountAfterRetry = await prisma.loggingActivity.count({ where: { email: ACTOR } });
 
-    expect(first.status).toBe(201);
     expect(retry.status).toBe(201);
     expect(retryData).toEqual(firstData);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(1);
@@ -317,33 +345,21 @@ describe("receipt route lifecycle", () => {
     expect(activityCountAfterRetry).toBe(activityCountAfterFirst);
   });
 
+  // The legacy writer is service-only after the cutover; its audit still rolls back the receipt.
   test("rolls back a new receipt when its transactional audit cannot be written", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const oversizedActor = `${"a".repeat(101)}@test.local`;
-    const oversizedActorToken = await encryptAccess({
-      sub: TEST_STAFF_ID,
-      role: "staff",
-      perms: ["purchase:po:local:receive"],
-      is_system: false,
-      email: oversizedActor,
-    });
     const receiptCountBefore = await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } });
     const activityCountBefore = await prisma.loggingActivity.count({ where: { email: oversizedActor } });
 
-    const response = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
-      method: "POST",
-      headers: json(oversizedActorToken),
-      body: JSON.stringify({
-        expected_version: fixture.version,
-        idempotency_key: crypto.randomUUID(),
-        warehouse_slug: fixture.warehouse_slug,
-        receipt_date: new Date().toISOString(),
-        items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
-        notes: null,
-      }),
-    });
+    await expect(receiptServiceModule.createReceipt(fixture.po_slug, {
+      expected_version: fixture.version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
+      notes: null,
+    }, oversizedActor, { id: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:receive"], is_system: false, email: oversizedActor })).rejects.toThrow();
 
-    expect(response.status).toBe(500);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(receiptCountBefore);
     expect(await prisma.loggingActivity.count({ where: { email: oversizedActor } })).toBe(activityCountBefore);
   });
@@ -368,21 +384,14 @@ describe("receipt route lifecycle", () => {
       where: { rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
       orderBy: { period_month: "asc" },
     });
-    const response = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
-      method: "POST",
-      headers: json(receiptCreateToken),
-      body: JSON.stringify({
-        expected_version: 1,
-        idempotency_key: crypto.randomUUID(),
-        warehouse_slug: fixture.warehouse_slug,
-        receipt_date: new Date().toISOString(),
-        items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
-        notes: null,
-      }),
-    });
-
-    expect(response.status).toBe(409);
-    expect(await response.clone().json()).toMatchObject({
+    // The legacy writer keeps its stale-version guard (service-only after the QC cutover).
+    await expect(receiptServiceModule.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
+      notes: null,
+    }, ACTOR, { id: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:receive"], is_system: false, email: ACTOR })).rejects.toMatchObject({
       code: "STALE_PURCHASE_ORDER_VERSION",
       message: "Versi Purchase Order sudah berubah; muat ulang data",
     });
