@@ -55,19 +55,56 @@ const assertStockRoleMatchesType = (stockRole: WarehouseStockRole, type: readonl
     }
 };
 
-// The role is fixed once stock history or a PO reference exists (contract §3).
+// The role is fixed once stock history, a PO reference, or a QC document reference exists (contract §3).
 const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
-    const [rmStock, fgStock, movement, po, receipt] = await Promise.all([
+    const [rmStock, fgStock, movement, po, receipt, qcIncoming, qcIssue, qcHandover] = await Promise.all([
         tx.rMStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.fGStock.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.stockMovement.findFirst({ where: { location_id: warehouseId }, select: { id: true } }),
         tx.purchaseOrder.findFirst({ where: { destination_warehouse_id: warehouseId }, select: { id: true } }),
         tx.purchaseReceipt.findFirst({ where: { warehouse_id: warehouseId }, select: { id: true } }),
+        tx.qCIncoming.findFirst({ where: { OR: [{ qc_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
+        tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId }, select: { id: true } }),
+        tx.qCHandover.findFirst({ where: { OR: [{ source_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }] }, select: { id: true } }),
     ]);
-    if (rmStock || fgStock || movement || po || receipt) {
+    if (rmStock || fgStock || movement || po || receipt || qcIncoming || qcIssue || qcHandover) {
         throw new BadRequestError(
             "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO",
             "WAREHOUSE_STOCK_ROLE_LOCKED",
+        );
+    }
+};
+
+// A warehouse with an active QC Incoming, QC stock, open loan, or open handover cannot be archived (contract §3).
+const assertNoActiveQcDocuments = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
+    const [incoming, lot, loan, handover] = await Promise.all([
+        tx.qCIncoming.findFirst({
+            where: {
+                OR: [{ qc_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }],
+                status: { in: ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK"] },
+            },
+            select: { id: true },
+        }),
+        tx.qCLot.findFirst({
+            where: {
+                OR: [{ qc_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }],
+                AND: [{ OR: [{ good_qty: { gt: 0 } }, { hold_qty: { gt: 0 } }, { reject_qty: { gt: 0 } }, { loan_outstanding_qty: { gt: 0 } }] }],
+            },
+            select: { id: true },
+        }),
+        tx.qCIssue.findFirst({ where: { qc_warehouse_id: warehouseId, type: "LOAN", status: { in: ["POSTED", "PARTIALLY_RETURNED"] } }, select: { id: true } }),
+        tx.qCHandover.findFirst({
+            where: {
+                OR: [{ source_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }],
+                status: { in: ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED"] },
+            },
+            select: { id: true },
+        }),
+    ]);
+    if (incoming || lot || loan || handover) {
+        throw new BadRequestError(
+            "Gudang masih memiliki dokumen QC aktif (Incoming, stok QC, pinjaman, atau penyerahan)",
+            "WAREHOUSE_QC_DOCUMENT_ACTIVE",
         );
     }
 };
@@ -207,9 +244,14 @@ export const softDelete = async (slug: string, actorEmail: string): Promise<{ de
     }
 
     try {
-        await prisma.warehouse.update({
-            where: { id: w.id },
-            data:  { deleted_at: new Date(), updated_by: actorEmail },
+        await prisma.$transaction(async (tx) => {
+            // Row lock first: QC writers hold FOR SHARE on this row, so no QC document attaches during the check.
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${w.id} FOR UPDATE`;
+            await assertNoActiveQcDocuments(tx, w.id);
+            await tx.warehouse.update({
+                where: { id: w.id },
+                data:  { deleted_at: new Date(), updated_by: actorEmail },
+            });
         });
         return { deleted: true };
     } catch (err) {

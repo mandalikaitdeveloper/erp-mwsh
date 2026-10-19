@@ -3,6 +3,8 @@ import prisma from "../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
 import * as warehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
+import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
+import { cleanupQcIncoming, createInput, seedQcContext, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
 
 const ACTOR = "wh.test@test.local";
 
@@ -209,5 +211,27 @@ describe("warehouse stock_role (S05)", () => {
         expect(qc.items.map((w) => w.name)).toEqual(["WH-TEST-Role List QC"]);
         const std = await warehouseService.list({ search: "WH-TEST-Role List", stock_role: "STANDARD", page: 1, take: 25 });
         expect(std.items.map((w) => w.name)).toEqual(["WH-TEST-Role List Std"]);
+    });
+});
+
+describe("warehouse guard for active QC documents (Q04)", () => {
+    afterEach(cleanupQcIncoming);
+
+    test("a QC warehouse with an Incoming keeps its role and cannot be archived while the Incoming is active", async () => {
+        const ctx = await seedQcContext({ ordered: [10] });
+        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
+        await expect(warehouseService.update(ctx.qcWarehouse.slug, { stock_role: "STANDARD" }, ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_STOCK_ROLE_LOCKED", statusCode: 400 });
+        await expect(warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
+        // The RM destination of an active Incoming cannot be archived either.
+        await expect(warehouseService.softDelete(ctx.destination.slug, ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
+
+        await incomingService.cancel(incoming.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
+        expect(await warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
+        // History stays: the role remains locked after the Incoming is cancelled.
+        await expect(warehouseService.update(ctx.qcWarehouse.slug, { stock_role: "STANDARD" }, ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
     });
 });

@@ -1,0 +1,213 @@
+import { createHash } from "node:crypto";
+import { Prisma, type QCAuditEventType } from "@prisma/client";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
+import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
+import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
+import type { RequestUser } from "../../../../types/index.js";
+
+// Shared QC helpers for the incoming, issue, handover, and attachment services.
+// Helpers take the caller's Prisma.TransactionClient; only services import config/prisma.
+
+export type QCClient = Prisma.TransactionClient;
+export type QCActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system">;
+
+// ─── Errors (contract §12) ───────────────────────────────────────────────────
+export const qcNotFound = (message = "Dokumen QC tidak ditemukan") => new NotFoundError(message, "QC_DOCUMENT_NOT_FOUND");
+export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
+export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
+export const postingConflict = () => new ConflictError("Posting QC bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
+export const stateInvalid = (message: string) => new BadRequestError(message, "QC_STATE_INVALID");
+export const quantityMismatch = (message: string) => new BadRequestError(message, "QC_QUANTITY_MISMATCH");
+export const downstreamExists = (message: string) => new BadRequestError(message, "QC_DOWNSTREAM_EXISTS");
+export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukupi") => new BadRequestError(message, "STOCK_INSUFFICIENT");
+export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
+export const approvalActorInvalid = (message: string) => new BadRequestError(message, "QC_APPROVAL_ACTOR_INVALID");
+
+/** A unique violation that is not an application error: a concurrent request committed first. */
+export const isConcurrentUniqueViolation = (err: unknown): boolean => !(err instanceof AppError) && isPrismaUniqueError(err);
+
+// ─── Purchase category access (contract §5) ─────────────────────────────────
+// QC access that shows PO references needs the Purchase category key; QC keys never grant it.
+export type PurchaseCategoryAction = "read" | "receive" | "reverse";
+type SupplierCategory = { is_fragrance: boolean; source: "LOCAL" | "IMPORT" };
+
+const CATEGORY_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseCategoryAction, PermissionKey>> = {
+    FRAGRANCE: { read: PERMISSIONS.purchase.fragranceRead, receive: PERMISSIONS.purchase.fragranceReceive, reverse: PERMISSIONS.purchase.fragranceReverse },
+    IMPORT: { read: PERMISSIONS.purchase.importRead, receive: PERMISSIONS.purchase.importReceive, reverse: PERMISSIONS.purchase.importReverse },
+    LOCAL: { read: PERMISSIONS.purchase.localRead, receive: PERMISSIONS.purchase.localReceive, reverse: PERMISSIONS.purchase.localReverse },
+};
+
+export const purchaseCategoryOf = (supplier: SupplierCategory): PurchaseOrderCategoryDTO =>
+    supplier.is_fragrance ? "FRAGRANCE" : supplier.source === "IMPORT" ? "IMPORT" : "LOCAL";
+
+const holds = (actor: QCActor, key: PermissionKey) => actor.is_system || actor.perms.includes(key);
+
+export function assertPurchaseCategory(actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): void {
+    const key = CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)][action];
+    if (!holds(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
+}
+
+export const hasPurchaseCategory = (actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): boolean =>
+    holds(actor, CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)][action]);
+
+export const readablePurchaseCategories = (actor: QCActor): PurchaseOrderCategoryDTO[] =>
+    (Object.keys(CATEGORY_PERMISSIONS) as PurchaseOrderCategoryDTO[]).filter((category) => holds(actor, CATEGORY_PERMISSIONS[category].read));
+
+export const supplierCategoryWhere = (categories: readonly PurchaseOrderCategoryDTO[]): Prisma.SupplierWhereInput => ({
+    OR: categories.map((category): Prisma.SupplierWhereInput =>
+        category === "FRAGRANCE"
+            ? { is_fragrance: true }
+            : category === "IMPORT"
+              ? { is_fragrance: false, source: "IMPORT" }
+              : { is_fragrance: false, source: "LOCAL" }),
+});
+
+// ─── Business dates (Asia/Jakarta) ───────────────────────────────────────────
+// Same correction window as the stock adjustments: up to 6 months back, never a later month.
+const MAX_CORRECTION_MONTHS_BACK = 6;
+
+export type BusinessDate = { value: string; date: Date; period: Date };
+
+export function jakartaToday(): string {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+/** A requested business date: not after today (WIB) and inside the correction window. */
+export function resolveBusinessDate(value: string): BusinessDate {
+    const today = jakartaToday();
+    if (value > today) throw new BadRequestError("Tanggal tidak boleh melewati hari ini", "STOCK_DATE_INVALID");
+    const date = new Date(`${value}T00:00:00.000Z`);
+    const period = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+    const current = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
+    const monthsBack = (current.getUTCFullYear() - period.getUTCFullYear()) * 12 + (current.getUTCMonth() - period.getUTCMonth());
+    if (monthsBack < 0 || monthsBack > MAX_CORRECTION_MONTHS_BACK) {
+        throw new BadRequestError("Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)", "STOCK_DATE_INVALID");
+    }
+    return { value, date, period };
+}
+
+/** The server posting date (WIB) for counts, decisions, issues, corrections, and handovers. */
+export const serverBusinessDate = (): BusinessDate => resolveBusinessDate(jakartaToday());
+
+export const dateOnly = (value: Date): string => value.toISOString().slice(0, 10);
+
+// ─── Document numbers ────────────────────────────────────────────────────────
+const NUMBER_TARGETS = {
+    QCI: { table: Prisma.raw("qc_incomings"), column: Prisma.raw("incoming_number") },
+    LOT: { table: Prisma.raw("qc_lots"), column: Prisma.raw("lot_code") },
+    QCG: { table: Prisma.raw("qc_issues"), column: Prisma.raw("issue_number") },
+    QCH: { table: Prisma.raw("qc_handovers"), column: Prisma.raw("handover_number") },
+} as const;
+export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
+
+/**
+ * Monthly numbers per prefix (PREFIX-YYYYMM-00001). The advisory lock serializes the sequence;
+ * the unique key guards it. Callers take it after their domain locks (lock order in lib/stock-ledger.ts).
+ */
+export async function nextQcNumbers(tx: QCClient, prefix: QCNumberPrefix, count = 1): Promise<string[]> {
+    const target = NUMBER_TARGETS[prefix];
+    const head = `${prefix}-${jakartaToday().slice(0, 7).replace("-", "")}-`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${head}))`;
+    const [last] = await tx.$queryRaw<Array<{ number: string }>>`
+        SELECT ${target.column} AS number FROM ${target.table}
+        WHERE ${target.column} LIKE ${`${head}%`}
+        ORDER BY ${target.column} DESC
+        LIMIT 1
+    `;
+    const start = last ? Number(last.number.slice(head.length)) + 1 : 1;
+    return Array.from({ length: count }, (_value, index) => `${head}${String(start + index).padStart(5, "0")}`);
+}
+
+// ─── Idempotency and business audit ──────────────────────────────────────────
+type CanonicalValue = string | number | boolean | null | CanonicalValue[] | { [key: string]: CanonicalValue | undefined };
+
+const canonicalize = (value: CanonicalValue | undefined): CanonicalValue => {
+    if (value === undefined || value === null) return null;
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (typeof value === "object") {
+        return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalize(value[key])]));
+    }
+    return value;
+};
+
+/** SHA-256 of a canonical payload (sorted keys, undefined as null), including the expected versions. */
+export const qcRequestHash = (payload: { [key: string]: CanonicalValue | undefined }): string =>
+    createHash("sha256").update(JSON.stringify(canonicalize(payload))).digest("hex");
+
+/** Idempotency scope per operation and actor (pattern of the stock reject documents). */
+export const qcScope = (operation: string, actorId: string): string => `${operation}:${actorId}`;
+
+export type QCIdempotency = { scope: string; key: string; hash: string };
+export type QCAuditOwner = { incoming_id: string } | { issue_id: string } | { handover_id: string };
+
+export type QCAuditInput = {
+    event_type: QCAuditEventType;
+    owner: QCAuditOwner;
+    actor: Pick<QCActor, "id" | "email">;
+    lot_id?: string | null;
+    source_type?: string | null;
+    source_id?: string | null;
+    posting_group_id?: string | null;
+    idempotency?: QCIdempotency;
+    payload?: Prisma.InputJsonValue;
+};
+
+/** Writes one immutable business event. The primary event of a mutation carries the idempotency key. */
+export async function writeAuditEvents(tx: QCClient, events: readonly QCAuditInput[]): Promise<void> {
+    if (events.length === 0) return;
+    await tx.qCAuditEvent.createMany({
+        data: events.map((event) => ({
+            slug: `qca-${crypto.randomUUID()}`,
+            event_type: event.event_type,
+            incoming_id: "incoming_id" in event.owner ? event.owner.incoming_id : null,
+            issue_id: "issue_id" in event.owner ? event.owner.issue_id : null,
+            handover_id: "handover_id" in event.owner ? event.owner.handover_id : null,
+            lot_id: event.lot_id ?? null,
+            source_type: event.source_type ?? null,
+            source_id: event.source_id ?? null,
+            posting_group_id: event.posting_group_id ?? null,
+            idempotency_scope: event.idempotency?.scope ?? null,
+            idempotency_key: event.idempotency?.key ?? null,
+            request_hash: event.idempotency?.hash ?? null,
+            payload: event.payload ?? Prisma.JsonNull,
+            actor_id: event.actor.id,
+            actor_email: event.actor.email,
+        })),
+    });
+}
+
+export type QCReplay = { incoming_id: string | null; issue_id: string | null; handover_id: string | null; source_id: string | null };
+
+/** Returns the first result of an identical retry; the same key with another payload is a conflict. */
+export async function findQcReplay(client: Pick<QCClient, "qCAuditEvent">, idempotency: QCIdempotency): Promise<QCReplay | null> {
+    const event = await client.qCAuditEvent.findUnique({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: idempotency.scope, idempotency_key: idempotency.key } },
+        select: { request_hash: true, incoming_id: true, issue_id: true, handover_id: true, source_id: true },
+    });
+    if (!event) return null;
+    if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
+    return { incoming_id: event.incoming_id, issue_id: event.issue_id, handover_id: event.handover_id, source_id: event.source_id };
+}
+
+// ─── Quantities ──────────────────────────────────────────────────────────────
+export const dec = (value: Prisma.Decimal.Value): Prisma.Decimal => new Prisma.Decimal(value);
+// "+ 0" turns a negative zero into 0 on the wire.
+export const toQty = (value: Prisma.Decimal.Value): number => Number(new Prisma.Decimal(value).toFixed(2)) + 0;
+export const ZERO = new Prisma.Decimal(0);
+export const sumDecimal = <T>(rows: readonly T[], pick: (row: T) => Prisma.Decimal.Value): Prisma.Decimal =>
+    rows.reduce((total, row) => total.plus(pick(row)), new Prisma.Decimal(0));
+
+// ─── Attachments on aggregate responses ──────────────────────────────────────
+type AttachmentRow = {
+    slug: string; owner_type: "INCOMING" | "ISSUE" | "HANDOVER"; title: string; original_name: string; mime_type: string;
+    size_bytes: number; uploaded_by: string; created_at: Date; deleted_at: Date | null;
+};
+
+/** Wire attachment metadata; the internal file_key never leaves the service. */
+export const toQcAttachment = (row: AttachmentRow, ownerVersion?: number): ResponseQCAttachmentDTO => ResponseQCAttachmentSchema.parse({
+    slug: row.slug, owner_type: row.owner_type, title: row.title, original_name: row.original_name, mime_type: row.mime_type,
+    size_bytes: row.size_bytes, uploaded_by: row.uploaded_by, created_at: row.created_at, deleted_at: row.deleted_at,
+    ...(ownerVersion !== undefined && { owner_version: ownerVersion }),
+});
