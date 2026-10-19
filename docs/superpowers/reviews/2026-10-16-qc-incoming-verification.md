@@ -267,3 +267,48 @@ Status: selesai. Commit kontrak: `feat(shared): define QC incoming issue and han
 - Slot flamboyan_stock_test / Redis 4 dilepas sesudah commit Q02. Tidak ada runner aktif.
 - Database berisi 97 migration, termasuk 20261019090000_qc_incoming.
 - Jika migration Q01 berubah, pulihkan backup pre-Q01 lebih dahulu (scratchpad worker, sha256 prefix 098e3b6469581e6e).
+
+## Q17 documentation and Postman
+
+Integration A (Q17 Langkah 1–3 dan bagian dokumentasi Langkah 4). Worker: claude:claude-opus-5-5, Orca dispatch ctx_73a25604e2a6. Base 1bb76e39. Tidak ada perubahan source aplikasi.
+
+### Commit
+
+| SHA | Item |
+| --- | --- |
+| f9850f1c | API docs per scope: `apps/api/docs/application/qc/{incoming,issue,handover,attachment}/{README.md,frontend-integration.md}` |
+| aa53853b | Docs perilaku yang berubah: PO README dan FE, warehouse README dan FE, `DATABASE.md`, `docs/App/purchase/PRD.md` §17, `business-flow.md` §17, `docs/product-context.md` |
+| ee2f2017 | Folder Postman `QC` (32 request, 22 variabel `qc_*`) |
+| 3d3ae4fe | `docs/testing/qc-incoming-fe-uit.md` (semua kasus `Not run`) |
+
+### Perintah dan hasil
+
+| Cwd | Perintah | Exit | Hasil |
+| --- | --- | --- | --- |
+| apps/api | `bun run postman:validate` | 0 | JSON valid (501.5 KB) |
+| root | `bun run check:workflow` | 0 | 0 error |
+| root | `git diff --check 1bb76e39..HEAD` | 0 | Tidak ada masalah whitespace |
+| root | `sh .superpowers/pipeline/qc/int-a/run-live-check.sh` | 0 | 59 request, 0 mismatch |
+| root | hook pre-commit (parity, turbo check @erp/api dan @erp/web) pada setiap commit | 0 | Lulus; tanpa `--no-verify` |
+
+### Live check
+
+- Target: PostgreSQL `flamboyan_stock_test` (localhost) dan Redis db 4 dari `apps/api/.env.test`. Nama database dan Redis db divalidasi oleh skrip sebelum start. Tidak ada `apps/api/.env` di worktree.
+- API: `bun src/server.ts` sebagai child process (PID 8536), port 3999, `NODE_ENV=test`, env eksplisit dari `.env.test`.
+- Storage: stub S3 lokal di 127.0.0.1:3998 (menerima PUT dan DELETE). Tidak ada storage nyata yang dipakai.
+- Fixture: helper test `seedQcContext` (prefix receipt fixture) dan empat akun `live-qc-*@test.local` dengan token `is_system` untuk maker, Kepala QC, Kepala Gudang RM, dan penerima RM. Untuk kasus `WAREHOUSE_ARCHIVED`, skrip mengisi `deleted_at` gudang QC lalu mengosongkannya lagi.
+- Urutan: Incoming (create, replay, conflict, detail, edit, stale, receive dengan dua batch), receipt Purchase legacy, count error, count, koreksi COUNT, hitung ulang, decision, koreksi DECISION, Goods Issue LOAN (return, reverse return, settlement, reverse settlement, reverse), CONSUMPTION dan reverse ke gudang diarsipkan, handover (create, revise, submit, approve, reject, receive, print-data, reverse, cancel), attachment (upload, replay, download, delete), Incoming kedua (cancel), Incoming ketiga (receive, koreksi RECEIVE), dan detail PO.
+- Setiap response 2xx lolos `safeParse` schema shared (`ResponseQCIncomingSchema`, `ResponseQCIncomingListSchema`, `ResponseQCIssueSchema`, `ResponseQCIssueListSchema`, `ResponseQCHandoverSchema`, `ResponseQCHandoverListSchema`, `ResponseQCHandoverPrintDataSchema`, `ResponseQCAttachmentSchema`, `ResponseQCAttachmentDownloadSchema`, `ResponsePurchaseOrderSchema`). Replay memeriksa `replayed`.
+- Kode error yang terbukti: `IDEMPOTENCY_CONFLICT` 409, `STALE_VERSION` 409, `QC_RECEIPT_REQUIRED` 400 (route receipt legacy), `QC_QUANTITY_MISMATCH` 400 (matches_sj pada item multi-lot, count NO_REMAINING, count OVER_TOLERANCE), `WAREHOUSE_ARCHIVED` 409, `QC_APPROVAL_ACTOR_INVALID` 400 (maker dan actor QC pada tahap RM).
+- Hasil: 59 request, 0 mismatch. Tabel lengkap: `.superpowers/pipeline/qc/reports/int-a-live-check.md` (gitignored).
+
+### Proses dan test slot
+
+- API dihentikan dengan SIGTERM; exit code 0. Sesudahnya `ps -p 8536` tidak menemukan proses, `lsof` tidak menemukan listener di port 3998 dan 3999, dan tidak ada proses `src/server.ts`.
+- Cleanup: `cleanupQcIncoming`, activity log, dan akun `live-qc-*` dihapus. Hitungan sesudahnya: akun `live-qc-*` 0, `qc_incomings` 0, `qc_lots` 0, `qc_audit_events` 0.
+- Slot flamboyan_stock_test / Redis 4 dilepas sesudah live check. Tidak ada runner aktif.
+
+### Catatan
+
+- Soft delete gudang dengan dokumen QC aktif mengembalikan 400 `WAREHOUSE_QC_DOCUMENT_ACTIVE`. Hanya `DELETE /warehouse/clean` dengan referensi QC yang mengembalikan 409. Dokumen warehouse mencatat perilaku aktual ini.
+- Browser UIT belum dijalankan; Integration B menjalankannya.
