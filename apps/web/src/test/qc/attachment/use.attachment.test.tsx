@@ -139,6 +139,39 @@ describe("useAttachmentDownload", () => {
         expect(error).toMatchObject({ status: 502 });
     });
 
+    describe("plain http: link", () => {
+        // Vitest exposes the jsdom instance; reconfigure changes the page origin for one test.
+        const page = (globalThis as unknown as { jsdom: { reconfigure: (options: { url: string }) => void } }).jsdom;
+        const httpLink = { url: "http://files.example.com/att-1?sig=abc", expires_at: new Date() };
+
+        afterEach(() => {
+            page.reconfigure({ url: "http://localhost:3000/" });
+        });
+
+        it("rejects it on an https: page, so the signed link never goes over plain http", async () => {
+            page.reconfigure({ url: "https://erp.example.com/qc/incoming/inc-1" });
+            const { wrapper } = setupQueryClient();
+            const { result } = renderHook(() => useAttachmentDownload("INCOMING", "inc-1"), { wrapper });
+            vi.mocked(attachmentService.download).mockResolvedValueOnce(httpLink);
+
+            const error = await act(async () => result.current.mutateAsync({ attachment_slug: "att-1" }).catch((e: unknown) => e));
+
+            expect(error).toBeInstanceOf(ApiClientError);
+            expect(error).toMatchObject({ status: 502 });
+        });
+
+        it("accepts it on an http: page (local development)", async () => {
+            page.reconfigure({ url: "http://localhost:3001/qc/incoming/inc-1" });
+            const { wrapper } = setupQueryClient();
+            const { result } = renderHook(() => useAttachmentDownload("INCOMING", "inc-1"), { wrapper });
+            vi.mocked(attachmentService.download).mockResolvedValueOnce(httpLink);
+
+            const link = await act(async () => result.current.mutateAsync({ attachment_slug: "att-1" }));
+
+            expect(link.url).toBe(httpLink.url);
+        });
+    });
+
     it("passes an API error through unchanged (403 without read access to the owner)", async () => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => useAttachmentDownload("HANDOVER", "hdo-1"), { wrapper });

@@ -35,13 +35,15 @@ export function useAttachmentDelete(ownerType: QCAttachmentOwnerTypeDTO, ownerSl
 }
 
 // A download changes no data, so it refreshes no cache. The caller opens the URL only after this
-// check: the browser must never navigate to a javascript: or data: link.
+// check: the browser must never navigate to a javascript: or data: link. The signed URL carries a
+// short-lived credential, so plain http: is accepted only on an http: page (local development).
 export function useAttachmentDownload(ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string) {
   return useMutation<ResponseQCAttachmentDownloadDTO, ApiClientError, { attachment_slug: string }>({
     mutationFn: async ({ attachment_slug }) => {
       const link = await attachmentService.download(ownerType, ownerSlug, attachment_slug);
       const { protocol } = new URL(link.url);
-      if (protocol !== "https:" && protocol !== "http:") throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
+      const safe = protocol === "https:" || (protocol === "http:" && window.location.protocol === "http:");
+      if (!safe) throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
       return link;
     },
   });
