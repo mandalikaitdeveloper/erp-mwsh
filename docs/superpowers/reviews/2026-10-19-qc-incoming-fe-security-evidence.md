@@ -48,9 +48,22 @@ Coordinator disposition (receiving-code-review, 19 October 2026):
 | BE review r1 F1 follow-up | Accept, fix | The count form hides `matches_sj` for an item with more than one lot (BE returns 400 `QC_QUANTITY_MISMATCH`). |
 
 Remediation:
-Per Task Q16R Step 1, this launch records all findings with proposed fixes and commits this evidence. The findings stay open and unchanged in this launch. The coordinator disposes each finding in Step 2; the continuation launch applies the accepted fixes.
+Per Task Q16R Step 1, the first launch recorded all findings with proposed fixes. The coordinator disposed each finding in Step 2. The continuation launch (task `task_e7c71d47601f`, dispatch `ctx_f5a56611ee57`, base `60e981ae`) applied every accepted fix with a RED → GREEN test:
+
+| Finding | Status | Commit | Test (RED before the fix, GREEN after it) |
+|---|---|---|---|
+| 1 Low, attachment dialogs hide an API issue | Fixed | `969513f0` | `src/test/qc/attachment/attachment-dialogs.test.tsx`: "AttachmentUploadDialog > shows an API issue without a form field on the dialog", "AttachmentDeleteDialog > shows an API issue without a form field on the dialog" |
+| 2 Low, print window keeps `window.opener` | Fixed | `9214b8d6` | `src/test/qc/handover/handover-print.test.ts`: "printHandover > cuts the link to the app window before it writes the escaped print HTML" |
+| 3 Info, download accepts `http:` | Fixed | `f6d45d5c` | `src/test/qc/attachment/use.attachment.test.tsx`: "useAttachmentDownload > plain http: link > rejects it on an https: page, so the signed link never goes over plain http"; "accepts it on an http: page (local development)" stays GREEN |
+| Open item, QC warehouse choice needs `warehouse:read` | Fixed (empty-state message) | `f37438e6` | `src/test/qc/incoming/use.qc-warehouse-options.test.tsx`: "emptyMessage > asks for a QC_INCOMING warehouse when the master has none", "emptyMessage > names the missing warehouse:read access when the fallback has no warehouse" |
+| Open item, surrendering officer needs `user:read` | Role configuration note | — | No code change. The fallback to approval actors stays. Record in the UIT and the PR. |
+| BE review r1 F1 follow-up | Fixed | `9f1dbc7d` | `src/test/qc/incoming/incoming-forms.test.ts`: "canMatchSJ > allows sesuai SJ only for an item with one lot" |
+
+The Q16R Step 3 code review (frontend-code-review) found more defects. Those fixes are in `db50b083`, `b0119547`, `314cd4a1`, `bdb0235d`, `1f83986c`, `8bdd1a99`, and `4d552db7`. None of them changes a security control. The report `.superpowers/pipeline/qc/reports/p2-fe-cont-report.md` lists them.
 
 Re-review:
 Initial frontend security review of Tasks Q13–Q16 at HEAD `50e7e864`. Gates (apps/web) ran on `534a447f`: `bun run gate` exit 0 (conventions 0 error 0 warn; arch 9 tests; tsc; logic 235 files, 1652 tests), `bun run test:ui` exit 0 (147 files, 1060 tests), `bun run build` exit 0. `50e7e864` amends `534a447f` with the `routeTree.gen.ts` footer that `bun run build` generated (blank lines only); its pre-commit hook re-ran `@erp/web` check with exit 0. Automated scanner `bun run check:security -- --base c2946324 --head HEAD` reported 0 code findings before this evidence file. No high or medium finding is open.
+
+Continuation re-review at HEAD `4d552db7`: findings 1–3 are closed by the commits above, and no new security finding is open. Gates (apps/web) ran on `4d552db7`: `bun run gate` exit 0 (conventions 0 error 0 warn; arch 9 tests; tsc; logic 236 files, 1669 tests), `bun run test:ui` exit 0 (150 files, 1066 tests), `bun run build` exit 0.
 
 Status: PASS
