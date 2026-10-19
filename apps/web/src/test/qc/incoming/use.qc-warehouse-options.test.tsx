@@ -68,4 +68,45 @@ describe("useQCWarehouseOptions", () => {
         expect(result.current.options).toEqual([]);
         expect(result.current.isLoading).toBe(false);
     });
+
+    describe("emptyMessage", () => {
+        const noItems = { items: [], total: 0, page: 1, take: 100 };
+
+        it("is null while the choices load and when choices exist", async () => {
+            const { wrapper } = setupQueryClient();
+            const { result } = renderHook(() => useQCWarehouseOptions({ enabled: true, canReadWarehouse: true }), { wrapper });
+
+            expect(result.current.isLoading).toBe(true);
+            expect(result.current.emptyMessage).toBeNull();
+            await waitFor(() => expect(result.current.options).toHaveLength(2));
+            expect(result.current.emptyMessage).toBeNull();
+        });
+
+        it("asks for a QC_INCOMING warehouse when the master has none", async () => {
+            vi.mocked(warehouseService.list).mockResolvedValueOnce(noItems);
+            const { wrapper } = setupQueryClient();
+            const { result } = renderHook(() => useQCWarehouseOptions({ enabled: true, canReadWarehouse: true }), { wrapper });
+
+            await waitFor(() => expect(result.current.emptyMessage).not.toBeNull());
+            expect(result.current.options).toEqual([]);
+            expect(result.current.emptyMessage).toContain("QC Incoming");
+            expect(result.current.emptyMessage).not.toContain("warehouse:read");
+        });
+
+        it("names the missing warehouse:read access when the fallback has no warehouse", async () => {
+            vi.mocked(incomingService.list).mockResolvedValueOnce({ ...noItems, query: { page: 1, take: 100, sortBy: "created_at", sortOrder: "desc" } });
+            const { wrapper } = setupQueryClient();
+            const { result } = renderHook(() => useQCWarehouseOptions({ enabled: true, canReadWarehouse: false }), { wrapper });
+
+            await waitFor(() => expect(result.current.emptyMessage).not.toBeNull());
+            expect(result.current.emptyMessage).toContain("warehouse:read");
+        });
+
+        it("is null while the dialog is closed", () => {
+            const { wrapper } = setupQueryClient();
+            const { result } = renderHook(() => useQCWarehouseOptions({ enabled: false, canReadWarehouse: false }), { wrapper });
+
+            expect(result.current.emptyMessage).toBeNull();
+        });
+    });
 });

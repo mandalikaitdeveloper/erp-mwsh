@@ -39,7 +39,15 @@ export function useQCWarehouseOptions({ enabled, canReadWarehouse }: { enabled: 
     ? (master.data?.items ?? [])
     : (recent.data?.items ?? []).map((incoming) => incoming.qc_warehouse);
   const options = [...new Map(source.map(({ slug, name }) => [slug, { value: slug, label: name }])).values()];
-  return { options, isLoading: master.isLoading || recent.isLoading };
+  // Only a loaded empty list gets a message. Without warehouse:read the role sees only the QC
+  // warehouses of recent Incoming documents, so the message names that access.
+  const loaded = canReadWarehouse ? master.isSuccess : recent.isSuccess;
+  const emptyMessage = !enabled || !loaded || options.length > 0
+    ? null
+    : canReadWarehouse
+      ? "Belum ada gudang dengan peran QC Incoming. Minta admin gudang menambahkannya."
+      : "Belum ada gudang QC yang dapat dipilih. Role Anda perlu akses baca gudang (warehouse:read); hubungi admin.";
+  return { options, isLoading: master.isLoading || recent.isLoading, emptyMessage };
 }
 
 // skipToken (not enabled) also blocks a manual refetch without a slug.

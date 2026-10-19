@@ -103,7 +103,7 @@ export function IncomingCreateDialog({ open, onOpenChange, po }: {
                 placeholder="Pilih gudang QC"
                 isLoading={warehouses.isLoading}
                 error={errors.qc_warehouse_slug}
-                description={warehouses.options.length === 0 ? "Belum ada gudang QC yang dapat dipilih. Hubungi admin gudang." : undefined}
+                description={warehouses.emptyMessage ?? undefined}
               />
             </div>
           </div>
