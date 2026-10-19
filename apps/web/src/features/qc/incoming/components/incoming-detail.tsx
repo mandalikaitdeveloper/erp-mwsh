@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardCheck, PackageCheck, Paperclip, ShieldCheck, Undo2, XCircle } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, ShieldCheck, Undo2, XCircle } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,8 +29,9 @@ import { IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingDecisionDialog } from "./incoming-decision-dialog";
+import { IssueDialog } from "../../issue/components/issue-dialog";
 
-type Dialog = "receive" | "count" | "decide" | "cancel" | "attach" | null;
+type Dialog = "receive" | "count" | "decide" | "cancel" | "attach" | "issue" | null;
 
 function IncomingSummary({ summary }: { summary: ResponseQCIncomingDTO["summary"] }) {
   // Condition stock, consumption, loans, handover, and supplier coverage stay separate (spec §12).
@@ -70,6 +71,8 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const canCount = received && lots.length > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
   const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null) && has(PERMISSIONS.qc.incomingDecide);
   const canWriteAttachment = incoming.status !== "CANCELLED" && has(PERMISSIONS.qc.incomingCreate);
+  // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
+  const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
   // RECEIVE and COUNT corrections change supplier coverage and need the category reverse key.
   const correctable = (kind: QCIncomingCorrectionKindDTO): boolean =>
     received && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
@@ -138,6 +141,11 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
                 <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden /> Hitung Kuantitas
               </Button>
             )}
+            {canIssue && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("issue")}>
+                <PackageMinus className="mr-1.5 size-3.5" aria-hidden /> Keluarkan Barang
+              </Button>
+            )}
             {canDecide && (
               <Button type="button" size="sm" onClick={() => setDialog("decide")}>
                 <ShieldCheck className="mr-1.5 size-3.5" aria-hidden /> Keputusan Kualitas
@@ -186,6 +194,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
       <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
       <IncomingDecisionDialog open={dialog === "decide"} onOpenChange={close} incoming={incoming} />
+      <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
       <QCReasonDialog
         open={dialog === "cancel"}

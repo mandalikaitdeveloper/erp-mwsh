@@ -17,8 +17,9 @@ type Vars<T> = Omit<T, "idempotency_key">;
 const PURCHASE_KEYS = [purchasePoKeys.all, discrepancyKeys.all, candidatesKeys.all, forecastRmKeys.all];
 const own = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
 
-export function useIncomingList(query: Partial<QueryQCIncomingDTO>) {
-  return useQuery(incomingQueries.list(query));
+// enabled false (a closed picker dialog) sends no request.
+export function useIncomingList(query: Partial<QueryQCIncomingDTO>, enabled = true) {
+  return useQuery({ ...incomingQueries.list(query), queryFn: enabled ? incomingQueries.list(query).queryFn : skipToken });
 }
 
 // QC warehouse choices for a new arrival. The warehouse master needs warehouse:read; without it the
