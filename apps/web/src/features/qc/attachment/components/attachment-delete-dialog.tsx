@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form as BaseForm } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { handleApiFormError } from "@/lib/utils/error";
 import { RequestQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
+import { showQCApiError } from "../../qc-form";
 import { useAttachmentDelete } from "../use.attachment";
 
 // reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
@@ -47,14 +47,9 @@ export function AttachmentDeleteDialog({
       { attachment_slug: attachment.slug, expected_version: ownerVersion, reason },
       {
         onSuccess: () => onOpenChange(false),
-        onError: (error) => {
-          const handled = handleApiFormError(error, form.setError, {
-            mapPath: (path) => (String(path) === "reason" ? "reason" : null),
-            onUnmappedIssue: (message) => form.setError("root", { type: "server", message }),
-          });
-          // 409, 403 and other non-field errors stay visible in the dialog.
-          if (!handled) form.setError("root", { type: "server", message: error.message });
-        },
+        // Only reason is a form field; every other issue and every non-field error (409, 403, 413)
+        // shows on the dialog.
+        onError: (error) => showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null)),
       },
     );
   });

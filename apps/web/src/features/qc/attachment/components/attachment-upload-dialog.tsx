@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form as BaseForm } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
-import { handleApiFormError } from "@/lib/utils/error";
 import { RequestQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
+import { showQCApiError } from "../../qc-form";
 import { useAttachmentUpload } from "../use.attachment";
 import { defaultQCAttachmentTitle } from "../qc-attachment-files";
 import { AttachmentDropzone } from "./attachment-dropzone";
@@ -63,15 +63,9 @@ export function AttachmentUploadDialog({
       { file, title, expected_version: ownerVersion },
       {
         onSuccess: () => onOpenChange(false),
-        onError: (error) => {
-          // Only title is a form field; an issue on file or expected_version shows as a dialog error.
-          const handled = handleApiFormError(error, form.setError, {
-            mapPath: (path) => (String(path) === "title" ? "title" : null),
-            onUnmappedIssue: (message) => form.setError("root", { type: "server", message }),
-          });
-          // 409, 403, 413 and other non-field errors stay visible in the dialog.
-          if (!handled) form.setError("root", { type: "server", message: error.message });
-        },
+        // Only title is a form field; every other issue and every non-field error (409, 403, 413)
+        // shows on the dialog.
+        onError: (error) => showQCApiError(error, form.setError, (path) => (path === "title" ? "title" : null)),
       },
     );
   });
