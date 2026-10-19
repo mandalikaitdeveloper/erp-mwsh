@@ -52,3 +52,27 @@ export const cancelHandler = async (c: QCContext) => {
     if (!result.replayed) await logActivity(c, "UPDATE", `Cancelled QC handover ${result.handover.handover_number} (${result.handover.slug}): ${input.reason}`);
     return sendSuccess(c, body(result), 200);
 };
+
+export const approveQcHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCHandoverDTO>(c, "param");
+    const input = getValidated<handoverService.DecideHandoverInput>(c, "json");
+    const result = await handoverService.approveQc(slug, input, c.get("user"));
+    if (!result.replayed) await logActivity(c, "UPDATE", `Approved QC handover ${result.handover.handover_number} (${result.handover.slug}) at QC stage, revision ${input.expected_revision}`);
+    return sendSuccess(c, body(result), 200);
+};
+
+export const approveRmHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCHandoverDTO>(c, "param");
+    const input = getValidated<handoverService.DecideHandoverInput>(c, "json");
+    const result = await handoverService.approveRm(slug, input, c.get("user"));
+    if (!result.replayed) await logActivity(c, "UPDATE", `Approved QC handover ${result.handover.handover_number} (${result.handover.slug}) at RM stage, revision ${input.expected_revision}`);
+    return sendSuccess(c, body(result), 200);
+};
+
+export const rejectHandler = async (c: QCContext) => {
+    const { slug } = getValidated<ParamQCHandoverDTO>(c, "param");
+    const input = getValidated<handoverService.DecideHandoverInput>(c, "json");
+    const result = await handoverService.reject(slug, input, c.get("user"));
+    if (!result.replayed) await logActivity(c, "UPDATE", `Rejected QC handover ${result.handover.handover_number} (${result.handover.slug}): ${input.reason ?? ""}`);
+    return sendSuccess(c, body(result), 200);
+};

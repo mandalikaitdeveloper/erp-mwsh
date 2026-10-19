@@ -330,3 +330,15 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
 export function assertLotCategories(actor: QCActor, lots: ReadonlyArray<{ incoming: { po: { supplier: SupplierCategory } } }>, action: PurchaseCategoryAction = "read"): void {
     for (const lot of lots) assertPurchaseCategory(actor, lot.incoming.po.supplier, action);
 }
+
+/** Display name snapshot of an account (users.first_name + last_name); the email when no user profile exists. */
+export async function resolveActorName(tx: QCClient, accountId: string, email: string): Promise<string> {
+    const user = await tx.user.findUnique({ where: { account_id: accountId }, select: { first_name: true, last_name: true } });
+    const name = user ? `${user.first_name} ${user.last_name ?? ""}`.trim() : "";
+    return (name || email).slice(0, 255);
+}
+
+/** Permission check inside a service, for a key chosen by business state (is_system bypasses keys only). */
+export function assertPermission(actor: QCActor, key: PermissionKey): void {
+    if (!holds(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
+}

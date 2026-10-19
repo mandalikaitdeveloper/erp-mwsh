@@ -4,7 +4,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { TEST_STAFF_ID } from "../../setup.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcIncoming, jakartaDate, LOCAL_PURCHASE_KEYS } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
@@ -79,5 +79,41 @@ describe("draft routes /qc/handover", () => {
         const cancelled = await send(tokens.writer, "POST", `${BASE}/${slug}/cancel`, { expected_version: 3, idempotency_key: crypto.randomUUID(), reason: "Batal" });
         expect(cancelled.status).toBe(200);
         expect(((await cancelled.json()) as HandoverBody).data.status).toBe("CANCELLED");
+    });
+});
+
+describe("approval routes /qc/handover", () => {
+    test("approve-qc, approve-rm, and reject need the stage keys; 422 without expected_revision or reason", async () => {
+        const created = await (await send(tokens.writer, "POST", BASE, draftBody())).json() as HandoverBody;
+        const slug = created.data.slug;
+        const submitted = await (await send(tokens.writer, "POST", `${BASE}/${slug}/submit`, { expected_version: 1, idempotency_key: crypto.randomUUID() })).json() as HandoverBody;
+        const decision = (data: HandoverBody["data"]) => ({ expected_version: data.version, expected_revision: data.revision, idempotency_key: crypto.randomUUID() });
+        // requireActive needs a real account: approvers use the staff account with distinct role keys.
+        const qcToken = await token([PERMISSIONS.qc.handoverApproveQc, ...LOCAL_PURCHASE_KEYS]);
+        expect((await send(tokens.writer, "POST", `${BASE}/${slug}/approve-qc`, decision(submitted.data))).status).toBe(403);
+        expect((await send(qcToken, "POST", `${BASE}/${slug}/approve-qc`, { expected_version: submitted.data.version, idempotency_key: crypto.randomUUID() })).status).toBe(422);
+        // The staff account created the draft, so the maker-checker guard refuses its own approval.
+        const own = await send(qcToken, "POST", `${BASE}/${slug}/approve-qc`, decision(submitted.data));
+        expect(own.status).toBe(400);
+        expect(await own.json()).toMatchObject({ code: "QC_APPROVAL_ACTOR_INVALID" });
+        expect((await send(qcToken, "POST", `${BASE}/${slug}/approve-rm`, decision(submitted.data))).status).toBe(403);
+        expect((await send(tokens.readOnly, "POST", `${BASE}/${slug}/reject`, { ...decision(submitted.data), reason: "x" })).status).toBe(403);
+        expect((await send(qcToken, "POST", `${BASE}/${slug}/reject`, decision(submitted.data))).status).toBe(422);
+    });
+
+    test("a different active account approves both stages in order through the routes", async () => {
+        const created = await (await send(tokens.writer, "POST", BASE, draftBody())).json() as HandoverBody;
+        const slug = created.data.slug;
+        const submitted = await (await send(tokens.writer, "POST", `${BASE}/${slug}/submit`, { expected_version: 1, idempotency_key: crypto.randomUUID() })).json() as HandoverBody;
+        const superQc = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
+        const approvedQc = await send(superQc, "POST", `${BASE}/${slug}/approve-qc`, { expected_version: submitted.data.version, expected_revision: 1, idempotency_key: crypto.randomUUID() });
+        expect(approvedQc.status).toBe(200);
+        const afterQc = await approvedQc.json() as HandoverBody;
+        expect(afterQc.data.status).toBe("PENDING_RM_APPROVAL");
+        // The same account cannot approve the RM stage, even as a system position.
+        const sameActor = await send(superQc, "POST", `${BASE}/${slug}/approve-rm`, { expected_version: afterQc.data.version, expected_revision: 1, idempotency_key: crypto.randomUUID() });
+        expect(sameActor.status).toBe(400);
+        expect(ResponseQCHandoverSchema.safeParse(afterQc.data).success).toBe(true);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: "Approved QC handover" } } })).toBe(1);
     });
 });

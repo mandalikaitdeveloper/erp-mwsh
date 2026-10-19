@@ -4,8 +4,12 @@ import { BadRequestError } from "../../../../lib/errors.js";
 import { lockStockWarehouse } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
+    approvalActorInvalid,
     assertLotCategories,
+    assertPermission,
+    resolveActorName,
     dateOnly,
     destinationMismatch,
     findQcReplay,
@@ -60,6 +64,7 @@ export type ReviseHandoverInput = {
 };
 export type SubmitHandoverInput = { expected_version: number; idempotency_key: string };
 export type CancelHandoverInput = { expected_version: number; idempotency_key: string; reason: string };
+export type DecideHandoverInput = { expected_version: number; expected_revision: number; idempotency_key: string; reason?: string | undefined };
 
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
 // Statuses that keep the GOOD allocation of the document.
@@ -496,3 +501,75 @@ async function releaseAllocation(tx: QCClient, handoverId: string): Promise<void
     for (const item of items) changes.set(item.lot_id, (changes.get(item.lot_id) ?? new Prisma.Decimal(0)).minus(item.qty));
     await applyAllocationChanges(tx, changes);
 }
+
+// ─── Sequential approval (Q10) ───────────────────────────────────────────────
+type ApprovalAction = "APPROVE_QC" | "APPROVE_RM" | "REJECT";
+
+/**
+ * Records one immutable approval decision for the current revision with an actor snapshot and server time.
+ * Order: QC before RM. The maker never decides its own document and the two stages need different actors;
+ * is_system skips permission keys only, never these guards. A rejection releases the allocation.
+ */
+async function decide(action: ApprovalAction, slug: string, data: DecideHandoverInput, actor: QCActor): Promise<HandoverResult> {
+    const reason = data.reason?.trim() || null;
+    if (action === "REJECT" && !reason) throw stateInvalid("Alasan penolakan wajib diisi");
+    const idempotency: QCIdempotency = {
+        scope: qcScope(`QC_HANDOVER_${action}`, actor.id),
+        key: data.idempotency_key,
+        hash: qcRequestHash({ slug, expected_version: data.expected_version, expected_revision: data.expected_revision, reason }),
+    };
+    const replay = await replayBeforeTransaction(idempotency);
+    if (replay) return replay;
+    const identity = await findHandoverIdentity(slug);
+
+    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+        const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
+        await assertHandoverCategories(tx, [...lots.keys()], actor);
+        const concurrent = await findQcReplay(tx, idempotency);
+        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+
+        const stage = handover.status === "PENDING_QC_APPROVAL" ? "QC" : handover.status === "PENDING_RM_APPROVAL" ? "RM" : null;
+        if (action === "APPROVE_QC" && stage !== "QC") throw stateInvalid("Dokumen tidak menunggu approval Kepala QC");
+        if (action === "APPROVE_RM" && stage !== "RM") throw stateInvalid("Approval Kepala Gudang RM menunggu approval Kepala QC");
+        if (action === "REJECT" && stage === null) throw stateInvalid("Dokumen tidak berada pada tahap approval");
+        if (handover.version !== data.expected_version || handover.revision !== data.expected_revision) throw staleVersion();
+        // The reject uses the permission of the active stage (contract §9).
+        if (action === "REJECT") assertPermission(actor, stage === "QC" ? PERMISSIONS.qc.handoverApproveQc : PERMISSIONS.qc.handoverApproveRm);
+        if (actor.id === handover.created_by_id) throw approvalActorInvalid("Pembuat dokumen tidak dapat memutuskan dokumennya sendiri");
+        if (stage === "RM") {
+            const qcApproval = await tx.qCApproval.findUnique({
+                where: { handover_id_revision_stage: { handover_id: handover.id, revision: handover.revision, stage: "QC" } },
+                select: { actor_id: true },
+            });
+            if (action === "APPROVE_RM" && qcApproval?.actor_id === actor.id) throw approvalActorInvalid("Actor tahap QC dan RM harus berbeda");
+        }
+
+        await tx.qCApproval.create({
+            data: {
+                slug: `qcap-${crypto.randomUUID()}`,
+                handover_id: handover.id,
+                revision: handover.revision,
+                stage: stage!,
+                decision: action === "REJECT" ? "REJECTED" : "APPROVED",
+                reason,
+                actor_id: actor.id,
+                actor_email: actor.email,
+                actor_name: await resolveActorName(tx, actor.id, actor.email),
+            },
+        });
+        const next: QCHandoverStatus = action === "REJECT" ? "REJECTED" : stage === "QC" ? "PENDING_RM_APPROVAL" : "APPROVED";
+        // Approval moves no stock; a rejection releases the GOOD allocation.
+        if (action === "REJECT") await releaseAllocation(tx, handover.id);
+        await tx.qCHandover.update({ where: { id: handover.id }, data: { status: next, version: { increment: 1 } } });
+        await writeAuditEvents(tx, [{
+            event_type: action === "REJECT" ? "HANDOVER_REJECTED" : stage === "QC" ? "HANDOVER_QC_APPROVED" : "HANDOVER_RM_APPROVED",
+            owner: { handover_id: handover.id }, actor, idempotency,
+            payload: { revision: handover.revision, stage: stage!, reason },
+        }]);
+        return { id: handover.id, replayed: false };
+    }, TX_OPTIONS));
+}
+
+export const approveQc = (slug: string, data: DecideHandoverInput, actor: QCActor): Promise<HandoverResult> => decide("APPROVE_QC", slug, data, actor);
+export const approveRm = (slug: string, data: DecideHandoverInput, actor: QCActor): Promise<HandoverResult> => decide("APPROVE_RM", slug, data, actor);
+export const reject = (slug: string, data: DecideHandoverInput, actor: QCActor): Promise<HandoverResult> => decide("REJECT", slug, data, actor);
