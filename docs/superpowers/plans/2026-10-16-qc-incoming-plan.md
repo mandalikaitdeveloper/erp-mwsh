@@ -27,6 +27,25 @@
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus. Sesudah R1, Bun 1.3.14 tersedia; R1 tidak mengklaim test lulus.
 - Tracking GitHub: milestone #4 QC Incoming PO; issue #123 (gate review), #124 (Q00–Q02), #125 (Q03–Q12R), #126 (Q13–Q16R), #127 (Q17–Q18).
 
+## Test slots
+
+| Owner | PostgreSQL | Redis db | Command scope | Handle / PID | Released |
+|---|---|---|---|---|---|
+| BE executor (claude, Orca) | flamboyan_stock_test (localhost) | 4 | apps/api tests, migration test, Prisma CLI dengan DATABASE_URL eksplisit | dicatat saat launch | |
+| Coordinator (P4) | flamboyan_stock_test, sesudah track BE settled | 4 | root gate dan apps/api suite | | |
+| Coordinator (P4, guarded Purchase migration tests) | flamboyan_test | 2 | dua file migration Purchase yang dijaga (#139) | hanya saat checkout lain tidak memakai pasangan ini | |
+
+- Target diperiksa coordinator pada 19 Oktober 2026: 96 migration sudah diterapkan (terakhir 20261016130000); apps/api/.env.test worktree menunjuk target ini dengan REDIS_DB=4.
+- Track FE (worktree QC-Incoming-FE) tidak memakai PostgreSQL/Redis.
+
+## Pipeline ledger
+
+| Stage | Agent | Transport | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| Plan review r1–r4 | codex:gpt-6.1-sol | cli (read-only) | 8e84ad2e → 862cd7dc | run-review.sh | 0 | docs/superpowers/reviews/2026-10-19-qc-incoming-plan-review-r1..r4.md |
+| Readiness | claude:claude-opus-5-5 | orca (run_e54b598ea725) | d63fb450 → d63fb450 | worker-start smoke (create/delete file, bun --version, git status) | succeeded | dispatch ctx_369216e1f7d5 |
+| Readiness | claude:claude-haiku-4-5 | orca (run_e54b598ea725), worktree QC-Incoming-FE | 005858f9 → 005858f9 | worker-start smoke (sama) | succeeded | dispatch ctx_cd71946615bc |
+
 ## Sumber wajib
 
 - [Approval spec](../reviews/2026-10-16-qc-stock-design-approval.md).
