@@ -27,20 +27,41 @@ describe("buildReceiveItems", () => {
       { po_item_slug: "poi-1", received_qty: 100, supplier_batch: "  ", over_receipt_reason: "" },
       { po_item_slug: "poi-2", received_qty: null, supplier_batch: "B-1", over_receipt_reason: "" },
       { po_item_slug: "poi-1", received_qty: 5, supplier_batch: " B-2 ", over_receipt_reason: " Kirim lebih " },
-    ]);
+    ], new Map([["poi-1", 100], ["poi-2", 50]]));
     expect(result.items).toEqual([
       { po_item_slug: "poi-1", received_qty: 100 },
       { po_item_slug: "poi-1", received_qty: 5, supplier_batch: "B-2", over_receipt_reason: "Kirim lebih" },
     ]);
     expect(result.wireRows).toEqual([0, 2]);
   });
+
+  test("leaves out an over-receipt reason when the item total is not above its allocation", () => {
+    // The reason field shows only above the allocation; a value typed before the quantity went down stays hidden.
+    const result = buildReceiveItems([
+      { po_item_slug: "poi-1", received_qty: 60, supplier_batch: "", over_receipt_reason: "Kirim lebih" },
+      { po_item_slug: "poi-1", received_qty: 40, supplier_batch: "", over_receipt_reason: "" },
+    ], new Map([["poi-1", 100]]));
+    expect(result.items).toEqual([{ po_item_slug: "poi-1", received_qty: 60 }, { po_item_slug: "poi-1", received_qty: 40 }]);
+  });
 });
 
 describe("buildCountItems", () => {
   const base = { expected_lot_version: 2, actual_qty: null, reason: "", over_receipt_reason: "" };
+  const accepted = new Map([["lot-1", 100], ["lot-2", 100], ["lot-3", 100]]);
+
+  test("sends an over-receipt reason only when the actual quantity is above the accepted quantity", () => {
+    const result = buildCountItems([
+      { ...base, lot_slug: "lot-1", include: true, matches_sj: false, actual_qty: 101, reason: "Lebih", over_receipt_reason: "Bonus" },
+      { ...base, lot_slug: "lot-2", include: true, matches_sj: false, actual_qty: 99, reason: "Kurang", over_receipt_reason: "Bonus" },
+    ], accepted);
+    expect(result.items).toEqual([
+      { lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 101, reason: "Lebih", over_receipt_reason: "Bonus" },
+      { lot_slug: "lot-2", expected_lot_version: 2, matches_sj: false, actual_qty: 99, reason: "Kurang" },
+    ]);
+  });
 
   test("a lot that matches the SJ sends no actual quantity or reason", () => {
-    const result = buildCountItems([{ ...base, lot_slug: "lot-1", include: true, matches_sj: true, actual_qty: 99, reason: "x" }]);
+    const result = buildCountItems([{ ...base, lot_slug: "lot-1", include: true, matches_sj: true, actual_qty: 99, reason: "x" }], accepted);
     expect(result.items).toEqual([{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }]);
   });
 
@@ -49,7 +70,7 @@ describe("buildCountItems", () => {
       { ...base, lot_slug: "lot-1", include: false, matches_sj: false },
       { ...base, lot_slug: "lot-2", include: true, matches_sj: false, actual_qty: 98, reason: " Kurang 2 " },
       { ...base, lot_slug: "lot-3", include: true, matches_sj: false, actual_qty: 0, reason: "Rusak", over_receipt_reason: " " },
-    ]);
+    ], accepted);
     expect(result.items).toEqual([
       { lot_slug: "lot-2", expected_lot_version: 2, matches_sj: false, actual_qty: 98, reason: "Kurang 2" },
       { lot_slug: "lot-3", expected_lot_version: 2, matches_sj: false, actual_qty: 0, reason: "Rusak" },
@@ -58,7 +79,7 @@ describe("buildCountItems", () => {
   });
 
   test("a difference without an actual quantity leaves it out, so the contract rejects it", () => {
-    const result = buildCountItems([{ ...base, lot_slug: "lot-1", include: true, matches_sj: false, reason: "Selisih" }]);
+    const result = buildCountItems([{ ...base, lot_slug: "lot-1", include: true, matches_sj: false, reason: "Selisih" }], accepted);
     expect(result.items).toEqual([{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, reason: "Selisih" }]);
   });
 });
@@ -77,6 +98,15 @@ describe("buildDecisionItems", () => {
       { lot_slug: "lot-3", expected_lot_version: 1, good_qty: 0, reject_qty: 10, reason: "Kemasan bocor", notes: "foto" },
     ]);
     expect(result.wireRows).toEqual([0, 2]);
+  });
+});
+
+describe("buildDecisionItems reason", () => {
+  test("sends the reject reason only with a REJECT quantity", () => {
+    const result = buildDecisionItems([
+      { lot_slug: "lot-1", expected_lot_version: 1, good_qty: 50, reject_qty: 0, reason: "Kemasan bocor", notes: "" },
+    ]);
+    expect(result.items).toEqual([{ lot_slug: "lot-1", expected_lot_version: 1, good_qty: 50, reject_qty: 0 }]);
   });
 });
 

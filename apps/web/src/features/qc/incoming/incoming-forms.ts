@@ -37,24 +37,30 @@ export const buildArrivalItems = (rows: readonly ArrivalRow[]) =>
     sj_qty: row.sj_qty ?? 0,
   }));
 
-// Receive: an item that did not arrive is not posted as an empty receipt (contract §7).
-export const buildReceiveItems = (rows: readonly ReceiveRow[]) =>
-  keepRows(rows, (row) => filled(row.received_qty), (row) => {
+// Receive: an item that did not arrive is not posted as an empty receipt (contract §7). The over-receipt
+// reason field shows only when the item total is above its allocation; a hidden value is not sent.
+export const buildReceiveItems = (rows: readonly ReceiveRow[], allocated: ReadonlyMap<string, number>) => {
+  const totals = new Map<string, number>();
+  for (const row of rows) totals.set(row.po_item_slug, (totals.get(row.po_item_slug) ?? 0) + (row.received_qty ?? 0));
+  const over = (slug: string) => (totals.get(slug) ?? 0) > (allocated.get(slug) ?? 0);
+  return keepRows(rows, (row) => filled(row.received_qty), (row) => {
     const item: Pick<QCIncomingItemInputDTO, "po_item_slug" | "over_receipt_reason" | "supplier_batch">
       & Required<Pick<QCIncomingItemInputDTO, "received_qty">> = { po_item_slug: row.po_item_slug, received_qty: row.received_qty ?? 0 };
     const batch = optionalText(row.supplier_batch);
     const reason = optionalText(row.over_receipt_reason);
     if (batch) item.supplier_batch = batch;
-    if (reason) item.over_receipt_reason = reason;
+    if (reason && over(row.po_item_slug)) item.over_receipt_reason = reason;
     return item;
   });
+};
 
 // "Sesuai SJ" uses the SJ quantity of the Incoming item. The SJ gives no split per lot, so the API
 // accepts matches_sj only for an item with one lot; several lots need an actual quantity per lot.
 export const canMatchSJ = (item: { lots: readonly unknown[] }): boolean => item.lots.length === 1;
 
-// Count: "sesuai SJ" records actual = SJ, so the request carries no actual quantity or reason.
-export const buildCountItems = (rows: readonly CountRow[]) =>
+// Count: "sesuai SJ" records actual = SJ, so the request carries no actual quantity or reason. The
+// over-receipt reason shows only when the actual quantity is above the accepted quantity of the lot.
+export const buildCountItems = (rows: readonly CountRow[], accepted: ReadonlyMap<string, number>) =>
   keepRows(rows, (row) => row.include, (row): QCIncomingCountItemInputDTO => {
     const item: QCIncomingCountItemInputDTO = { lot_slug: row.lot_slug, expected_lot_version: row.expected_lot_version, matches_sj: row.matches_sj };
     if (row.matches_sj) return item;
@@ -62,7 +68,7 @@ export const buildCountItems = (rows: readonly CountRow[]) =>
     const reason = optionalText(row.reason);
     const overReason = optionalText(row.over_receipt_reason);
     if (reason) item.reason = reason;
-    if (overReason) item.over_receipt_reason = overReason;
+    if (overReason && (row.actual_qty ?? 0) > (accepted.get(row.lot_slug) ?? 0)) item.over_receipt_reason = overReason;
     return item;
   });
 
@@ -77,7 +83,8 @@ export const buildDecisionItems = (rows: readonly DecisionRow[]) =>
     };
     const reason = optionalText(row.reason);
     const notes = optionalText(row.notes);
-    if (reason) item.reason = reason;
+    // The reject reason field shows only with a REJECT quantity.
+    if (reason && item.reject_qty > 0) item.reason = reason;
     if (notes) item.notes = notes;
     return item;
   });

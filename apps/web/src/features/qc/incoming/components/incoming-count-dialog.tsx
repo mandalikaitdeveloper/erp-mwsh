@@ -75,7 +75,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
       expected_lot_version: versions.get(row.lot_slug) ?? row.expected_lot_version,
       matches_sj: row.matches_sj && sjLots.has(row.lot_slug),
     }));
-    const { items, wireRows } = buildCountItems(current);
+    const { items, wireRows } = buildCountItems(current, new Map(lots.map(({ lot }) => [lot.slug, lot.accepted_qty])));
     const mapPath = pathMapper(wireRows);
     const checked = CountCheckSchema.safeParse({ count_items: items });
     if (!checked.success) {

@@ -62,7 +62,8 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming }: {
     watched.filter((row) => row.po_item_slug === poItemSlug).reduce((sum, row) => sum + (row.received_qty ?? 0), 0);
 
   const submit = form.handleSubmit(async (values) => {
-    const { items: wireItems, wireRows } = buildReceiveItems(values.rows);
+    const allocated = new Map(items.map((item) => [item.po_item_slug, item.allocated_qty]));
+    const { items: wireItems, wireRows } = buildReceiveItems(values.rows, allocated);
     const body = { received_on: values.received_on, notes: optionalText(values.notes), items: wireItems };
     const mapPath = pathMapper(wireRows);
     const checked = ReceiveCheckSchema.safeParse(body);
