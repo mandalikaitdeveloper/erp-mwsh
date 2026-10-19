@@ -262,7 +262,7 @@ describe("PurchaseOrderDetail", () => {
         };
         render(<PurchaseOrderDetail po={coveredPo} />, { wrapper });
 
-        const table = screen.getByRole("table");
+        const table = screen.getByRole("table", { name: "Rincian baris Purchase Order" });
         expect(within(table).getByRole("columnheader", { name: "Missing" })).toBeDefined();
 
         const rows = within(table).getAllByRole("row");
@@ -282,7 +282,7 @@ describe("PurchaseOrderDetail", () => {
         };
         render(<PurchaseOrderDetail po={mixedArrivalPo} />, { wrapper });
 
-        const table = screen.getByRole("table");
+        const table = screen.getByRole("table", { name: "Rincian baris Purchase Order" });
         expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
         expect(within(table).getByText("18/8/2026")).toBeDefined();
         expect(within(table).getByText("-")).toBeDefined();
@@ -319,11 +319,11 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Subtotal IDR")).toBeDefined();
         expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
 
-        const rows = within(screen.getByRole("table")).getAllByRole("row");
+        const rows = within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
         expect(within(footer).getByText("Total kas keluar")).toBeDefined();
-        expect(within(screen.getByRole("table")).getByText("Tagihan supplier")).toBeDefined();
+        expect(within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
@@ -347,11 +347,11 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.queryByText("Total IDR")).toBeNull();
         expect(screen.queryByText("Subtotal IDR")).toBeNull();
 
-        const rows = within(screen.getByRole("table")).getAllByRole("row");
+        const rows = within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
         expect(within(footer).getByText("Total kas keluar")).toBeDefined();
-        expect(within(screen.getByRole("table")).getByText("Tagihan supplier")).toBeDefined();
+        expect(within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
@@ -456,29 +456,38 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
     });
 
-    test("gates receipt and reversal actions by permission and PO status", () => {
+    test("gates arrival and reversal actions by permission and PO status", () => {
+        // New receipts go through QC Incoming: Catat Kedatangan needs the QC create key and the category receive key.
+        heldPermissions.add("qc:incoming:create");
         const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Catat Penerimaan" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Catat Kedatangan" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Catat Penerimaan" })).toBeNull();
         expect(screen.getByRole("button", { name: "Reverse receipt line RM A" })).toBeDefined();
 
+        heldPermissions.delete("qc:incoming:create");
+        rerender(<PurchaseOrderDetail po={po} />);
+        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
+
+        heldPermissions.add("qc:incoming:create");
         heldPermissions.delete("purchase:po:local:receive");
         heldPermissions.delete("purchase:po:local:reverse");
         rerender(<PurchaseOrderDetail po={po} />);
-        expect(screen.queryByRole("button", { name: "Catat Penerimaan" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Reverse receipt line RM A" })).toBeNull();
     });
 
-    test("opens receipt and reversal dialogs from detail actions", async () => {
+    test("opens arrival and reversal dialogs from detail actions", async () => {
+        heldPermissions.add("qc:incoming:create");
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Catat Penerimaan" }));
-        expect(await screen.findByText(/Posting stok RM/i)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Catat Kedatangan" }));
+        expect(await screen.findByText(/Kedatangan belum menambah stok/i)).toBeDefined();
 
         const notes = screen.getByLabelText("Catatan") as HTMLTextAreaElement;
         fireEvent.change(notes, { target: { value: "SJ-202608-001" } });
         expect(notes.value).toBe("SJ-202608-001");
 
         fireEvent.keyDown(document, { key: "Escape" });
-        await waitFor(() => expect(screen.queryByText(/Posting stok RM/i)).toBeNull());
+        await waitFor(() => expect(screen.queryByText(/Kedatangan belum menambah stok/i)).toBeNull());
 
         fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line RM A" }));
         expect(await screen.findByText(/Reversal selalu penuh/i)).toBeDefined();

@@ -5,6 +5,7 @@ import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.que
 import { discrepancyKeys } from "@/features/purchase/discrepancy/discrepancy.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import * as incomingService from "./incoming.service";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { useQCMutation } from "./qc-mutation";
@@ -18,6 +19,26 @@ const own = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slu
 
 export function useIncomingList(query: Partial<QueryQCIncomingDTO>) {
   return useQuery(incomingQueries.list(query));
+}
+
+// QC warehouse choices for a new arrival. The warehouse master needs warehouse:read; without it the
+// choices are the distinct QC warehouses of recent Incoming documents. No request while disabled.
+const QC_WAREHOUSE_QUERY = { stock_role: "QC_INCOMING", take: 100, sortBy: "name", sortOrder: "asc" } as const;
+const RECENT_QUERY = { take: 100 };
+export function useQCWarehouseOptions({ enabled, canReadWarehouse }: { enabled: boolean; canReadWarehouse: boolean }) {
+  const master = useQuery({
+    ...warehouseQueries.list(QC_WAREHOUSE_QUERY),
+    queryFn: enabled && canReadWarehouse ? warehouseQueries.list(QC_WAREHOUSE_QUERY).queryFn : skipToken,
+  });
+  const recent = useQuery({
+    ...incomingQueries.list(RECENT_QUERY),
+    queryFn: enabled && !canReadWarehouse ? incomingQueries.list(RECENT_QUERY).queryFn : skipToken,
+  });
+  const source = canReadWarehouse
+    ? (master.data?.items ?? [])
+    : (recent.data?.items ?? []).map((incoming) => incoming.qc_warehouse);
+  const options = [...new Map(source.map(({ slug, name }) => [slug, { value: slug, label: name }])).values()];
+  return { options, isLoading: master.isLoading || recent.isLoading };
 }
 
 // skipToken (not enabled) also blocks a manual refetch without a slug.

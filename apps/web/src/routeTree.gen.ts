@@ -47,6 +47,7 @@ import { Route as applicationPurchaseDocsIndexRouteImport } from './app/(applica
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
 import { Route as applicationPurchasePoCreateRouteImport } from './app/(application)/purchase/po/create'
+import { Route as applicationQcIncomingIndexRouteImport } from './app/(application)/qc/incoming/index'
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
 import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(application)/warehouse/$slug/index'
@@ -73,6 +74,7 @@ import { Route as applicationPurchasePoDeletedDraftsIdRouteImport } from './app/
 import { Route as applicationPurchasePoFragranceIndexRouteImport } from './app/(application)/purchase/po/fragrance/index'
 import { Route as applicationPurchasePoImportIndexRouteImport } from './app/(application)/purchase/po/import/index'
 import { Route as applicationPurchasePoLocalIndexRouteImport } from './app/(application)/purchase/po/local/index'
+import { Route as applicationQcIncomingSlugIndexRouteImport } from './app/(application)/qc/incoming/$slug/index'
 import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
 import { Route as applicationInventoryFgStockImportIndexRouteImport } from './app/(application)/inventory/fg/stock/import/index'
 import { Route as applicationInventoryFgStockSummaryIndexRouteImport } from './app/(application)/inventory/fg/stock/summary/index'
@@ -303,6 +305,12 @@ const applicationPurchasePoCreateRoute =
     path: '/purchase/po/create',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationQcIncomingIndexRoute =
+  applicationQcIncomingIndexRouteImport.update({
+    id: '/qc/incoming/',
+    path: '/qc/incoming/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSuppliersFragranceIndexRoute =
   applicationSuppliersFragranceIndexRouteImport.update({
     id: '/suppliers/fragrance/',
@@ -459,6 +467,12 @@ const applicationPurchasePoLocalIndexRoute =
     path: '/purchase/po/local/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationQcIncomingSlugIndexRoute =
+  applicationQcIncomingSlugIndexRouteImport.update({
+    id: '/qc/incoming/$slug/',
+    path: '/qc/incoming/$slug/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSuppliersFragranceImportIndexRoute =
   applicationSuppliersFragranceImportIndexRouteImport.update({
     id: '/suppliers/fragrance/import/',
@@ -552,6 +566,7 @@ export interface FileRoutesByFullPath {
   '/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
+  '/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
@@ -578,6 +593,7 @@ export interface FileRoutesByFullPath {
   '/purchase/po/fragrance/': typeof applicationPurchasePoFragranceIndexRoute
   '/purchase/po/import/': typeof applicationPurchasePoImportIndexRoute
   '/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
+  '/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
   '/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
@@ -625,6 +641,7 @@ export interface FileRoutesByTo {
   '/purchase/docs': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
+  '/qc/incoming': typeof applicationQcIncomingIndexRoute
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
@@ -651,6 +668,7 @@ export interface FileRoutesByTo {
   '/purchase/po/fragrance': typeof applicationPurchasePoFragranceIndexRoute
   '/purchase/po/import': typeof applicationPurchasePoImportIndexRoute
   '/purchase/po/local': typeof applicationPurchasePoLocalIndexRoute
+  '/qc/incoming/$slug': typeof applicationQcIncomingSlugIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
   '/inventory/fg/stock/import': typeof applicationInventoryFgStockImportIndexRoute
   '/inventory/fg/stock/summary': typeof applicationInventoryFgStockSummaryIndexRoute
@@ -701,6 +719,7 @@ export interface FileRoutesById {
   '/(application)/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
+  '/(application)/qc/incoming/': typeof applicationQcIncomingIndexRoute
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
@@ -727,6 +746,7 @@ export interface FileRoutesById {
   '/(application)/purchase/po/fragrance/': typeof applicationPurchasePoFragranceIndexRoute
   '/(application)/purchase/po/import/': typeof applicationPurchasePoImportIndexRoute
   '/(application)/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
+  '/(application)/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/(application)/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
   '/(application)/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
@@ -777,6 +797,7 @@ export interface FileRouteTypes {
     | '/purchase/docs/'
     | '/purchase/draft/'
     | '/purchase/po/'
+    | '/qc/incoming/'
     | '/suppliers/fragrance/'
     | '/suppliers/import/'
     | '/warehouse/$slug/'
@@ -803,6 +824,7 @@ export interface FileRouteTypes {
     | '/purchase/po/fragrance/'
     | '/purchase/po/import/'
     | '/purchase/po/local/'
+    | '/qc/incoming/$slug/'
     | '/suppliers/fragrance/import/'
     | '/inventory/fg/stock/import/'
     | '/inventory/fg/stock/summary/'
@@ -850,6 +872,7 @@ export interface FileRouteTypes {
     | '/purchase/docs'
     | '/purchase/draft'
     | '/purchase/po'
+    | '/qc/incoming'
     | '/suppliers/fragrance'
     | '/suppliers/import'
     | '/warehouse/$slug'
@@ -876,6 +899,7 @@ export interface FileRouteTypes {
     | '/purchase/po/fragrance'
     | '/purchase/po/import'
     | '/purchase/po/local'
+    | '/qc/incoming/$slug'
     | '/suppliers/fragrance/import'
     | '/inventory/fg/stock/import'
     | '/inventory/fg/stock/summary'
@@ -925,6 +949,7 @@ export interface FileRouteTypes {
     | '/(application)/purchase/docs/'
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/po/'
+    | '/(application)/qc/incoming/'
     | '/(application)/suppliers/fragrance/'
     | '/(application)/suppliers/import/'
     | '/(application)/warehouse/$slug/'
@@ -951,6 +976,7 @@ export interface FileRouteTypes {
     | '/(application)/purchase/po/fragrance/'
     | '/(application)/purchase/po/import/'
     | '/(application)/purchase/po/local/'
+    | '/(application)/qc/incoming/$slug/'
     | '/(application)/suppliers/fragrance/import/'
     | '/(application)/inventory/fg/stock/import/'
     | '/(application)/inventory/fg/stock/summary/'
@@ -1235,6 +1261,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchasePoCreateRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/qc/incoming/': {
+      id: '/(application)/qc/incoming/'
+      path: '/qc/incoming'
+      fullPath: '/qc/incoming/'
+      preLoaderRoute: typeof applicationQcIncomingIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/suppliers/fragrance/': {
       id: '/(application)/suppliers/fragrance/'
       path: '/suppliers/fragrance'
@@ -1417,6 +1450,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchasePoLocalIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/qc/incoming/$slug/': {
+      id: '/(application)/qc/incoming/$slug/'
+      path: '/qc/incoming/$slug'
+      fullPath: '/qc/incoming/$slug/'
+      preLoaderRoute: typeof applicationQcIncomingSlugIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/suppliers/fragrance/import/': {
       id: '/(application)/suppliers/fragrance/import/'
       path: '/suppliers/fragrance/import'
@@ -1537,6 +1577,7 @@ interface applicationRouteRouteChildren {
   applicationPurchaseDocsIndexRoute: typeof applicationPurchaseDocsIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
+  applicationQcIncomingIndexRoute: typeof applicationQcIncomingIndexRoute
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
   applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
   applicationWarehouseSlugIndexRoute: typeof applicationWarehouseSlugIndexRoute
@@ -1562,6 +1603,7 @@ interface applicationRouteRouteChildren {
   applicationPurchasePoFragranceIndexRoute: typeof applicationPurchasePoFragranceIndexRoute
   applicationPurchasePoImportIndexRoute: typeof applicationPurchasePoImportIndexRoute
   applicationPurchasePoLocalIndexRoute: typeof applicationPurchasePoLocalIndexRoute
+  applicationQcIncomingSlugIndexRoute: typeof applicationQcIncomingSlugIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
   applicationInventoryFgStockImportIndexRoute: typeof applicationInventoryFgStockImportIndexRoute
   applicationInventoryFgStockSummaryIndexRoute: typeof applicationInventoryFgStockSummaryIndexRoute
@@ -1614,6 +1656,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationPurchaseDocsIndexRoute: applicationPurchaseDocsIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
+  applicationQcIncomingIndexRoute: applicationQcIncomingIndexRoute,
   applicationSuppliersFragranceIndexRoute:
     applicationSuppliersFragranceIndexRoute,
   applicationSuppliersImportIndexRoute: applicationSuppliersImportIndexRoute,
@@ -1656,6 +1699,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationPurchasePoFragranceIndexRoute,
   applicationPurchasePoImportIndexRoute: applicationPurchasePoImportIndexRoute,
   applicationPurchasePoLocalIndexRoute: applicationPurchasePoLocalIndexRoute,
+  applicationQcIncomingSlugIndexRoute: applicationQcIncomingSlugIndexRoute,
   applicationSuppliersFragranceImportIndexRoute:
     applicationSuppliersFragranceImportIndexRoute,
   applicationInventoryFgStockImportIndexRoute:
@@ -1688,10 +1732,13 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
+
 import type { createStart } from '@tanstack/react-start'
+
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
+
     router: Awaited<ReturnType<typeof getRouter>>
   }
 }

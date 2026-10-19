@@ -67,6 +67,13 @@ export const PURCHASE_ORDER_APPROVE_PERMISSIONS: PermissionKey[] = [
 
 export const anyPurchaseApprovePermission = (): PermissionKey[] => PURCHASE_ORDER_APPROVE_PERMISSIONS;
 
+// Catat Kedatangan replaces the direct receipt: it needs the QC create key and the category receive key.
+// A QC key never grants Purchase category access (QC contract §5).
+export const qcIncomingCreatePermissions = (category: PurchaseOrderCategory): PermissionKey[] => [
+    PERMISSIONS.qc.incomingCreate,
+    permissions[category].receive,
+];
+
 export const poPermission = (
     category: PurchaseOrderCategory,
     action: PurchaseOrderPermissionAction,

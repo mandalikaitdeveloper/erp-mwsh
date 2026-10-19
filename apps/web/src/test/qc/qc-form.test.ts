@@ -1,0 +1,81 @@
+import { describe, expect, test, vi } from "vitest";
+import type { FieldPath } from "react-hook-form";
+import { ApiClientError } from "@/lib/api";
+import { applyQCIssues, keepRows, showQCApiError, todayInJakarta } from "@/features/qc/qc-form";
+
+type Values = { sj_number: string; rows: Array<{ qty: number | null; reason: string }> };
+
+// count_items.<wire>.<field> → rows.<form row>.<field>, through the wire-to-row index list.
+const mapper = (wireRows: readonly number[]) => (path: string): FieldPath<Values> | null => {
+  if (path === "sj_number") return "sj_number";
+  const match = /^items\.(\d+)\.(qty|reason)$/.exec(path);
+  const row = match ? wireRows[Number(match[1])] : undefined;
+  if (!match || row === undefined) return null;
+  return match[2] === "qty" ? `rows.${row}.qty` : `rows.${row}.reason`;
+};
+
+describe("keepRows", () => {
+  test("keeps the selected rows and records the form row of each wire item", () => {
+    const rows = [{ qty: 5 }, { qty: null }, { qty: 0 }, { qty: 7 }];
+    const result = keepRows(rows, (row) => row.qty !== null && row.qty !== 0, (row) => ({ qty: row.qty }));
+    expect(result.items).toEqual([{ qty: 5 }, { qty: 7 }]);
+    expect(result.wireRows).toEqual([0, 3]);
+  });
+});
+
+describe("applyQCIssues", () => {
+  test("sets a mapped issue on its field and joins the other issues on root", () => {
+    const setError = vi.fn();
+    applyQCIssues(
+      [
+        { path: ["items", 1, "reason"], message: "Alasan wajib" },
+        { path: ["expected_version"], message: "Versi tidak valid" },
+        { path: [], message: "Minimal 1 item" },
+      ],
+      setError,
+      mapper([0, 4]),
+    );
+    expect(setError).toHaveBeenCalledWith("rows.4.reason", { type: "validate", message: "Alasan wajib" });
+    expect(setError).toHaveBeenCalledWith("root", { type: "validate", message: "Versi tidak valid Minimal 1 item" });
+    expect(setError).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("showQCApiError", () => {
+  test("maps 400 details to fields and keeps an unknown path visible on root", () => {
+    const setError = vi.fn();
+    const error = new ApiClientError(400, "Validasi gagal", {
+      details: [
+        { path: "sj_number", message: "Nomor SJ wajib diisi" },
+        { path: ["items", 0, "qty"], message: "Jumlah melebihi sisa" },
+        { path: "expected_po_version", message: "Versi PO wajib" },
+      ],
+    });
+    showQCApiError(error, setError, mapper([2]));
+    expect(setError).toHaveBeenCalledWith("sj_number", { type: "server", message: "Nomor SJ wajib diisi" }, undefined);
+    expect(setError).toHaveBeenCalledWith("rows.2.qty", { type: "server", message: "Jumlah melebihi sisa" }, undefined);
+    expect(setError).toHaveBeenCalledWith("root", { type: "server", message: "Versi PO wajib" });
+    expect(setError).toHaveBeenCalledTimes(3);
+  });
+
+  test("shows a non-field API error, such as 409, on root", () => {
+    const setError = vi.fn();
+    showQCApiError(new ApiClientError(409, "Data sudah berubah. Muat ulang."), setError, mapper([]));
+    expect(setError).toHaveBeenCalledWith("root", { type: "server", message: "Data sudah berubah. Muat ulang." });
+    expect(setError).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows a 400 without details on root", () => {
+    const setError = vi.fn();
+    showQCApiError(new ApiClientError(400, "Saldo HOLD lot tidak mencukupi", { code: "STOCK_INSUFFICIENT" }), setError, mapper([]));
+    expect(setError).toHaveBeenCalledWith("root", { type: "server", message: "Saldo HOLD lot tidak mencukupi" });
+  });
+});
+
+describe("todayInJakarta", () => {
+  test("returns the Asia/Jakarta calendar date, not the UTC date", () => {
+    // 2026-10-18T18:30Z is 2026-10-19 01:30 in Jakarta (UTC+7).
+    expect(todayInJakarta(new Date("2026-10-18T18:30:00.000Z"))).toBe("2026-10-19");
+    expect(todayInJakarta(new Date("2026-10-19T16:59:00.000Z"))).toBe("2026-10-19");
+  });
+});

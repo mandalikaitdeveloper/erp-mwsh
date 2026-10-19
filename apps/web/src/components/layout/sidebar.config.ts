@@ -553,6 +553,19 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           },
         ],
       },
+      {
+        title: "QC",
+        icon: CheckCircle2,
+        perm: [PERMISSIONS.qc.incomingRead],
+        items: [
+          {
+            title: "Incoming",
+            url: "/qc/incoming",
+            icon: TruckElectric,
+            perm: PERMISSIONS.qc.incomingRead,
+          },
+        ],
+      },
     ],
   },
   {
