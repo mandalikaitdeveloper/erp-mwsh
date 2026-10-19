@@ -176,15 +176,21 @@ async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: string)
     return result;
 }
 
-/** The stored first result returns only while the actor still holds the Purchase category read key of its lots. */
+const lotCategorySelect = { incoming: { select: { po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } } } } as const;
+
+/**
+ * The stored first result returns only while the actor still holds the Purchase category read key of the
+ * current lots and of the lots in that result. A revision can replace the lots of the document (QC-24).
+ */
 async function loadReplay(replay: QCReplay & { handover_id: string }, actor: QCActor): Promise<HandoverResult> {
-    const row = await prisma.qCHandover.findUnique({
-        where: { id: replay.handover_id },
-        select: { items: { select: { lot: { select: { incoming: { select: { po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } } } } } } } },
-    });
+    const handover = ResponseQCHandoverSchema.parse(replay.result);
+    const [row, storedLots] = await Promise.all([
+        prisma.qCHandover.findUnique({ where: { id: replay.handover_id }, select: { items: { select: { lot: { select: lotCategorySelect } } } } }),
+        prisma.qCLot.findMany({ where: { slug: { in: (handover.items ?? []).map((item) => item.lot.slug) } }, select: lotCategorySelect }),
+    ]);
     if (!row) throw qcNotFound("Dokumen penyerahan tidak ditemukan");
-    assertLotCategories(actor, row.items.map((item) => item.lot));
-    return { handover: ResponseQCHandoverSchema.parse(replay.result), replayed: true };
+    assertLotCategories(actor, [...row.items.map((item) => item.lot), ...storedLots]);
+    return { handover, replayed: true };
 }
 
 /** Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result. */

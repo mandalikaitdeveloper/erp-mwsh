@@ -152,4 +152,26 @@ describe("Handover draft and GOOD allocation (QC-14, QC-17, QC-24)", () => {
         const retry = await handoverService.create(input, staffActor([...keys, ...LOCAL_PURCHASE_KEYS]));
         expect(retry).toMatchObject({ replayed: true, handover: { slug: first.handover.slug } });
     });
+
+    test("a retry checks the categories of the stored lots after a revision replaced them (F6)", async () => {
+        const imported = await seedCountedLot({ qty: 10, good: 10, category: "IMPORT" });
+        // A LOCAL lot in the same QC warehouse and RM destination, so one document can carry it.
+        const localCtx = { ...(await seedQcContext({ ordered: [10] })), qcWarehouse: imported.ctx.qcWarehouse, destination: imported.ctx.destination };
+        await prisma.purchaseOrder.update({ where: { id: localCtx.po.po_id }, data: { destination_warehouse_id: imported.ctx.destination.id } });
+        const local = await receiveAndCount(localCtx, 10, { good: 10 });
+
+        const keys = [PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite];
+        const both = staffActor([...keys, ...LOCAL_PURCHASE_KEYS, PERMISSIONS.purchase.importRead]);
+        const input = draftInput(imported, 4);
+        const first = await handoverService.create(input, both);
+        const reviseInput = { expected_version: 1, idempotency_key: crypto.randomUUID(), items: [{ lot_slug: local.lotSlug, expected_lot_version: 3, qty: 4 }] };
+        const revised = await handoverService.revise(first.handover.slug, reviseInput, both);
+        expect(revised.handover.items?.map((item) => item.lot.slug)).toEqual([local.lotSlug]);
+
+        // The actor keeps LOCAL and the handover keys but loses the IMPORT read key.
+        const localOnly = staffActor([...keys, ...LOCAL_PURCHASE_KEYS]);
+        await expect(handoverService.create(input, localOnly)).rejects.toMatchObject({ statusCode: 403 });
+        expect(await handoverService.revise(first.handover.slug, reviseInput, localOnly)).toEqual({ handover: revised.handover, replayed: true });
+        expect(await handoverService.create(input, both)).toEqual({ handover: first.handover, replayed: true });
+    });
 });
