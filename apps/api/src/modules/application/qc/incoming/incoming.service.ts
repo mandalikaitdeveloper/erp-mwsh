@@ -1140,6 +1140,17 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
 
     const delta = count.delta_qty.negated();
+    // Reversing a negative count raises coverage: it uses the count over-receipt guard (contract §7), and the
+    // mandatory correction reason is the over-receipt reason.
+    let overReceiptReason: string | null = null;
+    if (delta.gt(0)) {
+        const [line] = await loadSupplierCoverageForItems(tx, [lot.po_item_id]);
+        const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(line?.active_incoming_qty ?? 0);
+        const check = classifyOverReceipt(remaining, delta, true);
+        if (check === "NO_REMAINING") throw quantityMismatch("Koreksi hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
+        if (check === "OVER_TOLERANCE") throw quantityMismatch("Koreksi hitung melebihi toleransi 10%");
+        if (check === "OVER_WITH_REASON") overReceiptReason = data.reason.trim();
+    }
     const postingGroupId = delta.isZero() ? null : crypto.randomUUID();
     const correctionId = crypto.randomUUID();
     await tx.qCIncomingCorrection.create({
@@ -1166,6 +1177,7 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
                 incoming_correction_id: correctionId,
                 reversal_of_id: count.receipt_correction!.id,
                 delta_qty: delta,
+                over_receipt_reason: overReceiptReason,
                 occurred_on: occurredOn.date,
                 created_by: actor.email,
             },

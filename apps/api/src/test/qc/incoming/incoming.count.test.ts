@@ -185,6 +185,8 @@ describe("QC corrections RECEIVE and COUNT (Q06 Langkah 5)", () => {
         const rows = await prisma.purchaseReceiptQuantityCorrection.findMany({ where: { po_id: ctx.po.po_id }, orderBy: { created_at: "asc" } });
         expect(rows.map((row) => Number(row.delta_qty))).toEqual([-2, 2]);
         expect(rows[1]?.reversal_of_id).toBe(rows[0]!.id);
+        // Delta 2 is inside the remainder 2, so the reversal is not an over-receipt.
+        expect(rows[1]?.over_receipt_reason).toBeNull();
 
         await expect(incomingService.correct(received.slug, {
             ...correction, idempotency_key: crypto.randomUUID(), expected_version: incoming.version, expected_po_version: incoming.po.version,
@@ -218,6 +220,51 @@ describe("QC corrections RECEIVE and COUNT (Q06 Langkah 5)", () => {
             expected_version: counted.version, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(),
             correction_kind: "RECEIVE", source_event_slug: lotOf(counted).slug, reason: "Salah PO",
         }, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_DOWNSTREAM_EXISTS" });
+    });
+});
+
+describe("COUNT correction that reverses a negative count (Q12R CR-3)", () => {
+    // PO 100, receive 100, count `actual`, then a follow-up delivery of `followUp` on the same PO item.
+    const countThenFollowUp = async (actual: number, followUp: number) => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const received = await receivedLot(ctx, 100, 100);
+        const counted = (await incomingService.recordCounts(received.slug, countInput(received, { matches_sj: false, actual_qty: actual, reason: "Kurang" }), SYSTEM_ACTOR)).incoming;
+        const { incoming: next } = await incomingService.create({
+            ...createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: followUp }] }),
+            expected_po_version: counted.po.version,
+        }, SYSTEM_ACTOR);
+        const { incoming: delivered } = await incomingService.receive(next.slug, {
+            expected_version: 1, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: followUp }],
+        }, SYSTEM_ACTOR);
+        const correction = {
+            expected_version: counted.version, expected_po_version: delivered.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT" as const, source_event_slug: lotOf(counted).counts[0]!.slug, reason: "Salah hitung",
+        };
+        return { ctx, counted, correction };
+    };
+
+    test("remainder 0: count 98, follow-up 2, the reversal +2 is refused and nothing changes", async () => {
+        const { ctx, counted, correction } = await countThenFollowUp(98, 2);
+        const before = await snapshot(ctx, counted);
+        await expect(incomingService.correct(counted.slug, correction, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
+        expect(await snapshot(ctx, counted)).toEqual(before);
+    });
+
+    test("over the tolerance: count 90, follow-up 1 (remainder 9), the reversal +10 is refused", async () => {
+        const { ctx, counted, correction } = await countThenFollowUp(90, 1);
+        const before = await snapshot(ctx, counted);
+        await expect(incomingService.correct(counted.slug, correction, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
+        expect(await snapshot(ctx, counted)).toEqual(before);
+    });
+
+    test("inside the tolerance: count 90, follow-up 0.5 (remainder 9.5), the reversal +10 posts with its reason as the over-receipt reason", async () => {
+        const { ctx, counted, correction } = await countThenFollowUp(90, 0.5);
+        const { incoming } = await incomingService.correct(counted.slug, correction, SYSTEM_ACTOR);
+        expect(lotOf(incoming)).toMatchObject({ accepted_qty: 100, hold_qty: 100 });
+        const reversal = await prisma.purchaseReceiptQuantityCorrection.findFirstOrThrow({ where: { po_id: ctx.po.po_id, reversal_of_id: { not: null } } });
+        expect(Number(reversal.delta_qty)).toBe(10);
+        expect(reversal.over_receipt_reason).toBe("Salah hitung");
     });
 });
 
