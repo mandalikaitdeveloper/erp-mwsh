@@ -4,19 +4,21 @@ import { useForm } from "react-hook-form";
 import { Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form/main";
+import { Form as BaseForm } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { handleApiFormError } from "@/lib/utils/error";
-import type { RequestQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { RequestQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
+import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { useAttachmentUpload } from "../use.attachment";
 import { defaultQCAttachmentTitle } from "../qc-attachment-files";
 import { AttachmentDropzone } from "./attachment-dropzone";
-import { randomUUID } from "node:crypto";
 
-function generateUUID(): string {
-  return randomUUID();
-}
+// reason: Form spreads ...rest to native <form> but FormProps omits standard form attributes
+const Form = BaseForm as React.ComponentType<React.ComponentProps<typeof BaseForm> & { noValidate?: boolean }>;
+
+// The form edits only the title; the hook adds expected_version and idempotency_key.
+const UploadFormSchema = RequestQCAttachmentSchema.pick({ title: true }).required({ title: true });
+type UploadFormValues = { title: string };
 
 export function AttachmentUploadDialog({
   open,
@@ -27,65 +29,50 @@ export function AttachmentUploadDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  ownerType: "INCOMING" | "ISSUE" | "HANDOVER";
+  ownerType: QCAttachmentOwnerTypeDTO;
   ownerSlug: string;
+  // Current version of the owner document; a 409 reloads the owner and gives a new value.
   ownerVersion: number;
 }) {
   const upload = useAttachmentUpload(ownerType, ownerSlug);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | undefined>();
-  const form = useForm<RequestQCAttachmentDTO>({
-    resolver: zodResolver(RequestQCAttachmentSchema),
-    defaultValues: { title: "", expected_version: String(ownerVersion) },
-  });
+  const form = useForm<UploadFormValues>({ resolver: zodResolver(UploadFormSchema), defaultValues: { title: "" } });
 
+  // Reset only when the dialog opens. A version change after a 409 keeps the file and the error.
   useEffect(() => {
-    if (open) {
-      setFile(null);
-      setFileError(undefined);
-      form.reset({ title: "", expected_version: String(ownerVersion) });
-    }
-  }, [open, ownerVersion, form]);
+    if (!open) return;
+    setFile(null);
+    setFileError(undefined);
+    form.reset({ title: "" });
+  }, [open, form]);
 
   const chooseFile = (next: File | null) => {
     setFile(next);
     setFileError(undefined);
-    if (next && !form.getValues("title")) {
-      form.setValue("title", defaultQCAttachmentTitle(next.name), { shouldValidate: true });
-    }
+    if (next && !form.getValues("title")) form.setValue("title", defaultQCAttachmentTitle(next.name), { shouldValidate: true });
   };
 
-  const submit = form.handleSubmit((values) => {
+  const submit = form.handleSubmit(({ title }) => {
     if (!file) {
       setFileError("Pilih file dokumen");
       return;
     }
+    form.clearErrors("root");
     upload.mutate(
-      {
-        file,
-        title: values.title || "",
-        owner_type: ownerType,
-        owner_slug: ownerSlug,
-        expected_version: ownerVersion,
-        idempotency_key: generateUUID(),
-      },
+      { file, title, expected_version: ownerVersion },
       {
         onSuccess: () => onOpenChange(false),
         onError: (error) => {
-          const handled = handleApiFormError<Record<string, string>>(
-            error,
-            (name, issue) => {
-              if (name === "title") {
-                form.setError("title", { type: "server", message: issue.message });
-              } else {
-                setFileError(issue.message ?? error.message);
-              }
-            },
-            { onUnmappedIssue: (message) => setFileError(message) }
-          );
-          if (!handled) setFileError(error.message);
+          // Only title is a form field; an issue on file or expected_version shows as a dialog error.
+          const handled = handleApiFormError(error, form.setError, {
+            mapPath: (path) => (String(path) === "title" ? "title" : null),
+            onUnmappedIssue: (message) => form.setError("root", { type: "server", message }),
+          });
+          // 409, 403, 413 and other non-field errors stay visible in the dialog.
+          if (!handled) form.setError("root", { type: "server", message: error.message });
         },
-      }
+      },
     );
   });
 
@@ -101,9 +88,14 @@ export function AttachmentUploadDialog({
             <DialogDescription className="text-[11px] text-muted-foreground">Satu file per unggahan. Ulangi untuk file berikutnya.</DialogDescription>
           </div>
         </DialogHeader>
-        <Form methods={form} onSubmit={submit} className="flex flex-col gap-3">
+        <Form methods={form} onSubmit={submit} noValidate className="flex flex-col gap-3">
           <InputForm name="title" control={form.control} label="Judul" error={form.formState.errors.title} maxLength={120} />
           <AttachmentDropzone file={file} onFileChange={chooseFile} error={fileError} />
+          {form.formState.errors.root && (
+            <p role="alert" className="text-xs text-destructive">
+              {form.formState.errors.root.message}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Batal

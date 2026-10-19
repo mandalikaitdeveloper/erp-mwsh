@@ -1,7 +1,7 @@
-import type { QueryKey } from "@tanstack/react-query";
-import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
+import { useMutation, type QueryKey } from "@tanstack/react-query";
+import { ApiClientError } from "@/lib/api";
+import type { ResponseQCAttachmentDTO, ResponseQCAttachmentDownloadDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
-import type { QCIdempotencyKeyDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
 import { qcIssueKeys } from "../issue/issue.queries";
@@ -15,47 +15,34 @@ const OWNER_KEYS: Record<QCAttachmentOwnerTypeDTO, (slug: string) => QueryKey[]>
   HANDOVER: (slug) => [qcHandoverKeys.lists(), qcHandoverKeys.detail(slug)],
 };
 
-// The hook owner (ownerType, ownerSlug) sets the request path. owner_type and owner_slug in the
-// variables stay for the current callers only; the hook does not read them.
-// A retry of the same file keeps the first idempotency key, also when the caller proposes a new one.
+// The hook arguments (ownerType, ownerSlug) set the request path. The hook owns idempotency_key
+// (see useQCMutation): a retry of the same file keeps the first key.
 export function useAttachmentUpload(ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string) {
-  return useQCMutation<
-    ResponseQCAttachmentDTO,
-    {
-      file: File;
-      title: string;
-      owner_type: QCAttachmentOwnerTypeDTO;
-      owner_slug: string;
-      expected_version: number;
-      idempotency_key: QCIdempotencyKeyDTO;
-    }
-  >({
-    mutationFn: ({ file, title, expected_version }, idempotency_key) =>
-      attachmentService.upload(ownerType, ownerSlug, { file, title, expected_version, idempotency_key }),
-    fingerprint: ({ file, title, expected_version }) => ({ ownerType, ownerSlug, file, title, expected_version }),
-    proposedKey: (variables) => variables.idempotency_key,
+  return useQCMutation<ResponseQCAttachmentDTO, { file: File; title: string; expected_version: number }>({
+    mutationFn: (variables, idempotency_key) => attachmentService.upload(ownerType, ownerSlug, { ...variables, idempotency_key }),
     invalidates: () => OWNER_KEYS[ownerType](ownerSlug),
     reloads: () => OWNER_KEYS[ownerType](ownerSlug),
   });
 }
 
 export function useAttachmentDelete(ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string) {
-  return useQCMutation<
-    ResponseQCAttachmentDTO,
-    {
-      attachment_slug: string;
-      data: {
-        expected_version: number;
-        idempotency_key: QCIdempotencyKeyDTO;
-        reason: string;
-      };
-    }
-  >({
-    mutationFn: ({ attachment_slug, data }, idempotency_key) =>
-      attachmentService.remove(ownerType, ownerSlug, attachment_slug, { ...data, idempotency_key }),
-    fingerprint: ({ attachment_slug, data }) => ({ ownerType, ownerSlug, attachment_slug, expected_version: data.expected_version, reason: data.reason }),
-    proposedKey: (variables) => variables.data.idempotency_key,
+  return useQCMutation<ResponseQCAttachmentDTO, { attachment_slug: string; expected_version: number; reason: string }>({
+    mutationFn: ({ attachment_slug, ...body }, idempotency_key) =>
+      attachmentService.remove(ownerType, ownerSlug, attachment_slug, { ...body, idempotency_key }),
     invalidates: () => OWNER_KEYS[ownerType](ownerSlug),
     reloads: () => OWNER_KEYS[ownerType](ownerSlug),
+  });
+}
+
+// A download changes no data, so it refreshes no cache. The caller opens the URL only after this
+// check: the browser must never navigate to a javascript: or data: link.
+export function useAttachmentDownload(ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string) {
+  return useMutation<ResponseQCAttachmentDownloadDTO, ApiClientError, { attachment_slug: string }>({
+    mutationFn: async ({ attachment_slug }) => {
+      const link = await attachmentService.download(ownerType, ownerSlug, attachment_slug);
+      const { protocol } = new URL(link.url);
+      if (protocol !== "https:" && protocol !== "http:") throw new ApiClientError(502, "Tautan unduhan lampiran tidak aman.");
+      return link;
+    },
   });
 }

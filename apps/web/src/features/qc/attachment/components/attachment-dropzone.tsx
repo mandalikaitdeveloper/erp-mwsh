@@ -52,7 +52,7 @@ export function AttachmentDropzone({ file, onFileChange, error }: { file: File |
           <Button type="button" size="sm" variant="outline" onClick={() => inputRef.current?.click()}>
             {file ? "Ganti file" : "Pilih file"}
           </Button>
-          <input ref={inputRef} type="file" accept={QC_ATTACHMENT_ACCEPT} hidden onChange={(event) => { accept(event.target.files?.[0]); event.target.value = ""; }} />
+          <input ref={inputRef} type="file" accept={QC_ATTACHMENT_ACCEPT} className="hidden" tabIndex={-1} onChange={(event) => { accept(event.target.files?.[0]); event.target.value = ""; }} />
         </CardContent>
       </Card>
       {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
