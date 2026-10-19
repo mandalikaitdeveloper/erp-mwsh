@@ -12067,7 +12067,7 @@
                     "issue"
                   ]
                 },
-                "description": "Issue from a counted lot. CONSUMPTION needs reason and refuses due_date; OTHER needs purpose_detail. Requires qc:issue:write and the category read key of every lot. 201 new, 200 replay; 400 QC_STATE_INVALID, STOCK_INSUFFICIENT (free quantity), WAREHOUSE_STOCK_ROLE_INVALID, STOCK_DATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Issue from a counted lot. items[].source_condition is GOOD or HOLD only; REJECT returns 422. CONSUMPTION needs reason and refuses due_date; OTHER needs purpose_detail. Requires qc:issue:write and the category read key of every lot. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_ISSUE_CONDITION_INVALID, STOCK_INSUFFICIENT (free quantity), WAREHOUSE_STOCK_ROLE_INVALID, STOCK_DATE_INVALID; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"type\": \"LOAN\",\n  \"purpose\": \"SAMPLING\",\n  \"occurred_on\": \"{{qc_today}}\",\n  \"recipient_name\": \"Lab R&D\",\n  \"custodian_location\": \"Lab lantai 2\",\n  \"due_date\": \"{{qc_today}}\",\n  \"items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"source_condition\": \"GOOD\",\n      \"qty\": 2\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",

@@ -5,12 +5,13 @@ Shared contract, imported directly (no local wire mirror): `@erp/shared/qc/issue
 Permissions: `PERMISSIONS.qc.issueRead`, `issueWrite`, `issueReturn`, `issueSettle`, `issueReverse` from `@erp/shared/rbac/permissions` (FE import `@/shared/permissions`).
 The API also needs the Purchase category read key of every lot. The QC keys never give it.
 
-FE source status in this document: branch `feature/qc-incoming-po`, commit `1bb76e39`, folders `apps/web/src/features/qc/issue/` and `apps/web/src/app/(application)/qc/issue/`.
+FE source status in this document: branch `feature/qc-incoming-po`, commit `c4d481bc`, folders `apps/web/src/features/qc/issue/` and `apps/web/src/app/(application)/qc/issue/`.
 
 | Export | Use |
 | --- | --- |
 | `RequestQCIssueSchema`, `RequestQCIssueDTO`, `validateQCIssueRequest` | Base request. The issue dialog checks the create picks before the request. |
 | `QCIssueItemInputSchema`, `QCIssueEventItemInputSchema` (+ DTOs) | Create rows and return or settlement rows |
+| `QCIssueSourceConditionSchema`, `QCIssueSourceConditionDTO` | Source conditions of a create row: `GOOD` or `HOLD`. The issue dialog takes its options from this schema. |
 | `ResponseQCIssueSchema`, `ResponseQCIssueDTO` | List rows, detail, mutation responses |
 | `ResponseQCIssueListSchema`, `ResponseQCIssueListDTO` | List wrapper |
 | `QueryQCIssueSchema`, `QueryQCIssueDTO`, `QC_ISSUE_SORT_KEYS` | List query and route search |
@@ -101,6 +102,8 @@ sequenceDiagram
 ## Edge cases
 
 - Send `expected_lot_version` from the latest Incoming detail. An issue, a decision, or a handover change adds 1 to the lot version.
+- Send `source_condition` `GOOD` or `HOLD` only. REJECT stock stays in QC custody, and the API returns 422 for `REJECT`.
+- A new lot row starts on the condition that has a free balance. It starts on HOLD when both conditions or neither condition has a free balance.
 - Free GOOD excludes GOOD that a handover reserves. The API returns `STOCK_INSUFFICIENT` above the free quantity.
 - A return goes to HOLD. Make a quality decision on the Incoming to release it.
 - Reverse every return and settlement before the reversal of the whole issue.

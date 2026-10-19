@@ -110,10 +110,17 @@ import {
 } from "../incoming/incoming.schema.js";
 
 // ─── Request items ───────────────────────────────────────────────────────────
+// Goods Issue takes GOOD or HOLD stock only. REJECT stock stays in QC custody (user decision 19 October 2026).
+// Responses keep RMStockConditionEnumSchema, so historic REJECT items still parse.
+export const QCIssueSourceConditionSchema = RMStockConditionEnumSchema.extract(["GOOD", "HOLD"], {
+  error: "Kondisi sumber Goods Issue harus GOOD atau HOLD",
+});
+export type QCIssueSourceConditionDTO = z.infer<typeof QCIssueSourceConditionSchema>;
+
 export const QCIssueItemInputSchema = z.strictObject({
   lot_slug: StockSlugSchema,
   expected_lot_version: QCVersionSchema,
-  source_condition: RMStockConditionEnumSchema,
+  source_condition: QCIssueSourceConditionSchema,
   qty: RMStockQuantitySchema,
 });
 export type QCIssueItemInputDTO = z.input<typeof QCIssueItemInputSchema>;
@@ -314,6 +321,7 @@ export type ParamQCIssueDTO = z.infer<typeof ParamQCIssueSchema>;
 ```
 
 Enums from `@erp/shared/enums`: `QCIssueType`, `QCIssuePurpose`, `QCIssueStatus`, `QCIssueCorrectionKind`, `RMStockCondition` (`GOOD`, `HOLD`, `REJECT`).
+A request item uses `QCIssueSourceConditionSchema` (`GOOD`, `HOLD`). A response item uses `RMStockCondition`, so a historic `REJECT` item still parses.
 `QCLotReferenceSchema`, `QCTimelineEventSchema`, `QCVersionSchema`, and `QCIdempotencyKeySchema` are in [Incoming README](../incoming/README.md) §3.
 
 ### 3.1 Route request schemas
@@ -332,6 +340,7 @@ All request objects are strict. An unknown field returns 422. Cross-field rules 
 - `purpose = OTHER` needs `purpose_detail`.
 - `type = CONSUMPTION` needs `reason` and refuses `due_date`.
 - `due_date` must not be before `occurred_on`.
+- `source_condition` is `GOOD` or `HOLD`. `REJECT` returns 422, because REJECT stock stays in QC custody (user decision 19 October 2026).
 - One `lot_slug` and `source_condition` pair at most one time. One lot can go out from two conditions in one issue.
 - One `issue_item_slug` at most one time in `event_items`.
 
@@ -420,6 +429,7 @@ Models: see `apps/api/docs/DATABASE.md` §QC Incoming.
 | 400 | `QC_STATE_INVALID` | `Pinjaman sudah selesai atau dibalik` | Return or settlement on a closed or reversed loan |
 | 400 | `QC_STATE_INVALID` | `Goods Issue sudah dibalik` | Reversal on a `REVERSED` issue |
 | 400 | `QC_STATE_INVALID` | `Event sudah dibalik` | Second reversal of one return or settlement |
+| 400 | `QC_ISSUE_CONDITION_INVALID` | `Goods Issue hanya mengambil stok GOOD atau HOLD` | A `REJECT` item from a caller that skips the route schema. The route returns 422 first. |
 | 400 | `QC_QUANTITY_MISMATCH` | `Jumlah melebihi sisa pinjaman yang belum kembali` | Return or settlement above the outstanding quantity |
 | 400 | `QC_DOWNSTREAM_EXISTS` | `Balik pengembalian dan penyelesaian pinjaman terlebih dahulu` | Reverse issue with an active return or settlement |
 | 400 | `STOCK_INSUFFICIENT` | `Saldo <condition> bebas lot <code> tidak mencukupi` | Create above the free quantity |
@@ -443,7 +453,7 @@ The error body is `{ success: false, error, message, code, requestId }`. A `VALI
 | File | Scope |
 | --- | --- |
 | `packages/shared/src/qc/issue/issue.schema.test.ts` | Request picks, cross-field rules, response, query |
-| `src/test/qc/issue/issue.service.test.ts` | `CONSUMPTION` (QC-10), `LOAN` with returns and settlements (QC-11 to QC-13), reversals, two conditions of one lot, idempotency and access |
+| `src/test/qc/issue/issue.service.test.ts` | `CONSUMPTION` (QC-10), `LOAN` with returns and settlements (QC-11 to QC-13), reversals, refused `REJECT` source, two conditions of one lot, idempotency and access |
 | `src/test/qc/issue/issue.routes.test.ts` | 401, 403, 201/200 with `safeParse` of the shared schema, event routes |
 
 Run from `apps/api` on the assigned test slot: `bun test --serial src/test/qc/issue`.
