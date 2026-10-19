@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ResponseQCHandoverSchema, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
-import { buildHandoverItems, handoverActions, handoverRoute } from "@/features/qc/handover/handover-forms";
+import { buildHandoverItems, handoverActions, handoverReceiptCheck, handoverRoute } from "@/features/qc/handover/handover-forms";
 import { wireHandover } from "../qc.fixtures";
 
 const handover = (overrides: Record<string, unknown> = {}): ResponseQCHandoverDTO =>
@@ -94,5 +94,25 @@ describe("buildHandoverItems", () => {
     ]);
     expect(result.items).toEqual([{ lot_slug: "lot-1", expected_lot_version: 2, qty: 40 }]);
     expect(result.wireRows).toEqual([0]);
+  });
+});
+
+describe("handoverReceiptCheck", () => {
+  const item = (overrides: Record<string, unknown> = {}) => ({ ...wireHandover.items[0], ...overrides });
+  const lot = (overrides: Record<string, unknown>) => ({ ...wireHandover.items[0].lot, ...overrides });
+
+  test("stays the same for the same revision, destination, lots, and quantities", () => {
+    // A new document version without a revision (for example a new attachment) keeps the physical check.
+    expect(handoverReceiptCheck(handover({ version: 9, status: "APPROVED" }))).toBe(handoverReceiptCheck(handover()));
+    expect(handoverReceiptCheck(handover({ items: [item({ lot: lot({ version: 7 }) })] }))).toBe(handoverReceiptCheck(handover()));
+  });
+
+  test("changes when the revision, the destination, a lot, or a quantity changes", () => {
+    const base = handoverReceiptCheck(handover());
+    expect(handoverReceiptCheck(handover({ revision: 3 }))).not.toBe(base);
+    expect(handoverReceiptCheck(handover({ destination_warehouse: { slug: "wh-rm-2", name: "Gudang RM 2" } }))).not.toBe(base);
+    expect(handoverReceiptCheck(handover({ items: [item({ lot: lot({ slug: "lot-2", lot_code: "LOT-0002" }) })] }))).not.toBe(base);
+    expect(handoverReceiptCheck(handover({ items: [item({ qty: 39 })] }))).not.toBe(base);
+    expect(handoverReceiptCheck(handover({ items: [item(), item({ slug: "hdo-item-2", lot: lot({ slug: "lot-2" }), qty: 1 })] }))).not.toBe(base);
   });
 });

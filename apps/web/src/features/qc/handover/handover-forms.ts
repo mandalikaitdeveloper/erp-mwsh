@@ -63,3 +63,14 @@ export const buildHandoverItems = (rows: readonly HandoverItemRow[]) =>
     expected_lot_version: row.expected_lot_version,
     qty: row.qty ?? 0,
   }));
+
+// What the RM officer checks against the physical goods (QC-18): the revision, the destination, and each lot
+// with its quantity. A physical confirmation applies only to this value. The document version and the lot
+// versions are not part of it: they change without a change to the goods.
+export function handoverReceiptCheck(handover: Pick<ResponseQCHandoverDTO, "revision" | "destination_warehouse" | "items">): string {
+  return JSON.stringify([
+    handover.revision,
+    handover.destination_warehouse.slug,
+    (handover.items ?? []).map((item) => [item.lot.slug, item.qty]),
+  ]);
+}

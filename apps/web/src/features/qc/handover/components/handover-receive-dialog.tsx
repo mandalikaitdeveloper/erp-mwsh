@@ -9,10 +9,12 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useHandoverReceive, useQCSurrenderOptions } from "../use.handover";
+import { handoverReceiptCheck } from "../handover-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
-type Values = { surrendered_by_user_slug: string; matches: boolean };
+// matches holds the receipt check that the officer confirmed (handoverReceiptCheck), or "" when not confirmed.
+type Values = { surrendered_by_user_slug: string; matches: string };
 const fieldPath = (path: string): "surrendered_by_user_slug" | null => (path === "surrendered_by_user_slug" ? path : null);
 
 const ReceiveCheckSchema = RequestQCHandoverSchema
@@ -31,15 +33,19 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
   const { has } = usePermissions();
   const receive = useHandoverReceive(handover.slug);
   const surrender = useQCSurrenderOptions({ enabled: open, canReadUsers: has(PERMISSIONS.user.read), search: "", approvals: handover.approvals ?? [] });
-  const form = useForm<Values>({ defaultValues: { surrendered_by_user_slug: "", matches: false } });
+  const form = useForm<Values>({ defaultValues: { surrendered_by_user_slug: "", matches: "" } });
   const { errors, isSubmitting } = form.formState;
+  // A reload after a 409 can bring a new revision, destination, lot, or quantity. The confirmation of the
+  // goods that the officer checked before then no longer applies, so the box shows as not ticked.
+  const check = handoverReceiptCheck(handover);
+  const confirmed = form.watch("matches") === check;
 
   useEffect(() => {
-    if (open) form.reset({ surrendered_by_user_slug: "", matches: false });
+    if (open) form.reset({ surrendered_by_user_slug: "", matches: "" });
   }, [open, form]);
 
   const submit = form.handleSubmit(async (values) => {
-    if (!values.matches) {
+    if (values.matches !== check) {
       form.setError("matches", { type: "validate", message: "Konfirmasi jumlah dan identitas barang fisik sesuai dokumen" });
       return;
     }
@@ -93,10 +99,10 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
             <div className="flex items-start gap-2">
               <Checkbox
                 id={matchesId}
-                checked={form.watch("matches")}
+                checked={confirmed}
                 onCheckedChange={(checked) => {
                   // matches is not a registered field, so handleSubmit never clears its error.
-                  form.setValue("matches", checked === true);
+                  form.setValue("matches", checked === true ? check : "");
                   form.clearErrors("matches");
                 }}
                 aria-invalid={Boolean(errors.matches)}
