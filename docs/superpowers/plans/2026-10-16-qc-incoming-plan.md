@@ -47,6 +47,15 @@
 | Readiness | claude:claude-haiku-4-5 | orca (run_e54b598ea725), worktree QC-Incoming-FE | 005858f9 → 005858f9 | worker-start smoke (sama) | succeeded | dispatch ctx_cd71946615bc |
 | P1 Q00–Q02 contract lock | claude:claude-opus-5-5 | orca | 5f21b42b → ebf5e014 (Q00 7af6912b, Q01 1c700c1f, Q02 ebf5e014) | spec .superpowers/pipeline/qc/specs/p1-contract-lock.txt | succeeded | dispatch ctx_e0ea9ae391f6; report .superpowers/pipeline/qc/reports/p1-report.md; coordinator re-run: shared qc/purchase/rbac 175 pass, web permission-scopes 8 pass, parity 0 error |
 
+| P2 BE Q03–Q12 + Q12R Langkah 1 | claude:claude-opus-5-5 | orca | b682d580 → 49c08f7a (Q03 d510ebea … Q12 662be381) | spec .superpowers/pipeline/qc/specs/p2-be.txt | checkpoint (1 medium, 8 low) | dispatch ctx_e286b27bf6d3; docs/superpowers/reviews/2026-10-19-qc-incoming-be-security-evidence.md |
+| Disposition BE security | coordinator | — | 49c08f7a → 064f421e | receiving-code-review | — | evidence §Coordinator disposition |
+| P2 BE continuation (Q12R Langkah 3) | claude:claude-opus-5-5 | orca | 064f421e → f7c1722d | spec p2-be-cont.txt; final gate api 2061 pass, arch 22, test:migration (3 guarded fail) | succeeded | dispatch ctx_8a37b273f7a8; report p2-be-cont-report.md |
+| P2 FE Q13 (Haiku sesi 1) | claude:claude-haiku-4-5 | orca, QC-Incoming-FE | ebf5e014 → (tanpa commit) | spec p2-fe.txt | dihentikan: hook module-parity dan 55 error F001/F004; laporan salah diagnosis | dispatch ctx_6889ce2ff5db |
+| P2 FE Q13 fix (Haiku sesi 2) | claude:claude-haiku-4-5 | orca, QC-Incoming-FE | (tanpa commit) | spec p2-fe-q13-fix.txt | succeeded; coordinator menghapus 4 file shared index di luar ownership | dispatch ctx_49f8044cfb8e |
+| Merge BE → FE (module parity) | coordinator | — | 5d1f836d^ : 662be381 → c2946324 | git merge --no-ff | 0 | Amendment R2 |
+| P2 FE Q13 commit (Haiku sesi 3) | claude:claude-haiku-4-5 | orca, QC-Incoming-FE | c2946324 → 5d1f836d | spec p2-fe-q13-final.txt | succeeded, tetapi 57 test hanya typeof dan endpoint reject hilang | dispatch ctx_f1c21b5d8da6 |
+| P2 FE Q13 koreksi | claude:claude-opus-5-5 | orca, QC-Incoming-FE | 5d1f836d → 595f86e9 | spec p2-fe-q13-opus.txt; coordinator re-run web check 0, vitest qc 131 pass | succeeded | dispatch ctx_dbd756e0eb97 |
+
 - Contract SHA: ebf5e014. Guarded migration tests yang dijalankan coordinator pada P4: purchase-database-contract, purchase-index-plans (#139), dan rbac-org-structure (guard flamboyan_test/flamboyan_rbac_test).
 
 ## Sumber wajib
@@ -102,6 +111,11 @@ Perubahan R1 pada plan:
 8. Review plan r2 (REVISE, 1 medium) diperbaiki: F5 skenario QC-21 memakai jam server tetap dan tanggal posting kontrak, tanpa backdate count.
 9. Review plan r3 (REVISE, 1 medium) diperbaiki: F6 memisahkan test guard dependensi dari test rollback ledger; fixture ledger tanpa transaksi turunan aktif.
 10. Review plan r4 APPROVED. F7 (low) diperbaiki: Q02 mencantumkan frontend-type-safety dan frontend-testing.
+
+## Amendment R2 — module parity track FE dan pembagian executor FE (19 Oktober 2026)
+
+1. Hook pre-commit check-parity --strict menolak features/qc/* tanpa module BE yang sesuai. Worktree FE tidak boleh memakai allowlist. Coordinator merge branch BE ke branch FE sesudah semua module BE QC ada (merge c2946324 dari 662be381). Review FE memakai diff path apps/web/**.
+2. Keputusan pengguna sesudah Q13 Haiku memakai test placeholder: Opus menulis test dan logic FE; Haiku membangun UI presentasi. Coordinator membuka isi file test di setiap checkpoint.
 
 ## Spec dan dependency
 
