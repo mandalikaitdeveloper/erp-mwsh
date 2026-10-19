@@ -312,3 +312,81 @@ Integration A (Q17 Langkah 1–3 dan bagian dokumentasi Langkah 4). Worker: clau
 
 - Soft delete gudang dengan dokumen QC aktif mengembalikan 400 `WAREHOUSE_QC_DOCUMENT_ACTIVE`. Hanya `DELETE /warehouse/clean` dengan referensi QC yang mengembalikan 409. Dokumen warehouse mencatat perilaku aktual ini.
 - Browser UIT belum dijalankan; Integration B menjalankannya.
+
+## Q17 browser UIT dan Q18
+
+Integration B (Q17 Langkah 5, Q18 Langkah 1–4). Worker: claude:claude-opus-5-5, Orca task `task_9ad3b185f33e`, dispatch `ctx_4a005f24f3a2`. Base `3a0908f9`. Tidak ada perubahan source aplikasi.
+
+### Commit
+
+| SHA | Item |
+| --- | --- |
+| cebbf0bf | Hasil browser UIT di `docs/testing/qc-incoming-fe-uit.md` dan screenshot di `docs/superpowers/reviews/assets/qc-incoming-uit/` |
+| 14115ac3 | `docs/superpowers/reviews/2026-10-16-qc-incoming-cutover.md` |
+
+### Test slot
+
+- Owner: worker Integration B. Target: PostgreSQL `flamboyan_stock_test` (localhost) dan Redis db 4. `env.sh` memvalidasi nama database dan menolak run jika `apps/api/.env` ada. Credential tidak dicetak.
+- Backup baseline sebelum seed: `.superpowers/pipeline/qc/int-b/slot-baseline.dump` (`pg_dump -Fc`).
+- Urutan runner: seed project, fixture UIT, API/web/stub S3, harness Playwright, skenario Q18, `bun run test`, `bun run test:migration`. Tidak ada runner yang tumpang tindih.
+- Sesudah runner terakhir: reset schema `public` dengan guard nama database, lalu `pg_restore --exit-on-error --single-transaction` dari baseline, exit 0. Hasil: 98 migration, 2 akun, 0 `qc_incomings`, 0 `purchase_orders`. Redis db 4 `dbsize` 0.
+- Slot `flamboyan_stock_test` / Redis 4 dilepas. Tidak ada runner aktif.
+
+### Browser UIT (Q17 Langkah 5)
+
+- 35 kasus: 32 Pass, 3 Fail (UQC-10, UQC-11, UQC-14), 0 Not run. Dua pemeriksaan tambahan (state loading/error/empty, kontrol read-only) Pass. Tabel lengkap: UIT §Results (19 October 2026).
+- D1: `qc_lots.counted_at` ditulis dengan `NOW()` pada kolom `timestamp without time zone`. Pada database dengan time zone `Asia/Jakarta`, UI menampilkan waktu hitung 7 jam terlambat.
+- D2: `Keluarkan Barang` pada detail Incoming membuka dialog Goods Issue tanpa baris lot. Workaround run: `/qc/issue` → `Catat Pengeluaran` → `Pilih Incoming`.
+- Koordinator memutuskan run dilanjutkan dan mendispatch perbaikan D1 dan D2. UQC-10, UQC-11, UQC-14 wajib dijalankan lagi sesudah perbaikan.
+- Proses: stub S3 (PID 29850), API (29852), web `bun run dev` (29854) dan child Vite (29856) dihentikan dengan SIGTERM. Sesudahnya `ps -p` tidak menemukan keempat PID, dan `lsof` tidak menemukan listener di port 3000, 3001, dan 9555.
+
+### Skenario end-to-end dan rekonsiliasi (Q18 Langkah 1–2)
+
+API berjalan pada test slot dengan actor non-system A1 (maker), A3 (Kepala QC), A4 (Kepala Gudang RM), dan A5 (penerima RM). PO `UIT-QC-PO-Q18`, RM baru, order 100.
+
+1. Incoming 1: SJ 100, terima 100, hitung 98 (delta -2). Sesudah hitung: `supplier_open_qty` 2, `count_adjustment_qty` -2.
+2. Incoming 2 (susulan supplier): SJ 2, terima 2, hitung sesuai SJ.
+3. Keputusan: lot 1 GOOD 93, REJECT 5; lot 2 GOOD 2.
+4. Sampling: CONSUMPTION 3 GOOD. Pinjaman 6 GOOD: kembali 2 (lalu GOOD 2), penyelesaian 1, outstanding 3.
+5. Handover lot 1 50 + lot 2 2: submit, approve-qc (A3), approve-rm (A4), terima (A5). Approval tidak mengubah stok RM.
+
+| Kuantitas | Nilai |
+| --- | ---: |
+| Accepted actual (jumlah lot) | 100 |
+| Saldo QC (HOLD 0 + GOOD 36 + REJECT 5) | 41 |
+| Pemakaian permanen (sampling 3 + penyelesaian 1) | 4 |
+| Pinjaman outstanding | 3 |
+| Handover RM diterima | 52 |
+| Ledger gudang QC (HOLD + GOOD + REJECT) | 41 |
+| Ledger gudang RM GOOD | 52 |
+
+100 = 41 + 4 + 3 + 52. Coverage supplier (terpisah): order 100, `supplier_received_qty` 100 (receipt 102, koreksi hitung -2), `legacy_settled_missing_qty` 0, `supplier_open_qty` 0, PO `RECEIVED`. Goods Issue dan pinjaman tidak mengubah coverage supplier. 8 pemeriksaan skrip PASS. Skrip dan output: `.superpowers/pipeline/qc/int-b/q18.ts`, `reports-q18-reconciliation.md` (gitignored).
+
+### Cutover (Q18 Langkah 3)
+
+Prosedur: [QC incoming cutover](2026-10-16-qc-incoming-cutover.md). Recovery migration QC pada target disposable belum diuji; prosedurnya sama dengan bukti cutover kondisi stok §4.4.
+
+### Gate akhir (Q18 Langkah 4)
+
+Code SHA yang diuji: `14115ac3` (source aplikasi sama dengan `3a0908f9`). Log: `.superpowers/pipeline/qc/int-b/logs/gates/`.
+
+| Cwd | Perintah | Exit | Hasil |
+| --- | --- | --- | --- |
+| packages/shared | `bun run gate` | 0 | 858 pass, 0 fail |
+| apps/api | `bun run gate` | 0 | conventions, arch (22 pass), typecheck lulus |
+| apps/api | `bun run test` (test slot) | 1 | 3731 pass, 2 fail. Kedua fail: `monthly Growth seed` (#113, pre-existing). Tidak ada regresi. |
+| apps/api | `bun run test:migration` (test slot) | 1 | 55 pass, 3 fail. Ketiga fail: guard nama database pada `purchase-database-contract`, `purchase-index-plans` (#139) dan `rbac-org-structure` (guard RBAC). Koordinator menjalankan ketiga file ini terpisah. `qc-incoming.migration.test.ts` lulus. |
+| apps/web | `bun run gate` | 0 | 237 file, 1676 test pass |
+| apps/web | `bun run test:ui` | 0 | 152 file, 1077 test pass |
+| apps/web | `bun run build` | 0 | Build lulus |
+| root | `bun run check:workflow` | 0 | 0 error |
+| root | `bun run check:parity` | 0 | 0 error, 0 warn |
+| root | `bun run check:security` | 0 | PASS (282 file berubah, 2 scope security) |
+| root | `git diff --check 005858f9..HEAD` | 2 | Trailing whitespace pada `2026-10-19-qc-incoming-code-fe-review-r2.md:9` dan `-r3.md:9` (baris `Verdict:`; commit `99761a7d`, `5347b3f0`). Pre-existing pada branch, di luar ownership Integration B; belum ada issue. |
+
+Hook pre-commit (parity, check-affected) lulus pada kedua commit; tanpa `--no-verify` dan tanpa `git stash`.
+
+### Status
+
+- Belum Ready for PR: D1 dan D2 terbuka, dan `git diff --check` memerlukan keputusan koordinator.
+- CI pada commit PR belum ada. Otorisasi deploy pengguna belum ada.
