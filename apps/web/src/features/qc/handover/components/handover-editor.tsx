@@ -12,13 +12,15 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
-import { useHandoverCreate, useHandoverEdit } from "../use.handover";
+import { useHandoverCreate, useHandoverEdit, useHandoverLotVersions } from "../use.handover";
 import { buildHandoverItems, handoverRoute, type HandoverItemRow } from "../handover-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 // A row keeps its display data; only lot_slug, expected_lot_version, and qty go on the wire.
 type Row = HandoverItemRow & {
+  // The Incoming detail of the lot gives its current version at submit.
+  incoming_slug: string;
   lot_code: string;
   rm_name: string;
   uom: string | null;
@@ -49,6 +51,7 @@ const savedRows = (handover: ResponseQCHandoverDTO | undefined): Row[] =>
     lot_slug: item.lot.slug,
     expected_lot_version: item.lot.version,
     qty: item.qty,
+    incoming_slug: item.lot.incoming_slug,
     lot_code: item.lot.lot_code,
     rm_name: item.lot.rm.name,
     uom: item.lot.rm.uom,
@@ -71,6 +74,7 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
   const { has } = usePermissions();
   const create = useHandoverCreate();
   const edit = useHandoverEdit(handover?.slug ?? "");
+  const lotVersions = useHandoverLotVersions();
   const [search, setSearch] = useState("");
   const [incomingSlug, setIncomingSlug] = useState<string | undefined>();
   const candidates = useIncomingList({ search: search || undefined, take: 25 }, open);
@@ -115,9 +119,12 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
       return;
     }
     try {
+      // A row keeps the lot version from when it was added; after a 409 the reloaded version is sent.
+      const versions = await lotVersions(values.rows.map((row) => row.incoming_slug));
+      const current = { ...body, items: items.map((item) => ({ ...item, expected_lot_version: versions.get(item.lot_slug) ?? item.expected_lot_version })) };
       const saved = handover
-        ? await edit.mutateAsync({ ...body, expected_version: handover.version })
-        : await create.mutateAsync(body);
+        ? await edit.mutateAsync({ ...current, expected_version: handover.version })
+        : await create.mutateAsync(current);
       onOpenChange(false);
       if (!handover && has(PERMISSIONS.qc.handoverRead)) void navigate({ to: "/qc/handover/$slug", params: { slug: saved.slug } });
     } catch (error) {
@@ -168,6 +175,7 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
                       lot_slug: lot.slug,
                       expected_lot_version: lot.version,
                       qty: lot.free_good_qty,
+                      incoming_slug: incoming.data.slug,
                       lot_code: lot.lot_code,
                       rm_name: item.rm.name,
                       uom: item.rm.uom,

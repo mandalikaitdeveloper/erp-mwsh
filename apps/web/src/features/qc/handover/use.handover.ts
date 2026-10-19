@@ -1,9 +1,9 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryQCHandoverDTO, ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { userQueries } from "@/features/user/user.queries";
-import { qcIncomingKeys } from "../incoming/incoming.queries";
+import { incomingQueries, qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
 import * as handoverService from "./handover.service";
 import { handoverQueries, qcHandoverKeys } from "./handover.queries";
@@ -54,6 +54,17 @@ export function useQCSurrenderOptions({ enabled, canReadUsers, search, approvals
   return { options, isLoading: users.isLoading };
 }
 
+// Current lot versions for a handover request, from the Incoming detail of each row. fetchQuery gives
+// a fresh cached detail and refetches one that a 409 reload marked stale, so a retry sends the version
+// that the API checks.
+export function useHandoverLotVersions() {
+  const queryClient = useQueryClient();
+  return async (incomingSlugs: readonly string[]): Promise<Map<string, number>> => {
+    const details = await Promise.all([...new Set(incomingSlugs)].map((slug) => queryClient.fetchQuery(incomingQueries.detail(slug))));
+    return new Map(details.flatMap((detail) => (detail.items ?? []).flatMap((item) => item.lots.map((lot) => [lot.slug, lot.version] as const))));
+  };
+}
+
 export function useHandoverPrintData(slug: string | undefined) {
   return useQuery({
     ...handoverQueries.printData(slug ?? ""),
@@ -74,7 +85,8 @@ export function useHandoverEdit(slug: string) {
   return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.edit>[1]>>({
     mutationFn: (body, idempotency_key) => handoverService.edit(slug, { ...body, idempotency_key }),
     invalidates: () => withLots(slug),
-    reloads: () => own(slug),
+    // The lot versions come from the Incoming details (useHandoverLotVersions).
+    reloads: () => withLots(slug),
   });
 }
 
