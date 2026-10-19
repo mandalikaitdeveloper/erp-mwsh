@@ -1,6 +1,6 @@
 # QC Incoming FE UIT
 
-Status: all 35 cases ran on 19 October 2026: 32 Pass, 3 Fail (UQC-10, UQC-11, UQC-14), 0 Not run. The three Fail results come from two product defects. See [Results (19 October 2026)](#results-19-october-2026).
+Status: all 35 cases ran on 19 October 2026: 35 Pass, 0 Fail, 0 Not run. The first run had 3 Fail results (UQC-10, UQC-11, UQC-14) from two product defects (D1, D2). The re-run after the fixes passed. See [Results (19 October 2026)](#results-19-october-2026) and [Re-run after the D1 and D2 fixes](#re-run-after-the-d1-and-d2-fixes).
 The API live check of Integration A is separate: `docs/superpowers/reviews/2026-10-16-qc-incoming-verification.md` §Q17 documentation and Postman.
 
 FE source of the controls in this document: branch `feature/qc-incoming-po`, commit `1bb76e39`.
@@ -73,11 +73,11 @@ State values: `Not run`, `Pass`, `Fail`, `Blocked`. "PO-A open" is the `Sisa sup
 | UQC-07 | QC-07 | A1 | On PO-B, record a follow-up arrival of RM1 `Qty SJ` 2 with SJ `UIT-QC-SJ3`. Receive 2. Open PO-B. | PO-B lists two Incoming documents. The receipt list has one receipt per arrival, no duplicate. RM1 `Sisa supplier` 0. | Create 201 with the same `po.slug`; receive 201 with a new `receipt_number` | None | Pass |
 | UQC-08 | QC-08 | A1 | On PO-B, record and receive RM2 as two batches (`Tambah batch`): 30 batch `B1` and 20 batch `B2`. Count both. Decide only `B1` (GOOD 30). | `B1` GOOD 30. `B2` stays HOLD 20. Status badge `Cek Kualitas` (`QUALITY_CHECK`). | Decisions 201 with one item; `B2` `hold_qty` 20 | None | Pass |
 | UQC-09 | QC-09 | A1 | On lot `B2`, open `Keputusan Kualitas`. Set GOOD 15 and REJECT 10 (total 25 > HOLD 20). Submit. | The dialog shows the API message `Keputusan lot … melebihi saldo HOLD`. Balances do not change. | `POST …/decisions` 400 `STOCK_INSUFFICIENT` | None | Pass |
-| UQC-10 | QC-10 | A1 | On the PO-A lot (PO-A is `RECEIVED`), decide GOOD 60. Click `Keluarkan Barang`. Set `Jenis` `CONSUMPTION`, purpose `SAMPLING`, qty 2, `Alasan pemakaian`. Submit. Open PO-A. | Issue `POSTED`. Lot GOOD 58, `Pemakaian permanen` 2. PO-A stays `RECEIVED` with `Sisa supplier` 0. | `POST /qc/issue` 201; PO `qc.supplier_open_qty` 0 | Reverse the issue in UQC-21 | Fail |
-| UQC-11 | QC-11 | A1 | Create a `LOAN` of 5 GOOD from the PO-A lot with `Target tanggal kembali (opsional)` tomorrow. | Issue list shows `Outstanding` 5. Lot GOOD down by 5 and `Pinjaman outstanding` 5. | `POST /qc/issue` 201; `summary.outstanding_qty` 5 | None | Fail |
+| UQC-10 | Pass (re-run) | `int-c/10-count-matches-sj.png`, `int-c/10-counted-at-wib.png`, `int-c/uqc-10-detail-entry-lot-rows.png`, `int-c/10-issue-posted.png` | Re-run by Integration C. Count with `Jumlah fisik sesuai SJ` (single lot) → 201, decision GOOD 60 → 201. `Keluarkan Barang` on the Incoming detail shows 1 lot row, and `Posting Pengeluaran` is enabled. `POST /qc/issue` (CONSUMPTION, SAMPLING, GOOD 2) → 201 `POSTED`. Lot GOOD 58, `Pemakaian permanen` 2. PO-A stays `RECEIVED`, `Sisa supplier` 0. D1 check: `counted_at` `2026-10-19T08:21:43.083Z`, count `created_at` `2026-10-19T08:21:43.089Z` (6 ms). The lot row shows `Dihitung 19 Okt 2026, 15.21 WIB`; the wall clock was 15.21 WIB. First run: Fail (D1, D2), see the first-run evidence below. |
+| UQC-11 | Pass (re-run) | `int-c/uqc-11-detail-entry-lot-rows.png`, `int-c/11-issue-list-outstanding.png` | Re-run by Integration C. `Keluarkan Barang` on the Incoming detail shows 1 lot row. `POST /qc/issue` (LOAN, GOOD 5, `due_date` 2026-10-20) → 201, `summary.outstanding_qty` 5. Lot GOOD 53, `Pinjaman outstanding` 5. First run: Fail (D2). |
 | UQC-12 | QC-12 | A1 | On the UQC-11 loan, click `Catat Pengembalian` with qty 2. Then try qty 4 (outstanding is 3). | First: status `Kembali Sebagian` (`PARTIALLY_RETURNED`), lot HOLD +2. Second: the API message `Jumlah melebihi sisa pinjaman yang belum kembali`. | Return 201; then 400 `QC_QUANTITY_MISMATCH` | None | Pass |
 | UQC-13 | QC-13 | A1 | Click `Selesaikan Pinjaman` with qty 3 and a reason. | Status `Diselesaikan` (`SETTLED`). Lot `Pemakaian permanen` +3, `Pinjaman outstanding` 0. QC GOOD does not drop a second time. | `POST …/settlements` 201; RM stock of the QC warehouse unchanged | None | Pass |
-| UQC-14 | QC-14 | A1 | Take a lot with free GOOD 10. Create a handover draft of 10 (`Draft Penyerahan`). Then create a Goods Issue of 1 GOOD from the same lot. | The issue fails with the API message `Saldo GOOD bebas lot … tidak mencukupi`. | Handover 201; issue 400 `STOCK_INSUFFICIENT` | Cancel the draft | Fail |
+| UQC-14 | Pass (re-run) | `int-c/14-draft-full-free-good.png`, `int-c/uqc-14-detail-entry-lot-rows.png`, `int-c/14-issue-refused.png` | Re-run by Integration C. Draft of all free GOOD of `B1` (30): `POST /qc/handover` → 201. `Keluarkan Barang` on the Incoming detail shows 2 lot rows (`B1`, `B2`). Issue of 1 GOOD from `B1`: `POST /qc/issue` → 400 `STOCK_INSUFFICIENT`, `Saldo GOOD bebas lot LOT-202610-00005 tidak mencukupi`. Cleanup: `POST …/cancel` → 200 `CANCELLED`. First run: Fail (D2). |
 | UQC-15 | QC-15 | A1, A4, A3 | A1 submits a draft (`Ajukan Approval`). A4 opens it. Then A3 approves. | A4 sees no `Setujui` button while the stage is QC. After A3 approves, status `Menunggu Kepala Gudang RM` and A4 sees `Setujui (Kepala Gudang RM)`. | Submit 200; approve-qc 200; `pending_stage` `RM` | None | Pass |
 | UQC-16 | QC-16 | A1 (with `qc:handover:approve-qc` added for this case), A3 | As the maker, open the submitted draft. In DevTools, send `POST /qc/handover/:slug/approve-qc`. Then A3 approves and tries approve-rm from DevTools with an added key. | The maker sees no approve button. | Maker: 400 `QC_APPROVAL_ACTOR_INVALID`. A3 at RM stage: 400 `QC_APPROVAL_ACTOR_INVALID` (`Actor tahap QC dan RM harus berbeda`) | Remove the added keys | Pass |
 | UQC-17 | QC-17 | A1, A3 | After the QC approval, A1 opens `Revisi` and changes the qty. Save. Open the detail. | Status `DRAFT`, revision +1. The approval history shows the old QC approval as not effective. | `PATCH /qc/handover/:slug` 200; `approvals[0].effective` false | None | Pass |
@@ -132,7 +132,7 @@ For write cases, also record the `idempotency_key` of the request and `replayed`
 | Area | Result |
 | --- | --- |
 | Automated API (Integration A live check) | See the verification report §Q17 documentation and Postman |
-| Browser and visual | 19 October 2026: Integration B ran all 35 cases and 2 extra checks. 32 Pass, 3 Fail from two product defects (D1, D2). See Results. |
+| Browser and visual | 19 October 2026: Integration B ran all 35 cases and 2 extra checks: 32 Pass, 3 Fail from two product defects (D1, D2). Integration C ran UQC-10, UQC-11, and UQC-14 again after the fixes: 3 Pass. Total 35 Pass, 0 Fail. |
 | Business acceptance | Pending user assessment |
 
 ## Results (19 October 2026)
@@ -203,7 +203,18 @@ Extra checks (not in the case matrix):
 | S1 loading, error, and empty states (A1, `/qc/incoming`) | Pass | `s1-empty.png`, `s1-loading.png`, `s1-loading-skeleton.png`, `s1-error.png` | Empty search: `Belum ada Incoming`. A slow request on a cached list keeps the previous rows. A blocked request shows skeleton rows, then `Gagal memuat daftar Incoming.` with `Coba lagi` after 6 attempts (query retry). |
 | R1 read-only controls (A8) | Pass | `r1-a8-read-only.png` | Incoming detail: no `Terima Fisik`, `Hitung Kuantitas`, `Keputusan Kualitas`, `Keluarkan Barang`, `Tambah Lampiran`, or `Batalkan`. `/qc/handover` redirects to `/`. |
 
-Product defects (the coordinator decided to continue the run and to dispatch the fixes):
+### Re-run after the D1 and D2 fixes
+
+Run by the Integration C worker (task `task_349e3b38d361`, dispatch `ctx_8210d46d47a7`) on branch `feature/qc-incoming-po` at `dcdbb84c`. The run used the same environment, seed, fixtures F1–F6, actors A1–A11, and S3 stub as the first run.
+
+- Fixes: `c1a40400` and `e5c04936` (D1: every QC raw write stores `NOW() AT TIME ZONE 'UTC'`). `cc0b90ea` and `dcdbb84c` (D2: the dialog keeps the lot rows of a cached Incoming, and `Posting Pengeluaran` is disabled while no row exists).
+- The harness opened the Goods Issue dialog only through `Keluarkan Barang` on `/qc/incoming/$slug`. It had no workaround. A dialog without a lot row after 5 s failed the case.
+- Setup cases UQC-P1, UQC-01 to UQC-09, and UQC-20 ran first to make the same state. All passed again. The table above keeps their first-run evidence.
+- Target cases: UQC-10, UQC-11, and UQC-14 Pass. Screenshots are in `int-c/`.
+- D1 check: the API `counted_at` agrees with the count `created_at` (6 ms). The UI shows the count time in WIB, the same as the wall clock.
+- Process shutdown: the stub S3, API, and web server stopped. No process remained, and no listener remained on ports 3000, 3001, and 9555.
+
+Product defects of the first run (the coordinator decided to continue the run and to dispatch the fixes). Both are fixed; see the re-run above:
 
 - **D1** `qc_lots.counted_at` is written with `NOW()` in raw SQL (`incoming.service.ts`, count update) on a `timestamp without time zone` column. The test database time zone is `Asia/Jakarta`. The row stores the local time, Prisma reads it as UTC, and the UI shows the count time 7 hours late (`Dihitung 19 Okt 2026, 21.41 WIB` for a count at 14.41 WIB). API value: `counted_at` `2026-10-19T14:41:00.472Z`; the count `created_at` is `2026-10-19T07:41:00.481Z`. In a UTC database the value is correct. Evidence: `10-counted-at-shift.png`.
 - **D2** `Keluarkan Barang` on `/qc/incoming/$slug` opens the Goods Issue dialog without lot rows. After 1.5 s, and after a page reload, `Lot dan jumlah` has no row, and `Posting Pengeluaran` stays enabled. The same dialog from `/qc/issue` with `Pilih Incoming` shows the rows. Likely cause: the detail is in the cache, so one render runs `form.reset(blank())` and `form.setValue("rows", …)`, and the field array keeps the empty rows. Evidence: `10-issue-dialog-no-lot-rows.png`. Affected: UQC-10, UQC-11, UQC-14.
