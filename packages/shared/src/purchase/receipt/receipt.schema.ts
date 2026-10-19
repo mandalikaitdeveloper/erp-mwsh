@@ -1,9 +1,21 @@
 import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
 import { PurchaseReceiptType } from "../../enums.js";
-import { PurchaseQuantitySchema } from "../po/po.schema.js";
+import { PurchaseOrderQCSummarySchema, PurchaseQuantitySchema } from "../po/po.schema.js";
 
 const ReceiptQuantitySchema = PurchaseQuantitySchema.or(z.literal(0));
+
+// Immutable QC count correction of one receipt item (PurchaseReceiptQuantityCorrection).
+const ReceiptQuantityCorrectionSchema = z.object({
+  slug: z.string(),
+  delta_qty: PurchaseOrderQCSummarySchema.shape.count_adjustment_qty.refine((value) => value !== 0, "Koreksi tidak boleh 0"),
+  count_slug: z.string().nullable(),
+  reversal_of_slug: z.string().nullable(),
+  over_receipt_reason: z.string().nullable(),
+  occurred_on: zDate,
+  created_by: z.string(),
+  created_at: zDate,
+});
 
 export const RequestPurchaseReceiptSchema = z.object({
   expected_version: z.number().int().positive().optional(),
@@ -52,9 +64,13 @@ export const ResponsePurchaseReceiptSchema = z.object({
       is_reversible: z.boolean(),
       created_by: z.string(),
       created_at: zDate,
+      // QC links (additive): legacy receipts omit them.
+      qc_lot: z.object({ slug: z.string(), lot_code: z.string() }).nullable().optional(),
+      quantity_corrections: z.array(ReceiptQuantityCorrectionSchema).optional(),
     }),
   ),
   po_version: z.number().int().positive(),
+  qc_incoming: z.object({ slug: z.string(), incoming_number: z.string() }).nullable().optional(),
 });
 export type ResponsePurchaseReceiptDTO = z.infer<typeof ResponsePurchaseReceiptSchema>;
 

@@ -3,6 +3,12 @@ import prisma from "../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
 import * as warehouseService from "../../modules/application/warehouse/warehouse.service.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import * as handoverService from "../../modules/application/qc/handover/handover.service.js";
+import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
+import * as issueService from "../../modules/application/qc/issue/issue.service.js";
+import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
+import { seedCountedLot, type CountedLot } from "../qc/qc-flow.fixture.js";
 
 const ACTOR = "wh.test@test.local";
 
@@ -209,5 +215,106 @@ describe("warehouse stock_role (S05)", () => {
         expect(qc.items.map((w) => w.name)).toEqual(["WH-TEST-Role List QC"]);
         const std = await warehouseService.list({ search: "WH-TEST-Role List", stock_role: "STANDARD", page: 1, take: 25 });
         expect(std.items.map((w) => w.name)).toEqual(["WH-TEST-Role List Std"]);
+    });
+});
+
+describe("warehouse guard for active QC documents (Q04)", () => {
+    afterEach(cleanupQcIncoming);
+
+    test("a QC warehouse with an Incoming keeps its role and cannot be archived while the Incoming is active", async () => {
+        const ctx = await seedQcContext({ ordered: [10] });
+        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
+        await expect(warehouseService.update(ctx.qcWarehouse.slug, { stock_role: "STANDARD" }, ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_STOCK_ROLE_LOCKED", statusCode: 400 });
+        await expect(warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
+        // The RM destination of an active Incoming cannot be archived either.
+        await expect(warehouseService.softDelete(ctx.destination.slug, ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
+
+        await incomingService.cancel(incoming.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
+        expect(await warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
+        // History stays: the role remains locked after the Incoming is cancelled.
+        await expect(warehouseService.update(ctx.qcWarehouse.slug, { stock_role: "STANDARD" }, ACTOR))
+            .rejects.toMatchObject({ code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
+    });
+
+    test("clean returns 409 with the slugs of trashed warehouses that QC documents reference (SEC-QC-06)", async () => {
+        const ctx = await seedQcContext({ ordered: [10] });
+        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
+        await incomingService.cancel(incoming.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
+        await warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR);
+
+        const error = await warehouseService.clean(ACTOR).catch((err: unknown) => err);
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error).toMatchObject({ statusCode: 409 });
+        expect((error as ConflictError).message).toContain(ctx.qcWarehouse.slug);
+        // Nothing is deleted: the referenced warehouse stays in the trash.
+        expect(await prisma.warehouse.count({ where: { slug: ctx.qcWarehouse.slug, deleted_at: { not: null } } })).toBe(1);
+    });
+
+    // Q12R CR-7: the lot balance, open LOAN, and APPROVED handover branches of the archive guard.
+    const archiveRefused = (slug: string) =>
+        expect(warehouseService.softDelete(slug, ACTOR)).rejects.toMatchObject({ code: "WAREHOUSE_QC_DOCUMENT_ACTIVE", statusCode: 400 });
+    // Removes the other guard conditions, so only the document under test can block the archive. The whole
+    // accepted quantity moves to the permanent issue column, so the lot balance check stays valid.
+    const isolateDocument = async (lot: CountedLot) => {
+        const { accepted_qty } = await prisma.qCLot.findUniqueOrThrow({ where: { id: lot.lotId }, select: { accepted_qty: true } });
+        await prisma.qCLot.update({
+            where: { id: lot.lotId },
+            data: { good_qty: 0, hold_qty: 0, reject_qty: 0, loan_outstanding_qty: 0, allocated_good_qty: 0, handed_over_qty: 0, issued_permanent_qty: accepted_qty },
+        });
+        await prisma.qCIncoming.update({ where: { slug: lot.incoming.slug }, data: { status: "INSPECTION_COMPLETED" } });
+    };
+
+    test("a QC lot balance blocks the archive of its QC and destination warehouses after the Incoming is complete", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        expect(lot.incoming.status).toBe("INSPECTION_COMPLETED");
+        await archiveRefused(lot.ctx.qcWarehouse.slug);
+        await archiveRefused(lot.ctx.destination.slug);
+        // A permanent issue of the whole GOOD balance leaves no QC stock.
+        await issueService.create({
+            type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji",
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, source_condition: "GOOD", qty: 10 }],
+        }, SYSTEM_ACTOR);
+        expect(await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
+    });
+
+    test("an open LOAN blocks the archive of its QC warehouse", async () => {
+        const lot = await seedCountedLot({ qty: 10 });
+        const { issue } = await issueService.create({
+            type: "LOAN", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", custodian_location: "Lab R&D", due_date: jakartaDate(7),
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD", qty: 4 }],
+        }, SYSTEM_ACTOR);
+        expect(issue.status).toBe("POSTED");
+        await isolateDocument(lot);
+        await archiveRefused(lot.ctx.qcWarehouse.slug);
+        await prisma.qCIssue.update({ where: { id: (await prisma.qCIssue.findUniqueOrThrow({ where: { slug: issue.slug } })).id }, data: { status: "RETURNED" } });
+        expect(await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
+    });
+
+    test("an APPROVED handover blocks the archive of its source and destination warehouses", async () => {
+        const keys = [
+            PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite, PERMISSIONS.qc.handoverSubmit,
+            PERMISSIONS.qc.handoverApproveQc, PERMISSIONS.qc.handoverApproveRm, ...LOCAL_PURCHASE_KEYS,
+        ];
+        const maker = staffActor(keys, "44444444-0000-0000-0000-000000000001", "maker@test.local");
+        const qcHead = staffActor(keys, "44444444-0000-0000-0000-000000000002", "qc-head@test.local");
+        const rmHead = staffActor(keys, "44444444-0000-0000-0000-000000000003", "rm-head@test.local");
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const draft = (await handoverService.create({
+            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 10 }],
+        }, maker)).handover;
+        const pending = (await handoverService.submit(draft.slug, { expected_version: 1, idempotency_key: crypto.randomUUID() }, maker)).handover;
+        const qc = (await handoverService.approveQc(draft.slug, { expected_version: pending.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, qcHead)).handover;
+        const approved = (await handoverService.approveRm(draft.slug, { expected_version: qc.version, expected_revision: 1, idempotency_key: crypto.randomUUID() }, rmHead)).handover;
+        expect(approved.status).toBe("APPROVED");
+        await isolateDocument(lot);
+        await archiveRefused(lot.ctx.qcWarehouse.slug);
+        await archiveRefused(lot.ctx.destination.slug);
+        await prisma.qCHandover.update({ where: { slug: approved.slug }, data: { status: "CANCELLED", cancel_reason: "Batal", cancelled_by: ACTOR, cancelled_at: new Date() } });
+        expect(await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
+        expect(await warehouseService.softDelete(lot.ctx.destination.slug, ACTOR)).toEqual({ deleted: true });
     });
 });

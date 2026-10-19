@@ -114,3 +114,50 @@ describe("Purchase Receipt shared contract", () => {
     expect(ParamPurchaseReceiptSchema.safeParse({ slug: "po-a" }).success).toBe(false);
   });
 });
+
+describe("Purchase Receipt QC links (additive)", () => {
+  const legacy = {
+    slug: "receipt-a", receipt_number: "RCV-202608-0001", po_slug: "po-a",
+    warehouse: { slug: "gudang-rm", name: "Gudang RM" }, type: "RECEIPT",
+    receipt_date: "2026-08-11", original_receipt_date: null, original_period_month: null, notes: null,
+    created_by: "warehouse@test.local", created_at: "2026-08-11T08:00:00.000Z",
+    items: [{
+      slug: "receipt-item-a", po_item_slug: "po-item-a",
+      rm: { slug: "rm-a", code: "RM00001", name: "RM A", uom: "L" },
+      type: "RECEIPT", qty: 10, missing_qty: 2, over_receipt_reason: null, reversal_reason: null,
+      reversal_of_item_slug: null, reversed_by_item_slug: null, is_reversible: true,
+      created_by: "warehouse@test.local", created_at: "2026-08-11T08:00:00.000Z",
+    }],
+    po_version: 4,
+  };
+
+  test("a legacy receipt without QC fields still parses", () => {
+    const parsed = ResponsePurchaseReceiptSchema.parse(legacy);
+    expect(parsed.qc_incoming).toBeUndefined();
+    expect(parsed.items[0]?.quantity_corrections).toBeUndefined();
+  });
+
+  test("a QC receipt links its Incoming, lot, and immutable count corrections", () => {
+    const parsed = ResponsePurchaseReceiptSchema.parse({
+      ...legacy,
+      qc_incoming: { slug: "incoming-a", incoming_number: "QCI-202610-0001" },
+      items: legacy.items.map((item) => ({
+        ...item,
+        missing_qty: 0,
+        qc_lot: { slug: "lot-a", lot_code: "LOT-202610-0001" },
+        quantity_corrections: [{
+          slug: "prqc-a", delta_qty: -2, count_slug: "count-a", reversal_of_slug: null, over_receipt_reason: null,
+          occurred_on: "2026-10-06", created_by: "qc@test.local", created_at: "2026-10-06T02:00:00.000Z",
+        }],
+      })),
+    });
+    expect(parsed.items[0]?.quantity_corrections?.[0]?.delta_qty).toBe(-2);
+    expect(ResponsePurchaseReceiptSchema.safeParse({
+      ...legacy,
+      items: legacy.items.map((item) => ({ ...item, quantity_corrections: [{
+        slug: "prqc-a", delta_qty: 0, count_slug: "count-a", reversal_of_slug: null, over_receipt_reason: null,
+        occurred_on: "2026-10-06", created_by: "qc@test.local", created_at: "2026-10-06T02:00:00.000Z",
+      }] })),
+    }).success).toBe(false);
+  });
+});

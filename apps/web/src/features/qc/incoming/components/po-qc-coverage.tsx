@@ -1,0 +1,85 @@
+import { Link } from "@tanstack/react-router";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { useIncomingList } from "../use.incoming";
+import { INCOMING_STATUS } from "../../components/qc-labels";
+import { QCStatusBadge, formatBusinessDate, qty } from "../../components/qc-ui";
+
+const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
+const num = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";
+
+// Arrivals of one PO, so Purchase can trace a shortage to its count and to the follow-up delivery.
+function PurchaseOrderIncomingList({ poSlug }: { poSlug: string }) {
+  const { data, isLoading, isError } = useIncomingList({ po_slug: poSlug, take: 50 });
+  if (isLoading) return <p className="text-xs text-muted-foreground">Memuat kedatangan…</p>;
+  if (isError) return <p role="alert" className="text-xs text-destructive">Gagal memuat kedatangan PO.</p>;
+  const rows = data?.items ?? [];
+  if (rows.length === 0) return <p className="text-xs text-muted-foreground">Belum ada kedatangan untuk PO ini.</p>;
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {rows.map((incoming) => {
+        const status = INCOMING_STATUS[incoming.status];
+        return (
+          <li key={incoming.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs">
+            <span>
+              <Link to="/qc/incoming/$slug" params={{ slug: incoming.slug }} className="font-mono font-bold text-info hover:underline">
+                {incoming.incoming_number}
+              </Link>{" "}
+              · SJ {incoming.sj_number} ({formatBusinessDate(incoming.sj_date)}) · terverifikasi {qty(incoming.summary.accepted_qty)}
+              {incoming.summary.count_adjustment_qty !== 0 && <> · koreksi hitung {qty(incoming.summary.count_adjustment_qty)}</>}
+            </span>
+            <QCStatusBadge label={status.label} tone={status.tone} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// PO Open view of QC: active arrivals, quantity received through QC, physical quantity in QC, and supplier remainder.
+export function PurchaseOrderQCCoverage({ po }: { po: ResponsePurchaseOrderDTO }) {
+  const { has } = usePermissions();
+  const items = po.items ?? [];
+  if (po.status === "DRAFT" || po.status === "PENDING_APPROVAL" || items.length === 0) return null;
+  return (
+    <Card className="rounded-md border-border shadow-none">
+      <CardHeader>
+        <CardTitle className="text-sm font-bold">QC Incoming dan Sisa Supplier</CardTitle>
+        <p className="text-xs text-muted-foreground">Stok di QC (HOLD, GOOD, REJECT) belum menjadi stok operasional. Pemakaian sampel tidak membuka sisa supplier.</p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="overflow-x-auto rounded-md border border-border">
+          <Table>
+            <TableCaption className="sr-only">Coverage QC per item PO</TableCaption>
+            <TableHeader>
+              <TableRow>
+                {["Material", "Order", "Kedatangan aktif", "Diterima QC", "Koreksi hitung", "Dalam QC", "Sisa supplier"].map((label) => (
+                  <TableHead key={label} className={head}>{label}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((item) => (
+                <TableRow key={item.slug}>
+                  <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.rm.name}</TableCell>
+                  <TableCell className={num}>{qty(item.ordered_qty, item.rm.uom)}</TableCell>
+                  <TableCell className={num}>{item.qc ? qty(item.qc.active_incoming_qty) : "—"}</TableCell>
+                  <TableCell className={num}>{item.qc ? qty(item.qc.received_qc_qty) : "—"}</TableCell>
+                  <TableCell className={`${num} ${(item.qc?.count_adjustment_qty ?? 0) < 0 ? "text-destructive" : ""}`}>
+                    {item.qc ? qty(item.qc.count_adjustment_qty) : "—"}
+                  </TableCell>
+                  <TableCell className={num}>{item.qc ? qty(item.qc.in_qc_qty) : "—"}</TableCell>
+                  <TableCell className={`${num} font-bold text-info`}>{qty(item.qc?.supplier_open_qty ?? item.open_qty)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        {has(PERMISSIONS.qc.incomingRead) && <PurchaseOrderIncomingList poSlug={po.slug} />}
+      </CardContent>
+    </Card>
+  );
+}

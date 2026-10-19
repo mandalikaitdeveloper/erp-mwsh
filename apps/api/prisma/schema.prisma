@@ -712,6 +712,12 @@ model Warehouse {
   purchase_receipts PurchaseReceipt[]
   purchase_orders   PurchaseOrder[]
 
+  qc_incomings_as_qc          QCIncoming[] @relation("QCIncomingQCWarehouse")
+  qc_incomings_as_destination QCIncoming[] @relation("QCIncomingDestinationWarehouse")
+  qc_issues                   QCIssue[]
+  qc_handovers_as_source      QCHandover[] @relation("QCHandoverSourceWarehouse")
+  qc_handovers_as_destination QCHandover[] @relation("QCHandoverDestinationWarehouse")
+
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
   @@index([updated_at])
@@ -1156,6 +1162,7 @@ model PurchaseOrder {
   payment_terms         PurchaseOrderPaymentTerm[]
   term_documents        PurchaseOrderPaymentTermDocument[]
   exchange_rate_history ExchangeRateHistory?               @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
+  qc_incomings          QCIncoming[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -1223,8 +1230,13 @@ model PurchaseOrderItem {
   receipts    PurchaseReceiptItem[]
   changes     PurchaseOrderChange[]
 
+  qc_incoming_items            QCIncomingItem[]
+  receipt_quantity_corrections PurchaseReceiptQuantityCorrection[]
+
   @@unique([po_id, rm_id])
   @@unique([id, po_id], name: "purchase_order_items_id_po_id_key")
+  // Target of the QC Incoming item key: the PO item, its PO, and its RM stay together.
+  @@unique([id, po_id, rm_id])
   @@index([rm_id, po_id])
   @@index([rm_code_snapshot(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_order_items_rm_code_snapshot_trgm_idx")
   @@index([rm_name_snapshot(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_order_items_rm_name_snapshot_trgm_idx")
@@ -1428,6 +1440,9 @@ model PurchaseReceipt {
   warehouse Warehouse             @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
   items     PurchaseReceiptItem[]
 
+  // At most one Incoming per receipt (unique qc_incomings.receipt_id).
+  qc_incomings QCIncoming[]
+
   @@unique([po_id, idempotency_key], name: "purchase_receipt_po_idempotency_unique", map: "purchase_receipt_po_idempotency_unique")
   @@unique([id, po_id], name: "purchase_receipts_id_po_id_key")
   @@index([po_id, receipt_date])
@@ -1457,6 +1472,13 @@ model PurchaseReceiptItem {
   reversed_by    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal")
   stock_movement StockMovement?       @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
 
+  // At most one lot per receipt item (unique qc_lots.receipt_item_id).
+  qc_lots                QCLot[]
+  quantity_corrections   PurchaseReceiptQuantityCorrection[]
+  qc_reversal_correction QCIncomingCorrection?
+
+  // Target of the QC lot and correction keys: the receipt item stays on its PO item.
+  @@unique([id, po_item_id])
   @@index([po_item_id])
   @@index([receipt_id])
   @@index([po_id])
@@ -1744,4 +1766,641 @@ model IntegrationApiKey {
 
   @@index([client_id, revoked_at])
   @@map("integration_api_keys")
+}
+
+// ---------------------------------------------------------------------------
+// QC Incoming: arrival, lot custody, count, decision, Goods Issue, and handover.
+// Composite foreign keys keep PO, item, Incoming, lot, and warehouse links in one document.
+// CHECK constraints in migration 20261019090000_qc_incoming keep quantities and states valid.
+// ---------------------------------------------------------------------------
+
+enum QCIncomingStatus {
+  AWAITING_RECEIPT
+  QUANTITY_CHECK
+  QUALITY_CHECK
+  INSPECTION_COMPLETED
+  CANCELLED
+}
+
+enum QCIncomingCorrectionKind {
+  RECEIVE
+  COUNT
+  DECISION
+}
+
+enum QCIssueType {
+  CONSUMPTION
+  LOAN
+}
+
+enum QCIssuePurpose {
+  SAMPLING
+  CUSTOMS
+  OTHER
+}
+
+enum QCIssueStatus {
+  POSTED
+  PARTIALLY_RETURNED
+  RETURNED
+  SETTLED
+  REVERSED
+}
+
+enum QCIssueCorrectionKind {
+  ISSUE
+  RETURN
+  SETTLEMENT
+}
+
+enum QCHandoverStatus {
+  DRAFT
+  PENDING_QC_APPROVAL
+  PENDING_RM_APPROVAL
+  APPROVED
+  RECEIVED
+  REJECTED
+  CANCELLED
+  REVERSED
+}
+
+enum QCApprovalStage {
+  QC
+  RM
+}
+
+enum QCApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
+enum QCAttachmentOwnerType {
+  INCOMING
+  ISSUE
+  HANDOVER
+}
+
+enum QCAuditEventType {
+  INCOMING_CREATED
+  INCOMING_UPDATED
+  INCOMING_CANCELLED
+  INCOMING_RECEIVED
+  INCOMING_COUNTED
+  INCOMING_DECIDED
+  INCOMING_CORRECTED
+  ISSUE_POSTED
+  ISSUE_RETURNED
+  ISSUE_SETTLED
+  ISSUE_REVERSED
+  ISSUE_RETURN_REVERSED
+  ISSUE_SETTLEMENT_REVERSED
+  HANDOVER_CREATED
+  HANDOVER_REVISED
+  HANDOVER_SUBMITTED
+  HANDOVER_QC_APPROVED
+  HANDOVER_RM_APPROVED
+  HANDOVER_REJECTED
+  HANDOVER_CANCELLED
+  HANDOVER_RECEIVED
+  HANDOVER_REVERSED
+  ATTACHMENT_ADDED
+  ATTACHMENT_DELETED
+}
+
+// One arrival of one PO and one SJ. Creation allocates PO remaining quantity; receive links one receipt.
+model QCIncoming {
+  id                       String           @id @default(uuid()) @db.Uuid
+  slug                     String           @unique @db.VarChar(255)
+  incoming_number          String           @unique @db.VarChar(30)
+  po_id                    String
+  qc_warehouse_id          String           @db.VarChar(255)
+  destination_warehouse_id String           @db.VarChar(255)
+  sj_number                String           @db.VarChar(100)
+  sj_date                  DateTime         @db.Date
+  status                   QCIncomingStatus @default(AWAITING_RECEIPT)
+  version                  Int              @default(1)
+  // Business date of the physical receipt; sets receipt_date and the stock period.
+  received_on              DateTime?        @db.Date
+  receipt_id               String?          @unique
+  notes                    String?          @db.VarChar(2000)
+  cancel_reason            String?          @db.VarChar(500)
+  cancelled_by             String?          @db.VarChar(100)
+  cancelled_at             DateTime?
+  created_by               String           @db.VarChar(100)
+  created_by_id            String           @db.VarChar(36)
+  created_at               DateTime         @default(now())
+  updated_at               DateTime         @updatedAt
+
+  po                    PurchaseOrder    @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  qc_warehouse          Warehouse        @relation("QCIncomingQCWarehouse", fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
+  destination_warehouse Warehouse        @relation("QCIncomingDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  receipt               PurchaseReceipt? @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incomings_receipt_po_id_fkey")
+
+  items        QCIncomingItem[]
+  lots         QCLot[]
+  corrections  QCIncomingCorrection[]
+  attachments  QCAttachment[]
+  audit_events QCAuditEvent[]
+
+  @@unique([id, po_id])
+  @@unique([id, qc_warehouse_id, destination_warehouse_id])
+  @@index([status, created_at])
+  @@index([qc_warehouse_id, created_at])
+  @@index([destination_warehouse_id, created_at])
+  @@index([po_id, created_at])
+  @@index([sj_date])
+  @@index([incoming_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_incoming_number_trgm_idx")
+  @@index([sj_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_incomings_sj_number_trgm_idx")
+  @@map("qc_incomings")
+}
+
+// allocated_qty is the active allocation of PO remaining quantity; receive consumes it, cancel releases it.
+model QCIncomingItem {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique @db.VarChar(255)
+  incoming_id   String   @db.Uuid
+  po_id         String
+  po_item_id    String
+  rm_id         String   @db.VarChar(36)
+  uom_snapshot  String?  @db.VarChar(100)
+  sj_qty        Decimal  @db.Decimal(18, 2)
+  allocated_qty Decimal  @default(0) @db.Decimal(18, 2)
+  received_qty  Decimal  @default(0) @db.Decimal(18, 2)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  incoming QCIncoming        @relation(fields: [incoming_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incoming_items_incoming_po_id_fkey")
+  po_item  PurchaseOrderItem @relation(fields: [po_item_id, po_id, rm_id], references: [id, po_id, rm_id], onDelete: Restrict, map: "qc_incoming_items_po_item_fkey")
+  lots     QCLot[]
+
+  @@unique([incoming_id, po_item_id])
+  @@unique([id, incoming_id, po_item_id, rm_id])
+  @@index([po_item_id])
+  @@index([po_id])
+  @@map("qc_incoming_items")
+}
+
+// QC custody balance of one lot. GOOD + HOLD + REJECT + permanent issue + outstanding loan + handed over = accepted.
+// accepted_qty is the supplier-received quantity of the lot after count corrections.
+model QCLot {
+  id                       String    @id @default(uuid()) @db.Uuid
+  slug                     String    @unique @db.VarChar(255)
+  lot_code                 String    @unique @db.VarChar(50)
+  incoming_id              String    @db.Uuid
+  incoming_item_id         String    @db.Uuid
+  po_item_id               String
+  rm_id                    String    @db.VarChar(36)
+  qc_warehouse_id          String    @db.VarChar(255)
+  destination_warehouse_id String    @db.VarChar(255)
+  supplier_batch           String?   @db.VarChar(100)
+  receipt_item_id          String    @unique
+  received_qty             Decimal   @db.Decimal(18, 2)
+  accepted_qty             Decimal   @db.Decimal(18, 2)
+  good_qty                 Decimal   @default(0) @db.Decimal(18, 2)
+  hold_qty                 Decimal   @default(0) @db.Decimal(18, 2)
+  reject_qty               Decimal   @default(0) @db.Decimal(18, 2)
+  // GOOD reserved by active handover documents.
+  allocated_good_qty       Decimal   @default(0) @db.Decimal(18, 2)
+  issued_permanent_qty     Decimal   @default(0) @db.Decimal(18, 2)
+  loan_outstanding_qty     Decimal   @default(0) @db.Decimal(18, 2)
+  handed_over_qty          Decimal   @default(0) @db.Decimal(18, 2)
+  counted_at               DateTime?
+  version                  Int       @default(1)
+  created_at               DateTime  @default(now())
+  updated_at               DateTime  @updatedAt
+
+  incoming      QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
+  incoming_item QCIncomingItem      @relation(fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
+  receipt_item  PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
+
+  counts              QCCount[]
+  decisions           QCDecision[]
+  receive_corrections QCIncomingCorrection[]
+  issue_items         QCIssueItem[]
+  handover_items      QCHandoverItem[]
+  audit_events        QCAuditEvent[]
+
+  @@unique([id, incoming_id])
+  @@unique([id, qc_warehouse_id])
+  @@unique([id, qc_warehouse_id, destination_warehouse_id])
+  @@index([incoming_id])
+  @@index([incoming_item_id])
+  @@index([po_item_id])
+  @@index([supplier_batch])
+  @@index([qc_warehouse_id, rm_id])
+  @@map("qc_lots")
+}
+
+// Immutable quantity count of one lot. delta_qty = actual_qty - previous_qty.
+model QCCount {
+  id               String   @id @default(uuid()) @db.Uuid
+  slug             String   @unique @db.VarChar(255)
+  incoming_id      String   @db.Uuid
+  lot_id           String   @db.Uuid
+  matches_sj       Boolean
+  expected_qty     Decimal  @db.Decimal(18, 2)
+  previous_qty     Decimal  @db.Decimal(18, 2)
+  actual_qty       Decimal  @db.Decimal(18, 2)
+  delta_qty        Decimal  @db.Decimal(18, 2)
+  reason           String?  @db.VarChar(500)
+  // Null when delta_qty is zero: the count posts no stock movement.
+  posting_group_id String?  @db.Uuid
+  occurred_on      DateTime @db.Date
+  created_by       String   @db.VarChar(100)
+  created_by_id    String   @db.VarChar(36)
+  created_at       DateTime @default(now())
+
+  lot                QCLot                              @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_counts_lot_incoming_id_fkey")
+  receipt_correction PurchaseReceiptQuantityCorrection?
+  corrections        QCIncomingCorrection[]
+
+  @@unique([id, incoming_id])
+  @@index([lot_id, created_at])
+  @@index([incoming_id, created_at])
+  @@map("qc_counts")
+}
+
+// Immutable quality decision: HOLD to GOOD and REJECT on one lot.
+model QCDecision {
+  id               String   @id @default(uuid()) @db.Uuid
+  slug             String   @unique @db.VarChar(255)
+  incoming_id      String   @db.Uuid
+  lot_id           String   @db.Uuid
+  good_qty         Decimal  @db.Decimal(18, 2)
+  reject_qty       Decimal  @db.Decimal(18, 2)
+  reason           String?  @db.VarChar(500)
+  notes            String?  @db.VarChar(2000)
+  posting_group_id String   @db.Uuid
+  occurred_on      DateTime @db.Date
+  created_by       String   @db.VarChar(100)
+  created_by_id    String   @db.VarChar(36)
+  created_at       DateTime @default(now())
+
+  lot         QCLot                  @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_decisions_lot_incoming_id_fkey")
+  corrections QCIncomingCorrection[]
+
+  @@unique([id, incoming_id])
+  @@index([lot_id, created_at])
+  @@index([incoming_id, created_at])
+  @@map("qc_decisions")
+}
+
+// Reverses exactly one source event once: RECEIVE (lot), COUNT (count), or DECISION (decision).
+model QCIncomingCorrection {
+  id                       String                   @id @default(uuid()) @db.Uuid
+  slug                     String                   @unique @db.VarChar(255)
+  incoming_id              String                   @db.Uuid
+  kind                     QCIncomingCorrectionKind
+  lot_id                   String?                  @unique @db.Uuid
+  count_id                 String?                  @unique @db.Uuid
+  decision_id              String?                  @unique @db.Uuid
+  // RECEIVE writes a legacy REVERSAL receipt item for the lot receipt item.
+  reversal_receipt_item_id String?                  @unique
+  reason                   String                   @db.VarChar(500)
+  posting_group_id         String?                  @db.Uuid
+  occurred_on              DateTime                 @db.Date
+  created_by               String                   @db.VarChar(100)
+  created_by_id            String                   @db.VarChar(36)
+  created_at               DateTime                 @default(now())
+
+  incoming              QCIncoming           @relation(fields: [incoming_id], references: [id], onDelete: Restrict)
+  lot                   QCLot?               @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_incoming_corrections_lot_fkey")
+  count                 QCCount?             @relation(fields: [count_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_incoming_corrections_count_fkey")
+  decision              QCDecision?          @relation(fields: [decision_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_incoming_corrections_decision_fkey")
+  reversal_receipt_item PurchaseReceiptItem? @relation(fields: [reversal_receipt_item_id], references: [id], onDelete: Restrict)
+
+  receipt_correction PurchaseReceiptQuantityCorrection?
+
+  @@index([incoming_id, created_at])
+  @@map("qc_incoming_corrections")
+}
+
+// Immutable supplier coverage correction from a QC count, or its reversal.
+// supplier_received = net receipts + net corrections; legacy missing_qty is not used for new shortages.
+model PurchaseReceiptQuantityCorrection {
+  id                     String   @id @default(uuid()) @db.Uuid
+  slug                   String   @unique @db.VarChar(255)
+  po_id                  String
+  po_item_id             String
+  receipt_item_id        String
+  count_id               String?  @unique @db.Uuid
+  incoming_correction_id String?  @unique(map: "prqc_incoming_correction_id_key") @db.Uuid
+  reversal_of_id         String?  @unique @db.Uuid
+  delta_qty              Decimal  @db.Decimal(18, 2)
+  over_receipt_reason    String?  @db.VarChar(500)
+  occurred_on            DateTime @db.Date
+  created_by             String   @db.VarChar(100)
+  created_at             DateTime @default(now())
+
+  po_item             PurchaseOrderItem                  @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict, map: "prqc_po_item_po_id_fkey")
+  receipt_item        PurchaseReceiptItem                @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "prqc_receipt_item_fkey")
+  count               QCCount?                           @relation(fields: [count_id], references: [id], onDelete: Restrict, map: "prqc_count_id_fkey")
+  incoming_correction QCIncomingCorrection?              @relation(fields: [incoming_correction_id], references: [id], onDelete: Restrict, map: "prqc_incoming_correction_id_fkey")
+  reversal_of         PurchaseReceiptQuantityCorrection? @relation("PurchaseReceiptQuantityCorrectionReversal", fields: [reversal_of_id], references: [id], onDelete: Restrict, map: "prqc_reversal_of_id_fkey")
+  reversed_by         PurchaseReceiptQuantityCorrection? @relation("PurchaseReceiptQuantityCorrectionReversal")
+
+  @@index([po_id])
+  @@index([po_item_id])
+  @@index([receipt_item_id])
+  @@map("purchase_receipt_quantity_corrections")
+}
+
+// Goods Issue: permanent consumption or loan from QC custody. Approval is not required.
+model QCIssue {
+  id                 String         @id @default(uuid()) @db.Uuid
+  slug               String         @unique @db.VarChar(255)
+  issue_number       String         @unique @db.VarChar(30)
+  type               QCIssueType
+  purpose            QCIssuePurpose
+  purpose_detail     String?        @db.VarChar(500)
+  status             QCIssueStatus  @default(POSTED)
+  version            Int            @default(1)
+  qc_warehouse_id    String         @db.VarChar(255)
+  occurred_on        DateTime       @db.Date
+  recipient_name     String         @db.VarChar(255)
+  custodian_location String?        @db.VarChar(255)
+  due_date           DateTime?      @db.Date
+  reason             String?        @db.VarChar(500)
+  notes              String?        @db.VarChar(2000)
+  reversed_by        String?        @db.VarChar(100)
+  reversed_at        DateTime?
+  reverse_reason     String?        @db.VarChar(500)
+  created_by         String         @db.VarChar(100)
+  created_by_id      String         @db.VarChar(36)
+  created_at         DateTime       @default(now())
+  updated_at         DateTime       @updatedAt
+
+  qc_warehouse Warehouse           @relation(fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
+  items        QCIssueItem[]
+  corrections  QCIssueCorrection[]
+  attachments  QCAttachment[]
+  audit_events QCAuditEvent[]
+
+  @@unique([id, qc_warehouse_id])
+  @@index([type, status, created_at])
+  @@index([status, created_at])
+  @@index([qc_warehouse_id, created_at])
+  @@index([recipient_name])
+  @@index([due_date])
+  @@index([occurred_on])
+  @@index([created_at])
+  @@index([issue_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_issues_issue_number_trgm_idx")
+  @@map("qc_issues")
+}
+
+// outstanding loan = issued_qty - returned_qty - settled_qty.
+model QCIssueItem {
+  id               String         @id @default(uuid()) @db.Uuid
+  slug             String         @unique @db.VarChar(255)
+  issue_id         String         @db.Uuid
+  lot_id           String         @db.Uuid
+  qc_warehouse_id  String         @db.VarChar(255)
+  source_condition StockCondition
+  issued_qty       Decimal        @db.Decimal(18, 2)
+  returned_qty     Decimal        @default(0) @db.Decimal(18, 2)
+  settled_qty      Decimal        @default(0) @db.Decimal(18, 2)
+  created_at       DateTime       @default(now())
+  updated_at       DateTime       @updatedAt
+
+  issue       QCIssue            @relation(fields: [issue_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_issue_items_issue_warehouse_fkey")
+  lot         QCLot              @relation(fields: [lot_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_issue_items_lot_warehouse_fkey")
+  returns     QCReturn[]
+  settlements QCLoanSettlement[]
+
+  @@unique([issue_id, lot_id, source_condition])
+  @@unique([id, issue_id])
+  @@index([lot_id])
+  @@map("qc_issue_items")
+}
+
+// Loan return into HOLD.
+model QCReturn {
+  id               String   @id @default(uuid()) @db.Uuid
+  slug             String   @unique @db.VarChar(255)
+  issue_id         String   @db.Uuid
+  issue_item_id    String   @db.Uuid
+  qty              Decimal  @db.Decimal(18, 2)
+  notes            String?  @db.VarChar(2000)
+  posting_group_id String   @db.Uuid
+  occurred_on      DateTime @db.Date
+  created_by       String   @db.VarChar(100)
+  created_by_id    String   @db.VarChar(36)
+  created_at       DateTime @default(now())
+
+  issue_item  QCIssueItem         @relation(fields: [issue_item_id, issue_id], references: [id, issue_id], onDelete: Restrict, map: "qc_returns_issue_item_fkey")
+  corrections QCIssueCorrection[]
+
+  @@unique([id, issue_id])
+  @@index([issue_item_id])
+  @@index([issue_id, created_at])
+  @@map("qc_returns")
+}
+
+// Settles outstanding loan quantity as consumption; QC stock does not change a second time.
+model QCLoanSettlement {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique @db.VarChar(255)
+  issue_id      String   @db.Uuid
+  issue_item_id String   @db.Uuid
+  qty           Decimal  @db.Decimal(18, 2)
+  reason        String   @db.VarChar(500)
+  occurred_on   DateTime @db.Date
+  created_by    String   @db.VarChar(100)
+  created_by_id String   @db.VarChar(36)
+  created_at    DateTime @default(now())
+
+  issue_item  QCIssueItem         @relation(fields: [issue_item_id, issue_id], references: [id, issue_id], onDelete: Restrict, map: "qc_loan_settlements_issue_item_fkey")
+  corrections QCIssueCorrection[]
+
+  @@unique([id, issue_id])
+  @@index([issue_item_id])
+  @@index([issue_id, created_at])
+  @@map("qc_loan_settlements")
+}
+
+// Reverses the issue, one return, or one settlement, once.
+model QCIssueCorrection {
+  id               String                @id @default(uuid()) @db.Uuid
+  slug             String                @unique @db.VarChar(255)
+  issue_id         String                @db.Uuid
+  kind             QCIssueCorrectionKind
+  return_id        String?               @unique @db.Uuid
+  settlement_id    String?               @unique @db.Uuid
+  reason           String                @db.VarChar(500)
+  posting_group_id String?               @db.Uuid
+  occurred_on      DateTime              @db.Date
+  created_by       String                @db.VarChar(100)
+  created_by_id    String                @db.VarChar(36)
+  created_at       DateTime              @default(now())
+
+  issue             QCIssue           @relation(fields: [issue_id], references: [id], onDelete: Restrict)
+  source_return     QCReturn?         @relation(fields: [return_id, issue_id], references: [id, issue_id], onDelete: Restrict, map: "qc_issue_corrections_return_fkey")
+  source_settlement QCLoanSettlement? @relation(fields: [settlement_id, issue_id], references: [id, issue_id], onDelete: Restrict, map: "qc_issue_corrections_settlement_fkey")
+
+  @@unique([issue_id], where: raw("kind = 'ISSUE'"), map: "qc_issue_corrections_one_issue_reversal")
+  @@index([issue_id, created_at])
+  @@map("qc_issue_corrections")
+}
+
+// Handover of GOOD lots from one QC warehouse to one RM warehouse; direct handover (no IN_TRANSIT).
+model QCHandover {
+  id                       String           @id @default(uuid()) @db.Uuid
+  slug                     String           @unique @db.VarChar(255)
+  handover_number          String           @unique @db.VarChar(30)
+  status                   QCHandoverStatus @default(DRAFT)
+  version                  Int              @default(1)
+  // A change of quantity, lot, or warehouse increments revision; approvals of older revisions stop counting.
+  revision                 Int              @default(1)
+  source_warehouse_id      String           @db.VarChar(255)
+  destination_warehouse_id String           @db.VarChar(255)
+  occurred_on              DateTime         @db.Date
+  notes                    String?          @db.VarChar(2000)
+  cancel_reason            String?          @db.VarChar(500)
+  cancelled_by             String?          @db.VarChar(100)
+  cancelled_at             DateTime?
+  surrendered_by_id        String?          @db.VarChar(36)
+  surrendered_by_name      String?          @db.VarChar(255)
+  received_by              String?          @db.VarChar(100)
+  received_by_id           String?          @db.VarChar(36)
+  received_by_name         String?          @db.VarChar(255)
+  received_at              DateTime?
+  receive_posting_group_id String?          @unique @db.Uuid
+  reversed_by              String?          @db.VarChar(100)
+  reversed_by_id           String?          @db.VarChar(36)
+  reversed_at              DateTime?
+  reverse_reason           String?          @db.VarChar(500)
+  reverse_posting_group_id String?          @unique @db.Uuid
+  created_by               String           @db.VarChar(100)
+  created_by_id            String           @db.VarChar(36)
+  created_at               DateTime         @default(now())
+  updated_at               DateTime         @updatedAt
+
+  source_warehouse      Warehouse        @relation("QCHandoverSourceWarehouse", fields: [source_warehouse_id], references: [id], onDelete: Restrict)
+  destination_warehouse Warehouse        @relation("QCHandoverDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  items                 QCHandoverItem[]
+  approvals             QCApproval[]
+  attachments           QCAttachment[]
+  audit_events          QCAuditEvent[]
+
+  @@unique([id, source_warehouse_id, destination_warehouse_id], map: "qc_handovers_id_warehouses_key")
+  @@index([status, created_at])
+  @@index([source_warehouse_id, created_at])
+  @@index([destination_warehouse_id, created_at])
+  @@index([occurred_on])
+  @@index([created_at])
+  @@index([handover_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "qc_handovers_handover_number_trgm_idx")
+  @@map("qc_handovers")
+}
+
+// Allocation of GOOD from one lot; active until the handover is RECEIVED, REJECTED, or CANCELLED.
+model QCHandoverItem {
+  id                       String   @id @default(uuid()) @db.Uuid
+  slug                     String   @unique @db.VarChar(255)
+  handover_id              String   @db.Uuid
+  lot_id                   String   @db.Uuid
+  source_warehouse_id      String   @db.VarChar(255)
+  destination_warehouse_id String   @db.VarChar(255)
+  qty                      Decimal  @db.Decimal(18, 2)
+  created_at               DateTime @default(now())
+  updated_at               DateTime @updatedAt
+
+  handover QCHandover @relation(fields: [handover_id, source_warehouse_id, destination_warehouse_id], references: [id, source_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_handover_warehouses_fkey")
+  lot      QCLot      @relation(fields: [lot_id, source_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
+
+  @@unique([handover_id, lot_id])
+  @@index([lot_id])
+  @@map("qc_handover_items")
+}
+
+// Immutable approval record per handover revision and stage, with an actor snapshot and server time.
+model QCApproval {
+  id          String             @id @default(uuid()) @db.Uuid
+  slug        String             @unique @db.VarChar(255)
+  handover_id String             @db.Uuid
+  revision    Int
+  stage       QCApprovalStage
+  decision    QCApprovalDecision
+  reason      String?            @db.VarChar(500)
+  actor_id    String             @db.VarChar(36)
+  actor_email String             @db.VarChar(100)
+  actor_name  String             @db.VarChar(255)
+  created_at  DateTime           @default(now())
+
+  handover QCHandover @relation(fields: [handover_id], references: [id], onDelete: Restrict)
+
+  @@unique([handover_id, revision, stage])
+  @@index([actor_id, created_at])
+  @@index([created_at])
+  @@map("qc_approvals")
+}
+
+// Optional evidence file of exactly one owner document; metadata stays after delete (tombstone).
+model QCAttachment {
+  id                     String                @id @default(uuid()) @db.Uuid
+  slug                   String                @unique @db.VarChar(255)
+  owner_type             QCAttachmentOwnerType
+  incoming_id            String?               @db.Uuid
+  issue_id               String?               @db.Uuid
+  handover_id            String?               @db.Uuid
+  title                  String                @db.VarChar(120)
+  file_key               String                @unique @db.VarChar(255)
+  original_name          String                @db.VarChar(255)
+  mime_type              String                @db.VarChar(100)
+  size_bytes             Int
+  uploaded_by            String                @db.VarChar(100)
+  idempotency_key        String                @db.Uuid
+  request_hash           String                @db.VarChar(64)
+  created_at             DateTime              @default(now())
+  deleted_at             DateTime?
+  deleted_by             String?               @db.VarChar(100)
+  delete_reason          String?               @db.VarChar(500)
+  delete_idempotency_key String?               @db.Uuid
+  delete_request_hash    String?               @db.VarChar(64)
+
+  incoming QCIncoming? @relation(fields: [incoming_id], references: [id], onDelete: Restrict)
+  issue    QCIssue?    @relation(fields: [issue_id], references: [id], onDelete: Restrict)
+  handover QCHandover? @relation(fields: [handover_id], references: [id], onDelete: Restrict)
+
+  @@unique([owner_type, idempotency_key])
+  @@unique([owner_type, delete_idempotency_key])
+  @@index([incoming_id, deleted_at])
+  @@index([issue_id, deleted_at])
+  @@index([handover_id, deleted_at])
+  @@map("qc_attachments")
+}
+
+// Immutable business event of one QC aggregate. The primary event of a mutation carries the idempotency key.
+model QCAuditEvent {
+  id                String           @id @default(uuid()) @db.Uuid
+  slug              String           @unique @db.VarChar(255)
+  event_type        QCAuditEventType
+  incoming_id       String?          @db.Uuid
+  issue_id          String?          @db.Uuid
+  handover_id       String?          @db.Uuid
+  lot_id            String?          @db.Uuid
+  source_type       String?          @db.VarChar(50)
+  source_id         String?          @db.Uuid
+  posting_group_id  String?          @db.Uuid
+  idempotency_scope String?          @db.VarChar(64)
+  idempotency_key   String?          @db.Uuid
+  request_hash      String?          @db.VarChar(64)
+  payload           Json?
+  actor_id          String           @db.VarChar(36)
+  actor_email       String           @db.VarChar(100)
+  created_at        DateTime         @default(now())
+
+  incoming QCIncoming? @relation(fields: [incoming_id], references: [id], onDelete: Restrict)
+  issue    QCIssue?    @relation(fields: [issue_id], references: [id], onDelete: Restrict)
+  handover QCHandover? @relation(fields: [handover_id], references: [id], onDelete: Restrict)
+  lot      QCLot?      @relation(fields: [lot_id], references: [id], onDelete: Restrict)
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@index([incoming_id, created_at])
+  @@index([issue_id, created_at])
+  @@index([handover_id, created_at])
+  @@index([lot_id])
+  @@index([source_type, source_id])
+  @@index([posting_group_id])
+  @@index([actor_id, created_at])
+  @@map("qc_audit_events")
 }

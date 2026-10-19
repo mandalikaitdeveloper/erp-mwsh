@@ -95,6 +95,24 @@ export const ConditionDocumentOperation = ["RECLASSIFY", "REVERSAL"] as const;
 // Wire subsets per entity (no Prisma enum of their own): RM uses all three; FG never uses HOLD.
 export const RMStockCondition = ["GOOD", "HOLD", "REJECT"] as const;
 export const FGStockCondition = ["GOOD", "REJECT"] as const;
+// QC Incoming. Each array matches the Prisma enum with the same name (enum parity).
+export const QCIncomingStatus = ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"] as const;
+export const QCIncomingCorrectionKind = ["RECEIVE", "COUNT", "DECISION"] as const;
+export const QCIssueType = ["CONSUMPTION", "LOAN"] as const;
+export const QCIssuePurpose = ["SAMPLING", "CUSTOMS", "OTHER"] as const;
+export const QCIssueStatus = ["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"] as const;
+export const QCIssueCorrectionKind = ["ISSUE", "RETURN", "SETTLEMENT"] as const;
+export const QCHandoverStatus = ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"] as const;
+export const QCApprovalStage = ["QC", "RM"] as const;
+export const QCApprovalDecision = ["APPROVED", "REJECTED"] as const;
+export const QCAttachmentOwnerType = ["INCOMING", "ISSUE", "HANDOVER"] as const;
+export const QCAuditEventType = [
+  "INCOMING_CREATED", "INCOMING_UPDATED", "INCOMING_CANCELLED", "INCOMING_RECEIVED", "INCOMING_COUNTED", "INCOMING_DECIDED",
+  "INCOMING_CORRECTED", "ISSUE_POSTED", "ISSUE_RETURNED", "ISSUE_SETTLED", "ISSUE_REVERSED", "ISSUE_RETURN_REVERSED",
+  "ISSUE_SETTLEMENT_REVERSED", "HANDOVER_CREATED", "HANDOVER_REVISED", "HANDOVER_SUBMITTED", "HANDOVER_QC_APPROVED",
+  "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
+  "ATTACHMENT_ADDED", "ATTACHMENT_DELETED",
+] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
@@ -149,6 +167,17 @@ export const FGStockConditionEnumSchema = z.enum(FGStockCondition, { error: "Kon
 export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang harus STANDARD atau QC_INCOMING" });
 export const ConditionDocumentStatusEnumSchema = z.enum(ConditionDocumentStatus);
 export const ConditionDocumentOperationEnumSchema = z.enum(ConditionDocumentOperation);
+export const QCIncomingStatusEnumSchema = z.enum(QCIncomingStatus, { error: "Status Incoming QC tidak valid" });
+export const QCIncomingCorrectionKindEnumSchema = z.enum(QCIncomingCorrectionKind, { error: "Jenis koreksi harus RECEIVE, COUNT, atau DECISION" });
+export const QCIssueTypeEnumSchema = z.enum(QCIssueType, { error: "Jenis pengeluaran harus CONSUMPTION atau LOAN" });
+export const QCIssuePurposeEnumSchema = z.enum(QCIssuePurpose, { error: "Tujuan pengeluaran harus SAMPLING, CUSTOMS, atau OTHER" });
+export const QCIssueStatusEnumSchema = z.enum(QCIssueStatus, { error: "Status Goods Issue tidak valid" });
+export const QCIssueCorrectionKindEnumSchema = z.enum(QCIssueCorrectionKind);
+export const QCHandoverStatusEnumSchema = z.enum(QCHandoverStatus, { error: "Status penyerahan tidak valid" });
+export const QCApprovalStageEnumSchema = z.enum(QCApprovalStage, { error: "Tahap approval harus QC atau RM" });
+export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
+export const QCAttachmentOwnerTypeEnumSchema = z.enum(QCAttachmentOwnerType, { error: "Pemilik lampiran harus INCOMING, ISSUE, atau HANDOVER" });
+export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;
@@ -192,5 +221,16 @@ export type FGStockConditionDTO = z.infer<typeof FGStockConditionEnumSchema>;
 export type WarehouseStockRoleDTO = z.infer<typeof WarehouseStockRoleEnumSchema>;
 export type ConditionDocumentStatusDTO = z.infer<typeof ConditionDocumentStatusEnumSchema>;
 export type ConditionDocumentOperationDTO = z.infer<typeof ConditionDocumentOperationEnumSchema>;
+export type QCIncomingStatusDTO = z.infer<typeof QCIncomingStatusEnumSchema>;
+export type QCIncomingCorrectionKindDTO = z.infer<typeof QCIncomingCorrectionKindEnumSchema>;
+export type QCIssueTypeDTO = z.infer<typeof QCIssueTypeEnumSchema>;
+export type QCIssuePurposeDTO = z.infer<typeof QCIssuePurposeEnumSchema>;
+export type QCIssueStatusDTO = z.infer<typeof QCIssueStatusEnumSchema>;
+export type QCIssueCorrectionKindDTO = z.infer<typeof QCIssueCorrectionKindEnumSchema>;
+export type QCHandoverStatusDTO = z.infer<typeof QCHandoverStatusEnumSchema>;
+export type QCApprovalStageDTO = z.infer<typeof QCApprovalStageEnumSchema>;
+export type QCApprovalDecisionDTO = z.infer<typeof QCApprovalDecisionEnumSchema>;
+export type QCAttachmentOwnerTypeDTO = z.infer<typeof QCAttachmentOwnerTypeEnumSchema>;
+export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
 
 export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;

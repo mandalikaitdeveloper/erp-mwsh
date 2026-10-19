@@ -89,6 +89,15 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   stok ini tidak live. Capability ini tidak mencakup penerimaan transaksi
   penjualan, stok real-time, reservasi, HRIS, IP allowlist, atau webhook.
 
+- QC Incoming (implemented di branch `feature/qc-incoming-po`, belum di-deploy):
+  kedatangan dari PO, penerimaan fisik ke HOLD gudang QC, hitung dan koreksi
+  coverage supplier, keputusan kualitas GOOD/REJECT per lot, Goods Issue
+  (pemakaian permanen dan pinjaman), serta penyerahan GOOD ke gudang RM dengan
+  approval dua tahap. Receipt PO baru wajib melalui QC Incoming. Capability ini
+  tidak mencakup klaim, retur, atau penggantian ke supplier, status
+  `IN_TRANSIT`, dan stok QC sebagai stok RM operasional. Kontrak:
+  `apps/api/docs/application/qc/`.
+
 ### Target or unverified domains
 
 - Sales dan produksi: belum ada modul application/shared yang memverifikasi

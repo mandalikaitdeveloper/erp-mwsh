@@ -1,4 +1,5 @@
 import { loadForecastOutletSafetyStock } from "../../internal/forecast.outlet-safety-stock.shared.js";
+import { supplierCoverageCtes } from "../../../purchase/internal/purchase.coverage.shared.js";
 import { Prisma } from "@prisma/client";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
@@ -45,27 +46,8 @@ type OpenPoAggregateRow = {
 
 const OPEN_PO_STATUS = Prisma.sql`po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')`;
 
-const RECEIPT_NET_TOTALS = Prisma.sql`
-    COALESCE(SUM(
-        CASE
-            WHEN pri.type = 'RECEIPT' THEN pri.qty
-            WHEN pri.type = 'REVERSAL' THEN -pri.qty
-            ELSE 0
-        END
-    ), 0) AS net_received_qty,
-    COALESCE(SUM(
-        CASE
-            WHEN pri.type = 'RECEIPT' THEN pri.missing_qty
-            WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty
-            ELSE 0
-        END
-    ), 0) AS net_missing_qty`;
-
-const OPEN_QTY_EXPR = Prisma.sql`GREATEST(
-    si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0)
-    - COALESCE(rt.net_missing_qty, 0),
-    0
-)`;
+// Open PO uses the Purchase supplier coverage (receipts, count corrections, legacy missing) on scoped_items.
+const OPEN_PO_COVERAGE = supplierCoverageCtes(Prisma.raw("scoped_items"));
 
 const fetchOpenPoQuantityMap = async (
     db: ForecastRmReadDb,
@@ -81,19 +63,12 @@ const fetchOpenPoQuantityMap = async (
             WHERE poi.rm_id = ANY(${rmIds}::text[])
               AND ${OPEN_PO_STATUS}
         ),
-        receipt_totals AS (
-            SELECT
-                pri.po_item_id,
-                ${RECEIPT_NET_TOTALS}
-            FROM purchase_receipt_items pri
-            JOIN scoped_items si ON si.id = pri.po_item_id
-            GROUP BY pri.po_item_id
-        )
+        ${OPEN_PO_COVERAGE}
         SELECT
             si.rm_id,
-            COALESCE(SUM(${OPEN_QTY_EXPR}), 0) AS open_po_quantity
+            COALESCE(SUM(sc.open_qty), 0) AS open_po_quantity
         FROM scoped_items si
-        LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+        JOIN supplier_coverage sc ON sc.po_item_id = si.id
         GROUP BY si.rm_id
     `);
 
@@ -143,22 +118,15 @@ const fetchOpenPoMonthlyMap = async (
               AND po.po_date >= ${historyFloor}
               AND po.po_date < ${horizonCeiling}
         ),
-        receipt_totals AS (
-            SELECT
-                pri.po_item_id,
-                ${RECEIPT_NET_TOTALS}
-            FROM purchase_receipt_items pri
-            JOIN scoped_items si ON si.id = pri.po_item_id
-            GROUP BY pri.po_item_id
-        ),
+        ${OPEN_PO_COVERAGE},
         monthly AS (
             SELECT
                 si.rm_id,
                 si.po_year AS year,
                 si.po_month AS month,
-                COALESCE(SUM(${OPEN_QTY_EXPR}), 0) AS open_po_quantity
+                COALESCE(SUM(sc.open_qty), 0) AS open_po_quantity
             FROM scoped_items si
-            LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+            JOIN supplier_coverage sc ON sc.po_item_id = si.id
             GROUP BY si.rm_id, si.po_year, si.po_month
         )
         SELECT monthly.rm_id, monthly.year, monthly.month, monthly.open_po_quantity
@@ -844,14 +812,7 @@ export const getForecastRmOpenPo = async (
               AND po.po_date >= ${monthStart}
               AND po.po_date < ${monthEnd}
         ),
-        receipt_totals AS (
-            SELECT
-                pri.po_item_id,
-                ${RECEIPT_NET_TOTALS}
-            FROM purchase_receipt_items pri
-            JOIN scoped_items si ON si.id = pri.po_item_id
-            GROUP BY pri.po_item_id
-        ),
+        ${OPEN_PO_COVERAGE},
         lines AS (
             SELECT
                 si.id AS po_item_id,
@@ -863,10 +824,10 @@ export const getForecastRmOpenPo = async (
                 si.supplier_name,
                 si.rm_uom_snapshot AS uom,
                 si.ordered_qty - si.cancelled_qty AS ordered_qty,
-                COALESCE(rt.net_received_qty, 0) AS received_qty,
-                ${OPEN_QTY_EXPR} AS open_qty
+                sc.supplier_received_qty AS received_qty,
+                sc.open_qty AS open_qty
             FROM scoped_items si
-            LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+            JOIN supplier_coverage sc ON sc.po_item_id = si.id
         )
         SELECT
             lines.po_slug,
@@ -914,18 +875,11 @@ export const getForecastRmOpenPo = async (
               AND po.po_date >= ${monthStart}
               AND po.po_date < ${monthEnd}
         ),
-        receipt_totals AS (
-            SELECT
-                pri.po_item_id,
-                ${RECEIPT_NET_TOTALS}
-            FROM purchase_receipt_items pri
-            JOIN scoped_items si ON si.id = pri.po_item_id
-            GROUP BY pri.po_item_id
-        )
+        ${OPEN_PO_COVERAGE}
         SELECT COUNT(*)::int AS total_count
         FROM scoped_items si
-        LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
-        WHERE ${OPEN_QTY_EXPR} > 0
+        JOIN supplier_coverage sc ON sc.po_item_id = si.id
+        WHERE sc.open_qty > 0
     `);
 
     return { items, total: countRows[0]?.total_count ?? 0, page, take, query };

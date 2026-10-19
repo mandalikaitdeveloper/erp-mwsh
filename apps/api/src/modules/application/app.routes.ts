@@ -11,6 +11,7 @@ import outletRoute from "./outlet/outlet.route.js";
 import forecastRoute from "./forecast/forecast.route.js";
 import purchaseRoute from "./purchase/purchase.route.js";
 import integrationClientRoute from "./integration-client/integration-client.route.js";
+import qcRoute from "./qc/qc.route.js";
 import { authenticate } from "../../middleware/auth.js";
 import { requireActive } from "../../middleware/active.js";
 
@@ -28,4 +29,5 @@ appRoutes.route("/outlet", outletRoute);
 appRoutes.route("/forecast", forecastRoute);
 appRoutes.route("/purchase", purchaseRoute);
 appRoutes.route("/integration-clients", integrationClientRoute);
+appRoutes.route("/qc", qcRoute);
 export default appRoutes;

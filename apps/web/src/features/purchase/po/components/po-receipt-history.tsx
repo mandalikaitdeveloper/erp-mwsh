@@ -1,5 +1,8 @@
+import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 export type PurchaseOrderReceiptDTO = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
@@ -14,6 +17,8 @@ export function PurchaseOrderReceiptHistory({
   canReverse: boolean;
   onReverse: (target: { receipt: PurchaseOrderReceiptDTO; item: PurchaseOrderReceiptItemDTO }) => void;
 }) {
+  const { has } = usePermissions();
+  const canReadIncoming = has(PERMISSIONS.qc.incomingRead);
   return (
     <Card className="rounded-md border-border shadow-none">
       <CardHeader>
@@ -31,6 +36,18 @@ export function PurchaseOrderReceiptHistory({
                   <p className="text-xs text-muted-foreground">
                     {receipt.warehouse.name} · {new Date(receipt.receipt_date).toLocaleDateString("id-ID")} · {receipt.created_by}
                   </p>
+                  {receipt.qc_incoming && (
+                    <p className="text-xs text-muted-foreground">
+                      QC Incoming{" "}
+                      {canReadIncoming ? (
+                        <Link to="/qc/incoming/$slug" params={{ slug: receipt.qc_incoming.slug }} className="font-mono font-bold text-info hover:underline">
+                          {receipt.qc_incoming.incoming_number}
+                        </Link>
+                      ) : (
+                        <span className="font-mono font-bold">{receipt.qc_incoming.incoming_number}</span>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <span className="font-mono text-[10px] uppercase text-muted-foreground">{receipt.type}</span>
               </div>
@@ -45,6 +62,12 @@ export function PurchaseOrderReceiptHistory({
                       {item.missing_qty > 0 && (
                         <p className="font-semibold text-warning">
                           {item.type === "REVERSAL" ? "Missing QTY dibalik" : "Missing QTY"}: {item.missing_qty} {item.rm.uom ?? ""}
+                        </p>
+                      )}
+                      {item.qc_lot && <p className="text-muted-foreground">Lot QC: <span className="font-mono">{item.qc_lot.lot_code}</span></p>}
+                      {item.count_adjustment_qty !== undefined && item.count_adjustment_qty !== 0 && (
+                        <p className={item.count_adjustment_qty < 0 ? "font-semibold text-destructive" : "text-muted-foreground"}>
+                          Koreksi hitung QC: {item.count_adjustment_qty} {item.rm.uom ?? ""}
                         </p>
                       )}
                       {item.over_receipt_reason && <p className="text-muted-foreground">Over: {item.over_receipt_reason}</p>}

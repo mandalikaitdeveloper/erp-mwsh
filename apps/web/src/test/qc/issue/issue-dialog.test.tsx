@@ -1,0 +1,120 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/qc/incoming/incoming.service", () => ({ list: vi.fn(), detail: vi.fn() }));
+vi.mock("@/features/qc/issue/issue.service", () => ({ create: vi.fn() }));
+
+import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import * as incomingService from "@/features/qc/incoming/incoming.service";
+import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
+import { wireIncoming } from "../qc.fixtures";
+import { setupQueryClient } from "../qc.render";
+
+const counted = ResponseQCIncomingSchema.parse({
+    ...wireIncoming,
+    status: "QUALITY_CHECK",
+    items: [{
+        slug: "item-1", po_item_slug: "poi-1", rm: { slug: "rm-1", code: "RM01", name: "Alkohol", uom: "KG" },
+        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 100, difference_qty: 0,
+        lots: [{
+            slug: "lot-1", lot_code: "LOT-0001", version: 3, supplier_batch: null, receipt_item_slug: "rci-1",
+            received_qty: 100, accepted_qty: 100, counted_at: "2026-10-17T10:00:00.000Z", good_qty: 100, hold_qty: 0, reject_qty: 0,
+            allocated_good_qty: 0, free_good_qty: 100, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            counts: [], decisions: [], corrections: [],
+        }],
+    }],
+});
+
+beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    HTMLElement.prototype.hasPointerCapture = () => false;
+    HTMLElement.prototype.releasePointerCapture = vi.fn();
+});
+
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+});
+
+const openWith = async (incoming: typeof counted) => {
+    const { client, wrapper } = setupQueryClient();
+    client.setQueryData(qcIncomingKeys.detail(incoming.slug), incoming);
+    render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={incoming.slug} />, { wrapper });
+    expect(await screen.findByText("LOT-0001")).toBeTruthy();
+};
+
+const postButton = () => screen.getByRole("button", { name: "Posting Pengeluaran" });
+
+describe("IssueDialog", () => {
+    // UIT D2: opened from the Incoming detail, the detail is already in the cache when the dialog opens.
+    it("shows the counted lot rows when it opens with a cached Incoming", async () => {
+        const { client, wrapper } = setupQueryClient();
+        client.setQueryData(qcIncomingKeys.detail(counted.slug), counted);
+        const view = render(<IssueDialog open={false} onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
+
+        view.rerender(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />);
+
+        expect(await screen.findByText("LOT-0001")).toBeTruthy();
+        expect(document.getElementById("rows.0.qty")).not.toBeNull();
+    });
+
+    it("shows the counted lot rows when the Incoming detail loads after the dialog opens", async () => {
+        vi.mocked(incomingService.detail).mockResolvedValue(counted);
+        const { wrapper } = setupQueryClient();
+        render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
+
+        expect(await screen.findByText("LOT-0001")).toBeTruthy();
+        expect(incomingService.detail).toHaveBeenCalledWith(counted.slug);
+        expect(postButton().hasAttribute("disabled")).toBe(false);
+    });
+
+    it("disables the post button while no lot row exists", async () => {
+        const { client, wrapper } = setupQueryClient();
+        client.setQueryData(qcIncomingKeys.detail(counted.slug), counted);
+        render(<IssueDialog open onOpenChange={vi.fn()} incomingSlug={counted.slug} />, { wrapper });
+        expect(await screen.findByText("LOT-0001")).toBeTruthy();
+        expect(postButton().hasAttribute("disabled")).toBe(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Hapus baris lot LOT-0001" }));
+
+        expect(screen.queryByText("LOT-0001")).toBeNull();
+        expect(postButton().hasAttribute("disabled")).toBe(true);
+    });
+
+    // Review r1 F1 (user decision 19 October 2026): Goods Issue takes GOOD or HOLD stock only.
+    it("offers only GOOD and HOLD as the source condition", async () => {
+        await openWith(counted);
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Kondisi" }));
+
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["GOOD", "HOLD"]);
+    });
+
+    // Review r1 F2: a new lot row starts on the condition that has a free balance.
+    const withBalance = (free_good_qty: number, hold_qty: number) => ResponseQCIncomingSchema.parse({
+        ...counted,
+        items: counted.items!.map((item) => ({
+            ...item,
+            lots: item.lots.map((lot) => ({ ...lot, good_qty: free_good_qty, free_good_qty, hold_qty, reject_qty: 100 - free_good_qty - hold_qty })),
+        })),
+    });
+    const conditionTrigger = () => screen.getByRole("combobox", { name: "Kondisi" });
+
+    it.each([
+        { free_good_qty: 60, hold_qty: 0, expected: "GOOD" },
+        { free_good_qty: 0, hold_qty: 40, expected: "HOLD" },
+        { free_good_qty: 60, hold_qty: 40, expected: "HOLD" },
+        { free_good_qty: 0, hold_qty: 0, expected: "HOLD" },
+    ])("starts a lot row with free GOOD $free_good_qty and HOLD $hold_qty on $expected", async ({ free_good_qty, hold_qty, expected }) => {
+        await openWith(withBalance(free_good_qty, hold_qty));
+
+        expect(conditionTrigger().textContent).toContain(expected);
+        expect(screen.getByText(new RegExp(`tersedia ${expected}`))).toBeTruthy();
+    });
+});

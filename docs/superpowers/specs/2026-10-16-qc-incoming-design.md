@@ -132,7 +132,7 @@ flowchart TD
     A --> W["Penerimaan gudang RM"]
 ~~~
 
-Panah menuju Goods Issue juga dapat berasal dari kondisi lain yang diizinkan dokumennya.
+Panah menuju Goods Issue juga dapat berasal dari kondisi lain yang diizinkan dokumennya. Goods Issue hanya mengambil kondisi GOOD atau HOLD; stok REJECT tidak dapat dikeluarkan melalui Goods Issue (keputusan pengguna 19 Oktober 2026).
 Pengeluaran tidak mengubah hasil kualitas seluruh lot.
 
 ## 6. Kedatangan dan penerimaan QC

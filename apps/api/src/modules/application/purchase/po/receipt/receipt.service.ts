@@ -22,6 +22,11 @@ import {
   derivePurchaseOrderStatusFromDb,
   stalePurchaseOrder,
 } from "../po.service.js";
+import { loadSupplierCoverageForItems } from "../../internal/purchase.coverage.shared.js";
+
+// QC cutover (contract §11): a new receipt of any receivable PO goes through QC Incoming.
+const qcReceiptRequired = () =>
+  new BadRequestError("Penerimaan baru wajib melalui Incoming QC", "QC_RECEIPT_REQUIRED");
 
 
 type CreateReceiptItemInput = {
@@ -231,8 +236,6 @@ type SelectedPoItemRow = {
   rm_uom_snapshot: string | null;
   ordered_qty: Prisma.Decimal;
   cancelled_qty: Prisma.Decimal;
-  net_received_qty: Prisma.Decimal;
-  net_missing_qty: Prisma.Decimal;
   supplier_deleted_at: Date | null;
   rm_deleted_at: Date | null;
 };
@@ -340,25 +343,14 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       item.rm_uom_snapshot,
       item.ordered_qty,
       item.cancelled_qty,
-      COALESCE(SUM(
-        CASE
-          WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
-          WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
-          ELSE 0
-        END
-      ), 0)::numeric AS net_received_qty,
-      COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0)::numeric AS net_missing_qty,
       supplier.deleted_at AS supplier_deleted_at,
       rm.deleted_at AS rm_deleted_at
     FROM purchase_order_items AS item
     JOIN purchase_orders AS po ON po.id = item.po_id
     JOIN suppliers AS supplier ON supplier.id = po.supplier_id
     JOIN raw_materials AS rm ON rm.id = item.rm_id
-    LEFT JOIN purchase_receipt_items AS receipt_item
-      ON receipt_item.po_item_id = item.id
     WHERE item.po_id = ${lockedPo.id}
       AND item.slug IN (${Prisma.join(requestedSlugs)})
-    GROUP BY item.id, rm.id, supplier.id
     ORDER BY item.id
   `;
 
@@ -378,13 +370,18 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   const requestBySlug = new Map(
     data.items.map((item) => [item.po_item_slug, item]),
   );
+  // Shared supplier coverage: receipts, count corrections, legacy missing, and active Incoming allocations.
+  const coverageByItem = new Map(
+    (await loadSupplierCoverageForItems(tx, selectedItems.map((item) => item.id)))
+      .map((row) => [row.po_item_id, row]),
+  );
 
   for (const item of selectedItems) {
     const requestItem = requestBySlug.get(item.slug)!;
     const effectiveOrdered = item.ordered_qty.minus(item.cancelled_qty);
-    const remainder = effectiveOrdered
-      .minus(item.net_received_qty)
-      .minus(item.net_missing_qty);
+    const coverage = coverageByItem.get(item.id);
+    const remainder = (coverage?.open_qty ?? effectiveOrdered)
+      .minus(coverage?.active_incoming_qty ?? 0);
     const receivedQty = new Prisma.Decimal(requestItem.qty);
     if (effectiveOrdered.lte(0) || remainder.lte(0)) {
       throw new ValidationError("Item PO sudah tidak memiliki sisa yang dapat diterima");
@@ -695,17 +692,45 @@ export type ReceiptPostResult =
   | { data: ResponsePurchaseReceiptDTO; created: false; auditLogged: false }
   | { data: ResponsePurchaseReceiptDTO; created: true; auditLogged: true };
 
+/**
+ * Legacy direct receipt writer. No route calls it after the QC cutover; it remains for the
+ * history fixtures of the Purchase tests. The HTTP receipt goes through createReceiptWithReplayInfo.
+ */
 export const createReceipt = async (
   poSlug: string,
   data: CreateReceiptInput,
   actorEmail: string,
   actor: RequestUser,
 ): Promise<ResponsePurchaseReceiptDTO> => {
-  const result = await createReceiptWithReplayInfo(poSlug, data, actorEmail, actor);
+  const result = await postLegacyReceipt(poSlug, data, actorEmail, actor);
   return result.data;
 };
 
+/**
+ * HTTP receipt entry after the QC cutover: the actor needs the category receive key, an exact retry
+ * of a receipt posted before the cutover returns that receipt, and every new receipt is refused
+ * with QC_RECEIPT_REQUIRED (the receipt is posted by QC Incoming receive).
+ */
 export const createReceiptWithReplayInfo = async (
+  poSlug: string,
+  data: CreateReceiptInput,
+  _actorEmail: string,
+  actor: RequestUser,
+): Promise<ReceiptPostResult> => {
+  const po = await prisma.purchaseOrder.findUnique({
+    where: { slug: poSlug },
+    select: { id: true, supplier: { select: { source: true, is_fragrance: true } } },
+  });
+  if (!po) {
+    throw new NotFoundError("PO tidak ditemukan", "PURCHASE_PO_NOT_FOUND");
+  }
+  assertPurchaseOrderPermission(actor, po.supplier, "receive");
+  const replay = await resolveExistingReceipt(prisma, po.id, data.idempotency_key, hashReceiptRequest(poSlug, data));
+  if (replay) return { data: replay, created: false, auditLogged: false };
+  throw qcReceiptRequired();
+};
+
+const postLegacyReceipt = async (
   poSlug: string,
   data: CreateReceiptInput,
   actorEmail: string,
@@ -895,6 +920,11 @@ const postReversalTransaction = async (
   }
   if (originalItem.type !== "RECEIPT") {
     throw new ValidationError("Reversal tidak dapat dibalik kembali");
+  }
+  // A receipt item of a QC lot is corrected through the QC Incoming RECEIVE correction (lot dependencies).
+  const qcLot = await tx.qCLot.findUnique({ where: { receipt_item_id: originalItem.id }, select: { id: true } });
+  if (qcLot) {
+    throw new BadRequestError("Receipt QC dikoreksi melalui koreksi penerimaan Incoming", "QC_RECEIPT_REQUIRED");
   }
   if (originalItem.qty.eq(0)) {
     throw new ValidationError(

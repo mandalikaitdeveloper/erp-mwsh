@@ -36,8 +36,8 @@ the later scoped fragrance mutation could proceed only after `3b6a46a`.
 | PATCH | `/purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
 | PATCH | `/purchase/po/:slug/payment-terms/:term_slug/unpay` | existing category-scoped `pay` permission | 200 |
 | GET | `/forecast/rm/workorders` | `forecast:rm:read` | 200 |
-| POST | `/purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
-| POST | `/purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
+| POST | `/purchase/po/:slug/receipts` | `purchase:po:<category>:receive` | 201 (exact replay of a receipt before the QC cutover); a new receipt returns 400 `QC_RECEIPT_REQUIRED` |
+| POST | `/purchase/po/receipts/:receipt_slug/reverse` | `purchase:po:<category>:reverse` | 201 (legacy receipt); a QC lot receipt returns 400 `QC_RECEIPT_REQUIRED` |
 | GET | `/purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
 | GET | `/purchase/po/candidates` | `purchase:po:read` | 200 |
 | GET | `/purchase/po/candidates/fragrance` | `purchase:candidates:fragrance:read` | 200 |
@@ -58,8 +58,8 @@ the later scoped fragrance mutation could proceed only after `3b6a46a`.
 | `purchase:po:create` | Create/edit draft |
 | `purchase:po:delete` | Delete draft |
 | `purchase:po:order` | Order/amend/cancel |
-| `purchase:receipt:create` | Post receipt (Plan 2) |
-| `purchase:receipt:reverse` | Reverse receipt (Plan 2) |
+| `purchase:po:<category>:receive` | Legacy receipt route (replay only after the QC cutover); with `qc:incoming:create`, the PO detail `Catat Kedatangan` action |
+| `purchase:po:<category>:reverse` | Reverse a legacy receipt; with `qc:incoming:correct`, a QC `RECEIVE` or `COUNT` correction |
 | `purchase:po:read` | Forecast RM Open PO drill-down via Purchase-owned read endpoint |
 | `forecast:rm:read` | Forecast Work Order picker and Forecast RM page |
 | `purchase:candidates:general:read` | General local/import bucket pages |
@@ -723,7 +723,7 @@ Field ownership:
 |---|---|---|
 | `rm` | Purchase read model | Public RM snapshot for the requested slug |
 | `ordered_qty` | Purchase | Sum of ordered quantities from open PO lines |
-| `net_received_qty` | Purchase + receipt persistence | Normal receipts minus linked reversals |
+| `net_received_qty` | Purchase + receipt persistence | Supplier received quantity: normal receipts minus linked reversals, plus net QC count corrections |
 | `cancelled_qty` | Purchase | Explicit cancelled remainder |
 | `open_qty` | Purchase | `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)` |
 | `lines[]` | Purchase | PO-level drill-down, ordered by PO date/number |
@@ -880,6 +880,18 @@ Retry semantics and invalidation: a network retry reuses the original
 `idempotency_key`, `expected_version`, and canonical payload. Changing
 `expected_version` under the same key is a different payload and receives 409.
 Use the receive PO route with a PO `slug`; reversal uses `receipt_slug`.
+
+## QC Incoming cutover (2026-10-19)
+
+New receipts go through QC Incoming. See [QC Incoming FE](../../qc/incoming/frontend-integration.md) and [README.md](README.md) §QC Incoming cutover.
+
+- The PO detail shows `Catat Kedatangan` for a receivable PO when the actor has `qc:incoming:create` and the category receive key. It opens `IncomingCreateDialog`.
+- The PO detail shows `PurchaseOrderQCCoverage` for a PO that is not `DRAFT` or `PENDING_APPROVAL`. Per item it shows `ordered_qty`, `qc.active_incoming_qty`, `qc.received_qc_qty`, `qc.count_adjustment_qty`, `qc.in_qc_qty`, and `qc.supplier_open_qty` (fallback `open_qty`). With `qc:incoming:read`, it also lists the Incoming documents of the PO.
+- `POST /purchase/po/:slug/receipts` returns 400 `QC_RECEIPT_REQUIRED` for a new receipt. Only an exact retry of a receipt posted before the cutover returns 201.
+- A receipt item of a QC lot has `is_reversible: false`, `qc_lot`, and `count_adjustment_qty`. The receipt has `qc_incoming`.
+- `net_received_qty` includes the net count corrections. `missing_qty` is the legacy settled missing quantity only.
+- The PO list `open_qty` is the sum of the per-line open quantity (CR-9). For a PO with an over-received line, it can be higher than before.
+- QC mutations that change the coverage invalidate `purchasePoKeys.all`, `discrepancyKeys.all`, `candidatesKeys.all`, and `forecastRmKeys.all`.
 # Deleted draft audit history
 
 Routes `/purchase/po/deleted-drafts` and `/purchase/po/deleted-drafts/$id`

@@ -108,6 +108,16 @@ export function PurchaseOrderListTable({
             cell: ({ row }) => <span className="font-mono text-sm font-bold text-info">{row.original.open_qty}</span>,
         },
         {
+            id: "qc",
+            header: "Dalam QC / Sisa Supplier",
+            cell: ({ row }) => row.original.qc ? (
+                <div className="flex flex-col">
+                    <span className="font-mono text-sm font-bold text-foreground">{row.original.qc.in_qc_qty}</span>
+                    <span className="font-mono text-[10px] text-info">Sisa {row.original.qc.supplier_open_qty}</span>
+                </div>
+            ) : <span className="text-xs text-muted-foreground">—</span>,
+        },
+        {
             id: "total_amount",
             header: "Total",
             cell: ({ row }) => (

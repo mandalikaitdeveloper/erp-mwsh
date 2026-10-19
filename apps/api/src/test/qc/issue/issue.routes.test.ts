@@ -1,0 +1,115 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { ResponseQCIssueSchema } from "@erp/shared/qc/issue/issue.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { getAllPermissions } from "../../../lib/permissions.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { cleanupQcIncoming, jakartaDate, LOCAL_PURCHASE_KEYS } from "../incoming/incoming.fixture.js";
+import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
+
+// Q07 Langkah 4: every Goods Issue route has a validator, a permission, and an activity log on mutation.
+const BASE = "/api/app/qc/issue";
+const ALL_PERMS = getAllPermissions().map((permission) => permission.key);
+const ISSUE_KEYS = [PERMISSIONS.qc.issueRead, PERMISSIONS.qc.issueWrite, PERMISSIONS.qc.issueReturn, PERMISSIONS.qc.issueSettle, PERMISSIONS.qc.issueReverse];
+const tokens = { super: "", none: "", readOnly: "", staff: "" };
+const token = (perms: string[], is_system = false, sub = TEST_STAFF_ID) =>
+    encryptAccess({ sub, role: is_system ? "superadmin" : "staff", perms, is_system, email: is_system ? "superadmin@test.local" : "staff@test.local" });
+
+beforeAll(async () => {
+    tokens.super = await token(ALL_PERMS, true, TEST_SUPERADMIN_ID);
+    tokens.none = await token([]);
+    tokens.readOnly = await token([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
+    tokens.staff = await token([...ISSUE_KEYS, ...LOCAL_PURCHASE_KEYS]);
+});
+let lot: CountedLot;
+beforeEach(async () => {
+    await cleanupQcIncoming();
+    lot = await seedCountedLot({ qty: 20 });
+});
+afterEach(cleanupQcIncoming);
+
+const json = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const send = (t: string, path: string, payload: Record<string, unknown>) =>
+    app.request(path, { method: "POST", headers: json(t), body: JSON.stringify(payload) });
+const loanBody = (overrides: Record<string, unknown> = {}) => ({
+    type: "LOAN", purpose: "CUSTOMS", occurred_on: jakartaDate(), recipient_name: "Petugas Bea Cukai", custodian_location: "Kantor BC",
+    due_date: jakartaDate(3), idempotency_key: crypto.randomUUID(),
+    items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD", qty: 5 }],
+    ...overrides,
+});
+type IssueBody = { data: { slug: string; version: number; status: string; items?: Array<{ slug: string; returns: Array<{ slug: string }>; settlements: Array<{ slug: string }> }> } };
+
+describe("POST /qc/issue", () => {
+    test("401, 403 without qc:issue:write, 422 for invalid combinations, 201 then 200 on retry", async () => {
+        expect((await app.request(BASE, { method: "POST", body: JSON.stringify(loanBody()) })).status).toBe(401);
+        expect((await send(tokens.none, BASE, loanBody())).status).toBe(403);
+        expect((await send(tokens.readOnly, BASE, loanBody())).status).toBe(403);
+        expect((await send(tokens.staff, BASE, loanBody({ purpose: "OTHER" }))).status).toBe(422);
+        expect((await send(tokens.staff, BASE, loanBody({ type: "CONSUMPTION", due_date: undefined }))).status).toBe(422);
+        expect((await send(tokens.staff, BASE, loanBody({ due_date: jakartaDate(-5) }))).status).toBe(422);
+        expect((await send(tokens.staff, BASE, loanBody({ status: "SETTLED" }))).status).toBe(422);
+        expect((await send(tokens.staff, BASE, loanBody({
+            items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD", qty: 1 }, { lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "HOLD", qty: 1 }],
+        }))).status).toBe(422);
+        // Review r1 F1: REJECT stock stays in QC custody.
+        const reject = await send(tokens.staff, BASE, loanBody({ items: [{ lot_slug: lot.lotSlug, expected_lot_version: 2, source_condition: "REJECT", qty: 1 }] }));
+        expect(reject.status).toBe(422);
+        expect(await reject.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+        const payload = loanBody();
+        const first = await send(tokens.staff, BASE, payload);
+        expect(first.status).toBe(201);
+        const created = await first.json() as IssueBody;
+        expect(ResponseQCIssueSchema.safeParse(created.data).success).toBe(true);
+        expect((await send(tokens.staff, BASE, payload)).status).toBe(200);
+        expect((await send(tokens.staff, BASE, { ...payload, recipient_name: "Lain" })).status).toBe(409);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: created.data.slug } } })).toBe(1);
+    });
+});
+
+describe("GET and event routes /qc/issue", () => {
+    test("read needs qc:issue:read; returns, settlements, and reversals need their own keys", async () => {
+        const created = await (await send(tokens.staff, BASE, loanBody())).json() as IssueBody;
+        const slug = created.data.slug;
+        const itemSlug = created.data.items![0]!.slug;
+        const list = await app.request(`${BASE}?lot_slug=${lot.lotSlug}`, { headers: auth(tokens.readOnly) });
+        expect(list.status).toBe(200);
+        expect(((await list.json()) as { data: { items: Array<{ slug: string }> } }).data.items.map((item) => item.slug)).toEqual([slug]);
+        expect((await app.request(`${BASE}/${slug}`, { headers: auth(tokens.readOnly) })).status).toBe(200);
+        expect((await app.request(`${BASE}/${slug}`, { headers: auth(tokens.none) })).status).toBe(403);
+        expect((await app.request(`${BASE}/qcg-unknown`, { headers: auth(tokens.staff) })).status).toBe(404);
+
+        const returnBody = { expected_version: 1, idempotency_key: crypto.randomUUID(), event_items: [{ issue_item_slug: itemSlug, qty: 2, expected_lot_version: 3 }] };
+        expect((await send(tokens.readOnly, `${BASE}/${slug}/returns`, returnBody)).status).toBe(403);
+        const returned = await send(tokens.staff, `${BASE}/${slug}/returns`, returnBody);
+        expect(returned.status).toBe(201);
+        const returnedBody = await returned.json() as IssueBody;
+        expect(returnedBody.data.status).toBe("PARTIALLY_RETURNED");
+        expect((await send(tokens.staff, `${BASE}/${slug}/returns`, returnBody)).status).toBe(200);
+
+        const settleBody = { expected_version: returnedBody.data.version, idempotency_key: crypto.randomUUID(), event_items: [{ issue_item_slug: itemSlug, qty: 1, expected_lot_version: 4 }] };
+        expect((await send(tokens.staff, `${BASE}/${slug}/settlements`, settleBody)).status).toBe(422);
+        const settled = await send(tokens.staff, `${BASE}/${slug}/settlements`, { ...settleBody, reason: "Rusak di lokasi" });
+        expect(settled.status).toBe(201);
+        const settledBody = await settled.json() as IssueBody;
+
+        const settlementSlug = settledBody.data.items![0]!.settlements[0]!.slug;
+        const reverseBody = { expected_version: settledBody.data.version, idempotency_key: crypto.randomUUID(), reason: "Salah" };
+        expect((await send(tokens.readOnly, `${BASE}/${slug}/settlements/${settlementSlug}/reverse`, reverseBody)).status).toBe(403);
+        const reversedSettlement = await send(tokens.staff, `${BASE}/${slug}/settlements/${settlementSlug}/reverse`, reverseBody);
+        expect(reversedSettlement.status).toBe(201);
+        const afterSettlement = await reversedSettlement.json() as IssueBody;
+        const returnSlug = afterSettlement.data.items![0]!.returns[0]!.slug;
+        const reversedReturn = await send(tokens.staff, `${BASE}/${slug}/returns/${returnSlug}/reverse`, {
+            expected_version: afterSettlement.data.version, idempotency_key: crypto.randomUUID(), reason: "Salah",
+        });
+        expect(reversedReturn.status).toBe(201);
+        const afterReturn = await reversedReturn.json() as IssueBody;
+        const reversed = await send(tokens.staff, `${BASE}/${slug}/reverse`, { expected_version: afterReturn.data.version, idempotency_key: crypto.randomUUID(), reason: "Batal" });
+        expect(reversed.status).toBe(201);
+        expect(ResponseQCIssueSchema.safeParse(((await reversed.json()) as IssueBody).data).success).toBe(true);
+        expect((await send(tokens.staff, `${BASE}/${slug}/reverse`, { expected_version: 1, idempotency_key: crypto.randomUUID() })).status).toBe(422);
+    });
+});

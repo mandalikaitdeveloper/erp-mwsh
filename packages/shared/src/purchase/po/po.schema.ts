@@ -48,6 +48,29 @@ export const PurchaseNonnegativeDecimalSchema = z
   );
 export type PurchaseNonnegativeDecimalDTO = z.infer<typeof PurchaseNonnegativeDecimalSchema>;
 export const PurchasePositiveMoneySchema = PurchaseNonnegativeDecimalSchema.refine((value) => value > 0, "Nominal wajib lebih dari 0");
+
+// QC Incoming supplier coverage (additive, optional on PO responses until the QC readers fill it).
+// supplier_received = net receipts + net count corrections;
+// supplier_open = max(ordered − cancelled − supplier_received − legacy_settled_missing, 0).
+// Goods Issue, loans, quality decisions, and handovers do not change supplier coverage.
+const hasTwoDecimals = (value: number): boolean => Number(value.toFixed(2)) === value;
+const PurchaseCoverageQuantitySchema = z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER)
+  .refine(hasTwoDecimals, "Maksimal 2 angka desimal");
+export const PurchaseOrderQCSummarySchema = z.object({
+  // Quantity allocated to active Incoming documents that QC did not receive yet.
+  active_incoming_qty: PurchaseCoverageQuantitySchema,
+  // Net quantity received through QC Incoming (receipts minus RECEIVE corrections).
+  received_qc_qty: PurchaseCoverageQuantitySchema,
+  // Net count corrections; negative is a shortage that the supplier still owes.
+  count_adjustment_qty: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER)
+    .refine(hasTwoDecimals, "Maksimal 2 angka desimal"),
+  // Physical quantity still in QC custody (GOOD + HOLD + REJECT); not operational stock.
+  in_qc_qty: PurchaseCoverageQuantitySchema,
+  supplier_received_qty: PurchaseCoverageQuantitySchema,
+  legacy_settled_missing_qty: PurchaseCoverageQuantitySchema,
+  supplier_open_qty: PurchaseCoverageQuantitySchema,
+});
+export type PurchaseOrderQCSummaryDTO = z.infer<typeof PurchaseOrderQCSummarySchema>;
 export type PurchasePositiveMoneyDTO = z.infer<typeof PurchasePositiveMoneySchema>;
 
 export const PurchaseOrderChargeInputSchema = z.object({
@@ -297,6 +320,7 @@ const PurchaseOrderItemResponseSchema = z.object({
       active_qty: z.number().nonnegative(),
     }),
   ),
+  qc: PurchaseOrderQCSummarySchema.optional(),
 }).strict();
 export const PurchaseOrderChargeResponseSchema = z.object({
   slug: z.string(), label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
@@ -426,6 +450,7 @@ const PurchaseOrderReceiptSummarySchema = z.object({
   original_receipt_slug: z.string().nullable(),
   created_by: z.string(),
   created_at: zDate,
+  qc_incoming: z.object({ slug: z.string(), incoming_number: z.string() }).nullable().optional(),
   items: z.array(
     z.object({
       slug: z.string(),
@@ -446,6 +471,9 @@ const PurchaseOrderReceiptSummarySchema = z.object({
       is_reversible: z.boolean(),
       created_by: z.string(),
       created_at: zDate,
+      qc_lot: z.object({ slug: z.string(), lot_code: z.string() }).nullable().optional(),
+      // Net immutable count corrections on this receipt item (signed).
+      count_adjustment_qty: PurchaseOrderQCSummarySchema.shape.count_adjustment_qty.optional(),
     }),
   ),
 });
@@ -492,6 +520,7 @@ export const ResponsePurchaseOrderSchema = z.object({
   missing_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
+  qc: PurchaseOrderQCSummarySchema.optional(),
   // List-only: DRAFT whose latest approval is CORRECTION_REQUESTED (reason-only included).
   correction_requested: z.boolean().optional(),
   // Detail-only collections: the list endpoint omits them to keep its payload
@@ -566,6 +595,7 @@ export const ResponsePurchaseOrderLineSchema = z.object({
     expected_delivery_date: zDate.nullable(),
     estimated_arrival_date: zDate.nullable(),
     notes: z.string().nullable(),
+    qc: PurchaseOrderQCSummarySchema.optional(),
   }).strict(),
   // True only on the first page row whose PO started on the previous page.
   continues_from_previous: z.boolean(),

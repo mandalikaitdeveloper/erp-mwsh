@@ -10,6 +10,26 @@ export const TEST_DIVISION_SLUG = "test-unit";
 export async function resetDatabase(): Promise<void> {
   await assertCurrentTestEnvironment();
   await prisma.purchaseOrderDeletionAudit.deleteMany();
+  // QC rows reference PO, receipt, lot, and warehouse rows (RESTRICT FKs): delete children first,
+  // reversals before their originals, and corrections before their source events.
+  await prisma.qCAttachment.deleteMany();
+  await prisma.qCAuditEvent.deleteMany();
+  await prisma.qCApproval.deleteMany();
+  await prisma.qCHandoverItem.deleteMany();
+  await prisma.qCHandover.deleteMany();
+  await prisma.qCIssueCorrection.deleteMany();
+  await prisma.qCReturn.deleteMany();
+  await prisma.qCLoanSettlement.deleteMany();
+  await prisma.qCIssueItem.deleteMany();
+  await prisma.qCIssue.deleteMany();
+  await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
+  await prisma.purchaseReceiptQuantityCorrection.deleteMany();
+  await prisma.qCIncomingCorrection.deleteMany();
+  await prisma.qCDecision.deleteMany();
+  await prisma.qCCount.deleteMany();
+  await prisma.qCLot.deleteMany();
+  await prisma.qCIncomingItem.deleteMany();
+  await prisma.qCIncoming.deleteMany();
   await prisma.purchaseReceiptItem.deleteMany();
   await prisma.purchaseReceipt.deleteMany();
   await prisma.purchaseApprovalCorrection.deleteMany();

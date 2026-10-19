@@ -134,7 +134,7 @@ Replay mengembalikan hasil awal tanpa movement atau audit bisnis kedua.
 | Penyerahan | qc:handover:read, qc:handover:write, qc:handover:submit, qc:handover:approve-qc, qc:handover:approve-rm, qc:handover:receive, qc:handover:cancel, qc:handover:reverse, qc:handover:print |
 
 Key diregistrasikan melalui CATALOG dan PERMISSIONS yang sudah ada.
-Non-system role diberi akses melalui konfigurasi position; jangan meng-hard-code nama jabatan.
+Non-system user diberi akses melalui permission Role (Jabatan) pada model struktur organisasi (PR #138); jangan meng-hard-code nama Divisi, Posisi, atau Jabatan.
 is_system mengikuti bypass permission yang ada.
 Bypass tersebut tidak melewati aturan pembuat, urutan approval, saldo, atau actor dua tahap yang berbeda.
 
@@ -263,7 +263,7 @@ Event count dan decision memiliki slug serta timestamp sendiri pada response agg
 RequestQCIssue base:
 - type, purpose SAMPLING/CUSTOMS/OTHER, purpose_detail jika OTHER.
 - occurred_on, recipient_name, custodian_location, due_date opsional untuk LOAN, notes, idempotency_key.
-- items: lot_slug, expected_lot_version, source_condition, qty.
+- items: lot_slug, expected_lot_version, source_condition, qty. source_condition hanya GOOD atau HOLD; REJECT ditolak (keputusan pengguna 19 Oktober 2026, review whole-branch r1 F1).
 - expected_version untuk dokumen yang sudah ada.
 - return/settlement items: issue_item_slug, qty, expected_lot_version.
 - reason wajib untuk settlement/reverse dan pengeluaran permanen.

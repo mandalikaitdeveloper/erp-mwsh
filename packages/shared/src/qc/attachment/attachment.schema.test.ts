@@ -1,0 +1,54 @@
+import { describe, expect, test } from "bun:test";
+import {
+  ParamQCAttachmentSchema,
+  QC_ATTACHMENT_MAX_ACTIVE,
+  QC_ATTACHMENT_MAX_BYTES,
+  RequestQCAttachmentSchema,
+  ResponseQCAttachmentDownloadSchema,
+  ResponseQCAttachmentSchema,
+} from "./attachment.schema.js";
+
+const KEY = "5d0a4b7e-3c2f-4a1b-8e9d-0f1e2d3c4b5a";
+
+describe("QC attachment contract", () => {
+  test("uses the term-document limits", () => {
+    expect(QC_ATTACHMENT_MAX_BYTES).toBe(52_428_800);
+    expect(QC_ATTACHMENT_MAX_ACTIVE).toBe(30);
+  });
+
+  test("upload accepts a multipart version string; delete needs a reason", () => {
+    const upload = RequestQCAttachmentSchema.pick({ title: true, expected_version: true, idempotency_key: true })
+      .required({ title: true });
+    expect(upload.parse({ title: "Foto SJ", expected_version: "3", idempotency_key: KEY }).expected_version).toBe(3);
+    expect(upload.safeParse({ title: "", expected_version: "3", idempotency_key: KEY }).success).toBe(false);
+    expect(upload.safeParse({ title: "x".repeat(121), expected_version: "3", idempotency_key: KEY }).success).toBe(false);
+    expect(upload.safeParse({ title: "Foto", expected_version: "0", idempotency_key: KEY }).success).toBe(false);
+    const remove = RequestQCAttachmentSchema.pick({ expected_version: true, idempotency_key: true, reason: true })
+      .required({ reason: true });
+    expect(remove.safeParse({ expected_version: 3, idempotency_key: KEY, reason: "Salah file" }).success).toBe(true);
+    expect(remove.safeParse({ expected_version: 3, idempotency_key: KEY }).success).toBe(false);
+  });
+
+  test("rejects a free owner id and an uploader field in the request", () => {
+    expect(RequestQCAttachmentSchema.safeParse({ expected_version: 1, idempotency_key: KEY, owner_id: "x" }).success).toBe(false);
+    expect(RequestQCAttachmentSchema.safeParse({ expected_version: 1, idempotency_key: KEY, uploaded_by: "x" }).success).toBe(false);
+  });
+
+  test("response hides the file key and allows a tombstone", () => {
+    const attachment = {
+      slug: "attachment-a", owner_type: "INCOMING", title: "Foto SJ", original_name: "sj.png", mime_type: "image/png",
+      size_bytes: 1024, uploaded_by: "qc@test.local", created_at: "2026-10-05T02:00:00.000Z", deleted_at: null,
+    };
+    expect(ResponseQCAttachmentSchema.safeParse(attachment).success).toBe(true);
+    expect(ResponseQCAttachmentSchema.safeParse({ ...attachment, file_key: "qc/attachment-a" }).success).toBe(false);
+    expect(ResponseQCAttachmentSchema.safeParse({ ...attachment, mime_type: "text/html" }).success).toBe(false);
+    expect(ResponseQCAttachmentSchema.safeParse({ ...attachment, deleted_at: "2026-10-06T02:00:00.000Z", owner_version: 4 }).success).toBe(true);
+    expect(ResponseQCAttachmentDownloadSchema.safeParse({ url: "https://s3.test/qc/a?sig=1", expires_at: "2026-10-05T02:05:00.000Z" }).success).toBe(true);
+  });
+
+  test("param whitelists the owner type", () => {
+    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "HANDOVER", owner_slug: "handover-a" }).success).toBe(true);
+    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "HANDOVER", owner_slug: "handover-a", attachment_slug: "attachment-a" }).success).toBe(true);
+    expect(ParamQCAttachmentSchema.safeParse({ owner_type: "PO", owner_slug: "po-a" }).success).toBe(false);
+  });
+});

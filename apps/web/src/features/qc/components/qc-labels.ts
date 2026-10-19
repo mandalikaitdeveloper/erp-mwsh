@@ -1,0 +1,83 @@
+import type {
+  QCAuditEventTypeDTO,
+  QCHandoverStatusDTO,
+  QCIncomingStatusDTO,
+  QCIssuePurposeDTO,
+  QCIssueStatusDTO,
+  QCIssueTypeDTO,
+} from "@erp/shared/enums";
+
+// Badge tones map to semantic tokens in QCStatusBadge.
+export type QCTone = "neutral" | "info" | "warning" | "success" | "destructive";
+type StatusLabel = { label: string; tone: QCTone };
+
+export const INCOMING_STATUS: Record<QCIncomingStatusDTO, StatusLabel> = {
+  AWAITING_RECEIPT: { label: "Menunggu Terima", tone: "neutral" },
+  QUANTITY_CHECK: { label: "Hitung Kuantitas", tone: "info" },
+  QUALITY_CHECK: { label: "Cek Kualitas", tone: "warning" },
+  INSPECTION_COMPLETED: { label: "Pemeriksaan Selesai", tone: "success" },
+  CANCELLED: { label: "Dibatalkan", tone: "destructive" },
+};
+
+export const ISSUE_STATUS: Record<QCIssueStatusDTO, StatusLabel> = {
+  POSTED: { label: "Diposting", tone: "info" },
+  PARTIALLY_RETURNED: { label: "Kembali Sebagian", tone: "warning" },
+  RETURNED: { label: "Kembali", tone: "success" },
+  SETTLED: { label: "Diselesaikan", tone: "success" },
+  REVERSED: { label: "Dibalik", tone: "destructive" },
+};
+
+export const HANDOVER_STATUS: Record<QCHandoverStatusDTO, StatusLabel> = {
+  DRAFT: { label: "Draft", tone: "neutral" },
+  PENDING_QC_APPROVAL: { label: "Menunggu Kepala QC", tone: "warning" },
+  PENDING_RM_APPROVAL: { label: "Menunggu Kepala Gudang RM", tone: "warning" },
+  APPROVED: { label: "Disetujui", tone: "info" },
+  RECEIVED: { label: "Diterima RM", tone: "success" },
+  REJECTED: { label: "Ditolak", tone: "destructive" },
+  CANCELLED: { label: "Dibatalkan", tone: "destructive" },
+  REVERSED: { label: "Dibalik", tone: "destructive" },
+};
+
+export const ISSUE_TYPE: Record<QCIssueTypeDTO, string> = {
+  CONSUMPTION: "Pemakaian Permanen",
+  LOAN: "Pinjaman",
+};
+
+export const ISSUE_PURPOSE: Record<QCIssuePurposeDTO, string> = {
+  SAMPLING: "Sampling",
+  CUSTOMS: "Bea Cukai",
+  OTHER: "Lainnya",
+};
+
+export const CONDITION_LABEL: Record<"GOOD" | "HOLD" | "REJECT", string> = {
+  GOOD: "GOOD",
+  HOLD: "HOLD",
+  REJECT: "REJECT",
+};
+
+export const AUDIT_EVENT: Record<QCAuditEventTypeDTO, string> = {
+  INCOMING_CREATED: "Kedatangan dicatat",
+  INCOMING_UPDATED: "Kedatangan diubah",
+  INCOMING_CANCELLED: "Kedatangan dibatalkan",
+  INCOMING_RECEIVED: "Diterima di gudang QC",
+  INCOMING_COUNTED: "Hitung kuantitas",
+  INCOMING_DECIDED: "Keputusan kualitas",
+  INCOMING_CORRECTED: "Koreksi",
+  ISSUE_POSTED: "Pengeluaran diposting",
+  ISSUE_RETURNED: "Pengembalian pinjaman",
+  ISSUE_SETTLED: "Penyelesaian pinjaman",
+  ISSUE_REVERSED: "Pengeluaran dibalik",
+  ISSUE_RETURN_REVERSED: "Pengembalian dibalik",
+  ISSUE_SETTLEMENT_REVERSED: "Penyelesaian dibalik",
+  HANDOVER_CREATED: "Draft penyerahan dibuat",
+  HANDOVER_REVISED: "Penyerahan direvisi",
+  HANDOVER_SUBMITTED: "Diajukan untuk approval",
+  HANDOVER_QC_APPROVED: "Disetujui Kepala QC",
+  HANDOVER_RM_APPROVED: "Disetujui Kepala Gudang RM",
+  HANDOVER_REJECTED: "Penyerahan ditolak",
+  HANDOVER_CANCELLED: "Penyerahan dibatalkan",
+  HANDOVER_RECEIVED: "Diterima gudang RM",
+  HANDOVER_REVERSED: "Penyerahan dibalik",
+  ATTACHMENT_ADDED: "Lampiran ditambahkan",
+  ATTACHMENT_DELETED: "Lampiran dihapus",
+};

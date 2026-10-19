@@ -43,6 +43,18 @@ describe("permission scope hierarchy", () => {
         expect(scopes.find((scope) => scope.items.some((item) => item.key === "new:future:permission"))?.id).toBe("unknown");
     });
 
+    test("places QC Incoming, Goods Issue, and handover keys in their own scopes", () => {
+        expect(classifyPermission(permission("qc:incoming:receive")).id).toBe("qc-incoming");
+        expect(classifyPermission(permission("qc:issue:settle")).id).toBe("qc-issue");
+        expect(classifyPermission(permission("qc:handover:approve-rm")).id).toBe("qc-handover");
+        expect(classifyPermission(permission("qc:handover:print")).breadcrumb).toEqual(["QC", "Penyerahan RM"]);
+        const qcItems = getAllPermissions().filter((item) => item.key.startsWith("qc:"));
+        expect(qcItems).toHaveLength(21);
+        const scopes = getPermissionScopes(qcItems);
+        expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-handover"]);
+        expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
+    });
+
     test("covers the registered catalog without falling back to unknown", () => {
         const scopes = getPermissionScopes(getAllPermissions());
         expect(scopes.flatMap((scope) => scope.items)).toHaveLength(getAllPermissions().length);
