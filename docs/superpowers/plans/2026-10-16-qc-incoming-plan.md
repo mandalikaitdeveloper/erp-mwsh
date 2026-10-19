@@ -16,7 +16,7 @@
 - Branch desain saat ini: feature/qc-incoming-po.
 - Baseline implementasi yang diperiksa: dbf0dae1d56324fa22741b115d6a008833844747. Rebaseline R1: 005858f9 (main sesudah PR #145 dan PR #138). Lihat Amendment R1.
 - Approval spec: pengguna menyatakan approve, 16 Oktober 2026 pukul 11:23 WIB.
-- Status plan: untuk review; belum mengizinkan implementasi.
+- Status plan: review plan r4 APPROVED pada 862cd7dc (r1–r3 REVISE, semua temuan diperbaiki; F7 low diperbaiki). Menunggu approval pengguna dan Execution Context; belum mengizinkan implementasi.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus. Sesudah R1, Bun 1.3.14 tersedia; R1 tidak mengklaim test lulus.
 - Tracking GitHub: milestone #4 QC Incoming PO; issue #123 (gate review), #124 (Q00–Q02), #125 (Q03–Q12R), #126 (Q13–Q16R), #127 (Q17–Q18).
 
@@ -72,6 +72,7 @@ Perubahan R1 pada plan:
 7. Review plan r1 (REVISE, 4 medium) diperbaiki: F1 permission-scopes pada Q02, F2 task Q12R dan Q16R, F3 RED rollback snapshot bulan berikutnya pada Q06 dan Q11, F4 test reader forecast pada Q03.
 8. Review plan r2 (REVISE, 1 medium) diperbaiki: F5 skenario QC-21 memakai jam server tetap dan tanggal posting kontrak, tanpa backdate count.
 9. Review plan r3 (REVISE, 1 medium) diperbaiki: F6 memisahkan test guard dependensi dari test rollback ledger; fixture ledger tanpa transaksi turunan aktif.
+10. Review plan r4 APPROVED. F7 (low) diperbaiki: Q02 mencantumkan frontend-type-safety dan frontend-testing.
 
 ## Spec dan dependency
 
@@ -164,7 +165,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 
 ### TASK Q02: Shared DTO, enum, dan permission QC
 
-**REQUIRED SKILL:** `backend-schema-dto`, `frontend-schema-dto`, `backend-type-safety`, `backend-testing`, `rbac-permissions`
+**REQUIRED SKILL:** `backend-schema-dto`, `frontend-schema-dto`, `backend-type-safety`, `frontend-type-safety`, `backend-testing`, `frontend-testing`, `rbac-permissions`
 
 **Dependensi:** Q01 selesai dan terverifikasi.
 
