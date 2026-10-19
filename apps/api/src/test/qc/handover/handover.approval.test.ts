@@ -58,6 +58,43 @@ describe("Sequential approvals and maker-checker (QC-15, QC-16)", () => {
             .rejects.toMatchObject({ code: "QC_APPROVAL_ACTOR_INVALID" });
     });
 
+    test("the author of a material revision cannot decide that revision at the QC or the RM stage (SEC-QC-01)", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const reviser = staffActor(HANDOVER_KEYS, "11111111-0000-0000-0000-000000000005", "reviser@test.local");
+        const draft = (await handoverService.create({
+            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
+        }, maker)).handover;
+        // The reviser changes the quantity of the maker's draft: revision 2 has the reviser as its author.
+        const revised = (await handoverService.revise(draft.slug, {
+            expected_version: draft.version, idempotency_key: crypto.randomUUID(),
+            items: [{ lot_slug: lot.lotSlug, expected_lot_version: (await lotState(lot.lotSlug)).version, qty: 6 }],
+        }, reviser)).handover;
+        expect(revised.revision).toBe(2);
+        const pending = (await handoverService.submit(draft.slug, { expected_version: revised.version, idempotency_key: crypto.randomUUID() }, maker)).handover;
+
+        await expect(handoverService.approveQc(draft.slug, decision(pending), reviser)).rejects.toMatchObject({ code: "QC_APPROVAL_ACTOR_INVALID", statusCode: 400 });
+        await expect(handoverService.reject(draft.slug, { ...decision(pending), reason: "Revisi sendiri" }, reviser))
+            .rejects.toMatchObject({ code: "QC_APPROVAL_ACTOR_INVALID", statusCode: 400 });
+        const qcApproved = (await handoverService.approveQc(draft.slug, decision(pending), qcHead)).handover;
+        expect(qcApproved.status).toBe("PENDING_RM_APPROVAL");
+        await expect(handoverService.approveRm(draft.slug, decision(qcApproved), reviser)).rejects.toMatchObject({ code: "QC_APPROVAL_ACTOR_INVALID", statusCode: 400 });
+        const approved = (await handoverService.approveRm(draft.slug, decision(qcApproved), rmHead)).handover;
+        expect(approved.status).toBe("APPROVED");
+    });
+
+    test("a notes-only revision keeps the revision and its author; that actor can still decide", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const draft = (await handoverService.create({
+            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
+        }, maker)).handover;
+        const noted = (await handoverService.revise(draft.slug, { expected_version: draft.version, idempotency_key: crypto.randomUUID(), notes: "Catatan QC" }, qcHead)).handover;
+        expect(noted.revision).toBe(1);
+        const pending = (await handoverService.submit(draft.slug, { expected_version: noted.version, idempotency_key: crypto.randomUUID() }, maker)).handover;
+        expect((await handoverService.approveQc(draft.slug, decision(pending), qcHead)).handover.status).toBe("PENDING_RM_APPROVAL");
+    });
+
     test("a reject needs the key of the active stage, even for a user who holds the other stage key", async () => {
         const lot = await seedCountedLot({ qty: 10, good: 10 });
         const pending = await submitted(lot, 5);

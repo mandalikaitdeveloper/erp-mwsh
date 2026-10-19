@@ -522,8 +522,21 @@ async function releaseAllocation(tx: QCClient, handoverId: string): Promise<void
 type ApprovalAction = "APPROVE_QC" | "APPROVE_RM" | "REJECT";
 
 /**
+ * The author of the current revision: the actor of the latest material revision, else the maker (revision 1).
+ * The caller holds the handover lock; revisions commit in lock order, so created_at follows the revision order.
+ */
+async function revisionAuthorId(tx: QCClient, handover: LockedHandover): Promise<string> {
+    const event = await tx.qCAuditEvent.findFirst({
+        where: { handover_id: handover.id, event_type: "HANDOVER_REVISED", payload: { path: ["material"], equals: true } },
+        orderBy: { created_at: "desc" },
+        select: { actor_id: true },
+    });
+    return event?.actor_id ?? handover.created_by_id;
+}
+
+/**
  * Records one immutable approval decision for the current revision with an actor snapshot and server time.
- * Order: QC before RM. The maker never decides its own document and the two stages need different actors;
+ * Order: QC before RM. The maker and the author of the current revision never decide it, and the two stages need different actors;
  * is_system skips permission keys only, never these guards. A rejection releases the allocation.
  */
 async function decide(action: ApprovalAction, slug: string, data: DecideHandoverInput, actor: QCActor): Promise<HandoverResult> {
@@ -552,6 +565,7 @@ async function decide(action: ApprovalAction, slug: string, data: DecideHandover
         // The reject uses the permission of the active stage (contract §9).
         if (action === "REJECT") assertPermission(actor, stage === "QC" ? PERMISSIONS.qc.handoverApproveQc : PERMISSIONS.qc.handoverApproveRm);
         if (actor.id === handover.created_by_id) throw approvalActorInvalid("Pembuat dokumen tidak dapat memutuskan dokumennya sendiri");
+        if (actor.id === await revisionAuthorId(tx, handover)) throw approvalActorInvalid("Penyusun revisi tidak dapat memutuskan revisinya sendiri");
         if (stage === "RM") {
             const qcApproval = await tx.qCApproval.findUnique({
                 where: { handover_id_revision_stage: { handover_id: handover.id, revision: handover.revision, stage: "QC" } },
