@@ -120,8 +120,10 @@ export type ReceiveIncomingInput = {
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
 const RECEIVABLE_PO_STATUSES: readonly PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];
 
-// ─── Response projection (one projection for list and detail) ────────────────
-const incomingInclude = {
+// ─── Response projection (list rows and detail) ──────────────────────────────
+// The list projection loads only the header and the lot balances of the summary. The detail adds the item
+// references, counts, decisions, corrections, audit events, and attachments.
+const incomingListInclude = {
     po: {
         select: {
             slug: true, po_number: true, status: true, version: true,
@@ -131,6 +133,14 @@ const incomingInclude = {
     qc_warehouse: { select: { slug: true, name: true } },
     destination_warehouse: { select: { slug: true, name: true } },
     receipt: { select: { slug: true, receipt_number: true } },
+    items: {
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        include: { lots: { orderBy: { lot_code: "asc" }, include: { receive_corrections: { select: { id: true } } } } },
+    },
+} satisfies Prisma.QCIncomingInclude;
+
+const incomingInclude = {
+    ...incomingListInclude,
     items: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
         include: {
@@ -166,24 +176,72 @@ const incomingInclude = {
     attachments: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
 } satisfies Prisma.QCIncomingInclude;
 
+type IncomingListRow = Prisma.QCIncomingGetPayload<{ include: typeof incomingListInclude }>;
 type IncomingRow = Prisma.QCIncomingGetPayload<{ include: typeof incomingInclude }>;
 type LotRow = IncomingRow["items"][number]["lots"][number];
 
-const isActiveLot = (lot: LotRow) => lot.receive_corrections.length === 0;
+const isActiveLot = (lot: Pick<LotRow, "receive_corrections">) => lot.receive_corrections.length === 0;
 
-function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCoverageRow>, detail: boolean): ResponseQCIncomingDTO {
+/** List row: header and summary without the detail sections. */
+function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, SupplierCoverageRow>): ResponseQCIncomingDTO {
+    const lots = row.items.flatMap((item) => item.lots).filter(isActiveLot);
+    const supplierOpen = sumDecimal(
+        [...new Set(row.items.map((item) => item.po_item_id))],
+        (poItemId) => coverageByItem.get(poItemId)?.open_qty ?? 0,
+    );
+    return {
+        slug: row.slug,
+        incoming_number: row.incoming_number,
+        version: row.version,
+        status: row.status,
+        po: {
+            slug: row.po.slug,
+            po_number: row.po.po_number,
+            category: purchaseCategoryOf(row.po.supplier),
+            status: row.po.status,
+            version: row.po.version,
+        },
+        supplier: { slug: row.po.supplier.slug, code: row.po.supplier.code, name: row.po.supplier.name },
+        sj_number: row.sj_number,
+        sj_date: dateOnly(row.sj_date),
+        received_on: row.received_on ? dateOnly(row.received_on) : null,
+        qc_warehouse: row.qc_warehouse,
+        destination_warehouse: row.destination_warehouse,
+        receipt: row.receipt,
+        notes: row.notes,
+        cancel_reason: row.cancel_reason,
+        cancelled_by: row.cancelled_by,
+        cancelled_at: row.cancelled_at,
+        created_by: row.created_by,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        summary: {
+            sj_qty: toQty(sumDecimal(row.items, (item) => item.sj_qty)),
+            received_qty: toQty(sumDecimal(lots, (lot) => lot.received_qty)),
+            accepted_qty: toQty(sumDecimal(lots, (lot) => lot.accepted_qty)),
+            count_adjustment_qty: toQty(sumDecimal(lots, (lot) => lot.accepted_qty.minus(lot.received_qty))),
+            good_qty: toQty(sumDecimal(lots, (lot) => lot.good_qty)),
+            hold_qty: toQty(sumDecimal(lots, (lot) => lot.hold_qty)),
+            reject_qty: toQty(sumDecimal(lots, (lot) => lot.reject_qty)),
+            allocated_good_qty: toQty(sumDecimal(lots, (lot) => lot.allocated_good_qty)),
+            permanent_issue_qty: toQty(sumDecimal(lots, (lot) => lot.issued_permanent_qty)),
+            outstanding_loan_qty: toQty(sumDecimal(lots, (lot) => lot.loan_outstanding_qty)),
+            handed_over_qty: toQty(sumDecimal(lots, (lot) => lot.handed_over_qty)),
+            supplier_open_qty: toQty(supplierOpen),
+            lot_count: lots.length,
+            counted_lot_count: lots.filter((lot) => lot.counted_at !== null).length,
+        },
+    };
+}
+
+function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCoverageRow>): ResponseQCIncomingDTO {
     const allLots = row.items.flatMap((item) => item.lots);
-    const lots = allLots.filter(isActiveLot);
     const sourceSlug = (correction: IncomingRow["corrections"][number]) =>
         correction.kind === "RECEIVE"
             ? allLots.find((lot) => lot.id === correction.lot?.id)?.slug ?? ""
             : correction.kind === "COUNT" ? correction.count?.slug ?? "" : correction.decision?.slug ?? "";
     const correctionLotId = (correction: IncomingRow["corrections"][number]) =>
         correction.lot?.id ?? correction.count?.lot_id ?? correction.decision?.lot_id ?? null;
-    const supplierOpen = sumDecimal(
-        [...new Set(row.items.map((item) => item.po_item_id))],
-        (poItemId) => coverageByItem.get(poItemId)?.open_qty ?? 0,
-    );
     const mapLot = (lot: LotRow) => ({
         slug: lot.slug,
         lot_code: lot.lot_code,
@@ -237,85 +295,43 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
     });
 
     return {
-        slug: row.slug,
-        incoming_number: row.incoming_number,
-        version: row.version,
-        status: row.status,
-        po: {
-            slug: row.po.slug,
-            po_number: row.po.po_number,
-            category: purchaseCategoryOf(row.po.supplier),
-            status: row.po.status,
-            version: row.po.version,
-        },
-        supplier: { slug: row.po.supplier.slug, code: row.po.supplier.code, name: row.po.supplier.name },
-        sj_number: row.sj_number,
-        sj_date: dateOnly(row.sj_date),
-        received_on: row.received_on ? dateOnly(row.received_on) : null,
-        qc_warehouse: row.qc_warehouse,
-        destination_warehouse: row.destination_warehouse,
-        receipt: row.receipt,
-        notes: row.notes,
-        cancel_reason: row.cancel_reason,
-        cancelled_by: row.cancelled_by,
-        cancelled_at: row.cancelled_at,
-        created_by: row.created_by,
-        created_at: row.created_at,
-        updated_at: row.updated_at,
-        summary: {
-            sj_qty: toQty(sumDecimal(row.items, (item) => item.sj_qty)),
-            received_qty: toQty(sumDecimal(lots, (lot) => lot.received_qty)),
-            accepted_qty: toQty(sumDecimal(lots, (lot) => lot.accepted_qty)),
-            count_adjustment_qty: toQty(sumDecimal(lots, (lot) => lot.accepted_qty.minus(lot.received_qty))),
-            good_qty: toQty(sumDecimal(lots, (lot) => lot.good_qty)),
-            hold_qty: toQty(sumDecimal(lots, (lot) => lot.hold_qty)),
-            reject_qty: toQty(sumDecimal(lots, (lot) => lot.reject_qty)),
-            allocated_good_qty: toQty(sumDecimal(lots, (lot) => lot.allocated_good_qty)),
-            permanent_issue_qty: toQty(sumDecimal(lots, (lot) => lot.issued_permanent_qty)),
-            outstanding_loan_qty: toQty(sumDecimal(lots, (lot) => lot.loan_outstanding_qty)),
-            handed_over_qty: toQty(sumDecimal(lots, (lot) => lot.handed_over_qty)),
-            supplier_open_qty: toQty(supplierOpen),
-            lot_count: lots.length,
-            counted_lot_count: lots.filter((lot) => lot.counted_at !== null).length,
-        },
-        ...(detail && {
-            items: row.items.map((item) => {
-                const itemLots = item.lots.filter(isActiveLot);
-                const accepted = sumDecimal(itemLots, (lot) => lot.accepted_qty);
-                return {
-                    slug: item.slug,
-                    po_item_slug: item.po_item.slug,
-                    rm: {
-                        slug: item.po_item.rm.slug,
-                        code: item.po_item.rm_code_snapshot ?? item.po_item.rm.barcode,
-                        name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
-                        uom: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null,
-                    },
-                    sj_qty: toQty(item.sj_qty),
-                    allocated_qty: toQty(item.allocated_qty),
-                    received_qty: toQty(item.received_qty),
-                    accepted_qty: toQty(accepted),
-                    difference_qty: toQty(accepted.minus(item.sj_qty)),
-                    lots: item.lots.map(mapLot),
-                };
-            }),
-            timeline: row.audit_events.map((event) => ({
-                slug: event.slug,
-                event_type: event.event_type,
-                lot_slug: event.lot?.slug ?? null,
-                actor_email: event.actor_email,
-                created_at: event.created_at,
-            })),
-            attachments: row.attachments.map((attachment) => toQcAttachment(attachment)),
+        ...mapIncomingSummary(row, coverageByItem),
+        items: row.items.map((item) => {
+            const itemLots = item.lots.filter(isActiveLot);
+            const accepted = sumDecimal(itemLots, (lot) => lot.accepted_qty);
+            return {
+                slug: item.slug,
+                po_item_slug: item.po_item.slug,
+                rm: {
+                    slug: item.po_item.rm.slug,
+                    code: item.po_item.rm_code_snapshot ?? item.po_item.rm.barcode,
+                    name: item.po_item.rm_name_snapshot || item.po_item.rm.name,
+                    uom: item.uom_snapshot ?? item.po_item.rm.unit?.name ?? null,
+                },
+                sj_qty: toQty(item.sj_qty),
+                allocated_qty: toQty(item.allocated_qty),
+                received_qty: toQty(item.received_qty),
+                accepted_qty: toQty(accepted),
+                difference_qty: toQty(accepted.minus(item.sj_qty)),
+                lots: item.lots.map(mapLot),
+            };
         }),
+        timeline: row.audit_events.map((event) => ({
+            slug: event.slug,
+            event_type: event.event_type,
+            lot_slug: event.lot?.slug ?? null,
+            actor_email: event.actor_email,
+            created_at: event.created_at,
+        })),
+        attachments: row.attachments.map((attachment) => toQcAttachment(attachment)),
     };
 }
 
-async function loadIncomingRows(client: QCClient, where: Prisma.QCIncomingWhereInput, page?: { skip: number; take: number; orderBy: Prisma.QCIncomingOrderByWithRelationInput[] }): Promise<IncomingRow[]> {
-    return client.qCIncoming.findMany({ where, include: incomingInclude, ...(page && { skip: page.skip, take: page.take, orderBy: page.orderBy }) });
+async function loadIncomingRows(client: QCClient, where: Prisma.QCIncomingWhereInput): Promise<IncomingRow[]> {
+    return client.qCIncoming.findMany({ where, include: incomingInclude });
 }
 
-async function coverageFor(client: QCClient, rows: readonly IncomingRow[]): Promise<Map<string, SupplierCoverageRow>> {
+async function coverageFor(client: QCClient, rows: readonly IncomingListRow[]): Promise<Map<string, SupplierCoverageRow>> {
     const coverage = await loadSupplierCoverageForItems(client, [...new Set(rows.flatMap((row) => row.items.map((item) => item.po_item_id)))]);
     return new Map(coverage.map((line) => [line.po_item_id, line]));
 }
@@ -323,7 +339,7 @@ async function coverageFor(client: QCClient, rows: readonly IncomingRow[]): Prom
 async function loadIncoming(client: QCClient, id: string): Promise<ResponseQCIncomingDTO> {
     const [row] = await loadIncomingRows(client, { id });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
-    return mapIncoming(row, await coverageFor(client, [row]), true);
+    return mapIncoming(row, await coverageFor(client, [row]));
 }
 
 // ─── Locks and resolution ────────────────────────────────────────────────────
@@ -448,7 +464,7 @@ async function loadReplay(id: string, access: ReplayAccess): Promise<IncomingRes
     const [row] = await loadIncomingRows(prisma, { id });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(access.actor, row.po.supplier, access.action);
-    return { incoming: mapIncoming(row, await coverageFor(prisma, [row]), true), replayed: true };
+    return { incoming: mapIncoming(row, await coverageFor(prisma, [row])), replayed: true };
 }
 
 /** Settles one Incoming transaction; a concurrent identical request that committed first becomes a replay. */
@@ -493,18 +509,20 @@ export const list = async (query: QueryQCIncomingDTO, actor: QCActor): Promise<P
     }
     const where: Prisma.QCIncomingWhereInput = { AND: and };
     const [rows, total] = await Promise.all([
-        loadIncomingRows(prisma, where, { skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }] }),
+        prisma.qCIncoming.findMany({
+            where, include: incomingListInclude, skip, take, orderBy: [{ [query.sortBy]: query.sortOrder }, { id: "asc" }],
+        }),
         prisma.qCIncoming.count({ where }),
     ]);
     const coverage = await coverageFor(prisma, rows);
-    return { items: rows.map((row) => mapIncoming(row, coverage, false)), total, page: query.page, take, query };
+    return { items: rows.map((row) => mapIncomingSummary(row, coverage)), total, page: query.page, take, query };
 };
 
 export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIncomingDTO> => {
     const [row] = await loadIncomingRows(prisma, { slug });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(actor, row.po.supplier, "read");
-    return mapIncoming(row, await coverageFor(prisma, [row]), true);
+    return mapIncoming(row, await coverageFor(prisma, [row]));
 };
 
 // ─── Create, edit, cancel ────────────────────────────────────────────────────

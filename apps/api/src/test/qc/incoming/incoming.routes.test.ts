@@ -178,6 +178,24 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(corrected.status).toBe(201);
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Corrected QC Incoming" } } })).toBe(1);
     });
+
+    test("(Q12R CR-5) the list row of a counted Incoming parses and keeps the summary without the detail sections", async () => {
+        const { data } = await receiveOne();
+        const lot = data.items[0]!.lots[0]!;
+        expect((await send(tokens.local, "POST", `${BASE}/${data.slug}/counts`, {
+            expected_version: data.version, expected_po_version: data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
+        })).status).toBe(201);
+        const list = await app.request(`${BASE}?po_slug=${ctx.po.po_slug}`, { headers: auth(tokens.readOnly) });
+        expect(list.status).toBe(200);
+        const [row] = ((await list.json()) as { data: { items: unknown[] } }).data.items;
+        const parsed = ResponseQCIncomingSchema.parse(row);
+        expect(parsed).toMatchObject({ slug: data.slug, status: "QUALITY_CHECK", po: { status: "PARTIALLY_RECEIVED" } });
+        expect(parsed.summary).toMatchObject({
+            received_qty: 100, accepted_qty: 98, count_adjustment_qty: -2, hold_qty: 98, supplier_open_qty: 2, lot_count: 1, counted_lot_count: 1,
+        });
+        expect([parsed.items, parsed.timeline, parsed.attachments]).toEqual([undefined, undefined, undefined]);
+    });
 });
 
 describe("POST /qc/incoming/:slug/decisions", () => {
