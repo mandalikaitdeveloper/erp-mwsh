@@ -50,6 +50,7 @@ attachmentRoute.delete(
     "/:owner_type/:owner_slug/:attachment_slug",
     requireAnyPerm(...WRITE_KEYS),
     validate("param", ParamAttachmentSchema),
+    requireOwnerPerm("write"),
     validate("json", RemoveAttachmentSchema),
     removeHandler,
 );

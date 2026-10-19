@@ -94,4 +94,16 @@ describe("QC attachment routes", () => {
         expect((await upload(tokens.writer, incomingPath, form(fields, big))).status).toBe(413);
         expect((await upload(tokens.writer, `${BASE}/INCOMING/qci-unknown`, form(fields))).status).toBe(404);
     });
+
+    test("delete checks the key of the owner type before the body validation and the owner lookup (Q12R CR-6)", async () => {
+        const remove = (t: string, payload: Record<string, unknown>) =>
+            app.request(`${BASE}/INCOMING/qci-unknown/qcat-unknown`, { method: "DELETE", headers: { Authorization: `Bearer ${t}`, "content-type": "application/json" }, body: JSON.stringify(payload) });
+        const payload = { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Salah" };
+        // A writer of another owner type gets 403 before the body validation or the owner lookup.
+        expect((await remove(tokens.issueWriter, payload)).status).toBe(403);
+        expect((await remove(tokens.issueWriter, {})).status).toBe(403);
+        // The holder of the owner key still reaches the body validation and the owner lookup.
+        expect((await remove(tokens.writer, {})).status).toBe(422);
+        expect((await remove(tokens.writer, payload)).status).toBe(404);
+    });
 });
