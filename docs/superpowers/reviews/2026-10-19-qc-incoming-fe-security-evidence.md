@@ -36,6 +36,17 @@ Findings:
    - Description: A signed URL carries a short-lived credential in its query string. Over `http:` it can be read on the network. Production storage is expected to use `https:`.
    - Proposed Fix: Accept `https:` only, and accept `http:` only when `window.location.protocol === "http:"` (local development). Extend `src/test/qc/attachment/use.attachment.test.tsx` with an `http:` case under an `https:` origin.
 
+Coordinator disposition (receiving-code-review, 19 October 2026):
+
+| Finding | Decision | Scope for the continuation launch |
+|---|---|---|
+| 1 Low, attachment dialogs hide an API issue | Accept, fix | Use `showQCApiError` with the proposed path maps; add a dialog-level test for an unmapped 400 issue. |
+| 2 Low, print window keeps `window.opener` | Accept, fix | Set `win.opener = null` before `document.write`; add the fake-window test. |
+| 3 Info, download accepts `http:` | Accept, fix | Accept `http:` only on an `http:` origin; add the test. |
+| Open item, QC warehouse choice needs `warehouse:read` | Accept as a role configuration note | Show a clear empty-state message when no QC warehouse choice exists. Record in the UIT and the PR: roles that create arrivals need `warehouse:read`. |
+| Open item, surrendering officer needs `user:read` | Accept as a role configuration note | Keep the fallback to approval actors. Record in the UIT and the PR. |
+| BE review r1 F1 follow-up | Accept, fix | The count form hides `matches_sj` for an item with more than one lot (BE returns 400 `QC_QUANTITY_MISMATCH`). |
+
 Remediation:
 Per Task Q16R Step 1, this launch records all findings with proposed fixes and commits this evidence. The findings stay open and unchanged in this launch. The coordinator disposes each finding in Step 2; the continuation launch applies the accepted fixes.
 
