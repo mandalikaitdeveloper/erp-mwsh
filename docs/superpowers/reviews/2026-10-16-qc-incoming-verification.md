@@ -138,3 +138,68 @@ Test yang membaca missing_qty berada di apps/api/src/test/purchase, apps/api/src
 - Gudang tujuan operasional PO tetap warehouse STANDARD dengan type RAW_MATERIAL. Server tidak mengganti tujuan PO menjadi gudang QC.
 - Target test belum memiliki warehouse. Gudang QC production dipilih saat cutover Q18 oleh pemilik stok. Q00 tidak menetapkan warehouse production.
 - Serah terima: langsung (spec A10). Tidak ada kondisi atau lokasi IN_TRANSIT. Handover RECEIVED memposting debit QC GOOD dan credit RM GOOD dalam satu transaksi.
+
+## Q01 — Model QC, lot, transaksi turunan, dan koreksi coverage
+
+Status: selesai. Commit Q01: `feat(qc): add incoming custody and handover models` (SHA dicatat pada bagian Q02).
+
+### Perubahan
+
+- apps/api/prisma/schema.prisma:
+  - Enum baru: QCIncomingStatus, QCIncomingCorrectionKind, QCIssueType, QCIssuePurpose, QCIssueStatus, QCIssueCorrectionKind, QCHandoverStatus, QCApprovalStage, QCApprovalDecision, QCAttachmentOwnerType, QCAuditEventType.
+  - Model baru: QCIncoming, QCIncomingItem, QCLot, QCCount, QCDecision, QCIncomingCorrection, PurchaseReceiptQuantityCorrection, QCIssue, QCIssueItem, QCReturn, QCLoanSettlement, QCIssueCorrection, QCHandover, QCHandoverItem, QCApproval, QCAttachment, QCAuditEvent.
+  - Model lama hanya menerima back-relation. PurchaseOrderItem menerima unique (id, po_id, rm_id). PurchaseReceiptItem menerima unique (id, po_item_id). Kedua unique memperluas primary key, sehingga row lama selalu valid.
+- apps/api/prisma/migrations/20261019090000_qc_incoming/migration.sql: SQL dari `prisma migrate diff` ditambah CHECK constraint.
+- apps/api/src/test/setup.ts: `resetDatabase()` menghapus tabel QC sebelum receipt, PO, dan warehouse (urutan FK RESTRICT).
+- apps/api/src/test/migration/qc-incoming.migration.test.ts: test catalog dan constraint (13 test).
+- packages/shared/src/enums.ts: array enum QC untuk enum parity. Wrapper z.enum dan DTO ditambahkan pada Q02.
+
+### Keputusan desain
+
+- Composite FK menjaga relasi silang: item Incoming → (PO item, PO, RM); lot → (Incoming item, Incoming, PO item, RM); lot → (Incoming, gudang QC, gudang tujuan); lot → (receipt item, PO item).
+- Receipt awal terhubung unik: qc_incomings.receipt_id unique dan FK (receipt_id, po_id). qc_lots.receipt_item_id unique dan NOT NULL. Satu lot memakai satu receipt item, sehingga lot dengan batch supplier berbeda memakai receipt item berbeda.
+- Urutan receipt: AWAITING_RECEIPT tanpa receipt; QUANTITY_CHECK, QUALITY_CHECK, dan INSPECTION_COMPLETED wajib punya receipt dan received_on. CANCELLED boleh menyimpan receipt sesudah koreksi RECEIVE.
+- Saldo custody lot: GOOD + HOLD + REJECT + issued_permanent + loan_outstanding + handed_over = accepted_qty (CHECK). allocated_good_qty ≤ good_qty (CHECK). Semua saldo nonnegatif.
+- allocated_qty pada item Incoming menyimpan alokasi aktif sisa PO. Receive mengonsumsi alokasi; cancel melepasnya (Q04/Q05).
+- PurchaseReceiptQuantityCorrection immutable: delta ≠ 0, tepat satu sumber (count_id atau incoming_correction_id), reversal_of_id unik. Coverage supplier = net receipt + net koreksi (Q03).
+- QCIncomingCorrection dan QCIssueCorrection membalik tepat satu source event satu kali (CHECK kind/sumber, unique per sumber, partial unique satu pembalik issue).
+- Item handover memakai FK (handover, gudang QC, gudang tujuan) dan (lot, gudang QC, gudang tujuan). Lot dengan tujuan PO lain ditolak database (QC_DESTINATION_MISMATCH).
+- Approval unik per (handover, revision, stage). Histori revision lama tetap ada.
+- Attachment dan audit event mempunyai tepat satu pemilik (CHECK). Event utama mutation menyimpan idempotency scope/key/hash unik; event sekunder tanpa key.
+- Nomor dokumen (incoming_number, issue_number, handover_number, lot_code) unik. Pembangkitan nomor mengikuti pola max+1 di bawah lock pada service (pola reject FG); tidak ada tabel sequence baru.
+- Dua DROP INDEX dari `prisma migrate diff` tidak dimasukkan: supplier_materials_one_preferred_per_rm dan units_name_trgm_idx (drift baseline, sama dengan migration stok).
+- Actor disimpan sebagai snapshot (id, email, nama) tanpa FK ke accounts, mengikuti pola created_by yang ada.
+
+### Evidence
+
+| Cwd | Command | Exit | Hasil | Log |
+| --- | --- | --- | --- | --- |
+| apps/api | `NODE_ENV=test bun test --serial src/test/migration/qc-incoming.migration.test.ts` (RED, sebelum schema) | 1 | 0 pass, 5 fail: migration tidak ada, tabel/enum/index tidak ada, `relation "qc_incomings" does not exist` | .superpowers/pipeline/qc/reports/logs/q01-red-migration.log |
+| apps/api | `pg_dump -Fc` flamboyan_stock_test sebelum migration | 0 | backup scratchpad worker, sha256 prefix 098e3b6469581e6e | terminal |
+| apps/api | `NODE_ENV=test DATABASE_URL=<flamboyan_stock_test> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` | 0 | SQL dasar migration; dua DROP INDEX drift dibuang | terminal |
+| apps/api | `NODE_ENV=test DATABASE_URL=<flamboyan_stock_test> bunx prisma migrate deploy` | 0 | 20261019090000_qc_incoming diterapkan; 97 migration | .superpowers/pipeline/qc/reports/logs/q01-migrate-deploy.log |
+| apps/api | test migration QC (run pertama sesudah deploy) | 1 | 11 pass, 2 fail: cacat fixture test (unique terpicu sebelum FK; ON DELETE RESTRICT memberi 23001, bukan 23503) | .superpowers/pipeline/qc/reports/logs/q01-green-migration-1.log |
+| apps/api | test migration QC sesudah perbaikan fixture (GREEN) | 0 | 13 pass, 0 fail | .superpowers/pipeline/qc/reports/logs/q01-green-migration.log |
+| apps/api | `NODE_ENV=test DATABASE_URL=<flamboyan_stock_test> bunx prisma validate` | 0 | valid | .superpowers/pipeline/qc/reports/logs/q01-prisma-validate.log |
+| apps/api | `NODE_ENV=test DATABASE_URL=<flamboyan_stock_test> bunx prisma generate` | 0 | Prisma Client v7.9.1 dibuat | .superpowers/pipeline/qc/reports/logs/q01-prisma-generate.log |
+| apps/api | `prisma migrate diff` sesudah deploy | 0 | sisa hanya dua DROP INDEX drift baseline | terminal |
+| apps/api | `NODE_ENV=test bun run test:migration` | 1 | 55 pass, 3 fail; ketiga fail adalah file guarded (#139 dua file, rbac-org-structure satu file) | .superpowers/pipeline/qc/reports/logs/q01-test-migration.log |
+| apps/api | `bun run check:conventions` | 0 | 0 error, 0 warn | .superpowers/pipeline/qc/reports/logs/q01-api-conventions.log |
+| apps/api | `bun run check:arch` | 0 | 21 pass | .superpowers/pipeline/qc/reports/logs/q01-api-arch.log |
+| apps/api | `bun run typecheck` | 0 | tanpa error | .superpowers/pipeline/qc/reports/logs/q01-api-typecheck.log |
+| apps/api | `NODE_ENV=test bun test --serial` tiga file baseline Q00 (smoke `resetDatabase()`) | 0 | 192 pass | .superpowers/pipeline/qc/reports/logs/q01-reset-smoke.log |
+| root | `bun scripts/check-parity.ts --strict` | 0 | enum-parity 0, module-parity 0 | .superpowers/pipeline/qc/reports/logs/q01-parity.log |
+
+Pemetaan acceptance pada level database:
+
+- QC-02: lot di gudang QC lain atau dengan tujuan lain ditolak (FK).
+- QC-05: count menyimpan delta = actual − previous; koreksi receipt immutable, satu per count.
+- QC-14: allocated_good_qty ≤ good_qty; issue item hanya dari lot di gudang QC dokumen.
+- QC-17: item handover tidak dapat mencampur tujuan; approval unik per revision dan stage.
+- QC-21: semua saldo lot nonnegatif dan rekonsiliasi accepted_qty dijaga CHECK.
+
+### Risiko deploy
+
+- Deploy migration QC memerlukan migration stok lebih dahulu (gate #131).
+- CREATE UNIQUE INDEX pada purchase_order_items dan purchase_receipt_items mengunci write tabel tersebut selama index dibuat. Jalankan deploy pada jam sepi jika tabel besar.
+- Backup target test pre-Q01 ada di scratchpad worker (sha256 prefix 098e3b6469581e6e). Pulihkan backup ini lebih dahulu jika migration Q01 berubah.

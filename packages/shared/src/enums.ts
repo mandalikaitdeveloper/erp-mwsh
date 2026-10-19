@@ -95,6 +95,24 @@ export const ConditionDocumentOperation = ["RECLASSIFY", "REVERSAL"] as const;
 // Wire subsets per entity (no Prisma enum of their own): RM uses all three; FG never uses HOLD.
 export const RMStockCondition = ["GOOD", "HOLD", "REJECT"] as const;
 export const FGStockCondition = ["GOOD", "REJECT"] as const;
+// QC Incoming. Each array matches the Prisma enum with the same name (enum parity).
+export const QCIncomingStatus = ["AWAITING_RECEIPT", "QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"] as const;
+export const QCIncomingCorrectionKind = ["RECEIVE", "COUNT", "DECISION"] as const;
+export const QCIssueType = ["CONSUMPTION", "LOAN"] as const;
+export const QCIssuePurpose = ["SAMPLING", "CUSTOMS", "OTHER"] as const;
+export const QCIssueStatus = ["POSTED", "PARTIALLY_RETURNED", "RETURNED", "SETTLED", "REVERSED"] as const;
+export const QCIssueCorrectionKind = ["ISSUE", "RETURN", "SETTLEMENT"] as const;
+export const QCHandoverStatus = ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APPROVAL", "APPROVED", "RECEIVED", "REJECTED", "CANCELLED", "REVERSED"] as const;
+export const QCApprovalStage = ["QC", "RM"] as const;
+export const QCApprovalDecision = ["APPROVED", "REJECTED"] as const;
+export const QCAttachmentOwnerType = ["INCOMING", "ISSUE", "HANDOVER"] as const;
+export const QCAuditEventType = [
+  "INCOMING_CREATED", "INCOMING_UPDATED", "INCOMING_CANCELLED", "INCOMING_RECEIVED", "INCOMING_COUNTED", "INCOMING_DECIDED",
+  "INCOMING_CORRECTED", "ISSUE_POSTED", "ISSUE_RETURNED", "ISSUE_SETTLED", "ISSUE_REVERSED", "ISSUE_RETURN_REVERSED",
+  "ISSUE_SETTLEMENT_REVERSED", "HANDOVER_CREATED", "HANDOVER_REVISED", "HANDOVER_SUBMITTED", "HANDOVER_QC_APPROVED",
+  "HANDOVER_RM_APPROVED", "HANDOVER_REJECTED", "HANDOVER_CANCELLED", "HANDOVER_RECEIVED", "HANDOVER_REVERSED",
+  "ATTACHMENT_ADDED", "ATTACHMENT_DELETED",
+] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
