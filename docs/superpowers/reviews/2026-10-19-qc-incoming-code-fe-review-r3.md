@@ -6,7 +6,7 @@
 - Disposition: APPROVED. F5 closed. Track FE settled.
 
 ```text
-Verdict: APPROVED  
+Verdict: APPROVED
 Ringkasan: F5 tertutup: setiap dialog mengabaikan sukses dan error dari sesi yang sudah berakhir. Temuan r1–r2 yang diperiksa sudah diperbaiki; tidak ada temuan baru yang didukung bukti.
 
 Findings: Tidak ada.

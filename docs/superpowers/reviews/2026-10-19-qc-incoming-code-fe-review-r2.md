@@ -6,7 +6,7 @@
 - Disposition: F1–F4 closed. F5 accepted; fix every QC dialog with one shared session-scoped close pattern.
 
 ```text
-Verdict: REVISE  
+Verdict: REVISE
 Ringkasan: Satu temuan medium tetap terbuka: aksi mutasi yang selesai belakangan dapat menutup dialog QC lain yang baru dibuka. Pemeriksaan dilakukan secara statis; test dan gate tidak dijalankan.
 
 Findings:
