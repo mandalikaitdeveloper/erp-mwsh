@@ -49,7 +49,7 @@ export const f007: ConventionRule = {
                         "F007",
                         "error",
                         node,
-                        "Dilarang pakai z.coerce.* — kontrak strict; FE form konversi string→number/boolean sebelum apiFetch; jangan pakai z.coerce di schema FE-only (lihat backend-schema-dto).",
+                        "Dilarang pakai z.coerce.* — kontrak strict; FE form konversi string→number/boolean sebelum apiFetch; jangan pakai z.coerce di schema FE-only (lihat backend-dev-flow rule H01).",
                     ),
                 );
             });

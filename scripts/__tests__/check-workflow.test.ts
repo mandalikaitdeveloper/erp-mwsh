@@ -6,7 +6,7 @@ import { REQUIRED, checkWorkflow } from "../check-workflow.ts";
 
 const roots: string[] = [];
 const flow = `# Flow\n\n<!-- workflow-contract:start -->\n${REQUIRED.join("\n")}\n<!-- workflow-contract:end -->\n`;
-const routed = [...new Set(REQUIRED.flatMap((line) => line.match(/[a-z]+(?:-[a-z]+)+/g) ?? []))];
+const routed = [...new Set(REQUIRED.filter((line) => !line.startsWith("Modes:")).flatMap((line) => line.match(/[a-z]+(?:-[a-z]+)+/g) ?? []))];
 
 afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));

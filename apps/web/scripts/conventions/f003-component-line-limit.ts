@@ -16,7 +16,7 @@ export const f003: ConventionRule = {
                     severity: "warn",
                     file: sf.getFilePath().replace(`${process.cwd()}/`, ""),
                     line: 1,
-                    message: `Component file is ${lineCount} lines (limit ${MAX_LINES}) — split per component-refactoring skill`,
+                    message: `Component file is ${lineCount} lines (limit ${MAX_LINES}) — split per frontend-ui skill (Splitting a large component)`,
                 });
             }
         }

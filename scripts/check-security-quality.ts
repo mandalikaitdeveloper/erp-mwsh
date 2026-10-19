@@ -20,7 +20,7 @@ export type EvidenceResult = {
 
 const BACKEND_ROOT = "apps/api/src/";
 const FRONTEND_ROOT = "apps/web/src/";
-const EVIDENCE_ROOT = "docs/superpowers/reviews/";
+const EVIDENCE_ROOT = "docs/reviews/";
 // Self-service routes: handlers scope every query to the authenticated account, never to a caller-supplied id.
 const SELF_SERVICE_ROOT = "apps/api/src/modules/application/me/";
 
@@ -225,7 +225,7 @@ export async function validateEvidence(
     const scopes = new Set<SecurityScope>();
     if (requiredScopes.size === 0) return { errors, scopes };
     const candidates = evidenceFiles.filter(
-        (file) => file.startsWith(EVIDENCE_ROOT) && file.endsWith("-security-evidence.md") && isSafeRelativePath(file),
+        (file) => file.startsWith(EVIDENCE_ROOT) && file.endsWith("-security.md") && isSafeRelativePath(file),
     );
     if (candidates.length === 0 && requiredScopes.size > 0) {
         return { errors: ["Security evidence file is required for changed backend/frontend scope"], scopes };

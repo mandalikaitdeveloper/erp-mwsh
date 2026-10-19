@@ -21,7 +21,7 @@
     "check:parity": "bun scripts/check-parity.ts",
     "check:workflow": "bun scripts/check-workflow.ts",
     "check:security": "bun scripts/check-security-quality.ts",
-    "test:scripts": "bun test scripts/__tests__",
+    "test:scripts": "bun test scripts/__tests__ ./.agents/skills",
     "typecheck:scripts": "bunx tsc -p scripts/tsconfig.json --noEmit",
     "prepare": "bun run check:bun"
   },

@@ -113,7 +113,8 @@ export async function checkWorkflow(root: string): Promise<string[]> {
     if (!markersValid || lines.length !== REQUIRED.length || lines.some((line, i) => line !== REQUIRED[i])) {
         errors.push("Invalid workflow contract block");
     }
-    const routed = new Set(REQUIRED.flatMap((line) => line.match(/[a-z]+(?:-[a-z]+)+/g) ?? []));
+    const routed = new Set(REQUIRED.filter((line) => !line.startsWith("Modes:"))
+        .flatMap((line) => line.match(/[a-z]+(?:-[a-z]+)+/g) ?? []));
     for (const name of routed) {
         if (!bodies.has(name)) errors.push(`Missing routed skill: ${name}`);
     }

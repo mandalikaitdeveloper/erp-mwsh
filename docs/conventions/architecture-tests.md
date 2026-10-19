@@ -1,6 +1,6 @@
 # Architecture Tests
 
-> Design-time counterpart: [sop-design-rules.md](./sop-design-rules.md) makes specs/plans address these rules before code is written.
+> Design-time counterpart: the rule catalog in `.agents/skills/backend-dev-flow/references/rules.md` (checker codes map to rule IDs there).
 
 Structural SOPs enforced automatically. Run: `bun test src/test/arch/`.
 

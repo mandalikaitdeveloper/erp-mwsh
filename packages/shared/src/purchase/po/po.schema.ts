@@ -512,7 +512,7 @@ export const ResponsePurchaseOrderSchema = z.object({
   created_at: zDate,
   updated_at: zDate,
   // Line-level aggregates. Always present, on both the detail and the list
-  // response, so one schema covers both (backend-schema-dto: "Single schema
+  // response, so one schema covers both (backend-dev-flow rule H01: "Single schema
   // for detail AND list items").
   item_count: z.number().int().nonnegative(),
   ordered_qty: z.number().nonnegative(),

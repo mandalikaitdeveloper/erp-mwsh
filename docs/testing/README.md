@@ -1,44 +1,65 @@
-# ERP Testing Playbooks
+# Testing Playbooks
 
-Indeks ini memilih resep verifikasi berdasarkan layer perubahan. Scope TDD
-mengikuti [`docs/conventions/testing-policy.md`](../conventions/testing-policy.md);
-playbook ini tidak menambah kewajiban component test untuk perubahan presentasi.
+This index selects a verification recipe by the layer of the change. The TDD scope follows
+[`docs/conventions/testing-policy.md`](../conventions/testing-policy.md). These playbooks do not
+add a component-test duty for presentation changes.
 
 ## Selection matrix
 
-| Perubahan | Wajib diverifikasi | Playbook/skill |
+| Change | Must verify | Playbook / skill |
 |---|---|---|
-| Shared Zod contract | parse, reject, boundary, dan DTO type | `packages/shared` tests; `backend-schema-dto`, `frontend-schema-dto` |
-| Backend service/route | RED → GREEN → REFACTOR, business rules, HTTP status, auth | [API integration](./api-integration.md); `backend-testing` |
-| Frontend service/query/hook | request mapping, response/error, query key, mutation/cache, SSR boundary | `frontend-testing`; `frontend-query-hooks` |
-| Presentational UI | browser/visual, responsive, focus, state penting | [Browser/UI](./browser-ui.md); `frontend-ui-design` |
-| API integration | Hono full flow dengan dependency nyata | [API integration](./api-integration.md) |
-| Import/export | header contract, row limits, lock, progress, round-trip | [Import/export/queue](./import-export-queue.md) |
-| Queue/worker | enqueue, idempotency, progress, retry, failure recovery | [Import/export/queue](./import-export-queue.md) |
+| Prisma schema, migration, query, transaction | Migration applies on a disposable `_test` database, constraints, indexes, query plan for hot queries, enum parity | `backend-database`; `bun run --cwd apps/api test:migration`; `bun run check:parity` |
+| Shared Zod contract | Parse, reject, boundary values, DTO types | `packages/shared` tests (`bun run --cwd packages/shared gate`); `backend-dev-flow`, `frontend-api-client` |
+| Backend service | RED → GREEN → REFACTOR, every error path, activity log entry | `backend-testing` |
+| Backend route | Status codes, `sendSuccess` envelope, 401/403, validation errors | [API integration](./api-integration.md); `backend-testing` |
+| Background job | Enqueue with `jobId`, lock, progress, retry, permanent failure | [Import/export/queue](./import-export-queue.md); `backend-jobs`; `backend-testing` |
+| Import or export | Header contract, row limits, lock, progress, round trip | [Import/export/queue](./import-export-queue.md); `backend-jobs` |
+| Stock, money, or status change | Parallel calls keep the invariant; conflict returns the documented status | [API integration](./api-integration.md); `backend-testing` |
+| Frontend service, query, hook, form schema | Request mapping, response and error mapping, query keys, invalidation, 401/403 | `frontend-testing` |
+| Presentational UI | Browser or visual check, responsive, focus, required states | [Browser / UI](./browser-ui.md); `frontend-ui` |
+| Critical end-to-end flow | Browser run, only after the user says yes | [Browser / UI](./browser-ui.md) |
+| CI pipeline | Same gates as `backend-verify` and `frontend-verify` on a runner | [CI](./ci.md) |
+
+Feature-specific UI test records (`*-fe-uit.md`, `*-uit.md`, `purchase-p2-permissions-ui-verification.md`)
+in this folder are history of earlier changes. Read the one for the screen you change.
 
 ## Evidence minimum
 
-Catat command lengkap, working directory, hasil fresh run atau cache hit,
-fixture/dependency yang dipakai, dan risiko yang belum diverifikasi. Untuk UI,
-catat route, akun/permission, viewport, state yang diperiksa, dan screenshot
-atau alasan browser tidak tersedia. Build yang sukses sendiri tidak membuktikan
-visual correctness.
+Record the full command, the working directory, a fresh run or a cache hit, the fixtures and
+services used, and the risks that stay unverified. For UI, record the route, the account and
+permissions, the viewports, the states checked, and a screenshot or the reason a browser was
+not available. A successful build alone does not prove visual correctness.
 
 ## Command index
 
 ```bash
-# root workflow and affected checks
+# services for backend tests (host Postgres + Redis)
+pg_isready && redis-cli ping
+
+# root (repo root)
+bun run check:bun
 bun run check:workflow
-bun run gate
+bun run check:parity
+bun run check:security
+bun run test:scripts
+bunx turbo run gate                            # conventions + arch + typecheck per package (+ web logic, shared tests)
 
-# backend (from apps/api)
-NODE_ENV=test bun test --serial
+# backend (apps/api; needs apps/api/.env.test)
+bun run --cwd apps/api test:setup              # migrate flamboyan_test
+NODE_ENV=test bun test --serial src/test/<module>/   # affected module, from apps/api
+bun run --cwd apps/api test                    # full serial suite (backend-verify)
+bun run --cwd apps/api test:migration          # migration contracts and query plans
+bun run --cwd apps/api gate                    # conventions + arch + typecheck
 
-# frontend (from apps/web)
-bun run check
-bun run test:logic
-bun run test:ui
+# shared contract
+bun run --cwd packages/shared gate
+
+# frontend (apps/web)
+bunx vitest run --config vitest.logic.config.ts src/test/<module>   # affected feature, from apps/web
+bun run --cwd apps/web test:logic
+bun run --cwd apps/web test:ui
+bun run --cwd apps/web gate
 ```
 
-Jalankan command yang relevan dengan layer; jangan menghapus test atau
-menurunkan gate hanya untuk membuat suite hijau.
+Run the commands that match the layer. Never delete a test or lower a gate to make a suite
+green.

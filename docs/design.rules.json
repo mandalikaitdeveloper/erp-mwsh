@@ -23,8 +23,9 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
       "exclude": ["apps/web/src/components/ui/print-report.tsx"],
-      "enforcement": "review",
-      "message": "No hex/rgb()/rgba()/hsl() literals, style={{}} colors, or arbitrary color values; add a token to styles.css first."
+      "enforcement": "gated",
+      "gate": "frontend-verify step 6 (verify-greps, added lines)",
+      "message": "No hex/rgb()/rgba()/hsl() literals, style={{}} colors, or arbitrary color values; add a token to styles.css first. verify-greps 6b catches literals and bg-[#...] on added lines; a color built at runtime stays a review check."
     },
     {
       "id": "DS-C03",
@@ -165,16 +166,18 @@
       "title": "Radius from --radius scale",
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
-      "enforcement": "review",
-      "message": "Use rounded-sm/md/lg/full; no arbitrary rounded-[...] values."
+      "enforcement": "gated",
+      "gate": "frontend-verify step 6 (verify-greps, added lines)",
+      "message": "Use rounded-sm/md/lg/full; no arbitrary rounded-[...] values. verify-greps 6g catches rounded-xl and larger and arbitrary rounded-[...] (except calc(var(--radius)...) and inherit) on added lines outside components/ui."
     },
     {
       "id": "DS-N01",
       "title": "No native browser UI outside components/ui",
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
-      "enforcement": "review",
-      "message": "Raw interactive HTML elements may only appear inside apps/web/src/components/ui primitives."
+      "enforcement": "gated",
+      "gate": "frontend-verify step 6 (verify-greps, added lines)",
+      "message": "Raw interactive HTML elements may only appear inside apps/web/src/components/ui primitives. verify-greps 6c catches select, option, datalist, dialog, details, progress, meter, textarea, raw button, raw table, native date/time/checkbox/radio/range/color inputs, alert/confirm/prompt, and title= tooltips on added lines; a raw <input> stays a review check."
     },
     {
       "id": "DS-N02",

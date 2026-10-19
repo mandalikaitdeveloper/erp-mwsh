@@ -487,7 +487,7 @@ Varian `teal` dan `rose` di `button.tsx` adalah alias legacy (= `success` /
 ## Theming: Light & Dark Mode
 
 > **Status: TARGET — belum diimplementasikan.** UI saat ini light-only, dan
-> skill `frontend-ui-design` masih melarang `.dark`, toggle tema, dan
+> skill `frontend-ui` masih melarang `.dark`, toggle tema, dan
 > `next-themes`. Bagian ini adalah rencana yang sudah dicek kelayakannya,
 > bukan izin untuk menulis kode dark mode. Implementasi butuh task terpisah
 > yang disetujui, dan skill harus diperbarui di task itu juga.
@@ -563,7 +563,7 @@ ke gelap. Karena itu DS-C04 dan DS-C06 penting: kode yang memakai
 
 ### Syarat sebelum dark mode dianggap selesai
 
-- [ ] Skill `frontend-ui-design` dan bagian "Light-only UI" diperbarui.
+- [ ] Skill `frontend-ui` dan bagian "Light-only UI" diperbarui.
 - [ ] `palette.arch.test.ts` mengecek kedua blok token.
 - [ ] 4 pemakaian `white/black` dimigrasikan ke token.
 - [ ] Bukti visual browser (screenshot light + dark) untuk shell, tabel,
@@ -602,7 +602,7 @@ Untuk setiap perubahan UI di `apps/web`:
 - [ ] Poppins; angka `tabular-nums`.
 - [ ] Tabel ber-border penuh; layout full-width dan mobile-first.
 - [ ] Loading, empty, error, dan disabled state ditangani.
-- [ ] Komponen ≤ 400 baris (F003, advisory; pakai `component-refactoring`).
+- [ ] Komponen ≤ 400 baris (F003, advisory; pakai `frontend-ui` → Splitting a large component).
 - [ ] Print tetap grayscale.
 - [ ] Dari `apps/web`: `bun run test src/test/arch/palette.arch.test.ts` dan
   `bun run check`.
@@ -637,4 +637,4 @@ jangan menambah yang baru.
    `"enforcement": "gated"` hanya jika sudah ada test/lint yang menegakkannya.
 3. Pengecualian per kasus dicatat di spec/plan fitur beserta alasannya, lalu
    ditambahkan ke tabel Known Deviations.
-4. Selaraskan skill `frontend-ui-design` bila aturan di sini berubah.
+4. Selaraskan skill `frontend-ui` bila aturan di sini berubah.

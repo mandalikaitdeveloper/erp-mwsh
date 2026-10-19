@@ -1,6 +1,6 @@
 # check-conventions (semantic linter)
 
-> Design-time counterpart: [sop-design-rules.md](./sop-design-rules.md) makes specs/plans address these rules before code is written.
+> Design-time counterpart: the rule catalog in `.agents/skills/backend-dev-flow/references/rules.md` (checker codes map to rule IDs there).
 
 ts-morph linter for SOP rules that inspect function bodies. Run:
 

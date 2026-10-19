@@ -1,6 +1,6 @@
 # Frontend check-conventions (semantic linter)
 
-> Design-time counterpart: [frontend-sop-design-rules.md](./frontend-sop-design-rules.md).
+> Design-time counterpart: the rule catalog in `.agents/skills/frontend-dev-flow/references/rules.md` (checker codes map to rule IDs there).
 
 ts-morph linter for FE SOP rules that inspect function bodies. Run:
 

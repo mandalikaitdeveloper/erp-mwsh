@@ -44,3 +44,6 @@ __pycache__/
 
 # pm2 process config with production secrets (keep local)
 ecosystem.config.cjs
+
+# design-board render output (local only)
+.design-board/
