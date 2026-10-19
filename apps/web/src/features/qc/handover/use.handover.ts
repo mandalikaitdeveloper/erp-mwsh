@@ -1,4 +1,5 @@
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryQCHandoverDTO, ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
@@ -31,27 +32,37 @@ export function useHandoverDetail(slug: string | undefined) {
   });
 }
 
+type SurrenderOption = { value: string; label: string; description: string };
+
 // Surrendering officer choices for the RM receipt; the value is the account id (P1 clarification).
 // The user list needs user:read; without it the choices are the approval actors of the document.
-export function useQCSurrenderOptions({ enabled, canReadUsers, search, approvals }: {
+// The API searches the accounts (one page of 100), so an account after the first page is found by a search.
+export function useQCSurrenderOptions({ enabled, canReadUsers, search, selected, approvals }: {
   enabled: boolean;
   canReadUsers: boolean;
   search: string;
+  // The chosen account id. A later search can leave it out of the page, so pick() keeps its option.
+  selected: string;
   approvals: ReadonlyArray<{ actor: { id: string; email: string; name: string } }>;
 }) {
+  const [picked, setPicked] = useState<SurrenderOption | null>(null);
   const query = { status: "ACTIVE" as const, search: search || undefined, take: 100 };
   const users = useQuery({
     ...userQueries.list(query),
     queryFn: enabled && canReadUsers ? userQueries.list(query).queryFn : skipToken,
+    // Keep the last page on screen while the next search loads.
+    placeholderData: keepPreviousData,
   });
-  const options = canReadUsers
+  const found: SurrenderOption[] = canReadUsers
     ? (users.data?.items ?? []).map((user) => ({
       value: user.id,
       label: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "),
       description: user.email,
     }))
     : [...new Map(approvals.map(({ actor }) => [actor.id, { value: actor.id, label: actor.name, description: actor.email }])).values()];
-  return { options, isLoading: users.isLoading };
+  const kept = picked && picked.value === selected && !found.some((option) => option.value === selected) ? [picked] : [];
+  const pick = (value: string) => setPicked(found.find((option) => option.value === value) ?? null);
+  return { options: [...kept, ...found], isLoading: users.isLoading, pick };
 }
 
 // Current lot versions for a handover request, from the Incoming detail of each row. fetchQuery gives

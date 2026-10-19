@@ -1,4 +1,4 @@
-import { useEffect, useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SelectForm } from "@/components/ui/form/select";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useDebounce } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useHandoverReceive, useQCSurrenderOptions } from "../use.handover";
@@ -32,8 +33,17 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
   const matchesId = useId();
   const { has } = usePermissions();
   const receive = useHandoverReceive(handover.slug);
-  const surrender = useQCSurrenderOptions({ enabled: open, canReadUsers: has(PERMISSIONS.user.read), search: "", approvals: handover.approvals ?? [] });
   const form = useForm<Values>({ defaultValues: { surrendered_by_user_slug: "", matches: "" } });
+  // The API searches the accounts; the list shows one page, so an officer after it is found by a search.
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300);
+  const surrender = useQCSurrenderOptions({
+    enabled: open,
+    canReadUsers: has(PERMISSIONS.user.read),
+    search: debouncedSearch,
+    selected: form.watch("surrendered_by_user_slug"),
+    approvals: handover.approvals ?? [],
+  });
   const { errors, isSubmitting } = form.formState;
   // A reload after a 409 can bring a new revision, destination, lot, or quantity. The confirmation of the
   // goods that the officer checked before then no longer applies, so the box shows as not ticked.
@@ -41,7 +51,9 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
   const confirmed = form.watch("matches") === check;
 
   useEffect(() => {
-    if (open) form.reset({ surrendered_by_user_slug: "", matches: "" });
+    if (!open) return;
+    form.reset({ surrendered_by_user_slug: "", matches: "" });
+    setSearch("");
   }, [open, form]);
 
   const submit = form.handleSubmit(async (values) => {
@@ -91,6 +103,8 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
             options={surrender.options}
             placeholder="Pilih petugas penyerah"
             canSearching
+            onSearchChange={setSearch}
+            onValueChange={surrender.pick}
             isLoading={surrender.isLoading}
             error={errors.surrendered_by_user_slug}
             description={surrender.options.length === 0 ? "Tidak ada petugas yang dapat dipilih. Hubungi admin pengguna." : undefined}
