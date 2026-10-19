@@ -48,10 +48,11 @@ export function PermissionScopePanel({
                                 return (
                                     <div key={item.key} className={cn("flex min-w-0 items-start gap-3 rounded-md border p-3 transition-colors", selected.has(item.key) ? "border-primary/25 bg-primary/5" : "border-border bg-card hover:bg-muted/40")}>
                                         <Checkbox id={id} className="mt-0.5 shrink-0" checked={selected.has(item.key)} onCheckedChange={() => onToggle(item.key)} />
-                                        <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer leading-relaxed">
+                                        {/* Label shadcn defaults to flex-row; stack name, write note, and key vertically. */}
+                                        <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 leading-relaxed">
                                             <span className="text-xs font-semibold text-foreground">{item.description}</span>
-                                            {scope.writeDescription && item.key.endsWith(":write") && <span className="mt-1 block text-xs font-normal text-muted-foreground">{scope.writeDescription}</span>}
-                                            <span className="mt-1 block break-all text-[10px] font-normal text-muted-foreground">{item.key}</span>
+                                            {scope.writeDescription && item.key.endsWith(":write") && <span className="text-xs font-normal text-muted-foreground">{scope.writeDescription}</span>}
+                                            <span className="break-all text-[10px] font-normal text-muted-foreground">{item.key}</span>
                                         </Label>
                                     </div>
                                 );
