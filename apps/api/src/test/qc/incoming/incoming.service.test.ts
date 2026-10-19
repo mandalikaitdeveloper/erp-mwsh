@@ -112,6 +112,17 @@ describe("QC Incoming create (QC-01)", () => {
         await expect(incomingService.create({ ...input, sj_number: "SJ-OTHER" }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
     });
+
+    test("a retry after a cancel returns the first result, not the current aggregate (F4)", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const input = createInput(ctx);
+        const first = await incomingService.create(input, SYSTEM_ACTOR);
+        await incomingService.cancel(first.incoming.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
+        const retry = await incomingService.create(input, SYSTEM_ACTOR);
+        expect(retry.replayed).toBe(true);
+        expect(retry.incoming).toEqual(first.incoming);
+        expect(retry.incoming).toMatchObject({ status: "AWAITING_RECEIPT", version: 1 });
+    });
 });
 
 describe("QC Incoming edit and cancel before receive", () => {

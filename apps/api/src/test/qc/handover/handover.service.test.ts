@@ -122,6 +122,17 @@ describe("Handover draft and GOOD allocation (QC-14, QC-17, QC-24)", () => {
         expect(await lotState(lot.lotSlug)).toMatchObject({ allocated: 4 });
     });
 
+    test("a retry after a cancel returns the first result, not the current aggregate (F4)", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const input = draftInput(lot, 4);
+        const first = await handoverService.create(input, SYSTEM_ACTOR);
+        await handoverService.cancel(first.handover.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Tidak jadi" }, SYSTEM_ACTOR);
+        const retry = await handoverService.create(input, SYSTEM_ACTOR);
+        expect(retry.replayed).toBe(true);
+        expect(retry.handover).toEqual(first.handover);
+        expect(retry.handover).toMatchObject({ status: "DRAFT", version: 1 });
+    });
+
     test("document numbers keep increasing past 99,999 in one month (SEC-QC-07)", async () => {
         const lot = await seedCountedLot({ qty: 10, good: 10 });
         const draft = async () => (await handoverService.create(draftInput(lot, 1, { version: (await lotState(lot.lotSlug)).version }), SYSTEM_ACTOR)).handover;

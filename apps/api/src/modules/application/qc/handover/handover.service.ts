@@ -29,6 +29,7 @@ import {
     resolveBusinessDate,
     staleVersion,
     stateInvalid,
+    storeQcResult,
     sumDecimal,
     supplierCategoryWhere,
     toLotReference,
@@ -39,9 +40,11 @@ import {
     type QCActor,
     type QCClient,
     type QCIdempotency,
+    type QCReplay,
 } from "../internal/qc.shared.js";
 import {
     QC_HANDOVER_SIGNATURE_POSITIONS,
+    ResponseQCHandoverSchema,
     type QueryQCHandoverDTO,
     type ResponseQCHandoverDTO,
     type ResponseQCHandoverPrintDataDTO,
@@ -163,32 +166,45 @@ async function loadHandoverRow(client: QCClient, where: Prisma.QCHandoverWhereUn
 const loadHandover = async (client: QCClient, id: string): Promise<ResponseQCHandoverDTO> => mapHandover(await loadHandoverRow(client, { id }), true);
 
 // ─── Transaction helpers ─────────────────────────────────────────────────────
-type Outcome = { id: string; replayed: boolean };
+/** The first result of the mutation, or null when a concurrent identical request committed first. */
+type Outcome = ResponseQCHandoverDTO | null;
 
-/** A stored result returns only while the actor still holds the Purchase category read key of its lots. */
-async function loadReplay(id: string, actor: QCActor): Promise<HandoverResult> {
-    const row = await loadHandoverRow(prisma, { id });
+/** Loads the result in the mutation transaction and stores it with the idempotency key (contract §4). */
+async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: string): Promise<Outcome> {
+    const result = await loadHandover(tx, id);
+    await storeQcResult(tx, idempotency, result);
+    return result;
+}
+
+/** The stored first result returns only while the actor still holds the Purchase category read key of its lots. */
+async function loadReplay(replay: QCReplay & { handover_id: string }, actor: QCActor): Promise<HandoverResult> {
+    const row = await prisma.qCHandover.findUnique({
+        where: { id: replay.handover_id },
+        select: { items: { select: { lot: { select: { incoming: { select: { po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } } } } } } } },
+    });
+    if (!row) throw qcNotFound("Dokumen penyerahan tidak ditemukan");
     assertLotCategories(actor, row.items.map((item) => item.lot));
-    return { handover: mapHandover(row, true), replayed: true };
+    return { handover: ResponseQCHandoverSchema.parse(replay.result), replayed: true };
 }
 
+/** Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result. */
 async function settleMutation(idempotency: QCIdempotency, actor: QCActor, run: () => Promise<Outcome>): Promise<HandoverResult> {
+    let handover: Outcome;
     try {
-        const outcome = await run();
-        return { handover: await loadHandover(prisma, outcome.id), replayed: outcome.replayed };
+        handover = await run();
     } catch (err) {
-        if (isConcurrentUniqueViolation(err)) {
-            const replay = await findQcReplay(prisma, idempotency);
-            if (replay?.handover_id) return loadReplay(replay.handover_id, actor);
-            throw postingConflict();
-        }
-        throw err;
+        if (!isConcurrentUniqueViolation(err)) throw err;
+        handover = null;
     }
+    if (handover) return { handover, replayed: false };
+    const replay = await storedReplay(idempotency, actor);
+    if (!replay) throw postingConflict();
+    return replay;
 }
 
-async function replayBeforeTransaction(idempotency: QCIdempotency, actor: QCActor): Promise<HandoverResult | null> {
+async function storedReplay(idempotency: QCIdempotency, actor: QCActor): Promise<HandoverResult | null> {
     const replay = await findQcReplay(prisma, idempotency);
-    return replay?.handover_id ? loadReplay(replay.handover_id, actor) : null;
+    return replay?.handover_id ? loadReplay({ ...replay, handover_id: replay.handover_id }, actor) : null;
 }
 
 type LockedHandover = {
@@ -336,7 +352,7 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
             occurred_on: data.occurred_on, notes: data.notes?.trim() || null, items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const documentDate = resolveBusinessDate(data.occurred_on);
     const ids = await lotIdsBySlug(data.items.map((item) => item.lot_slug));
@@ -345,7 +361,7 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
         const lots = await lockLots(tx, [...ids.values()]);
         await assertHandoverCategories(tx, [...ids.values()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (concurrent?.handover_id) return null;
         const [handoverNumber] = await nextQcNumbers(tx, "QCH");
         const warehouses = await resolveHandoverWarehouses(tx, data.source_warehouse_slug, data.destination_warehouse_slug);
         const planned = planItems(data.items, new Map(lots.map((lot) => [lot.slug, lot])), warehouses, new Map(), () => true);
@@ -374,7 +390,7 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
             event_type: "HANDOVER_CREATED", owner: { handover_id: handover.id }, actor, idempotency,
             payload: { items: itemsHash(data.items) ?? [] },
         }]);
-        return { id: handover.id, replayed: false };
+        return storeResult(tx, idempotency, handover.id);
     }, TX_OPTIONS));
 };
 
@@ -393,7 +409,7 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
             notes: data.notes?.trim(), items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const documentDate = data.occurred_on !== undefined ? resolveBusinessDate(data.occurred_on) : null;
     const identity = await findHandoverIdentity(slug);
@@ -403,7 +419,7 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id, [...newIds.values()]);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (concurrent?.handover_id) return null;
         if (!REVISABLE.includes(handover.status)) throw stateInvalid("Dokumen penyerahan tidak dapat direvisi pada status ini");
         if (handover.version !== data.expected_version) throw staleVersion();
 
@@ -463,7 +479,7 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
             event_type: "HANDOVER_REVISED", owner: { handover_id: handover.id }, actor, idempotency,
             payload: { material, expected_version: data.expected_version, items: itemsHash(data.items) ?? null },
         }]);
-        return { id: handover.id, replayed: false };
+        return storeResult(tx, idempotency, handover.id);
     }, TX_OPTIONS));
 };
 
@@ -473,7 +489,7 @@ export const submit = async (slug: string, data: SubmitHandoverInput, actor: QCA
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const identity = await findHandoverIdentity(slug);
 
@@ -481,12 +497,12 @@ export const submit = async (slug: string, data: SubmitHandoverInput, actor: QCA
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (concurrent?.handover_id) return null;
         if (handover.status !== "DRAFT") throw stateInvalid("Hanya draft yang dapat diajukan");
         if (handover.version !== data.expected_version) throw staleVersion();
         await tx.qCHandover.update({ where: { id: handover.id }, data: { status: "PENDING_QC_APPROVAL", version: { increment: 1 } } });
         await writeAuditEvents(tx, [{ event_type: "HANDOVER_SUBMITTED", owner: { handover_id: handover.id }, actor, idempotency, payload: { revision: handover.revision } }]);
-        return { id: handover.id, replayed: false };
+        return storeResult(tx, idempotency, handover.id);
     }, TX_OPTIONS));
 };
 
@@ -497,7 +513,7 @@ export const cancel = async (slug: string, data: CancelHandoverInput, actor: QCA
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const identity = await findHandoverIdentity(slug);
 
@@ -505,7 +521,7 @@ export const cancel = async (slug: string, data: CancelHandoverInput, actor: QCA
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (concurrent?.handover_id) return null;
         if (!REVISABLE.includes(handover.status)) throw stateInvalid("Dokumen penyerahan tidak dapat dibatalkan pada status ini");
         if (handover.version !== data.expected_version) throw staleVersion();
         if (ALLOCATING.includes(handover.status)) await releaseAllocation(tx, handover.id);
@@ -514,7 +530,7 @@ export const cancel = async (slug: string, data: CancelHandoverInput, actor: QCA
             data: { status: "CANCELLED", cancel_reason: reason, cancelled_by: actor.email, cancelled_at: new Date(), version: { increment: 1 } },
         });
         await writeAuditEvents(tx, [{ event_type: "HANDOVER_CANCELLED", owner: { handover_id: handover.id }, actor, idempotency, payload: { reason } }]);
-        return { id: handover.id, replayed: false };
+        return storeResult(tx, idempotency, handover.id);
     }, TX_OPTIONS));
 };
 
@@ -555,7 +571,7 @@ async function decide(action: ApprovalAction, slug: string, data: DecideHandover
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, expected_revision: data.expected_revision, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const identity = await findHandoverIdentity(slug);
 
@@ -563,7 +579,7 @@ async function decide(action: ApprovalAction, slug: string, data: DecideHandover
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (concurrent?.handover_id) return null;
 
         const stage = handover.status === "PENDING_QC_APPROVAL" ? "QC" : handover.status === "PENDING_RM_APPROVAL" ? "RM" : null;
         if (action === "APPROVE_QC" && stage !== "QC") throw stateInvalid("Dokumen tidak menunggu approval Kepala QC");
@@ -604,7 +620,7 @@ async function decide(action: ApprovalAction, slug: string, data: DecideHandover
             owner: { handover_id: handover.id }, actor, idempotency,
             payload: { revision: handover.revision, stage: stage!, reason },
         }]);
-        return { id: handover.id, replayed: false };
+        return storeResult(tx, idempotency, handover.id);
     }, TX_OPTIONS));
 }
 
@@ -634,7 +650,7 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
             surrendered_by_user_slug: data.surrendered_by_user_slug, items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findHandoverIdentity(slug);
@@ -643,7 +659,7 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (concurrent?.handover_id) return null;
         if (handover.status !== "APPROVED") throw stateInvalid("Hanya dokumen yang sudah disetujui dua tahap yang dapat diterima");
         if (handover.version !== data.expected_version || handover.revision !== data.expected_revision) throw staleVersion();
         const items = await tx.qCHandoverItem.findMany({ where: { handover_id: handover.id }, include: { lot: { select: { slug: true } } } });
@@ -693,7 +709,7 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
             event_type: "HANDOVER_RECEIVED", owner: { handover_id: handover.id }, actor, idempotency, posting_group_id: postingGroupId,
             payload: { revision: handover.revision, surrendered_by: surrenderer.id },
         }]);
-        return { id: handover.id, replayed: false };
+        return storeResult(tx, idempotency, handover.id);
     }, TX_OPTIONS));
 };
 
@@ -710,7 +726,7 @@ export const reverse = async (slug: string, data: ReverseHandoverInput, actor: Q
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, reason, physical_return_confirmed: true }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findHandoverIdentity(slug);
@@ -719,7 +735,7 @@ export const reverse = async (slug: string, data: ReverseHandoverInput, actor: Q
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.handover_id) return { id: concurrent.handover_id, replayed: true };
+        if (concurrent?.handover_id) return null;
         if (handover.status !== "RECEIVED") throw stateInvalid("Hanya dokumen yang sudah diterima yang dapat dibalik, satu kali");
         if (handover.version !== data.expected_version) throw staleVersion();
         const items = await tx.qCHandoverItem.findMany({ where: { handover_id: handover.id } });
@@ -752,7 +768,7 @@ export const reverse = async (slug: string, data: ReverseHandoverInput, actor: Q
             event_type: "HANDOVER_REVERSED", owner: { handover_id: handover.id }, actor, idempotency, posting_group_id: postingGroupId,
             payload: { reason },
         }]);
-        return { id: handover.id, replayed: false };
+        return storeResult(tx, idempotency, handover.id);
     }, TX_OPTIONS));
 };
 

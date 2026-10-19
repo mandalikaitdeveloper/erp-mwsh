@@ -34,6 +34,7 @@ import {
     resolveBusinessDate,
     staleVersion,
     stateInvalid,
+    storeQcResult,
     sumDecimal,
     supplierCategoryWhere,
     toQcAttachment,
@@ -44,8 +45,9 @@ import {
     type QCActor,
     type QCClient,
     type QCIdempotency,
+    type QCReplay,
 } from "../internal/qc.shared.js";
-import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "./incoming.schema.js";
+import { ResponseQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
 // counts, quality decisions, and corrections. Lock order on every path: PO, Incoming, lots,
@@ -454,37 +456,48 @@ const itemsHash = (items: readonly IncomingItemInput[] | undefined) =>
     items?.map((item) => ({ po_item_slug: item.po_item_slug, sj_qty: new Prisma.Decimal(item.sj_qty).toFixed(2) }))
         .sort((left, right) => left.po_item_slug.localeCompare(right.po_item_slug));
 
-type Outcome = { id: string; replayed: boolean };
+/** The first result of the mutation, or null when a concurrent identical request committed first. */
+type Outcome = ResponseQCIncomingDTO | null;
+
+/** Loads the result in the mutation transaction and stores it with the idempotency key (contract §4). */
+async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: string): Promise<Outcome> {
+    const result = await loadIncoming(tx, id);
+    await storeQcResult(tx, idempotency, result);
+    return result;
+}
 
 /** The actor and the Purchase category action that the operation needs; a replay checks them again. */
 type ReplayAccess = { actor: QCActor; action: PurchaseCategoryAction };
 
-/** A stored result returns only while the actor still holds the category key of the operation. */
-async function loadReplay(id: string, access: ReplayAccess): Promise<IncomingResult> {
-    const [row] = await loadIncomingRows(prisma, { id });
+/** The stored first result returns only while the actor still holds the category key of the operation. */
+async function loadReplay(replay: QCReplay & { incoming_id: string }, access: ReplayAccess): Promise<IncomingResult> {
+    const row = await prisma.qCIncoming.findUnique({
+        where: { id: replay.incoming_id },
+        select: { po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } },
+    });
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     assertPurchaseCategory(access.actor, row.po.supplier, access.action);
-    return { incoming: mapIncoming(row, await coverageFor(prisma, [row])), replayed: true };
+    return { incoming: ResponseQCIncomingSchema.parse(replay.result), replayed: true };
 }
 
-/** Settles one Incoming transaction; a concurrent identical request that committed first becomes a replay. */
+/** Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result. */
 async function settleMutation(idempotency: QCIdempotency, access: ReplayAccess, run: () => Promise<Outcome>): Promise<IncomingResult> {
+    let incoming: Outcome;
     try {
-        const outcome = await run();
-        return { incoming: await loadIncoming(prisma, outcome.id), replayed: outcome.replayed };
+        incoming = await run();
     } catch (err) {
-        if (isConcurrentUniqueViolation(err)) {
-            const replay = await findQcReplay(prisma, idempotency);
-            if (replay?.incoming_id) return loadReplay(replay.incoming_id, access);
-            throw postingConflict();
-        }
-        throw err;
+        if (!isConcurrentUniqueViolation(err)) throw err;
+        incoming = null;
     }
+    if (incoming) return { incoming, replayed: false };
+    const replay = await storedReplay(idempotency, access);
+    if (!replay) throw postingConflict();
+    return replay;
 }
 
-async function replayBeforeTransaction(idempotency: QCIdempotency, access: ReplayAccess): Promise<IncomingResult | null> {
+async function storedReplay(idempotency: QCIdempotency, access: ReplayAccess): Promise<IncomingResult | null> {
     const replay = await findQcReplay(prisma, idempotency);
-    return replay?.incoming_id ? loadReplay(replay.incoming_id, access) : null;
+    return replay?.incoming_id ? loadReplay({ ...replay, incoming_id: replay.incoming_id }, access) : null;
 }
 
 // ─── Read ────────────────────────────────────────────────────────────────────
@@ -541,7 +554,7 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
             items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
+    const replay = await storedReplay(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const po = await prisma.purchaseOrder.findUnique({ where: { slug: data.po_slug }, select: { id: true } });
     if (!po) throw qcNotFound("PO tidak ditemukan");
@@ -550,7 +563,7 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
         const locked = await lockPurchaseOrder(tx, po.id);
         assertPurchaseCategory(actor, locked, "receive");
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (concurrent?.incoming_id) return null;
         if (locked.version !== data.expected_po_version) throw staleVersion();
         assertReceivablePo(locked);
         const [incomingNumber] = await nextQcNumbers(tx, "QCI");
@@ -592,7 +605,7 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
             idempotency,
             payload: { po_slug: locked.slug, sj_number: data.sj_number.trim(), items: itemsHash(data.items) ?? [] },
         }]);
-        return { id: incoming.id, replayed: false };
+        return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };
 
@@ -610,7 +623,7 @@ export const update = async (slug: string, data: UpdateIncomingInput, actor: QCA
             items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
+    const replay = await storedReplay(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const identity = await findIncomingIdentity(slug);
 
@@ -619,7 +632,7 @@ export const update = async (slug: string, data: UpdateIncomingInput, actor: QCA
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (concurrent?.incoming_id) return null;
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (incoming.status !== "AWAITING_RECEIPT") throw stateInvalid("Incoming hanya dapat diubah sebelum diterima");
 
@@ -663,7 +676,7 @@ export const update = async (slug: string, data: UpdateIncomingInput, actor: QCA
             idempotency,
             payload: { expected_version: data.expected_version, items: itemsHash(data.items) ?? null },
         }]);
-        return { id: incoming.id, replayed: false };
+        return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };
 
@@ -674,7 +687,7 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
+    const replay = await storedReplay(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const identity = await findIncomingIdentity(slug);
 
@@ -683,7 +696,7 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (concurrent?.incoming_id) return null;
         if (incoming.status !== "AWAITING_RECEIPT") {
             throw stateInvalid("Incoming yang sudah diterima atau dibatalkan tidak dapat dibatalkan; gunakan koreksi penerimaan");
         }
@@ -701,7 +714,7 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
             idempotency,
             payload: { reason },
         }]);
-        return { id: incoming.id, replayed: false };
+        return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };
 
@@ -732,7 +745,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             items: receiveItemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
+    const replay = await storedReplay(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const receivedOn = resolveBusinessDate(data.received_on);
     const identity = await findIncomingIdentity(slug);
@@ -742,7 +755,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (concurrent?.incoming_id) return null;
         if (incoming.status !== "AWAITING_RECEIPT") throw stateInvalid("Incoming sudah diterima atau dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
@@ -875,7 +888,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
                 payload: { receipt_number: receiptNumber, received_on: receivedOn.value, items: receiveItemsHash(data.items) },
             },
         ]);
-        return { id: incoming.id, replayed: false };
+        return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };
 
@@ -925,7 +938,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, expected_po_version: data.expected_po_version, items: countItemsHash(data.count_items) }),
     };
-    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
+    const replay = await storedReplay(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
     const identity = await findIncomingIdentity(slug);
@@ -935,7 +948,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (concurrent?.incoming_id) return null;
         if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
@@ -1045,7 +1058,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             ...(index === 0 && { idempotency }),
             payload: { delta_qty: delta.toFixed(2) },
         })));
-        return { id: incoming.id, replayed: false };
+        return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };
 
@@ -1251,7 +1264,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
     };
     const affectsCoverage = data.correction_kind !== "DECISION";
     const access: ReplayAccess = { actor, action: affectsCoverage ? "reverse" : "read" };
-    const replay = await replayBeforeTransaction(idempotency, access);
+    const replay = await storedReplay(idempotency, access);
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
     const identity = await findIncomingIdentity(slug);
@@ -1267,7 +1280,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
         }
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (concurrent?.incoming_id) return null;
         if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po && po.version !== data.expected_po_version) throw staleVersion();
@@ -1275,7 +1288,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
         if (data.correction_kind === "RECEIVE") await correctReceive(context);
         else if (data.correction_kind === "COUNT") await correctCount(context);
         else await correctDecision(context);
-        return { id: incoming.id, replayed: false };
+        return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };
 
@@ -1353,7 +1366,7 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, items: decisionItemsHash(data.decision_items) }),
     };
-    const replay = await replayBeforeTransaction(idempotency, { actor, action: "read" });
+    const replay = await storedReplay(idempotency, { actor, action: "read" });
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
     const identity = await findIncomingIdentity(slug);
@@ -1363,7 +1376,7 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         assertPurchaseCategory(actor, supplier.supplier, "read");
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return { id: concurrent.incoming_id, replayed: true };
+        if (concurrent?.incoming_id) return null;
         if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.decision_items);
@@ -1421,6 +1434,6 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
             ...(index === 0 && { idempotency }),
             payload: { good_qty: good.toFixed(2), reject_qty: reject.toFixed(2) },
         })));
-        return { id: incoming.id, replayed: false };
+        return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };

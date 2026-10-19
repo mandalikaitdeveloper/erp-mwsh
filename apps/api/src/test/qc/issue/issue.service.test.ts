@@ -286,6 +286,17 @@ describe("Goods Issue idempotency and access", () => {
         expect(retry).toMatchObject({ replayed: true, issue: { slug: first.issue.slug } });
     });
 
+    test("a retry after a reversal returns the first result, not the current aggregate (F4)", async () => {
+        const lot = await seedCountedLot({ qty: 10 });
+        const input = issueInput(lot, { type: "CONSUMPTION", qty: 1 });
+        const first = await issueService.create(input, SYSTEM_ACTOR);
+        await issueService.reverse(first.issue.slug, { expected_version: first.issue.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
+        const retry = await issueService.create(input, SYSTEM_ACTOR);
+        expect(retry.replayed).toBe(true);
+        expect(retry.issue).toEqual(first.issue);
+        expect(retry.issue.status).toBe("POSTED");
+    });
+
     test("an identical retry replays; key reuse is a conflict; the PO category read key is required", async () => {
         const lot = await seedCountedLot({ qty: 10, category: "IMPORT" });
         const input = issueInput(lot, { type: "CONSUMPTION", qty: 1 });

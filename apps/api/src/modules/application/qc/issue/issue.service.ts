@@ -26,6 +26,7 @@ import {
     serverBusinessDate,
     staleVersion,
     stateInvalid,
+    storeQcResult,
     sumDecimal,
     supplierCategoryWhere,
     toLotReference,
@@ -37,8 +38,9 @@ import {
     type QCActor,
     type QCClient,
     type QCIdempotency,
+    type QCReplay,
 } from "../internal/qc.shared.js";
-import type { QueryQCIssueDTO, ResponseQCIssueDTO } from "./issue.schema.js";
+import { ResponseQCIssueSchema, type QueryQCIssueDTO, type ResponseQCIssueDTO } from "./issue.schema.js";
 
 // Goods Issue: permanent consumption or loan from QC custody, without a mandatory approval.
 // Lock order: Incoming documents of the lots, lots, the issue document, the number lock, the warehouse
@@ -176,33 +178,45 @@ function deriveIssueStatus(type: QCIssueType, items: ReadonlyArray<{ issued_qty:
 }
 
 // ─── Transaction helpers ─────────────────────────────────────────────────────
-type Outcome = { id: string; replayed: boolean };
+/** The first result of the mutation, or null when a concurrent identical request committed first. */
+type Outcome = ResponseQCIssueDTO | null;
 
-/** A stored result returns only while the actor still holds the Purchase category read key of its lots. */
-async function loadReplay(id: string, actor: QCActor): Promise<IssueResult> {
-    const row = await prisma.qCIssue.findUnique({ where: { id }, include: issueInclude });
+/** Loads the result in the mutation transaction and stores it with the idempotency key (contract §4). */
+async function storeResult(tx: QCClient, idempotency: QCIdempotency, id: string): Promise<Outcome> {
+    const result = await loadIssue(tx, id);
+    await storeQcResult(tx, idempotency, result);
+    return result;
+}
+
+/** The stored first result returns only while the actor still holds the Purchase category read key of its lots. */
+async function loadReplay(replay: QCReplay & { issue_id: string }, actor: QCActor): Promise<IssueResult> {
+    const row = await prisma.qCIssue.findUnique({
+        where: { id: replay.issue_id },
+        select: { items: { select: { lot: { select: { incoming: { select: { po: { select: { supplier: { select: { is_fragrance: true, source: true } } } } } } } } } } },
+    });
     if (!row) throw qcNotFound("Goods Issue tidak ditemukan");
     assertLotCategories(actor, row.items.map((item) => item.lot));
-    return { issue: mapIssue(row, true), replayed: true };
+    return { issue: ResponseQCIssueSchema.parse(replay.result), replayed: true };
 }
 
+/** Settles one mutation; a concurrent identical request that committed first becomes a replay of its stored result. */
 async function settleMutation(idempotency: QCIdempotency, actor: QCActor, run: () => Promise<Outcome>): Promise<IssueResult> {
+    let issue: Outcome;
     try {
-        const outcome = await run();
-        return { issue: await loadIssue(prisma, outcome.id), replayed: outcome.replayed };
+        issue = await run();
     } catch (err) {
-        if (isConcurrentUniqueViolation(err)) {
-            const replay = await findQcReplay(prisma, idempotency);
-            if (replay?.issue_id) return loadReplay(replay.issue_id, actor);
-            throw postingConflict();
-        }
-        throw err;
+        if (!isConcurrentUniqueViolation(err)) throw err;
+        issue = null;
     }
+    if (issue) return { issue, replayed: false };
+    const replay = await storedReplay(idempotency, actor);
+    if (!replay) throw postingConflict();
+    return replay;
 }
 
-async function replayBeforeTransaction(idempotency: QCIdempotency, actor: QCActor): Promise<IssueResult | null> {
+async function storedReplay(idempotency: QCIdempotency, actor: QCActor): Promise<IssueResult | null> {
     const replay = await findQcReplay(prisma, idempotency);
-    return replay?.issue_id ? loadReplay(replay.issue_id, actor) : null;
+    return replay?.issue_id ? loadReplay({ ...replay, issue_id: replay.issue_id }, actor) : null;
 }
 
 type LockedIssue = { id: string; type: QCIssueType; status: QCIssueStatus; version: number; qc_warehouse_id: string };
@@ -331,7 +345,7 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             })).sort((left, right) => `${left.lot_slug}|${left.source_condition}`.localeCompare(`${right.lot_slug}|${right.source_condition}`)),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const documentDate = resolveBusinessDate(data.occurred_on);
     const posting = serverBusinessDate();
@@ -345,7 +359,7 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
         const references = await tx.qCLot.findMany({ where: { id: { in: [...locked.keys()] } }, select: lotReferenceSelect });
         assertLotCategories(actor, references);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.issue_id) return { id: concurrent.issue_id, replayed: true };
+        if (concurrent?.issue_id) return null;
 
         const rows = data.items.map((item) => {
             const lot = locked.get(lotIdBySlug.get(item.lot_slug)!)!;
@@ -401,7 +415,7 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             event_type: "ISSUE_POSTED", owner: { issue_id: issue.id }, actor, idempotency, posting_group_id: postingGroupId,
             payload: { type: data.type, purpose: data.purpose, items: rows.map(({ lot, item, qty }) => ({ lot: lot.lot_code, condition: item.source_condition, qty: qty.toFixed(2) })) },
         }]);
-        return { id: issue.id, replayed: false };
+        return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));
 };
 
@@ -421,7 +435,7 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
             notes: "notes" in data ? data.notes?.trim() || null : null, items: eventItemsHash(data.event_items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findIssueIdentity(slug);
@@ -430,7 +444,7 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         const { issue, lots } = await lockIssueWithLots(tx, identity.id);
         await assertIssueCategories(tx, issue.id, actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.issue_id) return { id: concurrent.issue_id, replayed: true };
+        if (concurrent?.issue_id) return null;
         if (issue.type !== "LOAN") throw stateInvalid("Pengembalian dan penyelesaian hanya berlaku untuk pinjaman");
         if (issue.status !== "POSTED" && issue.status !== "PARTIALLY_RETURNED") throw stateInvalid("Pinjaman sudah selesai atau dibalik");
         if (issue.version !== data.expected_version) throw staleVersion();
@@ -495,7 +509,7 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
             ...(index === 0 && { idempotency }),
             payload: { qty: qty.toFixed(2) },
         })));
-        return { id: issue.id, replayed: false };
+        return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));
 }
 
@@ -514,7 +528,7 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findIssueIdentity(slug);
@@ -523,7 +537,7 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         const { issue, lots } = await lockIssueWithLots(tx, identity.id);
         await assertIssueCategories(tx, issue.id, actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.issue_id) return { id: concurrent.issue_id, replayed: true };
+        if (concurrent?.issue_id) return null;
         if (issue.status === "REVERSED") throw stateInvalid("Goods Issue sudah dibalik");
         if (issue.version !== data.expected_version) throw staleVersion();
         const items = await tx.qCIssueItem.findMany({
@@ -562,7 +576,7 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
             event_type: "ISSUE_REVERSED", owner: { issue_id: issue.id }, actor, idempotency, posting_group_id: postingGroupId,
             source_type: "QC_ISSUE_CORRECTION", source_id: correctionId, payload: { reason },
         }]);
-        return { id: issue.id, replayed: false };
+        return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));
 };
 
@@ -573,7 +587,7 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, event_slug: eventSlug, expected_version: data.expected_version, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency, actor);
+    const replay = await storedReplay(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findIssueIdentity(slug);
@@ -582,7 +596,7 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
         const { issue, lots } = await lockIssueWithLots(tx, identity.id);
         await assertIssueCategories(tx, issue.id, actor);
         const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.issue_id) return { id: concurrent.issue_id, replayed: true };
+        if (concurrent?.issue_id) return null;
         if (issue.status === "REVERSED") throw stateInvalid("Goods Issue sudah dibalik");
         if (issue.version !== data.expected_version) throw staleVersion();
         const source = kind === "RETURN"
@@ -622,7 +636,7 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
             owner: { issue_id: issue.id }, actor, lot_id: lot.id, idempotency, posting_group_id: postingGroupId,
             source_type: "QC_ISSUE_CORRECTION", source_id: correctionId, payload: { event_slug: eventSlug, reason },
         }]);
-        return { id: issue.id, replayed: false };
+        return storeResult(tx, idempotency, issue.id);
     }, TX_OPTIONS));
 }
 
