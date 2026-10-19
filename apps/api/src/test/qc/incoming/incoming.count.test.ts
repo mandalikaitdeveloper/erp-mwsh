@@ -221,6 +221,47 @@ describe("QC corrections RECEIVE and COUNT (Q06 Langkah 5)", () => {
     });
 });
 
+describe("QC corrections on a lot that a RECEIVE correction cancelled (Q12R code review)", () => {
+    test("a COUNT correction is refused after the RECEIVE correction of its lot; HOLD and coverage stay unchanged", async () => {
+        // Two PO items, so the Incoming stays active after lot A is corrected.
+        const ctx = await seedQcContext({ ordered: [110, 100] });
+        const [slugA, slugB] = ctx.po.po_item_slugs as [string, string];
+        const { incoming: created } = await incomingService.create(createInput(ctx, {
+            items: [{ po_item_slug: slugA, sj_qty: 100 }, { po_item_slug: slugB, sj_qty: 100 }],
+        }), SYSTEM_ACTOR);
+        let current = (await incomingService.receive(created.slug, {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: slugA, received_qty: 100 }, { po_item_slug: slugB, received_qty: 100 }],
+        }, SYSTEM_ACTOR)).incoming;
+        const lotA = () => current.items!.find((item) => item.po_item_slug === slugA)!.lots[0]!;
+        const count = async (item: { matches_sj: boolean; actual_qty?: number; reason?: string }) => {
+            current = (await incomingService.recordCounts(created.slug, {
+                expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
+                count_items: [{ lot_slug: lotA().slug, expected_lot_version: lotA().version, ...item }],
+            }, SYSTEM_ACTOR)).incoming;
+        };
+        await count({ matches_sj: false, actual_qty: 105, reason: "Lebih 5" });
+        await count({ matches_sj: true });
+        const secondCount = lotA().counts.at(-1)!;
+        expect(secondCount.delta_qty).toBe(-5);
+        current = (await incomingService.correct(created.slug, {
+            expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "RECEIVE", source_event_slug: lotA().slug, reason: "Salah PO",
+        }, SYSTEM_ACTOR)).incoming;
+        const holdBefore = await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod());
+        const correctionsBefore = await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: ctx.po.po_id } });
+
+        await expect(incomingService.correct(created.slug, {
+            expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT", source_event_slug: secondCount.slug, reason: "Salah hitung",
+        }, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_STATE_INVALID", statusCode: 400 });
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(holdBefore);
+        expect(await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: ctx.po.po_id } })).toBe(correctionsBefore);
+        const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lotA().slug }, select: { accepted_qty: true, hold_qty: true } });
+        expect([Number(lot.accepted_qty), Number(lot.hold_qty)]).toEqual([0, 0]);
+    });
+});
+
 describe("QC-21: posting dates and ledger guards with a fixed server clock (R1-F3, R2-F5, R3-F6)", () => {
     test("(a) receive with received_on in September posts HOLD to September and moves the existing October snapshot", async () => {
         setSystemTime(new Date("2026-10-05T03:00:00.000Z"));

@@ -1126,6 +1126,8 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
     if (!count) throw qcNotFound("Hitung sumber koreksi tidak ditemukan pada Incoming ini");
     const [lot] = await lockLots(tx, [count.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
+    // A RECEIVE correction ends the lot: its counts stay as history and no longer move HOLD or coverage.
+    if (lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
     if (count.corrections.length > 0) throw stateInvalid("Hitung sudah dikoreksi");
     const active = await tx.qCCount.findMany({
         where: { lot_id: lot.id, corrections: { none: {} } },
