@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Paperclip } from "lucide-react";
@@ -8,6 +8,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { RequestQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { showQCApiError } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCForm, QCFormError } from "../../components/qc-ui";
 import { useAttachmentUpload } from "../use.attachment";
 import { defaultQCAttachmentTitle } from "../qc-attachment-files";
@@ -35,14 +36,10 @@ export function AttachmentUploadDialog({
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | undefined>();
   const form = useForm<UploadFormValues>({ resolver: zodResolver(UploadFormSchema), defaultValues: { title: "" } });
-
-  // Each open and each close starts a new dialog session. A request answers only the session that sent it,
-  // so a slow upload cannot close a dialog that the officer opened later.
-  const session = useRef(0);
+  const startRequest = useQCDialogSession(open);
 
   // Reset only when the dialog opens. A version change after a 409 keeps the file and the error.
   useEffect(() => {
-    session.current += 1;
     if (!open) return;
     setFile(null);
     setFileError(undefined);
@@ -62,17 +59,17 @@ export function AttachmentUploadDialog({
       return;
     }
     form.clearErrors("root");
-    const started = session.current;
+    const isCurrent = startRequest();
     upload.mutate(
       { file, title, expected_version: ownerVersion },
       {
         onSuccess: () => {
-          if (session.current === started) onOpenChange(false);
+          if (isCurrent()) onOpenChange(false);
         },
         // Only title is a form field; every other issue and every non-field error (409, 403, 413)
         // shows on the dialog.
         onError: (error) => {
-          if (session.current === started) showQCApiError(error, form.setError, (path) => (path === "title" ? "title" : null));
+          if (isCurrent()) showQCApiError(error, form.setError, (path) => (path === "title" ? "title" : null));
         },
       },
     );

@@ -15,6 +15,7 @@ import { RequestQCIncomingSchema, validateQCIncomingRequest } from "@erp/shared/
 import { useIncomingCreate, useQCWarehouseOptions } from "../use.incoming";
 import { arrivalRoom, buildArrivalItems, type ArrivalRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, syncRows, todayInJakarta } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 type Values = { sj_number: string; sj_date: string; qc_warehouse_slug: string; notes: string; rows: ArrivalRow[] };
@@ -52,6 +53,7 @@ export function IncomingCreateDialog({ open, onOpenChange, po }: {
   const create = useIncomingCreate();
   const items = useMemo(() => (po.items ?? []).filter((item) => arrivalRoom(item) > 0), [po.items]);
   const form = useForm<Values>({ defaultValues: initialValues(items) });
+  const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
 
   const warehouses = useQCWarehouseOptions({ enabled: open, canReadWarehouse: has(PERMISSIONS.warehouse.read) });
@@ -85,12 +87,14 @@ export function IncomingCreateDialog({ open, onOpenChange, po }: {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       const incoming = await create.mutateAsync(body);
+      if (!isCurrent()) return;
       onOpenChange(false);
       if (has(PERMISSIONS.qc.incomingRead)) void navigate({ to: "/qc/incoming/$slug", params: { slug: incoming.slug } });
     } catch (error) {
-      showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 

@@ -15,6 +15,7 @@ import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming"
 import { useHandoverCreate, useHandoverEdit, useHandoverLotVersions } from "../use.handover";
 import { buildHandoverItems, handoverRoute, type HandoverItemRow } from "../handover-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 // A row keeps its display data; only lot_slug, expected_lot_version, and qty go on the wire.
@@ -80,6 +81,7 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
   const candidates = useIncomingList({ search: search || undefined, take: 25 }, open);
   const incoming = useIncomingDetail(open ? incomingSlug : undefined);
   const form = useForm<Values>({ defaultValues: { occurred_on: todayInJakarta(), notes: "", rows: savedRows(handover) } });
+  const startRequest = useQCDialogSession(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors, isSubmitting } = form.formState;
   const watched = form.watch("rows");
@@ -118,6 +120,7 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       // A row keeps the lot version from when it was added; after a 409 the reloaded version is sent.
       const versions = await lotVersions(values.rows.map((row) => row.incoming_slug));
@@ -125,10 +128,11 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
       const saved = handover
         ? await edit.mutateAsync({ ...current, expected_version: handover.version })
         : await create.mutateAsync(current);
+      if (!isCurrent()) return;
       onOpenChange(false);
       if (!handover && has(PERMISSIONS.qc.handoverRead)) void navigate({ to: "/qc/handover/$slug", params: { slug: saved.slug } });
     } catch (error) {
-      showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 

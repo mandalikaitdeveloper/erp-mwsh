@@ -14,6 +14,7 @@ import {
 import { useIncomingReceive } from "../use.incoming";
 import { buildReceiveItems, type ReceiveRow } from "../incoming-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
 
 type Values = { received_on: string; notes: string; rows: ReceiveRow[] };
@@ -49,6 +50,7 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming }: {
   const receive = useIncomingReceive(incoming.slug);
   const items = incoming.items ?? [];
   const form = useForm<Values>({ defaultValues: { received_on: todayInJakarta(), notes: "", rows: initialRows(items) } });
+  const startRequest = useQCDialogSession(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors, isSubmitting } = form.formState;
   const watched = form.watch("rows");
@@ -71,11 +73,13 @@ export function IncomingReceiveDialog({ open, onOpenChange, incoming }: {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       await receive.mutateAsync({ ...body, expected_version: incoming.version, expected_po_version: incoming.po.version });
+      if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 

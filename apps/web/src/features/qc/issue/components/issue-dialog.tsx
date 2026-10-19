@@ -17,6 +17,7 @@ import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming"
 import { useIssueCreate } from "../use.issue";
 import { buildIssueItems, issueLotAvailable, type IssueRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { ISSUE_PURPOSE, ISSUE_TYPE } from "../../components/qc-labels";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
@@ -87,6 +88,7 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
   const incoming = useIncomingDetail(open ? selected : undefined);
   const lots = useMemo(() => countedLots(incoming.data), [incoming.data]);
   const form = useForm<Values>({ defaultValues: blank() });
+  const startRequest = useQCDialogSession(open);
   const rows = useFieldArray({ control: form.control, name: "rows" });
   const { errors, isSubmitting } = form.formState;
   const values = form.watch();
@@ -130,12 +132,14 @@ export function IssueDialog({ open, onOpenChange, incomingSlug }: {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       const issue = await create.mutateAsync(body);
+      if (!isCurrent()) return;
       onOpenChange(false);
       if (has(PERMISSIONS.qc.issueRead)) void navigate({ to: "/qc/issue/$slug", params: { slug: issue.slug } });
     } catch (error) {
-      showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 

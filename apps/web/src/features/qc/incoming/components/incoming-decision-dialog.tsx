@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { useIncomingDecide } from "../use.incoming";
 import { buildDecisionItems, holdAfterDecision, type DecisionRow } from "../incoming-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 type Values = { rows: DecisionRow[] };
@@ -51,6 +52,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming }: {
   const decide = useIncomingDecide(incoming.slug);
   const lots = decidableLots(incoming);
   const form = useForm<Values>({ defaultValues: { rows: initialRows(lots) } });
+  const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
   const watched = form.watch("rows");
 
@@ -69,11 +71,13 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming }: {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       await decide.mutateAsync({ decision_items: items, expected_version: incoming.version });
+      if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 

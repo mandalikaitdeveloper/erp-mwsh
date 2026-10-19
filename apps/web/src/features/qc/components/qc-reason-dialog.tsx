@@ -7,6 +7,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { StockReasonSchema } from "@erp/shared/inventory/stock-condition/stock-condition.schema";
 import { applyQCIssues, showQCApiError } from "../qc-form";
+import { useQCDialogSession } from "../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "./qc-ui";
 
 type ReasonValues = { reason: string; confirmed: boolean };
@@ -37,6 +38,7 @@ export function QCReasonDialog({
 }) {
   const confirmId = useId();
   const form = useForm<ReasonValues>({ defaultValues: { reason: "", confirmed: false } });
+  const startRequest = useQCDialogSession(open);
   const { isSubmitting, errors } = form.formState;
 
   useEffect(() => {
@@ -53,11 +55,13 @@ export function QCReasonDialog({
       form.setError("confirmed", { type: "validate", message: "Centang konfirmasi sebelum melanjutkan" });
       return;
     }
+    const isCurrent = startRequest();
     try {
       await onSubmit(parsed.data);
+      if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null));
+      if (isCurrent()) showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null));
     }
   });
 

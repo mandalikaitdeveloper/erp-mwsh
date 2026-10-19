@@ -12,6 +12,7 @@ import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHand
 import { useHandoverReceive, useQCSurrenderOptions } from "../use.handover";
 import { handoverReceiptCheck } from "../handover-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 // matches holds the receipt check that the officer confirmed (handoverReceiptCheck), or "" when not confirmed.
@@ -34,6 +35,7 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
   const { has } = usePermissions();
   const receive = useHandoverReceive(handover.slug);
   const form = useForm<Values>({ defaultValues: { surrendered_by_user_slug: "", matches: "" } });
+  const startRequest = useQCDialogSession(open);
   // The API searches the accounts; the list shows one page, so an officer after it is found by a search.
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
@@ -71,11 +73,13 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
       applyQCIssues(checked.error.issues, form.setError, fieldPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       await receive.mutateAsync({ ...body, expected_version: handover.version, expected_revision: handover.revision });
+      if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      showQCApiError(error, form.setError, fieldPath);
+      if (isCurrent()) showQCApiError(error, form.setError, fieldPath);
     }
   });
 

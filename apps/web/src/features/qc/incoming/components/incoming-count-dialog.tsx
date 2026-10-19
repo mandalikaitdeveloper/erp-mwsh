@@ -13,6 +13,7 @@ import {
 import { useIncomingCount } from "../use.incoming";
 import { buildCountItems, canMatchSJ, type CountRow } from "../incoming-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
 
 type Values = { rows: CountRow[] };
@@ -57,6 +58,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
   const count = useIncomingCount(incoming.slug);
   const lots = lotRows(incoming);
   const form = useForm<Values>({ defaultValues: { rows: initialRows(lots) } });
+  const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
   const watched = form.watch("rows");
 
@@ -82,11 +84,13 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       await count.mutateAsync({ count_items: items, expected_version: incoming.version, expected_po_version: incoming.po.version });
+      if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 

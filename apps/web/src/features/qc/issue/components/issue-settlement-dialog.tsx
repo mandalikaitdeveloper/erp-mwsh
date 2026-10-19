@@ -8,6 +8,7 @@ import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO }
 import { useIssueSettle } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError } from "../../components/qc-ui";
 import { IssueEventRows, eventRowPath, eventRows, outstandingItems, syncEventRows } from "./issue-return-dialog";
 
@@ -28,6 +29,7 @@ export function IssueSettlementDialog({ open, onOpenChange, issue }: {
   const settle = useIssueSettle(issue.slug);
   const items = outstandingItems(issue);
   const form = useForm<Values>({ defaultValues: { reason: "", rows: eventRows(items) } });
+  const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
 
   useEffect(() => {
@@ -53,11 +55,13 @@ export function IssueSettlementDialog({ open, onOpenChange, issue }: {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       await settle.mutateAsync({ ...body, expected_version: issue.version });
+      if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 

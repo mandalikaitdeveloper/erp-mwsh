@@ -8,6 +8,7 @@ import { StockReasonSchema } from "@erp/shared/inventory/stock-condition/stock-c
 import type { ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useHandoverApproveQC, useHandoverApproveRM, useHandoverReject } from "../use.handover";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 type Values = { reason: string };
@@ -27,6 +28,7 @@ export function HandoverApprovalDialog({ open, onOpenChange, handover, decision 
   const approveRm = useHandoverApproveRM(handover.slug);
   const reject = useHandoverReject(handover.slug);
   const form = useForm<Values>({ defaultValues: { reason: "" } });
+  const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
   const stage = handover.pending_stage;
   const rejecting = decision === "reject";
@@ -37,6 +39,7 @@ export function HandoverApprovalDialog({ open, onOpenChange, handover, decision 
 
   const submit = form.handleSubmit(async ({ reason }) => {
     const target = { expected_version: handover.version, expected_revision: handover.revision };
+    const isCurrent = startRequest();
     try {
       if (rejecting) {
         const parsed = StockReasonSchema.safeParse(reason);
@@ -50,9 +53,10 @@ export function HandoverApprovalDialog({ open, onOpenChange, handover, decision 
       } else {
         await approveRm.mutateAsync(target);
       }
+      if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      showQCApiError(error, form.setError, reasonPath);
+      if (isCurrent()) showQCApiError(error, form.setError, reasonPath);
     }
   });
 

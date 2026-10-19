@@ -8,6 +8,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { showQCApiError } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCForm, QCFormError } from "../../components/qc-ui";
 import { useAttachmentDelete } from "../use.attachment";
 
@@ -33,6 +34,7 @@ export function AttachmentDeleteDialog({
 }) {
   const deleteAttachment = useAttachmentDelete(ownerType, ownerSlug);
   const form = useForm<DeleteFormValues>({ resolver: zodResolver(DeleteFormSchema), defaultValues: { reason: "" } });
+  const startRequest = useQCDialogSession(open);
 
   useEffect(() => {
     if (open) form.reset({ reason: "" });
@@ -40,13 +42,18 @@ export function AttachmentDeleteDialog({
 
   const submit = form.handleSubmit(({ reason }) => {
     form.clearErrors("root");
+    const isCurrent = startRequest();
     deleteAttachment.mutate(
       { attachment_slug: attachment.slug, expected_version: ownerVersion, reason },
       {
-        onSuccess: () => onOpenChange(false),
+        onSuccess: () => {
+          if (isCurrent()) onOpenChange(false);
+        },
         // Only reason is a form field; every other issue and every non-field error (409, 403, 413)
         // shows on the dialog.
-        onError: (error) => showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null)),
+        onError: (error) => {
+          if (isCurrent()) showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null));
+        },
       },
     );
   });

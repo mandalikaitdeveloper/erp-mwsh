@@ -9,6 +9,7 @@ import { RequestQCIssueSchema, validateQCIssueRequest, type ResponseQCIssueDTO }
 import { useIssueReturn } from "../use.issue";
 import { buildEventItems, type EventRow } from "../issue-forms";
 import { applyQCIssues, optionalText, showQCApiError, syncRows } from "../../qc-form";
+import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
 
 type Item = NonNullable<ResponseQCIssueDTO["items"]>[number];
@@ -84,6 +85,7 @@ export function IssueReturnDialog({ open, onOpenChange, issue }: {
   const recordReturn = useIssueReturn(issue.slug);
   const items = outstandingItems(issue);
   const form = useForm<Values>({ defaultValues: { notes: "", rows: eventRows(items) } });
+  const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
 
   useEffect(() => {
@@ -109,11 +111,13 @@ export function IssueReturnDialog({ open, onOpenChange, issue }: {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
+    const isCurrent = startRequest();
     try {
       await recordReturn.mutateAsync({ ...body, expected_version: issue.version });
+      if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
     }
   });
 
