@@ -7,8 +7,10 @@ import { createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext }
 export type CountedLot = { ctx: QcContext; incoming: ResponseQCIncomingDTO; lotSlug: string; lotId: string };
 
 export const receiveAndCount = async (ctx: QcContext, qty: number, decision: { good?: number; reject?: number } = {}): Promise<Omit<CountedLot, "ctx">> => {
-    const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: qty }] }), SYSTEM_ACTOR);
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } });
+    const { incoming } = await incomingService.create(createInput(ctx, {
+        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: qty }], expected_po_version: po.version,
+    }), SYSTEM_ACTOR);
     let current = (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty }],
