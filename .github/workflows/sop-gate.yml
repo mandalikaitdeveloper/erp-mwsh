@@ -2,7 +2,8 @@ name: SOP Gate
 
 # Enforces the monorepo gate automatically on every push / PR to main
 # (trunk-based — see docs/ai-development-flow.md). Four required jobs:
-#   sop-gate:            same commands as the local pre-push hook (lefthook.yml) —
+#   sop-gate:            workflow check, script tests, then `turbo run gate`. The repo
+#                         installs no Git hooks (docs/ai-development-flow.md §8.2).
 #                         turbo fans `gate` out per package:
 #                           BE (apps/api):    conventions + arch + typecheck
 #                           FE (apps/web):    conventions + arch + typecheck + logic tests

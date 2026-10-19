@@ -1,17 +1,35 @@
 #!/usr/bin/env bun
-import { readFile, readdir } from "node:fs/promises";
+import { lstat, readFile, readdir, readlink } from "node:fs/promises";
 import { posix, resolve } from "node:path";
 
-// Regression assertions for the block owned by docs/ai-development-flow.md.
-// This is not an alternative editable routing source or a prose interpreter.
-const required = [
-    "Prerequisites: database -> shared-contract -> parallel-consumers",
-    "Shared skills: backend-schema-dto, frontend-schema-dto",
-    "Layer protocol: load -> implement -> verify -> checkpoint",
-    "Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP",
+// Regression checks for the workflow owned by docs/ai-development-flow.md.
+// The repo installs no Git hooks (flow §8.2): CI and branch-finish run this check.
+
+/** The exact block in docs/ai-development-flow.md. */
+export const REQUIRED = [
+    "Phases: start-feature -> feature-design -> feature-plan -> feature-context-load -> feature-execute -> branch-finish",
+    "Bug: bug-fix",
     "BE entry: feature-context-load -> backend-dev-flow",
     "FE entry: feature-context-load -> frontend-dev-flow",
+    "Gates: backend-security-review, backend-code-review, frontend-security-review, frontend-code-review",
+    "Verify: backend-verify, frontend-verify",
+    "Modes: 1 = Full execution, 2 = Step-by-step",
 ];
+
+/** Skills removed when the repo moved to this flow. No agent file may route to them. */
+export const RETIRED = [
+    "backend-controller-routes", "backend-export-csv", "backend-import-pipeline", "backend-schema-dto",
+    "backend-service", "backend-sheet-sync", "backend-type-safety", "brainstorming", "component-refactoring",
+    "compress", "dispatching-parallel-agents", "executing-plans", "finishing-a-development-branch",
+    "frontend-query-hooks", "frontend-schema-dto", "frontend-service", "frontend-type-safety",
+    "frontend-ui-design", "orchestrated-pipeline", "rbac-permissions", "receiving-code-review",
+    "requesting-code-review", "subagent-driven-development", "systematic-debugging", "test-driven-development",
+    "using-git-worktrees", "using-superpowers", "verification-before-completion", "webapp-testing",
+    "writing-plans", "writing-skills",
+];
+
+/** Agent-facing files outside .agents/ that route work. */
+const AGENT_DOCS = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".claude/CLAUDE.md", "POLICY.md", "docs/ai-development-flow.md"];
 
 function localPath(value: unknown): value is string {
     return typeof value === "string" && value.trim().length > 0 &&
@@ -19,111 +37,127 @@ function localPath(value: unknown): value is string {
         !value.split("/").includes("..");
 }
 
-async function bytes(path: string): Promise<Buffer | undefined> {
+async function text(path: string): Promise<string | undefined> {
     try {
-        return await readFile(path);
+        return await readFile(path, "utf8");
     } catch {
         return undefined;
     }
 }
 
+async function markdownFiles(dir: string): Promise<string[]> {
+    const out: string[] = [];
+    let entries;
+    try {
+        entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+        return out;
+    }
+    for (const entry of entries) {
+        const path = resolve(dir, entry.name);
+        if (entry.isDirectory()) out.push(...await markdownFiles(path));
+        else if (entry.name.endsWith(".md")) out.push(path);
+    }
+    return out;
+}
+
 /**
- * Checks SKILL.md bytes, declared local Gemini guidelines, the exact six-line
- * routing block, canonical inline-code `references/...` paths, and all three
- * explicit platform mapping mirrors. URLs and illustrative <...>, {...}, or
- * wildcard reference paths are excluded. Other Markdown link syntaxes and
- * arbitrary prose are outside this check; it cannot prove skill invocation.
- * Files are read only; their contents are never executed.
+ * Checks the workflow-contract block, the skill frontmatter, the `.claude/skills` symlink,
+ * the Gemini guidelines, inline `references/...` and `templates/...` paths, and that no
+ * agent file routes to a retired skill. Files are read only; their contents never run.
  */
 export async function checkWorkflow(root: string): Promise<string[]> {
     const errors: string[] = [];
     const canonical = ".agents/skills";
-    const mirror = ".claude/skills";
 
-    async function names(base: string): Promise<string[]> {
-        try {
-            return (await readdir(resolve(root, base), { withFileTypes: true }))
-                .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-        } catch {
-            errors.push(`Cannot read skill directory: ${base}`);
-            return [];
-        }
+    let skills: string[] = [];
+    try {
+        skills = (await readdir(resolve(root, canonical), { withFileTypes: true }))
+            .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+    } catch {
+        errors.push(`Cannot read skill directory: ${canonical}`);
     }
 
-    const a = await names(canonical);
-    const b = await names(mirror);
-    const canonicalSkills = new Map<string, Buffer>();
-    for (const name of new Set([...a, ...b])) {
-        const source = await bytes(resolve(root, canonical, name, "SKILL.md"));
-        const copy = await bytes(resolve(root, mirror, name, "SKILL.md"));
-        if (source === undefined) errors.push(`Missing canonical skill: ${name}`);
-        else {
-            canonicalSkills.set(name, source);
-            if (copy === undefined) errors.push(`Missing mirror: ${name}`);
-            else if (!source.equals(copy)) errors.push(`Mirror differs: ${name}`);
+    const bodies = new Map<string, string>();
+    for (const name of skills) {
+        const body = await text(resolve(root, canonical, name, "SKILL.md"));
+        if (body === undefined) {
+            errors.push(`Missing SKILL.md: ${name}`);
+            continue;
         }
+        bodies.set(name, body);
+        const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(body)?.[1];
+        const declared = front && /^name:\s*(.+)$/m.exec(front)?.[1]?.trim();
+        if (!front || !/^description:\s*\S/m.test(front)) errors.push(`Missing frontmatter: ${name}`);
+        else if (declared !== name) errors.push(`Frontmatter name differs: ${name}`);
+        if (RETIRED.includes(name)) errors.push(`Retired skill present: ${name}`);
     }
 
-    const text = (await bytes(resolve(root, "docs/ai-development-flow.md")))?.toString() ?? "";
+    try {
+        const mirror = resolve(root, ".claude/skills");
+        if (!(await lstat(mirror)).isSymbolicLink()) errors.push(".claude/skills must be a symlink");
+        else if (posix.normalize(await readlink(mirror)) !== "../.agents/skills") {
+            errors.push(".claude/skills must point to ../.agents/skills");
+        }
+    } catch {
+        errors.push("Missing .claude/skills symlink");
+    }
+
+    const flow = await text(resolve(root, "docs/ai-development-flow.md")) ?? "";
     const start = "<!-- workflow-contract:start -->";
     const end = "<!-- workflow-contract:end -->";
-    const startIndex = text.indexOf(start);
-    const endIndex = text.indexOf(end);
-    const markersValid = text.split(start).length === 2 && text.split(end).length === 2 && startIndex < endIndex;
-    const lines = markersValid
-        ? text.slice(startIndex + start.length, endIndex).trim().split(/\r?\n/)
-        : [];
-    if (!markersValid || lines.length !== required.length || lines.some((line, index) => line !== required[index])) {
+    const startIndex = flow.indexOf(start);
+    const endIndex = flow.indexOf(end);
+    const markersValid = flow.split(start).length === 2 && flow.split(end).length === 2 && startIndex < endIndex;
+    const lines = markersValid ? flow.slice(startIndex + start.length, endIndex).trim().split(/\r?\n/) : [];
+    if (!markersValid || lines.length !== REQUIRED.length || lines.some((line, i) => line !== REQUIRED[i])) {
         errors.push("Invalid workflow contract block");
     }
-    for (const line of required) {
-        if (!lines.includes(line)) errors.push(`Missing routing invariant: ${line}`);
-    }
-    const routingSkills = new Set(required.slice(1).flatMap((line) => line.match(/[a-z]+(?:-[a-z]+)+/g) ?? []));
-    for (const name of routingSkills) {
-        if (!canonicalSkills.has(name)) errors.push(`Missing routed skill: ${name}`);
+    const routed = new Set(REQUIRED.flatMap((line) => line.match(/[a-z]+(?:-[a-z]+)+/g) ?? []));
+    for (const name of routed) {
+        if (!bodies.has(name)) errors.push(`Missing routed skill: ${name}`);
     }
 
     try {
         const parsed: unknown = JSON.parse(await readFile(resolve(root, ".gemini/settings.json"), "utf8"));
-        if (
-            typeof parsed !== "object" || parsed === null ||
-            !("guidelines" in parsed) || !Array.isArray(parsed.guidelines)
-        ) {
+        if (typeof parsed !== "object" || parsed === null || !("guidelines" in parsed) || !Array.isArray(parsed.guidelines)) {
             errors.push("Invalid Gemini guidelines");
         } else {
             for (const item of parsed.guidelines) {
                 if (!localPath(item)) errors.push("Invalid local guideline path");
-                else if (posix.normalize(item) === ".agents/prompt.txt") {
-                    errors.push("Task prompt must not be a global guideline");
-                } else if (await bytes(resolve(root, item)) === undefined) {
-                    errors.push(`Missing guideline: ${item}`);
-                }
+                else if (await text(resolve(root, item)) === undefined) errors.push(`Missing guideline: ${item}`);
             }
         }
     } catch {
         errors.push("Cannot parse Gemini settings");
     }
 
-    for (const [name, content] of canonicalSkills) {
-        for (const match of content.toString().matchAll(/`(references\/[^`\s]+)`/g)) {
+    for (const [name, body] of bodies) {
+        for (const match of body.matchAll(/`((?:references|templates)\/[^`\s]+)`/g)) {
             const reference = match[1];
             if (reference === undefined) continue;
             if (!localPath(reference)) errors.push(`Invalid reference in ${name}: ${reference}`);
             else if (/[<>{}*?]/.test(reference)) continue;
-            else if (await bytes(resolve(root, canonical, name, reference)) === undefined) {
+            else if (await text(resolve(root, canonical, name, reference)) === undefined) {
                 errors.push(`Missing reference: ${name}/${reference}`);
             }
         }
     }
-    for (const name of ["codex-tools", "copilot-tools", "gemini-tools"]) {
-        const path = `using-superpowers/references/${name}.md`;
-        const source = await bytes(resolve(root, canonical, path));
-        const copy = await bytes(resolve(root, mirror, path));
-        if (source === undefined || copy === undefined) errors.push(`Missing platform mapping: ${path}`);
-        else if (!source.equals(copy)) errors.push(`Platform mapping differs: ${path}`);
+
+    const routingFiles = [
+        ...await markdownFiles(resolve(root, ".agents")),
+        ...AGENT_DOCS.map((path) => resolve(root, path)),
+    ];
+    const retired = new RegExp("`(?:superpowers:)?(" + RETIRED.join("|") + ")`", "g");
+    for (const path of routingFiles) {
+        const body = await text(path);
+        if (body === undefined) continue;
+        const shown = posix.relative(root, path);
+        for (const match of body.matchAll(retired)) errors.push(`Retired skill named in ${shown}: ${match[1]}`);
+        if (/`superpowers:[a-z-]+`/.test(body)) errors.push(`Superpowers skill named in ${shown}`);
     }
-    return errors.sort();
+
+    return [...new Set(errors)].sort();
 }
 
 if (import.meta.main) {

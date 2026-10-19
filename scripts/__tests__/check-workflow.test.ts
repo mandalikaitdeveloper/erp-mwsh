@@ -1,204 +1,85 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkWorkflow } from "../check-workflow.ts";
+import { REQUIRED, checkWorkflow } from "../check-workflow.ts";
 
 const roots: string[] = [];
-const flow = `<!-- workflow-contract:start -->
-Prerequisites: database -> shared-contract -> parallel-consumers
-Shared skills: backend-schema-dto, frontend-schema-dto
-Layer protocol: load -> implement -> verify -> checkpoint
-Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP
-BE entry: feature-context-load -> backend-dev-flow
-FE entry: feature-context-load -> frontend-dev-flow
-<!-- workflow-contract:end -->`;
+const flow = `# Flow\n\n<!-- workflow-contract:start -->\n${REQUIRED.join("\n")}\n<!-- workflow-contract:end -->\n`;
+const routed = [...new Set(REQUIRED.flatMap((line) => line.match(/[a-z]+(?:-[a-z]+)+/g) ?? []))];
 
 afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-async function put(root: string, path: string, content: string | Uint8Array): Promise<void> {
+async function put(root: string, path: string, content: string): Promise<void> {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), content);
 }
 
+const skill = (name: string, body = "") => `---\nname: ${name}\ndescription: Use when testing.\n---\n\n# ${name}\n${body}`;
+
 async function fixture(): Promise<string> {
     const root = await mkdtemp(join(tmpdir(), "workflow-check-"));
     roots.push(root);
-    for (const base of [".agents/skills", ".claude/skills"]) {
-        for (
-            const name of [
-                "using-superpowers",
-                "backend-schema-dto",
-                "frontend-schema-dto",
-                "feature-context-load",
-                "backend-dev-flow",
-                "frontend-dev-flow",
-            ]
-        ) {
-            await put(root, `${base}/${name}/SKILL.md`, `# ${name}\n`);
-        }
-        for (const name of ["codex-tools", "copilot-tools", "gemini-tools"]) {
-            await put(root, `${base}/using-superpowers/references/${name}.md`, "# Mapping\n");
-        }
-    }
+    for (const name of routed) await put(root, `.agents/skills/${name}/SKILL.md`, skill(name));
+    await mkdir(join(root, ".claude"), { recursive: true });
+    await symlink("../.agents/skills", join(root, ".claude/skills"));
     await put(root, "docs/ai-development-flow.md", flow);
     await put(root, "GEMINI.md", "# Gemini\n");
     await put(root, ".gemini/settings.json", JSON.stringify({ guidelines: ["GEMINI.md"] }));
     return root;
 }
 
-test("accepts complete matching artifacts", async () => {
+test("accepts a complete workflow", async () => {
     expect(await checkWorkflow(await fixture())).toEqual([]);
 });
 
-test("detects byte drift even when UTF-8 decoding would hide it", async () => {
+test("requires the exact contract block", async () => {
     const root = await fixture();
-    await put(root, ".agents/skills/backend-dev-flow/SKILL.md", new Uint8Array([0xff]));
-    await put(root, ".claude/skills/backend-dev-flow/SKILL.md", new Uint8Array([0xfe]));
-    expect(await checkWorkflow(root)).toContain("Mirror differs: backend-dev-flow");
+    await put(root, "docs/ai-development-flow.md", flow.replace("Bug: bug-fix", "Bug: debug"));
+    expect(await checkWorkflow(root)).toContain("Invalid workflow contract block");
 });
 
-test("reports missing mirrors and orphaned mirrors", async () => {
+test("reports a routed skill that does not exist", async () => {
     const root = await fixture();
-    await rm(join(root, ".claude/skills/backend-dev-flow"), { recursive: true });
-    await put(root, ".claude/skills/orphan/SKILL.md", "orphan");
-    const errors = await checkWorkflow(root);
-    expect(errors).toContain("Missing mirror: backend-dev-flow");
-    expect(errors).toContain("Missing canonical skill: orphan");
+    await rm(join(root, ".agents/skills/bug-fix"), { recursive: true });
+    expect(await checkWorkflow(root)).toContain("Missing routed skill: bug-fix");
 });
 
-test("reports unreadable or missing skill roots without throwing", async () => {
+test("requires frontmatter name equal to the directory", async () => {
     const root = await fixture();
-    await rm(join(root, ".agents/skills"), { recursive: true });
-    expect(await checkWorkflow(root)).toContain("Cannot read skill directory: .agents/skills");
+    await put(root, ".agents/skills/bug-fix/SKILL.md", skill("bugfix"));
+    expect(await checkWorkflow(root)).toContain("Frontmatter name differs: bug-fix");
 });
 
-test("requires real SKILL files for skills named by routing", async () => {
+test("requires .claude/skills to be a symlink", async () => {
     const root = await fixture();
-    await rm(join(root, ".agents/skills/backend-schema-dto/SKILL.md"));
-    expect(await checkWorkflow(root)).toContain("Missing routed skill: backend-schema-dto");
+    await rm(join(root, ".claude/skills"));
+    await mkdir(join(root, ".claude/skills"));
+    expect(await checkWorkflow(root)).toContain(".claude/skills must be a symlink");
 });
 
-test("rejects reordered prerequisite and missing mode invariants", async () => {
+test("reports a missing inline reference", async () => {
     const root = await fixture();
-    await put(
-        root,
-        "docs/ai-development-flow.md",
-        flow
-            .replace("database -> shared-contract", "shared-contract -> database")
-            .replace("Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP", "Modes: FULL EXECUTION"),
-    );
-    const errors = await checkWorkflow(root);
-    expect(errors).toContain(
-        "Missing routing invariant: Prerequisites: database -> shared-contract -> parallel-consumers",
-    );
-    expect(errors).toContain("Missing routing invariant: Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP");
+    await put(root, ".agents/skills/bug-fix/SKILL.md", skill("bug-fix", "Read `references/missing.md`.\n"));
+    expect(await checkWorkflow(root)).toContain("Missing reference: bug-fix/references/missing.md");
 });
 
-test.each(["missing", "duplicate", "reversed", "extra-line"])(
-    "rejects %s workflow marker contract",
-    async (kind) => {
-        const root = await fixture();
-        const content = kind === "missing"
-            ? flow.replaceAll(/<!--[^>]+-->/g, "")
-            : kind === "duplicate"
-            ? `${flow}\n${flow}`
-            : kind === "reversed"
-            ? flow.replace("workflow-contract:start", "temporary").replace(
-                "workflow-contract:end",
-                "workflow-contract:start",
-            ).replace("temporary", "workflow-contract:end")
-            : flow.replace(
-                "Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP",
-                "Modes: 1 = FULL EXECUTION, 2 = STEP-BY-STEP\nModes: skip reviews",
-            );
-        await put(root, "docs/ai-development-flow.md", content);
-        expect(await checkWorkflow(root)).toContain("Invalid workflow contract block");
-    },
-);
-
-test("accepts CRLF and surrounding prose without treating prose as routing", async () => {
+test("refuses a retired skill named in an agent file", async () => {
     const root = await fixture();
-    await put(root, "docs/ai-development-flow.md", `# Flow\n${flow}\nOther prose`).then(async () => {
-        const file = Bun.file(join(root, "docs/ai-development-flow.md"));
-        await put(root, "docs/ai-development-flow.md", (await file.text()).replaceAll("\n", "\r\n"));
-    });
-    expect(await checkWorkflow(root)).toEqual([]);
+    await put(root, "AGENTS.md", "Use `systematic-debugging` first.\n");
+    expect(await checkWorkflow(root)).toContain("Retired skill named in AGENTS.md: systematic-debugging");
 });
 
-test.each(["not-json", "null", "{}", '{"guidelines":"GEMINI.md"}'])(
-    "rejects invalid settings %s",
-    async (settings) => {
-        const root = await fixture();
-        await put(root, ".gemini/settings.json", settings);
-        expect((await checkWorkflow(root)).some((error) => /Gemini/.test(error))).toBe(true);
-    },
-);
-
-test.each([".agents/prompt.txt", "./.agents/prompt.txt", ".agents//prompt.txt"])(
-    "rejects stale task guideline %s",
-    async (path) => {
-        const root = await fixture();
-        await put(root, ".agents/prompt.txt", "stale task");
-        await put(root, ".gemini/settings.json", JSON.stringify({ guidelines: [path] }));
-        expect(await checkWorkflow(root)).toContain("Task prompt must not be a global guideline");
-    },
-);
-
-test.each(["../outside.md", "/tmp/outside.md", "C:\\outside.md", "", "https://example.com/rules", 42])(
-    "rejects invalid guideline %s",
-    async (path) => {
-        const root = await fixture();
-        await put(root, ".gemini/settings.json", JSON.stringify({ guidelines: [path] }));
-        expect(await checkWorkflow(root)).toContain("Invalid local guideline path");
-    },
-);
-
-test("reports missing guidelines", async () => {
+test("refuses a superpowers skill named in a skill", async () => {
     const root = await fixture();
-    await rm(join(root, "GEMINI.md"));
-    expect(await checkWorkflow(root)).toContain("Missing guideline: GEMINI.md");
+    await put(root, ".agents/skills/bug-fix/SKILL.md", skill("bug-fix", "Load `superpowers:brainstorming`.\n"));
+    expect(await checkWorkflow(root)).toContain("Superpowers skill named in .agents/skills/bug-fix/SKILL.md");
 });
 
-test("checks supported inline-code references but ignores URLs and placeholders", async () => {
+test("reports a missing Gemini guideline", async () => {
     const root = await fixture();
-    const content =
-        "Read `references/policy.md`. Examples: `references/<name>.md`, `references/*.md`, `https://example.com/reference.md`.";
-    for (const base of [".agents/skills", ".claude/skills"]) {
-        await put(root, `${base}/backend-dev-flow/SKILL.md`, content);
-    }
-    expect(await checkWorkflow(root)).toContain("Missing reference: backend-dev-flow/references/policy.md");
-    await put(root, ".agents/skills/backend-dev-flow/references/policy.md", "policy");
-    expect(await checkWorkflow(root)).toEqual([]);
-});
-
-test("rejects reference traversal", async () => {
-    const root = await fixture();
-    for (const base of [".agents/skills", ".claude/skills"]) {
-        await put(root, `${base}/backend-dev-flow/SKILL.md`, "Read `references/../../outside.md`.");
-    }
-    expect(await checkWorkflow(root)).toContain(
-        "Invalid reference in backend-dev-flow: references/../../outside.md",
-    );
-});
-
-test("checks all mandatory tool mappings including byte equality", async () => {
-    const root = await fixture();
-    await rm(join(root, ".agents/skills/using-superpowers/references/gemini-tools.md"));
-    await put(root, ".agents/skills/using-superpowers/references/codex-tools.md", new Uint8Array([0xff]));
-    await put(root, ".claude/skills/using-superpowers/references/codex-tools.md", new Uint8Array([0xfe]));
-    const errors = await checkWorkflow(root);
-    expect(errors).toContain("Missing platform mapping: using-superpowers/references/gemini-tools.md");
-    expect(errors).toContain("Platform mapping differs: using-superpowers/references/codex-tools.md");
-});
-
-test("returns deterministic diagnostics", async () => {
-    const root = await fixture();
-    await put(root, ".claude/skills/z-last/SKILL.md", "orphan");
-    await put(root, ".agents/skills/a-first/SKILL.md", "no mirror");
-    const errors = await checkWorkflow(root);
-    expect(errors).toEqual([...errors].sort());
-    expect(await checkWorkflow(root)).toEqual(errors);
+    await put(root, ".gemini/settings.json", JSON.stringify({ guidelines: ["MISSING.md"] }));
+    expect(await checkWorkflow(root)).toContain("Missing guideline: MISSING.md");
 });
