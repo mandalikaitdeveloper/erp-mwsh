@@ -70,6 +70,7 @@ Perubahan R1 pada plan:
 5. Test slot: test migration Purchase yang dijaga hanya berjalan pada flamboyan_test. Q00 mencatat slot terpisah untuk suite tersebut. Dua test seed forecast (#113) dan dua test migration Purchase (#139) gagal di main; Q00 mencatatnya sebagai baseline, bukan regresi QC.
 6. Kontrak §QC permission (baris konfigurasi akses) diperbarui ke model Role (Jabatan).
 7. Review plan r1 (REVISE, 4 medium) diperbaiki: F1 permission-scopes pada Q02, F2 task Q12R dan Q16R, F3 RED rollback snapshot bulan berikutnya pada Q06 dan Q11, F4 test reader forecast pada Q03.
+8. Review plan r2 (REVISE, 1 medium) diperbaiki: F5 skenario QC-21 memakai jam server tetap dan tanggal posting kontrak, tanpa backdate count.
 
 ## Spec dan dependency
 
@@ -125,7 +126,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - [ ] **Langkah 5:** Catat scope all-category PO receivable, gudang QC yang akan dipilih, serta policy serah terima langsung yang disetujui pada spec.
 
 **Verification:**
-- Cwd apps/api: bun test --serial src/test/purchase/receipt/receipt.service.test.ts src/test/purchase/po/po.service.test.ts → baseline lulus.
+- Cwd apps/api: bun test --serial src/test/purchase/receipt/receipt.service.test.ts src/test/purchase/po/po.service.test.ts src/test/inventory/stock-condition/stock-ledger.test.ts → baseline lulus.
 - Cwd packages/shared: bun test src/purchase/receipt/receipt.schema.test.ts src/purchase/po/po.schema.test.ts → baseline lulus.
 - Report memiliki SHA prerequisite dan test slot; kegagalan baseline menghentikan implementasi untuk investigasi.
 
@@ -316,7 +317,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - Modify: apps/api/src/modules/application/purchase/discrepancy/discrepancy.service.ts.
 - Create: apps/api/src/test/qc/incoming/incoming.count.test.ts.
 
-- [ ] **Langkah 1:** Tulis RED centang sesuai SJ, selisih 100 ke 98, actual nol, kelebihan, retry, serta correction yang mempunyai transaksi turunan. Tambahkan RED integrasi QC-21 (R1-F3): count negatif pada bulan lalu dengan HOLD cukup pada bulan posting, tetapi tidak cukup pada snapshot bulan berikutnya. Request ditolak, dan PO, lot, movement, receipt correction, serta audit tidak berubah.
+- [ ] **Langkah 1:** Tulis RED centang sesuai SJ, selisih 100 ke 98, actual nol, kelebihan, retry, serta correction yang mempunyai transaksi turunan. Tambahkan RED integrasi QC-21 (R1-F3, R2-F5) dengan jam server tetap melalui setSystemTime, misalnya 2026-10-05 Asia/Jakarta. Count dan correction memakai occurred_on server, jadi test tidak mem-backdate count. (a) Receive dengan received_on 2026-09-28 memposting HOLD ke September dan propagasi ke snapshot Oktober yang sudah ada. (b) Goods Issue Oktober menurunkan HOLD bebas, lalu count negatif melebihi sisa. Ledger menolak dengan STOCK_INSUFFICIENT, dan PO, lot, movement, receipt correction, serta audit tidak berubah.
 
 - [ ] **Langkah 2:** Posting QCCount dan PurchaseReceiptQuantityCorrection immutable dengan delta aktual terhadap penerimaan yang sudah diakui. SJ/receipt awal tetap tersimpan.
 
@@ -329,7 +330,8 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 **Verification:**
 - Cwd apps/api: bun test --serial src/test/qc/incoming/incoming.count.test.ts src/test/purchase/po/po.coverage.test.ts → RED lalu GREEN.
 - QC-05/QC-06/QC-07/QC-21/QC-22/QC-23: PO kembali PARTIALLY_RECEIVED dengan sisa 2 dan audit sesuai.
-- QC-21: kasus snapshot bulan berikutnya menolak seluruh transaksi; assertion membaca ulang PO, lot, movement, correction, dan audit dari DB.
+- QC-21: kasus (b) menolak seluruh transaksi dengan STOCK_INSUFFICIENT dari ledger; assertion membaca ulang PO, lot, movement, correction, dan audit dari DB. Kasus (a) membuktikan propagasi snapshot oleh posting QC bertanggal.
+- Debit QC selalu memakai tanggal server, jadi debit QC tidak membuat snapshot sesudahnya negatif melalui backdate. Guard snapshot berikutnya untuk debit backdate dibuktikan oleh test ledger PR #145 (apps/api/src/test/inventory/stock-condition/stock-ledger.test.ts, "rejects a backdated OUT that makes a later period negative"). Q00 menjalankan ulang test tersebut sebagai baseline.
 
 **Checkpoint:** Commit: feat(qc): reconcile counts and reopen supplier shortages.
 
@@ -464,7 +466,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - Create: apps/api/src/test/qc/handover/handover.receive.test.ts.
 - Create: apps/api/src/test/qc/handover/handover.print.test.ts.
 
-- [ ] **Langkah 1:** Tulis RED receive sebelum approved, receipt ganda, qty fisik tidak sesuai, dan kegagalan sisi stok RM. Tambahkan RED transfer dan reverse dua sisi (R1-F3): satu sisi gagal guard saldo pada snapshot bulan berikutnya, lalu sisi lain, alokasi, status handover, dan audit tidak berubah.
+- [ ] **Langkah 1:** Tulis RED receive sebelum approved, receipt ganda, qty fisik tidak sesuai, dan kegagalan sisi stok RM. Tambahkan RED transfer dan reverse dua sisi (R1-F3, R2-F5) dengan jam server tetap: satu sisi gagal guard saldo ledger pada periode server, misalnya RM GOOD tujuan sudah dipakai sebelum reverse. Sisi lain, alokasi, status handover, dan audit tidak berubah.
 
 - [ ] **Langkah 2:** Implementasikan konfirmasi penuh sesuai revision dalam satu transaksi. Debit QC GOOD/lot, credit RM GOOD, konsumsi alokasi, serta simpan pelaksana, movement, dan audit.
 
