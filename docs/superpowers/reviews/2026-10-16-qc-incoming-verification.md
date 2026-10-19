@@ -390,3 +390,59 @@ Hook pre-commit (parity, check-affected) lulus pada kedua commit; tanpa `--no-ve
 
 - Belum Ready for PR: D1 dan D2 terbuka, dan `git diff --check` memerlukan keputusan koordinator.
 - CI pada commit PR belum ada. Otorisasi deploy pengguna belum ada.
+
+## Integration C — perbaikan D1 dan D2
+
+Worker: claude:claude-opus-5-5, Orca task `task_349e3b38d361`, dispatch `ctx_8210d46d47a7`. Mode 1 (FULL). Base `fe86c447`. Sesi Integration B yang sudah dilepas membuat `c1a40400` dan `cc0b90ea` sebelum dispatch ini. Koordinator menghentikan sesi itu. Integration C memeriksa kedua commit dan melengkapinya.
+
+### Commit
+
+| SHA | Item |
+| --- | --- |
+| c1a40400 | D1 (Integration B): `qc_lots.counted_at` ditulis `NOW() AT TIME ZONE 'UTC'`. |
+| cc0b90ea | D2 (Integration B): reset dialog Goods Issue memakai baris lot dari Incoming yang ada di cache. |
+| e5c04936 | D1: pola yang sama untuk semua raw write QC (`updated_at` pada receive, count, decision, Goods Issue, return, settlement, alokasi/receive/reverse handover, owner attachment). Test `qc.session-time-zone.test.ts`. |
+| dcdbb84c | D2: `Posting Pengeluaran` nonaktif selama form tidak punya baris lot. Dua test komponen tambahan. |
+| 805146a9 | Hasil re-run UIT UQC-10, UQC-11, UQC-14 dan screenshot `int-c/`. |
+
+### Bukti RED → GREEN
+
+- D1: `src/test/qc/qc.session-time-zone.test.ts` menjalankan setiap transaksi service dengan `SET LOCAL TIME ZONE 'Asia/Jakarta'` dan membaca timestamp lewat Prisma. Versi awal test (2 kasus) pada `fe86c447`: 2 fail (+7 jam). Pada `cc0b90ea` (hanya `counted_at` diperbaiki): 0 pass, 8 fail. Sesudah `e5c04936`: 8 pass, 0 fail. Test `incoming.count.test.ts` dari `c1a40400` hanya membuktikan kasus ini jika time zone server bukan UTC.
+- D2: `apps/web/src/test/qc/issue/issue-dialog.test.tsx` me-render `IssueDialog` asli. Terhadap komponen `fe86c447`: 2 fail (baris lot dengan cache, tombol nonaktif tanpa baris), 1 pass (Incoming dimuat sesudah dialog terbuka, regression guard). Sesudah `dcdbb84c`: 3 pass.
+- Log: `.superpowers/pipeline/qc/int-c/logs/` (`d1-red*.log`, `d1-green*.log`, `d2-red*.log`, `d2-green.log`).
+
+### Browser UIT (re-run)
+
+- Lingkungan sama dengan Integration B: seed project, fixture F1–F6, actor A1–A11, stub S3, Chromium 1440 × 900, time zone `Asia/Jakarta`. Code `dcdbb84c`.
+- Harness membuka dialog Goods Issue hanya lewat `Keluarkan Barang` pada `/qc/incoming/$slug`, tanpa workaround.
+- Kasus setup UQC-P1, UQC-01–09, UQC-20: Pass lagi. Kasus target UQC-10, UQC-11, UQC-14: Pass.
+- D1 di UI: `counted_at` `2026-10-19T08:21:43.083Z`, `created_at` hitung `08:21:43.089Z` (6 ms). Baris lot menampilkan `Dihitung 19 Okt 2026, 15.21 WIB`, sama dengan jam dinding.
+- Total UIT: 35 Pass, 0 Fail, 0 Not run.
+- Proses: stub S3, API, dan web dihentikan dengan SIGTERM. Tidak ada proses yang tersisa, dan tidak ada listener di port 3000, 3001, 9555 (`.superpowers/pipeline/qc/int-c/logs/shutdown-proof.txt`).
+
+### Test slot
+
+- Owner: Integration C. Target `flamboyan_stock_test` dan Redis db 4, divalidasi sebelum setiap runner, seed, dan server. Baseline `pg_dump -Fc` sebelum seed: `.superpowers/pipeline/qc/int-c/slot-baseline.dump`.
+- Sesudah runner DB terakhir: reset schema `public` dengan guard nama database, `pg_restore --exit-on-error --single-transaction` exit 0. Hasil: 98 migration, 2 akun, 0 `qc_incomings`, 0 `purchase_orders`. Redis db 4 `dbsize` 0. Slot dilepas.
+
+### Gate
+
+Code SHA yang diuji: `805146a9` (source aplikasi sama dengan `dcdbb84c`). Log: `.superpowers/pipeline/qc/int-c/logs/gates/`.
+
+| Cwd | Perintah | Exit | Hasil |
+| --- | --- | --- | --- |
+| apps/api | `bun run gate` | 0 | conventions, arch (22 pass), typecheck lulus |
+| apps/api | `bun test --serial src/test/qc src/test/purchase src/test/warehouse` (test slot) | 0 | 660 pass, 0 fail, 50 file |
+| apps/web | `bun run gate` | 0 | 237 file, 1676 test pass |
+| apps/web | `bun run test:ui` | 0 | 153 file, 1080 test pass |
+| apps/web | `bun run build` | 0 | Build lulus |
+| root | `bun run check:parity` | 0 | 0 error, 0 warn |
+| root | `bun run check:security` | 0 | PASS (293 file berubah, 2 scope security) |
+| root | `git diff --check 005858f9..HEAD` | 0 | Tidak ada temuan |
+
+Hook pre-commit (parity, check-affected) lulus pada setiap commit; tanpa `--no-verify` dan tanpa `git stash`.
+
+### Status
+
+- D1 dan D2 tertutup. UIT 35 Pass, 0 Fail.
+- Belum ada CI pada commit PR dan belum ada otorisasi deploy pengguna.
