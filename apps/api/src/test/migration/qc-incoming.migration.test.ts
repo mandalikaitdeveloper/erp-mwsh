@@ -135,7 +135,7 @@ describe(`Migration ${MIGRATION_NAME}: files and catalog`, () => {
     const names = (await readdir(MIGRATIONS_DIR)).filter((name) => /^\d{14}_/.test(name)).sort();
     expect(names).toContain(MIGRATION_NAME);
     expect(names.indexOf(MIGRATION_NAME)).toBeGreaterThan(names.indexOf("20261016130000_position_name_index"));
-    expect(names.at(-1)).toBe(MIGRATION_NAME);
+    expect(names.indexOf(MIGRATION_NAME)).toBeLessThan(names.indexOf("20261019110000_qc_list_indexes"));
   });
 
   test("every QC table exists", async () => {
