@@ -11,7 +11,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount } from "../use.incoming";
-import { buildCountItems, type CountRow } from "../incoming-forms";
+import { buildCountItems, canMatchSJ, type CountRow } from "../incoming-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
 
@@ -66,9 +66,15 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
 
   // A newer lot version after a 409 reload is sent with the next attempt.
   const versions = new Map(lots.map(({ lot }) => [lot.slug, lot.version]));
+  // A reload can add a lot to an item; a hidden "sesuai SJ" choice is then not sent.
+  const sjLots = new Set(lots.filter(({ item }) => canMatchSJ(item)).map(({ lot }) => lot.slug));
 
   const submit = form.handleSubmit(async (values) => {
-    const current = values.rows.map((row) => ({ ...row, expected_lot_version: versions.get(row.lot_slug) ?? row.expected_lot_version }));
+    const current = values.rows.map((row) => ({
+      ...row,
+      expected_lot_version: versions.get(row.lot_slug) ?? row.expected_lot_version,
+      matches_sj: row.matches_sj && sjLots.has(row.lot_slug),
+    }));
     const { items, wireRows } = buildCountItems(current);
     const mapPath = pathMapper(wireRows);
     const checked = CountCheckSchema.safeParse({ count_items: items });
@@ -99,7 +105,8 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
             const index = watched.findIndex((entry) => entry.lot_slug === lot.slug);
             const row = watched[index];
             if (!row) return null;
-            const differs = row.include && !row.matches_sj;
+            const canMatch = sjLots.has(lot.slug);
+            const differs = row.include && !(row.matches_sj && canMatch);
             const above = differs && (row.actual_qty ?? 0) > lot.accepted_qty;
             return (
               <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
@@ -112,10 +119,13 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
                 </p>
                 <div className="flex flex-wrap gap-4">
                   <CheckboxForm name={`rows.${index}.include`} control={form.control} label="Catat hitung lot ini" />
-                  {row.include && (
+                  {row.include && canMatch && (
                     <CheckboxForm name={`rows.${index}.matches_sj`} control={form.control} label="Jumlah fisik sesuai SJ" error={errors.rows?.[index]?.matches_sj} />
                   )}
                 </div>
+                {row.include && !canMatch && (
+                  <p className="text-xs text-muted-foreground">Item ini punya beberapa lot. Isi jumlah aktual per lot.</p>
+                )}
                 {differs && (
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     <InputForm name={`rows.${index}.actual_qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah aktual" />

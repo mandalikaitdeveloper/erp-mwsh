@@ -49,6 +49,10 @@ export const buildReceiveItems = (rows: readonly ReceiveRow[]) =>
     return item;
   });
 
+// "Sesuai SJ" uses the SJ quantity of the Incoming item. The SJ gives no split per lot, so the API
+// accepts matches_sj only for an item with one lot; several lots need an actual quantity per lot.
+export const canMatchSJ = (item: { lots: readonly unknown[] }): boolean => item.lots.length === 1;
+
 // Count: "sesuai SJ" records actual = SJ, so the request carries no actual quantity or reason.
 export const buildCountItems = (rows: readonly CountRow[]) =>
   keepRows(rows, (row) => row.include, (row): QCIncomingCountItemInputDTO => {

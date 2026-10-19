@@ -5,6 +5,7 @@ import {
   buildCountItems,
   buildDecisionItems,
   buildReceiveItems,
+  canMatchSJ,
   holdAfterDecision,
 } from "@/features/qc/incoming/incoming-forms";
 
@@ -102,5 +103,14 @@ describe("arrivalRoom", () => {
   test("never negative, and uses open_qty when the PO has no QC summary", () => {
     expect(arrivalRoom({ open_qty: 10, qc: { ...qc, supplier_open_qty: 5, active_incoming_qty: 8 } })).toBe(0);
     expect(arrivalRoom({ open_qty: 7.5 })).toBe(7.5);
+  });
+});
+
+describe("canMatchSJ", () => {
+  // The SJ quantity belongs to the Incoming item; the API refuses matches_sj for an item with several lots.
+  test("allows sesuai SJ only for an item with one lot", () => {
+    expect(canMatchSJ({ lots: [{ slug: "lot-1" }] })).toBe(true);
+    expect(canMatchSJ({ lots: [{ slug: "lot-1" }, { slug: "lot-2" }] })).toBe(false);
+    expect(canMatchSJ({ lots: [] })).toBe(false);
   });
 });
