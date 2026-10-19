@@ -19,7 +19,7 @@ afterEach(cleanupQcIncoming);
 
 type Incoming = Awaited<ReturnType<typeof incomingService.receive>>["incoming"];
 
-/** Receives the given batches of item 0 and counts the listed lots as matching the SJ. */
+/** Receives the given batches of item 0 and counts the listed lots without a difference (several batches give an explicit actual_qty). */
 const countedIncoming = async (ctx: QcContext, batches: number[], countBatches = batches.map((_qty, index) => index)): Promise<Incoming> => {
     const total = batches.reduce((sum, qty) => sum + qty, 0);
     const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: total }] }), SYSTEM_ACTOR);
@@ -32,7 +32,10 @@ const countedIncoming = async (ctx: QcContext, batches: number[], countBatches =
     if (toCount.length > 0) {
         current = (await incomingService.recordCounts(incoming.slug, {
             expected_version: current.version, expected_po_version: current.po.version, idempotency_key: crypto.randomUUID(),
-            count_items: toCount.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: true })),
+            count_items: toCount.map((lot) => ({
+                lot_slug: lot.slug, expected_lot_version: lot.version,
+                ...(batches.length === 1 ? { matches_sj: true } : { matches_sj: false, actual_qty: lot.received_qty, reason: "Hitung per batch" }),
+            })),
         }, SYSTEM_ACTOR)).incoming;
     }
     return current;

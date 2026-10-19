@@ -375,3 +375,63 @@ describe("QC-21: posting dates and ledger guards with a fixed server clock (R1-F
         expect(after.lot).toMatchObject({ hold: 100, version: 1 });
     });
 });
+
+describe("matches_sj uses the SJ quantity of the Incoming item (code-be r1 F1)", () => {
+    test("SJ 100, received 98, matches SJ → actual 100, delta +2 under the count guard, PO coverage closes", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const received = await receivedLot(ctx, 100, 98);
+        expect(received.po.status).toBe("PARTIALLY_RECEIVED");
+        expect(received.summary.supplier_open_qty).toBe(2);
+        const { incoming } = await incomingService.recordCounts(received.slug, countInput(received, { matches_sj: true }), SYSTEM_ACTOR);
+
+        expect(lotOf(incoming).counts[0]).toMatchObject({ matches_sj: true, expected_qty: 100, previous_qty: 98, actual_qty: 100, delta_qty: 2 });
+        expect(lotOf(incoming)).toMatchObject({ received_qty: 98, accepted_qty: 100, hold_qty: 100 });
+        expect(incoming.items?.[0]).toMatchObject({ sj_qty: 100, accepted_qty: 100, difference_qty: 0 });
+        expect(incoming.summary).toMatchObject({ count_adjustment_qty: 2, supplier_open_qty: 0 });
+        expect(incoming.po).toMatchObject({ status: "RECEIVED", version: received.po.version + 1 });
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(100);
+        const correction = await prisma.purchaseReceiptQuantityCorrection.findFirstOrThrow({ where: { po_id: ctx.po.po_id } });
+        expect(Number(correction.delta_qty)).toBe(2);
+        expect(correction.over_receipt_reason).toBeNull();
+    });
+
+    test("SJ above the PO remainder: matches SJ uses the same over-receipt guard as an explicit count", async () => {
+        // PO 100, SJ 120 (allocation 100), received 100 → SJ 120 is delta +20 against remaining 0.
+        const ctx = await seedQcContext({ ordered: [100] });
+        const received = await receivedLot(ctx, 120, 100);
+        const before = await snapshot(ctx, received);
+        await expect(incomingService.recordCounts(received.slug, countInput(received, { matches_sj: true }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
+        expect(await snapshot(ctx, received)).toEqual(before);
+    });
+
+    test("an item with several lots refuses matches SJ and needs an explicit actual quantity", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const { incoming: created } = await incomingService.create(createInput(ctx, {
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
+        }), SYSTEM_ACTOR);
+        const received = (await incomingService.receive(created.slug, {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [
+                { po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 40, supplier_batch: "B-1" },
+                { po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 60, supplier_batch: "B-2" },
+            ],
+        }, SYSTEM_ACTOR)).incoming;
+        const lots = received.items![0]!.lots;
+        expect(lots).toHaveLength(2);
+        const input = (matches: boolean) => ({
+            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: lots.map((lot) => ({
+                lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: matches,
+                ...(!matches && { actual_qty: lot.received_qty, reason: "Hitung per batch" }),
+            })),
+        });
+        await expect(incomingService.recordCounts(received.slug, input(true), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
+        expect(await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } })).toBe(0);
+
+        const { incoming } = await incomingService.recordCounts(received.slug, input(false), SYSTEM_ACTOR);
+        expect(incoming.items![0]!.lots.map((lot) => lot.counts[0]?.delta_qty)).toEqual([0, 0]);
+        expect(incoming.status).toBe("QUALITY_CHECK");
+    });
+});

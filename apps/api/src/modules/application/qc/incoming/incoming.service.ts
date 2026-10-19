@@ -940,12 +940,23 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
+        // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
+        // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
+        const sjItems = await tx.qCIncomingItem.findMany({
+            where: { id: { in: [...new Set([...lots.values()].map((lot) => lot.incoming_item_id))] } },
+            select: { id: true, sj_qty: true, _count: { select: { lots: true } } },
+        });
+        const sjReference = new Map(sjItems.map((item) => [item.id, item._count.lots === 1 ? item.sj_qty : null]));
 
         const counts = data.count_items.map((row) => {
             const lot = lots.get(row.lot_slug)!;
             // A recount needs the whole custody in HOLD; decisions, issues, loans, and handovers block it.
             if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan, pengeluaran, atau penyerahan`);
-            const expected = lot.received_qty;
+            const sjQty = sjReference.get(lot.incoming_item_id) ?? null;
+            if (row.matches_sj && sjQty === null) {
+                throw quantityMismatch(`Item lot ${lot.lot_code} memiliki beberapa batch; isi jumlah aktual per lot`);
+            }
+            const expected = sjQty ?? lot.received_qty;
             const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
             const delta = actual.minus(lot.accepted_qty);
             if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
