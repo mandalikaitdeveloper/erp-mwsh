@@ -301,7 +301,7 @@ async function applyAllocationChanges(tx: QCClient, changes: Map<string, Prisma.
     if (rows.length === 0) return;
     await tx.$executeRaw`
         UPDATE qc_lots AS lot
-        SET allocated_good_qty = lot.allocated_good_qty + change.delta, version = lot.version + 1, updated_at = NOW()
+        SET allocated_good_qty = lot.allocated_good_qty + change.delta, version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
         FROM (VALUES ${Prisma.join(rows)}) AS change(id, delta)
         WHERE lot.id = change.id
     `;
@@ -693,7 +693,7 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
         await tx.$executeRaw`
             UPDATE qc_lots AS lot
             SET good_qty = lot.good_qty - change.qty, allocated_good_qty = lot.allocated_good_qty - change.qty,
-                handed_over_qty = lot.handed_over_qty + change.qty, version = lot.version + 1, updated_at = NOW()
+                handed_over_qty = lot.handed_over_qty + change.qty, version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM (VALUES ${Prisma.join(changes)}) AS change(id, qty)
             WHERE lot.id = change.id
         `;
@@ -759,7 +759,7 @@ export const reverse = async (slug: string, data: ReverseHandoverInput, actor: Q
         await tx.$executeRaw`
             UPDATE qc_lots AS lot
             SET good_qty = lot.good_qty + change.qty, handed_over_qty = lot.handed_over_qty - change.qty,
-                version = lot.version + 1, updated_at = NOW()
+                version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM (VALUES ${Prisma.join(changes)}) AS change(id, qty)
             WHERE lot.id = change.id
         `;

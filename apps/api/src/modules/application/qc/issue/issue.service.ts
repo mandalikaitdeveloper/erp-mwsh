@@ -281,7 +281,7 @@ async function applyLotChanges(tx: QCClient, changes: readonly LotChange[]): Pro
         UPDATE qc_lots AS lot
         SET good_qty = lot.good_qty + change.good, hold_qty = lot.hold_qty + change.hold, reject_qty = lot.reject_qty + change.reject,
             issued_permanent_qty = lot.issued_permanent_qty + change.issued, loan_outstanding_qty = lot.loan_outstanding_qty + change.loan,
-            version = lot.version + 1, updated_at = NOW()
+            version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
         FROM (VALUES ${Prisma.join(rows)}) AS change(id, good, hold, reject, issued, loan)
         WHERE lot.id = change.id
     `;
@@ -485,12 +485,12 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
         const itemChanges = rows.map(({ item, qty }) => Prisma.sql`(${item.id}::uuid, ${qty.toFixed(2)}::numeric)`);
         if (kind === "RETURN") {
             await tx.$executeRaw`
-                UPDATE qc_issue_items AS item SET returned_qty = item.returned_qty + change.qty, updated_at = NOW()
+                UPDATE qc_issue_items AS item SET returned_qty = item.returned_qty + change.qty, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(itemChanges)}) AS change(id, qty) WHERE item.id = change.id
             `;
         } else {
             await tx.$executeRaw`
-                UPDATE qc_issue_items AS item SET settled_qty = item.settled_qty + change.qty, updated_at = NOW()
+                UPDATE qc_issue_items AS item SET settled_qty = item.settled_qty + change.qty, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(itemChanges)}) AS change(id, qty) WHERE item.id = change.id
             `;
         }

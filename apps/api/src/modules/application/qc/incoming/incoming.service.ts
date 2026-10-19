@@ -862,7 +862,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         ).toFixed(2)}::numeric)`);
         await tx.$executeRaw`
             UPDATE qc_incoming_items AS item
-            SET allocated_qty = 0, received_qty = item.received_qty + received.qty, updated_at = NOW()
+            SET allocated_qty = 0, received_qty = item.received_qty + received.qty, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM (VALUES ${Prisma.join(receivedByItem)}) AS received(id, qty)
             WHERE item.id = received.id
         `;
@@ -1041,7 +1041,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         await tx.$executeRaw`
             UPDATE qc_lots AS lot
             SET accepted_qty = lot.accepted_qty + change.delta, hold_qty = lot.hold_qty + change.delta,
-                counted_at = NOW() AT TIME ZONE 'UTC', version = lot.version + 1, updated_at = NOW()
+                counted_at = NOW() AT TIME ZONE 'UTC', version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, delta)
             WHERE lot.id = change.id
         `;
@@ -1418,7 +1418,7 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         await tx.$executeRaw`
             UPDATE qc_lots AS lot
             SET hold_qty = lot.hold_qty - change.good - change.reject, good_qty = lot.good_qty + change.good,
-                reject_qty = lot.reject_qty + change.reject, version = lot.version + 1, updated_at = NOW()
+                reject_qty = lot.reject_qty + change.reject, version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, good, reject)
             WHERE lot.id = change.id
         `;

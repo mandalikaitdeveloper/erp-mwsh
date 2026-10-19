@@ -91,7 +91,7 @@ async function lockOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, id: s
 /** An attachment changes the owner version, never its quantity revision or approval (contract §10). */
 async function bumpOwnerVersion(tx: QCClient, type: QCAttachmentOwnerType, id: string): Promise<number> {
     const [row] = await tx.$queryRaw<Array<{ version: number }>>`
-        UPDATE ${OWNER_TABLES[type]} SET version = version + 1, updated_at = NOW() WHERE id = ${id}::uuid RETURNING version
+        UPDATE ${OWNER_TABLES[type]} SET version = version + 1, updated_at = NOW() AT TIME ZONE 'UTC' WHERE id = ${id}::uuid RETURNING version
     `;
     return row!.version;
 }
