@@ -21,6 +21,7 @@ import {
   QCLotReferenceSchema,
   QueryQCIncomingSchema,
   RequestQCIncomingSchema,
+  ResponseQCIncomingListSchema,
   ResponseQCIncomingSchema,
   validateQCIncomingRequest,
 } from "./incoming.schema.js";
@@ -254,6 +255,29 @@ describe("ResponseQCIncomingSchema", () => {
       sj_number: "SJ-001", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
       qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" }, destination_warehouse: { slug: "gudang-rm", name: "Gudang RM" },
     }).success).toBe(true);
+  });
+});
+
+describe("ResponseQCIncomingListSchema", () => {
+  // The list endpoint returns PaginatedResponse: the page, the effective take, and the parsed query.
+  const page = (overrides: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({
+    items: [incoming], total: 1, page: 1, take: 25, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" }, ...overrides,
+  }));
+
+  test("parses the page envelope of the list endpoint", () => {
+    const parsed = ResponseQCIncomingListSchema.parse(page());
+    expect(parsed.items[0]?.created_at).toBeInstanceOf(Date);
+    expect(parsed).toMatchObject({ total: 1, page: 1, take: 25, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" } });
+    expect(ResponseQCIncomingListSchema.safeParse(page({ items: [], total: 0 })).success).toBe(true);
+  });
+
+  test("rejects a page without the query, with a bad count, or with a bad item", () => {
+    const { query: _query, ...withoutQuery } = page();
+    expect(ResponseQCIncomingListSchema.safeParse(withoutQuery).success).toBe(false);
+    expect(ResponseQCIncomingListSchema.safeParse(page({ total: -1 })).success).toBe(false);
+    expect(ResponseQCIncomingListSchema.safeParse(page({ page: 0 })).success).toBe(false);
+    expect(ResponseQCIncomingListSchema.safeParse(page({ take: 1.5 })).success).toBe(false);
+    expect(ResponseQCIncomingListSchema.safeParse(page({ items: [{ ...incoming, slug: undefined }] })).success).toBe(false);
   });
 });
 

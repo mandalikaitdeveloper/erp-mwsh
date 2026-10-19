@@ -335,6 +335,17 @@ export const QueryQCIncomingSchema = z.object({
 });
 export type QueryQCIncomingDTO = z.infer<typeof QueryQCIncomingSchema>;
 
+// ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────
+// The list endpoint returns PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>.
+export const ResponseQCIncomingListSchema = z.object({
+  items: z.array(ResponseQCIncomingSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+  query: QueryQCIncomingSchema,
+});
+export type ResponseQCIncomingListDTO = z.infer<typeof ResponseQCIncomingListSchema>;
+
 export const ParamQCIncomingSchema = z.object({
   slug: StockSlugSchema,
 });

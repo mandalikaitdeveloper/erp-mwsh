@@ -4,6 +4,7 @@ import {
   ParamQCHandoverSchema,
   QueryQCHandoverSchema,
   RequestQCHandoverSchema,
+  ResponseQCHandoverListSchema,
   ResponseQCHandoverPrintDataSchema,
   ResponseQCHandoverSchema,
   validateQCHandoverRequest,
@@ -125,6 +126,29 @@ describe("ResponseQCHandoverPrintDataSchema", () => {
     expect(ResponseQCHandoverPrintDataSchema.safeParse({ ...printData, signatures: printData.signatures.slice(0, 4) }).success).toBe(false);
     expect(ResponseQCHandoverPrintDataSchema.safeParse({ ...printData, watermark: "DRAFT" }).success).toBe(false);
     expect(ResponseQCHandoverPrintDataSchema.safeParse({ ...printData, watermark: null }).success).toBe(true);
+  });
+});
+
+describe("ResponseQCHandoverListSchema", () => {
+  // The list endpoint returns PaginatedResponse: the page, the effective take, and the parsed query.
+  const page = (overrides: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({
+    items: [handover], total: 1, page: 1, take: 25, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" }, ...overrides,
+  }));
+
+  test("parses the page envelope of the list endpoint", () => {
+    const parsed = ResponseQCHandoverListSchema.parse(page());
+    expect(parsed.items[0]?.created_at).toBeInstanceOf(Date);
+    expect(parsed).toMatchObject({ total: 1, page: 1, take: 25, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" } });
+    expect(ResponseQCHandoverListSchema.safeParse(page({ items: [], total: 0 })).success).toBe(true);
+  });
+
+  test("rejects a page without the query, with a bad count, or with a bad item", () => {
+    const { query: _query, ...withoutQuery } = page();
+    expect(ResponseQCHandoverListSchema.safeParse(withoutQuery).success).toBe(false);
+    expect(ResponseQCHandoverListSchema.safeParse(page({ total: -1 })).success).toBe(false);
+    expect(ResponseQCHandoverListSchema.safeParse(page({ page: 0 })).success).toBe(false);
+    expect(ResponseQCHandoverListSchema.safeParse(page({ take: 1.5 })).success).toBe(false);
+    expect(ResponseQCHandoverListSchema.safeParse(page({ items: [{ ...handover, slug: undefined }] })).success).toBe(false);
   });
 });
 
