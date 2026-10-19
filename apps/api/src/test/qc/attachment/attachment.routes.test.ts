@@ -3,6 +3,7 @@ import { ResponseQCAttachmentDownloadSchema, ResponseQCAttachmentSchema } from "
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { DOCUMENT_FILE_MAX_BYTES } from "../../../lib/document-file.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { TEST_STAFF_ID } from "../../setup.js";
@@ -77,5 +78,20 @@ describe("QC attachment routes", () => {
         const removed = await remove(tokens.writer, { expected_version: created.data.owner_version, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" });
         expect(removed.status).toBe(200);
         expect(((await removed.json()) as { data: { deleted_at: string | null } }).data.deleted_at).not.toBeNull();
+    });
+
+    test("upload and download check the key of the owner type before the body limit and the owner lookup (SEC-QC-04)", async () => {
+        const big = new File([new Uint8Array(DOCUMENT_FILE_MAX_BYTES + 2 * 1024 * 1024)], "besar.pdf", { type: "application/pdf" });
+        const fields = { title: "Besar", expected_version: "1", idempotency_key: crypto.randomUUID() };
+        const incomingPath = `${BASE}/INCOMING/${lot.incoming.slug}`;
+        // A writer of another owner type gets 403 before the server reads the body or looks up the owner.
+        expect((await upload(tokens.issueWriter, incomingPath, form(fields, big))).status).toBe(403);
+        expect((await upload(tokens.issueWriter, `${BASE}/INCOMING/qci-unknown`, form(fields))).status).toBe(403);
+        const issueReader = await token([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
+        const download = await app.request(`${BASE}/INCOMING/qci-unknown/qcat-unknown/download`, { headers: { Authorization: `Bearer ${issueReader}` } });
+        expect(download.status).toBe(403);
+        // The holder of the owner key still reaches the body limit and the owner lookup.
+        expect((await upload(tokens.writer, incomingPath, form(fields, big))).status).toBe(413);
+        expect((await upload(tokens.writer, `${BASE}/INCOMING/qci-unknown`, form(fields))).status).toBe(404);
     });
 });
