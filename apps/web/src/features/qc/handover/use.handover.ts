@@ -1,6 +1,7 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { QueryQCHandoverDTO, ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { userQueries } from "@/features/user/user.queries";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
 import * as handoverService from "./handover.service";
@@ -25,6 +26,29 @@ export function useHandoverDetail(slug: string | undefined) {
     ...handoverQueries.detail(slug ?? ""),
     queryFn: slug ? handoverQueries.detail(slug).queryFn : skipToken,
   });
+}
+
+// Surrendering officer choices for the RM receipt; the value is the account id (P1 clarification).
+// The user list needs user:read; without it the choices are the approval actors of the document.
+export function useQCSurrenderOptions({ enabled, canReadUsers, search, approvals }: {
+  enabled: boolean;
+  canReadUsers: boolean;
+  search: string;
+  approvals: ReadonlyArray<{ actor: { id: string; email: string; name: string } }>;
+}) {
+  const query = { status: "ACTIVE" as const, search: search || undefined, take: 100 };
+  const users = useQuery({
+    ...userQueries.list(query),
+    queryFn: enabled && canReadUsers ? userQueries.list(query).queryFn : skipToken,
+  });
+  const options = canReadUsers
+    ? (users.data?.items ?? []).map((user) => ({
+      value: user.id,
+      label: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "),
+      description: user.email,
+    }))
+    : [...new Map(approvals.map(({ actor }) => [actor.id, { value: actor.id, label: actor.name, description: actor.email }])).values()];
+  return { options, isLoading: users.isLoading };
 }
 
 export function useHandoverPrintData(slug: string | undefined) {

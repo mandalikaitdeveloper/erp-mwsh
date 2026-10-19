@@ -556,7 +556,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "QC",
         icon: CheckCircle2,
-        perm: [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.issueRead],
+        perm: [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.issueRead, PERMISSIONS.qc.handoverRead],
         items: [
           {
             title: "Incoming",
@@ -569,6 +569,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/qc/issue",
             icon: PackageSearch,
             perm: PERMISSIONS.qc.issueRead,
+          },
+          {
+            title: "Penyerahan RM",
+            url: "/qc/handover",
+            icon: Warehouse,
+            perm: PERMISSIONS.qc.handoverRead,
           },
         ],
       },
