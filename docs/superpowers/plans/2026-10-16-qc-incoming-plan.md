@@ -45,6 +45,9 @@
 | Plan review r1–r4 | codex:gpt-6.1-sol | cli (read-only) | 8e84ad2e → 862cd7dc | run-review.sh | 0 | docs/superpowers/reviews/2026-10-19-qc-incoming-plan-review-r1..r4.md |
 | Readiness | claude:claude-opus-5-5 | orca (run_e54b598ea725) | d63fb450 → d63fb450 | worker-start smoke (create/delete file, bun --version, git status) | succeeded | dispatch ctx_369216e1f7d5 |
 | Readiness | claude:claude-haiku-4-5 | orca (run_e54b598ea725), worktree QC-Incoming-FE | 005858f9 → 005858f9 | worker-start smoke (sama) | succeeded | dispatch ctx_cd71946615bc |
+| P1 Q00–Q02 contract lock | claude:claude-opus-5-5 | orca | 5f21b42b → ebf5e014 (Q00 7af6912b, Q01 1c700c1f, Q02 ebf5e014) | spec .superpowers/pipeline/qc/specs/p1-contract-lock.txt | succeeded | dispatch ctx_e0ea9ae391f6; report .superpowers/pipeline/qc/reports/p1-report.md; coordinator re-run: shared qc/purchase/rbac 175 pass, web permission-scopes 8 pass, parity 0 error |
+
+- Contract SHA: ebf5e014. Guarded migration tests yang dijalankan coordinator pada P4: purchase-database-contract, purchase-index-plans (#139), dan rbac-org-structure (guard flamboyan_test/flamboyan_rbac_test).
 
 ## Sumber wajib
 
