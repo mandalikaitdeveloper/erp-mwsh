@@ -9,6 +9,12 @@ import {
     getForecastRmOpenPo,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import type { ForecastRmReadDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
+import {
+    cleanupQcRows,
+    seedCountCorrection,
+    seedCountCorrectionReversal,
+    type CoverageReceiptTarget,
+} from "../../qc/qc.fixture.js";
 
 describe("buildRMSearchWhere", () => {
     test("filters deleted_at:null and is_others:false", () => {
@@ -95,6 +101,9 @@ afterAll(async () => {
 });
 
 const cleanup = async (): Promise<void> => {
+    // QC coverage rows reference the receipts and warehouses below (RESTRICT FKs).
+    await cleanupQcRows();
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "qc-cov-wh-" } } });
     const rmIds = await prisma.rawMaterial.findMany({
         where: { barcode: { startsWith: OPEN_PREFIX } },
         select: { id: true },
@@ -564,5 +573,124 @@ describe("getForecastRmOpenPo drill-down", () => {
         await expect(
             getForecastRmOpenPo(prisma, "rm-tidak-ada", { month: 7, year: 2026 }),
         ).rejects.toThrow("RM tidak ditemukan / tidak eligible forecast");
+    });
+});
+
+describe("Open PO readers with QC count corrections (R1-F4)", () => {
+    // Adds one legacy-shape receipt row for an RM B PO and returns its coverage target.
+    const addReceipt = async (poId: string, poItemId: string, qty: number): Promise<CoverageReceiptTarget> => {
+        const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: `${OPEN_PREFIX}WH`.toLowerCase() } });
+        const receipt = await prisma.purchaseReceipt.create({
+            data: {
+                slug: `${OPEN_PREFIX}rcv-${crypto.randomUUID()}`,
+                receipt_number: `${OPEN_PREFIX}Q-${crypto.randomUUID().slice(0, 8)}`,
+                po_id: poId,
+                warehouse_id: warehouse.id,
+                type: "RECEIPT",
+                receipt_date: new Date("2026-08-10T00:00:00.000Z"),
+                idempotency_key: crypto.randomUUID(),
+                request_hash: "c".repeat(64),
+                po_version: 2,
+                created_by: ACTOR,
+            },
+        });
+        const item = await prisma.purchaseReceiptItem.create({
+            data: {
+                slug: `${OPEN_PREFIX}rcv-item-${crypto.randomUUID()}`,
+                receipt_id: receipt.id,
+                po_id: poId,
+                po_item_id: poItemId,
+                type: "RECEIPT",
+                qty: new Prisma.Decimal(qty),
+                created_by: ACTOR,
+            },
+        });
+        return {
+            po_id: poId,
+            po_item_id: poItemId,
+            rm_id: "rm-open-b",
+            destination_warehouse_id: warehouse.id,
+            receipt_id: receipt.id,
+            receipt_item_id: item.id,
+            received_qty: qty,
+        };
+    };
+
+    const readBoth = async () => {
+        const list = await getForecastRm(prisma, { search: OPEN_PREFIX, page: 1, take: 25, start_year: ANCHOR.year, start_month: ANCHOR.month });
+        const row = list.items.find((item) => item.rm_slug === "rm-open-b");
+        const detail = await getForecastRmDetail(prisma, "rm-open-b", ANCHOR.month, ANCHOR.year);
+        return {
+            aggregate: row?.open_po_quantity,
+            monthlySum: row?.open_po_monthly.reduce((sum, bucket) => sum + bucket.quantity, 0),
+            detailAggregate: detail.open_po_quantity,
+            detailMonthlySum: detail.open_po_monthly.reduce((sum, bucket) => sum + bucket.quantity, 0),
+        };
+    };
+
+    test("aggregate and monthly Open PO stay equal for receipt 100, count -2, follow-up +2, and a reversed correction", async () => {
+        // RM A keeps the legacy missing and missing reversal rows; RM B carries the QC corrections.
+        await seedOpenForecast({ withMissingReversal: true });
+        const supplier = await prisma.supplier.findFirstOrThrow({ where: { code: `${OPEN_PREFIX}SUP` } });
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: "po-open-b-qc",
+                po_number: "PO-OPEN-B-QC",
+                supplier_id: supplier.id,
+                source: "MANUAL",
+                status: "PARTIALLY_RECEIVED",
+                currency: "IDR",
+                exchange_rate: new Prisma.Decimal(1),
+                version: 1,
+                po_date: new Date("2026-08-01T00:00:00.000Z"),
+                total_amount: new Prisma.Decimal(100000),
+                total_amount_idr: new Prisma.Decimal(100000),
+                supplier_payable_amount: new Prisma.Decimal(100000),
+                supplier_payable_amount_idr: new Prisma.Decimal(100000),
+                created_by: ACTOR,
+                updated_by: ACTOR,
+                items: { create: [{
+                    slug: "po-open-b-qc-item",
+                    rm_id: "rm-open-b",
+                    rm_code_snapshot: null,
+                    rm_name_snapshot: "RM Open",
+                    rm_uom_snapshot: "KG",
+                    ordered_qty: new Prisma.Decimal(100),
+                    cancelled_qty: new Prisma.Decimal(0),
+                    manual_qty: new Prisma.Decimal(100),
+                    unit_price: new Prisma.Decimal(1000),
+                }] },
+            },
+            include: { items: true },
+        });
+        const poItemId = po.items[0]!.id;
+        const expectBoth = async (openOfQcPo: number) => {
+            const both = await readBoth();
+            // RM B base: po-open-b keeps 35 open in July.
+            expect(both).toEqual({
+                aggregate: 35 + openOfQcPo,
+                monthlySum: 35 + openOfQcPo,
+                detailAggregate: 35 + openOfQcPo,
+                detailMonthlySum: 35 + openOfQcPo,
+            });
+        };
+
+        const first = await addReceipt(po.id, poItemId, 100);
+        await expectBoth(0);
+        await seedCountCorrection(first, 98);
+        await expectBoth(2);
+        const drill = await getForecastRmOpenPo(prisma, "rm-open-b", { month: 8, year: 2026, page: 1, take: 25 });
+        expect(drill.items.find((line) => line.po_slug === "po-open-b-qc")).toMatchObject({ ordered_qty: 100, received_qty: 98, open_qty: 2 });
+        const followUp = await addReceipt(po.id, poItemId, 2);
+        await expectBoth(0);
+        const secondCount = await seedCountCorrection(followUp, 0);
+        await expectBoth(2);
+        await seedCountCorrectionReversal(secondCount);
+        await expectBoth(0);
+
+        // RM A keeps the legacy missing meaning: 100 - 10 - 20 - (20 - 5) + 20 old PO.
+        const rmA = await getForecastRmDetail(prisma, "rm-open-a", ANCHOR.month, ANCHOR.year);
+        expect(rmA.open_po_quantity).toBe(75);
+        expect(rmA.open_po_monthly.reduce((sum, bucket) => sum + bucket.quantity, 0)).toBe(75);
     });
 });
