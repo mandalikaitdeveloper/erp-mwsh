@@ -122,6 +122,16 @@ describe("Handover draft and GOOD allocation (QC-14, QC-17, QC-24)", () => {
         expect(await lotState(lot.lotSlug)).toMatchObject({ allocated: 4 });
     });
 
+    test("document numbers keep increasing past 99,999 in one month (SEC-QC-07)", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const draft = async () => (await handoverService.create(draftInput(lot, 1, { version: (await lotState(lot.lotSlug)).version }), SYSTEM_ACTOR)).handover;
+        const first = await draft();
+        const head = first.handover_number.slice(0, -5);
+        await prisma.qCHandover.update({ where: { slug: first.slug }, data: { handover_number: `${head}99999` } });
+        expect((await draft()).handover_number).toBe(`${head}100000`);
+        expect((await draft()).handover_number).toBe(`${head}100001`);
+    });
+
     test("a retry after the actor lost the category key is refused, not replayed (SEC-QC-02)", async () => {
         const lot = await seedCountedLot({ qty: 10, good: 10 });
         const keys = [PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite];

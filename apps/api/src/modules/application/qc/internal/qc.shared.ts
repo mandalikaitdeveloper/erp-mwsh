@@ -106,6 +106,7 @@ export type QCNumberPrefix = keyof typeof NUMBER_TARGETS;
 /**
  * Monthly numbers per prefix (PREFIX-YYYYMM-00001). The advisory lock serializes the sequence;
  * the unique key guards it. Callers take it after their domain locks (lock order in lib/stock-ledger.ts).
+ * The suffix has 5 digits or more; a longer number sorts first, so 100000 follows 99999.
  */
 export async function nextQcNumbers(tx: QCClient, prefix: QCNumberPrefix, count = 1): Promise<string[]> {
     const target = NUMBER_TARGETS[prefix];
@@ -114,7 +115,7 @@ export async function nextQcNumbers(tx: QCClient, prefix: QCNumberPrefix, count 
     const [last] = await tx.$queryRaw<Array<{ number: string }>>`
         SELECT ${target.column} AS number FROM ${target.table}
         WHERE ${target.column} LIKE ${`${head}%`}
-        ORDER BY ${target.column} DESC
+        ORDER BY char_length(${target.column}) DESC, ${target.column} DESC
         LIMIT 1
     `;
     const start = last ? Number(last.number.slice(head.length)) + 1 : 1;
