@@ -13,9 +13,9 @@ Sumber kebenaran tetap GitHub Issues. Kalau satu issue ditutup, perbarui dokumen
 | Milestone Inventory Stock Condition | #131, #135, #136, #140, #144 | Fitur sudah merged (#120–#122). #131 memblokir deploy production. |
 | Milestone QC Incoming PO | #123, #124, #125, #126, #127 | Spec sudah disetujui. Plan review belum dimulai. Kode belum ada. |
 | Milestone Integration API — Outlet Stock | – | Selesai. Milestone sudah ditutup. |
-| Tanpa milestone | #132, #137, #139, #141, #142, #143 | Utang teknis dan test yang tidak stabil. |
+| Tanpa milestone | #132, #137, #139, #141, #143 | Utang teknis dan test yang tidak stabil. |
 
-Jumlah issue terbuka: 21.
+Jumlah issue terbuka: 20. #142 sudah ditutup sebagai duplikat #144.
 
 ## 2. Urutan kerja yang disarankan
 
@@ -29,7 +29,7 @@ Kerjakan dari atas ke bawah. Item dengan prioritas sama boleh berjalan paralel k
 | P0 | §5 Deploy production | Empat migration baru belum ada di production. |
 | P0 | §3.3 Informasikan perubahan `qty` ke consumer Integration API | Arti `qty` berubah menjadi stok GOOD saja. |
 | P1 | #133 Race pada Role yang dilindungi | Celah keamanan RBAC. |
-| P1 | #144 (+ duplikat #142) Validasi desimal | Nilai yang valid ≥ 10 juta ditolak di Purchase dan stok RM. |
+| P1 | #144 Validasi desimal | Nilai yang valid ≥ 10 juta ditolak di Purchase dan stok RM. |
 | P1 | #140 Filter ringkasan stok dan zona waktu periode | Data stok bisa salah bulan pada 00:00–07:00 WIB. |
 | P2 | #113, #137, #139, #143 | Test lokal tidak hijau atau tidak stabil. Bukti gate jadi lemah. |
 | P3 | QC Incoming PO (#123 → #124 → #125 + #126 → #127) | Fitur besar berikutnya. |
@@ -192,7 +192,7 @@ Selesai jika: dua checklist yang tersisa di #131 sudah dicentang dengan bukti.
 
 #### #144 — Validasi desimal Purchase menolak nilai ≥ 10 juta (P1, alur penuh)
 
-Duplikat: #142 menjelaskan masalah yang sama. Tutup #142 sebagai duplikat #144.
+#142 menjelaskan masalah yang sama. #142 sudah ditutup sebagai duplikat #144 pada 2026-10-19.
 
 Masalah: `hasPrecision()` di `packages/shared/src/purchase/po/po.schema.ts` memakai perkalian float dengan toleransi `1e-8`. Sekitar 10% nilai valid di atas 10 juta ditolak dengan pesan "Maksimal 2 angka desimal".
 
@@ -272,10 +272,6 @@ Langkah:
 5. Buka PR ke `main`. Ulangi uji migration pada clone DB (lihat §5) sebelum merge.
 
 ### 4.4 Tanpa milestone
-
-#### #142 — Duplikat #144
-
-Tutup sebagai duplikat #144.
 
 #### #143 — Batas qty adjust FG dan isolasi fixture test (P2, alur penuh karena mengubah `@erp/shared`)
 
