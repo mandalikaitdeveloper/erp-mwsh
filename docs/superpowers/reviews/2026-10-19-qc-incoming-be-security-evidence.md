@@ -58,6 +58,21 @@ Log: `.superpowers/pipeline/qc/reports/logs/q12r-security-scan.log`.
 - Code review note (not a security finding): a count uses `expected_qty = lot.received_qty`, so "sesuai SJ" means "equal to the quantity received for the lot". The contract says `matches_sj` records actual = SJ; one lot per item with received = SJ gives the same result. The coordinator can confirm the interpretation in Q12R Langkah 4.
 - The scanner run and this review use the committed content at 662be381. No source file changed in this launch after 662be381.
 
+## Coordinator disposition (receiving-code-review, 19 October 2026)
+
+| ID | Decision | Reason and scope for the continuation launch |
+|---|---|---|
+| SEC-QC-01 | Accept, fix | Spec §10 A7 needs the author of the approved revision to differ from the checker. Read the revision author from the audit trail as proposed. Add the RED test (B revises A's draft, B approves → 400; C approves → 200). Apply the same guard to the RM stage if the RM approver can also author a material revision. |
+| SEC-QC-02 | Accept, fix | Cheap and inside the track. Run the category check on every replay path before the stored result returns. Add the 403 retry test. |
+| SEC-QC-03 | Accept, fix (arch test only) | Add an architecture test that forbids an import of the legacy `createReceipt` from `src/modules/**` except its own module. Do not rename it; Purchase fixtures outside this track use it. |
+| SEC-QC-04 | Accept, fix | Add the owner-type permission middleware before `bodyLimit` for upload, and the read check before download. The service check stays the authority. |
+| SEC-QC-05 | Accept risk | Same pattern as the stock track (#136). The S3 retention job is tracked there; add QC attachments to #136. |
+| SEC-QC-06 | Accept, fix | Return 409 with the referenced slugs before the hard delete. Add a service test. |
+| SEC-QC-07 | Partial | Fix the overflow: order by the numeric suffix (or compare as integer) so numbers never repeat; add a test past 99,999. Accept the lock contention risk for the current volume. |
+| SEC-QC-08 | Accept, fix | SOP index rule. Add `@@index([occurred_on])` and `@@index([created_at])` on `QCIssue` and `QCHandover` in a new migration `20261019110000_qc_list_indexes`. The coordinator extends ownership to `apps/api/prisma/schema.prisma` and that migration only. Indexes do not change the shared contract. |
+| SEC-QC-09 | Accept risk | Slugs hold random UUIDs, and the Purchase PO detail uses the same 403 behavior. Consistency wins. |
+| Note: count `expected_qty` | Accept the interpretation | Receive records the received quantity per SJ, so received = SJ for a lot created from the SJ line. Keep it. The whole-branch review can challenge it. |
+
 ## Checkpoint
 
 Outcome: checkpoint. Stopped row: Q12R Langkah 1.
