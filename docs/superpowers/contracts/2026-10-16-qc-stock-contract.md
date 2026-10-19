@@ -263,7 +263,7 @@ Event count dan decision memiliki slug serta timestamp sendiri pada response agg
 RequestQCIssue base:
 - type, purpose SAMPLING/CUSTOMS/OTHER, purpose_detail jika OTHER.
 - occurred_on, recipient_name, custodian_location, due_date opsional untuk LOAN, notes, idempotency_key.
-- items: lot_slug, expected_lot_version, source_condition, qty.
+- items: lot_slug, expected_lot_version, source_condition, qty. source_condition hanya GOOD atau HOLD; REJECT ditolak (keputusan pengguna 19 Oktober 2026, review whole-branch r1 F1).
 - expected_version untuk dokumen yang sudah ada.
 - return/settlement items: issue_item_slug, qty, expected_lot_version.
 - reason wajib untuk settlement/reverse dan pengeluaran permanen.
