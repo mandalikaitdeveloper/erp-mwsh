@@ -72,6 +72,8 @@ describe("QC count (QC-05, QC-06, QC-07)", () => {
         expect(lot.counts).toHaveLength(1);
         expect(lot.counts[0]).toMatchObject({ matches_sj: true, expected_qty: 100, previous_qty: 100, actual_qty: 100, delta_qty: 0, reversed: false });
         expect(lot.counted_at).not.toBeNull();
+        // counted_at is UTC like the count created_at, also when the database session time zone is not UTC (UIT D1).
+        expect(Math.abs(new Date(lot.counted_at!).getTime() - new Date(lot.counts[0]!.created_at).getTime())).toBeLessThan(5_000);
         expect(lot.version).toBe(2);
         expect(incoming.status).toBe("QUALITY_CHECK");
         expect(incoming.po.version).toBe(before.po.version);

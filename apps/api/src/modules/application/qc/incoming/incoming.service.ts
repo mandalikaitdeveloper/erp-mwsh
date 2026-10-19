@@ -1041,7 +1041,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         await tx.$executeRaw`
             UPDATE qc_lots AS lot
             SET accepted_qty = lot.accepted_qty + change.delta, hold_qty = lot.hold_qty + change.delta,
-                counted_at = NOW(), version = lot.version + 1, updated_at = NOW()
+                counted_at = NOW() AT TIME ZONE 'UTC', version = lot.version + 1, updated_at = NOW()
             FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, delta)
             WHERE lot.id = change.id
         `;
