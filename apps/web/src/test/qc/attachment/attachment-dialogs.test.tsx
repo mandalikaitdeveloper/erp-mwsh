@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/features/qc/attachment/attachment.service", () => ({
     upload: vi.fn(),
@@ -54,6 +54,66 @@ describe("AttachmentUploadDialog", () => {
         await screen.findByText("Judul terlalu panjang");
         // The title field shows the issue; the dialog shows no second copy of it.
         expect(screen.getAllByRole("alert").map((node) => node.textContent)).toEqual(["Judul terlalu panjang"]);
+    });
+});
+
+describe("AttachmentUploadDialog slow upload", () => {
+    // The upload stays pending until the test resolves it.
+    const slowUpload = () => {
+        let finish: (value: ResponseQCAttachmentDTO) => void = () => undefined;
+        vi.mocked(attachmentService.upload).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+        return (value: ResponseQCAttachmentDTO) => finish(value);
+    };
+    const startUpload = () => {
+        const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+        if (!input) throw new Error("file input not rendered");
+        fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf" })] } });
+        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+    };
+    const props = { ownerType: "INCOMING", ownerSlug: "inc-1", ownerVersion: 4 } as const;
+
+    it("does not close the dialog that the officer opened after cancelling the upload dialog", async () => {
+        const finish = slowUpload();
+        const onOpenChange = vi.fn();
+        const { wrapper } = setupQueryClient();
+        const view = render(<AttachmentUploadDialog open onOpenChange={onOpenChange} {...props} />, { wrapper });
+
+        startUpload();
+        await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(onOpenChange.mock.calls).toEqual([[false]]);
+        // The page closes the upload dialog and opens another dialog (for example Hitung Kuantitas).
+        view.rerender(<AttachmentUploadDialog open={false} onOpenChange={onOpenChange} {...props} />);
+
+        await act(async () => finish({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO));
+        expect(onOpenChange.mock.calls).toEqual([[false]]);
+    });
+
+    it("does not close a new upload session when the upload of an older session completes", async () => {
+        const finish = slowUpload();
+        const onOpenChange = vi.fn();
+        const { wrapper } = setupQueryClient();
+        const view = render(<AttachmentUploadDialog open onOpenChange={onOpenChange} {...props} />, { wrapper });
+
+        startUpload();
+        await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
+        view.rerender(<AttachmentUploadDialog open={false} onOpenChange={onOpenChange} {...props} />);
+        view.rerender(<AttachmentUploadDialog open onOpenChange={onOpenChange} {...props} />);
+
+        await act(async () => finish({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO));
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it("closes the dialog when the upload of the current session completes", async () => {
+        const finish = slowUpload();
+        const onOpenChange = vi.fn();
+        const { wrapper } = setupQueryClient();
+        render(<AttachmentUploadDialog open onOpenChange={onOpenChange} {...props} />, { wrapper });
+
+        startUpload();
+        await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
+        await act(async () => finish({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO));
+        expect(onOpenChange.mock.calls).toEqual([[false]]);
     });
 });
 
