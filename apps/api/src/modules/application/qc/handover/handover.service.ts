@@ -164,23 +164,30 @@ const loadHandover = async (client: QCClient, id: string): Promise<ResponseQCHan
 // ─── Transaction helpers ─────────────────────────────────────────────────────
 type Outcome = { id: string; replayed: boolean };
 
-async function settleMutation(idempotency: QCIdempotency, run: () => Promise<Outcome>): Promise<HandoverResult> {
+/** A stored result returns only while the actor still holds the Purchase category read key of its lots. */
+async function loadReplay(id: string, actor: QCActor): Promise<HandoverResult> {
+    const row = await loadHandoverRow(prisma, { id });
+    assertLotCategories(actor, row.items.map((item) => item.lot));
+    return { handover: mapHandover(row, true), replayed: true };
+}
+
+async function settleMutation(idempotency: QCIdempotency, actor: QCActor, run: () => Promise<Outcome>): Promise<HandoverResult> {
     try {
         const outcome = await run();
         return { handover: await loadHandover(prisma, outcome.id), replayed: outcome.replayed };
     } catch (err) {
         if (isConcurrentUniqueViolation(err)) {
             const replay = await findQcReplay(prisma, idempotency);
-            if (replay?.handover_id) return { handover: await loadHandover(prisma, replay.handover_id), replayed: true };
+            if (replay?.handover_id) return loadReplay(replay.handover_id, actor);
             throw postingConflict();
         }
         throw err;
     }
 }
 
-async function replayBeforeTransaction(idempotency: QCIdempotency): Promise<HandoverResult | null> {
+async function replayBeforeTransaction(idempotency: QCIdempotency, actor: QCActor): Promise<HandoverResult | null> {
     const replay = await findQcReplay(prisma, idempotency);
-    return replay?.handover_id ? { handover: await loadHandover(prisma, replay.handover_id), replayed: true } : null;
+    return replay?.handover_id ? loadReplay(replay.handover_id, actor) : null;
 }
 
 type LockedHandover = {
@@ -328,12 +335,12 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
             occurred_on: data.occurred_on, notes: data.notes?.trim() || null, items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const documentDate = resolveBusinessDate(data.occurred_on);
     const ids = await lotIdsBySlug(data.items.map((item) => item.lot_slug));
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const lots = await lockLots(tx, [...ids.values()]);
         await assertHandoverCategories(tx, [...ids.values()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
@@ -385,13 +392,13 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
             notes: data.notes?.trim(), items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const documentDate = data.occurred_on !== undefined ? resolveBusinessDate(data.occurred_on) : null;
     const identity = await findHandoverIdentity(slug);
     const newIds = data.items ? await lotIdsBySlug(data.items.map((item) => item.lot_slug)) : new Map<string, string>();
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id, [...newIds.values()]);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
@@ -465,11 +472,11 @@ export const submit = async (slug: string, data: SubmitHandoverInput, actor: QCA
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const identity = await findHandoverIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
@@ -489,11 +496,11 @@ export const cancel = async (slug: string, data: CancelHandoverInput, actor: QCA
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const identity = await findHandoverIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
@@ -547,11 +554,11 @@ async function decide(action: ApprovalAction, slug: string, data: DecideHandover
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, expected_revision: data.expected_revision, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const identity = await findHandoverIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
@@ -626,12 +633,12 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
             surrendered_by_user_slug: data.surrendered_by_user_slug, items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findHandoverIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);
@@ -702,12 +709,12 @@ export const reverse = async (slug: string, data: ReverseHandoverInput, actor: Q
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, reason, physical_return_confirmed: true }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findHandoverIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { handover, lots } = await lockHandoverWithLots(tx, identity.id);
         await assertHandoverCategories(tx, [...lots.keys()], actor);
         const concurrent = await findQcReplay(tx, idempotency);

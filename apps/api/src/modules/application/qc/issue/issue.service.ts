@@ -174,23 +174,31 @@ function deriveIssueStatus(type: QCIssueType, items: ReadonlyArray<{ issued_qty:
 // ─── Transaction helpers ─────────────────────────────────────────────────────
 type Outcome = { id: string; replayed: boolean };
 
-async function settleMutation(idempotency: QCIdempotency, run: () => Promise<Outcome>): Promise<IssueResult> {
+/** A stored result returns only while the actor still holds the Purchase category read key of its lots. */
+async function loadReplay(id: string, actor: QCActor): Promise<IssueResult> {
+    const row = await prisma.qCIssue.findUnique({ where: { id }, include: issueInclude });
+    if (!row) throw qcNotFound("Goods Issue tidak ditemukan");
+    assertLotCategories(actor, row.items.map((item) => item.lot));
+    return { issue: mapIssue(row, true), replayed: true };
+}
+
+async function settleMutation(idempotency: QCIdempotency, actor: QCActor, run: () => Promise<Outcome>): Promise<IssueResult> {
     try {
         const outcome = await run();
         return { issue: await loadIssue(prisma, outcome.id), replayed: outcome.replayed };
     } catch (err) {
         if (isConcurrentUniqueViolation(err)) {
             const replay = await findQcReplay(prisma, idempotency);
-            if (replay?.issue_id) return { issue: await loadIssue(prisma, replay.issue_id), replayed: true };
+            if (replay?.issue_id) return loadReplay(replay.issue_id, actor);
             throw postingConflict();
         }
         throw err;
     }
 }
 
-async function replayBeforeTransaction(idempotency: QCIdempotency): Promise<IssueResult | null> {
+async function replayBeforeTransaction(idempotency: QCIdempotency, actor: QCActor): Promise<IssueResult | null> {
     const replay = await findQcReplay(prisma, idempotency);
-    return replay?.issue_id ? { issue: await loadIssue(prisma, replay.issue_id), replayed: true } : null;
+    return replay?.issue_id ? loadReplay(replay.issue_id, actor) : null;
 }
 
 type LockedIssue = { id: string; type: QCIssueType; status: QCIssueStatus; version: number; qc_warehouse_id: string };
@@ -308,7 +316,7 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             })).sort((left, right) => `${left.lot_slug}|${left.source_condition}`.localeCompare(`${right.lot_slug}|${right.source_condition}`)),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const documentDate = resolveBusinessDate(data.occurred_on);
     const posting = serverBusinessDate();
@@ -317,7 +325,7 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
     if (identities.length !== new Set(data.items.map((item) => item.lot_slug)).size) throw qcNotFound("Lot tidak ditemukan");
     const lotIdBySlug = new Map(identities.map((lot) => [lot.slug, lot.id]));
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const locked = new Map((await lockLotsWithIncomings(tx, identities.map((lot) => lot.id))).map((lot) => [lot.id, lot]));
         const references = await tx.qCLot.findMany({ where: { id: { in: [...locked.keys()] } }, select: lotReferenceSelect });
         assertLotCategories(actor, references);
@@ -398,12 +406,12 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
             notes: "notes" in data ? data.notes?.trim() || null : null, items: eventItemsHash(data.event_items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findIssueIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { issue, lots } = await lockIssueWithLots(tx, identity.id);
         await assertIssueCategories(tx, issue.id, actor);
         const concurrent = await findQcReplay(tx, idempotency);
@@ -491,12 +499,12 @@ export const reverse = async (slug: string, data: ReverseIssueInput, actor: QCAc
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findIssueIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { issue, lots } = await lockIssueWithLots(tx, identity.id);
         await assertIssueCategories(tx, issue.id, actor);
         const concurrent = await findQcReplay(tx, idempotency);
@@ -549,12 +557,12 @@ async function reverseLoanEvent(kind: EventKind, slug: string, eventSlug: string
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, event_slug: eventSlug, expected_version: data.expected_version, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, actor);
     if (replay) return replay;
     const posting = serverBusinessDate();
     const identity = await findIssueIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, actor, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const { issue, lots } = await lockIssueWithLots(tx, identity.id);
         await assertIssueCategories(tx, issue.id, actor);
         const concurrent = await findQcReplay(tx, idempotency);

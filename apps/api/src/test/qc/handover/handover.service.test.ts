@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
-import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, seedQcContext, seedQcWarehouse, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { balanceOf, cleanupQcIncoming, jakartaDate, jakartaPeriod, LOCAL_PURCHASE_KEYS, seedQcContext, seedQcWarehouse, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { lotState, receiveAndCount, seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 beforeEach(cleanupQcIncoming);
@@ -119,5 +120,15 @@ describe("Handover draft and GOOD allocation (QC-14, QC-17, QC-24)", () => {
         expect(retry.handover.slug).toBe(first.handover.slug);
         await expect(handoverService.create({ ...input, notes: "lain" }, SYSTEM_ACTOR)).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
         expect(await lotState(lot.lotSlug)).toMatchObject({ allocated: 4 });
+    });
+
+    test("a retry after the actor lost the category key is refused, not replayed (SEC-QC-02)", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const keys = [PERMISSIONS.qc.handoverRead, PERMISSIONS.qc.handoverWrite];
+        const input = draftInput(lot, 4);
+        const first = await handoverService.create(input, staffActor([...keys, ...LOCAL_PURCHASE_KEYS]));
+        await expect(handoverService.create(input, staffActor(keys))).rejects.toMatchObject({ statusCode: 403 });
+        const retry = await handoverService.create(input, staffActor([...keys, ...LOCAL_PURCHASE_KEYS]));
+        expect(retry).toMatchObject({ replayed: true, handover: { slug: first.handover.slug } });
     });
 });

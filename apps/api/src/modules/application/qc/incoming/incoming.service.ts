@@ -40,6 +40,7 @@ import {
     toQty,
     writeAuditEvents,
     destinationMismatch,
+    type PurchaseCategoryAction,
     type QCActor,
     type QCClient,
     type QCIdempotency,
@@ -439,24 +440,35 @@ const itemsHash = (items: readonly IncomingItemInput[] | undefined) =>
 
 type Outcome = { id: string; replayed: boolean };
 
+/** The actor and the Purchase category action that the operation needs; a replay checks them again. */
+type ReplayAccess = { actor: QCActor; action: PurchaseCategoryAction };
+
+/** A stored result returns only while the actor still holds the category key of the operation. */
+async function loadReplay(id: string, access: ReplayAccess): Promise<IncomingResult> {
+    const [row] = await loadIncomingRows(prisma, { id });
+    if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
+    assertPurchaseCategory(access.actor, row.po.supplier, access.action);
+    return { incoming: mapIncoming(row, await coverageFor(prisma, [row]), true), replayed: true };
+}
+
 /** Settles one Incoming transaction; a concurrent identical request that committed first becomes a replay. */
-async function settleMutation(idempotency: QCIdempotency, run: () => Promise<Outcome>): Promise<IncomingResult> {
+async function settleMutation(idempotency: QCIdempotency, access: ReplayAccess, run: () => Promise<Outcome>): Promise<IncomingResult> {
     try {
         const outcome = await run();
         return { incoming: await loadIncoming(prisma, outcome.id), replayed: outcome.replayed };
     } catch (err) {
         if (isConcurrentUniqueViolation(err)) {
             const replay = await findQcReplay(prisma, idempotency);
-            if (replay?.incoming_id) return { incoming: await loadIncoming(prisma, replay.incoming_id), replayed: true };
+            if (replay?.incoming_id) return loadReplay(replay.incoming_id, access);
             throw postingConflict();
         }
         throw err;
     }
 }
 
-async function replayBeforeTransaction(idempotency: QCIdempotency): Promise<IncomingResult | null> {
+async function replayBeforeTransaction(idempotency: QCIdempotency, access: ReplayAccess): Promise<IncomingResult | null> {
     const replay = await findQcReplay(prisma, idempotency);
-    return replay?.incoming_id ? { incoming: await loadIncoming(prisma, replay.incoming_id), replayed: true } : null;
+    return replay?.incoming_id ? loadReplay(replay.incoming_id, access) : null;
 }
 
 // ─── Read ────────────────────────────────────────────────────────────────────
@@ -511,12 +523,12 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
             items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const po = await prisma.purchaseOrder.findUnique({ where: { slug: data.po_slug }, select: { id: true } });
     if (!po) throw qcNotFound("PO tidak ditemukan");
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const locked = await lockPurchaseOrder(tx, po.id);
         assertPurchaseCategory(actor, locked, "receive");
         const concurrent = await findQcReplay(tx, idempotency);
@@ -580,11 +592,11 @@ export const update = async (slug: string, data: UpdateIncomingInput, actor: QCA
             items: itemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const identity = await findIncomingIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
@@ -644,11 +656,11 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, reason }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const identity = await findIncomingIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
@@ -702,12 +714,12 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             items: receiveItemsHash(data.items),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const receivedOn = resolveBusinessDate(data.received_on);
     const identity = await findIncomingIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
@@ -895,12 +907,12 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, expected_po_version: data.expected_po_version, items: countItemsHash(data.count_items) }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, { actor, action: "receive" });
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
     const identity = await findIncomingIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
         const incoming = await lockIncoming(tx, identity.id);
@@ -1194,13 +1206,14 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
             correction_kind: data.correction_kind, source_event_slug: data.source_event_slug, reason: data.reason.trim(),
         }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const affectsCoverage = data.correction_kind !== "DECISION";
+    const access: ReplayAccess = { actor, action: affectsCoverage ? "reverse" : "read" };
+    const replay = await replayBeforeTransaction(idempotency, access);
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
     const identity = await findIncomingIdentity(slug);
-    const affectsCoverage = data.correction_kind !== "DECISION";
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, access, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         let po: LockedPo | null = null;
         if (affectsCoverage) {
             po = await lockPurchaseOrder(tx, identity.po_id);
@@ -1297,12 +1310,12 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         key: data.idempotency_key,
         hash: qcRequestHash({ slug, expected_version: data.expected_version, items: decisionItemsHash(data.decision_items) }),
     };
-    const replay = await replayBeforeTransaction(idempotency);
+    const replay = await replayBeforeTransaction(idempotency, { actor, action: "read" });
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
     const identity = await findIncomingIdentity(slug);
 
-    return settleMutation(idempotency, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+    return settleMutation(idempotency, { actor, action: "read" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const supplier = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: identity.po_id }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
         assertPurchaseCategory(actor, supplier.supplier, "read");
         const incoming = await lockIncoming(tx, identity.id);

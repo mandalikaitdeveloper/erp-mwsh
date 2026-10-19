@@ -211,6 +211,16 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
 });
 
 describe("Goods Issue idempotency and access", () => {
+    test("a retry after the actor lost the category key is refused, not replayed (SEC-QC-02)", async () => {
+        const lot = await seedCountedLot({ qty: 10 });
+        const keys = [PERMISSIONS.qc.issueRead, PERMISSIONS.qc.issueWrite];
+        const input = issueInput(lot, { type: "CONSUMPTION", qty: 1 });
+        const first = await issueService.create(input, staffActor([...keys, ...LOCAL_PURCHASE_KEYS]));
+        await expect(issueService.create(input, staffActor(keys))).rejects.toMatchObject({ statusCode: 403 });
+        const retry = await issueService.create(input, staffActor([...keys, ...LOCAL_PURCHASE_KEYS]));
+        expect(retry).toMatchObject({ replayed: true, issue: { slug: first.issue.slug } });
+    });
+
     test("an identical retry replays; key reuse is a conflict; the PO category read key is required", async () => {
         const lot = await seedCountedLot({ qty: 10, category: "IMPORT" });
         const input = issueInput(lot, { type: "CONSUMPTION", qty: 1 });

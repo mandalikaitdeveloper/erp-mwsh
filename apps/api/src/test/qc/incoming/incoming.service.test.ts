@@ -153,6 +153,17 @@ describe("QC Incoming edit and cancel before receive", () => {
 });
 
 describe("QC Incoming Purchase category access (QC-24)", () => {
+    test("a retry after the actor lost the category key is refused, not replayed (SEC-QC-02)", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const local = staffActor([...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS]);
+        const input = createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 60 }] });
+        const first = await incomingService.create(input, local);
+        // Same actor id (same idempotency scope) without the Purchase category key.
+        await expect(incomingService.create(input, staffActor(QC_INCOMING_KEYS))).rejects.toMatchObject({ statusCode: 403 });
+        const retry = await incomingService.create(input, local);
+        expect(retry).toMatchObject({ replayed: true, incoming: { slug: first.incoming.slug } });
+    });
+
     test("create needs the PO category receive key; list and detail need the category read key", async () => {
         const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
         const localOnly = staffActor([...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS]);
