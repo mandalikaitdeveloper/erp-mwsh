@@ -234,4 +234,18 @@ describe("warehouse guard for active QC documents (Q04)", () => {
         await expect(warehouseService.update(ctx.qcWarehouse.slug, { stock_role: "STANDARD" }, ACTOR))
             .rejects.toMatchObject({ code: "WAREHOUSE_STOCK_ROLE_LOCKED" });
     });
+
+    test("clean returns 409 with the slugs of trashed warehouses that QC documents reference (SEC-QC-06)", async () => {
+        const ctx = await seedQcContext({ ordered: [10] });
+        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10 }] }), SYSTEM_ACTOR);
+        await incomingService.cancel(incoming.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" }, SYSTEM_ACTOR);
+        await warehouseService.softDelete(ctx.qcWarehouse.slug, ACTOR);
+
+        const error = await warehouseService.clean(ACTOR).catch((err: unknown) => err);
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error).toMatchObject({ statusCode: 409 });
+        expect((error as ConflictError).message).toContain(ctx.qcWarehouse.slug);
+        // Nothing is deleted: the referenced warehouse stays in the trash.
+        expect(await prisma.warehouse.count({ where: { slug: ctx.qcWarehouse.slug, deleted_at: { not: null } } })).toBe(1);
+    });
 });

@@ -290,6 +290,26 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
         );
     }
 
+    // QC documents keep their warehouses (ON DELETE RESTRICT); QC writes refuse trashed warehouses.
+    const qcReferenced = await prisma.warehouse.findMany({
+        where: {
+            deleted_at: { not: null },
+            OR: [
+                { qc_incomings_as_qc: { some: {} } },
+                { qc_incomings_as_destination: { some: {} } },
+                { qc_issues: { some: {} } },
+                { qc_handovers_as_source: { some: {} } },
+                { qc_handovers_as_destination: { some: {} } },
+            ],
+        },
+        select: { slug: true },
+    });
+    if (qcReferenced.length > 0) {
+        throw new ConflictError(
+            `Gudang masih direferensikan dokumen QC: ${qcReferenced.map((r) => r.slug).join(", ")}`,
+        );
+    }
+
     const result = await prisma.warehouse.deleteMany({ where: { deleted_at: { not: null } } });
     return { deleted: result.count };
 };
