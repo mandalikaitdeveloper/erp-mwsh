@@ -14,8 +14,10 @@ import {
     idempotencyConflict,
     qcNotFound,
     qcRequestHash,
+    qcResultOf,
     staleVersion,
     toQcAttachment,
+    toQcResultJson,
     writeAuditEvents,
     type QCActor,
     type QCAuditOwner,
@@ -23,6 +25,7 @@ import {
 } from "../internal/qc.shared.js";
 import {
     QC_ATTACHMENT_MAX_ACTIVE,
+    ResponseQCAttachmentSchema,
     type ResponseQCAttachmentDTO,
     type ResponseQCAttachmentDownloadDTO,
 } from "./attachment.schema.js";
@@ -98,11 +101,23 @@ const activeCount = (client: QCClient, type: QCAttachmentOwnerType, ownerId: str
 
 const limitReached = () => new BadRequestError(`Maksimal ${QC_ATTACHMENT_MAX_ACTIVE} lampiran aktif per dokumen`, "DOCUMENT_LIMIT_REACHED");
 
+/** The first response of an upload or a delete, stored on its audit event (contract §4: a retry returns the first result). */
+async function storedResult(client: QCClient, eventType: "ATTACHMENT_ADDED" | "ATTACHMENT_DELETED", attachmentId: string): Promise<ResponseQCAttachmentDTO> {
+    const event = await client.qCAuditEvent.findFirst({
+        where: { source_type: "QC_ATTACHMENT", source_id: attachmentId, event_type: eventType },
+        select: { payload: true },
+    });
+    return ResponseQCAttachmentSchema.parse(event ? qcResultOf(event.payload) : null);
+}
+
 async function findUploadReplay(client: QCClient, type: QCAttachmentOwnerType, key: string, hash: string): Promise<ResponseQCAttachmentDTO | null> {
-    const row = await client.qCAttachment.findUnique({ where: { owner_type_idempotency_key: { owner_type: type, idempotency_key: key } } });
+    const row = await client.qCAttachment.findUnique({
+        where: { owner_type_idempotency_key: { owner_type: type, idempotency_key: key } },
+        select: { id: true, request_hash: true },
+    });
     if (!row) return null;
     if (row.request_hash !== hash) throw idempotencyConflict();
-    return toQcAttachment(row);
+    return storedResult(client, "ATTACHMENT_ADDED", row.id);
 }
 
 const discard = (key: string) => deleteObject(key).catch(() => logger.warn("orphan QC attachment object", { key }));
@@ -145,12 +160,12 @@ export const upload = async (
                     idempotency_key: input.idempotency_key, request_hash: hash,
                 },
             });
-            const ownerVersion = await bumpOwnerVersion(tx, type, owner.id);
+            const attachment = toQcAttachment(created, await bumpOwnerVersion(tx, type, owner.id));
             await writeAuditEvents(tx, [{
-                event_type: "ATTACHMENT_ADDED", owner: auditOwner(type, owner.id), actor,
-                source_type: "QC_ATTACHMENT", source_id: created.id, payload: { title, mime_type: detected.mime, size_bytes: file.size },
+                event_type: "ATTACHMENT_ADDED", owner: auditOwner(type, owner.id), actor, source_type: "QC_ATTACHMENT", source_id: created.id,
+                payload: { title, mime_type: detected.mime, size_bytes: file.size, result: toQcResultJson(attachment) },
             }]);
-            return { created: toQcAttachment(created, ownerVersion) };
+            return { created: attachment };
         });
         if ("replay" in outcome) {
             // The first request owns the stored object; remove the object of this retry.
@@ -199,7 +214,7 @@ export const remove = async (
             if (!attachment) throw qcNotFound("Lampiran tidak ditemukan");
             if (attachment.delete_idempotency_key === input.idempotency_key) {
                 if (attachment.delete_request_hash !== hash) throw idempotencyConflict();
-                return { attachment: toQcAttachment(attachment), replayed: true };
+                return { attachment: await storedResult(tx, "ATTACHMENT_DELETED", attachment.id), replayed: true };
             }
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
@@ -208,12 +223,12 @@ export const remove = async (
                 where: { id: attachment.id },
                 data: { deleted_at: new Date(), deleted_by: actor.email, delete_reason: reason, delete_idempotency_key: input.idempotency_key, delete_request_hash: hash },
             });
-            const ownerVersion = await bumpOwnerVersion(tx, type, owner.id);
+            const result = toQcAttachment(updated, await bumpOwnerVersion(tx, type, owner.id));
             await writeAuditEvents(tx, [{
                 event_type: "ATTACHMENT_DELETED", owner: auditOwner(type, owner.id), actor,
-                source_type: "QC_ATTACHMENT", source_id: attachment.id, payload: { reason },
+                source_type: "QC_ATTACHMENT", source_id: attachment.id, payload: { reason, result: toQcResultJson(result) },
             }]);
-            return { attachment: toQcAttachment(updated, ownerVersion), replayed: false };
+            return { attachment: result, replayed: false };
         });
     } catch (err) {
         // The delete key is unique per owner type; reusing it on another attachment is a conflict.

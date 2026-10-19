@@ -217,9 +217,17 @@ export async function findQcReplay(client: Pick<QCClient, "qCAuditEvent">, idemp
     if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
     return {
         incoming_id: event.incoming_id, issue_id: event.issue_id, handover_id: event.handover_id, source_id: event.source_id,
-        result: jsonObject(event.payload).result ?? null,
+        result: qcResultOf(event.payload),
     };
 }
+
+/** The wire form of a response (ISO dates, no undefined fields), as an audit payload stores it. */
+export const toQcResultJson = (result: object): Prisma.InputJsonObject =>
+    // reason: JSON.parse returns any; the round trip gives the wire form of the response.
+    JSON.parse(JSON.stringify(result)) as Prisma.InputJsonObject;
+
+/** The first response stored in an audit event payload, or null. */
+export const qcResultOf = (payload: Prisma.JsonValue): Prisma.JsonValue | null => jsonObject(payload).result ?? null;
 
 /**
  * Stores the first response on the event that carries the idempotency key, in the caller's transaction.
@@ -228,9 +236,7 @@ export async function findQcReplay(client: Pick<QCClient, "qCAuditEvent">, idemp
 export async function storeQcResult(tx: QCClient, idempotency: QCIdempotency, result: object): Promise<void> {
     const where = idempotencyWhere(idempotency);
     const event = await tx.qCAuditEvent.findUniqueOrThrow({ where, select: { payload: true } });
-    // reason: JSON.parse returns any; the round trip gives the wire form of the response (ISO dates, no undefined fields).
-    const wire = JSON.parse(JSON.stringify(result)) as Prisma.InputJsonObject;
-    await tx.qCAuditEvent.update({ where, data: { payload: { ...jsonObject(event.payload), result: wire } } });
+    await tx.qCAuditEvent.update({ where, data: { payload: { ...jsonObject(event.payload), result: toQcResultJson(result) } } });
 }
 
 // ─── Quantities ──────────────────────────────────────────────────────────────

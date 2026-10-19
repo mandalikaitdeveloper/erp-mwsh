@@ -103,6 +103,24 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
         expect(deleteSpy).toHaveBeenCalledTimes(1);
         expect(await prisma.qCAttachment.count({ where: { incoming: { slug: lot.incoming.slug } } })).toBe(1);
     });
+
+    test("a retry of an upload or a delete returns the first response, also after the delete (F5)", async () => {
+        const lot = await seedCountedLot({ qty: 10 });
+        const version = await incomingVersion(lot);
+        const input = uploadInput(version);
+        const file = () => fileOf(PDF, "sj.pdf", "application/pdf");
+        const first = await attachmentService.upload("INCOMING", lot.incoming.slug, input, file(), SYSTEM_ACTOR);
+        expect(await attachmentService.upload("INCOMING", lot.incoming.slug, input, file(), SYSTEM_ACTOR)).toEqual({ attachment: first.attachment, replayed: true });
+
+        const removeInput = { expected_version: version + 1, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" };
+        const removed = await attachmentService.remove("INCOMING", lot.incoming.slug, first.attachment.slug, removeInput, SYSTEM_ACTOR);
+        expect(removed.attachment.owner_version).toBe(version + 2);
+        expect(await attachmentService.remove("INCOMING", lot.incoming.slug, first.attachment.slug, removeInput, SYSTEM_ACTOR)).toEqual({ attachment: removed.attachment, replayed: true });
+        // The upload retry after the delete returns the first upload response, not the tombstone.
+        const late = await attachmentService.upload("INCOMING", lot.incoming.slug, input, file(), SYSTEM_ACTOR);
+        expect(late).toEqual({ attachment: first.attachment, replayed: true });
+        expect(late.attachment).toMatchObject({ deleted_at: null, owner_version: version + 1 });
+    });
 });
 
 describe("QC attachment download and delete (QC-24)", () => {
