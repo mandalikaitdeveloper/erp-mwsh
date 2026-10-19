@@ -1,6 +1,7 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { QueryQCHandoverDTO, ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { userQueries } from "@/features/user/user.queries";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
@@ -15,6 +16,8 @@ type DecideVars = Vars<Parameters<typeof handoverService.approveQc>[1]>;
 const own = (slug: string) => [qcHandoverKeys.lists(), qcHandoverKeys.detail(slug)];
 // Allocation and transfer also change the lot balances on the Incoming detail.
 const withLots = (slug: string) => [...own(slug), qcIncomingKeys.all];
+// A transfer out of or back into a QC lot also changes the PO "Dalam QC" quantity (in_qc_qty).
+const transferred = (slug: string) => [...withLots(slug), purchasePoKeys.all];
 
 export function useHandoverList(query: Partial<QueryQCHandoverDTO>) {
   return useQuery(handoverQueries.list(query));
@@ -99,11 +102,12 @@ export function useHandoverApproveRM(slug: string) {
   });
 }
 
-// Rejects the active stage; the API requires the approval key of that stage.
+// Rejects the active stage; the API requires the approval key of that stage. A rejection releases
+// the GOOD allocation, so the lot balances change.
 export function useHandoverReject(slug: string) {
   return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.reject>[1]>>({
     mutationFn: (body, idempotency_key) => handoverService.reject(slug, { ...body, idempotency_key }),
-    invalidates: () => own(slug),
+    invalidates: () => withLots(slug),
     reloads: () => own(slug),
   });
 }
@@ -111,7 +115,7 @@ export function useHandoverReject(slug: string) {
 export function useHandoverReceive(slug: string) {
   return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.receive>[1]>>({
     mutationFn: (body, idempotency_key) => handoverService.receive(slug, { ...body, idempotency_key }),
-    invalidates: () => withLots(slug),
+    invalidates: () => transferred(slug),
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => own(slug),
   });
@@ -128,7 +132,7 @@ export function useHandoverCancel(slug: string) {
 export function useHandoverReverse(slug: string) {
   return useQCMutation<ResponseQCHandoverDTO, Vars<Parameters<typeof handoverService.reverse>[1]>>({
     mutationFn: (body, idempotency_key) => handoverService.reverse(slug, { ...body, idempotency_key }),
-    invalidates: () => withLots(slug),
+    invalidates: () => transferred(slug),
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => own(slug),
   });

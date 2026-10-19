@@ -41,6 +41,8 @@ const LISTS = ["qc.handover", "list"];
 const DETAIL = ["qc.handover", "detail", "hdo-1"];
 // Allocation and transfer change the lot balances that the Incoming detail shows.
 const INCOMING = ["qc.incoming"];
+// Lot movements change the PO "Dalam QC" quantity (in_qc_qty).
+const PO = ["purchase-po"];
 
 afterEach(() => {
     cleanup();
@@ -135,7 +137,8 @@ describe("handover mutation hooks", () => {
             vars: { ...decideVars, reason: "Jumlah tidak sesuai" },
             service: handoverService.reject,
             args: (vars: object, key: string) => ["hdo-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL],
+            // A rejection releases the GOOD allocation of the lots.
+            keys: [LISTS, DETAIL, INCOMING],
         },
         {
             name: "useHandoverReceive",
@@ -143,7 +146,7 @@ describe("handover mutation hooks", () => {
             vars: { ...decideVars, surrendered_by_user_slug: USER_ID },
             service: handoverService.receive,
             args: (vars: object, key: string) => ["hdo-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, INCOMING, ...RM_STOCK_KEYS],
+            keys: [LISTS, DETAIL, INCOMING, PO, ...RM_STOCK_KEYS],
         },
         {
             name: "useHandoverCancel",
@@ -159,7 +162,7 @@ describe("handover mutation hooks", () => {
             vars: { expected_version: 4, reason: "Salah gudang", physical_return_confirmed: true as const },
             service: handoverService.reverse,
             args: (vars: object, key: string) => ["hdo-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, INCOMING, ...RM_STOCK_KEYS],
+            keys: [LISTS, DETAIL, INCOMING, PO, ...RM_STOCK_KEYS],
         },
     ];
 

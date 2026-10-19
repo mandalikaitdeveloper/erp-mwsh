@@ -32,6 +32,8 @@ const LISTS = ["qc.issue", "list"];
 const DETAIL = ["qc.issue", "detail", "iss-1"];
 // Issue movements change the lot balances that the Incoming detail shows.
 const INCOMING = ["qc.incoming"];
+// Lot movements change the PO "Dalam QC" quantity (in_qc_qty).
+const PO = ["purchase-po"];
 
 afterEach(() => {
     cleanup();
@@ -82,7 +84,7 @@ describe("issue mutation hooks", () => {
             },
             service: issueService.create,
             args: (vars: object, key: string) => [{ ...vars, idempotency_key: key }],
-            keys: [LISTS, INCOMING, ...RM_STOCK_KEYS],
+            keys: [LISTS, INCOMING, PO, ...RM_STOCK_KEYS],
         },
         {
             name: "useIssueReturn",
@@ -90,7 +92,7 @@ describe("issue mutation hooks", () => {
             vars: { expected_version: 1, event_items: eventItems },
             service: issueService.recordReturn,
             args: (vars: object, key: string) => ["iss-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, INCOMING, ...RM_STOCK_KEYS],
+            keys: [LISTS, DETAIL, INCOMING, PO, ...RM_STOCK_KEYS],
         },
         {
             // A settlement turns the loan into consumption without a stock movement.
@@ -107,7 +109,7 @@ describe("issue mutation hooks", () => {
             vars: reverseVars,
             service: issueService.reverse,
             args: (vars: object, key: string) => ["iss-1", { ...vars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, INCOMING, ...RM_STOCK_KEYS],
+            keys: [LISTS, DETAIL, INCOMING, PO, ...RM_STOCK_KEYS],
         },
         {
             name: "useIssueReverseReturn",
@@ -115,7 +117,7 @@ describe("issue mutation hooks", () => {
             vars: { event_slug: "ret-1", ...reverseVars },
             service: issueService.reverseReturn,
             args: (_vars: object, key: string) => ["iss-1", "ret-1", { ...reverseVars, idempotency_key: key }],
-            keys: [LISTS, DETAIL, INCOMING, ...RM_STOCK_KEYS],
+            keys: [LISTS, DETAIL, INCOMING, PO, ...RM_STOCK_KEYS],
         },
         {
             name: "useIssueReverseSettlement",
