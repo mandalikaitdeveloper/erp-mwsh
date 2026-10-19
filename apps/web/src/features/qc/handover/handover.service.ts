@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
-  QueryQCHandoverSchema,
+  ResponseQCHandoverListSchema,
   ResponseQCHandoverPrintDataSchema,
   ResponseQCHandoverSchema,
   type QCHandoverItemInputDTO,
@@ -10,11 +10,10 @@ import {
   type ResponseQCHandoverDTO,
   type ResponseQCHandoverPrintDataDTO,
 } from "@erp/shared/qc/handover/handover.schema";
-import { parseQCResponse, qcPageSchema } from "../incoming/qc-response";
+import { parseQCResponse } from "../incoming/qc-response";
 
 const BASE = "/qc/handover";
 const INVALID = "Respons penyerahan RM tidak valid. Coba lagi.";
-const PageSchema = qcPageSchema(ResponseQCHandoverSchema, QueryQCHandoverSchema);
 
 const path = (slug: string, action?: string): string => `${BASE}/${encodeURIComponent(slug)}${action ? `/${action}` : ""}`;
 const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"): Promise<ResponseQCHandoverDTO> =>
@@ -23,7 +22,7 @@ const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"
 export const list = async (
   query: Partial<QueryQCHandoverDTO> = {},
 ): Promise<PaginatedResponse<ResponseQCHandoverDTO, QueryQCHandoverDTO>> =>
-  parseQCResponse(PageSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
+  parseQCResponse(ResponseQCHandoverListSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
 
 export const detail = async (slug: string): Promise<ResponseQCHandoverDTO> =>
   parseQCResponse(ResponseQCHandoverSchema, await apiFetch<unknown>(path(slug)), INVALID);

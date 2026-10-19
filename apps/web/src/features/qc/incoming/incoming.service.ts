@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
-  QueryQCIncomingSchema,
+  ResponseQCIncomingListSchema,
   ResponseQCIncomingSchema,
   type QCIncomingCountItemInputDTO,
   type QCIncomingDecisionItemInputDTO,
@@ -10,11 +10,10 @@ import {
   type RequestQCIncomingDTO,
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
-import { parseQCResponse, qcPageSchema } from "./qc-response";
+import { parseQCResponse } from "./qc-response";
 
 const BASE = "/qc/incoming";
 const INVALID = "Respons QC Incoming tidak valid. Coba lagi.";
-const PageSchema = qcPageSchema(ResponseQCIncomingSchema, QueryQCIncomingSchema);
 
 const path = (slug: string, action?: string): string => `${BASE}/${encodeURIComponent(slug)}${action ? `/${action}` : ""}`;
 const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"): Promise<ResponseQCIncomingDTO> =>
@@ -23,7 +22,7 @@ const post = async (url: string, body: object, method: "POST" | "PATCH" = "POST"
 export const list = async (
   query: Partial<QueryQCIncomingDTO> = {},
 ): Promise<PaginatedResponse<ResponseQCIncomingDTO, QueryQCIncomingDTO>> =>
-  parseQCResponse(PageSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
+  parseQCResponse(ResponseQCIncomingListSchema, await apiFetch<unknown>(BASE, { searchParams: query }), INVALID);
 
 export const detail = async (slug: string): Promise<ResponseQCIncomingDTO> =>
   parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug)), INVALID);
