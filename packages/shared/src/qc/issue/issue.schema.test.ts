@@ -4,6 +4,7 @@ import {
   ParamQCIssueSchema,
   QueryQCIssueSchema,
   RequestQCIssueSchema,
+  ResponseQCIssueListSchema,
   ResponseQCIssueSchema,
   validateQCIssueRequest,
 } from "./issue.schema.js";
@@ -129,6 +130,29 @@ describe("ResponseQCIssueSchema", () => {
     const { summary: _summary, ...withoutSummary } = issue;
     expect(ResponseQCIssueSchema.safeParse(withoutSummary).success).toBe(false);
     expect(ResponseQCIssueSchema.safeParse({ ...issue, summary: { ...issue.summary, outstanding_qty: -1 } }).success).toBe(false);
+  });
+});
+
+describe("ResponseQCIssueListSchema", () => {
+  // The list endpoint returns PaginatedResponse: the page, the effective take, and the parsed query.
+  const page = (overrides: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({
+    items: [issue], total: 1, page: 1, take: 25, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" }, ...overrides,
+  }));
+
+  test("parses the page envelope of the list endpoint", () => {
+    const parsed = ResponseQCIssueListSchema.parse(page());
+    expect(parsed.items[0]?.created_at).toBeInstanceOf(Date);
+    expect(parsed).toMatchObject({ total: 1, page: 1, take: 25, query: { page: 1, take: 25, sortBy: "created_at", sortOrder: "desc" } });
+    expect(ResponseQCIssueListSchema.safeParse(page({ items: [], total: 0 })).success).toBe(true);
+  });
+
+  test("rejects a page without the query, with a bad count, or with a bad item", () => {
+    const { query: _query, ...withoutQuery } = page();
+    expect(ResponseQCIssueListSchema.safeParse(withoutQuery).success).toBe(false);
+    expect(ResponseQCIssueListSchema.safeParse(page({ total: -1 })).success).toBe(false);
+    expect(ResponseQCIssueListSchema.safeParse(page({ page: 0 })).success).toBe(false);
+    expect(ResponseQCIssueListSchema.safeParse(page({ take: 1.5 })).success).toBe(false);
+    expect(ResponseQCIssueListSchema.safeParse(page({ items: [{ ...issue, slug: undefined }] })).success).toBe(false);
   });
 });
 

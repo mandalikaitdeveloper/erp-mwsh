@@ -1,0 +1,122 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/api", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/api")>();
+    return { ...actual, apiFetch: vi.fn() };
+});
+
+import { apiFetch, ApiClientError } from "@/lib/api";
+import * as issueService from "@/features/qc/issue/issue.service";
+import { KEY_1, wireIssue, wirePage } from "../qc.fixtures";
+
+const apiFetchMock = vi.mocked(apiFetch);
+afterEach(() => {
+    apiFetchMock.mockReset();
+});
+
+const createBody: Parameters<typeof issueService.create>[0] = {
+    type: "LOAN",
+    purpose: "SAMPLING",
+    occurred_on: "2026-10-17",
+    recipient_name: "Lab Eksternal",
+    custodian_location: "Lab A",
+    due_date: "2026-10-30",
+    idempotency_key: KEY_1,
+    items: [{ lot_slug: "lot-1", expected_lot_version: 2, source_condition: "GOOD", qty: 5 }],
+};
+const returnBody: Parameters<typeof issueService.recordReturn>[1] = {
+    expected_version: 1,
+    idempotency_key: KEY_1,
+    notes: "Sisa sampel",
+    event_items: [{ issue_item_slug: "iss-item-1", qty: 2, expected_lot_version: 2 }],
+};
+const settleBody: Parameters<typeof issueService.settle>[1] = {
+    expected_version: 1,
+    idempotency_key: KEY_1,
+    reason: "Sampel habis dipakai",
+    event_items: [{ issue_item_slug: "iss-item-1", qty: 3, expected_lot_version: 2 }],
+};
+const reverseBody: Parameters<typeof issueService.reverse>[1] = {
+    expected_version: 1,
+    idempotency_key: KEY_1,
+    reason: "Salah input",
+};
+
+describe("issueService reads", () => {
+    it("GETs /qc/issue with the contract query keys and parses the page", async () => {
+        const query = { type: "LOAN" as const, status: "POSTED" as const, incoming_slug: "inc-1", due_before: "2026-11-01", page: 1, take: 25 };
+        apiFetchMock.mockResolvedValueOnce(wirePage(wireIssue, query));
+
+        const res = await issueService.list(query);
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/qc/issue", { searchParams: query });
+        expect(res.items[0]?.created_at).toBeInstanceOf(Date);
+        expect(res.query.due_before).toBe("2026-11-01");
+    });
+
+    it("GETs /qc/issue/:slug with an encoded slug and parses dates", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIssue);
+
+        const res = await issueService.detail("iss 1");
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/qc/issue/iss%201");
+        expect(res.updated_at).toBeInstanceOf(Date);
+    });
+});
+
+describe("issueService mutations", () => {
+    const cases = [
+        { name: "create", call: () => issueService.create(createBody), path: "/qc/issue", body: createBody },
+        { name: "recordReturn", call: () => issueService.recordReturn("iss-1", returnBody), path: "/qc/issue/iss-1/returns", body: returnBody },
+        { name: "settle", call: () => issueService.settle("iss-1", settleBody), path: "/qc/issue/iss-1/settlements", body: settleBody },
+        { name: "reverse", call: () => issueService.reverse("iss-1", reverseBody), path: "/qc/issue/iss-1/reverse", body: reverseBody },
+        {
+            name: "reverseReturn",
+            call: () => issueService.reverseReturn("iss-1", "ret-1", reverseBody),
+            path: "/qc/issue/iss-1/returns/ret-1/reverse",
+            body: reverseBody,
+        },
+        {
+            name: "reverseSettlement",
+            call: () => issueService.reverseSettlement("iss-1", "stl-1", reverseBody),
+            path: "/qc/issue/iss-1/settlements/stl-1/reverse",
+            body: reverseBody,
+        },
+    ];
+
+    it.each(cases)("$name POSTs $path with the contract body and parses the response", async ({ call, path, body }) => {
+        apiFetchMock.mockResolvedValueOnce(wireIssue);
+
+        const res = await call();
+
+        expect(apiFetchMock).toHaveBeenCalledTimes(1);
+        expect(apiFetchMock).toHaveBeenCalledWith(path, { method: "POST", json: body });
+        expect(res.created_at).toBeInstanceOf(Date);
+    });
+
+    it.each(cases)("$name throws ApiClientError(502) when the response fails the shared schema", async ({ call }) => {
+        apiFetchMock.mockResolvedValueOnce({ ...wireIssue, type: "GIFT" });
+
+        const error = await call().catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 502 });
+    });
+});
+
+describe("issueService errors", () => {
+    it("throws ApiClientError(502) when the list page fails the shared schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: "1", page: 1, take: 25, query: {} });
+
+        await expect(issueService.list({})).rejects.toMatchObject({ status: 502 });
+    });
+
+    it("propagates an API error status unchanged (400 insufficient stock)", async () => {
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(400, "Saldo tidak cukup", { code: "STOCK_INSUFFICIENT" }));
+
+        const error = await issueService.create(createBody).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 400, body: { code: "STOCK_INSUFFICIENT" } });
+    });
+});

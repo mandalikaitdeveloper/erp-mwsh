@@ -95,6 +95,13 @@ export function PurchaseOrderItemViewTable({
             { id: "missing_qty", header: "Missing", cell: ({ row }) => qty(row.original.line.missing_qty) },
             { id: "cancelled_qty", header: "Batal", cell: ({ row }) => qty(row.original.line.cancelled_qty) },
             { id: "open_qty", header: "Open", cell: ({ row }) => qty(row.original.line.open_qty, "text-info") },
+            // QC custody and supplier remainder stay separate: sampling does not reopen supplier quantity.
+            { id: "in_qc_qty", header: "Dalam QC", cell: ({ row }) => row.original.line.qc ? qty(row.original.line.qc.in_qc_qty) : <span className="text-xs text-muted-foreground">—</span> },
+            {
+                id: "supplier_open_qty",
+                header: "Sisa Supplier",
+                cell: ({ row }) => qty(row.original.line.qc?.supplier_open_qty ?? row.original.line.open_qty, "text-info"),
+            },
             {
                 id: "unit_price",
                 header: "Harga Satuan",

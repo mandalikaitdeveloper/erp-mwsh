@@ -35,6 +35,8 @@ type SelectFormProps = {
     canSearching?: boolean;
     disabled?: boolean;
     onValueChange?: (value: string) => void;
+    // Server-side search: the caller filters the options for the search text, so the local filter is off.
+    onSearchChange?: (value: string) => void;
 };
 
 export function SelectForm({
@@ -51,6 +53,7 @@ export function SelectForm({
     canSearching = false,
     disabled = false,
     onValueChange,
+    onSearchChange,
 }: SelectFormProps) {
     return (
         <Controller
@@ -64,10 +67,19 @@ export function SelectForm({
                     if (!open) setSearch("");
                 }, [open]);
 
+                const handleSearchChange = (next: string) => {
+                    setSearch(next);
+                    onSearchChange?.(next);
+                };
+                const handleOpenChange = (next: boolean) => {
+                    setOpen(next);
+                    if (!next && onSearchChange) handleSearchChange("");
+                };
+
                 const selectedLabel =
                     options.find((opt) => String(opt.value) === String(field.value))?.label ?? "";
 
-                const filteredOptions = canSearching
+                const filteredOptions = canSearching && !onSearchChange
                     ? options.filter((opt) =>
                           opt.label.toLowerCase().includes(search.toLowerCase()),
                       )
@@ -82,7 +94,7 @@ export function SelectForm({
                             </label>
                         )}
 
-                        <Popover open={open} onOpenChange={setOpen} modal={true}>
+                        <Popover open={open} onOpenChange={handleOpenChange} modal={true}>
                             <PopoverTrigger asChild>
                                 <Button
                                     id={name}
@@ -119,7 +131,7 @@ export function SelectForm({
                                             <CommandInput
                                                 placeholder="Search..."
                                                 value={search}
-                                                onValueChange={setSearch}
+                                                onValueChange={handleSearchChange}
                                                 autoFocus
                                             />
                                         </div>
@@ -137,7 +149,7 @@ export function SelectForm({
                                                     onSelect={() => {
                                                         field.onChange(option.value);
                                                         onValueChange?.(String(option.value));
-                                                        setOpen(false);
+                                                        handleOpenChange(false);
                                                     }}
                                                     className="flex flex-col items-start"
                                                 >

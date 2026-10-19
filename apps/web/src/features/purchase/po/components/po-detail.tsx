@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Calculator, CalendarClock, Printer, Send, AlertCircle } from "lucide-react";
+import { ArrowLeft, Calculator, CalendarClock, Printer, Send, AlertCircle, Truck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -25,14 +25,15 @@ import { CancelDialog } from "./actions/cancel-dialog";
 import { PoTermDialogs } from "./po-term-dialogs";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { PurchaseOrderSubformDrawer } from "./form/po-subform-drawer";
-import { ReceiptDialog } from "../receipt/components/receipt-dialog";
+import { IncomingCreateDialog, PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
+import { arrivalRoom } from "@/features/qc/incoming/incoming-forms";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
 import { formatPoNumberLabel } from "../po-number-label";
 import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
-import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
+import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute, qcIncomingCreatePermissions } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
@@ -78,7 +79,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [documentTarget, setDocumentTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [subformMode, setSubformMode] = useState<"charges" | "payment_terms" | null>(null);
-  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [arrivalOpen, setArrivalOpen] = useState(false);
   const [printBlocked, setPrintBlocked] = useState(false);
   const [reversalTarget, setReversalTarget] = useState<{
     receipt: PurchaseOrderReceiptDTO;
@@ -95,7 +96,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canDelete = has(poPermission(po.category, "delete"));
   const canOrder = has(poPermission(po.category, "order"));
   const canApprove = has(poPermission(po.category, "approve"));
-  const canReceive = has(poPermission(po.category, "receive"));
+  const canRecordArrival = hasAll(qcIncomingCreatePermissions(po.category));
   const canReverse = has(poPermission(po.category, "reverse"));
   const paymentActionsEnabled = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(po.status);
   const editable = po.status === "DRAFT";
@@ -108,9 +109,10 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const showApprovalControls = pendingApproval && canApprove && !isCreator && !isSubmitter;
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
+  // New receipts go through QC Incoming; an arrival can take the supplier remainder not yet allocated.
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
-    (po.items ?? []).some((item) => item.open_qty > 0);
+    (po.items ?? []).some((item) => arrivalRoom(item) > 0);
   const deleteDraft = () => {
     remove.mutate(
       { slug: po.slug, expected_version: po.version },
@@ -241,13 +243,10 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
                   Cancel Sisa
                 </Button>
               )}
-            {receivable && canReceive && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setReceiptOpen(true)}
-              >
-                Catat Penerimaan
+            {receivable && canRecordArrival && (
+              <Button size="sm" variant="outline" onClick={() => setArrivalOpen(true)}>
+                <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                Catat Kedatangan
               </Button>
             )}
           </div>
@@ -293,6 +292,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           />
         </CardContent>
       </Card>
+
+      <PurchaseOrderQCCoverage po={po} />
 
       <PoChargeBreakdownCard po={po} />
 
@@ -357,7 +358,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         unpayTarget={unpayTarget}
         onUnpayTargetChange={setUnpayTarget}
       />
-      <ReceiptDialog open={receiptOpen} onOpenChange={setReceiptOpen} po={po} />
+      <IncomingCreateDialog open={arrivalOpen} onOpenChange={setArrivalOpen} po={po} />
       {reversalTarget && (
         <ReversalDialog
           open
