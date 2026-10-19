@@ -1,131 +1,136 @@
 ---
 name: frontend-code-review
-description: "Use when melakukan review file frontend (.tsx, .ts, .js) di TanStack Start app — pending-change review pre-commit atau file-targeted review. Pakai checklist project pattern, React/TanStack Router/Query best practice, styling Tailwind/Shadcn, dan technical quality."
+description: 'Review React 19 and TanStack Start code in apps/web against the frontend rule catalog (FA/FT/FD/FF/FU/FS/FQ rule IDs, plus the machine IDs F001-F007, FS1, FL1-FL3, FN1, DS-xxx) and report findings by severity with file:line and concrete fixes. Covers the @erp/shared contract, services and apiFetch, query factories and the hook split, skipToken, invalidation and deprecated Query methods, Router search state, react-hook-form and handleApiFormError, permission gating, DataTable and list modes, hooks rules, useEffect misuse, keys, a11y, and tokens. Use when the user asks to review, audit, or improve frontend code in apps/web ("review kode frontend", "review TanStack", "cek PR frontend") — pending changes, a branch, a snippet, or .tsx/.ts files — and as the final review gate of a frontend feature. Not for backend code (use backend-code-review).'
 ---
 
-# Frontend Code Review
+# Frontend Code Review (Gate)
 
-## Intent
-Use this skill whenever the user asks to review frontend code (especially `.tsx`, `.ts`, or `.js` files). Support two review modes:
+This is a **fixed gate** at the end of a frontend feature: run it, report, and wait for the
+user's go-ahead before applying fixes or finishing the branch. Under the `orchestrator`, an
+`APPROVED` CODE review verdict closes the gate instead (flow §5).
 
-1. **Pending-change review** – inspect staged/working-tree files slated for commit and flag checklist violations before submission.
-2. **File-targeted review** – review the specific file(s) the user names and report the relevant checklist findings.
+## Modes
 
-## Mandatory SOP Gate
+- **Pending change** — `git diff` and `git diff --staged` (or `git diff <base>...HEAD`).
+- **Files** — the files the user names, plus the route and feature files they depend on.
+- **Snippet** — only the pasted code; say which rules could not be checked without context.
 
-This review is the **last gate** in `frontend-dev-flow`'s Checklist Sebelum Commit — run it after `frontend-security-review` and `frontend-testing`, not standalone.
+The gate review of a feature runs in the plan's `Code reviewer`, a different model family
+(`.agents/prompt-review.md`, flow §7). A self-review never closes the gate. If you review code
+you wrote, say so, and be stricter.
 
-1. Read [`docs/conventions/frontend-sop-design-rules.md`](../../../docs/conventions/frontend-sop-design-rules.md) — the binding rule catalog (`F001-F007`, `FS1`, `FL1-FL3`, `FN1`). Cite the rule ID in any finding that maps to one, e.g. `## 1 Local schema mirror (F005)`.
-2. Confirm these gates were actually applied — don't re-derive them, flag Urgent if visibly skipped:
-   - `frontend-security-review` — token storage, redirect safety, XSS, `VITE_*` env (only if the diff touches auth/tokens/redirect/`dangerouslySetInnerHTML`)
-   - `rbac-permissions` Checklist B (FE section) — new/changed route has `beforeLoad` guard, write controls wrapped in `<Can perm={...}>`, sidebar entry has `perm:`. Missing any of the three is Urgent — "works only for superadmin" is a shipped bug, not a nit
-   - `frontend-testing` — Vitest + RTL coverage exists for the changed behavior
-3. Inline checks — most-missed in practice:
+## Severity
 
-| Rule ID | Check | Urgent if |
+- 🔴 **Critical** — a MUST / MUST NOT rule is violated, or a gate was skipped.
+- 🟡 **Should fix** — a SHOULD rule without a reason comment, or a real maintenance risk.
+- 🟢 **Nit** — style or naming that no rule covers.
+
+## Procedure
+
+1. Read `../frontend-dev-flow/references/rules.md`. For UI changes, read `docs/DESIGN.md`
+   and cite `DS-xxx` IDs next to FU IDs. Open `architecture.md`, `react.md`, or
+   `anti-patterns.md` only to confirm a finding.
+2. Confirm the earlier gates ran. Flag 🔴 if visibly skipped:
+   - `frontend-security-review` with its evidence file
+     (`docs/reviews/*-fe-security.md`, `Status: PASS`) for any change to
+     `apps/web/src/`;
+   - `frontend-auth` Checklist B for each new or changed gated screen: route guard, `<Can>` on
+     write controls, sidebar `perm:`. A missing layer is 🔴: the feature works only for
+     super-admins;
+   - tests for each changed service, query factory, hook, schema, and converter (FQ01), the
+     permission tests (FQ04), and exact call assertions (FQ07).
+3. For each new or changed list screen, open `docs/modules/<module>/ui.md`. Find the recorded
+   list loading mode (`paged`, `infinite`, or `infinite-virtual`). Check the code against it.
+4. Check the diff against the high-miss table, then the rest of the catalog.
+5. Run the cheap, decisive checks from the repo root. A read-only cross-family reviewer (the
+   code review gate, flow §7) does not run them (`.agents/prompt-review.md`): the author runs
+   them and puts the output in the review spec. The reviewer reads that evidence.
+   ```bash
+   bun run --cwd apps/web check   # conventions F001-F007/FS1, arch FL/FN/F005/palette, tsc
+   bun .agents/skills/frontend-verify/scripts/verify-greps.ts   # 6a-6g on added lines
+   ```
+   That set is canonical. Do not invent new greps and do not keep a second copy here. A
+   convention, arch, or grep hit is a finding; cite the rule ID it names. A `warn` line
+   (F003, F005, F006) in a changed file is 🟡 at least.
+6. Write the report below. Cite the rule ID in every finding.
+
+## High-miss checks
+
+| Rule | Check | 🔴 when |
 |---|---|---|
-| F005 (BLOCKING) | No local `z.object(...)` for Request/Response/Query/Param — imported from `@erp/shared` | Local schema object for a wire-contract shape |
-| FS1 | No cross-feature `.service.ts` import (cross-feature `.queries.ts`/hook/type import is fine) | `import ... from "@/features/<other>/*.service"` |
-| FL1-FL3 | Layer direction within a feature: `schema → service → queries → hooks → components`, never reversed | A lower layer imports an upper one |
-| FN1 | Sub-module filenames use leaf-prefix only, no repeated ancestor folder name | e.g. `inventory.fg.schema.ts` inside `features/inventory/fg/` |
+| FS01 | Each gated screen: route `beforeLoad` `requirePermission(context.store, PERMISSIONS...)`, `<Can perm>` on create, edit, delete, and bulk controls, sidebar `perm:`; the backend route has `requirePerm` with the same key | Any of the three UI layers missing; a raw string key; the UI layer treated as the only check |
+| FA02 | API calls only in `<feature>.service.ts` through `apiFetch` / `apiFetchBlob` | `fetch`, `apiFetch`, or axios in a component, hook, route, or loader |
+| FA03 / FA04 | Layer direction schema → service → queries → hooks → components → routes; no cross-feature `.service.ts` import | A lower layer imports an upper one; `import ... from "@/features/<other>/<other>.service"` |
+| FT02 / FD01 | DTOs, enums, and query schemas from `@erp/shared`; FE schema file holds only `.extend()` form fields | Local `z.object` for a wire shape; re-export file; `ResponseXSchema.extend`; named derivative DTO export; index-signature API type |
+| FT01 / FT03 | No `any`, `as any`, `Record<string, any>`, `Function`; `unknown` narrowed | Any of them outside `components/ui/form/*` and test mocks; `JSON.parse(...) as X` |
+| FT09 / FD02 | Explicit service return types; `useMutation<ResponseDTO, ApiClientError, RequestDTO>` | Inferred return type or mutation generics |
+| FD10 | Hook split `use<X>` / `useForm<X>` / `useAction<X>` / `use<X>TableState` / `use<X>Query`; combined list + detail hook gated with `skipToken` | Mutation in a `use<X>` hook; `enabled: !!id` on a combined hook that exposes `refetch()` (stray 404s) |
+| FA06 / FD05 | `queryKey` + `queryFn` only in the query factory; root key constant; `invalidateQueries({ queryKey: [KEY], type: "all" })` after every mutation; new loader lines use `queryClient.query({ ...opts, staleTime: "static" })` | Inline keys in a hook or loader; a mutation without invalidation; a new `ensureQueryData` / `fetchQuery` / `prefetchQuery` |
+| FD04 | List state in the URL: shared query schema in `validateSearch`, `loaderDeps`, TableState hook; filter and sort reset `page: 1`; debounced search; mode matches `ui.md` | Filters in `useState`; `URLSearchParams` by hand; page not reset; list screen without a recorded mode |
+| FD03 / FF06 | Errors surface as `ApiClientError`; forms call `handleApiFormError(error, form.setError)`; other actions set `errorAtom` | try/catch in a service; a swallowed error; server field errors shown only as a toast |
+| FF01 / FF04 | react-hook-form + `zodResolver` + `<Form methods={form}>` + `*Form` wrappers; no `z.coerce` | Raw `<form>`; `useState` per field; another form library; `z.coerce.*` |
+| FF02 / FF03 | Form schema `.extend()`s the shared request schema; converter typed `(values) => RequestXDTO`; field names equal DTO names | Form schema written from scratch; untyped converter; renamed fields |
+| FF08 | Destructive actions through `ConfirmDialog` + an action hook | `window.confirm`; a delete on a plain `onClick` |
+| FT04 / FT05 | Hooks at the top level in the same order; no `useEffect` to derive state or fetch (accepted effects in `react.md`) | A hook after an early `return` or in a condition; `useEffect(() => setX(...), [y])`; fetch in an effect |
+| FT08 | List items keyed by the data id; `DataTable` `getRowId` | `key={index}` on data rows |
+| FA07 | No server-side writes of user data into module state | `store.set(...)` of a token or user without the `isServer` guard |
+| FU01 / FU02 | shadcn primitives from `@/components/ui`; `DataTable` for tables; semantic tokens only (DS-N01–N05, DS-C01–C07) | A native control, raw `<button>` / `<table>`, `title=` tooltip, palette class, hex or `rgb()`, `bg-white` (verify-greps 6a–6c, 6g) |
+| FU04 | Loading (`TableSkeleton` / `Skeleton`), empty, and error states; submit disabled while pending | A data view without one of these states |
+| FU05 | Labels, accessible names, dialog titles (DS-A02–A05) | An input without a label; an icon button without `aria-label`; a click handler on a `div` |
+| FU06 | Sort, filter, and paging through the API | `.sort()` / `.filter()` on page data |
+| FU07 | Enum labels in `<feature>.labels.ts` typed with the shared enum type | Inline label switch; a `Record<string, string>` map |
+| FS02 / FS04 / FS05 | No token in Web Storage; `next` checked; no secret `VITE_*` | Any of them (also `check:security` FSEC001–FSEC004) |
+| FS10 | `idempotency_key` lifecycle where the shared schema has the field | Key per click or per `mutate` call; no reset after success |
+| FQ01 / FQ07 | Logic tests exist; service tests assert the exact `apiFetch` calls | Missing; `toHaveBeenCalled()` without arguments |
 
-## Checklist
+## Also check
 
-### 1. Project Patterns
-- **Directory Structure**: Thin routes di `apps/web/src/app/` (file-based `createFileRoute`, pathless `(application)` group); feature logic di `apps/web/src/features/[module]/`. ❌ feature artefak di `@/components/pages/...` atau `app/(application)/.../server/`.
-- **Feature Layout**: Apakah artefak fitur dipisah ke `[module].schema.ts` / `.service.ts` / `.queries.ts` (queryOptions factory) / `use.[module].ts` / `components/...` di dalam `@/features/[module]/`? (See `frontend-dev-flow`.)
-- **DTO Usage**: Does the component use Zod-validated DTOs for data interaction? (See `frontend-schema-dto`.)
-- **Module Mirror**: Does frontend feature path mirror backend `apps/api/src/modules/application/[module]/[sub]/`? (See `frontend-dev-flow`.)
+- DRY: a pattern used twice becomes a shared component, hook, or helper (`frontend-ui`). Search
+  `@/lib/utils`, `@/shared/hooks`, and `@/components/ui/*` before you accept a new helper.
+- Comments explain why, not what. No `TODO`/`FIXME`, no commented-out code.
+- No dead code: unused imports, props, exports, hooks, atoms, or Tailwind classes.
+- Component size (FA08): 400 lines or less, one responsibility per file (list orchestrator,
+  form body, dialog shell, columns). More than three `useState` or two `useEffect` calls in one
+  component → consider a custom hook.
+- Props (FT06): a named `Props` type or interface, no `React.FC`, callbacks named `onX`.
+- `className` order: the component's own classes first, the incoming `className` last, through
+  `cn()`, so callers can override.
+- Hydration safety (FD08): no `new Date()`, `Date.now()`, or `Math.random()` in render;
+  formatters from `@/lib/utils`; `useId()` for label ids.
+- Component isolation: a reusable component gets its data through props or a provider that
+  always exists where it renders. It does not read a feature hook or atom that some callers
+  lack.
+- Memoization: `useMemo` / `useCallback` for a measured cost or a stable reference (a
+  `DataTable` `columns` array, a complex object prop to a memoized child).
+- Framework habits: no `next/*` imports, no `"use client"`, no `process.env.NEXT_PUBLIC_*`.
+- Search input: debounced through `useDebounce` or `useDebouncedUrlInput` (`@/shared/hooks`).
 
-### 2. React & TanStack Best Practices
-- **Hooks Extraction**: Are complex hooks/state extracted to `@/features/[module]/use.[module].ts` (split READ `use[Module]` / WRITE `useForm[Module]` / ACTION `useAction[Module]` / TableState `use[Module]TableState` / Query-wrapper `use[Module]Query`)?
-- **Data Fetching**: Components consume `use[Module]` hooks (yang pakai `queryOptions` factory); list/detail routes prefetch via loader `ensureQueryData`. ❌ jangan fetch ad-hoc di komponen tanpa hook/queryOptions.
-- **Performance**: Are `useMemo` and `useCallback` used appropriately for expensive operations or stable callbacks?
-- **Hydration**: Any potential hydration mismatches (e.g., `new Date()` directly in render, `Math.random()` in render)?
-- **Route Entry**: Route file pakai `createFileRoute` dengan `loader`/`pendingComponent`/`errorComponent`, thin (tanpa business logic). ❌ no `"use client"`, ❌ no Suspense-wrapper page entry.
-- **Framework imports — auto-block**: ❌ `next/navigation`, `next/link`, `next/*`, `page.tsx` Next semantics. ✅ `@tanstack/react-router` (`useNavigate` / `Link` / `useRouterState` / `useSearch`).
-- **Env access — auto-block**: ❌ `process.env.NEXT_PUBLIC_*`. ✅ `import.meta.env.VITE_*`.
+## Report format
 
-### 3. Styling & UI
-- **Tailwind only**: No `.module.css`, no inline `style={{...}}`. (See `frontend-ui-design` → Color Rules, Layout Rules.)
-- **Shadcn first**: Standard UI components (`Card`, `Button`, `DataTable`, form primitives in `@/components/ui/form/*`) used instead of raw HTML.
-- **No native browser UI** (Urgent in `features/**` and `app/**`, DS-N01–N03): `<select>`, native `type="date|checkbox|radio|range|time"`, raw `<button>`/`<input>`/`<textarea>`, `window.alert/confirm/prompt`, `<dialog>`, `<details>`, `<progress>`, `title=` tooltips, browser validation bubbles. Each must use its shadcn replacement from the table in `frontend-ui-design` → Native Browser UI Ban. A missing component is added to `components/ui/` via the shadcn registry or composed from shadcn primitives. Never a native fallback or a third-party UI kit.
-- **Form wrapper**: `<Form methods={form}>` from `@/components/ui/form/main.tsx` — never raw `<form>`. (See `frontend-ui-design` → Native Browser UI Ban.)
-- **Design tokens** (DS-C01–C07): Use `bg-primary`, `text-foreground`, and semantic status tokens (`success`/`warning`/`info`/`destructive`). Named Tailwind palettes (`slate-*`, `emerald-*`, `blue-*`, `amber-*`, `red-*`, …), `bg-white`/`text-white`, and hardcoded hex are Urgent in screen UI. Canonical rules: `docs/DESIGN.md`.
+```markdown
+# Frontend Code Review — <scope> (<mode>, self-review: yes/no)
 
-### 4. Technical Quality
-- **Error Handling**: Mutation error type `ApiClientError` (`@/lib/api`); form-field error (400) → `handleApiFormError(error, form.setError)` in the component; success → `notificationAtom`, global error → `errorAtom` — NOT manual toasts in services. (`FetchError`/`ResponseError` = axios legacy, jangan dipakai. See `frontend-service` API Client & Error Handling.)
-- **Auth (Bearer)**: requests go through `apiFetch` (`@/lib/api`, fetch wrapper — BUKAN axios) yang inject `Authorization: Bearer <accessToken>` (PASETO via authBridge) — NO `setupCSRFToken`/CSRF (backend has no csrf middleware). Public endpoints (login/register) excepted.
-- **Cache invalidation**: Mutations call `queryClient.invalidateQueries({ queryKey: ["[feature]s"], type: "all" })` on success.
-- **queryOptions factory**: queryKey + queryFn defined once in `[module].queries.ts`, consumed by BOTH route loader (`ensureQueryData`) and hook (`useQuery`) — no duplicated key/fn between loader and hook.
-- **Combined LIST+DETAIL hook gating**: if `use[Module]` bundles list+detail and exposes a combined `refetch()`, the two `useQuery` calls MUST gate via `skipToken` in `queryFn`, not `enabled: !!x` — `enabled` doesn't block manual `.refetch()` in TanStack Query v5, so a "Refresh" button wired to the combined `refetch` will also fire the inactive query (e.g. `detail.refetch()` with an empty id/slug → stray 404). See `frontend-query-hooks` Step 4 gotcha.
-- **Service return types**: Every service method has explicit `Promise<Response[Feature]DTO>` or `Promise<void>` — no inferred return.
-- **Mutation generic**: `useMutation<Response[Feature]DTO, ApiClientError, RequestDTO>` — never `useMutation<unknown, ...>` atau `ResponseError` (axios legacy).
-
-### 5. Code Hygiene (per `frontend-dev-flow` Code Hygiene SOP)
-
-**Strict typing — auto-block.** Full rules, replacement table, accepted exceptions (form `Control<any>`, test mocks): `frontend-type-safety`. Auto-block on sight:
-- ❌ `any` anywhere (no escape hatch outside the documented exceptions)
-- ❌ `unknown` as final type (must be narrowed via type guard or `Schema.parse`)
-- ❌ `as any` / `as unknown as X` casts, incl. unchecked casts on `JSON.parse`/`localStorage`/API responses
-- ❌ `useMutation<unknown, ...>` / missing service return type annotation
-- ❌ Index-signature trapdoor (`{ [key: string]: unknown }`) to dodge an unfinished backend contract
-
-**Security — auto-block.** Full checklist: `frontend-security-review`. Auto-block on sight:
-- ❌ Access/refresh token written to `localStorage`/`sessionStorage`
-- ❌ `navigate()`/`window.location`/`<a href>` driven by an unvalidated query-string value (open redirect)
-- ❌ `dangerouslySetInnerHTML` without a sanitizer allowlist
-- ❌ New `VITE_*` env var holding a real secret/credential
-
-**DRY:**
-- Repeated logic (≥ 2 occurrences) extracted to shared util/hook/component?
-- Duplicate constants centralized to `constants.ts`?
-- Repeated JSX extracted to sub-component?
-
-**Komentar:**
-- Komentar hanya untuk WHY non-obvious (workaround, hidden invariant, business rule).
-- ❌ No `// TODO`, `// FIXME`, `// removed`, `// old code`, `// commented out` — clean before merge.
-- ❌ No docstring panjang menjelaskan WHAT yang sudah jelas dari nama/type.
-
-**No dead code:**
-- ❌ Unused imports/variables/functions/parameters (ESLint clean, no `eslint-disable` suppress).
-- ❌ Unused `useEffect` / `useMemo` / `useCallback` dependencies.
-- ❌ Components defined but never mounted in the tree.
-
-**Komponen pendek:**
-- File komponen ≤ 400 baris. Lebih → split per `component-refactoring`.
-- Single responsibility per file (list orchestrator / form body / dialog shell / columns — tidak campur).
-- > 3 `useState` atau > 2 `useEffect` dalam satu komponen → evaluasi extract ke custom hook.
-
-## Review Process
-1. Apply the **Mandatory SOP Gate** first.
-2. Analyze the code for logic errors, pattern violations, and styling inconsistencies.
-3. Group findings into **Urgent Issues** (bugs, security, pattern breaks) and **Suggestions** (readability, minor perf).
-4. Provide clear, actionable suggested fixes for each finding, citing the rule ID in the title when applicable (e.g. `## 1 Local schema mirror (F005)`).
-
-## Required Output Format
-
-### If issues are found:
-```
-# Code Review
-Found <N> urgent issues:
-
-## 1 [Issue Title]
-FilePath: <path> line <line>
-<relevant snippet>
-
-### Suggested Fix
-<fix code or description>
-
----
-
-Found <M> suggestions for improvement:
-...
+## 🔴 Critical (must fix)
+### 1. <short title> (<rule ID>)
+`apps/web/src/features/master/unit/components/index.tsx:42`
+Problem: <what is wrong and the concrete consequence>.
+Fix:
+```tsx
+<corrected code>
 ```
 
-### If no issues are found:
-```
-# Code Review
-No issues found.
+## 🟡 Should fix
+### 1. ...
+
+## 🟢 Nits
+### 1. ...
+
+## ✅ Good
+- <specific things done well, max 3>
+
+Gates: security review <ran + evidence / not applicable / MISSING>, tests <present / MISSING>,
+list mode in ui.md <recorded / not applicable / MISSING>, check <clean / N errors, M warn>,
+design greps <clean / N matches>.
 ```
 
+No findings → write "No issues found", list the rules checked, and the gate status line.

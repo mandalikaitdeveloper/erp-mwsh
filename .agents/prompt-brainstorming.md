@@ -1,73 +1,62 @@
-# Brainstorming And Planning Prompt
+# Design and Planning Prompt
 
-Use this template with Claude CLI when starting a feature, bugfix, module, or
-behavior change. Replace bracketed values. Delete unused reference lines.
+Use this template to design and plan a Standard or Full tier change with one agent, in any CLI
+(Claude Code, Codex CLI, OpenCode, AGY CLI). Replace the bracketed values. Delete reference lines
+you do not use.
+
+For several agents, use `.agents/prompt-pipeline.md` instead. For a Fast-tier change, edit
+directly (`AGENTS.md` → Workflow → Fast path).
 
 ```text
-Saya ingin merancang [fitur/module/bugfix] dengan scope: [scope singkat].
+I want to design [feature / module / change] with this scope: [short scope].
 
-Tujuan bisnis/pengguna:
-- [masalah yang ingin diselesaikan]
-- [hasil yang harus terlihat oleh user/system]
+Goal:
+- [problem to solve]
+- [result the user or the system must see]
 
-Scope awal:
-- Backend: [ya/tidak/belum tahu]
-- Frontend: [ya/tidak/belum tahu]
-- Shared contract/database/integrasi: [jelaskan atau belum tahu]
-- Non-goals: [yang sengaja tidak dikerjakan]
+Initial scope:
+- Backend (apps/api): [yes / no / unknown]
+- Shared contract (packages/shared, Prisma schema): [yes / no / unknown]
+- Frontend (apps/web): [yes / no / unknown]
+- Data, API contract, jobs, integrations: [describe or "unknown"]
+- Non-goals: [what is out of scope]
 
-Reference yang tersedia:
-- Spec/PRD/domain docs: [path atau kosong]
-- Existing module/code: [path atau kosong]
-- API/integration docs: [path atau kosong]
+References:
+- Existing module docs: [docs/modules/<module>/ or empty]
+- Legacy module docs: [docs/App/<module>/, apps/api/docs/application/<module>/, or empty]
+- Domain notes, PRD, or tickets: [path or empty]
+- Existing code: [path or empty]
 
-Ikuti workflow brainstorming dan planning repository. Wajib:
+Follow docs/ai-development-flow.md. Required:
 
-1. Baca `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`,
-   `docs/ai-development-flow.md`. Untuk product-domain, baca
-   `docs/product-context.md`.
-2. Baca reference yang relevan dan inspeksi struktur code sebelum menyimpulkan.
-3. Jangan menulis code, spec, atau plan sebelum context cukup jelas.
-4. Tanyakan pertanyaan satu per satu. Jangan membuat daftar pertanyaan panjang.
-5. Sesuaikan pertanyaan dengan scope. Pilih hanya pertanyaan yang belum terjawab
-   dari code/docs/context.
-6. Jangan tanyakan execution mode pada tahap brainstorming atau planning.
-   Mode dipilih setelah plan selesai dan disetujui.
-7. Setelah context cukup, tawarkan 2-3 pendekatan dengan trade-off dan
-   rekomendasi.
-8. Presentasikan design bertahap. Tunggu persetujuan saya.
-9. Setelah design disetujui, tulis spec ke
-   `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`.
-10. Review spec: scope, konsistensi, placeholder, dependency, security,
-    testing, SOP, dan acceptance criteria.
-11. Minta saya review spec. Jangan lanjut sebelum saya menyetujui.
-12. Setelah spec disetujui, buat implementation plan melalui
-    `superpowers:writing-plans`. Plan wajib punya task kecil, dependency,
-    required skill, test gate, dan:
+1. Read AGENTS.md and docs/product-context.md.
+2. State the tier (Fast, Standard, Full) and the reason in one line. If Fast, run
+   `start-feature` steps 0–3 for the branch, then edit directly. Otherwise run `start-feature`: step 0 states the job type and branch, and
+   step 4 asks the run shape (pipeline or inline) and the roster before the design.
+3. Full tier: run `feature-design`. Load context first, then ask me the open questions in ONE
+   message (at most 5, each with a recommended default). Write the module docs in
+   docs/modules/<module>/ in one pass with `module-documentation`. Commit. I approve them as a
+   whole.
+4. Standard tier: skip step 3. The plan starts with a short design note.
+5. Run `feature-plan`. Write docs/plans/YYYY-MM-DD-<topic>.md with the task table
+   (REQUIRED SKILL, rule IDs, Verification, depends-on), the ownership table, and
+   `## Execution Context`. Copy the roster answers from `start-feature` step 4; keep `PENDING`
+   only for what is not decided yet (always `Execution mode`). No pasted code. Commit. I approve
+   it once.
+6. After I approve the plan, ask:
 
-    ## Execution Context
-    - Execution mode: `PENDING`
-    - Executor: `PENDING`
+   Execution mode?
+   1 = Full execution — run to the end. Stop only for a real blocker and at the fixed gates.
+   2 = Step-by-step — stop before every layer.
 
-13. Setelah plan selesai, baru tampilkan handoff execution:
-
-    Pilih mode execution:
-    1. FULL EXECUTION — jalan sampai selesai. Stop hanya blocker nyata.
-    2. STEP-BY-STEP — stop setelah setiap phase/layer.
-
-    Catat pilihan saya di plan. Setelah itu baru tanyakan/pilih executor.
-
-Pertanyaan awal harus menguji: problem/outcome, actor dan permission, workflow
-utama, data/source of truth, period/state rules, API/UI boundary, edge cases,
-security/tenancy, migration/compatibility, testing, dan acceptance criteria —
-hanya bila relevan dengan scope.
+   Record my answer in the plan. Then continue with .agents/prompt-execution.md.
 ```
 
 ## Agent response contract
 
-- Awali dengan context yang sudah ditemukan.
-- Ajukan satu pertanyaan paling penting berikutnya.
-- Jangan mengarang requirement yang belum dikonfirmasi.
-- Tandai asumsi dengan `ASSUMPTION` dan minta validasi.
-- Berhenti sebelum implementasi sampai spec dan plan disetujui.
-- Execution mode selalu `PENDING` sampai plan selesai.
+- Start with what the code and docs already answer ("Known").
+- Ask questions in one batch, each with a default. Never one question per message.
+- Do not invent requirements. Mark each assumption `ASSUMPTION` under Open questions.
+- If the scope touches an open decision in `AGENTS.md` → Open decisions (organization or tenant
+  isolation, list loading mode, dark mode), put it in the batch; do not choose silently.
+- No implementation before the plan is approved and the mode is chosen.

@@ -1,0 +1,84 @@
+# Frontend routes — errors, not found, pending
+
+Moved from `SKILL.md` to keep the skill short. The rules it applies are listed in the skill;
+this file holds the details. Rules: FD03, FU04, FS06.
+
+## Errors, not found, and loading
+
+`src/router.tsx` sets the router defaults:
+
+```tsx
+const router = createTanStackRouter({
+    routeTree,
+    context: { queryClient, store: jotaiStore },
+    scrollRestoration: true,
+    defaultPreload: "intent",
+    defaultPreloadStaleTime: 0,
+    defaultNotFoundComponent: NotFound,                       // inline in router.tsx: "Halaman tidak ditemukan"
+    defaultErrorComponent: ({ error, reset }) => <RouteError error={error} reset={reset} />,
+});
+```
+
+`RouteError` (`@/components/route-error`) is the default error UI:
+- `ApiClientError` with status 403 → "Akses Ditolak" with a link to the dashboard.
+- Any other error → "Gagal Memuat Halaman", the message with ANSI codes removed, a
+  "Coba Lagi" button (`reset`), and a link to the dashboard.
+- It never renders a stack trace (FS06).
+
+### No `notFound()` from the API layer
+
+`apiFetch` throws `ApiClientError` for every non-2xx, also 404 (FD03). No ERP code calls
+`notFound()` today. A detail route that needs a "not found" text overrides `errorComponent`
+and checks the status. Real example: `app/(application)/warehouse/$slug/index.tsx`.
+
+```tsx
+function WarehouseDetailError({ error }: { error: unknown }) {
+    const notFound = error instanceof ApiClientError && error.status === 404;
+    return (
+        <div className="flex flex-col items-center justify-center gap-3 py-24">
+            <AlertTriangle className="h-8 w-8 text-muted-foreground" />
+            <p className="text-sm font-bold text-foreground">
+                {notFound ? "Gudang tidak ditemukan" : "Gagal memuat data gudang"}
+            </p>
+            <Button asChild variant="outline" size="sm">
+                <Link to="/warehouse">Kembali ke Daftar</Link>
+            </Button>
+        </div>
+    );
+}
+```
+
+### Retry from a feature error component
+
+A feature with many query keys resets its queries before it invalidates the router. Real
+example: `PurchaseOrderRouteError` in `features/purchase/po/components/po-route-boundary.tsx`.
+
+```tsx
+const retry = async () => {
+    await queryClient.resetQueries({ queryKey: purchasePoKeys.all });
+    await router.invalidate();
+};
+```
+
+- Put a reusable route error component in the feature (`components/<feature>-route-boundary.tsx`),
+  not in the route file, when two or more routes use it.
+- Show the backend 403 message only when it is safe (it names a permission key, not a record).
+  Show a generic Indonesian text for other errors.
+
+### Placement
+
+- An error in a child of `(application)` renders inside the shell (sidebar and topbar stay).
+- An error in `(application)/route.tsx` itself (the session guard) renders without the shell.
+  The guard redirects to `/login` for auth failures instead of throwing (`frontend-auth`).
+- A widget that may fail on its own uses `CatchBoundary` from `@tanstack/react-router`, or
+  shows the query `isError` state in place.
+
+### Pending
+
+- A list route sets `pendingComponent` to `TableSkeleton` (`@/components/ui/usage/table.skeleton`)
+  or a feature skeleton (`PurchaseOrderRoutePending`).
+- A detail route builds a small skeleton from `Card` and `bg-muted ... animate-pulse` blocks
+  (`WarehouseDetailPending`), or `Skeleton` (`@/components/ui/skeleton`).
+- Inside the list component, `isLoading || isFetching` shows `TableSkeleton` in the card body.
+- Empty list: a message in the table area, with the create action when `<Can>` allows it, and
+  a reset-filter action when filters are active.

@@ -1,86 +1,194 @@
 ---
 name: backend-security-review
-description: Use when a backend feature in apps/api/src/modules/application/ is done (after backend-dev-flow Step E) and needs a security gate before commit — especially when the feature adds new routes, file imports, raw SQL, or queue workers. Catches authorization gaps, SQL injection, data exposure, and file upload abuse in the Hono + Prisma + Bun stack.
+description: Security gate for backend changes (apps/api, packages/shared) after the tests exist and before the code review — checks requirePerm on every route, scope and IDOR checks, raw SQL and sort whitelists, N+1 as a DoS vector, zod input validation and body limits, fraud and integrity (server-computed fields, idempotency keys, races, posted records, separation of duties, exports, uploads), sensitive data in responses and logs, error leakage, CORS, secrets, job payloads, and the BSEC checks of check:security. Use when a backend endpoint is implemented, when routes, SQL, stock, money, uploads, imports, jobs, or auth changed, or for "is this secure?", "security review", "cek keamanan", "audit endpoint", "fraud", "kecurangan", "double submit", "race condition", "idempotency".
 ---
 
-# Backend Security Review
+# Backend Security Review (Gate)
 
-Security gate after `backend-dev-flow` Step E (Routes), before `backend-testing`.
+This is a **fixed gate**: run it, report the findings to the user, and wait for their go-ahead (under the `orchestrator`, the disposition of each finding in the review loop replaces the go-ahead, flow §5)
+before you continue to the next layer or apply fixes.
 
+Position in the flow: implementation (module/endpoint + auth) → tests written → **security review**
+completed → code review → verify.
+
+Rules: S01–S19 (`../backend-dev-flow/references/rules/security.md`), D04, D05, D09, D12–D14,
+E04, H02–H04, J04, J06, T07–T11.
+
+## Scope
+
+Review the changed files plus every route of every touched module (a missing gate on an
+untouched sibling route is still a finding). List the routes first:
+
+```bash
+grep -nE '\.(get|post|put|patch|delete)\(' apps/api/src/modules/application/<module>/**/*.route.ts
+grep -n '\.route(' apps/api/src/modules/application/<module>/**/*.route.ts
+bun run check:security          # BSEC001–BSEC005 on changed files + the evidence file
 ```
-Step A→B→C→D→E (Routes) → [backend-security-review] → backend-testing
-```
+
+`check:security` diffs `main..HEAD`: it sees committed changes only. On uncommitted work, read the
+BSEC rules below by hand.
 
 ## Checklist
 
-### 1. Authorization — per route (REQUIRED)
+### 1. Authorization (S01, S05)
 
-Every route in `application/` must have explicit `requirePerm`. No inherited auth from parent router.
+- [ ] Every route registration has `requirePerm(key)` or `requireAnyPerm(...)` as its first
+      middleware (BSEC001). Public routes exist only in `modules/auth/` and `/health`.
+- [ ] The key matches the action: read / create or write / update / delete / restore; sensitive
+      actions use their own key. Sub-routes (`/import/*`, `/export`, `/report/*`, `/sheet/*`,
+      `/:slug/<action>`) included.
+- [ ] Owner-scoped data (import cache and job status, self-service, own account) is checked in
+      the service; out of scope returns 404.
+- [ ] The actor comes from `c.get("user")`, never from the body or the path (S10).
+- [ ] 401 and 403 route tests exist for each protected endpoint; the 403 token has
+      `is_system: false`.
 
-| Route type | Required middleware |
-|---|---|
-| GET list/detail | `requirePerm(P.VIEW.key)` |
-| POST create | `requirePerm(P.CREATE.key)` |
-| PATCH/PUT | `requirePerm(P.UPDATE.key)` |
-| DELETE | `requirePerm(P.DELETE.key)` |
-| POST preview/dry-run/status | `requirePerm(P.VIEW.key)` |
-| GET export | `requirePerm(P.VIEW.key)` |
-| POST import execute | `requirePerm(P.CREATE.key)` + `requirePerm(P.UPDATE.key)` |
+### 2. SQL (D04, D05, D09)
 
-**Most common miss — preview/status sub-routes:**
-```ts
-// ❌ data leak — no requirePerm
-importRoute.post("/preview", previewHandler);
+- [ ] No `$queryRawUnsafe`/`$executeRawUnsafe`; every raw query is a tagged template or
+      `Prisma.sql` (BSEC003). `Prisma.raw` only for code constants.
+- [ ] Dynamic `orderBy` columns come from a `z.enum` and a code-side map.
+- [ ] `contains` search input is bound (Prisma does it); no hand-built `LIKE` strings.
+- [ ] No `await` inside a loop over rows (D09). An N+1 list lets one request with the maximum
+      `take` run hundreds of queries: treat it as a DoS vector, 🔴 on list endpoints.
+- [ ] `take` has a hard maximum in the Query schema (D10).
 
-// ✅ explicit on every sub-route
-importRoute.post("/preview", requirePerm(P.VIEW.key), previewHandler);
-importRoute.get("/status/:import_id", requirePerm(P.VIEW.key), getStatusHandler);
+### 3. Input (H02, H03, S06)
+
+- [ ] Every body goes through `validate("json", Schema)` and `getValidated`; no `c.req.json()`
+      in a controller (BSEC002). No `z.coerce.*` (R009).
+- [ ] Every string has a max length and every number a range in the shared schema.
+- [ ] Params and queries go through `validate("param"|"query", …)` with `zQueryNumber`/`zQueryBool`.
+- [ ] Large bodies have `bodyLimit`; uploads go through `GetUploadedFile` or `assertDocumentFile`
+      (size and type before parsing), and storage keys come from `generateKey` (S19).
+
+### 4. Data exposure (H04, E04, S03)
+
+- [ ] Responses are mapped DTOs. No `password`, hash, token, internal flag, or column the caller
+      should not see; no credential or token field in any schema (BSEC004).
+- [ ] RBAC-gated fields are stripped with `hasPerm` in the controller.
+- [ ] Error messages carry no Prisma text, paths, or stacks; no hand-thrown 500.
+- [ ] Logs carry no secrets. A new body field that holds a secret matches the logger's
+      `SENSITIVE_KEY` pattern (`requestLogger` logs validated JSON bodies).
+- [ ] Change rows and activity descriptions carry no secrets.
+
+### 5. Configuration (S04, S07, S08)
+
+- [ ] No secrets in code, tests, fixtures, or committed `.env*` files. New variables are in
+      `env.ts` (validated) and `.env.example` (placeholder), and in CI `env:` when tests need them.
+- [ ] CORS stays on `CORS_ORIGINS` outside development; `secureHeaders` unchanged.
+- [ ] A new dependency: `bun audit` ran and its result is in the report.
+
+### 6. Jobs and integrations (J04, J06, C04)
+
+- [ ] Workers parse `job.data` with the payload schema before use (BSEC005).
+- [ ] Payloads carry ids, mode, and actor email only; no secrets or file contents.
+- [ ] Redis keys come from validated ids or constants; the import cache stores and checks its owner.
+- [ ] Locks are released on every error path; status endpoints check the owner.
+- [ ] Outbound calls have timeouts and run outside transactions (C04, D03).
+- [ ] Google Sheets writes escape formula characters in user text (S18).
+
+### 7. Organization scope (S09)
+
+- [ ] The change adds no organization or tenant boundary, and does not claim isolation between
+      deployments. A design that needs one is an open decision (`AGENTS.md`).
+
+### 8. Fraud and integrity (S10–S19, D12–D14)
+
+Stock, money, and document status are fraud targets. Apply every check that fits the change.
+
+- [ ] Request schemas carry ids, quantities, and user text only. The server computes prices,
+      totals, status, document numbers, actor fields, and timestamps (S10).
+- [ ] Every request that posts stock, money, or a document carries `idempotency_key`; the service
+      stores scope (operation + actor) + key + `request_hash` on the effect row with a unique
+      constraint, in the same transaction (S11).
+- [ ] Replay returns the first result (200, no second activity log); another payload → 409
+      `IDEMPOTENCY_CONFLICT`; a concurrent identical request resolves to the winner (S11, T08).
+- [ ] Quantities and amounts are positive unless zero is valid; `CHECK` constraints exist;
+      `Decimal` arithmetic, no float (S12, D13).
+- [ ] No update or delete path on posted movements, condition documents, receipts, approvals,
+      or QC events; corrections are reversal or correction rows; period windows hold (S13).
+- [ ] Sensitive actions (reverse, approve, cancel, role or permission change) have a dedicated
+      key and a required reason, and write a change row with before and after (S14).
+- [ ] An actor cannot decide their own document, manage their own account, or grant keys they do
+      not hold; access for these checks is read from the database in the transaction (S14).
+- [ ] Domain history tables gain no update or delete path (S17).
+- [ ] Login, refresh, integration, export, and message endpoints are rate limited; responses do
+      not reveal whether an account exists (S15).
+- [ ] An inbound callback (none exist today) verifies signature, timestamp, event id, and
+      re-reads the provider (S16).
+- [ ] Exports check the permission, cap with `count()` before rendering, escape formula cells,
+      and log report exports (S18).
+- [ ] Uploads check size and magic bytes, use random keys, private storage, and presigned
+      downloads (S19).
+- [ ] State transitions are conditional writes with a `count` check or a locked check-then-act;
+      wrong state → 409; stale `expected_version` → 409 `STALE_VERSION` (D12, D14).
+- [ ] Every invariant has a database constraint as well as the service check (D13).
+- [ ] Locks follow the documented order (stock ledger, RBAC locks) (D14).
+- [ ] Race tests exist for stock, money, and status changes (T07).
+- [ ] Each row of the module's Abuse cases table has a test (T11).
+
+## Abuse-case walk
+
+Do this for every mutating endpoint in scope. Write one line per question in the report.
+
+1. The client sends a different price, amount, owner, actor, or status. Does the server ignore
+   or reject it? (S10)
+2. The same request arrives twice, or 10 times in parallel. Is there exactly one effect?
+   (S11, D12, D14, T07, T08)
+3. A low-privilege actor calls it. Is it 403? Can the actor decide their own document or grant
+   themselves a key? (S01, S14)
+4. The slug or id belongs to another user's scope. Is it 404? (S05)
+5. The quantity or amount is negative, zero, or huge. Is it 422 or 400, with no state change? (S12, D13)
+6. The target is a posted record. Is the change refused, with a reversal as the only path? (S13)
+7. The input is a CSV formula or a malicious file. Is it escaped or rejected? (S18, S19)
+
+Every answer "no" is a 🔴 finding. Add each new abuse case to the module's Abuse cases table so
+T11 turns it into a test.
+
+## Report format
+
+```markdown
+## Security Review — <module or change>
+
+Routes reviewed: N (list)
+
+### 🔴 Must fix
+1. **<file>:<line> — <issue> (S01, sec:BSEC001)**
+   Risk: <what an attacker can do>. Fix: <specific change>.
+
+### 🟡 Should fix
+1. ...
+
+### ✅ Checked, no issue
+- Authorization: all N routes gated, 401/403 tests present
+- SQL and N+1: ...
+- Fraud and integrity: ...
+
+### Abuse-case walk
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| POST /… | ok (S10) | 🔴 no key (S11) | ok | ok | n/a | n/a | n/a |
 ```
 
-### 2. Database safety
+Every finding cites a rule ID (and the checker code when one fired). If there are no findings, say
+so in one line and list what was checked.
 
-| Check | Safe | Unsafe |
-|---|---|---|
-| Raw SQL | `` Prisma.sql`WHERE code = ${input}` `` | `` $queryRaw(`WHERE code = '${input}'`) `` |
-| Dynamic ORDER BY | `z.enum(["name","created_at"])` | `z.string()` piped to `orderBy` |
-| Bulk params | `Prisma.join(validatedArray)` | string concat from user input |
+## Evidence file
 
-Every `$queryRaw`/`$executeRaw` — all interpolations must use `Prisma.sql` template literal.
+Write the review record named in `feature-execute` §4 in every run shape. For changed production
+source under `apps/api/src/`, also write the evidence file that `bun run check:security` requires
+(`scripts/check-security-quality.ts`, `EVIDENCE_ROOT`): `docs/reviews/<date>-<topic>-security.md`
+with these lines:
 
-### 3. Input validation
+```
+Scope: apps/api (<module or files>)
+Skill: backend-security-review
+Findings: <none | list with rule IDs>
+Remediation: <what was fixed, or "none needed">
+Re-review: <what was re-checked after the fixes>
+Status: PASS
+```
 
-- [ ] Every route has `validate("json", Schema)` or `validate("query", QuerySchema)` — no handler reads `c.req.json()` directly
-- [ ] `sortBy`/`orderBy` only from `z.enum([...])`
-- [ ] ID from `c.req.param("id")` parsed/validated by Zod before entering query
-
-### 4. Sensitive data exposure
-
-- [ ] Response DTO does not expose: `password_hash`, `refresh_token`, raw FKs, `deleted_at` to non-admin
-- [ ] Error handler does not return stack traces or raw DB messages to client
-- [ ] Logger does not record request bodies containing credentials/tokens
-
-### 5. File upload / import
-
-- [ ] MIME type validated before parsing (`text/csv` / `application/vnd.openxmlformats...`)
-- [ ] File size limit applied before parsing, not after
-- [ ] S3 key not derived from user filename — use `crypto.randomUUID()` + hard-coded extension
-- [ ] Worker does not `eval()` or dynamic `require()` from file content
-
-### 6. Queue / worker
-
-- [ ] Job payload re-validated with Zod inside worker (not only at enqueue time)
-- [ ] Redis keys do not accept raw user input — use entity IDs already validated by Zod
-
-## Common mistakes
-
-| Mistake | Fix |
-|---|---|
-| Sub-route (preview/status) missing `requirePerm` | Add explicitly — see §1 table |
-| `$queryRaw` with string interpolation | Switch to `Prisma.sql` template |
-| `sortBy: z.string()` | Whitelist with `z.enum` |
-| S3 key from `file.name` | `crypto.randomUUID() + ".webp"` |
-| Worker skips job payload validation | Add `JobPayloadSchema.parse(job.data)` at top of worker |
-
-## Cross-references
-
-`backend-controller-routes` — `requirePerm` and validate middleware | `backend-service` — raw SQL safety, transaction patterns | `backend-import-pipeline` — worker payload and Redis key patterns | `backend-code-review` — general quality review (non-security)
+`Status: PASS` only when no 🔴 finding remains. Then stop and wait for the user, or, under the
+`orchestrator`, end with `Outcome: checkpoint`.

@@ -1,0 +1,128 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+// Fixtures live in a scratch folder under the OS temp dir, never under apps/ (flow §8.1).
+// --root + --all scans every line of <root>/apps/web, so these tests need no git history.
+const scratch = mkdtempSync(join(tmpdir(), "verify-greps-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+const script = join(import.meta.dir, "verify-greps.ts");
+
+function run(files: Record<string, string>, ...flags: string[]) {
+    const root = mkdtempSync(join(scratch, "case-"));
+    for (const [path, content] of Object.entries(files)) {
+        const full = join(root, "apps", "web", path);
+        mkdirSync(dirname(full), { recursive: true });
+        writeFileSync(full, content);
+    }
+    const result = Bun.spawnSync(["bun", script, "--root", root, "--all", ...flags]);
+    return { code: result.exitCode, out: result.stdout.toString() };
+}
+
+const feature = (body: string) => ({ "src/features/x/components/x.tsx": `${body}\n` });
+
+test("clean feature code passes", () => {
+    const { code, out } = run(
+        feature(`export const X = () => <div className="rounded-md border border-border bg-card text-muted-foreground" />;`),
+    );
+    expect(out).toContain("no hit");
+    expect(code).toBe(0);
+});
+
+test.each([
+    ["6a", `<div className="bg-slate-100" />`],
+    ["6b", `<div className="bg-[#19293B]" />`],
+    ["6b", `const c = "rgba(0, 0, 0, 0.5)";`],
+    ["6c", `<select name="x" />`],
+    ["6c", `<button onClick={go}>Go</button>`],
+    ["6c", `<input type="date" />`],
+    ["6c", `if (window.confirm("Hapus?")) remove();`],
+    ["6c", `<span title="Info">i</span>`],
+    ["6d", `loader: ({ context }) => context.queryClient.ensureQueryData(q.list())`],
+    ["6e", `const data = await apiFetch<X>("/x");`],
+    ["6e", `fetch("/api/app/x")`],
+    ["6f", `localStorage.setItem("authToken", t);`],
+    ["6g", `<div className="rounded-xl" />`],
+    ["6g", `<div className="rounded-[4px]" />`],
+    ["6g", `<div className="bg-white text-black" />`],
+])("%s flags %s", (id, body) => {
+    const { code, out } = run(feature(body));
+    expect(out).toContain(`[${id}]`);
+    expect(code).toBe(1);
+});
+
+test("allowed shapes pass", () => {
+    const { code } = run(
+        feature(
+            [
+                `const label = "PO #123";`,
+                `onConfirm(() => remove());`,
+                `<div className="rounded-[calc(var(--radius)-5px)] rounded-[inherit] rounded-full bg-primary/10" />`,
+                `void q.refetch();`,
+                `<input type="file" className="hidden" />`,
+            ].join("\n"),
+        ),
+    );
+    expect(code).toBe(0);
+});
+
+test("a service may call apiFetch", () => {
+    const { code } = run({
+        "src/features/x/x.service.ts": `export const list = (): Promise<X> => apiFetch<X>("/x");\n`,
+    });
+    expect(code).toBe(0);
+});
+
+test("print builders and components/ui are exempt where the rule says so", () => {
+    const { code } = run({
+        "src/features/x/components/x-print.ts": "const css = `td{background:#f5f5f5}`; const t = `<table>`;\n",
+        "src/components/ui/info-card.tsx": `export const C = () => <div className="rounded-xl" />;\n`,
+    });
+    expect(code).toBe(0);
+});
+
+test("--include-ui checks components/ui for 6g", () => {
+    const { code, out } = run(
+        { "src/components/ui/info-card.tsx": `export const C = () => <div className="rounded-xl" />;\n` },
+        "--include-ui",
+    );
+    expect(out).toContain("[6g]");
+    expect(code).toBe(1);
+});
+
+test("test files are exempt from storage and native checks", () => {
+    const { code } = run({
+        "src/test/x/x.test.tsx": `localStorage.setItem("session-pinning", "{}"); render(<button>x</button>);\n`,
+    });
+    expect(code).toBe(0);
+});
+
+test("default mode flags only lines added since the merge base", () => {
+    const root = mkdtempSync(join(scratch, "git-"));
+    const sh = (...args: string[]) => {
+        const r = Bun.spawnSync(args, { cwd: root });
+        if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+    };
+    const file = join(root, "apps", "web", "src", "features", "x", "x.tsx");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `const legacy = <div className="bg-slate-100" />;\n`);
+    sh("git", "init", "-q", "-b", "main");
+    sh("git", "-c", "user.email=t@t", "-c", "user.name=t", "add", ".");
+    sh("git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+    sh("git", "checkout", "-qb", "feature/x");
+
+    const clean = Bun.spawnSync(["bun", script, "--root", root, "--base", "main"]);
+    expect(clean.stdout.toString()).toContain("no hit");
+    expect(clean.exitCode).toBe(0);
+
+    writeFileSync(file, `const legacy = <div className="bg-slate-100" />;\nconst added = <div className="bg-red-500" />;\n`);
+    writeFileSync(join(root, "apps", "web", "src", "features", "x", "y.tsx"), `const u = <select />;\n`);
+    const dirty = Bun.spawnSync(["bun", script, "--root", root, "--base", "main"]);
+    const out = dirty.stdout.toString();
+    expect(out).toContain("x.tsx:2");
+    expect(out).not.toContain("x.tsx:1");
+    expect(out).toContain("[6c]");
+    expect(dirty.exitCode).toBe(1);
+});

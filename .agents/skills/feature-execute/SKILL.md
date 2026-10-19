@@ -1,0 +1,160 @@
+---
+name: feature-execute
+description: 'Build phase — executes an approved plan from docs/plans/ task by task: checks the gate (plan approved, mode recorded, branch), runs a baseline, loads feature-context-load per track, then for each task loads its REQUIRED SKILL, writes the failing test where TDD applies, implements, runs the task''s Verification, commits, and adds a ledger row; runs the security and code review gates per track; supports inline execution or parallel subagents per track. Use when the user says "eksekusi plan", "jalankan plan", "mulai implementasi", "lanjut task berikutnya", after the mode is chosen, or when a pipeline worker runs its assigned tasks.'
+---
+
+# Feature Execute
+
+Run the plan, not your memory of it. The plan says which skill, which files, and which check.
+The layer skills say how to write the code. This skill is the loop around them.
+
+## 1. Gate
+
+Stop before any code when one of these fails:
+
+- [ ] The plan exists in `docs/plans/` and the user approved it.
+- [ ] `Execution mode` is `1` or `2`. If `PENDING`, ask the question in
+      `docs/ai-development-flow.md` §5. Never infer it.
+- [ ] The roster in `Execution Context` is filled: `Main executor`, `Parallel executors`
+      (`none` is a valid answer), `Doc reviewer`, `Code reviewer`, `Review cap`, `Finish`, and
+      `GitHub tracking` (`yes` or `no`).
+      If one is `PENDING`, ask the `start-feature` step 4 question with the mode question.
+      Never fill a role from detection, an earlier run, or silence.
+- [ ] `Code reviewer` is not the agent and model family of any executor whose code it reviews
+      (`.agents/prompt-review.md` rule 1).
+- [ ] Every task row has `REQUIRED SKILL` and `Verification`. If not, stop and fix the plan.
+- [ ] You are on the plan's branch or worktree, not `main`.
+- [ ] `Transport` is recorded. Who checks it:
+      - **Controlling session** (the user opened it): `inline` → continue. `cli` or `orca` → use
+        `orchestrator`. `PENDING` or empty → stop and ask the `start-feature` step 4 run-shape
+        question; never choose `inline` silently.
+      - **Pipeline worker** (started with a worker spec, `orchestrator/references/worker-spec.md`):
+        do not route again. Check that the spec names this plan, these tasks, this worktree and
+        branch, the mode, and your `May write` paths. Stop on a mismatch. The orchestrator owns
+        the transport and the roster; a worker never asks the roster.
+
+## 2. Preflight (once per track)
+
+0. Plan owner only (the inline session or the orchestrator, never a worker): set the module
+   rows in `docs/prd/README.md` to `in progress` in one commit before the first launch (only
+   rows that exist). `docs/prd/README.md` is outside every track's `May write`.
+1. Run `feature-context-load` for the track.
+2. Check the environment the track needs. `be` and `contract` need Postgres and Redis
+   (`pg_isready && redis-cli ping`). Check these targets before any runner or Prisma command:
+   - `apps/api/.env` and `apps/api/.env.test` exist in this worktree (both are gitignored; copy
+     them from the main checkout).
+   - `bun test` loads `.env.test` on top of `.env`. Its `DATABASE_URL` names a database with
+     `_test` in the name, and its `REDIS_DB` differs from the `.env` value.
+     `apps/api/src/test/test-environment.ts` refuses other targets.
+   - The Prisma CLI reads only `.env` (`apps/api/prisma.config.ts` loads `dotenv/config`). Pass
+     `env DATABASE_URL=<track db>` on every Prisma command. `NODE_ENV=test` alone does not
+     select the test database.
+   - The targets match `Environment per track` in the plan. Inline plan owner: when
+     `Base commit` or `Environment per track` is `PENDING`, write the current `HEAD` and this
+     checkout's test database and `REDIS_DB` index there (flow §6.4) before the first task.
+   An `fe` track that runs only Vitest needs no Postgres or Redis.
+3. Run the baseline: the track checks from `orchestrator/references/worker-spec.md` on the
+   current commit. A failing baseline stops the work. Report it; do not attribute it to the
+   change.
+
+One controller owns each Postgres database and `REDIS_DB` pair (a test slot). Never run two
+suites against the same pair at the same time, even when the code ownership is disjoint.
+Before you stop a runner, stop its child processes too, and confirm that they exited.
+
+## 3. Task loop
+
+Take tasks in `Depends` order. For each task:
+
+1. Announce: `Invoking <skill> for <T#> <layer>.` Mode 2: wait for the go-ahead before each
+   layer.
+2. Load every `REQUIRED SKILL` of the task in full. A skill loaded earlier in this context does
+   not need a reload unless it changed.
+3. **RED** — where `docs/conventions/testing-policy.md` requires TDD, write the test and run it.
+   It must fail for the expected reason. Keep the output. Backend, `@erp/shared` contracts, and
+   frontend service, hooks, and logic need TDD. Presentation-only UI uses visual evidence.
+4. **GREEN** — write the minimum code that passes, inside the task's `Files` only.
+5. Run the task's `Verification`. Keep the output and the exit code. Follow the bounded
+   execution rules in `docs/conventions/testing-policy.md`: run the affected tests first, and
+   keep the broad gates for `branch-finish`.
+6. Commit: `<type>(<module>): <T#> <summary>`. One task, one commit.
+7. Add a ledger row to the plan (format: `docs/ai-development-flow.md` §7). Commit the row with
+   the next task commit, or alone as `docs(<module>): ledger`. The plan's ledger is always
+   writable for the plan owner, outside every task's `Files`. A subagent does not write the
+   plan. It puts its rows in its final report, and the coordinator copies them in.
+8. When the plan's `GitHub tracking` is `yes`: `github-tracking` → Task committed
+   (`issue tick`). A failed tick is reported in the ledger row, not retried; the commit stands.
+   Pipeline workers never tick (no network, no keychain in the sandbox): the orchestrator ticks
+   each task after it accepts the worker report, together with the ledger row.
+
+A file outside the task's `Files` (the plan's ledger excepted) → stop. Either the plan is wrong
+(fix it with the user) or the change is out of scope.
+
+## 4. Gates per track
+
+After the last task of a track:
+
+1. Run `backend-security-review` or `frontend-security-review`. Write the findings to the
+   security evidence file and add a `security` ledger row that points to it. Show the findings.
+   Stop for the user's go-ahead (under `orchestrator`: end with `Outcome: checkpoint`).
+
+   The security evidence file is the file that `bun run check:security`
+   (`scripts/check-security-quality.ts`) reads:
+   `docs/reviews/YYYY-MM-DD-<topic>-<track>-security.md`. The script finds
+   it only under that folder and only with that file-name ending. It must contain these lines:
+   `Scope:` (names `apps/api` and/or `apps/web`), `Findings:`, `Remediation:`, `Re-review:`,
+   and the exact line `Status: PASS` when every finding has its disposition. It must name
+   `backend-security-review` for `apps/api` scope and `frontend-security-review` for
+   `apps/web` scope.
+2. Fix the accepted findings test-first. Rerun the affected checks. Write each disposition under
+   its finding in the same file.
+3. Last track only, plan owner: run the plan's `docs` tasks now. Without a `docs` task, make the
+   status edits (`branch-finish` §3: module docs items `implemented`, `docs/prd/README.md`
+   rows). Commit them. The last CODE review must see them (flow §7).
+4. Run the code review gate: the CODE review by the plan's `Code reviewer`
+   (`.agents/prompt-review.md`, `orchestrator/references/review-loop.md`). The reviewer uses the
+   `backend-code-review` / `frontend-code-review` checklists. The builder never runs the code
+   review gate on its own code. Show the findings. Stop for the go-ahead.
+5. Fix the accepted findings test-first. Rerun the affected checks. Send the next round to the
+   reviewer in a new session, up to the `Review cap`.
+
+Both gates stop in both modes. Never skip a gate because the track was small.
+
+A finding is a claim, not an order. Check it against the code before you accept it. Reject it
+only with evidence: a `path:line`, a test, or a rule ID. Ask when the finding is unclear; do
+not guess the reviewer's intent.
+
+## 5. Parallel subagents (one CLI)
+
+Use this only for a Full-tier plan with two tracks when one CLI is enough. For different CLIs,
+cross-agent review, or a roster, use `orchestrator`.
+
+1. Finish the `contract` tasks yourself, if the plan has any. Record the contract SHA.
+2. Create one worktree per track from the fork SHA: the contract SHA, or the plan branch HEAD
+   when there is no contract task (`orchestrator/references/transports.md` §1).
+3. Dispatch one subagent per track with the template in
+   `orchestrator/references/worker-spec.md`. Each subagent runs this skill for its tasks.
+4. Never let two subagents write the same path. Never edit a subagent's files yourself; send
+   the fix back to it.
+5. Merge each finished track with `git merge --no-ff`. A conflict means the ownership failed:
+   stop and report.
+
+An empty tool response does not mean that a subagent failed. Check its status or its process
+before you dispatch again or take over its work.
+
+## 6. Failures
+
+| Failure | Response |
+|---|---|
+| RED test passes before the code exists | The test is wrong or the behavior already exists. Fix the test or tell the user |
+| Verification fails | `bug-fix` §1–§6 only. Skip its §7–§8: the task's `Verification` and the track gates cover the fix. Put the root cause in the ledger row. Do not stack guesses |
+| Three failed fixes for one problem | Stop. Report the attempts and the evidence |
+| Contract change needed after the lock | Stop the `fe` track. The `be` owner changes the contract and records a new SHA |
+| Tool or service missing (bun, Postgres, Redis) | Report the step that cannot run. The task is not done |
+| Test refuses the target (`Destructive tests require ...`) | The `.env.test` target is wrong. Fix the environment; never weaken the guard |
+
+## 7. End
+
+When every task and both gates are closed, report the ledger and go to `branch-finish`.
+Do not run the full verify gates here; `branch-finish` runs them once on the final code.
+Under the `orchestrator`, O7 runs them instead, and `branch-finish` reuses that output if no
+commit followed it.

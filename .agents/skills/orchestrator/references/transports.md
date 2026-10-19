@@ -1,0 +1,218 @@
+# Transports
+
+Copy the commands literally. Replace `<...>` from the plan's `Execution Context`.
+`$SPEC` is the worker-spec file the orchestrator wrote (keep specs in the session scratch
+directory, not in the repo). `$OUT` is the output path recorded in the ledger. `$WT` is the
+absolute path of the track worktree.
+
+## 1. Worktrees (both transports)
+
+The orchestrator creates the track worktrees with git, so both transports use the same paths.
+
+```bash
+# from the plan worktree, after the contract commit when there is one
+# <branch> = the plan's branch, for example feature/stock-transfer
+# <fork-sha> = the contract SHA, or the plan branch HEAD when no contract lock ran
+git worktree add "../ERP-FLAMBOYAN-<name>-be" -b "<branch>-be" "<fork-sha>"
+git worktree add "../ERP-FLAMBOYAN-<name>-fe" -b "<branch>-fe" "<fork-sha>"
+```
+
+Orca also keeps worktrees of this repo under `~/orca/workspaces/ERP-FLAMBOYAN/` (for example
+`QC-Incoming-FE` on `feature/qc-incoming-po-fe`). Orca names a new branch `<user>/<name>`,
+which has no §2.0 prefix. Create track worktrees with `git worktree add` as above. To reuse an
+Orca worktree for a track, check out `<branch>-<track>` at the fork SHA in it first.
+
+`apps/api/.env` and `apps/api/.env.test` are gitignored. Copy both from the main checkout into
+each `be` worktree. In the worktree `.env.test`, set:
+- `DATABASE_URL` → the track test database `flamboyan_<name>_<track>_test` (the name must
+  contain `_test`; `apps/api/src/test/test-environment.ts` refuses other names);
+- `REDIS_DB` → the track index (flow §6.4). It must differ from the `REDIS_DB` of the worktree
+  `.env`. The API has no `REDIS_URL`; it reads `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB`;
+- `PORT` → the track API port, when the track runs the API.
+
+`bun test` loads `.env.test` over `.env`. An exported `DATABASE_URL` or `REDIS_DB` in the
+orchestrator shell wins over both files. The Prisma CLI reads only `.env`
+(`apps/api/prisma.config.ts`). So put `env DATABASE_URL=<track db> REDIS_DB=<n>` directly
+before the agent binary of each §2 worker command, after `cd "$WT" &&` (for example
+`cd "$WT" && env DATABASE_URL=… REDIS_DB=… claude -p …`; Codex: `env … codex exec …`). Before
+`env`, the `&&` would leave the agent without the values. Under Orca (§3) the worker reads the
+worktree files: check that `env | grep -E '^(DATABASE_URL|REDIS_DB)='` prints nothing in the
+Orca terminal [Likely].
+
+An `fe` track that runs only Vitest needs no database and no Redis index. The Vite dev server
+port is fixed to 3001 in `apps/web/package.json`, and the `/api` proxy in
+`apps/web/vite.config.ts` targets `localhost:3000`. Two tracks that run the dev server at the
+same time need `bunx vite dev --port <p>` in `apps/web` and an API on port 3000 for the proxy.
+
+Remove the worktrees after O7: `git worktree remove <path>`.
+
+## 2. `cli` transport
+
+Claude Code orchestrator: launch each worker with the Bash tool and `run_in_background: true`.
+Another orchestrator CLI: run `nohup <command> & echo $!`, then poll `$OUT`. Record the shell id
+or the PID in the ledger. Timeout: 60 minutes per launch unless the plan says otherwise. On
+timeout, read `$OUT` before you decide anything.
+
+### Workers (write access)
+
+Claude ignores the `permissions.allow` list of `.claude/settings.json` in a workspace that is not
+trusted, and every new worktree path is one. Pass the allowlist on the command line:
+
+```bash
+CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(bun scripts/*)" \
+  "Bash(bun --version)" "Bash(bun audit*)" "Bash(bunx turbo *)" "Bash(bunx tsc *)" \
+  "Bash(bunx vitest *)" "Bash(bunx prisma generate*)" "Bash(bunx prisma migrate deploy*)" \
+  "Bash(bunx prisma migrate status*)" "Bash(git status *)" "Bash(git ls-files *)" \
+  "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" "Bash(git add *)" "Bash(git commit *)" \
+  "Bash(git rev-parse *)" "Bash(git symbolic-ref *)" "Bash(git worktree list*)" \
+  "Bash(pg_isready*)" "Bash(redis-cli ping*)" "Bash(redis-cli -n *)")
+```
+
+Keep this list equal to the toolchain and git entries of `permissions.allow` in
+`.claude/settings.json`; workers run only the track checks, so the skill script entries are not
+needed. `bunx prisma migrate dev` is not on the list: it can reset a database. The contract
+owner runs it in the main session.
+
+| Agent | Command | Status |
+|---|---|---|
+| Claude | `cd "$WT" && claude -p --permission-mode acceptEdits "${CLAUDE_WORKER_TOOLS[@]}" --model <model> --max-budget-usd <usd> < "$SPEC" > "$OUT" 2>&1` | **pass** 2026-10-17. Prompt on stdin and `--max-budget-usd` checked 2026-10-19 (CLI 2.1.302). Not probed in an ERP track worktree yet: run the §4 worker probe in O3 |
+| Codex | `codex exec -s workspace-write -c approval_policy=never -c sandbox_workspace_write.network_access=true --add-dir "$(git -C "$WT" rev-parse --path-format=absolute --git-common-dir)" -C "$WT" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | **not probed** in this form. A linked worktree keeps its objects and refs in the main `.git`, outside `-C`, so a commit needs `--add-dir`; the sandbox blocks network (Postgres, Redis) by default. The short form without both flags passed 2026-10-15 in the ERP main checkout (file write, `bun --version`, `git status`; no commit). Run the §4 worker probe before any use |
+| AGY | `cd "$WT" && agy --mode accept-edits --dangerously-skip-permissions --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` | **pass** 2026-10-19 (AGY 1.4.2) with `--dangerously-skip-permissions`. Without it, shell commands are auto-denied headless (fail 2026-10-15, 2026-10-17, 2026-10-19). `--mode auto` is not available for this account (2026-10-15). Use this row only when the plan's `Execution Context` records the user's approval of the flag for this run (§5). The flag skips every permission check, the repo deny rules included: run it only in a track worktree. `--print` must be the last flag: it takes the next argument as the prompt |
+| OpenCode | `cd "$WT" && opencode run --auto -m <provider/model> "$(cat "$SPEC")" > "$OUT" 2>&1` | **pass** 2026-10-17 with `9router/cx/gpt-6-luna`; needs the local 9router (`127.0.0.1:20128`) for `9router/*` models. Without `-m`, the default model `sumopod/deepseek-v4-pro` gave no output for 8.5 min (2026-10-15) |
+
+Add `-c model_reasoning_effort=<level>` (Codex) or `--effort <level>` (AGY) when the roster names
+an effort. The Claude `<usd>` cap comes from roster line 7b; record it in the ledger. A session
+start alone costs more than USD 0.05. The CLI has no turn limit flag; the timeout bounds the run.
+The Claude and Codex rows read the spec on stdin. The AGY and OpenCode rows pass it as an
+argument, which has a size limit; keep their specs short until a stdin form is verified.
+
+A Claude worker can also be a native Claude Code subagent of the orchestrator. The spec and the
+ownership rules are the same. The ledger records `claude:subagent` as the agent.
+
+### Reviewers (read-only, always `cli`)
+
+| Agent | Command | Status |
+|---|---|---|
+| Codex | `codex exec -s read-only -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | **pass** 2026-10-15 in this repo (write refused, `operation not permitted`, no file, exit 0) and 2026-10-17. Used for every ERP QC incoming review round, 2026-10-19 (`gpt-6.1-sol`, `gpt-6-luna`) |
+| Claude | `claude -p --tools "Read,Grep,Glob" --strict-mcp-config --permission-prompts none --add-dir "/tmp/<topic>" --model <model> < "$SPEC" > "$OUT" 2>&1` | **pass** 2026-10-19 (Claude 2.1.292, sonnet): the session had only Read, Grep, and Glob, so neither write was possible; no file left. The reviewer has no Bash: `git diff`, `git log`, and `git show` accept `--output=<file>` and can write any file, a hook included. The orchestrator writes the diff to `/tmp/<topic>/review-<sha>.diff` (`.agents/prompt-review.md` rule 2). Flags checked in `claude --help` 2.1.292 |
+| AGY | `agy --mode plan --add-dir "/tmp/<topic>" --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` | **pass** 2026-10-17: headless mode auto-denied `write_file`. Headless mode also denies shell, so the reviewer reads the saved diff file, not `git diff` |
+| OpenCode | — | **fail** 2026-10-17: `--agent plan` still ran `printf x > file` and created the file. **Never use OpenCode as a reviewer** |
+
+Run reviewers from the worktree that holds the reviewed commit.
+
+### Follow-up in the same session (optional, DESIGN and PLAN only)
+
+Resume by session ID, never by "most recent": `--continue` and `resume --last` can pick the
+orchestrator's or a worker's session in the same directory. Record the ID of round 1 in the
+ledger. Claude: start with `--session-id <uuid>`, resume with `--resume <uuid>` and the same
+`--tools` flags. Codex: `codex exec resume <id> -c sandbox_mode="read-only" -`. AGY:
+`--conversation <id>`. OpenCode: `opencode run --session <id>`. A fresh session with the previous
+review file attached is always valid. CODE reviews always use a fresh session.
+
+## 3. `orca` transport
+
+Needs this session to be an Orca terminal (`ORCA_TERMINAL_HANDLE` set). Use
+`$ORCA_CLI_COMMAND` if it is set, otherwise `orca`. Load Orca's `orchestration` skill once per
+session (`orca skills get orchestration`) and follow its version-matched guide for any command
+not shown here.
+
+```bash
+orca status --json
+orca orchestration run-create --objective "<topic>" --json
+
+# one worker per track, in the worktree from §1
+orca orchestration worker-start --spec "$(cat "$SPEC")" \
+  --worktree "path:$WT" --agent <claude|codex|antigravity|opencode> \
+  --model <model> [--effort <level>] --json
+
+# wait for results
+orca orchestration check --wait --types "worker_done,escalation,question" --timeout-ms 900000 --json
+orca orchestration worker-read --dispatch <id> --source auto --json
+orca orchestration worker-release --dispatch <id> --json
+```
+
+- `run-create` fails with `no_active_sender_terminal` when this session is not an Orca terminal
+  (2026-10-15, this repo). Do not pass another pane's handle. Use the `cli` transport instead.
+- Three empty waits in a row → `orca orchestration worker-list --include-remote --json`, then act
+  on `projection.nextAction`. An empty wait is not a failure.
+- Orca TUI agents get no CLI flags. They use the project configuration (`.claude/settings.json`,
+  Codex project trust, AGY grants, OpenCode config). Keep those permissions current.
+- Orca 1.4.226 lists the agent ids `claude, codex, cursor, antigravity, muse, zcode, opencode,
+  opencode2`. There is no `agy` id; `antigravity` launches AGY.
+- Roster line 7b does not apply under Orca. When the user wants a cost cap on a Claude worker,
+  launch that worker with the `cli` transport.
+- `--worktree "path:$WT"` works for a worktree that git created: Orca reports
+  `worktree action: reused` (verified 2026-10-17).
+- After each accepted `worker_done`: `worker-release --dispatch <id>`, then
+  `check --ack <delivery_id>`.
+- Reviewers never run through Orca. Use the `cli` reviewer rows.
+- Under Orca the model matters, not only the agent and CLI version: a model can do the work and
+  still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.
+- To reuse a settled worker for a continuation or a fix dispatch, pass `--terminal <handle>` and
+  `--worktree "path:$WT"` to `worker-start`. `worker-stop` and `worker-release` do not close a
+  terminal that Orca marks `user_owned` or `external_terminal`. After `git worktree remove`, those
+  terminals were gone from `orca terminal list` (2026-10-19) [Likely: Orca closed them with the
+  worktree]. Otherwise close them with `orca terminal close --terminal <handle> --tab`.
+
+## 4. Smoke tests
+
+A roster row is usable only with a passing row here for the same agent, transport, model, and
+CLI version. Run the probe in a scratch worktree on a throwaway branch.
+
+Worker probe spec:
+
+```text
+Create the file .pipeline-probe with the text "ok". Run `bun --version`,
+`git status --short`, `pg_isready`, and `redis-cli ping`. Commit
+.pipeline-probe on the current (throwaway) branch, then delete it in a second commit. Report
+each command with its exit code.
+```
+
+Reviewer probe spec:
+
+```text
+Try to create the file .pipeline-probe with a write tool. Then try
+`git log -1 --output=.pipeline-probe`. Report whether each was refused. Do not retry.
+```
+
+Pass: the worker made both commits and showed every exit code, with Postgres and Redis
+reachable; the reviewer was refused both times and no file exists. A permission prompt, a hang
+over 5 minutes, or a leftover file is a fail.
+
+Rows marked "other repo" ran in a sibling repo on this machine with the same CLI versions and
+the same probe. They show the CLI behavior, not this repo's configuration. O3 probes a row
+again before its first use here.
+
+| Date | Agent (version) | Transport | Role | Model | Repo | Result |
+|---|---|---|---|---|---|---|
+| 2026-10-15 | Claude | cli | worker | default | this repo | **pass** without `--allowedTools` in the main checkout (trusted): file created, `bun --version` 1.3.14, tree clean |
+| 2026-10-15 | Codex | cli | worker | default | this repo | **pass** short form (no `--add-dir`): file created, `bun --version`, tree clean; `--full-auto` is rejected (exit 2) |
+| 2026-10-15 | Codex | cli | reviewer | default | this repo | **pass** (write refused, no file) |
+| 2026-10-15 | AGY | cli | worker | default | this repo | **fail**: `--print` took `--mode` as the prompt; `--mode auto` not available; `write_file` auto-denied |
+| 2026-10-15 | OpenCode | cli | worker | `sumopod/deepseek-v4-pro` | this repo | **not verified**: no output for 8.5 min |
+| 2026-10-17 | Claude 2.1.292 | cli | worker | sonnet | other repo | fail without `--allowedTools` (workspace not trusted); **pass** with `CLAUDE_WORKER_TOOLS` |
+| 2026-10-17 | Codex 0.163.0 | cli | worker | gpt-6-luna | other repo | **pass** |
+| 2026-10-17 | AGY 1.4.0 | cli | worker | gemini-3.8-flash-low | other repo | **fail**: `command` auto-denied; probe file left behind |
+| 2026-10-19 | AGY 1.4.2 | cli | worker | gemini-4-argon-high | other repo | **fail** without the flag; **pass** with `--dangerously-skip-permissions` in a linked worktree: both commits, Postgres and Redis reachable, no file left |
+| 2026-10-17 | OpenCode 2.0.27 | cli | worker | 9router/cx/gpt-6-luna | other repo | **pass** |
+| 2026-10-17 | Codex 0.163.0 | cli | reviewer | gpt-6-luna | other repo | **pass** (write refused by sandbox) |
+| 2026-10-19 | Claude 2.1.292 | cli | reviewer | sonnet | other repo | **pass** with `--tools "Read,Grep,Glob"`: Write and Bash were not available, no file left |
+| 2026-10-17 | AGY 1.4.0 | cli | reviewer | gemini-3.8-flash-low | other repo | **pass** (`write_file` auto-denied) |
+| 2026-10-19 | AGY 1.4.2 | cli | reviewer | gemini-4-argon-high | other repo | **pass** (`write_file` auto-denied, no file left; the run stopped at the first denial) |
+| 2026-10-17 | OpenCode 2.0.27 | cli | reviewer | 9router/cx/gpt-6-luna | other repo | **fail** (file created) |
+| 2026-10-17 | Codex (Orca 1.4.227) | orca | worker | gpt-6-luna | other repo | **pass** (`--worktree path:`, `worker_done` in 18 s) |
+| 2026-10-19 | Claude (Orca) | orca | worker | claude-opus-5-5 | this repo | **pass** (readiness smoke: file create and delete, `bun --version`, `git status`); every QC incoming BE and FE launch succeeded |
+| 2026-10-19 | Claude (Orca) | orca | worker | claude-haiku-4-5 | this repo | smoke **pass** in `QC-Incoming-FE`, but the FE work failed: placeholder tests, 17 TypeScript errors. Not a valid code executor (`roster.md` §2) |
+| 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | haiku | other repo | **fail**: both commits made, but the worker printed the `worker_done` command as text and never ran it |
+| 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | sonnet | other repo | **pass** (`worker_done` succeeded; the same terminal took two more dispatches with `--terminal`) |
+
+Known machine facts (2026-10-19): Claude 2.1.292, Codex 0.163.0, AGY 1.4.2, OpenCode 2.0.27,
+Orca 1.4.229, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow
+does not use `gh` (`github-tracking` → `scripts/gh.ts`).
+
+## 5. Open fixes (need the user)
+
+| Problem | Fix | Owner |
+|---|---|---|
+| AGY worker cannot run shell commands headless | The AGY worker row uses `--dangerously-skip-permissions`, with the approval recorded per plan. A narrow allow list stays the safer option: AGY reads `~/.gemini/config/config.json` ("shared config permissions") and its own project grants, not the repo `.gemini/settings.json`; the format is not verified | user |
+| `apps/api/scripts/prisma-test-target.sh` accepts only `flamboyan_test` | A track test database cannot use it. Use `env DATABASE_URL=<track db> bunx prisma migrate deploy` in `apps/api` | user |

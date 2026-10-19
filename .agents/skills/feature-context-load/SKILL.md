@@ -1,97 +1,142 @@
 ---
 name: feature-context-load
-description: Use when starting work on an existing or new feature in apps/api/src/modules/ (backend) or apps/web/src/features/ (frontend) — loads the design spec, relevant contract (Prisma model for BE, @erp/shared Zod schema for FE), a neighbor reference, module context, and gotchas into context BEFORE coding begins. Reduces AI hallucination and SOP drift by anchoring to actual project artifacts.
+description: Use when starting work on a new or existing feature in apps/api/src/modules/ (backend) or apps/web/src/features/ (frontend) — loads the module docs, the plan tasks for the track, the contract (Prisma models and @erp/shared schemas for BE, @erp/shared schemas, permission keys, and API routes for FE), a neighbor module as reference, and the anti-patterns into context BEFORE coding begins. Use it at the start of every track, and for every fresh agent or subagent that picks up a plan task, so parallel agents work from the same artifacts instead of memory. Needs a plan (Standard or Full tier); not for Fast-tier changes.
 ---
 
-# Feature Context Load (Primer Skill)
+# Feature Context Load (Primer)
 
-Load all relevant context before writing code for a feature. Reduces hallucination by anchoring to real project artifacts. Works for both backend (BE) and frontend (FE) tracks — steps below branch where the artifact differs.
+Load the real project artifacts before you write code for a feature. This reduces invented
+patterns and SOP drift. It also gives every parallel agent the same starting context. It works
+for the backend (BE) and the frontend (FE) track. The steps split where the artifact differs.
 
 ## Triggers
 
-- Explicit request: "load context for feature `inventory/transaction/wip`" (BE) or "load context for frontend feature `purchase/po`" (FE)
-- Automatically at the start of any feature work session (before invoking `backend-dev-flow` or `frontend-dev-flow`)
+- Explicit request: "load context for feature `qc/incoming`" (BE) or "load context for frontend
+  feature `purchase/po`" (FE).
+- Start of a feature track, before `backend-dev-flow` or `frontend-dev-flow`.
+- A fresh agent or subagent receives a plan task.
+
+## Input
+
+`<feature>` is the feature path under the module root, for example `qc/incoming` or
+`inventory/rm`. The backend scope, the `@erp/shared` folder, and the frontend feature folder use
+the same path. `<module>` is its first segment (`qc`). An optional `<neighbor>` names the
+reference feature.
+
+Find the track from the request or the path:
+- `apps/api/src/modules/application/<feature>/` → BE
+- `apps/web/src/features/<feature>/` or `apps/web/src/app/(application)/<feature>/` → FE
 
 ## Steps
 
-Input: `<feature path>` e.g. `inventory/transaction/wip` (BE) or `purchase/po` (FE), optional `<reference neighbor>`. Determine the track from the request or path: `apps/api/src/modules/...` → BE, `apps/web/src/features/...` → FE.
-
-1. **Find spec.** Search, in this order, and read the most recent relevant match:
-   - Root `docs/superpowers/specs/` — cross-cutting/full-stack specs (a contract or fork-point spec here can override a per-app one)
-   - `apps/api/docs/superpowers/specs/` (BE track) or `apps/web/docs/superpowers/specs/` (FE track)
-
-   If not found in any of these → output: "Spec not found for this feature. Run brainstorming first, or confirm this is a minor change without a spec." and stop.
+1. **Find the module docs and the plan.**
+   - Read `docs/modules/<module>/` (README first, then the files the track needs: `data.md`
+     and `api.md` for BE, `api.md` and `ui.md` for FE, `flow.md` for both).
+   - When `docs/modules/<module>/` does not exist yet, read the legacy module docs and say so in
+     the output: `apps/api/docs/application/<feature>/README.md` and its
+     `frontend-integration.md` (FE prefers this file), then `docs/App/<module>/`. These files
+     can be stale. When they disagree with `@erp/shared` or the code, the code wins; flag the
+     difference.
+   - Read the matching plan in `docs/plans/`. Extract the tasks of this track,
+     their `REQUIRED SKILL`, their `Verification`, and the `Execution Context`.
+   - If the plan is missing, output: "No plan for this feature. Run feature-plan first
+     (feature-design first on Full). A Fast-tier change does not use this skill." Then stop.
+     A plan in `docs/superpowers/plans/` is history from the earlier flow: use it as context,
+     not as the plan of this track.
+   - For domain work, read `docs/product-context.md`. If the work depends on a `PENDING`
+     section, stop and ask the user.
 
 2. **Extract the contract.**
-   - **BE:** Open `apps/api/prisma/schema.prisma`, find model(s) matching the feature prefix (e.g. `Wip*` for `wip`). Quote the full model block(s).
-   - **FE:** Open `packages/shared/src/<path>/<feature>.schema.ts` (the `@erp/shared` contract). Quote the 4 exported pairs (`Request/Response/Query/Param` Schema+DTO). If it doesn't exist yet → note "Contract not yet committed by the backend track — confirm with backend-dev-flow status before proceeding" and stop (per the Contract-First Fork Point, FE has nothing to import against yet).
+   - **BE:** Open `apps/api/prisma/schema.prisma`. Quote the model blocks of the feature (for
+     example the `Qc*` models for `qc`) and the enums they use. Read the migrations in
+     `apps/api/prisma/migrations/` that create or change those tables. If the feature exists,
+     quote the exported schema and DTO names of
+     `packages/shared/src/<feature>/<leaf>.schema.ts` and the permission keys of the module in
+     `packages/shared/src/rbac/permissions.ts`.
+   - **FE:** Open `packages/shared/src/<feature>/<leaf>.schema.ts` (the `@erp/shared`
+     contract). Quote the exported request, response, query, and param schema and DTO names.
+     Quote the permission keys of the feature. List the API routes of the feature from
+     `apps/api/src/modules/application/<feature>/<leaf>.route.ts` (method, path, permission).
+     The typed client is `hc<AppType>` in `apps/web/src/lib/api-client.ts`, from
+     `@erp/api/client` (`apps/api/src/rpc.ts`). If the schema file or the route file is missing,
+     output: "Contract not yet committed by the backend track. The backend contract comes
+     first." Then stop. The frontend has nothing to type against yet.
 
-3. **Pick neighbor reference.** Check `docs/conventions/reference-features.md` — choose by kind:
-   - Feature in `transaction/` → reference another `transaction/` feature (e.g. `transfer/fg/`)
-   - Master data → `outlet/`
-   - Import feature → existing import feature
-   - If ambiguous, offer 2-3 candidates and ask user to pick.
-   - If `reference-features.md` itself is missing → list sibling feature directories directly (`ls apps/api/src/modules/application/<domain>/` for BE, `ls apps/web/src/features/<domain>/` for FE) and offer candidates from that listing; flag to create `reference-features.md`. If the immediate domain has no siblings (e.g. `purchase/po` is the only feature under `purchase/`), broaden the listing to the full `apps/api/src/modules/application/` (BE) or `apps/web/src/features/` (FE) tree and pick by closest shape (similar layer set, similar lifecycle actions), not by domain name match.
+3. **Pick a neighbor reference.**
+   - List the existing features: `ls apps/api/src/modules/application/<module>/` (BE) or
+     `ls apps/web/src/features/<module>/` (FE). If the module has no sibling, list the whole
+     tree: `ls apps/api/src/modules/application/` or `ls apps/web/src/features/`.
+   - Choose by shape, not by name: similar layers, similar lifecycle actions (CRUD, approve,
+     cancel, import, export, sheet sync). A `transaction` feature takes another transaction
+     feature; master data takes a `master/*` feature; an import takes an existing import.
+   - If more than one fits: in a user session, offer 2–3 candidates and ask. A pipeline worker
+     cannot ask: pick the closest by shape and write the choice and the reason in the output.
+   - If no feature exists yet, write "No neighbor — first module". Then use the templates of
+     `backend-module` (BE) or the patterns in `frontend-dev-flow` (FE).
 
-   Read from the neighbor:
-   - **BE:** `.schema.ts`, `.service.ts`, `.controller.ts`, `.route.ts`. Quote briefly (function signatures + key patterns).
-   - **FE:** `.schema.ts`, `.service.ts`, `.queries.ts`, `use.<module>.ts`, one representative file under `components/`. Quote briefly (hook names, queryOptions key, service method signatures).
+   Read from the neighbor and quote briefly (signatures and key patterns only):
+   - **BE:** `<leaf>.route.ts`, `<leaf>.controller.ts`, `<leaf>.service.ts`, and the
+     `<leaf>.schema.ts` re-export.
+   - **FE:** `<leaf>.service.ts`, `<leaf>.queries.ts`, `use.<leaf>.ts`, the form file if one
+     exists (for example `<leaf>-forms.ts`), one route under
+     `apps/web/src/app/(application)/<feature>/`, and one representative file under
+     `components/`. Note the list loading mode recorded in the module's `ui.md`.
 
-4. **Module docs.** `<feature-path>` here is the full path mirroring the input (e.g. `purchase/po`, `inventory/rm`), not just its top segment.
-   - **BE:** Check `apps/api/docs/application/<feature-path>/README.md`. If present, quote relevant sections.
-   - **FE:** No per-module README convention exists under `apps/web`. Use the BE docs at `apps/api/docs/application/<feature-path>/` instead — every BE module directory has both `README.md` and a **`frontend-integration.md`** sibling. Prefer `frontend-integration.md` when present (it's written for FE consumption); still skim `README.md` for the endpoint/permission table, but cross-check it against the spec/schema found in Steps 1-2 — these READMEs can go stale (e.g. still listing an endpoint the schema/spec has already removed) and the schema/spec is the newer source of truth. Label the section "Module README (BE — consumed by FE)". If neither file exists → "N/A".
+4. **Anti-patterns.** List the headings and rule IDs of
+   `backend-dev-flow/references/anti-patterns.md` (BE) or
+   `frontend-dev-flow/references/anti-patterns.md` (FE), one line each. The agent reads the
+   file when a rule applies to its task.
 
-5. **Gotchas.** Quote `docs/conventions/gotchas.md` in full (~200 lines max). Shared across BE/FE.
+## Output format
 
-## Output Format
-
-Single message:
+One message:
 
 ```markdown
-## Feature Context: `<feature-path>` (<BE|FE>)
+## Feature Context: `<feature>` (<BE|FE>)
 
-### Spec
-> Source: `<spec path found>`
-> [Quote spec — focus on §Scope, §Architecture, §Data Flow]
+### Module docs and plan
+> Module docs: `docs/modules/<module>/` (or legacy: `<path>`) — [quote purpose, business rules, SOP decisions, the track's files]
+> Plan: `<path>` — tasks <N>–<M> of this track, each with REQUIRED SKILL and Verification
+> Execution Context: mode <1|2|PENDING>, main executor <...>
 
 ### Contract
-[BE: Quote Prisma model blocks from schema.prisma]
-[FE: Quote the 4 Request/Response/Query/Param pairs from `packages/shared/src/<path>/<feature>.schema.ts`]
+[BE: Prisma model blocks and enums; migrations; `@erp/shared` schema names and permission keys if the feature exists]
+[FE: `@erp/shared` schema and DTO names; permission keys; route list (method, path, permission)]
 
-### Neighbor Reference: `<neighbor-path>` (kind: <kind>)
-[BE] **Schema:** [key types, DTO names] **Service:** [function signatures, transaction usage] **Controller:** [handler names, logActivity calls, ApiResponse usage] **Route:** [endpoint list]
-[FE] **Schema:** [imported DTOs] **Service:** [method signatures] **Queries:** [queryOptions keys] **Hook:** [use.<module> exports] **Component:** [representative component pattern]
+### Neighbor reference: `<neighbor>` (shape: <shape>)
+[BE] **Route:** [endpoints, requirePerm] **Controller:** [validated input, status codes, logActivity] **Service:** [signatures, transaction use] **Schema:** [re-exported names]
+[FE] **Service:** [function signatures] **Queries:** [queryOptions keys] **Hook:** [use.<leaf> exports] **Route:** [validateSearch, loader, list mode] **Component:** [pattern]
 
-### Module README
-[Quote if available — FE prefers frontend-integration.md over README.md, flag if README looks stale vs. spec/schema, else "N/A"]
-
-### Gotchas (active)
-[Full quote of docs/conventions/gotchas.md, or note if missing]
+### Anti-patterns (active)
+[one line per anti-pattern: rule ID and heading]
 
 ---
 
-Ready to invoke `<backend-dev-flow|frontend-dev-flow>` to scaffold the feature.
+Ready to invoke `<backend-dev-flow|frontend-dev-flow>`.
 ```
 
-## Fallback Behavior
+## Fallback behavior
 
-- Spec missing → stop, ask user to run brainstorming first
-- BE: Model not found in schema.prisma → skip §Contract with note "Model not yet defined — Task 1 in backend-dev-flow will create it"
-- FE: Contract not found in `packages/shared` → stop, note "Contract not yet committed by backend track — see Contract-First Fork Point"
-- Neighbor ambiguous → list 2-3 candidates, ask user to pick
-- `reference-features.md` missing → fall back to directory listing of sibling features (broaden to the full tree if the immediate domain has no siblings), flag to create `reference-features.md`
-- gotchas.md missing → fall back to inline reminders, flag to create gotchas.md
+| Situation | Action |
+|---|---|
+| Module docs, legacy docs, and plan all missing | Stop; ask for feature-design or feature-plan first |
+| Plan missing | Stop: "no plan — Standard and Full need one" (`AGENTS.md`). A Fast-tier change does not use this skill |
+| BE: no Prisma model for the feature | Note "Tables not yet defined — the migration task creates them" |
+| FE: `@erp/shared` schema or route file missing | Stop; the backend contract comes first |
+| Legacy README disagrees with schema or code | Trust the code; flag the stale line in the output |
+| Neighbor ambiguous | User session: list 2–3 candidates and ask. Worker: pick by shape, record the reason |
+| Product context `PENDING` for this domain | Stop; ask the user |
 
-## When NOT to Use
+## When not to use
 
-- Small bugfix in 1 file (<20 LOC) — overhead not worth it
-- Pure rename refactor
-- Doc-only changes
+- A fast-path change in one file.
+- A pure rename.
+- Documentation-only or skill-only changes.
 
 ## Cross-references
 
-- `backend-dev-flow` — orchestrator usually invoked after this primer (BE track)
-- `frontend-dev-flow` — orchestrator usually invoked after this primer (FE track)
-- `docs/conventions/reference-features.md` — gold-standard reference list
-- `docs/conventions/gotchas.md` — anti-pattern reminders
-- `docs/conventions/linter-rules.md` — rules enforced at pre-commit
+- `start-feature` — branch gate before design
+- `backend-dev-flow` — BE entry, usually invoked after this primer
+- `frontend-dev-flow` — FE entry, usually invoked after this primer
+- `module-documentation` — the module docs this primer reads
+- `docs/product-context.md` — domain vocabulary and boundaries

@@ -1,108 +1,138 @@
 # Cross-Agent Review Prompt
 
-Use this template to have a second agent from a different model family (Codex
-CLI, Claude Code, or AGY CLI) review work produced by another agent. The goal is
-an independent reviewer whose blind spots differ from the author's. It complements,
-and never replaces, the repository's own review skills and gates.
+Use this template to have an agent from a different model family (Codex CLI, Claude Code, or
+AGY CLI; never OpenCode) review work that another agent produced. The goal is an independent
+reviewer whose blind spots differ from the author's. It adds to the repository review skills and
+gates; it never replaces them.
 
 ## When to use
 
-| Stage                 | Author        | Reviewer                     | Target                                                     |
-| --------------------- | ------------- | ---------------------------- | ---------------------------------------------------------- |
-| Spec review           | Agent A       | Agent B, new session         | Draft spec, before the user approves it                    |
-| Plan review           | Agent A       | Agent B, new session         | Approved spec + plan, before execution mode is chosen      |
-| Code review (inspect) | Builder agent | The other agent, new session | `git diff <base>..HEAD` after gates pass, before finishing |
+| Stage | Author | Reviewer | Target |
+|---|---|---|---|
+| Design review | Agent A | Agent B, new session | Module docs at a commit, before the user approves them |
+| Plan review | Agent A | Agent B, new session | Approved module docs + plan, before the execution mode is chosen |
+| Code review | Builder agent | The other agent, new session | `git diff <base>..HEAD` after the security gate passes, before the branch is finished. This review is the code review gate (flow §7) |
+| Workflow docs | Agent A | Agent B, new session | A `docs` job that touches skills, agent docs, the flow, `docs/team.md`, or `POLICY.md` (flow §2.0): the diff `<base>..<head>`, scripts included; stage DESIGN, no module docs, no plan |
 
 Rules:
 
-1. The builder never reviews its own code. If the coordinator later edits code,
-   those edits need another review by the other agent.
-2. The reviewer is read-only. Start it that way, not just by instruction:
-   - Codex CLI: `codex -s read-only` (or `/approvals` → read-only).
-   - Claude Code: Plan Mode (no edit or shell tools).
-   - AGY CLI: its read-only/ask mode.
-3. Code review always uses a new session. Plan review may resume the same reviewer
+0. "Different model family" is decided by the model, not the CLI. AGY and OpenCode can run
+   Claude and GPT models (`orchestrator/references/roster.md` §4).
+1. The builder never reviews its own code. If the coordinator later edits code, the other
+   agent reviews those edits too.
+2. The reviewer is read-only. Start it that way, not only by instruction. Use the reviewer rows
+   of `orchestrator/references/transports.md` §2 literally; they also apply outside a pipeline:
+   - Codex CLI: `codex exec -s read-only`.
+   - Claude Code: only the `Read`, `Grep`, and `Glob` tools; no Bash, not even `git`
+     (`git diff`, `git log`, and `git show` accept `--output=<file>` and can write files).
+   - AGY CLI: `--mode plan`.
+   - OpenCode: never a reviewer (its plan agent still wrote a file in the probe).
+   At the CODE stage, and for a workflow-docs review, the author writes the diff to
+   `/tmp/<topic>/review-<sha>.diff` and passes that path. The reviewer reads the file and does
+   not run `git`.
+3. Code review always uses a new session. Design and plan review may resume the same reviewer
    session across rounds.
-4. Bind each review to a commit. A review covers only the commit it names; any
-   later change to the plan or code invalidates it.
-5. Cap at 5 rounds per stage. If findings remain, report them to the user instead
-   of forcing convergence.
-6. Never run two agents writing in the same working tree. Run them in turns, or
-   use separate `git worktree` checkouts.
+4. Bind each review to a commit. A review covers only the commit it names. A later change to
+   the module docs, the plan, or the code makes it invalid. A later commit that only adds
+   review records, only adds rows to the plan's ledger table, or a merge from `main` that leaves
+   the PR diff unchanged, keeps it valid
+   (`POLICY.md` → Manual merge rule, item 3).
+5. Stop after the review cap per stage (default 5). If findings remain, report them to the user instead of
+   forcing agreement.
+6. Never run two agents that write in the same working tree. Run them in turns, or use
+   separate `git worktree` checkouts.
 
 ## Prompt
 
-Replace bracketed values. Send to the reviewing agent.
+Replace the bracketed values. Send it to the reviewing agent.
 
 ```text
-Anda adalah reviewer independen. Jangan mengubah, membuat, atau menghapus file
-apa pun, dan jangan menjalankan perintah yang menulis ke repository.
+You are an independent reviewer. Do not change, create, or delete any file. Do not run any
+command that writes to the repository.
 
-Tahap review: [SPEC | PLAN | CODE]
-Commit yang direview: [commit SHA]
-Author/builder: [Claude Code | Codex CLI | AGY CLI]
+Review stage: [DESIGN | PLAN | CODE]
+Reviewed commit: [commit SHA]
+Author or builder: [Claude Code | Codex CLI | OpenCode | AGY CLI]
 
 Target:
-- Spec: [path]
-- Plan: [path, atau "-" pada tahap SPEC karena plan belum ada]
-- Diff (khusus CODE): git diff [base SHA]..[commit SHA]
-- Ronde: [1–5]; temuan ronde sebelumnya dan disposisinya: [path atau "-"]
+- Module docs: [docs/modules/<module>/, or "-" for a Standard-tier change or a Bug]
+- Plan: [path; "-" at the DESIGN stage, or for a Bug-tier fix with no plan]
+- Bug report (Bug tier only): [the `bug-fix` §8 report: symptom, repro, root cause, the failing
+  test, and the `Security:` section; "-" otherwise]
+- Diff (CODE, or DESIGN for a workflow-docs review): [path of the saved
+  `git diff [base SHA]..[commit SHA]` output, for example /tmp/<topic>/review-<sha>.diff]
+- Round: [1–5]; earlier findings and their dispositions: [path or "-"]
 
-Wajib:
-1. Baca `AGENTS.md`, `CLAUDE.md`, `docs/ai-development-flow.md`, dan
-   `docs/product-context.md`.
-2. Baca spec penuh; pada tahap PLAN dan CODE baca juga plan penuh (tahap SPEC
-   tidak punya plan, jangan BLOCKED karena itu). Lalu kode yang relevan. Untuk
-   CODE, buka setiap file yang berubah atau baru, termasuk test.
-3. Terapkan aturan yang relevan: `docs/conventions/sop-design-rules.md`,
-   `docs/conventions/frontend-sop-design-rules.md`,
-   `docs/conventions/testing-policy.md`, serta `docs/DESIGN.md` bila file itu
-   ada dan perubahan menyentuh UI.
-   Gunakan checklist skill `backend-code-review`, `frontend-code-review`,
-   `backend-security-review`, `frontend-security-review`,
-   `backend-type-safety`, `frontend-type-safety`, dan `rbac-permissions` sesuai
-   layer yang tersentuh.
-4. SPEC: cari tujuan yang ambigu, requirement yang bisa dibaca dua arti,
-   batas scope yang tidak jelas, dan keputusan yang bertentangan antar bagian.
-   PLAN: cari gap terhadap spec, kontrak BE/FE yang ambigu, langkah yang tidak
-   bisa diverifikasi, urutan dependency yang salah, edge case dan risiko keamanan
-   yang tidak tertangani, serta pelanggaran SOP.
-   CODE: cari bug, regresi, pelanggaran spec/plan/SOP, celah keamanan dan
-   otorisasi, test yang hanya mengonfirmasi implementasi, dan file yang terlewat.
-5. Setiap temuan wajib punya bukti konkret (path:baris, kutipan, atau skenario
-   input → hasil). Jangan mengarang temuan; nol temuan itu sah.
-6. Jangan menjalankan test atau gate; author yang menjalankan bukti verifikasi.
+Required:
+1. Read `AGENTS.md`, `CLAUDE.md`, and `docs/product-context.md`.
+2. Read the module docs. At the PLAN and CODE stages, read the full plan too (the DESIGN stage
+   has no plan; do not answer BLOCKED for that reason). A Bug-tier CODE review has no plan:
+   read the bug report instead, and check that the failing test reproduces the symptom, the
+   fix is at the root cause, and the `Security:` section covers the diff. Then read the relevant code. At the CODE
+   stage, open every changed or new file, including tests.
+3. Apply the rule catalogs for the layers that the change touches:
+   - Backend (`apps/api`, `packages/shared`): `.agents/skills/backend-dev-flow/references/rules.md`
+     and the files it points to.
+   - Frontend (`apps/web`): `.agents/skills/frontend-dev-flow/references/rules.md` and the
+     files it points to.
+   - UI (`apps/web/src/**/*.tsx`, `styles.css`): `docs/DESIGN.md` (`DS-xxx`).
+   - Tests: `docs/conventions/testing-policy.md`.
+   Use the checklists of `backend-code-review`, `backend-security-review`, `backend-auth`,
+   `frontend-code-review`, `frontend-security-review`, and `frontend-auth` for the layers
+   touched. Check the `SOP decisions` table in the module README against the catalogs.
+4. DESIGN: look for unclear goals, requirements that can be read two ways, unclear scope
+   limits, decisions that conflict between module doc files, missing statuses, acceptance
+   criteria that cannot be tested, invented domain terms, and SOP decisions that are missing
+   or wrong.
+   DESIGN for a workflow-docs review (no module docs): look for contradictions between files,
+   references to a section, skill, file, or field that does not exist, steps that need an input
+   nothing produces, loops with no exit, and commands the agent permissions would block.
+   PLAN: look for gaps against the module docs, missing ownership or two tracks owning one
+   file, an unclear API contract between backend and
+   frontend, steps that cannot be verified, wrong dependency order (the frontend before the
+   backend contract), tasks without `REQUIRED SKILL` or `Verification`, edge cases and
+   security risks that are not handled, and SOP violations.
+   CODE: look for bugs, regressions, violations of the module docs, the plan, or the rules, security
+   and authorization gaps (a route without `requirePerm`, a missing activity log on a mutation, IDOR),
+   contract drift (a local frontend copy of an `@erp/shared` schema, a backend wire schema that
+   is not re-exported from `@erp/shared`, broken enum parity), tests that
+   only confirm the implementation, missing 401/403 tests, and changed files without tests.
+5. Every finding needs concrete evidence: `path:line`, a quote, or a scenario
+   (input → result). Do not invent findings. Zero findings is a valid result.
+6. Do not run tests or gates. The author runs the verification and supplies the evidence.
 
-Balas persis dalam format ini:
+Reply in exactly this format:
 
 Verdict: APPROVED | REVISE | BLOCKED
-Ringkasan: [1-3 kalimat]
+Summary: [1–3 sentences]
 
 Findings:
 - id: F1
   severity: high | medium | low
-  path: [path:baris]
-  evidence: [bukti]
-  fix: [saran perbaikan]
+  rule: [rule ID, or "-"]
+  path: [path:line]
+  evidence: [evidence]
+  fix: [suggested fix]
 
-Coverage: [file, requirement, dan bagian yang benar-benar Anda periksa]
-Limitations: [bagian yang tidak bisa diperiksa dan alasannya]
+Coverage: [files, requirements, and sections that you actually checked]
+Limitations: [what you could not check, and why]
 
-APPROVED hanya jika tidak ada temuan high/medium yang belum terselesaikan.
-BLOCKED jika bukti yang dibutuhkan tidak tersedia.
+Answer APPROVED only when no high or medium finding is open.
+Answer BLOCKED when evidence you need is not available.
 ```
 
 ## Author response contract
 
 - Save the reviewer's full reply to
-  `docs/superpowers/reviews/YYYY-MM-DD-<feature>-<spec|plan|code>-review-r<round>.md`,
-  with the reviewed commit, reviewer CLI and model at the top.
-- Arbitrate each finding through `receiving-code-review`: accept (fix it) or
-  reject (state the evidence-based reason). Record each disposition under the
-  finding in the same file.
-- Behavioural fixes follow TDD RED → GREEN; presentation fixes follow
-  `testing-policy.md` visual verification. Rerun affected gates, then request the
-  next round with the new commit.
-- `REVISE` or `BLOCKED`, a failed run, or an empty reply never counts as approval.
-- A cross-agent review does not replace `requesting-code-review`, track reviews,
-  `verification-before-completion`, or CI.
+  `docs/reviews/YYYY-MM-DD-<topic>-<design|plan|code-<track>|code-branch>-r<round>.md`.
+  Put the reviewed commit, the reviewer CLI, and the model at the top.
+- Decide on each finding after you check it against the code: accept it (fix it) or
+  reject it (give the evidence-based reason). Write each disposition under its finding in the
+  same file.
+- Fix behavior test-first (failing test, then the fix). Fix presentation with visual evidence
+  (`frontend-testing`). Rerun the affected gates, then ask for the next round with the new
+  commit.
+- `REVISE`, `BLOCKED`, a failed run, or an empty reply never counts as approval.
+- The CODE review is the code review gate; the reviewer applies the `backend-code-review` and
+  `frontend-code-review` checklists (flow §7). It does not replace the security gates,
+  `backend-verify`, `frontend-verify`, or CI.

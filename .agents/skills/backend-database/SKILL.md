@@ -1,54 +1,115 @@
 ---
 name: backend-database
-description: Use when defining or modifying Prisma models in `schema.prisma` for ERP Flamboyan — new models, relations, enums, soft-delete, index design (@@index/@@unique/composite/GIN trgm), or migrations. First layer of backend-dev-flow; must be done before schema/service.
+description: All database work in the backend — create or change Prisma models, relations, enums, indexes (composite, partial, GIN trigram), and constraints in apps/api/prisma/schema.prisma; write Prisma 7 migrations (migrate dev, --create-only for CHECK constraints and backfills, migrate deploy); choose a delete strategy (never, hard, soft delete with trash, suspend); write ORM and raw SQL queries ($queryRaw, Prisma.sql, Prisma.join, unnest, ON CONFLICT); transactions, row locks, and advisory locks; fix Prisma client, migration drift, and test-database errors; tune slow queries. Use whenever a task touches the schema, migrations, a service query, SQL, Postgres, or Prisma — "add a column", "bikin tabel", "tambah index", "query lambat", "soft delete", "migration error", "prisma generate", "P2002".
 ---
 
-# Backend — Database Model & Index Design
+# Database — Prisma Models, Migrations, Queries, Transactions
 
-Foundation layer of `backend-dev-flow`. Wrong model/index design causes N+1, full table scans, or expensive future migrations.
+Stack: PostgreSQL + Prisma 7 with `@prisma/adapter-pg` on a `pg` Pool. The schema is
+`apps/api/prisma/schema.prisma`; migrations live in `apps/api/prisma/migrations/`; the CLI
+config is `apps/api/prisma.config.ts`. All are committed. Only `*.service.ts` files (and
+`src/lib/` primitives, workers, bulk upserts) import `config/prisma` (arch D1).
 
-**Location:** `apps/api/prisma/schema.prisma`
+Rules: D01–D14 (`../backend-dev-flow/references/rules/data.md`). Read only the reference you need:
 
-## Before Writing Code
+| Reference | Read when |
+|---|---|
+| `references/queries.md` | Writing ORM queries, raw SQL, enums, dynamic filters, bulk upserts, locks |
+| `references/soft-delete.md` | A table uses soft delete (trash, restore, clean trash) or suspend |
+| `references/offline-troubleshooting.md` | Prisma client, migration, drift, or test-database errors; CI fails on Prisma |
+| `references/performance.md` | Slow query, index design, `EXPLAIN` |
 
-1. Read spec: `apps/api/docs/superpowers/specs/<topic>-design.md`
-2. Read one neighbor model block as reference (e.g., `Outlet*` for master data)
-3. Identify index needs: which columns appear in `where`/`orderBy`/`join`?
-4. State contract: fields, relations, enums, soft-delete, composite key
+## Local setup
 
-## Index Design Rules
-
-**Every column used in `where` / `orderBy` / `join` must have an index before merge.**
-
-| Query pattern | Required index |
-|---------------|----------------|
-| `where: { unique_col: x }` | `@unique` (Prisma auto-creates) |
-| `where: { fk_id: x }` | `@@index([fk_id])` on child model |
-| `orderBy: { updated_at: "desc" }` with pagination | `@@index([updated_at])` |
-| `where: { status: x }` + `orderBy: { updated_at }` | `@@index([status, updated_at])` composite |
-| `where: { deleted_at: null }` (soft-delete) | `@@index([deleted_at])` |
-| `where: { name: { contains: q, mode: "insensitive" } }` | GIN trigram index (raw SQL migration) |
-| `where: { name: { startsWith: q } }` | B-tree sufficient (anchored prefix is sargable) |
-
-## GIN Trigram Index (for full-text search)
-
-```sql
--- prisma/migrations/<ts>_add_search_indexes/migration.sql
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
-CREATE INDEX IF NOT EXISTS "table_name_trgm" ON "table_name" USING GIN (name gin_trgm_ops);
+```bash
+pg_isready                                         # host Postgres; no Docker (AGENTS.md → Local setup)
+cd apps/api
+bunx prisma migrate deploy && bunx prisma generate # development database from apps/api/.env
+bun run seed                                       # seed data, RBAC positions
+bun run test:setup                                 # migrate flamboyan_test
 ```
 
-Use `prisma migrate dev --create-only` then manually edit migration SQL for raw GIN indexes.
+Run Prisma commands from `apps/api`. `prisma.config.ts` loads `DATABASE_URL` from
+`apps/api/.env` through `dotenv/config`. It never reads `.env.test`: for the test database, pass
+`DATABASE_URL` explicitly and check that its name contains `_test` before any write
+(`docs/conventions/testing-policy.md`).
 
-## Checklist Before Commit
+## Migration workflow (D01)
 
-1. All `where`/`orderBy` columns have `@@index` or `@unique`
-2. Run `EXPLAIN ANALYZE` on new list/search endpoints — no `Seq Scan` on large tables
-3. Re-generate Prisma Client after model changes: `bunx prisma generate`
+```bash
+cd apps/api
+# 1. edit prisma/schema.prisma
+bunx prisma migrate dev --name add_supplier_country_index            # writes and applies migration.sql
+# SQL that the schema cannot express (CHECK, backfill, special index):
+bunx prisma migrate dev --create-only --name add_stock_qty_checks    # write only
+#    edit prisma/migrations/<timestamp>_add_stock_qty_checks/migration.sql, then:
+bunx prisma migrate dev
+bunx prisma migrate status                                           # nothing pending, no drift
+```
 
-## Cross-References
+Then from the repo root: `bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrate`
+(validate, generate, and `migrate status` against the development and test databases).
 
-- `backend-dev-flow` — end-to-end orchestrator
-- `backend-schema-dto` — Zod schema layer (next after database)
-- `backend-service` — queries that use these indexes; verify N+1 and race conditions
-- `backend-type-safety` — no `any` in raw SQL row types
+Every new model:
+
+1. Write the **delete strategy** (never / hard / soft / status) in the module's
+   `docs/modules/<module>/data.md`, and for a soft-delete model add `deleted_at DateTime?` (D11).
+2. Id: `String @id @default(uuid())` (newer tables) or `Int @id @default(autoincrement())`
+   (follow the neighbors); a public `slug String @unique` when users or URLs address the record.
+3. `created_at DateTime @default(now())`, `updated_at DateTime @updatedAt`; `updated_by String?`
+   for master data (the actor's email, S10).
+4. Money, rates, and fractional quantities `Decimal @db.Decimal(p, s)` (FG piece counts are `Int`); status as a Prisma `enum` with the
+   same values in `packages/shared/src/enums.ts` (D07, G12, D06).
+5. Relations with `onDelete: Restrict` for history and posted records; an `@@index` on every FK column (D02).
+6. Indexes for the list query and every filter and sort column; a GIN trigram index for `contains`
+   search; a partial index for "active rows" or "one open X per Y" (D02, D13).
+7. `@@map("snake_case_plural")`, `snake_case` fields.
+
+Never edit a migration that ran anywhere outside your machine. Add a new one.
+
+### Changing a model that already has data
+
+- Add a required column in steps: add it as optional → backfill in a `--create-only` migration →
+  make it required in the next migration.
+- Rename: add the new column → write both → switch reads → drop the old column, across releases.
+- A new enum value: add it in its own migration and update `@erp/shared/enums` in the same change
+  (parity). Removing a value needs a data migration first.
+- Large tables: build an index with `CREATE INDEX CONCURRENTLY` in its own `--create-only`
+  migration; Prisma runs each migration in a transaction, so check the migration notes before you
+  rely on `CONCURRENTLY`.
+- Data migrations with a contract get a test in `src/test/migration/` (`bun run test:migration`,
+  disposable `_test` database, CI job `backend-migration`).
+
+## Transactions and locks (D03, D12–D14)
+
+```ts
+const result = await prisma.$transaction(async (tx) => {
+    const [locked] = await tx.$queryRaw<Array<{ id: string; version: number }>>`
+        SELECT id, version FROM stock_condition_documents WHERE slug = ${slug} FOR UPDATE`;
+    if (!locked) throw documentNotFound();
+    if (locked.version !== input.expected_version) throw staleVersion();
+    const created = await tx.stockDocumentAttachment.create({ data: { /* ... */ } });
+    await tx.stockConditionDocument.update({ where: { id: locked.id }, data: { version: { increment: 1 } } });
+    return created;
+}, { maxWait: 10_000, timeout: 30_000 });
+```
+
+- Every call in the callback uses `tx`. A throw rolls back everything.
+- Lock rows you decide on (`FOR UPDATE`), or take a transaction-scoped advisory lock first
+  (`takeLock(tx, RBAC_GRANT)`). Follow the documented lock order (`references/queries.md` → Row locks).
+- Counters and stock: `{ increment }`/`{ decrement }` with a `where` guard and a `count` check, or
+  `postStockEntries` for stock (D08).
+- No S3, Google, HTTP, or BullMQ calls inside the callback.
+- Bulk work: chunks of 500 rows, one transaction per chunk, explicit `{ maxWait, timeout }`.
+
+## Done checklist
+
+- [ ] Migration created with `prisma migrate dev`; one logical change; no edit of an applied migration (D01).
+- [ ] `prisma validate` and `prisma generate` ran; `migrate status` shows nothing pending on the development and test databases (D06).
+- [ ] Delete strategy written in `data.md`; soft delete has `deleted_at` indexes, restore, and clean trash (D11).
+- [ ] Every FK and filter or sort column indexed; GIN trigram for `contains` search (D02).
+- [ ] Invariants backed by `@unique`, partial unique, or a named `CHECK` (D13).
+- [ ] Raw SQL only as tagged templates; sort columns from an enum (D04, D05).
+- [ ] No query inside a loop (D09).
+- [ ] New Prisma enum values equal `@erp/shared/enums` (`bun scripts/check-parity.ts --strict`).
+- [ ] `prisma migrate reset` or a destructive command ran only after the user agreed, and only on a development or `_test` database.

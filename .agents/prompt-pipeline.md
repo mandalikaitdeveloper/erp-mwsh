@@ -1,84 +1,64 @@
-# Orchestrated Pipeline Prompt
+# Pipeline Prompt
 
-Use this template to start the multi-agent development flow from one prompt.
-The coordinator (Claude) runs `docs/ai-development-flow.md` end to end with
-two human sessions; the `orchestrated-pipeline` skill owns the procedure.
-Replace bracketed values.
+Use this template to run a Standard or Full tier change end to end with several agents. The
+session where you paste it becomes the orchestrator. The `orchestrator` skill owns the
+procedure; `docs/ai-development-flow.md` owns the phases and rules.
 
 ## When to use
 
 | Situation | Use |
 |---|---|
-| Feature that touches BE and FE, you want brainstorming + spec + plan with you, then zero-touch execution and cross-agent review | this prompt |
-| Fast-path change (`docs/ai-development-flow.md` §3.1) | no pipeline; edit directly |
-| You want to approve every layer by hand without delegation | `.agents/prompt-execution.md` with STEP-BY-STEP |
+| Change in `apps/api` and `apps/web`; design and plan with you, then unattended execution with cross-agent review | this prompt |
+| One agent is enough | `.agents/prompt-brainstorming.md`, then `.agents/prompt-execution.md` |
+| Fast-tier change | no pipeline; edit directly |
 
-## Where to open the coordinator
+## Where to open the orchestrator
 
-| Coordinator terminal | Transport available |
+| Terminal | Transports |
 |---|---|
-| Claude launched from an Orca worktree terminal (`ORCA_TERMINAL_HANDLE` is set) | `orca` or `cli` |
-| Claude launched from a plain terminal | `cli` only |
+| Orca terminal (`ORCA_TERMINAL_HANDLE` is set) | `orca` or `cli` |
+| Plain terminal | `cli` only |
 
-With `orca`, workers run as supervised Orca terminals in the same worktree
-(`worker-start` / `check --wait` / `worker-release`). With `cli`, workers are
-non-interactive CLI launches from the coordinator shell. The reviewer is
-always a read-only `codex exec` launch, whatever the transport.
+The orchestrator is the CLI and model you open this prompt in. Choose it before you paste.
 
 ## Prompt
 
 ```text
-Jalankan orchestrated pipeline untuk fitur berikut.
+Run the orchestrator for this change.
 
-Fitur:
-- [satu kalimat tujuan fitur, atau path spec/plan yang sudah ada]
+Change:
+- [one-sentence goal, or the path of existing module docs or a plan]
 
-Preferensi (boleh kosong, akan ditanya di sesi 1):
-- Transport: [orca | cli | "deteksi dan usulkan"]
-- BE executor: [claude:<model> | codex:<model> | opencode:<provider/model>]
-- FE executor: [agy:<model>]
-- Reviewer: [codex:<model>]
-- Review cap: [5]
-- Worktree: [current | terpisah per track]
+Notes for the roster (optional; you still ask me every line):
+- [for example: "FE on AGY gemini-4-argon-high", "finish: stop before push"]
 
-Wajib:
-1. Load skill `orchestrated-pipeline` dan baca tiga referensinya. Ikuti
-   `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `docs/ai-development-flow.md`;
-   untuk product-domain baca `docs/product-context.md`.
-2. Sesi 1 interaktif: `start-feature` → `brainstorming` → spec → review spec
-   oleh reviewer (`.agents/prompt-review.md`, tahap SPEC) → saya approve →
-   `writing-plans` → review plan (tahap PLAN) → saya approve → saya pilih
-   execution mode dan isi `Execution Context` plan.
-3. Transport: jika "deteksi dan usulkan", periksa `ORCA_TERMINAL_HANDLE` dan
-   `orca status --json`, lalu USULKAN `orca` atau `cli`. Jangan tetapkan
-   sendiri; saya yang mengisi field `Transport` di Execution Context.
-4. Readiness check sebelum P1: setiap baris agent yang dipilih harus punya
-   smoke test lulus di `references/transports.md` pada mesin ini. Jika tidak,
-   berhenti dan laporkan; jangan menebak flag izin yang lebih longgar.
-5. Zero-touch sesudahnya (mode FULL): contract lock → fan-out BE ‖ FE dengan
-   worker spec dari `references/worker-spec.md` → security checkpoint →
-   review loop kode per track dan whole-branch (`references/review-loop.md`,
-   cap sesuai Execution Context) → gate → push → PR.
-6. Berhenti ke saya hanya sesuai stop rules skill: field Execution Context
-   kosong, verdict BLOCKED, temuan high/medium terbuka setelah cap, worker
-   `failed`, worker tersangkut prompt izin, baseline gagal, aksi destruktif,
-   blocker eksternal.
-7. Sesi 2: laporan dalam format "Pipeline report" skill (ledger verifikasi,
-   ronde review, temuan terbuka, risiko diterima, link PR) lalu tunggu
-   keputusan saya: merge / revisi / tutup.
+Required:
+1. Load the `orchestrator` skill and its references. Read AGENTS.md,
+   docs/ai-development-flow.md, and docs/product-context.md.
+2. Phase O0: run start-feature. Detect the transport, the installed agent CLIs, and their
+   models. Ask me the full roster in ONE message (references/roster.md). Reject a reviewer
+   from the same model family as the author.
+3. Phases O1–O2: feature-design (Full tier) and feature-plan, each with its review loop.
+   I approve the module docs and the plan, then choose the execution mode.
+4. Phase O3: smoke-test every roster row that has no passing probe for this CLI version.
+5. Phases O4–O8 as the skill says: contract lock, one worktree per track, security
+   checkpoints, CODE review loops, integration with backend-verify and frontend-verify, then
+   the finish I chose.
+6. Stop and come to me only for the skill's stop rules.
+7. End with the session-2 report.
 
-Mulai dengan: branch/status saat ini, terminal (Orca atau bukan), agent CLI
-yang terpasang, dan pertanyaan brainstorming pertama.
+Start with: current branch and status, the detected transport, the CLIs with versions, and the
+roster question.
 ```
 
-## Coordinator response contract
+## Orchestrator response contract
 
-- Session 1 never skips spec approval, plan approval, or mode selection.
-- Transport, executors, reviewer, and cap come from the user's Execution
-  Context, never from detection alone or from the previous run.
-- A transport row without a passing smoke test stops in session 1.
-- Reviewer verdicts replace human go-aheads only as `docs/ai-development-flow.md`
-  §3 states for `Executor: orchestrated-pipeline`.
-- The final report names, per track and per review round, the commit, the
-  command, the exit result, and the evidence path; a missing probe or an
-  unverified transport is reported as such, not as success.
+- Every roster line is asked every run. Detection proposes; I decide.
+- The orchestrator never edits worker code and never reviews its own documents.
+- The frontend track never starts before the contract SHA exists.
+- Review results replace my go-ahead only at the security and code review gates
+  (`orchestrator/references/review-loop.md`). I always approve the module docs, the plan, and
+  the mode.
+- The report names, per launch and per review round: the agent and model, the commit, the
+  command, the exit code, and the evidence path. An unverified transport or a check that could
+  not run is reported as such, never as success.

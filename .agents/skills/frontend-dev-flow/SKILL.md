@@ -1,202 +1,129 @@
 ---
 name: frontend-dev-flow
-description: "Use when starting a new frontend feature in TanStack Start (`apps/web/src/app/(application)/[module]/` for route files + `apps/web/src/features/[module]/` for feature logic) — ERP's end-to-end SOP for directory structure, naming conventions (leaf-prefix sub-modules), route entry (createFileRoute + loader), and the commit checklist. Orchestrator referencing the per-layer skills (frontend-schema-dto, frontend-service, frontend-query-hooks, frontend-ui-design, etc.)."
+description: 'Entry point and architecture rules for ALL frontend work in apps/web (TanStack Start + React 19, TanStack Router and Query, react-hook-form, shadcn/ui, TanStack Table, apiFetch to the Hono API). Use this skill whenever you touch apps/web, write or review React/TypeScript there, or add a page, route, list, form, table, dialog, service, query hook, permission gate, or frontend test, even if the user only says "bikin halaman X", "tambah menu", "add a CRUD screen", "fix the UI bug", "tambah filter di tabel", or "refactor komponen ini". It picks the Fast or Standard/Full path, runs the preflight, maps each layer to the right sub-skill, and holds the rule catalog the other skills cite.'
 ---
 
-# ERP — Frontend Development Flow (SOP)
+# TanStack Start Frontend — Entry Point
 
-Canonical SOP for building new frontend modules on the **TanStack Start** stack (TanStack Router file-based routing + TanStack Query + Vite 8 + Bun). This skill is only an orchestrator; per-layer technical details live in the referenced skills.
+`apps/web` is a TanStack Start app (React 19) on Vite 8. The browser calls the Hono API
+directly through `apiFetch` (`@/lib/api`) with a PASETO Bearer token. In dev, the Vite proxy
+forwards `/api` to `:3000`, so the refresh cookie stays same-origin. Feature code lives in
+`src/features/<module>/`, with the same path as the backend module in
+`apps/api/src/modules/application/<module>/`. Route files in `src/app/` stay thin.
 
-**Stack summary:** file-based routes in `src/app/` (`routesDirectory: 'app'`), a hybrid React Query-centric data layer (route `loader` prefetch via `ensureQueryData` + component `useQuery`, sharing a `queryOptions` factory), hydration via `@tanstack/react-router-ssr-query`, and the `@/*` path alias → `./src/*`. Test stack = Vitest 4 + @testing-library/react + jsdom. Backend = a separate Hono API (`apps/api/`) on Bun, with PASETO Bearer access tokens + httpOnly refresh-token cookies (no CSRF).
+```
+Browser (React, TanStack Router + Query)
+  route beforeLoad → requirePermission (UX)      @erp/shared schemas + DTOs (the contract)
+  loader → context.queryClient → <feature>.queries.ts → <feature>.service.ts
+                                                     → apiFetch ──(Bearer, /api/app/...)──► Hono API
+  component → use.<feature>.ts hooks (useQuery / useMutation) → same query factory and service
+```
 
-**Prerequisite:** complete database verification (required migration/generation, or documented no-change result), then commit the tested shared contract in `packages/shared`. After that handoff frontend and backend consumers run in parallel; frontend does not wait for backend service/controller/route implementation or a running API. See `docs/ai-development-flow.md` §5–6.
+Read `references/architecture.md` once per session for the reasons behind each decision.
 
-## Testing scope
+## 1. Choose the path
 
-Follow `docs/conventions/testing-policy.md` before generic TDD rules. Shared
-contracts, frontend services, query/hooks, and meaningful logic use RED → GREEN
-→ REFACTOR. Presentation-only changes use browser/visual verification without
-mandatory component TDD; existing tests and CI jobs remain required.
+**Fast path** — a small, reversible change inside one feature (label, column, style, an
+optional field already in `@erp/shared`) with none of these triggers: contract change, new
+route, new service or mutation, new form or action, new permission or auth change,
+cross-feature behavior, destructive action, unclear business rule, or a bug with an unknown
+root cause.
+→ Read only the affected files, make the change, adjust its test, run `frontend-verify`.
+A Fast change to `apps/web/src/` still needs the security evidence file (flow §2.1, §7).
 
-## Execution Mode
+**Standard/Full path** — any tier above Fast (`docs/ai-development-flow.md` §2). Continue
+with steps 2–4.
 
-Before the first layer, record an explicit user choice: "Execution mode? 1 = Full execution, 2 = Step-by-step." A bare `1` selects **Full execution**; a bare `2` selects **Step-by-step**. A missing or `PENDING` mode stops execution until the user chooses; do not infer it from the CLI, executor, prior session, or silence.
+## 2. Preflight (Standard/Full path)
 
-- **Full execution** — before starting each table row below, announce one line: `Invoking <skill> for <Layer>.` (for the two gate rows, `<Layer>` uses the exact text from the Layer column, e.g. `Invoking frontend-security-review for Security gate.`). Proceed immediately without waiting for a reply. At the two **fixed gate** rows, run the review, present its findings, then stop and wait for the user's explicit approval before starting the next layer or applying any review fixes.
-- **Step-by-step** — use the same announcement before EVERY table row, including gates, without exception. Stop and wait for the user's explicit approval before writing any file for that row, for every row rather than only the fixed gates. Full execution's immediate-proceed behavior does not apply in this mode. At each fixed gate, this means TWO separate pauses: immediately after the announcement before running the review, and again after presenting the review findings before continuing.
+1. Read `docs/product-context.md` for domain work and `docs/DESIGN.md` for UI work. Read the
+   closest existing feature in `src/features/` and its routes. Copy its patterns. A recent,
+   clean reference: `features/master/charge-category/` and
+   `app/(application)/master/charge-category/index.tsx`.
+2. Read the contract you consume in `packages/shared/src/<module>/` (request, response, query
+   schemas, enums) and the backend route in `apps/api/src/modules/application/<module>/`
+   (path, method, `requirePerm` key). If the shared schema is missing, stop: the contract
+   comes first (flow §6.2, `backend-dev-flow`). The frontend does not wait for the backend
+   service or a running API.
+3. Read `references/rules.md` once per session. Other skills cite its rule IDs.
+4. Run `feature-context-load`, or read `docs/modules/<module>/` and the plan in `docs/plans/`.
+   Legacy module docs in `docs/App/<module>/` are input only.
+5. A new list screen needs a loading mode. If `docs/modules/<module>/ui.md` does not record it,
+   ask the user exactly: "Mode daftar untuk <screen>? 1 = paginasi (default), 2 = infinite
+   scroll, 3 = infinite scroll + virtualisasi". Never pick one silently. Record the answer in
+   `ui.md`.
+6. State the plan in a few lines, each with a verify step:
+   `1. Add unit.service.ts → verify: bun run --cwd apps/web test:logic src/test/master-unit`.
 
-The **Checkpoint** column below marks each layer as `announce` (the behavior above) or **fixed gate — always pause** (stops in both modes without exception, with the timing described above).
+## 3. Layer → skill map
 
-**Per-layer canonical skill:**
+Work in this order. Each layer type-checks against the one before it.
 
-| Layer | Canonical skill | Checkpoint |
+| Step | Layer | Skill |
 |---|---|---|
-| Zod schema/DTO (import directly from `@erp/shared`) | `frontend-schema-dto` | announce |
-| Service `apiFetch` SSR-safe + API client + Bearer auth + error handling | `frontend-service` | announce |
-| `queryOptions` factory + query/mutation hooks (5-way split) | `frontend-query-hooks` | announce |
-| Route Entry (createFileRoute + loader ensureQueryData) | see "Step 5 — Route Entry" below | announce |
-| Table columns, list layout, form wiring, dialog | `frontend-ui-design` | announce |
-| Refactor complex components (> 400 lines) | `component-refactoring` | announce (skip if not triggered — component ≤ 400 lines) |
-| Type safety (any/unknown/cast, all layers) | `frontend-type-safety` | announce |
-| Permission behavior, route guard, sidebar, action visibility | `rbac-permissions` | announce when triggered |
-| Security gate (token storage, redirect, XSS, env) | `frontend-security-review` | **fixed gate — always pause** |
-| Test logic/hooks/services | `frontend-testing` + testing-policy RED/GREEN | announce |
-| Presentation verification | `frontend-ui-design` + browser/visual evidence | announce |
-| Code review checklist | `frontend-code-review` | **fixed gate — always pause** |
+| A | Contract use (`@erp/shared` DTOs), `<feature>.service.ts` (`apiFetch`), `<feature>.queries.ts`, `use.<feature>.ts` hooks, `ApiClientError` handling | `frontend-api-client` |
+| B | Route file: `beforeLoad` guard, `validateSearch`, `loaderDeps`, loader prefetch, TableState hook, invalidation | `frontend-route` |
+| C | Form schema (`.extend()` + converter), react-hook-form, `handleApiFormError`, form dialogs, destructive confirms | `frontend-forms` |
+| D | Components, `DataTable` columns, dialogs, layout, design tokens, component splitting | `frontend-ui` |
+| E | `requirePermission` guard, `<Can>`, sidebar `perm:`, session and refresh plumbing | `frontend-auth` |
+| F | Tests (written with or before each logic layer) | `frontend-testing` |
+| gate | Security review — stop and report findings before you continue | `frontend-security-review` |
+| gate | Code review against `references/rules.md` | `frontend-code-review` |
+| done | Quality gate — required before you say "done" | `frontend-verify` |
 
----
+Typical sequences:
+- New CRUD screen: A → B → C → D → E → F → security gate → review gate → verify.
+- New filter or column: B (and A if the query changed) → D → F → verify.
+- Bug fix: F (failing test first, or written repro steps for presentation bugs) → fix → verify.
 
-## SOP — Module Path & Naming Mirror Backend
+## Execution mode and gates
 
-**The frontend feature path MUST mirror the backend module path** so the end-to-end contract stays consistent and navigation remains predictable. Thin routes live in `src/app/`; all feature logic (schema, service, queries, hooks, components) lives in `src/features/[module]/`.
+On the Standard/Full path, ask and apply the execution mode as `docs/ai-development-flow.md` §5
+defines it. Before each task, write `Invoking <skill> for <T#> <layer>.` Mode 2 stops before
+each task; one task is one layer. The gates (`frontend-security-review`, `frontend-code-review`)
+stop in both modes. Exception: under the `orchestrator`, a passing review loop closes the gate
+(`docs/ai-development-flow.md` §5). The Fast path needs no mode question.
+Backend and frontend layers of one feature can share a plan; the contract lock always comes
+first (flow §6.2).
 
-| Layer    | Backend                                            | Frontend                                                   |
-| -------- | -------------------------------------------------- | ---------------------------------------------------------- |
-| Route    | —                                                  | `apps/web/src/app/(application)/[module]/index.tsx`             |
-| Feature  | `apps/api/src/modules/application/[module]/`             | `apps/web/src/features/[module]/`                               |
-| Sub      | `apps/api/src/modules/application/[module]/[sub]/`       | `apps/web/src/features/[module]/[sub]/`                         |
-| Component| —                                                  | `apps/web/src/features/[module]/components/`                    |
+Every task records the loaded skill, its input, its output or evidence, and the verification
+result in the plan ledger. A skill name without evidence is not proof that the skill ran.
 
-**Aturan tambahan:**
+## 4. Core rules (summary)
 
-- Standalone sub-modules (with their own endpoints/CRUD) MUST have their own `[sub]/` folder inside `features/[module]/`.
-- Import schemas, DTOs, and enums directly from `@erp/shared/<path>/[feature].schema` + `@erp/shared` — one source, no mirror/copy.
-- **FE schema file (`[module].schema.ts`):** only for FE-only extensions. Do not create a file solely to re-export shared definitions.
-- **Param schemas stay in shared only** — FE services/hooks use raw `string`/`number` for ID params. Do not re-export `ParamFeatureSchema`/`ParamFeatureDTO`.
-- **Inline derivative DTOs in function signatures** — `Partial<Omit<RequestDTO, "status">>` in service/hook params, not as named exports in schema/service files.
-- Follow the backend's pluralization and singularization.
+The full catalog with IDs is `references/rules.md`. The short form:
 
----
+- **One contract.** Wire schemas, DTOs, and enums come from `@erp/shared`. No local mirror, no
+  named derivative DTO. A FE schema file holds only `.extend()` form fields. [FT02, FD01, FF02]
+- **Layer direction.** shared schema → `<feature>.service.ts` → `<feature>.queries.ts` →
+  `use.<feature>.ts` → components → routes. No cross-feature `.service.ts` import. [FA03, FA04]
+- **API calls only in services** through `apiFetch` / `apiFetchBlob`. Services have explicit
+  return types and no try/catch; errors are `ApiClientError`. [FA02, FT09, FD02, FD03]
+- **URL is the list state.** `validateSearch` with the shared query schema, `loaderDeps`, and a
+  `use<X>TableState` hook. Filters and sort reset `page`. [FD04]
+- **TanStack Query is the only server cache.** Query factory per feature, root key constant,
+  `invalidateQueries({ queryKey: [KEY], type: "all" })` after mutations, new loaders with
+  `queryClient.query({ ...opts, staleTime: "static" })`. [FA06, FD05]
+- **Hook split.** `use<X>` / `useForm<X>` / `useAction<X>` / `use<X>TableState` /
+  `use<X>Query`; combined list + detail hooks gate with `skipToken`. [FD10]
+- **React rules.** Function components and hooks only. No `useEffect` to derive state or to
+  fetch. Stable keys from ids. [FT04, FT05, FT08]
+- **No server-side user state** in module scope; the protected shell runs `ssr: false`. [FA07]
+- **Forms.** react-hook-form + `zodResolver` + `<Form methods={form}>` + `*Form` wrappers; no
+  `z.coerce`; `handleApiFormError` maps 400/422 details. [FF01, FF04, FF06]
+- **shadcn/ui only, semantic tokens only**, `DataTable` for tables, no native select, date,
+  confirm, or `title` tooltip. [FU01, FU02]
+- **Permission gating is UX.** Route guard + `<Can>` + sidebar `perm:` on every gated screen;
+  the backend `requirePerm` is the boundary. [FS01]
+- **Tests**: services, query factories, hooks, schemas, converters, and helpers are
+  test-first. [FQ01]
 
-## Arsitektur Direktori
+## References
 
-Thin routes live in `src/app/`; feature logic is centralized in `src/features/[module]/`.
-
-```
-apps/web/src/
-├── app/                                  # ROUTES (file-based, thin). routesDirectory:'app'
-│   └── (application)/                     # pathless group = authed shell layout
-│       └── [module]/
-│           ├── index.tsx                  # list route — loader ensureQueryData(queries.list) + <[Module]List/>
-│           ├── $id/index.tsx              # detail route ([id] → $id; params via Route.useParams())
-│           ├── $id/edit.tsx
-│           ├── create.tsx                 # create route (when not using a dialog)
-│           └── [sub]/index.tsx            # sub-module route — mirror backend
-├── features/[module]/                     # FEATURE LOGIC — mirror apps/api/src/modules/application/[module]
-│   ├── [module].schema.ts                 # optional — FE-only extension (import from @erp/shared) — see frontend-schema-dto
-│   ├── [module].service.ts               # apiFetch service (exported functions, derivative inline in signature) — see frontend-service
-│   ├── [module].queries.ts                # queryOptions factory (shared by loader + hook) — see frontend-query-hooks
-│   ├── use.[module].ts                    # React Query hooks (5-way split) — see frontend-query-hooks
-│   ├── components/
-│   │   ├── index.tsx                      # List component — see frontend-ui-design
-│   │   ├── detail.tsx
-│   │   ├── form/
-│   │   │   ├── create.tsx                 # Form body — see frontend-ui-design
-│   │   │   ├── edit.tsx
-│   │   │   └── dialog.tsx
-│   │   └── table/columns.tsx              # ColumnDef — see frontend-ui-design
-│   └── [sub]/                             # Sub-module — mirror backend api/.../[module]/[sub]/
-│       ├── [sub].schema.ts                 # Leaf-prefix naming (see rules)
-│       ├── [sub].service.ts
-│       ├── [sub].queries.ts
-│       ├── use.[sub].ts
-│       └── components/{index,table/columns,form}.tsx
-├── components/ui/                         # shadcn primitives
-├── lib/{api,utils/error}                  # apiFetch (SSR-safe fetch wrapper) + ApiClientError/handleApiFormError
-├── shared/{hooks,store,types}             # useDebounce, jotai store (errorAtom/notificationAtom), STATUS enum
-└── router.tsx, routeTree.gen.ts
-```
-
-**Sub-module file-naming rules:**
-
-- Leaf-prefix: file names start with **the leaf folder name only** — `[sub].(schema|service|queries).ts`, `use.[sub].ts`. Example sub-module `features/inventory/fg/`: `fg.schema.ts`, `fg.service.ts`, `fg.queries.ts`, `use.fg.ts`. **Do not** repeat the parent prefix.
-- Mirror the backend 1:1: BE `[leaf].schema.ts` ↔ FE `[leaf].schema.ts` (direct correspondence).
-- Service: exported functions (functional, not a class) — namespace import `import * as typeService from "./type.service"`.
-- Hook: `use[Entity]`, `use[Entity]Detail`, `useForm[Entity]`, `useAction[Entity]`, `use[Entity]TableState`, `use[Entity]Query`.
-
----
-
-## Step Overview
-
-The technical Steps 1–9 below expand the "Per-layer canonical skill" table above. Each step uses the checkpoint from its corresponding layer row (including Step 5, which has its own "Route Entry" row), rather than relying on the step number.
-
-| Step | Layer | Canonical skill |
-|---|---|---|
-| 1 | Zod Schema & DTO | `frontend-schema-dto` |
-| 2 | Service Layer (`apiFetch` + Authorization Bearer, SSR cookie forwarding) | `frontend-service` |
-| 3 | `queryOptions` factory (`[module].queries.ts`) | `frontend-query-hooks` |
-| 4 | Query & Mutation Hooks (READ/WRITE/ACTION/TableState/QueryWrapper) | `frontend-query-hooks` |
-| 5 | Route Entry (createFileRoute + loader ensureQueryData) | **Below — Step 5** |
-| 6 | Table Columns | `frontend-ui-design` (§8.1) |
-| 7 | List Component layout | `frontend-ui-design` (§8.2) |
-| 8 | Form Component wiring | `frontend-ui-design` (§8.3) |
-| 9 | Dialog Wrapper | `frontend-ui-design` (§8.4) |
-| — | API Client & Error Handling | `frontend-service` |
-
-Every row must record the loaded skill, input gate, output/evidence, and
-verification result in the plan or task report. A skill name without observed
-loading or evidence is not proof that the skill was applied.
-
----
-
-## Code Hygiene SOP
-
-### 1. Strict Typing — Tidak Ada `any` / `unknown`
-
-Full rules, the replacement table, and accepted exceptions: **REQUIRED SKILL:** `frontend-type-safety`. Summary: no `any`/unchecked casts in any layer, `useMutation` generics MUST be explicit, and service methods MUST have explicit return types.
-
-### 2. DRY — Tidak Ada Redundant Code
-
-- Before writing a new function/component, search for existing equivalents in `@/lib/utils`, `@/shared/hooks`, and `@/components/ui/*`.
-- A pattern appearing **≥ 2 times** MUST become a shared utility/hook/component.
-- Do not duplicate `queryKey` + `queryFn` in the loader and hook — both MUST consume the same `queryOptions` factory from `[module].queries.ts`.
-
-### 3. Minimal Comments — 4. No Dead Code — 5. Components ≤ 400 Lines
-
-The full standard is in `frontend-code-review`.
-
----
-
-## Step 5 — Route Entry
-
-Checkpoint (from the Execution Mode above): the "Route Entry" row in the "Per-layer canonical skill" table — `announce`.
-
-```tsx
-import { createFileRoute } from "@tanstack/react-router";
-import { [module]Queries } from "@/features/[module]/[module].queries";
-import { [Module]List } from "@/features/[module]/components";
-
-export const Route = createFileRoute("/(application)/[module]/")({
-    loader: ({ context }) =>
-        context.queryClient.ensureQueryData([module]Queries.list()),
-    component: [Module]ListPage,
-    pendingComponent: () => <div>Loading data...</div>,
-});
-
-function [Module]ListPage() {
-    return <[Module]List />;
-}
-```
-
-- The `loader` and component hook **share the same `queryOptions` factory** from `[module].queries.ts`.
-- Detail route: `app/.../[module]/$id/index.tsx`; read params via `Route.useParams()`.
-- List filters (page/search/status) use `validateSearch` + `Route.useSearch()` through `use[Module]TableState`.
-
----
-
-## Checklist Sebelum Commit
-
-- [ ] **Schema from `@erp/shared`** — FE imports directly; no mirror (details: `frontend-schema-dto`)
-- [ ] **No `z.coerce.*`** — strict contract; FE forms convert string→number/boolean before `apiFetch`; do not use `z.coerce` in FE-only schemas (details: `backend-schema-dto`, "Strict Schemas — NO `z.coerce()`")
-- [ ] **No Param re-export** — FE services/hooks use raw `string`/`number`; params remain in shared
-- [ ] **No named derivative DTO** — `Partial<Omit<RequestDTO, ...>>` inline in function signatures, not `export type RequestUpdateDTO`
-- [ ] **FE-only form schema** — `.extend()` only on `RequestSchema` (stricter validation); services import the unextended `RequestDTO` from shared
-- [ ] Service: exported one-line `apiFetch` functions (without try/catch); list returns `PaginatedResponse` (`frontend-service`)
-- [ ] `queryOptions` factory: single source `queryKey` + `queryFn`; used by both loader AND hook
-- [ ] Hooks: separate READ / WRITE / ACTION / TableState / Query-wrapper concerns
-- [ ] Route entry: `createFileRoute` + `loader` `ensureQueryData`, thin
-- [ ] Type safety clean — `frontend-type-safety`; verify with `bun run typecheck`
-- [ ] Security gate — `frontend-security-review` (token storage, redirects, XSS, `VITE_*` env) before `frontend-testing` — fixed gate; see the "Per-layer canonical skill" table
-- [ ] Applicable TDD follows `docs/conventions/testing-policy.md`; existing tests remain required
-- [ ] SOP Gate: conventions + architecture + typecheck + `test:logic`; separate CI `frontend-ui` runs `test:ui`; all must pass
-- [ ] Self code review (`frontend-code-review`) — fixed gate; see the "Per-layer canonical skill" table
+| File | Read when |
+|---|---|
+| `references/rules.md` | Once per session; before a review. Index of all MUST / MUST NOT rules and their machine gates |
+| `references/architecture.md` | First frontend task of a session; when someone proposes another data layer, state library, form library, or hosting |
+| `references/setup.md` | Editing `vite.config.ts`, `package.json`, `tsconfig.json`, the Vitest configs, `.env.example`, `src/router.tsx`, `src/app/__root.tsx`, `src/lib/*`, or the convention scripts |
+| `references/react.md` | Writing components, hooks, context, Suspense or loading states, error boundaries |
+| `references/anti-patterns.md` | Tempted to port a Next.js, SPA, or older TanStack habit; reviewing code |

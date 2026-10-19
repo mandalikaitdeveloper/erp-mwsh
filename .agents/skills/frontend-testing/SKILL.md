@@ -1,230 +1,175 @@
 ---
 name: frontend-testing
-description: Use when membuat, memperbaiki, atau mereview test frontend dengan Vitest untuk schema, service, query, hook, utility, atau perilaku UI yang berisiko. React Testing Library/jsdom tersedia untuk component test bila memang diperlukan. Termasuk pertanyaan soal environment test (mode test, .env.test, VITE_* / import.meta.env di dalam test).
+description: 'Write, fix, and run tests for apps/web (TanStack Start + React 19) with Vitest 4, React Testing Library, and jsdom — logic suite (test:logic): services with a mocked apiFetch and exact call lists, query factories, feature hooks through renderHook with a fresh QueryClient and jotai store, FE schemas and converters, permission guards, idempotency keys; UI suite (test:ui): risk-based component tests with a mocked feature hook module; arch and convention tests; browser verification with Playwright behind an ask-first gate. Use when adding or changing frontend logic (test-first), fixing a frontend bug (failing test first), when a frontend test fails or is flaky, for questions about .env.test or VITE_* in tests, or when the user says "tambah test", "test frontend", "coverage", "test halaman", "e2e", "playwright", "vitest error", "cek di browser".'
 ---
 
-# Frontend Testing Skill
+# Frontend Testing
 
-This skill enables the generation of high-quality frontend tests using Vitest and React Testing Library (RTL).
+Policy first: `docs/conventions/testing-policy.md` decides whether a change needs a test and how
+much to rerun. This skill says how to write and run the test.
 
-## When to Apply This Skill
+## What needs a test
 
-Apply this skill when the user asks to:
-- **Write tests** for a component, hook, or utility.
-- **Review existing tests** for completeness or bug detection.
-- Improve **test coverage**.
-- Use **Vitest** or **React Testing Library** patterns.
-
-## Quick Reference
-
-### Tech Stack
-
-| Tool | Purpose |
-|------|---------|
-| Vitest | Test runner (Vitest + RTL + jsdom) |
-| React Testing Library | Component and Hook testing |
-| jsdom | Test environment |
-| TypeScript | Type safety |
-
-> Stack: TanStack Start (TanStack Router file-based + TanStack Query + Vite + Bun). Test stack stays Vitest + RTL + jsdom. Alias `@/*` → `./src/*`; feature code lives in `src/features/[module]/`.
-
-### Key Commands
-
-```bash
-# Run all tests (from apps/web/ directory) — underlying script is `vitest run`
-bun run test
-
-# Separate mandatory CI suites; gate also retains conventions/arch/typecheck
-bun run test:logic
-bun run test:ui
-
-# Run a specific file
-bunx vitest run path/to/file.test.tsx
-```
-
-### Test environment file (`apps/web/.env.test`)
-
-**`vitest run` selalu berjalan di `mode: 'test'`, jadi Vite otomatis memuat
-`apps/web/.env.test` (override `.env`) bila file itu ada. Tidak perlu flag,
-tidak perlu `dotenv`, tidak perlu prefix `NODE_ENV=test`.** Di dalam test,
-`import.meta.env.MODE` dan `process.env.NODE_ENV` keduanya bernilai `test`.
-
-Aturan yang berbeda dari backend — jangan disamakan:
-
-| Hal | Perilaku |
+| Scope | Approach |
 |---|---|
-| Nama file | `.env.test` saja. `.env.testing` **tidak** di-resolve oleh Vite (mode-nya `test`). Jangan dibuat. |
-| Var ber-prefix `VITE_` | masuk ke `import.meta.env` di dalam test |
-| Var tanpa prefix (mis. `API_URL`) | **tidak** masuk `process.env` di test — Vite hanya mengekspos `VITE_*` kecuali `envPrefix` diubah |
-| Status di repo | `apps/web/.env.test` belum ada (hanya `.env.example`). Default-nya semua `import.meta.env.VITE_*` = `undefined` saat test. |
-| Git | `.env.test` di-gitignore (`**/.env.*`). Kalau menambah var wajib, tambahkan barisnya ke `.env.example` sebagai template. |
+| Services (`<feature>.service.ts`) | Test-first: exact path, method, `searchParams`, and body per call (FQ01, FQ07) |
+| Query factories (`<feature>.queries.ts`) | Test-first: keys nest under the feature root key; filters split keys; infinite `getNextPageParam` (FD05) |
+| Feature hooks (`use.<feature>.ts`) | Test-first: READ calls the service with the params; `skipToken` blocks the inactive query; WRITE / ACTION invalidate `[FEATURE_KEY]` with `type: "all"` and set the toast atom (FD05, FD10) |
+| Mutations with `idempotency_key` | Test-first: valid UUID, one key per dialog open, new key on a changed payload, reset after success (FS10, FQ07) |
+| FE schemas and converters (`*-form.schema.ts`, `toXRequest`) | Test-first: valid input, limits, Indonesian messages, converted wire body (FF02, FF04) |
+| Permission gating | Test-first: `requirePermission` throws without the key, passes with it, skips before the user loads; sidebar filter hides the entry (FQ04, `frontend-auth/references/tests.md`) |
+| Pure helpers (`@/lib/utils`, report selection, print builders) | Test-first: edge cases, empty input, escaping (FD08, FS03) |
+| Labels (`<feature>.labels.ts`) | No runtime test. The `Record<EnumDTO, ...>` type is the test (FU07) |
+| Components | Risk-based only: permission gating, submit and error states, field error mapping, keyboard flows, critical conditional rendering (FQ02) |
+| Styling, layout, labels in markup | No component test. Visual evidence instead (`frontend-ui` → Verification) |
+| Critical end-to-end flows | Browser verification, only after the user says yes (FQ06) |
 
-Konsekuensi praktis: **jangan bikin test yang bergantung pada nilai env nyata.**
-Kalau kode yang diuji membaca `import.meta.env.VITE_*`, stub di level test
-(`vi.stubEnv('VITE_API_URL', '...')` + `vi.unstubAllEnvs()` di `afterEach`)
-alih-alih mengandalkan `.env.test` terisi — test harus lulus di clone bersih dan
-di CI (`frontend-ui` / SOP gate) yang tidak punya `.env.test` sama sekali.
-Buat `apps/web/.env.test` hanya kalau memang butuh override lokal yang
-konsisten; tetap jangan taruh secret di sana (semua `VITE_*` ikut ke bundle).
+Bug fix: write the failing test first, at the lowest layer that shows the bug. For a
+presentation-only bug, write the repro steps and record visual evidence after the fix. Record
+the reason when you add no component test on purpose.
 
-### File Naming & Placement
+## Projects and files
 
-- **Test files**: `[filename].test.tsx` or `[filename].test.ts`.
-- **Placement**: `apps/web/src/test/` is a global tree that mirrors `apps/web/src/features/` — a file at `features/inventory/rm/rm.service.ts` gets its test at `src/test/inventory/rm/rm.service.test.ts`. This is the canonical path for service, schema, hooks, and data-layer tests. Component UI tests for stock-related features (adjust-dialog, index, table columns) may be co-located in `__tests__/` sibling directories under `features/inventory/{fg,rm}/stock/components/` to stay close to the component source — this is the only exception to the global-tree rule (8 colocated files; everything else lives in `src/test/`). Shared test utilities live alongside the tests that consume them, inside this same tree (e.g. `src/test/arch/` for architecture tests).
+| Suite | Config | Files | Script |
+|---|---|---|---|
+| Logic | `vitest.logic.config.ts` | `**/*.test.ts` and `**/use.*.test.tsx` (JSX hook tests), arch excluded | `bun run test:logic` (in `gate`) |
+| UI | `vitest.ui.config.ts` | `**/*.test.tsx` except `use.*.test.tsx`, arch excluded | `bun run test:ui` (CI job `frontend-ui`) |
+| Arch | `vitest.config.ts` | `src/test/arch/*.arch.test.ts` | `bun run check:arch` (in `check`) |
+| All | `vitest.config.ts` | everything | `bun run test` |
 
-## Test Structure Template
+The base config sets `globals: true`, `setupFiles: ./src/test/setup.ts` (in-memory
+`localStorage`, RTL `cleanup`, flush of Radix timers), `testTimeout: 30_000`, and
+`maxWorkers: 2` on CI. Logic and UI suites are disjoint and together cover every test;
+`scripts/__tests__/frontend-test-partition.test.ts` (`bun run test:scripts`) checks it.
 
-```typescript
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { MyComponent } from '@/features/forecasts/components/my-component'
+- Tests live in `src/test/<module>/...`; the path mirrors `src/features/`
+  (`features/master/unit/unit.service.ts` → `src/test/master-unit/unit.service.test.ts` or
+  `src/test/master/unit/...`; follow the folder that already exists for the module).
+- Exception: the inventory stock components keep colocated tests in `__tests__/` folders under
+  `features/inventory/{fg,rm}/stock/`. Do not add new colocated folders.
+- Never put a test file in `src/app/`. The router plugin reads that folder as routes.
+- A `.tsx` test and a hook test start with `/** @vitest-environment jsdom */`.
+- `@testing-library/user-event` is not installed. Use `fireEvent` and `waitFor`.
 
-// ✅ Mock external dependencies (TanStack Router, API Services)
-const navigate = vi.fn()
-vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>()
-  return {
-    ...actual,
-    useNavigate: () => navigate,
-    useParams: () => ({ id: 'test-id' }),
-    useSearch: () => ({}),
-  }
-})
+## Boundaries: what to fake (FQ03)
 
-// ℹ️ Components/hooks that use TanStack Query must render inside a
-// QueryClientProvider (test client with retry:false). See references/mocking.md.
+Mock only the layer below the code under test. Use the real Query, Router, Zod, and shadcn code.
 
-describe('MyComponent', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
+| Code under test | Mock | How |
+|---|---|---|
+| Service | `@/lib/api` | `vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }))` (add `apiFetchBlob` when used) |
+| Feature hook | The feature service | `vi.mock("@/features/<m>/<m>.service", () => ({ list: vi.fn(), ... }))` |
+| Component | The feature hook module | `vi.hoisted` mocks + `vi.mock("@/features/<m>/use.<m>", () => ({ ... }))` |
+| Router hooks only | `@tanstack/react-router` | `importOriginal` + override `useNavigate` / `useSearch` / `useParams` |
 
-  it('should render correctly with props', () => {
-    render(<MyComponent title="Test Title" />)
-    expect(screen.getByText('Test Title')).toBeInTheDocument()
-  })
+- The `vi.mock` factory lists every export that the import graph reads. A missing export fails
+  the import.
+- Never mock shadcn primitives or `fetch` below `apiFetch`.
+- No casts in fakes outside mock plumbing. If one is needed, write `// reason: ...` (FT01).
 
-  it('should handle user interactions', async () => {
-    const handleClick = vi.fn()
-    render(<MyComponent onClick={handleClick} />)
-    
-    fireEvent.click(screen.getByRole('button'))
-    expect(handleClick).toHaveBeenCalledTimes(1)
-  })
-})
-```
+## Query and Router in tests
 
-## Testing Workflow
+- Create a fresh `QueryClient` in every test with `retry: false` for queries and mutations.
+  Never share one at module level; cached data leaks between tests.
+- Wrap hooks and components in `QueryClientProvider` and a jotai `Provider` with a fresh
+  `createStore()`, so toast atoms and the auth store do not leak.
+- Assert invalidation with `vi.spyOn(qc, "invalidateQueries")` and
+  `toHaveBeenCalledWith({ queryKey: [FEATURE_KEY], type: "all" })`.
+- Seed the auth store with `store.set(currentUserAtom, user)` for permission tests.
+- Prefer mocking router hooks for one component. Use a memory router
+  (`createMemoryHistory` + `createRouter`) only when the test must check navigation results or
+  URL parsing.
 
-Follow `docs/conventions/testing-policy.md`. CI runs logic via SOP Gate and
-existing component tests via the mandatory `frontend-ui` job. The root tooling
-partition test proves exhaustive, disjoint coverage, including colocated stock
-tests and JSX hook tests. Component TDD being risk-based never permits deleting
-existing tests or skipping the UI job.
+## Rules
 
-1. **Analyze**: Identify the inputs (props, context) and outputs (rendered text, called functions) of the component.
-2. **Setup**: Mock external services and providers (e.g., TanStack Query providers if testing a component that uses hooks).
-3. **Execute**: Use the AAA pattern (Arrange, Act, Assert).
-4. **Verify**: Ensure the test passes and covers edge cases (loading, error, empty states).
+- Assert what the user or the API sees: returned data, thrown error, rendered text, calls sent.
+- Assert the full call list for services: `expect(apiFetchMock.mock.calls).toEqual([...])`.
+  Never "called at least once" (FQ07).
+- Assert API failures with `toBeInstanceOf(ApiClientError)` and `status`. Assert route guards
+  with `toThrow()` / `not.toThrow()`.
+- Wait with `waitFor` or `findBy*`. Never sleep with a fixed timeout.
+- Reset mocks in `afterEach(() => vi.clearAllMocks())` or `beforeEach`.
+- Name tests by behavior ("create invalidates query with type all"). Use AAA structure.
+- Write one test file at a time and run it before the next one: utilities → hooks → components.
+- Never `.skip`, `.only`, `.todo`, or weaken an assertion to get green (FQ05).
 
-## TDD scope and test priority
+### Environment variables in tests
 
-TDD untuk feature/bugfix frontend tidak otomatis mewajibkan test component
-UI/UX. Prioritaskan regression test pada kontrak dan perilaku data-layer:
+`vitest run` runs in mode `test`, so Vite loads `apps/web/.env.test` when it exists. Only
+`VITE_*` values reach `import.meta.env`; `.env.testing` is never read. The file is gitignored and
+does not exist in CI. Never depend on a real env value: stub it with
+`vi.stubEnv("VITE_API_URL", "...")` and call `vi.unstubAllEnvs()` in `afterEach`. Never put a
+secret in any `VITE_*` value.
 
-1. shared schema/DTO parsing and validation;
-2. service request/response mapping and error handling;
-3. query options, cache keys, loader prefetch, and mutation hooks;
-4. pure utilities and state transitions.
+## Commands (from the repo root)
 
-Component/UI tests dengan RTL bersifat **risk-based**, bukan checklist wajib.
-Tambahkan hanya bila bug atau requirement menyangkut perilaku yang terlihat dan
-interaktif (misalnya permission gate, submit/error state, keyboard/accessibility,
-atau conditional rendering yang kritis). Jangan membuat snapshot atau test
-visual sekadar untuk menaikkan coverage; styling/layout pixel-perfect ditangani
-oleh review UI dan manual/browser verification.
-
-Untuk perubahan yang hanya menyentuh presentasi tanpa perubahan perilaku,
-TDD cukup berupa test pada layer data/logic yang terdampak (atau tidak perlu
-menambah test bila tidak ada kontrak yang bisa diregresikan). Catat alasan bila
-component test sengaja tidak ditambahkan.
-
-## Browser verification (authenticated modules)
-
-Vitest cannot produce the visual/browser evidence that UI work under
-`docs/conventions/frontend-sop-design-rules.md` requires, and it cannot exercise
-the real auth guard. For that, drive a real browser with the **`webapp-testing`**
-skill (Playwright mechanics) plus this skill's ERP-specific login helper:
-
-- `references/browser-verification.md` — prerequisites, the two-server setup,
-  why the app must be driven on `:3001` (SameSite=Strict refresh cookie behind
-  the Vite proxy), reaching a module route, and reading `requirePermission`
-  redirects correctly.
-- `assets/browser-session.py` — `login()` context manager + `shot()` helper.
-  Credentials come from `E2E_EMAIL` / `E2E_PASSWORD`; the helper ships none.
-
-This is evidence-gathering, not a test suite. `bun run test:logic` and
-`bun run test:ui` stay mandatory; browser runs hit the **dev** database, so
-treat any write as destructive and confirm scope first.
-
-### Ask-before-browser gate (required)
-
-Never invoke the `webapp-testing` skill, open a browser, or start/restart the
-dev servers automatically while doing frontend testing. First ask exactly:
-
-`Perlu menjalankan verifikasi browser (webapp-testing) untuk scope ini? (yes/no)`
-
-Run browser verification only after an explicit `yes` (a user request that
-already explicitly asks for browser/E2E verification counts as that yes). If the
-answer is `no`, missing, or ambiguous, skip browser verification and record
-`Browser verification: skipped — not requested` in the verification report.
-The mandatory Vitest suites (`bun run test:logic`, `bun run test:ui`) still run.
-
-### Plan-before-browser gate (required)
-
-Before starting/restarting servers or opening a browser, read the approved
-feature spec, execution plan, and relevant UIT/supporting docs. Write one
-complete case matrix and the full Playwright flow first. For each case record:
-ID, actor/permission, precondition and exact fixture, read/write scope, actions,
-observable UI/API expectations, viewport/accessibility checks, error capture,
-and cleanup. Separate read-only checks from mutations; if the needed fixture or
-permission is unavailable, mark those cases blocked and ask before creating or
-changing data. Do not substitute a smoke check for the planned E2E matrix.
-
-Run the prepared matrix in one server/browser lifecycle. Reuse an open browser
-and healthy servers; do not close/relaunch them between cases or after one
-timeout. Wait for a bounded readiness signal and the target UI condition; use
-`networkidle` only when the app can become idle. On failure, capture the current
-URL, visible state, console/page errors, and relevant request status, then stop
-and fix the harness or root cause before rerunning only affected cases (or the
-whole matrix when shared setup changed). Never claim the E2E matrix passed when
-only a subset ran.
-
-**Cache Cleanup Requirement (CRITICAL)**:
-Setelah menjalankan verifikasi Playwright dan memastikan semuanya aman (terutama setelah semua issues terselesaikan dengan baik), Anda **wajib** membersihkan cache agar tidak menumpuk dan menghabiskan disk space. Jalankan perintah ini:
 ```bash
-rm -rf apps/web/node_modules/.vite /tmp/erp-browser-evidence /tmp/playwright*
+bun run --cwd apps/web test:logic                           # logic suite (also in gate)
+bun run --cwd apps/web test:ui                              # component suite
+bun run --cwd apps/web check:arch                           # architecture and palette tests
+bun run --cwd apps/web test src/test/master-unit            # one folder, all suites
+bun run --cwd apps/web test src/test/master-unit/unit.service.test.ts
+bun run --cwd apps/web gate                                 # conventions + arch + typecheck + test:logic
 ```
 
-## Optional TestSprite verification
+## Browser and E2E gate (FQ06)
 
-TestSprite is an optional external check, never a replacement for Vitest,
-React Testing Library, logic verification, or browser evidence.
+Vitest cannot produce visual evidence and cannot exercise the real auth guard. Browser runs hit
+the **dev** database. Never start dev servers, open a browser, or run Playwright without an
+explicit yes. Ask exactly:
 
-Before using it, ask exactly:
-`Perlu menjalankan TestSprite untuk scope ini? (yes/no)`
+`Perlu menjalankan verifikasi browser untuk scope ini? (yes/no)`
 
-Run only after an explicit `yes` and confirmation of the target environment,
-account/credentials, route/flow scope, test-data boundaries, and permission for
-external execution. Never print or commit credentials. If the answer is `no`,
-missing, or ambiguous, skip TestSprite and record
-`TestSprite: skipped — not requested` in the verification report.
+A user request that already asks for browser or E2E verification counts as yes. If the answer
+is no, missing, or ambiguous, record `Browser verification: skipped — not requested`. The
+Vitest suites still run.
 
-## Best Practices
+After a yes:
+1. Plan first. Read the spec, the plan, and the UI docs. Write the full case matrix and the
+   script before you start servers: ID, account and permission, fixture, read or write scope,
+   actions, expected UI and API result, viewport and a11y checks, error capture, cleanup.
+2. Separate read-only cases from writes. Writes on the dev database are destructive: confirm
+   the scope first. If a fixture or permission is missing, mark the case blocked and ask.
+3. Setup: Postgres and Redis up; `apps/api/.env` on the dev database; seeded once
+   (`bun run --cwd apps/api seed`); `python3 -m playwright install chromium` once; credentials
+   in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them).
+4. Run API on `:3000` and web on `:3001` (`bun run dev` at the root, or in `apps/api` and
+   `apps/web`). Drive only `http://localhost:3001`: the refresh cookie is `SameSite=Strict`
+   and reaches the API only through the Vite `/api` proxy.
+5. Log in with `scripts/browser_session.py` (`login()` and `shot()`). Wait for `networkidle`
+   (or a bounded app-specific condition) before you judge a page.
+6. Run the matrix in one server and browser lifecycle. On failure, capture URL, screenshot,
+   console and page errors, and the request status. Fix the cause and rerun only the affected
+   cases. Report a partial run as partial.
+7. Landing on `/` instead of the module means the account lacks the permission
+   (`requirePermission` redirects). Use a lower-privileged seeded account to check a denial.
+8. Record evidence with the format in `docs/testing/browser-ui.md`. Screenshots go to
+   `/tmp/erp-browser-evidence/` and are never committed. Afterwards remove only your own
+   scratch: `rm -rf /tmp/erp-browser-evidence`. Never delete under `apps/` (flow §8.1).
 
-- **Avoid Testing Implementation**: Test what the user sees (text, roles) rather than internal state.
-- **Use Semantic Queries**: Prefer `getByRole`, `getByLabelText`, and `getByPlaceholderText`.
-- **Mock Selectively**: Only mock external systems (API services, TanStack Router). Do not mock sub-components unless they are extremely complex or slow.
-- **Pattern Matching**: Use regex/case-insensitive matching for text `expect(screen.getByText(/loading/i)).toBeInTheDocument()`.
+Optional TestSprite: never a replacement for Vitest or browser evidence. Ask exactly
+`Perlu menjalankan TestSprite untuk scope ini? (yes/no)`. Run it only after a yes plus a
+confirmed environment, account, scope, and data boundary. Otherwise record
+`TestSprite: skipped — not requested`.
 
-Treat this skill as the guide for ensuring frontend code reliability and regressions prevention.
+## Flaky or failing tests
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Data from another test appears | Shared `QueryClient` or jotai store | Create both per test |
+| Query error after a long wait | Retries on | `retry: false` in the test client |
+| `No "x" export is defined on the mock` | `vi.mock` factory misses an export | Add the export to the factory |
+| `document is not defined` | jsdom pragma missing | Add `/** @vitest-environment jsdom */` |
+| Test runs in the wrong suite | File name does not match the config globs | `.test.ts` / `use.*.test.tsx` = logic; other `.test.tsx` = UI |
+| Element not found right after a click | Assertion did not wait | `await waitFor(...)` or `findBy*` |
+| Radix act warning or unmount timer error | Pending Radix timers | Keep `src/test/setup.ts`; with fake timers, run pending timers before the test ends |
+| Value differs per machine | Real env or host time zone | `vi.stubEnv`; format with `@/lib/utils` (FD08) |
+
+## References
+
+| File | Read when |
+|---|---|
+| `references/patterns.md` | Writing any test: service, query factory, hook, idempotency key, schema, permission guard, component, arch and convention tests, browser script |
+| `scripts/browser_session.py` | Browser verification after the gate |
+| `docs/conventions/testing-policy.md` | Deciding whether a change needs a test, and how much to rerun |
+| `docs/testing/browser-ui.md` | Visual or browser verification: matrix and evidence format |

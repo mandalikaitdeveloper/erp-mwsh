@@ -1,0 +1,112 @@
+# Roster
+
+The roster names the agent and model for each role. Ask it at the start of **every** run, in
+**one** message, with the detected options. Never fill a role from an earlier run, from
+detection alone, or from silence.
+
+## 1. Detect (before the question)
+
+Run these and keep the output for the question:
+
+```bash
+# Transport
+printf '%s\n' "${ORCA_TERMINAL_HANDLE:-<unset>}"     # set = this session is an Orca terminal
+orca status --json                                    # only when the handle is set
+
+# Installed agent CLIs and versions
+for c in claude codex agy opencode; do command -v "$c" >/dev/null && "$c" --version; done
+
+# Models each CLI offers
+codex debug models        # JSON; use entries with "visibility": "list"
+agy models
+opencode models
+```
+
+Claude Code takes the aliases `fable`, `opus`, `sonnet`, `haiku`, or a full model ID.
+
+Transport proposal:
+- Handle set and `orca status` succeeds → propose `orca`; `cli` is also possible.
+- Handle unset → `cli` only. `orca orchestration run-create` fails with
+  `no_active_sender_terminal` outside an Orca terminal.
+
+## 2. Ask (one message)
+
+```text
+Pipeline roster for <topic> — answer each line, or "ok" to accept the proposal on that line.
+
+Detected: transport <orca|cli>; CLIs <claude x.y, codex x.y, agy x.y, opencode x.y>
+
+0. Orchestrator (this session): <cli>:<model> — fixed for this run. To change it, open that
+   CLI with .agents/prompt-pipeline.md instead.
+1. Transport: <proposal> (orca | cli)
+2. Doc author (module docs + plan): <proposal: the orchestrator>
+3. Doc reviewer (DESIGN, PLAN): <agent:model> — family must differ from line 2
+4. Main executor (contract lock + backend track): <agent:model>
+5. Parallel executors: fe = <agent:model>[, be-<module> = <agent:model>]
+6. Code reviewer (CODE, per track and whole branch): <agent:model> — family must differ from
+   lines 4 and 5
+7. Review cap per stage: 5
+7b. Cost cap per Claude worker launch (USD, `--max-budget-usd`; `cli` transport only): <proposal>
+8. Finish: stop before push | push + draft PR + CI check
+9. GitHub tracking: perlu buat issue dan milestone di GitHub, lalu update otomatis saat task
+   selesai? ya / tidak (`github-tracking`)
+```
+
+In team mode `split` (`docs/team.md`), lines 4 and 5 name the developer first, then the agent
+under them: `be = <name> (claude:opus)`, `fe = <name> (codex:gpt-5)`. The backend developer
+owns line 4.
+
+Show the model list per CLI under the question, shortened to the listed models.
+
+Model fit, from the ERP QC incoming pipeline (2026-10-19). Say it under the question when the
+user proposes the same model:
+- `claude:claude-haiku-4-5` as the FE executor wrote placeholder tests (`typeof` checks only),
+  dropped endpoint cases, and left 17 TypeScript errors. The user moved the FE track to
+  `claude:claude-opus-5-5`. Haiku is acceptable only for presentation-only UI tasks, with the
+  orchestrator reading every test file it writes.
+- `claude:claude-opus-5-5` as the BE and FE executor under `orca`: every launch succeeded.
+- `codex:gpt-6.1-sol` and `codex:gpt-6-luna` (effort medium) as the read-only code reviewer:
+  every round returned a parsable verdict.
+
+## 3. Validate the answers
+
+| Check | Fails when | Action |
+|---|---|---|
+| Installed | The agent CLI is missing | Ask again for that line |
+| Model exists | The model is not in that CLI's list | Ask again for that line |
+| Reviewer independence | Doc reviewer family = doc author family; code reviewer family = any executor family whose code it reviews | Ask again; explain the clash |
+| Smoke test | No passing row in `transports.md` for this agent, transport, and CLI version | Run the probe in O3 |
+| Orca agent id | Transport `orca` and the agent has no Orca id | Use `cli` for that row; record it |
+| Reviewer agent | OpenCode as a reviewer (its plan agent still writes files) | Ask again; offer Codex, Claude, or AGY |
+| Probe failed | The row's latest smoke test in `transports.md` is `fail` | Ask again, or fix per `transports.md` §5 first |
+
+## 4. Model families
+
+The family comes from the **model**, not from the CLI. AGY and OpenCode can run Claude and GPT
+models.
+
+| Family | Model patterns |
+|---|---|
+| anthropic | `claude-*`, `opus`, `sonnet`, `haiku`, `fable`, `9router/cc/*`, `9router/ag/claude-*`, `agentrouter/claude-*` |
+| openai | `gpt-*`, `o<n>*`, `9router/cx/*`, `agentrouter/gpt-*` |
+| google | `gemini-*`, `9router/ag/gemini-*` |
+| deepseek | `*deepseek*` |
+| other | anything else: record the family the user names |
+
+Example: doc author `claude:opus` and doc reviewer `agy:claude-opus-5-5-high` share the
+family `anthropic`. That review is not independent.
+
+## 5. Agent ids per transport
+
+| Agent | `cli` binary | Orca `--agent` id |
+|---|---|---|
+| Claude Code | `claude` | `claude` |
+| Codex | `codex` | `codex` |
+| Antigravity | `agy` | `antigravity` |
+| OpenCode | `opencode` | `opencode` (needs an existing worktree and a verified host CLI) |
+
+## 6. Record
+
+Write the answers into the plan's `## Execution Context`, one line per role, as
+`<agent>:<model>` plus the effort if the user named one. Record the transport and the CLI
+versions in the first ledger row.

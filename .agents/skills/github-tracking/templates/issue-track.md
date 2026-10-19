@@ -1,0 +1,20 @@
+## <plan topic> — <track>
+
+Plan: `docs/plans/YYYY-MM-DD-<topic>.md` · Module docs: `docs/modules/<module>/`
+Owner: <agent:model or developer name from the plan's ownership table>
+Branch: `<branch>` (track worktree `<branch>-<track>` when parallel)
+
+### Tasks
+
+- [ ] T1 <layer> — `<files>` · verify: `<Verification>`
+- [ ] T2 <layer> — `<files>` · verify: `<Verification>`
+
+### Gates
+
+- [ ] G1 Security review (`backend-security-review` / `frontend-security-review`)
+- [ ] G2 Code review by another model family or the other developer
+
+### Done when
+
+The track PR is merged into the plan branch (Full) or `main` (Standard), and every box above
+is checked. The ledger in the plan holds the evidence.
