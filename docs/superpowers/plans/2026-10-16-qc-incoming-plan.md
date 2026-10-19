@@ -71,6 +71,7 @@ Perubahan R1 pada plan:
 6. Kontrak §QC permission (baris konfigurasi akses) diperbarui ke model Role (Jabatan).
 7. Review plan r1 (REVISE, 4 medium) diperbaiki: F1 permission-scopes pada Q02, F2 task Q12R dan Q16R, F3 RED rollback snapshot bulan berikutnya pada Q06 dan Q11, F4 test reader forecast pada Q03.
 8. Review plan r2 (REVISE, 1 medium) diperbaiki: F5 skenario QC-21 memakai jam server tetap dan tanggal posting kontrak, tanpa backdate count.
+9. Review plan r3 (REVISE, 1 medium) diperbaiki: F6 memisahkan test guard dependensi dari test rollback ledger; fixture ledger tanpa transaksi turunan aktif.
 
 ## Spec dan dependency
 
@@ -317,7 +318,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - Modify: apps/api/src/modules/application/purchase/discrepancy/discrepancy.service.ts.
 - Create: apps/api/src/test/qc/incoming/incoming.count.test.ts.
 
-- [ ] **Langkah 1:** Tulis RED centang sesuai SJ, selisih 100 ke 98, actual nol, kelebihan, retry, serta correction yang mempunyai transaksi turunan. Tambahkan RED integrasi QC-21 (R1-F3, R2-F5) dengan jam server tetap melalui setSystemTime, misalnya 2026-10-05 Asia/Jakarta. Count dan correction memakai occurred_on server, jadi test tidak mem-backdate count. (a) Receive dengan received_on 2026-09-28 memposting HOLD ke September dan propagasi ke snapshot Oktober yang sudah ada. (b) Goods Issue Oktober menurunkan HOLD bebas, lalu count negatif melebihi sisa. Ledger menolak dengan STOCK_INSUFFICIENT, dan PO, lot, movement, receipt correction, serta audit tidak berubah.
+- [ ] **Langkah 1:** Tulis RED centang sesuai SJ, selisih 100 ke 98, actual nol, kelebihan, retry, serta correction yang mempunyai transaksi turunan. Tambahkan RED integrasi QC-21 (R1-F3, R2-F5) dengan jam server tetap melalui setSystemTime, misalnya 2026-10-05 Asia/Jakarta. Count dan correction memakai occurred_on server, jadi test tidak mem-backdate count. (a) Receive dengan received_on 2026-09-28 memposting HOLD ke September dan propagasi ke snapshot Oktober yang sudah ada. (b) Guard dependensi (R3-F6): count selesai, lalu Goods Issue aktif memakai lot. Correction COUNT ditolak oleh guard dependensi sebelum posting ledger. (c) Guard ledger (R3-F6): lot tanpa transaksi turunan aktif, lot HOLD 100 dan belum dihitung. Fixture menurunkan baris saldo HOLD ledger di gudang QC untuk RM tersebut menjadi 1 langsung pada DB test, untuk mensimulasikan drift. Count 98 lolos guard lot (delta -2 ≤ HOLD lot 100), lalu ledger menolak dengan STOCK_INSUFFICIENT. PO, lot, movement, receipt correction, count, dan audit tidak berubah.
 
 - [ ] **Langkah 2:** Posting QCCount dan PurchaseReceiptQuantityCorrection immutable dengan delta aktual terhadap penerimaan yang sudah diakui. SJ/receipt awal tetap tersimpan.
 
@@ -330,7 +331,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 **Verification:**
 - Cwd apps/api: bun test --serial src/test/qc/incoming/incoming.count.test.ts src/test/purchase/po/po.coverage.test.ts → RED lalu GREEN.
 - QC-05/QC-06/QC-07/QC-21/QC-22/QC-23: PO kembali PARTIALLY_RECEIVED dengan sisa 2 dan audit sesuai.
-- QC-21: kasus (b) menolak seluruh transaksi dengan STOCK_INSUFFICIENT dari ledger; assertion membaca ulang PO, lot, movement, correction, dan audit dari DB. Kasus (a) membuktikan propagasi snapshot oleh posting QC bertanggal.
+- QC-21: kasus (c) menolak seluruh transaksi dengan STOCK_INSUFFICIENT dari ledger; assertion membaca ulang PO (status dan sisa), lot (HOLD dan version), stock_movements, PurchaseReceiptQuantityCorrection, QCCount, dan audit dari DB. Kasus (b) menolak dengan error dependensi tanpa posting. Kasus (a) membuktikan propagasi snapshot oleh posting QC bertanggal.
 - Debit QC selalu memakai tanggal server, jadi debit QC tidak membuat snapshot sesudahnya negatif melalui backdate. Guard snapshot berikutnya untuk debit backdate dibuktikan oleh test ledger PR #145 (apps/api/src/test/inventory/stock-condition/stock-ledger.test.ts, "rejects a backdated OUT that makes a later period negative"). Q00 menjalankan ulang test tersebut sebagai baseline.
 
 **Checkpoint:** Commit: feat(qc): reconcile counts and reopen supplier shortages.
