@@ -18,7 +18,7 @@
 - Approval spec: pengguna menyatakan approve, 16 Oktober 2026 pukul 11:23 WIB.
 - Status plan: untuk review; belum mengizinkan implementasi.
 - Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus. Sesudah R1, Bun 1.3.14 tersedia; R1 tidak mengklaim test lulus.
-- Tracking GitHub: milestone #4 QC Incoming PO; issue #123 (gate review), #124 (Q00–Q02), #125 (Q03–Q12), #126 (Q13–Q16), #127 (Q17–Q18).
+- Tracking GitHub: milestone #4 QC Incoming PO; issue #123 (gate review), #124 (Q00–Q02), #125 (Q03–Q12R), #126 (Q13–Q16R), #127 (Q17–Q18).
 
 ## Sumber wajib
 
@@ -69,6 +69,7 @@ Perubahan R1 pada plan:
 4. Lesson A1 plan stok: hook pre-commit menjalankan turbo check dengan dependent, termasuk build @erp/api untuk @erp/web. Commit Q01/Q02 wajib compile seluruh consumer. Perubahan shared Purchase (po.schema, receipt.schema) dibuat additive. Jika perubahan breaking tidak terhindar, commit yang sama memuat compile bridge yang mempertahankan perilaku dan ledger bridge, lalu consumer task menghapus bridge. --no-verify tidak diizinkan.
 5. Test slot: test migration Purchase yang dijaga hanya berjalan pada flamboyan_test. Q00 mencatat slot terpisah untuk suite tersebut. Dua test seed forecast (#113) dan dua test migration Purchase (#139) gagal di main; Q00 mencatatnya sebagai baseline, bukan regresi QC.
 6. Kontrak §QC permission (baris konfigurasi akses) diperbarui ke model Role (Jabatan).
+7. Review plan r1 (REVISE, 4 medium) diperbaiki: F1 permission-scopes pada Q02, F2 task Q12R dan Q16R, F3 RED rollback snapshot bulan berikutnya pada Q06 dan Q11, F4 test reader forecast pada Q03.
 
 ## Spec dan dependency
 
@@ -180,6 +181,8 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - Modify: packages/shared/src/purchase/po/po.schema.test.ts.
 - Modify: packages/shared/src/purchase/receipt/receipt.schema.ts.
 - Modify: packages/shared/src/purchase/receipt/receipt.schema.test.ts.
+- Modify: apps/web/src/features/rbac/permission/permission-scopes.ts (R1-F1; dimiliki Q02 karena commit kontrak wajib lulus gate web).
+- Modify: apps/web/src/test/rbac/permission-scopes.test.ts.
 
 - [ ] **Langkah 1:** Tulis RED untuk qty presisi, actual nol, lot duplikat, state/purpose invalid, actor spoofing, version/key, dan response tanpa saldo/approval revision.
 
@@ -187,13 +190,14 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 
 - [ ] **Langkah 3:** Tambahkan summary kedatangan aktif, received QC, count adjustment, serta sisa supplier pada response PO yang relevan. Receipt lama tetap dapat diparse.
 
-- [ ] **Langkah 4:** Register permission QC dan uji key, batas kategori Purchase, serta value enum yang konsisten dengan Prisma. Jangan seed Role (Jabatan) non-system dengan izin baru secara luas; seed-rbac.ts tidak berubah.
+- [ ] **Langkah 4:** Register permission QC dan uji key, batas kategori Purchase, serta value enum yang konsisten dengan Prisma. Jangan seed Role (Jabatan) non-system dengan izin baru secara luas; seed-rbac.ts tidak berubah. Tambahkan scope QC Incoming, Issue, dan Handover pada permission-scopes.ts. Tulis RED: key qc:* tidak boleh terklasifikasi unknown.
 
 - [ ] **Langkah 5:** Jalankan shared gate lalu commit. Catat contract SHA, command, hasil, dan daftar export sebagai handoff BE/FE.
 
 **Verification:**
 - Cwd packages/shared: bun test src/qc src/purchase/po/po.schema.test.ts src/purchase/receipt/receipt.schema.test.ts → RED lalu GREEN.
 - Cwd packages/shared: bun run gate → semua kontrak lulus.
+- Cwd apps/web: bunx vitest run src/test/rbac/permission-scopes.test.ts → RED lalu GREEN; tidak ada key catalog yang unknown.
 - Consumer tidak mulai jika shared-contract commit dan database evidence belum tercatat.
 
 **Checkpoint:** Commit: feat(shared): define QC incoming issue and handover contracts.
@@ -213,6 +217,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - Modify: apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts.
 - Create: apps/api/src/test/purchase/po/po.coverage.test.ts.
 - Modify: apps/api/src/test/purchase/discrepancy/discrepancy.service.test.ts.
+- Modify: apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts (R1-F4).
 
 - [ ] **Langkah 1:** Tulis RED formula receipt, reversal, count correction, legacy missing, dan cancellation. Uji dua correction yang tidak menggandakan join receipt.
 
@@ -227,6 +232,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 **Verification:**
 - Cwd apps/api: bun test --serial src/test/purchase/po/po.coverage.test.ts src/test/purchase/discrepancy/discrepancy.service.test.ts → RED lalu GREEN.
 - Cwd apps/api: bun test --serial src/test/purchase/po/po.service.test.ts src/test/purchase/receipt/receipt.service.test.ts → regresi lulus.
+- Cwd apps/api: bun test --serial src/test/forecast/rm/rm-forecast.read.shared.test.ts → RED lalu GREEN. Reader agregat dan reader bulanan open-PO memberi hasil sama untuk receipt 100, count -2, susulan +2, reversal correction, dan legacy missing.
 - QC-03/QC-04/QC-05/QC-06/QC-07/QC-10/QC-20: status dan sisa supplier konsisten.
 
 **Checkpoint:** Commit: refactor(purchase): centralize supplier receipt coverage.
@@ -310,7 +316,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - Modify: apps/api/src/modules/application/purchase/discrepancy/discrepancy.service.ts.
 - Create: apps/api/src/test/qc/incoming/incoming.count.test.ts.
 
-- [ ] **Langkah 1:** Tulis RED centang sesuai SJ, selisih 100 ke 98, actual nol, kelebihan, retry, serta correction yang mempunyai transaksi turunan.
+- [ ] **Langkah 1:** Tulis RED centang sesuai SJ, selisih 100 ke 98, actual nol, kelebihan, retry, serta correction yang mempunyai transaksi turunan. Tambahkan RED integrasi QC-21 (R1-F3): count negatif pada bulan lalu dengan HOLD cukup pada bulan posting, tetapi tidak cukup pada snapshot bulan berikutnya. Request ditolak, dan PO, lot, movement, receipt correction, serta audit tidak berubah.
 
 - [ ] **Langkah 2:** Posting QCCount dan PurchaseReceiptQuantityCorrection immutable dengan delta aktual terhadap penerimaan yang sudah diakui. SJ/receipt awal tetap tersimpan.
 
@@ -323,6 +329,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 **Verification:**
 - Cwd apps/api: bun test --serial src/test/qc/incoming/incoming.count.test.ts src/test/purchase/po/po.coverage.test.ts → RED lalu GREEN.
 - QC-05/QC-06/QC-07/QC-21/QC-22/QC-23: PO kembali PARTIALLY_RECEIVED dengan sisa 2 dan audit sesuai.
+- QC-21: kasus snapshot bulan berikutnya menolak seluruh transaksi; assertion membaca ulang PO, lot, movement, correction, dan audit dari DB.
 
 **Checkpoint:** Commit: feat(qc): reconcile counts and reopen supplier shortages.
 
@@ -457,7 +464,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - Create: apps/api/src/test/qc/handover/handover.receive.test.ts.
 - Create: apps/api/src/test/qc/handover/handover.print.test.ts.
 
-- [ ] **Langkah 1:** Tulis RED receive sebelum approved, receipt ganda, qty fisik tidak sesuai, dan kegagalan sisi stok RM.
+- [ ] **Langkah 1:** Tulis RED receive sebelum approved, receipt ganda, qty fisik tidak sesuai, dan kegagalan sisi stok RM. Tambahkan RED transfer dan reverse dua sisi (R1-F3): satu sisi gagal guard saldo pada snapshot bulan berikutnya, lalu sisi lain, alokasi, status handover, dan audit tidak berubah.
 
 - [ ] **Langkah 2:** Implementasikan konfirmasi penuh sesuai revision dalam satu transaksi. Debit QC GOOD/lot, credit RM GOOD, konsumsi alokasi, serta simpan pelaksana, movement, dan audit.
 
@@ -503,6 +510,30 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - QC-23/QC-24: event attachment tercatat dan dokumen lintas scope tidak bocor.
 
 **Checkpoint:** Commit: feat(qc): attach evidence to QC documents.
+
+### TASK Q12R: Penutupan track BE — security checkpoint, continuation, dan review lintas agent
+
+**REQUIRED SKILL:** `backend-security-review`, `backend-testing`, `backend-code-review`, `receiving-code-review`
+
+**Dependensi:** Q03–Q12 selesai pada track BE. Task ini wajib jika executor orchestrated-pipeline (R1-F2).
+
+**Files:**
+- Create: docs/superpowers/reviews/2026-10-19-qc-incoming-be-security-evidence.md (satu-satunya path docs/superpowers milik worker BE).
+- Create oleh coordinator: docs/superpowers/reviews/2026-10-19-qc-incoming-code-be-review-r<n>.md.
+
+- [ ] **Langkah 1:** Worker BE menjalankan backend-security-review pada Q03–Q12. Worker menulis setiap finding dan usulan fix ke evidence file, commit, lalu berhenti dengan Outcome: checkpoint. Worker tidak memperbaiki finding pada launch ini.
+
+- [ ] **Langkah 2:** Coordinator mendisposisi setiap finding melalui receiving-code-review dan mencatat disposition pada evidence file.
+
+- [ ] **Langkah 3:** Continuation launch: worker BE menerapkan fix yang diterima, menjalankan final testing gate BE, lalu backend-code-review. Launch berakhir dengan Outcome: succeeded.
+
+- [ ] **Langkah 4:** Coordinator menjalankan review lintas agent code-be pada git diff <contract SHA>..<HEAD track BE> sampai APPROVED atau cap. Fix review dikirim ke worker BE dengan ownership terbatas pada file temuan.
+
+**Verification:**
+- Cwd apps/api: bun run gate; bun test --serial src/test/qc src/test/purchase src/test/forecast/rm src/test/warehouse src/test/inventory → lulus pada HEAD track BE, kecuali baseline #113/#139 yang tercatat di Q00.
+- Evidence file berisi finding, disposition, dan status fix. Review code-be APPROVED, atau sisa temuan hanya low dan tercatat sebagai risiko diterima.
+
+**Checkpoint:** Track BE settled. Catat HEAD track BE dan file review pada plan.
 
 ### TASK Q13: Frontend transport, queryOptions, dan action hooks QC
 
@@ -659,11 +690,35 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 
 **Checkpoint:** Commit: feat(web): approve receive and print QC handovers.
 
+### TASK Q16R: Penutupan track FE — security checkpoint, continuation, dan review lintas agent
+
+**REQUIRED SKILL:** `frontend-security-review`, `frontend-testing`, `frontend-code-review`, `receiving-code-review`
+
+**Dependensi:** Q13–Q16 selesai pada track FE. Task ini wajib jika executor orchestrated-pipeline (R1-F2).
+
+**Files:**
+- Create: docs/superpowers/reviews/2026-10-19-qc-incoming-fe-security-evidence.md (satu-satunya path docs/superpowers milik worker FE).
+- Create oleh coordinator: docs/superpowers/reviews/2026-10-19-qc-incoming-code-fe-review-r<n>.md.
+
+- [ ] **Langkah 1:** Worker FE menjalankan frontend-security-review pada Q13–Q16. Worker menulis finding dan usulan fix ke evidence file, commit, lalu berhenti dengan Outcome: checkpoint.
+
+- [ ] **Langkah 2:** Coordinator mendisposisi setiap finding melalui receiving-code-review.
+
+- [ ] **Langkah 3:** Continuation launch: worker FE menerapkan fix yang diterima, menjalankan logic gate FE dan test komponen yang ada, lalu frontend-code-review. Launch berakhir dengan Outcome: succeeded.
+
+- [ ] **Langkah 4:** Coordinator menjalankan review lintas agent code-fe pada diff track FE sampai APPROVED atau cap.
+
+**Verification:**
+- Cwd apps/web: bun run gate; bun run test:ui → lulus pada HEAD track FE.
+- Evidence file lengkap. Review code-fe APPROVED, atau sisa temuan hanya low dan tercatat sebagai risiko diterima.
+
+**Checkpoint:** Track FE settled. Catat HEAD track FE dan file review pada plan.
+
 ### TASK Q17: Dokumentasi actual, UIT, integrasi, dan review
 
 **REQUIRED SKILL:** `module-documentation`, `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review`, `requesting-code-review`
 
-**Dependensi:** Jalur backend dan frontend terintegrasi; ikuti checkpoint review pada mode.
+**Dependensi:** Q12R dan Q16R settled, lalu jalur backend dan frontend terintegrasi. Untuk mode lain, ikuti checkpoint review pada mode.
 
 **Files:**
 - Create: apps/api/docs/application/qc/incoming/README.md.
@@ -688,7 +743,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 
 - [ ] **Langkah 3:** Siapkan UIT dengan actor/permission/fixture, tindakan, expected UI/API, Network, viewport, cleanup, dan risiko mutasi. Cakup QC-01–QC-25 dalam satu matriks.
 
-- [ ] **Langkah 4:** Jalankan security review BE/FE lalu code review sesuai fase. Catat finding, disposition, fixes, serta evidence marker check:security.
+- [ ] **Langkah 4:** Jalankan review lintas agent whole-branch sesudah integrasi sampai APPROVED atau cap. Review per track sudah selesai di Q12R/Q16R. Catat finding, disposition, fixes, serta evidence marker check:security.
 
 - [ ] **Langkah 5:** Jalankan verifikasi browser hanya sesuai otorisasi dan skill pada waktu eksekusi. Jika tidak tersedia, catat kasus yang belum terbukti dan jangan klaim UAT selesai.
 
