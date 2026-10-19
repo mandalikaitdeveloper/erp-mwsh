@@ -227,3 +227,49 @@ describe("POST /qc/incoming/:slug/decisions", () => {
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Decided QC Incoming" } } })).toBe(1);
     });
 });
+
+describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
+    // Every QC operation key plus the category receive and reverse keys, but not the category read key.
+    const noCategoryRead = () => token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse]);
+
+    test("create, its replay, edit, cancel, and receive return 403 without the category read key", async () => {
+        const actor = await noCategoryRead();
+        expect((await send(actor, "POST", BASE, createInput(ctx))).status).toBe(403);
+        expect(await prisma.qCIncoming.count()).toBe(0);
+
+        // The same account (TEST_STAFF_ID) created the Incoming while it held the read key; the replay needs it again.
+        const payload = createInput(ctx);
+        const created = await (await send(tokens.local, "POST", BASE, payload)).json() as IncomingBody;
+        expect((await send(actor, "POST", BASE, payload)).status).toBe(403);
+
+        const slug = created.data.slug;
+        expect((await send(actor, "PATCH", `${BASE}/${slug}`, { expected_version: 1, idempotency_key: crypto.randomUUID(), notes: "x" })).status).toBe(403);
+        expect((await send(actor, "POST", `${BASE}/${slug}/cancel`, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Batal" })).status).toBe(403);
+        expect((await send(actor, "POST", `${BASE}/${slug}/receive`, {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 60 }],
+        })).status).toBe(403);
+        const after = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug }, select: { status: true, version: true } });
+        expect(after).toEqual({ status: "AWAITING_RECEIPT", version: 1 });
+    });
+
+    test("counts and RECEIVE corrections return 403 without the category read key", async () => {
+        const actor = await noCategoryRead();
+        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }))).json() as IncomingBody;
+        const received = await (await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
+        })).json() as { data: { slug: string; version: number; po: { version: number }; items: Array<{ lots: Array<{ slug: string; version: number }> }> } };
+        const lot = received.data.items[0]!.lots[0]!;
+        expect((await send(actor, "POST", `${BASE}/${received.data.slug}/counts`, {
+            expected_version: received.data.version, expected_po_version: received.data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
+        })).status).toBe(403);
+        expect((await send(actor, "POST", `${BASE}/${received.data.slug}/corrections`, {
+            expected_version: received.data.version, expected_po_version: received.data.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "RECEIVE", source_event_slug: lot.slug, reason: "Salah PO",
+        })).status).toBe(403);
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(0);
+        expect(await prisma.qCIncomingCorrection.count({ where: { incoming: { slug: received.data.slug } } })).toBe(0);
+    });
+});

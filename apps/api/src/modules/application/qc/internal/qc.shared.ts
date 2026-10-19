@@ -56,9 +56,12 @@ export const purchaseCategoryOf = (supplier: SupplierCategory): PurchaseOrderCat
 
 const holds = (actor: QCActor, key: PermissionKey) => actor.is_system || actor.perms.includes(key);
 
+/** Every QC action shows the PO references, so receive and reverse also need the category read key. */
 export function assertPurchaseCategory(actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): void {
-    const key = CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)][action];
-    if (!holds(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
+    const keys = CATEGORY_PERMISSIONS[purchaseCategoryOf(supplier)];
+    for (const key of action === "read" ? [keys.read] : [keys.read, keys[action]]) {
+        if (!holds(actor, key)) throw new ForbiddenError(`Permission required: ${key}`);
+    }
 }
 
 export const hasPurchaseCategory = (actor: QCActor, supplier: SupplierCategory, action: PurchaseCategoryAction): boolean =>
