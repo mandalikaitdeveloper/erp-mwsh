@@ -134,7 +134,7 @@ Replay mengembalikan hasil awal tanpa movement atau audit bisnis kedua.
 | Penyerahan | qc:handover:read, qc:handover:write, qc:handover:submit, qc:handover:approve-qc, qc:handover:approve-rm, qc:handover:receive, qc:handover:cancel, qc:handover:reverse, qc:handover:print |
 
 Key diregistrasikan melalui CATALOG dan PERMISSIONS yang sudah ada.
-Non-system role diberi akses melalui konfigurasi position; jangan meng-hard-code nama jabatan.
+Non-system user diberi akses melalui permission Role (Jabatan) pada model struktur organisasi (PR #138); jangan meng-hard-code nama Divisi, Posisi, atau Jabatan.
 is_system mengikuti bypass permission yang ada.
 Bypass tersebut tidak melewati aturan pembuat, urutan approval, saldo, atau actor dua tahap yang berbeda.
 

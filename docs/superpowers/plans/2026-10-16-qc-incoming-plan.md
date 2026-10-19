@@ -14,10 +14,11 @@
 - Executor: `PENDING` — dipilih setelah execution mode.
 - Base dan target PR: main, kecuali pengguna memberi instruksi eksplisit lain.
 - Branch desain saat ini: feature/qc-incoming-po.
-- Baseline implementasi yang diperiksa: dbf0dae1d56324fa22741b115d6a008833844747.
+- Baseline implementasi yang diperiksa: dbf0dae1d56324fa22741b115d6a008833844747. Rebaseline R1: 005858f9 (main sesudah PR #145 dan PR #138). Lihat Amendment R1.
 - Approval spec: pengguna menyatakan approve, 16 Oktober 2026 pukul 11:23 WIB.
 - Status plan: untuk review; belum mengizinkan implementasi.
-- Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus.
+- Runtime pemeriksaan aplikasi sesi perencanaan: Bun tidak tersedia; tidak ada test aplikasi yang diklaim lulus. Sesudah R1, Bun 1.3.14 tersedia; R1 tidak mengklaim test lulus.
+- Tracking GitHub: milestone #4 QC Incoming PO; issue #123 (gate review), #124 (Q00–Q02), #125 (Q03–Q12), #126 (Q13–Q16), #127 (Q17–Q18).
 
 ## Sumber wajib
 
@@ -55,13 +56,28 @@
 - Nama migration dicadangkan pada plan; periksa urutan terhadap migration terbaru sebelum diterapkan.
 - Dokumen per-scope final berasal dari schema dan kode aktual; jangan mengarang kutipan Zod sebelum source tersedia.
 
+## Amendment R1 — rebaseline sesudah PR #145 dan PR #138
+
+Alasan: plan ditulis pada dbf0dae1. Sebelum review plan, dua PR merge ke main:
+- PR #145 (merge 53aa99a2): seluruh plan kondisi stok S00–S10. Ledger aktual: apps/api/src/lib/stock-ledger.ts mengekspor postStockEntries, lockStockWarehouse, lockStockItem, dan stockRequestHash.
+- PR #138 (merge 005858f9): struktur organisasi RBAC. Permission disimpan pada Role (Jabatan) = Divisi × Posisi, bukan pada Position.
+
+Perubahan R1 pada plan:
+1. Baseline Q00 menjadi 005858f9. Q00 Langkah 1 memeriksa merge 53aa99a2 dan migration 20261016043000/20261016050000 di main, bukan SHA branch stok.
+2. Migration Q01 memakai 20261019090000_qc_incoming. Migration terbaru di base adalah 20261016130000_position_name_index. Q01 memeriksa ulang urutan sebelum menerapkan.
+3. Akses QC untuk user non-system diberikan melalui permission Role (Jabatan). Delegasi #138 berlaku: actor non-system hanya memberi key yang ia miliki. Q02 dan Q10 tidak meng-hard-code nama Divisi, Posisi, atau Jabatan.
+4. Lesson A1 plan stok: hook pre-commit menjalankan turbo check dengan dependent, termasuk build @erp/api untuk @erp/web. Commit Q01/Q02 wajib compile seluruh consumer. Perubahan shared Purchase (po.schema, receipt.schema) dibuat additive. Jika perubahan breaking tidak terhindar, commit yang sama memuat compile bridge yang mempertahankan perilaku dan ledger bridge, lalu consumer task menghapus bridge. --no-verify tidak diizinkan.
+5. Test slot: test migration Purchase yang dijaga hanya berjalan pada flamboyan_test. Q00 mencatat slot terpisah untuk suite tersebut. Dua test seed forecast (#113) dan dua test migration Purchase (#139) gagal di main; Q00 mencatatnya sebagai baseline, bukan regresi QC.
+6. Kontrak §QC permission (baris konfigurasi akses) diperbarui ke model Role (Jabatan).
+
 ## Spec dan dependency
 
 - [Spec QC yang disetujui](../specs/2026-10-16-qc-incoming-design.md).
 - [Plan prerequisite stok](2026-10-16-inventory-stock-condition-plan.md).
 - [Kontrak target](../contracts/2026-10-16-qc-stock-contract.md).
 
-Stock S01–S05 harus selesai dengan migration/shared/ledger/adapters SHA terverifikasi sebelum Q00 dinyatakan lulus.
+Stock S01–S05 harus selesai dengan migration/shared/ledger/adapters SHA terverifikasi sebelum Q00 dinyatakan lulus. Status R1: seluruh plan stok merge ke main melalui PR #145 (merge 53aa99a2).
+Deploy QC memerlukan deploy migration stok lebih dahulu. Gate deploy stok (#131) tetap berlaku.
 Q01 database → Q02 shared contract merupakan prerequisite berurutan.
 Setelah Q02, consumer backend Q03–Q12 dan frontend data/UI Q13–Q16 dapat berjalan dalam jalur terpisah.
 Backend tidak wajib hidup untuk authoring frontend; integrasi nyata tetap menjadi gate Q17.
@@ -88,7 +104,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 
 **REQUIRED SKILL:** `using-git-worktrees`, `feature-context-load`, `backend-testing`
 
-**Dependensi:** Plan disetujui, mode/executor tercatat, dan Stock S01–S05 terverifikasi.
+**Dependensi:** Plan disetujui, mode/executor tercatat, dan Stock S01–S05 terverifikasi (merge PR #145; evidence pada stock-condition-verification.md).
 
 **Files:**
 - Read: docs/superpowers/reviews/2026-10-16-stock-condition-verification.md.
@@ -97,7 +113,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 - Read: apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts.
 - Create: docs/superpowers/reviews/2026-10-16-qc-incoming-verification.md.
 
-- [ ] **Langkah 1:** Periksa source SHA stok, DB migration, shared contract, dan adapter consumer. Jangan memakai source yang berbeda dari evidence.
+- [ ] **Langkah 1:** Periksa merge stok 53aa99a2 pada base, migration 20261016043000 dan 20261016050000, shared contract, serta adapter consumer. Jangan memakai source yang berbeda dari evidence.
 
 - [ ] **Langkah 2:** Siapkan checkout terisolasi dan catat branch/target main. Jangan menyalin credential atau perubahan pengguna ke report.
 
@@ -123,7 +139,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 **Files:**
 - Modify: apps/api/prisma/schema.prisma.
 - Modify: apps/api/src/test/setup.ts.
-- Create: apps/api/prisma/migrations/20261016044000_qc_incoming/migration.sql.
+- Create: apps/api/prisma/migrations/20261019090000_qc_incoming/migration.sql (nama R1; timestamp wajib sesudah migration terbaru di base).
 - Create: apps/api/src/test/migration/qc-incoming.migration.test.ts.
 
 - [ ] **Langkah 1:** Tulis RED constraint relasi PO/item/Incoming/lot, urutan receipt, qty nonnegative, attachment pemilik, serta correction yang hanya membalik satu source event.
@@ -171,7 +187,7 @@ Nama target adalah file yang akan dibuat. Schema atau route tersebut belum ada p
 
 - [ ] **Langkah 3:** Tambahkan summary kedatangan aktif, received QC, count adjustment, serta sisa supplier pada response PO yang relevan. Receipt lama tetap dapat diparse.
 
-- [ ] **Langkah 4:** Register permission QC dan uji key, batas kategori Purchase, serta value enum yang konsisten dengan Prisma. Jangan seed posisi non-system dengan izin baru secara luas.
+- [ ] **Langkah 4:** Register permission QC dan uji key, batas kategori Purchase, serta value enum yang konsisten dengan Prisma. Jangan seed Role (Jabatan) non-system dengan izin baru secara luas; seed-rbac.ts tidak berubah.
 
 - [ ] **Langkah 5:** Jalankan shared gate lalu commit. Catat contract SHA, command, hasil, dan daftar export sebagai handoff BE/FE.
 
