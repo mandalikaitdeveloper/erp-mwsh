@@ -361,6 +361,8 @@ Sudah diputuskan; kontrak lengkapnya di [`PRD.md` §12.1](./PRD.md). Bentuk flow
 
 ## 9. Flow: Penerimaan Barang (Receipt)
 
+> Sejak 2026-10-19, receipt baru dibuat oleh QC Incoming receive. Route receipt Purchase menolak receipt baru dengan 400 `QC_RECEIPT_REQUIRED`. Flow di bawah adalah perilaku receipt legacy dan replay. Lihat [§17](#17-flow-penerimaan-melalui-qc-incoming-2026-10-19).
+
 ```mermaid
 sequenceDiagram
     participant U as User
@@ -409,6 +411,8 @@ Satu request receipt memilih satu `warehouse_slug`. Karena itu satu receipt dapa
 
 ## 10. Flow: Reversal Penerimaan
 
+> Sejak 2026-10-19, receipt item milik lot QC ditolak 400 `QC_RECEIPT_REQUIRED`. Koreksinya memakai koreksi `RECEIVE` Incoming. Lihat [§17](#17-flow-penerimaan-melalui-qc-incoming-2026-10-19).
+
 Membatalkan **satu receipt item**, bukan satu receipt utuh.
 
 **Ditolak jika:**
@@ -453,6 +457,8 @@ Konsep pandangan baris terbuka tetap dipenuhi melalui daftar PO generik dengan f
 Endpoint backend khusus `/open/by-rm/:rm_slug` sudah retired dan selalu mengembalikan 404 sebagai tombstone kompatibilitas. Shared Open-by-RM contract dan consumer frontend lama masih dipertahankan sementara dalam fase kompatibilitas backend-only sampai consumer frontend dihapus secara atomik; shim candidate/supplier lama juga tetap sementara karena consumer frontend masih aktif. Ini bukan target akhir atau API baru. Pandangan operasional akhirnya memakai jalur PO generik yang tersedia, bukan endpoint Open-by-RM.
 
 ### 11.5 Laporan selisih pengiriman — kontrak v2
+
+> Sejak 2026-10-19, `missing_qty` laporan = `max(ordered − cancelled − supplier_received, 0)` untuk baris yang punya receipt; koreksi hitung QC negatif ikut muncul. Lihat [§17](#17-flow-penerimaan-melalui-qc-incoming-2026-10-19).
 
 Belum ada di v1. Kontrak lengkapnya di [`PRD.md` §12.2](./PRD.md); pandangan **read-only**, tanpa workflow klaim.
 
@@ -545,3 +551,50 @@ terperinci ada di [`purchase-p2-permissions-ui-verification.md`](../../testing/p
 4. **Temuan terbuka — Batalkan sisa membuang biaya dari total:** total dihitung ulang tanpa biaya dan `subtotal_amount` tidak diperbarui. Amend berikutnya menghitung total dengan biaya tersimpan sehingga "mengembalikan" biaya ke total.
 
 Kedua temuan membutuhkan bugfix tersendiri.
+
+## 17. Flow: Penerimaan melalui QC Incoming (2026-10-19)
+
+Status: perilaku ini sudah diimplementasikan di branch `feature/qc-incoming-po` dan belum di-deploy. Aturan produk: [PRD §17](./PRD.md#17-penerimaan-melalui-qc-incoming-2026-10-19).
+
+```mermaid
+sequenceDiagram
+    participant P as Purchase / QC
+    participant QI as QC Incoming
+    participant PO as PO coverage
+    participant ST as Stok QC
+    P->>QI: catat kedatangan (PO, SJ, gudang QC, qty SJ)
+    QI->>PO: alokasi sisa PO per item
+    P->>QI: terima fisik (tanggal terima, qty per batch)
+    QI->>PO: receipt RECEIPT (gudang QC), status PO dihitung ulang
+    QI->>ST: HOLD +qty per lot
+    P->>QI: hitung lot
+    alt selisih ≠ 0
+        QI->>PO: PurchaseReceiptQuantityCorrection (±delta), status PO dihitung ulang
+        QI->>ST: HOLD ±delta
+    end
+    P->>QI: keputusan kualitas
+    QI->>ST: HOLD → GOOD / REJECT (coverage tidak berubah)
+```
+
+Langkah dan efek:
+
+1. **Catat kedatangan.** Sistem mengunci PO, memeriksa status `ORDERED`/`PARTIALLY_RECEIVED`, gudang QC, dan gudang tujuan PO. Sisa per item dialokasikan: `min(qty SJ, sisa − alokasi Incoming lain)`.
+2. **Terima fisik.** Sistem membuat satu receipt dan satu lot per baris, lalu memposting HOLD di gudang QC. Alokasi item menjadi 0. Status dan versi PO berubah.
+3. **Hitung.** Selisih `aktual − accepted` membuat koreksi coverage dan memindahkan HOLD. Selisih 0 hanya mencatat hitung. Hitung `matches_sj` hanya berlaku untuk item dengan satu lot.
+4. **Keputusan kualitas.** HOLD berpindah ke GOOD dan REJECT pada lot yang sudah dihitung. REJECT tetap di QC dan tidak membuat klaim supplier.
+5. **Pengeluaran dan penyerahan.** Goods Issue (permanen atau pinjaman) dan penyerahan GOOD ke gudang RM memakai lot QC. Keduanya tidak mengubah coverage supplier.
+
+Koreksi:
+
+- **Koreksi `RECEIVE`** membalik penerimaan satu lot dengan receipt `REVERSAL` legacy-shaped. Koreksi ini hanya boleh bila lot belum punya keputusan, pengeluaran, alokasi, atau penyerahan, dan koreksi hitung sudah dibalik.
+- **Koreksi `COUNT`** membalik hitung terakhir lot dan koreksi coverage-nya.
+- **Koreksi `DECISION`** mengembalikan GOOD dan REJECT ke HOLD bila saldonya belum dipakai.
+
+Perubahan pada flow lama:
+
+- §9 Receipt: route Purchase menolak receipt baru dengan 400 `QC_RECEIPT_REQUIRED`. Retry identik atas receipt lama tetap replay.
+- §10 Reversal: receipt item milik lot QC ditolak 400 `QC_RECEIPT_REQUIRED`. Receipt item legacy tetap memakai reversal lama.
+- §11.5 Laporan selisih: `missing_qty = max(ordered − cancelled − supplier_received, 0)` untuk baris yang punya receipt. Koreksi hitung negatif muncul di laporan ini.
+- `missing_qty` legacy tetap menutup baris PO. QC tidak menulis `missing_qty`.
+
+Kegagalan bersamaan: setiap aksi QC membawa `idempotency_key` dan versi yang diharapkan. Retry identik mengembalikan hasil pertama. Payload berbeda dengan key sama ditolak 409 `IDEMPOTENCY_CONFLICT`. Versi lama ditolak 409 `STALE_VERSION`.

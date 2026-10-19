@@ -94,7 +94,7 @@ Setelah keluar dari DRAFT, **status tidak pernah di-set manual** — selalu dihi
 
 ```
 effective(item)   = ordered_qty − cancelled_qty
-netReceived(item) = Σ qty(RECEIPT) − Σ qty(REVERSAL)
+netReceived(item) = Σ qty(RECEIPT) − Σ qty(REVERSAL) + Σ delta_qty(koreksi hitung QC)
 netMissing(item)  = Σ missing_qty(RECEIPT) − Σ missing_qty(REVERSAL)
 open(item)        = max(effective − netReceived − netMissing, 0)
 
@@ -103,6 +103,8 @@ open(item)        = max(effective − netReceived − netMissing, 0)
 3. Σ netReceived > 0                                → PARTIALLY_RECEIVED
 4. selain itu                                       → ORDERED
 ```
+
+Koreksi hitung QC (`PurchaseReceiptQuantityCorrection`, sejak 2026-10-19) ikut menghitung `netReceived`. Lihat §17.
 
 Implikasi yang harus dipertahankan pada desain baru:
 
@@ -442,3 +444,41 @@ alur rinci di [business-flow §4.3a](./business-flow.md).
 - Pencatatan dan pembayaran tagihan pihak ketiga (forwarder, bea cukai).
 - Penyelesaian finansial selisih termin setelah batalkan sisa (refund / nota kredit).
 
+## 17. Penerimaan melalui QC Incoming (2026-10-19)
+
+Status: perilaku ini sudah diimplementasikan di branch `feature/qc-incoming-po` dan belum di-deploy. Kontrak API: [QC Incoming](../../../apps/api/docs/application/qc/incoming/README.md).
+
+### 17.1 Receipt baru
+
+- Setiap receipt baru untuk PO semua kategori dibuat oleh **QC Incoming receive** (`POST /qc/incoming/:slug/receive`), bukan oleh route receipt Purchase.
+- Route `POST /purchase/po/:slug/receipts` hanya mengembalikan receipt lama untuk retry identik (key dan payload sama). Request lain ditolak 400 `QC_RECEIPT_REQUIRED`.
+- Receipt dari QC memakai gudang QC (`stock_role = QC_INCOMING`) sebagai `warehouse`. Gudang tujuan PO tetap gudang RM.
+- Satu baris receive menjadi satu lot QC dan satu receipt item. Stok masuk ke kondisi HOLD di gudang QC, bukan ke stok RM operasional.
+- Batas over-receipt tetap 10% dari sisa dengan alasan wajib (BR-19). Sisa dihitung sesudah dikurangi alokasi Incoming lain yang belum diterima.
+- Pencatatan kedatangan (`POST /qc/incoming`) mengalokasikan sisa PO per item. Alokasi dilepas saat receive atau batal.
+- Permission: `qc:incoming:*` dan key kategori PO. Key QC tidak pernah memberi akses kategori PO.
+
+### 17.2 Koreksi hitung dan coverage supplier
+
+- QC menghitung setiap lot. Selisih terhadap jumlah diterima ditulis sebagai `PurchaseReceiptQuantityCorrection` yang immutable. Qty receipt asal tidak berubah.
+- Formula coverage per item: `supplier_received = net receipt + net koreksi hitung`, lalu `open = max(effective − supplier_received − legacy missing, 0)`.
+- Koreksi hitung negatif adalah kekurangan supplier. Kekurangan ini tetap terbuka di PO dan muncul di laporan selisih (§12.2).
+- Status PO (§4.1) dihitung dari coverage ini setelah receive, koreksi hitung, dan koreksi penerimaan.
+- Koreksi hitung bisa dibalik satu kali melalui koreksi `COUNT` Incoming. Pembalikan yang menaikkan coverage memakai batas over-receipt yang sama.
+
+### 17.3 Legacy missing
+
+- `missing_qty` lama tetap berarti selisih yang sudah diakui (settled) dan tetap menutup baris PO.
+- QC tidak pernah menulis `missing_qty`. Kekurangan baru selalu memakai koreksi hitung.
+- Receipt item legacy tetap bisa direversal dengan route lama. Receipt item milik lot QC ditolak 400 `QC_RECEIPT_REQUIRED`; koreksinya memakai koreksi `RECEIVE` Incoming.
+
+### 17.4 Batas reject supplier
+
+- Keputusan kualitas memindahkan HOLD ke GOOD dan REJECT di gudang QC.
+- REJECT tidak membuat klaim supplier, penggantian, retur, atau perubahan coverage. Fitur klaim atau retur ke supplier berada di luar scope.
+- Goods Issue (sampling, customs, pinjaman) dan penyerahan GOOD ke gudang RM juga tidak mengubah coverage supplier.
+
+### 17.5 Laporan dan field baru
+
+- Laporan selisih menghitung `missing_qty = max(ordered − cancelled − supplier_received, 0)` untuk baris yang sudah punya receipt.
+- Response PO memuat ringkasan `qc` (kedatangan aktif, diterima QC, koreksi hitung, dalam QC, supplier received, legacy missing, sisa supplier). Detail lihat [PO README](../../../apps/api/docs/application/purchase/po/README.md#qc-incoming-cutover-2026-10-19).

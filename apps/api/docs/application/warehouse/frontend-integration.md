@@ -260,9 +260,9 @@ Konvensi queryKey aktual: flat `["warehouses", ...]` — **bukan** `["warehouse"
 | Create                           | `201` (`outlets: []`)                      | `400` dup slug → tampil di field `name` via `handleApiFormError`                                        |
 | Update                           | `200` (incl. `outlets`)                    | `404` not found                                                                                         |
 | List / Detail                    | `200` (list tanpa `outlets`; detail incl.) | `404` (detail only)                                                                                     |
-| Soft delete (`DELETE /:slug`)    | `200`                                      | `400` sudah di trash / `400` **masih pemasok outlet aktif** (message berisi daftar code outlet) / `404` |
+| Soft delete (`DELETE /:slug`)    | `200`                                      | `400` sudah di trash / `400` **masih pemasok outlet aktif** (message berisi daftar code outlet) / `400` `WAREHOUSE_QC_DOCUMENT_ACTIVE` **masih memiliki dokumen QC aktif** / `404` |
 | Restore (`PATCH /restore/:slug`) | `200`                                      | `400` tidak di trash / `404`                                                                            |
-| Clean (`DELETE /clean`)          | `200`                                      | `400` trash kosong / `409` **masih direferensikan outlet**                                              |
+| Clean (`DELETE /clean`)          | `200`                                      | `400` trash kosong / `409` **masih direferensikan outlet** / `409` **masih direferensikan dokumen QC** (message berisi daftar slug gudang) |
 
 ---
 

@@ -23,6 +23,7 @@ Sumber kebenaran tunggal untuk ER diagram dan struktur tabel. Diperbarui setiap 
 | `MovementLocationType` | `WAREHOUSE`, `OUTLET` |
 | `ConditionDocumentStatus` | `POSTED`, `REVERSED` |
 | `ConditionDocumentOperation` | `RECLASSIFY`, `REVERSAL` |
+| `QCIncomingStatus`, `QCIssueType`, `QCHandoverStatus`, and other QC enums | See [QC Incoming](#qc-incoming). |
 
 ---
 
@@ -318,10 +319,11 @@ erDiagram
 - `PurchaseReceipt`: `receipt_number RCV-YYYYMM-NNNN`, `idempotency_key`, `request_hash`, persisted `po_version`, named unique `purchase_receipt_po_idempotency_unique`. Indexes `(po_id, receipt_date)`, `(warehouse_id, receipt_date)`.
 - `PurchaseReceiptItem`: `type`, `qty`, `reversal_of_item_id @unique`, internal `stock_movement_id @unique` (1:1 with `StockMovement`). Public DTOs never expose `stock_movement_id`.
 - `PurchaseDocumentSequence`: composite PK `(document_type, period_key)` for atomic monthly numbering.
+- `PurchaseReceiptQuantityCorrection` (2026-10-19): immutable supplier coverage correction from a QC count, or its reversal. A QC receipt (`PurchaseReceipt` posted by QC Incoming receive) has `warehouse_id` = the QC warehouse and links one `QCIncoming` and one `QCLot` per receipt item. See [QC Incoming](#qc-incoming).
 - `PurchaseChargeCategory` (`purchase_charge_categories`, 2026-10-14): master "Jenis Biaya PO" — `slug`/`name` unique, `treatment` (`PurchaseChargeTreatment`), `billed_by` (`PurchaseChargeBilledBy`), optional defaults, `is_active`, `is_system` (row `legacy-other`). Index `(is_active, name)`.
 - `PurchaseOrderCharge`: `category_id` FK `onDelete: Restrict` (index `(category_id)`) plus snapshot `treatment`/`billed_by` copied at write time; `unique(po_id, sort_order)`. `PurchaseOrder.supplier_payable_amount(_idr)` `Decimal(18,2)` = goods + charges billed by the supplier (payment-term basis); `total_amount(_idr)` stays the cash-out total. Migration `20261014090000_purchase_charge_categories` (manual rollback `down.sql`).
 
-Plan 3 Open-by-RM read model uses these relations without adding a table: `RawMaterial -> PurchaseOrderItem -> PurchaseOrder`, `PurchaseOrderItem -> PurchaseReceiptItem`, and `PurchaseOrderItem -> POWorkOrderAllocation -> RMWorkOrder`. The aggregate filters `PurchaseOrder.status IN (ORDERED, PARTIALLY_RECEIVED)` and computes `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)` across all PO months for one RM.
+Plan 3 Open-by-RM read model uses these relations without adding a table: `RawMaterial -> PurchaseOrderItem -> PurchaseOrder`, `PurchaseOrderItem -> PurchaseReceiptItem`, and `PurchaseOrderItem -> POWorkOrderAllocation -> RMWorkOrder`. The aggregate filters `PurchaseOrder.status IN (ORDERED, PARTIALLY_RECEIVED)` and computes `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)` across all PO months for one RM. Since 2026-10-19, `net_received_qty` also adds the net `PurchaseReceiptQuantityCorrection.delta_qty` of the item.
 
 ### Deletion rules
 
@@ -475,3 +477,101 @@ Index on `stock_document_attachments`: `(document_id, deleted_at)`.
 
 - The `qty >= 0` CHECK fails the migration when a legacy `rm_stocks` or `fg_stocks` row is negative. Count such rows before deploy.
 - The backfill to `GOOD` is correct only when the stock owner confirms that old balances have no `HOLD` or `REJECT` qty. The cutover plan (S10) records this check.
+
+---
+
+## QC Incoming
+
+Migrations:
+
+- `20261019090000_qc_incoming`: adds the QC enums, the QC tables, `purchase_receipt_quantity_corrections`, the indexes, and the CHECK constraints. It does not change existing rows. Two unique indexes on `purchase_order_items (id, po_id, rm_id)` and `purchase_receipt_items (id, po_item_id)` are composite foreign-key targets for the QC tables.
+- `20261019110000_qc_list_indexes`: adds `qc_issues (occurred_on)`, `qc_issues (created_at)`, `qc_handovers (occurred_on)`, and `qc_handovers (created_at)` for the list filters and sorts.
+
+Scope docs: [QC Incoming](application/qc/incoming/README.md), [Goods Issue](application/qc/issue/README.md), [handover](application/qc/handover/README.md), [attachment](application/qc/attachment/README.md).
+
+### Enums
+
+| Enum | Values |
+|---|---|
+| `QCIncomingStatus` | `AWAITING_RECEIPT`, `QUANTITY_CHECK`, `QUALITY_CHECK`, `INSPECTION_COMPLETED`, `CANCELLED` |
+| `QCIncomingCorrectionKind` | `RECEIVE`, `COUNT`, `DECISION` |
+| `QCIssueType` | `CONSUMPTION`, `LOAN` |
+| `QCIssuePurpose` | `SAMPLING`, `CUSTOMS`, `OTHER` |
+| `QCIssueStatus` | `POSTED`, `PARTIALLY_RETURNED`, `RETURNED`, `SETTLED`, `REVERSED` |
+| `QCIssueCorrectionKind` | `ISSUE`, `RETURN`, `SETTLEMENT` |
+| `QCHandoverStatus` | `DRAFT`, `PENDING_QC_APPROVAL`, `PENDING_RM_APPROVAL`, `APPROVED`, `RECEIVED`, `REJECTED`, `CANCELLED`, `REVERSED` |
+| `QCApprovalStage` | `QC`, `RM` |
+| `QCApprovalDecision` | `APPROVED`, `REJECTED` |
+| `QCAttachmentOwnerType` | `INCOMING`, `ISSUE`, `HANDOVER` |
+| `QCAuditEventType` | 24 business event types: `INCOMING_*`, `ISSUE_*`, `HANDOVER_*`, `ATTACHMENT_ADDED`, `ATTACHMENT_DELETED` |
+
+### Models
+
+```mermaid
+erDiagram
+    PurchaseOrder ||--o{ QCIncoming : arrives_as
+    Warehouse ||--o{ QCIncoming : qc_warehouse
+    Warehouse ||--o{ QCIncoming : destination
+    PurchaseReceipt |o--o| QCIncoming : posted_by_receive
+    QCIncoming ||--|{ QCIncomingItem : contains
+    PurchaseOrderItem ||--o{ QCIncomingItem : allocated_from
+    QCIncomingItem ||--o{ QCLot : received_as
+    PurchaseReceiptItem ||--o| QCLot : receipt_of
+    QCLot ||--o{ QCCount : counted_by
+    QCLot ||--o{ QCDecision : decided_by
+    QCIncoming ||--o{ QCIncomingCorrection : corrects
+    QCCount ||--o| PurchaseReceiptQuantityCorrection : corrects_coverage
+    QCIncomingCorrection ||--o| PurchaseReceiptQuantityCorrection : reverses_coverage
+    PurchaseReceiptItem ||--o{ PurchaseReceiptQuantityCorrection : corrected_by
+    QCIssue ||--|{ QCIssueItem : contains
+    QCLot ||--o{ QCIssueItem : issued_from
+    QCIssueItem ||--o{ QCReturn : returned_by
+    QCIssueItem ||--o{ QCLoanSettlement : settled_by
+    QCIssue ||--o{ QCIssueCorrection : corrects
+    QCHandover ||--|{ QCHandoverItem : contains
+    QCLot ||--o{ QCHandoverItem : handed_over_from
+    QCHandover ||--o{ QCApproval : approved_by
+    QCIncoming ||--o{ QCAttachment : owns
+    QCIssue ||--o{ QCAttachment : owns
+    QCHandover ||--o{ QCAttachment : owns
+    QCIncoming ||--o{ QCAuditEvent : logs
+    QCIssue ||--o{ QCAuditEvent : logs
+    QCHandover ||--o{ QCAuditEvent : logs
+```
+
+| Model (table) | Content | Keys and indexes |
+|---|---|---|
+| `QCIncoming` (`qc_incomings`) | One arrival of one PO and one SJ: QC warehouse, RM destination, `sj_number`, `sj_date`, `status`, `version`, `received_on`, `receipt_id`, cancel fields, creator | `slug`, `incoming_number` (`QCI-YYYYMM-NNNNN`), `receipt_id` unique; `(status, created_at)`, `(qc_warehouse_id, created_at)`, `(destination_warehouse_id, created_at)`, `(po_id, created_at)`, `sj_date`; GIN trigram on `incoming_number` and `sj_number` |
+| `QCIncomingItem` (`qc_incoming_items`) | One PO item per Incoming: `sj_qty`, active `allocated_qty`, `received_qty`, UOM snapshot | `unique (incoming_id, po_item_id)`; `po_item_id`, `po_id` |
+| `QCLot` (`qc_lots`) | One received row: `supplier_batch`, `receipt_item_id`, `received_qty`, `accepted_qty`, `good_qty`, `hold_qty`, `reject_qty`, `allocated_good_qty`, `issued_permanent_qty`, `loan_outstanding_qty`, `handed_over_qty`, `counted_at`, `version` | `slug`, `lot_code` (`LOT-YYYYMM-NNNNN`), `receipt_item_id` unique; `incoming_id`, `incoming_item_id`, `po_item_id`, `supplier_batch`, `(qc_warehouse_id, rm_id)` |
+| `QCCount` (`qc_counts`) | Immutable count: `matches_sj`, `expected_qty`, `previous_qty`, `actual_qty`, `delta_qty`, `reason`, `posting_group_id` (null when delta = 0), `occurred_on` | `(lot_id, created_at)`, `(incoming_id, created_at)` |
+| `QCDecision` (`qc_decisions`) | Immutable HOLD → GOOD/REJECT decision with reason and notes | `(lot_id, created_at)`, `(incoming_id, created_at)` |
+| `QCIncomingCorrection` (`qc_incoming_corrections`) | Reverses one `RECEIVE` (lot), `COUNT`, or `DECISION` source one time; `RECEIVE` links the legacy-shaped `REVERSAL` receipt item | `lot_id`, `count_id`, `decision_id`, `reversal_receipt_item_id` unique |
+| `PurchaseReceiptQuantityCorrection` (`purchase_receipt_quantity_corrections`) | Immutable supplier coverage correction from a count (`count_id`) or its reversal (`incoming_correction_id` + `reversal_of_id`): signed `delta_qty`, `over_receipt_reason`, `occurred_on` | `slug`, `count_id`, `incoming_correction_id`, `reversal_of_id` unique; `po_id`, `po_item_id`, `receipt_item_id` |
+| `QCIssue` (`qc_issues`) | Goods Issue: `type`, `purpose`, `purpose_detail`, `status`, `version`, QC warehouse, `occurred_on`, recipient, custodian location, `due_date`, reason, reversal fields | `slug`, `issue_number` (`QCG-YYYYMM-NNNNN`) unique; `(type, status, created_at)`, `(status, created_at)`, `(qc_warehouse_id, created_at)`, `recipient_name`, `due_date`, `occurred_on`, `created_at`; GIN trigram on `issue_number` |
+| `QCIssueItem` (`qc_issue_items`) | One lot and source condition: `issued_qty`, `returned_qty`, `settled_qty` | `unique (issue_id, lot_id, source_condition)`; `lot_id` |
+| `QCReturn` (`qc_returns`), `QCLoanSettlement` (`qc_loan_settlements`) | Loan return into HOLD (with `posting_group_id`), settlement as consumption (no posting) | `issue_item_id`, `(issue_id, created_at)` |
+| `QCIssueCorrection` (`qc_issue_corrections`) | Reverses the issue, one return, or one settlement one time | `return_id`, `settlement_id` unique; partial unique `issue_id WHERE kind = 'ISSUE'` |
+| `QCHandover` (`qc_handovers`) | QC → RM handover: `status`, `version`, `revision`, source and destination, `occurred_on`, cancel, surrenderer, receiver, and reversal snapshots, posting groups | `slug`, `handover_number` (`QCH-YYYYMM-NNNNN`), both posting groups unique; `(status, created_at)`, `(source_warehouse_id, created_at)`, `(destination_warehouse_id, created_at)`, `occurred_on`, `created_at`; GIN trigram on `handover_number` |
+| `QCHandoverItem` (`qc_handover_items`) | GOOD allocation of one lot | `unique (handover_id, lot_id)`; `lot_id` |
+| `QCApproval` (`qc_approvals`) | Immutable decision per revision and stage with actor id, email, and name snapshot | `unique (handover_id, revision, stage)`; `(actor_id, created_at)`, `created_at` |
+| `QCAttachment` (`qc_attachments`) | Evidence file metadata of one owner; tombstone delete | `slug`, `file_key` unique; `unique (owner_type, idempotency_key)`, `unique (owner_type, delete_idempotency_key)`; `(incoming_id \| issue_id \| handover_id, deleted_at)` |
+| `QCAuditEvent` (`qc_audit_events`) | Immutable business event; the primary event of a mutation keeps `idempotency_scope`, `idempotency_key`, `request_hash`, and the first response in `payload.result` | `slug` unique; `unique (idempotency_scope, idempotency_key)`; owner, `lot_id`, `(source_type, source_id)`, `posting_group_id`, `(actor_id, created_at)` |
+
+### Constraints
+
+- All QC foreign keys use `ON DELETE RESTRICT`. Composite foreign keys keep a lot, its Incoming, PO item, RM, receipt item, and warehouses in one chain. Issue and handover items must use the warehouses of their lots.
+- `qc_lots`: `good + hold + reject + issued_permanent + loan_outstanding + handed_over = accepted`; `allocated_good_qty ≤ good_qty`; nonnegative quantities; `received_qty > 0`.
+- `qc_incomings`: `qc_warehouse_id <> destination_warehouse_id`; `receipt_id` and `received_on` are set together and are required from `QUANTITY_CHECK`; `received_on ≥ sj_date`; `CANCELLED` needs `cancelled_at` and `cancel_reason`.
+- `qc_counts`: `matches_sj` needs `actual_qty = expected_qty`, else a `reason`; `posting_group_id` is null exactly when `delta_qty = 0`.
+- `purchase_receipt_quantity_corrections`: `delta_qty <> 0`; exactly one of `count_id` and `incoming_correction_id`; `reversal_of_id` is set exactly with `incoming_correction_id`.
+- `qc_decisions`: `good_qty + reject_qty > 0`; `reject_qty > 0` needs a `reason`.
+- `qc_issues`: `OTHER` needs `purpose_detail`; `CONSUMPTION` has no `due_date`, has a `reason`, and is `POSTED` or `REVERSED`; `due_date ≥ occurred_on`.
+- `qc_handovers`: `source_warehouse_id <> destination_warehouse_id`; receive and reverse fields follow the status.
+- `qc_attachments`: `size_bytes BETWEEN 1 AND 52428800`; exactly the owner column of `owner_type`.
+- `qc_audit_events`: exactly one owner; scope, key, and hash are set together.
+
+### Supplier coverage
+
+`supplier_received = net receipts + net PurchaseReceiptQuantityCorrection.delta_qty`. `open = max(ordered − cancelled − supplier_received − legacy net missing_qty, 0)`.
+QC never writes `missing_qty`. Goods Issue, loans, decisions, and handovers do not change the coverage. The reader is `purchase/internal/purchase.coverage.shared.ts`.

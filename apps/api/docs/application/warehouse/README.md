@@ -14,6 +14,8 @@
 
 Module master data gudang fisik. Top-level, sibling dari `suppliers` & `inventory`. Satu warehouse melayani satu atau lebih tipe stok via `type WarehouseType[]` — `[FINISH_GOODS]`, `[RAW_MATERIAL]`, atau keduanya. Identity pakai `uuid` (internal) + `slug` write-once (public, di-generate dari `name`). **Tanpa stok di sini** — relasi balik ke inventory ditunda sampai modul stock dibangun.
 
+**Relasi QC Incoming (2026-10-19):** dokumen QC (Incoming, Goods Issue, penyerahan) memakai gudang dengan FK `ON DELETE RESTRICT`. Konsekuensi di module ini: (1) `softDelete` tertolak 400 `WAREHOUSE_QC_DOCUMENT_ACTIVE` selama gudang punya dokumen QC aktif atau saldo QC, (2) `clean` tertolak 409 selama trashed warehouse masih direferensikan dokumen QC, (3) `stock_role` terkunci setelah ada referensi dokumen QC. `softDelete` mengunci baris gudang (`FOR UPDATE`) sebelum cek, sehingga dokumen QC baru tidak dapat masuk selama cek. Reversal QC ke gudang di trash ditolak 409 `WAREHOUSE_ARCHIVED` (lihat [`../qc/issue/README.md`](../qc/issue/README.md) dan [`../qc/handover/README.md`](../qc/handover/README.md)).
+
 **Relasi Outlet (sejak modul Outlet):** warehouse FG bisa jadi pemasok outlet via junction `OutletWarehouse` (dikelola dari sisi outlet, lihat [`../outlet/README.md`](../outlet/README.md)). Konsekuensi di module ini: (1) response **detail/create/update** punya field `outlets` (list outlet yang di-supply; **list meng-omit field ini**), (2) `softDelete` tertolak 400 kalau masih pemasok outlet aktif, (3) `clean` tertolak 409 kalau trashed warehouse masih direferensikan junction.
 
 `latitude`/`longitude` disediakan (nullable) untuk kebutuhan HRIS radius ke depan — **belum ada endpoint/query geo**.
@@ -225,13 +227,13 @@ Semua endpoint protected (Bearer) + account `ACTIVE` (gate diwarisi dari `app.ro
 
 | Method | Path             | Body / Query                          | Status sukses                                      | Error utama                                                          |
 | ------ | ---------------- | ------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
-| DELETE | `/clean`         | —                                     | 200 `{ deleted: number }`                          | 400 (trash kosong), **409 (masih direferensikan outlet)**, 401, 403  |
+| DELETE | `/clean`         | —                                     | 200 `{ deleted: number }`                          | 400 (trash kosong), **409 (masih direferensikan outlet atau dokumen QC)**, 401, 403  |
 | PATCH  | `/restore/:slug` | —                                     | 200 `{ restored: true }`                           | 400 (tidak di trash), 401, 403, 404                                  |
 | GET    | `/`              | `QueryWarehouseDTO` (query)           | 200 `PaginatedResponse` (item **tanpa** `outlets`) | 401, 403                                                             |
 | POST   | `/`              | `RequestWarehouseDTO` (json)          | 201 `ResponseWarehouseDTO` (`outlets: []`)         | 400 (dup slug), 401, 403                                             |
 | PUT    | `/:slug`         | `Partial<RequestWarehouseDTO>` (json) | 200 `ResponseWarehouseDTO` (incl. `outlets`)       | 401, 403, 404                                                        |
 | GET    | `/:slug`         | —                                     | 200 `ResponseWarehouseDTO` (incl. `outlets`)       | 401, 403, 404                                                        |
-| DELETE | `/:slug`         | —                                     | 200 `{ deleted: true }`                            | 400 (sudah di trash / **masih pemasok outlet aktif**), 401, 403, 404 |
+| DELETE | `/:slug`         | —                                     | 200 `{ deleted: true }`                            | 400 (sudah di trash / **masih pemasok outlet aktif** / **dokumen QC aktif**), 401, 403, 404 |
 
 **Route ordering:** `/clean` dan `/restore/:slug` di-register **sebelum** `/:slug` (Hono match top-down).
 
@@ -319,6 +321,9 @@ Verbatim dari `warehouse.service.ts`:
 | 400  | "Gudang tidak di trash"                                                          | `restore` saat `deleted_at = null`                                                                                         |
 | 400  | "Tidak ada gudang di trash"                                                      | `clean` saat tak ada soft-deleted                                                                                          |
 | 409  | "Gudang masih direferensikan outlet: {slugs}"                                    | `clean` saat trashed warehouse masih direferensikan junction (outlet apa pun, termasuk trashed) — clean/detach outlet dulu |
+| 400  | `WAREHOUSE_QC_DOCUMENT_ACTIVE` "Gudang masih memiliki dokumen QC aktif (Incoming, stok QC, pinjaman, atau penyerahan)" | `softDelete` saat gudang masih dipakai Incoming QC aktif (`AWAITING_RECEIPT`, `QUANTITY_CHECK`, `QUALITY_CHECK`), lot QC dengan saldo GOOD/HOLD/REJECT/pinjaman, pinjaman QC terbuka, atau penyerahan QC yang belum diterima |
+| 409  | `CONFLICT` "Gudang masih direferensikan dokumen QC: {slugs}"                     | `clean` saat trashed warehouse masih direferensikan Incoming, Goods Issue, atau penyerahan QC (status apa pun) |
+| 400  | `WAREHOUSE_STOCK_ROLE_LOCKED` "Peran stok gudang tidak dapat diubah setelah ada histori stok atau referensi PO" | `update` `stock_role` saat sudah ada histori stok, referensi PO/receipt, atau referensi dokumen QC |
 | 404  | "Gudang tidak ditemukan"                                                         | `detail`/`update`/`softDelete`/`restore` slug tak ada (termasuk race-delete P2025)                                         |
 | 401  | (dari authenticate)                                                              | No/invalid Bearer token                                                                                                    |
 | 403  | (dari requireActive / requirePerm)                                               | Account bukan `ACTIVE`, atau tanpa perm key                                                                                |

@@ -3,7 +3,7 @@
 - **Base path:** `/api/app/purchase/po` (+ Forecast-owned `GET /api/app/forecast/rm/workorders`)
 - **Source folder:** `apps/api/src/modules/application/purchase/po/`
 - **Tests path:** `apps/api/src/test/purchase/po/po.*.test.ts` and `apps/api/src/test/purchase/po/candidates/**/*.test.ts`
-- **Prisma model:** `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseOrderChange`, `PurchaseReceipt`, `PurchaseReceiptItem`, `PurchaseDocumentSequence`
+- **Prisma model:** `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseOrderChange`, `PurchaseReceipt`, `PurchaseReceiptItem`, `PurchaseReceiptQuantityCorrection`, `PurchaseDocumentSequence`
 - **Description:** One supplier/currency Purchase Order with multiple RM lines, Forecast Work Order allocation, draft → order → amend → cancel lifecycle, atomic receipt/reversal stock posting, and Plan 3 Open-by-RM read model for Forecast RM.
 
 ## Scope & Features
@@ -43,8 +43,8 @@
 | Amend ordered (ETA, price, currency, charges, nominal terms) | `PATCH /purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | Cancel remainder | `PATCH /purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
 | Forecast Work Order list | `GET /forecast/rm/workorders` | `forecast:rm:read` | 200 |
-| Post receipt | `POST /purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
-| Reverse receipt line | `POST /purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
+| Post receipt (legacy route: exact replay only; a new receipt returns 400 `QC_RECEIPT_REQUIRED`) | `POST /purchase/po/:slug/receipts` | `purchase:po:<category>:receive` | 201 |
+| Reverse receipt line (legacy receipt only; a QC lot receipt returns 400 `QC_RECEIPT_REQUIRED`) | `POST /purchase/po/receipts/:receipt_slug/reverse` | `purchase:po:<category>:reverse` | 201 |
 | Open PO by RM | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
 | Flat Open PO RM lines | `GET /purchase/po/open-lines` | exact `purchase:po:{category}:read` | 200 |
 | Legacy combined RM candidates | `GET /purchase/po/candidates` | `purchase:po:read` | 200 |
@@ -327,9 +327,43 @@ export type ResponsePurchaseOrderOpenByRmDTO = z.infer<
 >;
 ```
 
-Open PO formula: `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)`. `net_missing_qty` is an internal receipt-history aggregation (`RECEIPT missing_qty` minus `REVERSAL missing_qty`) used in this calculation; it is not separately exposed in the public response schema. Reversal receipt items subtract from `net_received_qty`; over-receipt never makes Open PO negative. Bulan PO is `PurchaseOrder.po_date` month/year, not receipt month.
+Open PO formula: `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)`. `net_received_qty` is the supplier received quantity: net receipts plus net QC count corrections (`PurchaseReceiptQuantityCorrection`). `net_missing_qty` is an internal receipt-history aggregation (`RECEIPT missing_qty` minus `REVERSAL missing_qty`) used in this calculation; it is not separately exposed in the public response schema. Reversal receipt items subtract from `net_received_qty`; over-receipt never makes Open PO negative. Bulan PO is `PurchaseOrder.po_date` month/year, not receipt month. See [QC Incoming cutover](#qc-incoming-cutover-2026-10-19).
 
 Top-level quantity totals aggregate every eligible open line. `lines` remains the first 500 lines in PO date/number order for drill-down, so its displayed subtotals are not authoritative when the cap is reached.
+
+### QC Incoming cutover (2026-10-19)
+
+New receipts of every receivable PO category go through [QC Incoming](../../qc/incoming/README.md). `POST /qc/incoming/:slug/receive` posts the `PurchaseReceipt` and the receipt items into HOLD at a QC warehouse.
+
+Receipt routes:
+
+- `POST /purchase/po/:slug/receipts` checks the category receive key of the PO. An exact retry of a receipt posted before the cutover returns that receipt (201). Any other request returns 400 `QC_RECEIPT_REQUIRED`.
+- `POST /purchase/po/receipts/:receipt_slug/reverse` refuses a receipt item of a QC lot with 400 `QC_RECEIPT_REQUIRED`. Use the QC Incoming `RECEIVE` correction. A legacy receipt item keeps the old reversal.
+- A receipt that QC posts has `warehouse` = the QC warehouse. The PO destination stays the RM warehouse.
+
+Supplier coverage per PO item (`purchase/internal/purchase.coverage.shared.ts`, one reader for Purchase, QC, discrepancy, and the Forecast open PO):
+
+- `supplier_received = net receipts + net count corrections`.
+- `open = max(ordered − cancelled − supplier_received − legacy_settled_missing, 0)`.
+- A QC count with a non-zero delta writes an immutable `PurchaseReceiptQuantityCorrection`. A negative delta is a shortage that stays open on the PO. `missing_qty` keeps only the legacy settled meaning. QC never writes it.
+- Goods Issue, loans, quality decisions, and handovers do not change the coverage.
+- The PO status (`ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CANCELLED`) comes from this coverage after each receipt, count correction, and receipt correction.
+
+Response fields (additive and optional in `@erp/shared/purchase/po/po.schema.ts` and `receipt.schema.ts`):
+
+| Field | Where | Meaning |
+|---|---|---|
+| `qc` (`PurchaseOrderQCSummarySchema`) | PO list row, PO detail, each detail item | `active_incoming_qty` (allocated to `AWAITING_RECEIPT` Incoming documents), `received_qc_qty` (net received through QC), `count_adjustment_qty` (signed net count corrections), `in_qc_qty` (GOOD + HOLD + REJECT in QC custody, not operational stock), `supplier_received_qty`, `legacy_settled_missing_qty`, `supplier_open_qty` |
+| `net_received_qty` | PO list row, detail, items, open lines | The supplier received quantity (net receipts + net count corrections) |
+| `missing_qty` | PO list row, detail, items, open lines | The legacy settled missing quantity |
+| `receipts[].qc_incoming` | PO detail | `{ slug, incoming_number }` of the Incoming that posted the receipt, else `null` |
+| `receipts[].items[].qc_lot`, `count_adjustment_qty` | PO detail | The QC lot of the receipt item and the signed net count corrections on it |
+| `receipts[].items[].is_reversible` | PO detail | `false` for a receipt item of a QC lot |
+| `qc_incoming`, `items[].qc_lot`, `items[].quantity_corrections` | `ResponsePurchaseReceiptSchema` | Optional QC links. The legacy receipt route does not send them. |
+
+The open lines (`GET /purchase/po/lines`) use the same coverage for `open_qty`, `net_received_qty`, and `missing_qty`. They do not fill the optional `qc` field.
+
+CR-9 note: the PO list `open_qty` is the sum of the per-line open quantity, the same as the PO detail. For a PO with an over-received line, the list value can be higher than the value before this change.
 
 ### Payment-term unpay (Phase 2a)
 
@@ -398,8 +432,8 @@ one transaction.
 | `GET /purchase/po/candidates/:rm_slug/suppliers` | po:read | 200 |
 | `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | candidates:fragrance:read | 200 |
 | `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | candidates:fragrance:read + candidates:fragrance:create | 201 |
-| `POST /purchase/po/:slug/receipts` | receipt:create | 201 |
-| `POST /purchase/po/receipts/:receipt_slug/reverse` | receipt:reverse | 201 |
+| `POST /purchase/po/:slug/receipts` | any `purchase:po:<category>:receive`; service checks the key of the PO category | 201 (exact replay only; else 400 `QC_RECEIPT_REQUIRED`) |
+| `POST /purchase/po/receipts/:receipt_slug/reverse` | any `purchase:po:<category>:reverse` | 201 (legacy receipt; a QC lot receipt returns 400 `QC_RECEIPT_REQUIRED`) |
 
 Static/action paths are registered before `/:slug`; specifically `/open/by-rm/:rm_slug` must stay before the generic detail route.
 
@@ -420,6 +454,9 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 | 422 | `charges.<i>.category_slug` "Jenis biaya tidak ditemukan" / "Jenis biaya sudah nonaktif" (message "Jenis biaya tidak valid") |
 | 400 | `AMEND_PAYMENT_TERMS_REQUIRED` "Tagihan supplier berubah; susunan termin pembayaran wajib dikirim" |
 | 400 | `PAYMENT_TERMS_TOTAL_MISMATCH` / `PAYMENT_TERMS_EXCEED_TOTAL` / `AMEND_TOTAL_BELOW_PAID` — messages refer to "tagihan supplier" |
+| 400 | `QC_RECEIPT_REQUIRED` "Penerimaan baru wajib melalui Incoming QC" — `POST /:slug/receipts` with a key that has no receipt yet |
+| 400 | `QC_RECEIPT_REQUIRED` "Receipt QC dikoreksi melalui koreksi penerimaan Incoming" — reversal of a receipt item that belongs to a QC lot |
+| 404 | `PURCHASE_PO_NOT_FOUND` "PO tidak ditemukan" — unknown PO on `POST /:slug/receipts` |
 
 Open-by-RM specific: 400 invalid `rm_slug`, 403 missing `purchase:po:read`, 404 RM not found/inactive, 200 with zero totals when RM exists but has no open PO.
 
