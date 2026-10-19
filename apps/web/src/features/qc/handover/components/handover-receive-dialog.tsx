@@ -94,7 +94,11 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
               <Checkbox
                 id={matchesId}
                 checked={form.watch("matches")}
-                onCheckedChange={(checked) => form.setValue("matches", checked === true)}
+                onCheckedChange={(checked) => {
+                  // matches is not a registered field, so handleSubmit never clears its error.
+                  form.setValue("matches", checked === true);
+                  form.clearErrors("matches");
+                }}
                 aria-invalid={Boolean(errors.matches)}
               />
               <label htmlFor={matchesId} className="text-xs font-semibold text-foreground">
