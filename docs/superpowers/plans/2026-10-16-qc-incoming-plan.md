@@ -16,7 +16,7 @@
 - Transport: `orca`
 - BE executor: `claude:claude-opus-5-5`
 - FE executor: `claude:claude-haiku-4-5` (keputusan pengguna; AGY tidak dipakai sesudah hasil plan stok)
-- Reviewer: `codex:gpt-6.1-sol`
+- Reviewer: `codex:gpt-6.1-sol` sampai code-be r4 dan code-fe r1. Mulai code-fe r2: `codex:gpt-6-luna`, reasoning effort medium (keputusan pengguna, 19 Oktober 2026; smoke test read-only exit 0).
 - Review cap: 5
 - Worktree: BE dan coordinator memakai worktree QC-Incoming. Track FE memakai worktree Orca QC-Incoming-FE (branch feature/qc-incoming-po-fe), di-reset ke commit kontrak Q02 sebelum fan-out (pola Amendment A1 plan stok).
 - Base dan target PR: main, kecuali pengguna memberi instruksi eksplisit lain.
