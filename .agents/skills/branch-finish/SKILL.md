@@ -24,8 +24,6 @@ description: 'Closes a branch when every plan task and gate is done, or after bu
 - [ ] Every commit subject is Conventional Commits:
       `bun scripts/check-commit-msg.ts --range origin/main..HEAD` exits 0. The repo has no
       Git hooks (flow §8.2), so this step is the check.
-- [ ] No stub handler remains from the contract lock:
-      `git grep -n NOT_IMPLEMENTED -- apps/api/src` prints nothing.
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 

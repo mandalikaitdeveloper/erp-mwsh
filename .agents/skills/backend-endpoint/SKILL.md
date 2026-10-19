@@ -14,7 +14,6 @@ layer: `../backend-module/templates/`.
 | Reference | Read when |
 |---|---|
 | `references/domain-action-example.md` | You add a domain action with a state transition (`POST /:slug/reverse`, approve, cancel) |
-| `references/export-csv.md` | You add or change a CSV export, a print or report endpoint, or an export column |
 
 ## Steps
 

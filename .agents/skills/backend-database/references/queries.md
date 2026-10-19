@@ -132,7 +132,7 @@ await tx.$executeRaw`
 
 One statement per chunk of 500 rows, inside one transaction per chunk with
 `{ maxWait: 60_000, timeout: 120_000 }`. Never loop `prisma.x.upsert()` per row
-(`backend-jobs` → `references/import-pipeline.md`). Use `RETURNING id, slug, (xmax = 0) AS inserted`
+(`import-pipeline` skill). Use `RETURNING id, slug, (xmax = 0) AS inserted`
 when the caller needs insert-versus-update counts.
 
 ## Atomic counters (D08)

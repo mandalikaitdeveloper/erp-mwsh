@@ -264,7 +264,7 @@ It does not prove who changed a posted record.
   (`reportCsv` in `supplier.service.ts`). Known gap: the ExcelJS `exportCsv` path does not escape;
   fix it when you touch an export.
 - Report exports write `logActivity(c, "CREATE", "Report <module>: csv, scope=…")`.
-- Details: `backend-endpoint` → `references/export-csv.md`.
+- Details: the `export-csv` skill.
 
 ## S19 — Uploads
 

@@ -71,6 +71,17 @@ Work in this order. Each layer type-checks against the one before it.
 | gate | Code review against `references/rules.md` | `frontend-code-review` |
 | done | Quality gate — required before you say "done" | `frontend-verify` |
 
+Cross-track feature skills (one skill for the backend and the frontend side, with the shared
+contract): load the one that fits together with the layer skills above.
+
+| Feature | Skill |
+|---|---|
+| File import: upload → preview → execute in a worker → status | `import-pipeline` |
+| CSV export of a list or a report dataset | `export-csv` |
+| Print output: table reports and document prints | `print-report` |
+| Google Sheets link and mirror sync | `sheet-sync` |
+| File and document upload, storage, download | `file-upload` |
+
 Typical sequences:
 - New CRUD screen: A → B → C → D → E → F → security gate → review gate → verify.
 - New filter or column: B (and A if the query changed) → D → F → verify.

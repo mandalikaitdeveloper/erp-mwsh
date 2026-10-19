@@ -172,7 +172,7 @@ and an owner.
 
 `void promise` loses the error and dies with the process. Use it only for a best-effort mirror
 that has a recovery path: sheet sync records final failures and has resync endpoints
-(`backend-jobs` → `references/sheet-sync.md`). Work that must happen is a BullMQ job (J01).
+(`sheet-sync` skill). Work that must happen is a BullMQ job (J01).
 
 ## C04 — Timeouts on outbound calls
 

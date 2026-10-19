@@ -9,11 +9,11 @@ apps/api/src/modules/application/<feature>/
 ├─ <feature>.controller.ts   # thin handlers: getValidated → service → logActivity → sendSuccess
 ├─ <feature>.route.ts        # new Hono<{ Variables: { user: RequestUser } }>(); requirePerm → validate → handler; export default
 ├─ <sub-feature>/            # same four files (suppliers/fragrance/, purchase/po/receipt/)
-├─ import/                   # optional import pipeline (backend-jobs → references/import-pipeline.md)
+├─ import/                   # optional import pipeline (`import-pipeline` skill)
 │  ├─ import.{schema,service,controller,route}.ts
 │  ├─ queue/<feature>-import.{queue,worker}.ts
 │  └─ bulk/bulk.upsert.ts
-├─ sheet/                    # optional Google Sheets mirror (backend-jobs → references/sheet-sync.md)
+├─ sheet/                    # optional Google Sheets mirror (`sheet-sync` skill)
 └─ internal/                 # optional helpers shared inside the feature: <name>.shared.ts
 ```
 

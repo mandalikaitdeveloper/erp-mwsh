@@ -97,7 +97,7 @@ attachWorkerLogging(QUEUES.SUPPLIER_IMPORT, createSupplierImportWorker());
 From a service function, never from a controller (A04):
 - no DB change must match the job → enqueue directly (import execute, forecast run);
 - after a DB change, best effort → `void enqueue…()` after the write, with a recovery path
-  (`sheet-sync.md`);
+  (`sheet-sync` skill);
 - after a DB change, must not be lost → open decision (`outbox.md`).
 
 Another feature that needs this job calls a function of the owning feature through a shared

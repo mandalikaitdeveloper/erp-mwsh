@@ -373,7 +373,7 @@ to `references/` or `templates/` so agents load only what the task needs.
 | `backend-endpoint` | New or changed endpoint in an existing module |
 | `backend-database` | Prisma schema, migrations, queries, transactions, indexes, performance |
 | `backend-auth` | Permission keys, `requirePerm`, PASETO, RBAC, scope checks, 401/403 tests |
-| `backend-jobs` | Redis + BullMQ queues, worker, locks, retries, repeatable jobs, imports/exports, sheet sync |
+| `backend-jobs` | Redis + BullMQ queues, worker, locks, retries, repeatable jobs, long-running runs |
 | `backend-testing` | `bun test` service and route tests, real Postgres and Redis, fakes for external IO |
 | `backend-security-review` | Security gate (stops for the user; orchestrator exception in flow §5) |
 | `backend-code-review` | Review against rule IDs (stops for the user; orchestrator exception in flow §5) |
@@ -388,6 +388,11 @@ to `references/` or `templates/` so agents load only what the task needs.
 | `frontend-security-review` | Frontend security gate (stops for the user; orchestrator exception in flow §5) |
 | `frontend-code-review` | Review against `F*` rule IDs (stops for the user; orchestrator exception in flow §5) |
 | `frontend-verify` | Frontend quality gate before "done" |
+| `import-pipeline` | Cross-track: file import (upload, preview, worker execute, status) in the API and the web app |
+| `export-csv` | Cross-track: CSV export of lists and report datasets |
+| `print-report` | Cross-track: table report and document print output |
+| `sheet-sync` | Cross-track: Google Sheets link and mirror sync |
+| `file-upload` | Cross-track: file and document upload, storage, download |
 
 ## Open decisions
 

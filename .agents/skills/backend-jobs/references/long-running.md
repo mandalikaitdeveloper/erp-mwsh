@@ -1,7 +1,7 @@
 # Long-Running Jobs — Forecast Runs, Large Exports, Progress
 
 A request that would run longer than a few seconds, or that the user may start twice, becomes a
-job with a status endpoint. The import pipeline has its own reference (`import-pipeline.md`).
+job with a status endpoint. The import pipeline has its own skill (`import-pipeline`).
 
 ## Flow
 
@@ -57,8 +57,8 @@ try {
 
 ## Large exports
 
-A synchronous CSV with the 50,000-row cap covers most exports (`backend-endpoint` →
-`references/export-csv.md`). An export above the cap or too slow for a request becomes a job:
+A synchronous CSV with the 50,000-row cap covers most exports (the `export-csv`
+skill). An export above the cap or too slow for a request becomes a job:
 write the file to S3 (`putObject(generateKey(...))`), keep the job result `{ key }`, and return a
 presigned download URL (`presignUrl`) from the status endpoint when `completed`. ERP has no such
 export yet; design it with the user first.

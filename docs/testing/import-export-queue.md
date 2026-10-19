@@ -35,7 +35,7 @@ status itu). Queue menggunakan worker terpisah dari proses HTTP.
 ## Dependency and recovery checks
 
 Untuk import pipeline, ikuti pengecualian canonical di
-`backend-jobs` (`references/import-pipeline.md`): service/pipeline tests memakai mock Redis dan queue
+`import-pipeline`: service/pipeline tests memakai mock Redis dan queue
 melalui `src/test/setup.ts`; jangan mock Prisma. Test route atau end-to-end yang
 secara eksplisit memverifikasi dependency nyata boleh memakai Redis/worker nyata
 sesuai `backend-testing`, tetapi harus diberi label sebagai integration test dan

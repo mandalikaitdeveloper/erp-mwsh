@@ -51,7 +51,7 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 | `Track` | `contract`, `be`, `fe`, `be-<module>` (a second backend module), or `docs` |
 | `Layer` | The layer name from the dev-flow map: migration, shared contract, module scaffold, endpoint, auth, jobs, api-client, route, form, ui, tests, docs |
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
-| `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty |
+| `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
 | `Verification` | A command, or `visual: <screen>` for presentation-only UI |
 | `Depends` | Task IDs, or `–` |
@@ -62,13 +62,12 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
    Prisma model and migration in `apps/api/prisma/` → `@erp/shared` schemas
    (`packages/shared/src/<module>/<scope>/<scope>.schema.ts` with its `.schema.test.ts`), enums
    in `packages/shared/src/enums.ts`, permission keys in
-   `packages/shared/src/rbac/permissions.ts` → `<scope>.route.ts` with `requirePerm`, the
-   controller with stub handlers, and the registration in `<module>.route.ts` and
-   `apps/api/src/modules/application/app.routes.ts` → the `AppType` of `apps/api/src/rpc.ts`
-   compiles in `apps/web`. A stub handler throws
-   `new AppError("Not implemented", 501, "NOT_IMPLEMENTED")` (`apps/api/src/lib/errors.ts`; the
-   repo has no `NotImplementedError` class). The committed `<scope>.route.ts` also lets
-   `bun run check:parity` find the backend module for the frontend folder. Every `fe` task
+   `packages/shared/src/rbac/permissions.ts` (flow §6.2). The contract
+   lock registers no placeholder route and no stub handler: routes come in `be` tasks with a real
+   handler, `validate(...)`, and `requirePerm(...)`. The `fe` track types against the
+   `@erp/shared` DTOs. Until the `be` track merges, a new frontend feature folder has no backend
+   `*.route.ts`, so `check:parity --strict` warns in the `fe` worktree; that is expected. The
+   strict parity check runs after the merge (`orchestrator` O7, `branch-finish`). Every `fe` task
    depends on the last contract task.
 3. **Test-first is visible.** Where `docs/conventions/testing-policy.md` requires TDD, the
    `Verification` names the test that fails first.

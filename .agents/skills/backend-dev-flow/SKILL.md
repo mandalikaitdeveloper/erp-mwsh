@@ -47,11 +47,22 @@ Work in this order. The type checker checks each layer against the one before it
 | B | New module scaffold (shared schema, service, controller, route, mount, tests) | `backend-module` |
 | B' | New or changed endpoint in an existing module | `backend-endpoint` |
 | C | Permission key, route authorization, actor in service | `backend-auth` |
-| C' | Work outside the request: import, export, sheet sync, cron, long-running job | `backend-jobs` |
+| C' | Work outside the request: queue, worker, cron, long-running job | `backend-jobs` |
 | D | Tests (written with or before each layer) | `backend-testing` |
 | gate | Security review — stop and report findings before you continue | `backend-security-review` |
 | gate | Code review against `references/rules.md` | `backend-code-review` |
 | done | Quality gate — required before you say "done" | `backend-verify` |
+
+Cross-track feature skills (one skill for the backend and the frontend side, with the shared
+contract): load the one that fits together with the layer skills above.
+
+| Feature | Skill |
+|---|---|
+| File import: upload → preview → execute in a worker → status | `import-pipeline` |
+| CSV export of a list or a report dataset | `export-csv` |
+| Print output: table reports and document prints | `print-report` |
+| Google Sheets link and mirror sync | `sheet-sync` |
+| File and document upload, storage, download | `file-upload` |
 
 Contract lock (`docs/ai-development-flow.md` §6.2): the migration (step A), the `@erp/shared`
 schemas, enums, and permission keys come first, in one commit. No placeholder route: a route is

@@ -88,11 +88,10 @@ Also in O3, while the user is present:
 
 **O4 — contract lock.** Only on Full with a frontend track. The main executor runs the
 `contract` tasks in the feature worktree and commits (`feature-plan` rule 2: Prisma migration,
-`@erp/shared` schemas and permission keys, `*.route.ts` with stub handlers and its registration,
-`AppType` compiles in `apps/web`). Record the contract SHA in the plan. The `*.route.ts` in that
-commit also keeps `bun scripts/check-parity.ts --strict` green in the `fe` worktree: the
-frontend feature folder has a matching backend module from the start. Never add a parity
-allowlist entry to get a track green.
+`@erp/shared` schemas and permission keys; no placeholder route, flow §6.2). Record the contract
+SHA in the plan. A new frontend feature folder has no backend `*.route.ts` until the `be` track
+merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
+`--strict` after the merge. Never add a parity allowlist entry to get a track green.
 
 **O5 — fan-out.** Before the first launch the orchestrator sets the PRD rows to `in progress`.
 `<branch>` is the plan's branch, with its job-type prefix (for example

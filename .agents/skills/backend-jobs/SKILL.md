@@ -1,6 +1,6 @@
 ---
 name: backend-jobs
-description: Background jobs in the backend with Redis (ioredis) + BullMQ — the worker process (src/worker.ts), queue names in src/config/queue.ts, queue and worker files inside a feature, deterministic job ids, retries with attempts and backoff, Redis locks (SET NX), progress and status endpoints, repeatable (cron) jobs, the CSV/XLSX import pipeline (preview → execute → status), Google Sheets mirror sync, long-running runs such as forecasts, and the missing outbox. Use whenever work must happen outside the request — "import CSV/XLSX", "export besar", "sync ke Google Sheet", "jalankan tiap malam", "queue", "BullMQ", "worker", "cron", "retry job", "job stuck", "progress import" — or when you touch src/worker.ts, src/config/queue.ts, a *.queue.ts, *.worker.ts, or *.processor.ts file.
+description: Background jobs in the backend with Redis (ioredis) + BullMQ — the worker process (src/worker.ts), queue names in src/config/queue.ts, queue and worker files inside a feature, deterministic job ids, retries with attempts and backoff, Redis locks (SET NX), progress and status endpoints, repeatable (cron) jobs, long-running runs such as forecasts, and the missing outbox. Use whenever work must happen outside the request — "export besar", "jalankan tiap malam", "queue", "BullMQ", "worker", "cron", "retry job", "job stuck", "progress import" — or when you touch src/worker.ts, src/config/queue.ts, a *.queue.ts, *.worker.ts, or *.processor.ts file.
 ---
 
 # Background Jobs (Redis + BullMQ)
@@ -16,8 +16,9 @@ progress, repeatable jobs, and graceful shutdown. Processors run only in the wor
 | `references/outbox.md` | A DB change must trigger a job: what ERP does today and the open decision |
 | `references/schedules.md` | Cron work as BullMQ repeatable jobs |
 | `references/long-running.md` | Forecast runs, large exports, anything with progress, locks, or chunks |
-| `references/import-pipeline.md` | CSV import: preview → execute → status, Redis cache and lock, bulk upsert |
-| `references/sheet-sync.md` | Google Sheets mirror: per-record sync, resync-all, header contract, failures |
+
+A file import or a Google Sheets mirror has its own cross-track skill: `import-pipeline` or
+`sheet-sync`. Load it with this skill; it names the queue steps it needs from here.
 
 ## Decide: request, job, or schedule?
 
