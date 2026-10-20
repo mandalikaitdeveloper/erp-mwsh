@@ -4,11 +4,11 @@ import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { renderSupplierReport } from "../components/print-supplier-list";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { fragranceQueries } from "./fragrance.queries";
@@ -26,6 +26,8 @@ const ROUTE_ID = "/(application)/suppliers/fragrance/";
 const ROUTE_PATH = "/suppliers/fragrance/";
 
 export function useFragrance(params?: QueryFragranceDTO, slug?: string) {
+    const isListActive = !!(params && !slug);
+    const isDetailActive = !!(slug && !params);
     const list = useQuery({
         queryKey: fragranceQueries.list(params as QueryFragranceDTO).queryKey,
         queryFn: params && !slug ? fragranceQueries.list(params).queryFn : skipToken,
@@ -41,7 +43,8 @@ export function useFragrance(params?: QueryFragranceDTO, slug?: string) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }
@@ -189,11 +192,13 @@ export function useFragranceTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const sortBy = search.sortBy ?? "updated_at";
     const sortOrder = search.sortOrder ?? "desc";

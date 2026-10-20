@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { FetchError } from "@/lib/utils/error";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import { invalidateKeys, RBAC_KEYS } from "@/features/rbac/rbac-keys";
@@ -137,11 +137,13 @@ export function useUserTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const queryParams = useMemo<QueryUserDTO>(
         () => ({

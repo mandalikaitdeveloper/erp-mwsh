@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
@@ -106,11 +106,13 @@ export function useFGStockTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const sortBy = search.sortBy ?? "updated_at";
     const sortOrder = search.sortOrder ?? "desc";
@@ -214,11 +216,13 @@ export function useFGStockSummaryTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const resetFilters = () => {
         setSearchInput("");

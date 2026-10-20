@@ -11,9 +11,12 @@ const EXPECTED = [
 ];
 
 async function runSeed(): Promise<void> {
+    // The seed guard (src/lib/seed-guard.ts) needs the target named explicitly. The preload
+    // already refused any database without `_test`, so confirm exactly that database.
+    const database = new URL(process.env.DATABASE_URL ?? "").pathname.replace(/^\//, "");
     const child = Bun.spawn(["bun", "prisma/seed.ts"], {
         cwd: new URL("../../../../", import.meta.url).pathname,
-        env: process.env,
+        env: { ...process.env, SEED_TARGET_DB: database },
         stdout: "pipe",
         stderr: "pipe",
     });

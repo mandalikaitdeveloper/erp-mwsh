@@ -61,7 +61,8 @@ export function useRejectFG(params?: QueryRejectFGDTO, slug?: string) {
         isError,
         isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { Client } from "pg";
-import { assertCurrentTestEnvironment } from "../test-environment.js";
+import { assertCurrentTestEnvironment, isLocalTestDatabaseUrl } from "../test-environment.js";
 
 // Run only this path (preload skips shared DB/Redis resets for migration tests):
 // bun test src/test/migration/purchase-database-contract.test.ts
@@ -17,13 +17,11 @@ function assertLocalTestDatabase(): URL {
   const url = new URL(databaseUrl);
   const ciDatabase = url.hostname === "127.0.0.1" && url.port === "55439"
     && url.pathname === "/purchase_hardening_test" && url.username === "purchase_test" && !url.search;
-  const localDatabase = ["localhost", "127.0.0.1"].includes(url.hostname) && (url.port || "5432") === "5432"
-    && url.pathname === "/flamboyan_test" && url.username.length > 0
-    && (!url.search || url.search === "?schema=public");
+  const localDatabase = isLocalTestDatabaseUrl(url);
   if (
     !["postgres:", "postgresql:"].includes(url.protocol)
     || (!ciDatabase && !localDatabase) || url.hash
-  ) throw new Error("Refusing migration test: require the approved local flamboyan_test or CI purchase_hardening_test database");
+  ) throw new Error("Refusing migration test: require a local _test database or the CI purchase_hardening_test database");
   return url;
 }
 

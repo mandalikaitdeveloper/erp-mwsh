@@ -7,7 +7,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { GetPagination } from "../../lib/utils/pagination.js";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
-import { assertCurrentTestEnvironment } from "../test-environment.js";
+import { assertCurrentTestEnvironment, isLocalTestDatabaseUrl } from "../test-environment.js";
 
 // bun test src/test/migration/purchase-index-plans.test.ts
 // Accept .env.test locally and the disposable database in CI; all fixture DDL
@@ -18,12 +18,10 @@ if (!databaseUrl) throw new Error("Explicit disposable DATABASE_URL required");
 const url = new URL(databaseUrl);
 const ciDatabase = url.hostname === "127.0.0.1" && url.port === "55439"
   && url.pathname === "/purchase_hardening_test" && url.username === "purchase_test" && !url.search;
-const localDatabase = ["localhost", "127.0.0.1"].includes(url.hostname) && (url.port || "5432") === "5432"
-  && url.pathname === "/flamboyan_test" && url.username.length > 0
-  && (!url.search || url.search === "?schema=public");
+const localDatabase = isLocalTestDatabaseUrl(url);
 if (!['postgres:', 'postgresql:'].includes(url.protocol)
   || (!ciDatabase && !localDatabase) || url.hash) {
-  throw new Error("Refusing migration test: require the approved local flamboyan_test or CI purchase_hardening_test database");
+  throw new Error("Refusing migration test: require a local _test database or the CI purchase_hardening_test database");
 }
 await assertCurrentTestEnvironment(true);
 if (!process.argv.some((arg) => arg.includes("src/test/migration/"))) {
@@ -55,7 +53,8 @@ const MATCHES = 4;
 const pattern = "%qzxneedle%";
 const tables = ["suppliers", "raw_materials", "supplier_materials", "purchase_orders",
   "purchase_order_items", "purchase_receipts", "purchase_receipt_items",
-  "purchase_order_charges", "purchase_order_payment_terms", "po_work_order_allocations"];
+  "purchase_order_charges", "purchase_order_payment_terms", "po_work_order_allocations",
+  "purchase_approvals"]; // the list reads the latest approval decision (d510ebea)
 const ginCases = [
   ["purchase_orders", "po_number", "purchase_orders_po_number_trgm_idx"],
   ["purchase_orders", "slug", "purchase_orders_slug_trgm_idx"],
@@ -133,10 +132,13 @@ async function actualPoList(query: QueryPurchaseOrderDTO, legacy = false,
   if (!Node.isBlock(body)) throw new Error("list body changed");
   const statements = body.getStatements();
   const stop = statements.findIndex((statement) => Node.isVariableStatement(statement)
-    && statement.getDeclarations().some((declaration) => declaration.getName() === "aggregates"));
+    // The first hydration statement after rows/total; renamed from `aggregates` in d510ebea.
+    && statement.getDeclarations().some((declaration) => declaration.getName() === "coverageRows"));
   if (stop < 0) throw new Error("list hydration boundary changed");
   const helpers = ["PURCHASE_ORDER_PERMISSIONS", "purchaseOrderCategoriesForAction", "supplierCategoryWhere"]
-    .map((name) => `const ${file.getVariableDeclarationOrThrow(name).getText()};`).join("\n");
+    .map((name) => `const ${file.getVariableDeclarationOrThrow(name).getText()};`)
+    // The list filter moved to a function declaration in d510ebea.
+    .concat(file.getFunctionOrThrow("buildPurchaseOrderListWhere").getText()).join("\n");
   // Baseline oracle: original Prisma OR, with the SAME current filter/order
   // construction. Disable only the search optimization; retain real ORM count.
   const queryStatements = statements.slice(0, stop).map((statement) => legacy && Node.isIfStatement(statement)
@@ -232,6 +234,11 @@ describe("Purchase hardening: measured normal-planner access", () => {
       FROM generate_series(1, ${ROWS}) i;
       INSERT INTO po_work_order_allocations (id, work_order_id, po_item_id, allocated_qty, created_by, updated_at)
       SELECT 'allocation-'||i, i, 'item-'||i, 10, 'plan@test.local', timestamp '2026-01-01'
+      FROM generate_series(1, ${ROWS}) i;
+      INSERT INTO purchase_approvals (id, purchase_order_id, submission_no, po_version, submitted_by,
+        submitted_at, decision, decided_by, decided_at)
+      SELECT 'approval-'||i, 'po-'||i, 1, 1, 'plan@test.local', timestamp '2026-01-01', 'APPROVED',
+        'plan@test.local', timestamp '2026-01-02'
       FROM generate_series(1, ${ROWS}) i;
     `);
     // A rollback-only schema cannot receive autovacuum. Drain bulk-load pending

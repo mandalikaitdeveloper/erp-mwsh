@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { activityLogKeys, activityLogQueries } from "./activity-log.queries";
 import * as activityLogService from "./activity-log.service";
 import type { CleanEnqueueResult, CleanStatusResult } from "./activity-log.service";
@@ -34,22 +34,20 @@ export function useActivityLogTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const [emailInput, setEmailInput] = useState(search.email ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    const debouncedEmail = useDebounce(emailInput, 500);
-
-    useEffect(() => {
-        if (search.search !== debouncedSearch) {
-            patch({ search: debouncedSearch || undefined, page: 1 });
-        }
-    }, [debouncedSearch, patch, search.search]);
-
-    useEffect(() => {
-        if (search.email !== debouncedEmail) {
-            patch({ email: debouncedEmail || undefined, page: 1 });
-        }
-    }, [debouncedEmail, patch, search.email]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const commitEmail = useCallback(
+        (value: string) => {
+            void patch({ email: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+    const { value: emailInput, setValue: setEmailInput } = useDebouncedUrlInput(search.email ?? "", commitEmail);
 
     const filters = useMemo<ActivityLogFilters>(
         () => ({
@@ -73,11 +71,11 @@ export function useActivityLogTableState() {
                 page: 1,
             });
         },
-        [patch],
+        [patch, setSearchInput, setEmailInput],
     );
 
-    const setSearch = useCallback((value: string) => setSearchInput(value), []);
-    const setEmail = useCallback((value: string) => setEmailInput(value), []);
+    const setSearch = useCallback((value: string) => setSearchInput(value), [setSearchInput]);
+    const setEmail = useCallback((value: string) => setEmailInput(value), [setEmailInput]);
 
     const queryParams = useMemo(
         () =>
@@ -97,7 +95,7 @@ export function useActivityLogTableState() {
         setSearchInput("");
         setEmailInput("");
         patch({ search: undefined, email: undefined, activity: undefined, date_from: undefined, date_to: undefined, page: 1 });
-    }, [patch]);
+    }, [patch, setSearchInput, setEmailInput]);
 
     return {
         filters,

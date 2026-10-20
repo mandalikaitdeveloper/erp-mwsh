@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import * as chargeCategoryService from "./charge-category.service";
@@ -16,6 +16,8 @@ import {
 
 export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) {
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
+    const isListActive = !!(params && !validId);
+    const isDetailActive = !!(validId && !params);
     const list = useQuery({
         queryKey: chargeCategoryQueries.list(params ?? {}).queryKey,
         queryFn: params && !validId ? chargeCategoryQueries.list(params).queryFn : skipToken,
@@ -31,7 +33,8 @@ export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) 
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }
@@ -88,11 +91,13 @@ export function useChargeCategoryTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const sortBy = search.sortBy ?? "name";
     const sortOrder = search.sortOrder ?? "asc";

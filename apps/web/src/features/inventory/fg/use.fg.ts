@@ -3,11 +3,11 @@ import { RequestFGReportSchema, FG_REPORT_COLUMN_KEYS, type RequestFGReportDTO, 
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { renderFGReport } from "./components/fg-print";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import type { FGStatusEnumDTO } from "@erp/shared";
@@ -29,6 +29,8 @@ const ROUTE_ID = "/(application)/inventory/fg/";
 const ROUTE_PATH = "/inventory/fg/";
 
 export function useInventoryFG(params?: QueryFGDTO, slug?: string) {
+    const isListActive = !!(params && !slug);
+    const isDetailActive = !!(slug && !params);
     const list = useQuery({
         queryKey: inventoryFgQueries.list(params as QueryFGDTO).queryKey,
         queryFn: params && !slug ? inventoryFgQueries.list(params).queryFn : skipToken,
@@ -44,7 +46,9 @@ export function useInventoryFG(params?: QueryFGDTO, slug?: string) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            const [, result] = await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (!isDetailActive) return undefined;
+            const result = await detail.refetch();
             return result.isError ? undefined : result.data;
         },
     };
@@ -233,11 +237,13 @@ export function useInventoryFGTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const sortBy = search.sortBy ?? "updated_at";
     const sortOrder = search.sortOrder ?? "desc";

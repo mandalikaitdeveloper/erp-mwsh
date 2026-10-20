@@ -3,7 +3,7 @@ import { RequestRMReportSchema, RM_REPORT_COLUMN_KEYS, type RequestRMReportDTO, 
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { renderRMReport } from "./components/rm-print";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import {
   useQuery,
   useMutation,
@@ -12,7 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { inventoryRmQueries } from "./rm.queries";
@@ -31,6 +31,8 @@ const ROUTE_ID = "/(application)/inventory/rm/";
 const ROUTE_PATH = "/inventory/rm/";
 
 export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
+  const isListActive = !!(params && !slug);
+  const isDetailActive = !!(slug && !params);
   const list = useQuery({
     queryKey: inventoryRmQueries.list(params as QueryRMDTO).queryKey,
     queryFn:
@@ -52,7 +54,8 @@ export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
     isFetching: list.isFetching || detail.isFetching,
     listRefetch: list.refetch,
     refetch: async () => {
-      await Promise.all([list.refetch(), detail.refetch()]);
+      if (isListActive) await list.refetch();
+      if (isDetailActive) await detail.refetch();
     },
   };
 }
@@ -225,11 +228,13 @@ export function useInventoryRMTableState() {
     [navigate],
   );
 
-  const [searchInput, setSearchInput] = useState(search.search ?? "");
-  const debouncedSearch = useDebounce(searchInput, 500);
-  useEffect(() => {
-    patch({ search: debouncedSearch || undefined, page: 1 });
-  }, [debouncedSearch, patch]);
+  const commitSearch = useCallback(
+    (value: string) => {
+      void patch({ search: value || undefined, page: 1 });
+    },
+    [patch],
+  );
+  const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
   const sortBy = search.sortBy ?? "updated_at";
   const sortOrder = search.sortOrder ?? "desc";

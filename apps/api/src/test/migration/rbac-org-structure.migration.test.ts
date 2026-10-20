@@ -1,14 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { Pool, type PoolClient } from "pg";
-import { assertCurrentTestEnvironment } from "../test-environment.js";
+import { assertCurrentTestEnvironment, isLocalTestDatabaseUrl } from "../test-environment.js";
 
 // bun test src/test/migration/rbac-org-structure.migration.test.ts
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("Explicit disposable DATABASE_URL required");
 const url = new URL(databaseUrl);
-const allowed = ["/flamboyan_test", "/flamboyan_rbac_test"];
-if (!["localhost", "127.0.0.1"].includes(url.hostname) || !allowed.includes(url.pathname)) {
-    throw new Error("Refusing migration test: require a local flamboyan_test or flamboyan_rbac_test database");
+if (!isLocalTestDatabaseUrl(url)) {
+    throw new Error("Refusing migration test: require a local _test database");
 }
 await assertCurrentTestEnvironment(true);
 if (!process.argv.some((arg) => arg.includes("src/test/migration/"))) {
