@@ -159,6 +159,9 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                     index === 0 && "rounded-tl",
                                     index === headerGroup.headers.length - 1 &&
                                         "rounded-tr",
+                                    // A placeholder above a leaf column in a grouped header shows no cell border.
+                                    header.isPlaceholder && "border-r-0 bg-card",
+                                    header.colSpan > 1 && "py-1.5 border-x border-t",
                                     header.column.columnDef.meta?.headerClassName,
                                     pinClass(header.column.getIsPinned(), true),
                                     stickyFirstColumn && index === 0 && "sticky left-0 z-20 bg-muted",
