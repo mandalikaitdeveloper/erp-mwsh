@@ -13,18 +13,18 @@ Structural SOPs enforced automatically. Run: `bun test src/test/arch/`.
 
 ## Rules
 
-| ID | Rule | SOP source |
+| ID | Rule | Rule ID (`.agents/skills/backend-dev-flow/references/`) |
 |----|------|------------|
-| L1 | schema must not import service/controller/route | architecture-rule.md |
-| L2 | service must not import controller/route | architecture-rule.md |
-| L3 | controller must not import route | architecture-rule.md |
-| D1 | controller/route/schema must not import config/prisma.ts | backend-service, repositories-rule.md |
-| B1 | src/lib/** must not import src/modules/** | architecture-rule.md (libs business-agnostic) |
-| C1 | src/modules/** acyclic | general |
-| C2 | src/lib/** acyclic | general |
-| N1 | module files use approved suffix | backend-dev-flow |
-| N2 | canonical layer files only in src/modules/**; no repository layer | repositories-rule.md |
-| S1 | services do not import across top-level features (share via lib) | backend-dev-flow |
+| L1 | schema must not import service/controller/route | A04 (`rules/architecture.md`) |
+| L2 | service must not import controller/route | A04 (`rules/architecture.md`) |
+| L3 | controller must not import route | A04 (`rules/architecture.md`) |
+| D1 | controller/route/schema must not import config/prisma.ts | A04 (`rules/architecture.md`) |
+| B1 | src/lib/** must not import src/modules/** | A08 (`rules/architecture.md`; libs business-agnostic) |
+| C1 | src/modules/** acyclic | A03 (`rules/architecture.md`) |
+| C2 | src/lib/** acyclic | A03 (`rules/architecture.md`) |
+| N1 | module files use approved suffix | A01 (`rules/architecture.md`) |
+| N2 | canonical layer files only in src/modules/**; no repository layer | A05 (`rules/architecture.md`) |
+| S1 | services do not import across top-level features (share via lib) | A02 (`rules/architecture.md`) |
 
 ## Implementation notes
 

@@ -31,8 +31,9 @@ Do not use it for:
 - a generated file download (CSV, print) → `export-csv`, `print-report`.
 
 **Tier.** A new upload endpoint is **Standard** at least: it adds an endpoint, a Prisma model,
-and an S19 security surface. Full when it adds a permission key or touches a posted document
-with history (S13, S17).
+and an S19 security surface. A new permission key stays Standard (flow §2). Full when the change
+has a backend and a frontend track, crosses modules, or touches a posted document with history
+(S13, S17).
 
 ## 2. Shared contract
 

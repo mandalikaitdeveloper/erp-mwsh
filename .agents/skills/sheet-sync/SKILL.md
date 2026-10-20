@@ -27,7 +27,8 @@ Do not use it for:
 - a generic queue question → `backend-jobs`.
 
 **Tier.** A new mirror is **Standard** at least: it adds a queue, a Prisma model, env keys, and
-endpoints. Full when two modules or a new permission key are involved. A column change is
+endpoints. A new permission key stays Standard (flow §2). Full when two modules are involved or
+the change has a backend and a frontend track. A column change is
 Standard: the header contract changes and the import headers change with it.
 
 ## 2. Shared contract

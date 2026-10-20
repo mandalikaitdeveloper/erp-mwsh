@@ -42,9 +42,9 @@ Each step type-checks against the previous one. Read only the template for the s
 | # | File(s) | Template | Also use |
 |---|---|---|---|
 | 1 | `prisma/schema.prisma` + `prisma/migrations/<ts>_<name>/` | `templates/01-migration-model.md` | `backend-database` |
-| 2 | `packages/shared/src/<path>/<feature>.schema.ts`, enums, BE re-export | `templates/02-error-dto.md` | |
+| 2 | `packages/shared/src/<path>/<feature>.schema.ts`, enums | `templates/02-error-dto.md` | |
 | 3 | Error factories and query helpers inside the service | `templates/02-error-dto.md`, `templates/03-repository.md` | `backend-database` |
-| 4 | `<feature>.service.ts` | `templates/04-service.md` | |
+| 4 | BE re-export `<feature>.schema.ts`, `<feature>.service.ts` | `templates/02-error-dto.md`, `templates/04-service.md` | |
 | 5 | Permission keys | — | `backend-auth` |
 | 6 | `<feature>.controller.ts`, `<feature>.route.ts`, mount | `templates/05-handlers-routes-mod.md` | |
 | 7 | `src/test/<feature>/<feature>.service.test.ts`, `<feature>.routes.test.ts` | `templates/06-tests.md` | `backend-testing` |
@@ -54,8 +54,10 @@ Write the service tests (step 7, service part) together with step 4, not at the 
 `packages/shared` next to the schema.
 
 Contract lock (Full tier with a frontend track, `docs/ai-development-flow.md` §6.2): steps 1, 2,
-and 5 come first and are committed together (H07). Do not register a placeholder route: each route
-is registered with its real handler in step 6.
+and 5 come first and are committed together (H07); they write only `apps/api/prisma/` and
+`packages/shared/`. The BE re-export (step 4) and everything under `apps/api/src/` belong to the
+`be` track after the lock. Do not register a placeholder route: each route is registered with its
+real handler in step 6.
 
 ### 3. Register the module (two places)
 

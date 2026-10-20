@@ -58,9 +58,11 @@ Find the track from the request or the path:
      Quote the permission keys of the feature. List the API routes of the feature from
      `apps/api/src/modules/application/<feature>/<leaf>.route.ts` (method, path, permission).
      The typed client is `hc<AppType>` in `apps/web/src/lib/api-client.ts`, from
-     `@erp/api/client` (`apps/api/src/rpc.ts`). If the schema file or the route file is missing,
-     output: "Contract not yet committed by the backend track. The backend contract comes
-     first." Then stop. The frontend has nothing to type against yet.
+     `@erp/api/client` (`apps/api/src/rpc.ts`). If the schema file is missing, output: "Contract
+     not yet committed by the backend track. The backend contract comes first." Then stop. The
+     frontend has nothing to type against yet. A missing route file is expected before the `be`
+     track merges (flow §6.2): list the planned routes from `docs/modules/<feature>/api.md` or the
+     plan, type against the `@erp/shared` DTOs, and note that the routes come from the `be` track.
 
 3. **Pick a neighbor reference.**
    - List the existing features: `ls apps/api/src/modules/application/<module>/` (BE) or
