@@ -62,7 +62,7 @@ Inline run: one session writes every path. No parallel tracks.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 (Full execution), user, 2026-10-20
 - Transport: inline
 - Orchestrator: none
 - Doc author: claude:claude-opus-5-5 (this session)
@@ -81,3 +81,5 @@ Inline run: one session writes every path. No parallel tracks.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan | – | claude:opus (author), codex:gpt-6-luna medium (reviewer) | ad396f81 | PLAN review r1 | APPROVED | `/tmp/baseline/plan-r1.out` |
+| approval | – | user | ad396f81 | plan approved; mode 1; trial databases approved | – | – |
