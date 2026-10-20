@@ -31,8 +31,9 @@ in `data.md`:
 Other rules:
 - Split a 1:1 model only when the two parts have a different lifecycle, a different permission,
   or a different read path. A 1:1 split is not a normal-form rule and it adds a join.
-- A list owned by code (permission keys, integration scopes) stays a `String` that the shared
-  schema validates. A mirror table goes stale. Add a catalog model only when the database must
+- A list owned by code (permission keys, integration scopes) has its values in code. Store each
+  value as a `String` that the shared schema validates. A new model keeps them as child rows
+  (rule 1). A mirror catalog table goes stale. Add a catalog model only when the database must
   enforce the foreign key. A fixed set of states is a Prisma `enum` (D07).
 - `Json` only for data with no fixed shape that you never filter by field (D07).
 
@@ -54,32 +55,36 @@ D07 owns the type table. These rules add to it:
   (D01, D13). Prisma does not model them, so the migration SQL is their only source. Read every
   later `migration.sql` for a `DROP` of them (the D01 drift rule).
 - Every FK has an `@@index`. A unique index that starts with the FK column already covers it (D02).
-- Name every constraint and index with `map:` (D13).
+- Name every constraint and index (D13). A Prisma-declared index or unique uses `map:`. A `CHECK`
+  gets its name in the migration SQL (`ADD CONSTRAINT <name>`).
 
 ## 3. Writes and time
 
 - Compare an expiry or a lock time with the database clock, not with `new Date()` of an API
-  instance. Skew between the API and the worker can extend a lock. Put the time test in the
-  `where` of one statement, for example
-  `UPDATE ... SET locked_until = now() + interval '5 minutes' WHERE id = ${id} AND locked_until < now()`
-  in a tagged `$executeRaw` (D04, D12).
+  instance. Skew between the API and the worker can extend a lock.
+- Put the time test in the `where` of one tagged `$executeRaw` statement (D04, D12). Example:
+  `UPDATE ... SET locked_until = now() + interval '5 minutes' WHERE id = ${id} AND locked_until < now()`.
 - Throttle a write with one conditional statement:
   `UPDATE ... SET last_used_at = now() WHERE id = ${id} AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`.
 - A check that depends on a row lock names its lock order in the module docs (D14,
   `queries.md` → Row locks).
-- Reference data that `prisma/seed.ts` writes uses `upsert` or `createMany({ skipDuplicates: true })`,
-  so a second run changes nothing. A migration does not insert reference data. A backfill of
-  existing rows in a `--create-only` migration is allowed (D01).
+- Reference data that `prisma/seed.ts` writes uses `upsert` or `createMany({ skipDuplicates: true })`.
+  A second run must change nothing.
+- A migration inserts only the rows that the schema change needs (for example the default
+  category that a new FK points to). Use `ON CONFLICT DO NOTHING` there. A backfill of existing
+  rows in a `--create-only` migration is allowed (D01).
 
 ## 4. Hot path and storage
 
 - A lookup that runs on every request (for example the account check of `requireActive`) is one
   query with joins on primary keys or unique keys. A test proves the query count when you change it.
-- Do not index a column that changes often (`last_used_at`, a counter, a lock time). An update
-  that changes only unindexed columns can be HOT (heap-only) and creates less bloat.
-- For a table with steady updates, set `fillfactor` (80 to 90) so HOT updates find room, and a
-  low `autovacuum_vacuum_scale_factor` (for example 0.05). Both are `ALTER TABLE ... SET (...)` in
-  a `--create-only` migration, because Prisma does not model them.
+- An index on a column that changes often (`last_used_at`, a counter, a lock time) has a write
+  cost. An update that changes only unindexed columns can be HOT (heap-only) and creates less bloat.
+- Index such a column only when a list query filters or sorts by it (D02). Write the reason in
+  `data.md`. A column that no query filters or sorts by gets no index.
+- For a table with steady updates, set `fillfactor` (80 to 90) so HOT updates find room.
+- On a table with steady churn, set a low `autovacuum_vacuum_scale_factor` (for example 0.05).
+- Write both as `ALTER TABLE ... SET (...)` in a `--create-only` migration. Prisma does not model them.
 - Do not add partitioning or a cache without a measurement (`performance.md`). A small table
   gains nothing from either.
 
@@ -90,8 +95,8 @@ migration has a `GRANT` or `REVOKE`. A table owner bypasses table privileges, so
 for that role has no effect.
 
 - Do not add a `REVOKE` migration while the role is shared.
-- For a table that holds identity or audit data, write in the module `data.md` which
-  operations the runtime needs (for example "insert and select only; no update, no delete").
+- For a table that holds identity or audit data, write the operations that the runtime needs in
+  the module `data.md`. Example: "insert and select only; no update, no delete".
 - A role split (an owner role for migrations, a runtime role that owns nothing) is an open
   decision for the user. Do not start it inside a feature.
 
@@ -100,7 +105,7 @@ for that role has no effect.
 One logical change per migration (D01). Order the models by foreign key. A new Prisma `enum`
 goes into the migration of its first model, with the same values in `@erp/shared/enums` (D06).
 Prisma has no down migration: test the change on a disposable or `_test` database before it
-runs anywhere else (`SKILL.md` → Migration workflow).
+runs anywhere else (`../SKILL.md` → Migration workflow).
 
 ## 7. A reference schema from another repo
 
@@ -108,6 +113,6 @@ A schema from another project is evidence, not a spec. Do not copy it.
 
 1. For each table and column, ask: does this feature read or write it?
 2. Keep an element only when the answer is yes. Normalize what you keep (section 1).
-3. Write the decision for each dropped or changed element, with the reason, in the
+3. Write the decision and the reason for each dropped or changed element. Use the
    `Reference check` table of the module `data.md`. Name the source file and lines.
 4. Do not add a term that `docs/product-context.md` does not have. Ask the user first.
