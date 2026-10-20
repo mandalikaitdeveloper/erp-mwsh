@@ -7,7 +7,7 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 
 - The design review of the flow port ran 14 rounds. Each round found one more finding, because
   the reviewer reported only the first or the most severe one.
-- Run DESIGN, PLAN, and workflow-docs reviewers at effort `high`, and ask for every finding in one
+- Propose effort `high` for DESIGN, PLAN, and workflow-docs reviewers (the user decides, L020), and ask for every finding in one
   reply (`.agents/prompt-review.md` rule 7).
 - Fix all accepted findings in one batch. Then send only the fix diff for a scope-limited
   verification (`orchestrator/references/review-loop.md` step 7).
