@@ -29,6 +29,10 @@ asserts that list queries use their indexes). Add one for a hot query you index.
 Every index slows writes and uses disk. Add one for a real query, not "just in case". Remove an
 index that `pg_stat_user_indexes.idx_scan` shows as unused, in its own migration.
 
+## Write-heavy tables
+
+Unindexed columns, `fillfactor`, autovacuum, and the one-query hot path: `schema-design.md` §4.
+
 ## Common fixes
 
 - N+1 → `include`, `in`, or one raw query with `= ANY(${ids}::text[])` (D09).

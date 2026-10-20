@@ -18,6 +18,7 @@ Rules: D01–D14 (`../backend-dev-flow/references/rules/data.md`). Read only the
 | `references/soft-delete.md` | A table uses soft delete (trash, restore, clean trash) or suspend |
 | `references/offline-troubleshooting.md` | Prisma client, migration, drift, or test-database errors; CI fails on Prisma |
 | `references/performance.md` | Slow query, index design, `EXPLAIN` |
+| `references/schema-design.md` | A new model or a big schema change: normalization check, column rules, hot path, privileges, a reference schema |
 
 ## Local setup
 
@@ -82,6 +83,7 @@ Every new model:
 6. Indexes for the list query and every filter and sort column; a GIN trigram index for `contains`
    search; a partial index for "active rows" or "one open X per Y" (D02, D13).
 7. `@@map("snake_case_plural")`, `snake_case` fields.
+8. Normalization check done and written in the module `data.md` (`references/schema-design.md` §1).
 
 Never edit a migration that ran anywhere outside your machine. Add a new one.
 
@@ -127,6 +129,7 @@ const result = await prisma.$transaction(async (tx) => {
 - [ ] `prisma validate` and `prisma generate` ran; `migrate status` shows nothing pending on the development and test databases (D06).
 - [ ] Delete strategy written in `data.md`; soft delete has `deleted_at` indexes, restore, and clean trash (D11).
 - [ ] NEW soft-delete table: partial index `WHERE deleted_at IS NULL` per list query, `<table>_archive`, and a retention job (archive after 90 days unless an FK references the row; purge the archive after 365 days) (D11).
+- [ ] Normalization check done: BCNF or 3NF, each denormalization has a reason (`references/schema-design.md`).
 - [ ] Every FK and filter or sort column indexed; GIN trigram for `contains` search (D02).
 - [ ] Invariants backed by `@unique`, partial unique, or a named `CHECK` (D13).
 - [ ] Raw SQL only as tagged templates; sort columns from an enum (D04, D05).

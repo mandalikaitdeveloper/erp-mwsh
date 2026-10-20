@@ -114,6 +114,7 @@ switch (query.sortBy) { case "name": column = Prisma.sql`"row"."name"`; break; /
 | Internal id | `String @id @default(uuid())` (newer tables) or `Int @id @default(autoincrement())` | Follow the neighbor table |
 | Public identifier | `slug String @unique`, set once at create, never changed | URLs and sheets use the slug, not the internal id |
 | Status / kind | Prisma `enum` + `@erp/shared/enums` | Invalid values cannot exist (G12) |
+| Client IP (new column) | `String @db.Inet` | Valid by type; `inet` supports range checks. Existing columns stay `VarChar` |
 | Free-form metadata, before/after snapshots | `Json` | Only for data with no fixed shape |
 | Table name | `@@map("snake_case_plural")`; fields `snake_case` | Matches the existing schema |
 
@@ -264,6 +265,8 @@ ALTER TABLE "fg_stocks" ADD CONSTRAINT "fg_stocks_qty_nonnegative_check" CHECK (
 - Name every constraint and partial index (`map:` or `ADD CONSTRAINT <name>`).
 - Map the violation to a business error by field or constraint (`isPrismaUniqueErrorOn(err, "code")`, E03).
 - A rule that needs another table's data uses a conditional write (D12) or a locked read (D14).
+- Add a `CHECK` for the shape of client text (minimum length, lower case, key format). The column
+  conventions and the normalization check are in `backend-database/references/schema-design.md`.
 
 ## D14 — Check-then-act in one transaction with locked rows
 

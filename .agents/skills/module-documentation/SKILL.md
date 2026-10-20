@@ -127,4 +127,5 @@ that docs and code agree.
 - [ ] A module that touches money, stock, permissions, imports, exports, or scoped data has an
       `Abuse cases` table, and each row names its rule ID and test (T11).
 - [ ] The Postman collection and the UIT document match the change, or the plan records N/A.
+- [ ] A module with new models has the `Normalization` table in `data.md`, and a `Reference check` when it used another schema.
 - [ ] Links between files resolve.

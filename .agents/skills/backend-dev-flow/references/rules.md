@@ -133,7 +133,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router | sec (BSEC001) + test (401/403) |
+| S01 | MUST put `requirePerm(key)` (or `requireAnyPerm`) on every application route, before `validate` and the handler; no route relies on a parent router. Exception, "authenticated-only": a self-service route under `modules/application/me/` that touches only the token's account rows (S05) | sec (BSEC001) + test (401/403; the exception: 401 and own-row scope) + review |
 | S02 | MUST write the activity log on every mutating handler after the service succeeds (`logActivity`); a document with history also writes its change row in the same transaction | conv (R002) + test |
 | S03 | MUST NOT log secrets, tokens, or passwords; a body field that holds a secret MUST match the logger's `SENSITIVE_KEY` redaction | review |
 | S04 | MUST read secrets from `src/config/env.ts` (envalid) only; never commit `.env*` files with values | review |

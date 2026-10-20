@@ -107,6 +107,9 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
 
 - [ ] Route entry: `beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.<module>.<read>)`.
       Without it the page shell renders before the API answers 403.
+      Exception, authenticated-only (the frontend side of backend S01): a self-service screen
+      under `(application)/me/` has only the shell guard and no `requirePermission`. It calls only
+      `/api/app/me/*`, which scopes each call to the token's account.
 - [ ] Write controls (create, edit, delete, row actions, bulk bar) inside
       `<Can perm={PERMISSIONS.<module>.<write>}>`. A read-only user must not see a button that
       always fails with 403.

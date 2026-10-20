@@ -69,6 +69,9 @@ text search and say so in the findings. Do not widen a permission to get past it
 Read-only reviewers (Claude with `Read,Grep,Glob`, AGY in plan mode) have no shell. They check
 reuse with Grep and Read, against the findings the author wrote.
 
+A schema or code from another repo is evidence, not a spec. Test each element against the
+feature, keep only what it needs, and record each decision (`backend-database/references/schema-design.md` §7).
+
 ## 2. Research
 
 When the change adds a business rule, a workflow, or a new library, find known practice first:

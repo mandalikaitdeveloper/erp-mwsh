@@ -29,6 +29,12 @@ supplierRoute.post(
 - `requireSystem` (`src/middleware/system.ts`) limits a route to system positions.
 - Public routes live only in `src/modules/auth/` (login, refresh, logout) and `/health`.
   Self-service routes under `modules/application/me/` scope every query to the token's account.
+- Exception, **authenticated-only**: a self-service handler under `modules/application/me/` has no
+  `requirePerm` (BSEC001 skips that folder). It reads or writes only rows of the token's account
+  (S05). Use it for "my profile", "change my password", "my address". Do not use it when a
+  permission key fits, or when the handler reaches another account's row.
+- Tests for the exception: 401 without a token; own-row scope (another account's id → 404). There
+  is no 403 test, because there is no permission.
 
 ## S02 — Activity log on every mutation (R002)
 
