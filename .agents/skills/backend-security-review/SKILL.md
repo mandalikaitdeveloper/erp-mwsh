@@ -5,7 +5,7 @@ description: Security gate for backend changes (apps/api, packages/shared) after
 
 # Backend Security Review (Gate)
 
-This is a **fixed gate**: run it, report the findings to the user, and wait for their go-ahead (under the `orchestrator`, the disposition of each finding in the review loop replaces the go-ahead, flow §5)
+On the Standard and Full tiers this is a **fixed gate**: run it, report the findings to the user, and wait for their go-ahead (under the `orchestrator`, the disposition of each finding in the review loop replaces the go-ahead, flow §5)
 before you continue to the next layer or apply fixes.
 Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
 finding.
@@ -225,5 +225,6 @@ Re-review: <what was re-checked after the fixes>
 Status: PASS
 ```
 
-`Status: PASS` only when no 🔴 finding remains. Then stop and wait for the user, or, under the
+`Status: PASS` only when no 🔴 finding remains. Fast security check (flow §2.1): with no high or medium finding, continue without a stop.
+Standard and Full: then stop and wait for the user, or, under the
 `orchestrator`, end with `Outcome: checkpoint`.

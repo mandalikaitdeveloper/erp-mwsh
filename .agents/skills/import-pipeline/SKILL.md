@@ -5,7 +5,7 @@ description: File import end to end, backend and frontend in one skill — uploa
 
 # Import Pipeline (backend + frontend)
 
-Every file import uses one pipeline: **preview → execute → status**. A synchronous
+Every row import into Postgres uses one pipeline: **preview → execute → status**. A synchronous
 `createMany` in a request is forbidden. Large files hit the HTTP timeout, a retry is not
 idempotent, and the user sees no progress.
 
@@ -17,7 +17,15 @@ worker (src/worker.ts)       → parse payload → read cache → chunked bulk u
 FE polling                   → GET  /import/status/:import_id → state + progress + result, owner only
 ```
 
-**File types.** The API accepts **CSV only** today (`GetUploadedFile` MIME allowlist in
+**Outlet JSON variant.** The outlet Sales/BARDAT upload (`apps/api/src/modules/application/outlet/upload/`)
+is the one exception. It is **preview → execute without a worker or a status step**: the API
+reads a JSON file (`GetUploadedJsonFile`), keeps the preview session in Redis per owner, and
+`execute` writes the rows synchronously to local JSON storage (`src/lib/outlet-json-storage.ts`,
+`atomic-json-file.ts`: Redis period lease, file mutex, revision and master recheck, atomic
+rename, replay receipt). It writes no Postgres rows. Use it as the reference only for a new
+upload into that storage; the CSV, BullMQ, and status rules below do not apply to it.
+
+**File types.** The CSV pipeline accepts **CSV only** today (`GetUploadedFile` MIME allowlist in
 `apps/api/src/lib/get.file.ts`; tests assert that `.xlsx` gets 400). XLSX import is not
 built. If a user needs it, it is an open decision: parse in the worker, never in the API (C01).
 
@@ -30,7 +38,7 @@ Use it for:
 
 Do not use it for:
 - A single-file document upload (PO term documents, attachments) → `file-upload`. The outlet
-  Sales/BARDAT JSON upload is a data import (preview → execute) and stays in this skill;
+  Sales/BARDAT JSON upload is a data import (Outlet JSON variant above) and stays in this skill;
   `file-upload` owns only the multipart helper it shares (`src/lib/get.file.ts`).
 - A CSV or print download → `export-csv`.
 - A Google Sheets mirror after the import → `sheet-sync` (the worker only enqueues one resync-all).
