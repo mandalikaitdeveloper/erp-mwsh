@@ -189,7 +189,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           PERMISSIONS.inventory.issuanceChannelManage,
         ],
         items: [
-          { label: "MASTER" },
           {
             title: "Produk Jadi (FG)",
             icon: Boxes,
@@ -556,7 +555,11 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "QC",
         icon: CheckCircle2,
-        perm: [PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.issueRead, PERMISSIONS.qc.handoverRead],
+        perm: [
+          PERMISSIONS.qc.incomingRead,
+          PERMISSIONS.qc.issueRead,
+          PERMISSIONS.qc.handoverRead,
+        ],
         items: [
           {
             title: "Incoming",
@@ -684,8 +687,16 @@ const BLOCKED_SUBMODULES = new Set([
 ]);
 
 export function isPathActive(pathname: string, target: string) {
-  if ((target === "/outlet/sales" || target === "/outlet/bardat") && pathname.startsWith(target + "/upload")) return false;
-  if (target === "/outlet/sales" && pathname.startsWith("/outlet/sales/safety-stock")) return false;
+  if (
+    (target === "/outlet/sales" || target === "/outlet/bardat") &&
+    pathname.startsWith(target + "/upload")
+  )
+    return false;
+  if (
+    target === "/outlet/sales" &&
+    pathname.startsWith("/outlet/sales/safety-stock")
+  )
+    return false;
   if (target === "/") return pathname === "/";
   if (pathname === target) return true;
   if (pathname.startsWith(target + "?")) return true;

@@ -98,6 +98,7 @@ function ColumnHeader({ pinned, value, drag, children, ...props }: {
     "data-column-id": string;
     "data-pin-side"?: string;
     colSpan?: number;
+    rowSpan?: number;
     children: ReactNode;
 }) {
     return pinned ? <th {...props}>{children}</th> : <Reorder.Item as="th" value={value} drag={drag} {...props}>{children}</Reorder.Item>;
@@ -118,6 +119,12 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
     const renderedRows = virtualRows ? virtualRows.items.map((item) => rows[item.index]) : rows;
     const colSpan = table.getVisibleLeafColumns().length;
     const layoutKey = table.getVisibleLeafColumns().map((column) => `${column.id}:${column.getIsPinned() || ""}`).join("|");
+    // Grouped headers: an ungrouped leaf column spans every header row (rowSpan), so only the group
+    // label sits above its leaf columns. Drag reorder works only on a single header row.
+    const headerDepth = table.getHeaderGroups().length;
+    const canDrag = enableReorder && headerDepth === 1;
+    const spanned = new Set<string>();
+    const firstLeafId = table.getVisibleLeafColumns()[0]?.id;
     return (
         <table className="w-full border-collapse border border-border">
             <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
@@ -135,31 +142,47 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                         }}
                         as="tr"
                     >
-                        {headerGroup.headers.map((header, index) => (
+                        {headerGroup.headers.flatMap((placed, index) => {
+                            let header = placed;
+                            let rowSpan = 1;
+                            if (placed.isPlaceholder) {
+                                let leaf = placed;
+                                while (leaf.isPlaceholder && leaf.subHeaders.length === 1) leaf = leaf.subHeaders[0]!;
+                                if (!leaf.isPlaceholder && leaf.subHeaders.length === 0) {
+                                    header = leaf;
+                                    rowSpan = headerDepth - groupIndex;
+                                    spanned.add(leaf.column.id);
+                                }
+                            } else if (spanned.has(placed.column.id)) {
+                                return [];
+                            }
+                            return [
                             <ColumnHeader
                                 key={header.id}
                                 value={header.column.id}
                                 pinned={!!header.column.getIsPinned()}
-                                drag={enableReorder && !header.column.getIsPinned() ? "x" : false}
+                                drag={canDrag && !header.column.getIsPinned() ? "x" : false}
                                 aria-labelledby={header.isPlaceholder ? undefined : `${headerId}-${groupIndex}-${index}`}
                                 data-column-id={header.column.id}
                                 data-pin-side={header.column.getIsPinned() || undefined}
                                 colSpan={header.colSpan}
+                                rowSpan={rowSpan}
                                 className={cn(
                                     "whitespace-nowrap px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
-                                    table.getHeaderGroups().length === 1 && "sticky top-0",
+                                    headerDepth === 1 && "sticky top-0",
                                     "border-b border-r border-border bg-muted text-muted-foreground",
                                     "transition-colors duration-200",
-                                    enableReorder && !header.column.getIsPinned() && "cursor-grab active:cursor-grabbing",
+                                    canDrag && !header.column.getIsPinned() && "cursor-grab active:cursor-grabbing",
                                     header.column.id === "select" ?
                                         "w-10 px-2 text-center bg-muted" :
                                         "z-1",
                                     index === 0 && "rounded-tl",
                                     index === headerGroup.headers.length - 1 &&
                                         "rounded-tr",
+                                    header.colSpan > 1 && "py-1.5 text-center",
                                     header.column.columnDef.meta?.headerClassName,
                                     pinClass(header.column.getIsPinned(), true),
-                                    stickyFirstColumn && index === 0 && "sticky left-0 z-20 bg-muted",
+                                    stickyFirstColumn && ((index === 0 && groupIndex === 0) || header.column.id === firstLeafId) && "sticky left-0 z-20 bg-muted",
                                 )}
                             >
                                 {header.isPlaceholder ? null : (
@@ -168,6 +191,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                             id={`${headerId}-${groupIndex}-${index}`}
                                             className={cn(
                                                 "flex flex-1 items-center gap-1",
+                                                header.colSpan > 1 && "justify-center",
                                                 header.column.getCanSort() &&
                                                     "cursor-pointer select-none",
                                             )}
@@ -186,8 +210,9 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                         {header.column.id !== "select" && header.column.columns.length === 0 && header.column.getCanPin() && <ColumnPinControl column={header.column} />}
                                     </div>
                                 )}
-                            </ColumnHeader>
-                        ))}
+                            </ColumnHeader>,
+                            ];
+                        })}
                     </Reorder.Group>
                 ))}
             </thead>

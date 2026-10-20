@@ -27,4 +27,12 @@ describe("FGStockColumns", () => {
         btn.click();
         expect(onSort).toHaveBeenCalledWith("name");
     });
+
+    test("groups the condition balances under KONDISI and has no TERSEDIA column", () => {
+        const columns = FGStockColumns({ sortBy: "code", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [] });
+        const group = columns.find((c) => c.id === "stock_condition");
+        expect(group?.header).toBe("KONDISI");
+        expect((group && "columns" in group ? group.columns : [])?.map((c) => c.id)).toEqual(["good_qty", "reject_qty"]);
+        expect(columns.some((c) => c.id === "available_qty")).toBe(false);
+    });
 });
