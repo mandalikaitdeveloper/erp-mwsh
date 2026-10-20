@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponseRMStockSummaryDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
+import { formatQuantity } from "@/lib/utils";
 
 function monthsAgoFromPeriod(periodMonth: string, now: Date): number {
     const [y, m] = periodMonth.split("-").map(Number);
@@ -48,15 +49,15 @@ function row0MonthColumns(periodMonth?: string, periodMonthTo?: string): ColumnD
                 <div className="tabular-nums flex flex-col gap-0.5">
                     <div className="flex items-center gap-1">
                         <span className="text-[10px] text-muted-foreground uppercase font-medium">Fisik</span>
-                        <span className="text-sm font-bold text-foreground">{mon.total_qty.toLocaleString()}</span>
+                        <span className="text-sm font-bold text-foreground">{formatQuantity(mon.total_qty)}</span>
                     </div>
                     <div className="text-[10px] text-muted-foreground font-medium">
-                        Avail: {((mon.available_qty ?? mon.good_qty) ?? 0).toLocaleString()}
+                        Avail: {formatQuantity((mon.available_qty ?? mon.good_qty) ?? 0)}
                     </div>
                     <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground">
-                        <span className="text-success font-medium">G: {(mon.good_qty ?? 0).toLocaleString()}</span>
-                        <span className="text-warning font-medium">H: {(mon.hold_qty ?? 0).toLocaleString()}</span>
-                        <span className="text-destructive font-medium">R: {(mon.reject_qty ?? 0).toLocaleString()}</span>
+                        <span className="text-success font-medium">G: {formatQuantity(mon.good_qty ?? 0)}</span>
+                        <span className="text-warning font-medium">H: {formatQuantity(mon.hold_qty ?? 0)}</span>
+                        <span className="text-destructive font-medium">R: {formatQuantity(mon.reject_qty ?? 0)}</span>
                     </div>
                 </div>
             );

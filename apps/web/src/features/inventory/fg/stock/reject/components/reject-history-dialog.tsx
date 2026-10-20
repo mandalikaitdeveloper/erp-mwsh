@@ -22,6 +22,7 @@ import {
 import { useDebounce } from "@/shared/hooks";
 import { useRejectFGQuery } from "../use.reject";
 import type { ResponseRejectFGDTO } from "@erp/shared/inventory/fg/stock/reject/reject.schema";
+import { formatNumber } from "@/lib/utils";
 
 interface Props {
     open: boolean;
@@ -133,7 +134,7 @@ export function FGRejectHistoryDialog({ open, onOpenChange, onSelectReject }: Pr
                                             {item.location.name} ({item.location.type})
                                         </TableCell>
                                         <TableCell className="text-right font-mono text-xs font-bold text-foreground">
-                                            {item.qty.toLocaleString()}
+                                            {formatNumber(item.qty)}
                                         </TableCell>
                                         <TableCell className="text-center">
                                             <Badge
