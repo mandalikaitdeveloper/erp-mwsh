@@ -26,6 +26,12 @@ Public endpoints are only `/api/auth/*` (login, refresh, logout) and `/health`. 
 clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, and
 `requireScope(scope)`, never a user token.
 
+**S01 exception, authenticated-only.** A self-service route under `modules/application/me/`
+("my profile", "change my password", "my address") has no `requirePerm`; BSEC001 skips that
+folder. It reads or writes only rows of the token's account, and another account's row returns
+404 (S05). Use it only when no permission key fits. Tests: 401 without a token, and own-row
+scope. No 403 test (`../backend-dev-flow/references/rules/security.md` → S01).
+
 ## Add a permission (checklist A)
 
 1. Add the key to `CATALOG` in `packages/shared/src/rbac/permissions.ts`:
@@ -70,7 +76,8 @@ Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded acco
 
 - [ ] No token → 401.
 - [ ] Token **without** the key and `is_system: false` → 403. A system token bypasses
-      `requirePerm`, so it can never prove a 403.
+      `requirePerm`, so it can never prove a 403. (Not for a route under `me/`: it has no
+      permission. Test 401 and own-row scope instead.)
 - [ ] Token with exactly the needed key (`is_system: false`) → success. Use the system token only
       for setup and broad happy paths; it hides a wrong key choice.
 - [ ] A read-only token on a write route → 403.
@@ -81,7 +88,7 @@ Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded acco
 
 | Mistake | Result | Fix |
 |---|---|---|
-| Route without `requirePerm` | Any active user can call it; `check:security` fails (BSEC001) | `requirePerm` first; a 403 test per endpoint |
+| Route without `requirePerm` | Any active user can call it; `check:security` fails (BSEC001) | `requirePerm` first; a 403 test per endpoint, except a route under `me/` (S01 exception) |
 | Read key on a write route | Read-only users can write | Map action → key (checklist B) |
 | 403 test token with `is_system: true` | The test gets 200, or passes for the wrong reason | 403 tokens are always `is_system: false` |
 | Scope check returns 403 | Confirms that the id exists | Return 404 |

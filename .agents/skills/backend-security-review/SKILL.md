@@ -43,6 +43,8 @@ BSEC rules below by hand.
 
 - [ ] Every route registration has `requirePerm(key)` or `requireAnyPerm(...)` as its first
       middleware (BSEC001). Public routes exist only in `modules/auth/` and `/health`.
+      Exception: a self-service route under `modules/application/me/` touches only the token's
+      account rows (S01 exception, S05). BSEC001 skips that folder.
 - [ ] The key matches the action: read / create or write / update / delete / restore; sensitive
       actions use their own key. Sub-routes (`/import/*`, `/export`, `/report/*`, `/sheet/*`,
       `/:slug/<action>`) included.

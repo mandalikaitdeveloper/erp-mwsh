@@ -133,6 +133,8 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
 - [ ] `requirePermission`: `is_system`, wildcard `*`, and a `SUPER_ADMIN_ROLES` role pass.
 - [ ] Sidebar: `filterSidebarGroups` with a predicate that denies the key hides the entry.
 - [ ] `<Can>` / `usePermissions`: renders children with the key, `fallback` without it.
+- [ ] A screen under `(application)/me/` (authenticated-only) has no `requirePermission` test.
+      The shell guard test covers it.
 - [ ] Permission-hidden UI with risk: a component test renders the screen with a user without
       the write key and checks that the button is absent (FQ02).
 - [ ] Auth plumbing changes: `resolveAuthToken` rethrows 429 and returns `null` for 401;

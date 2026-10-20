@@ -146,6 +146,8 @@ describe("/api/app/suppliers", () => {
 - Tokens come from `encryptAccess` with the seeded accounts `TEST_SUPERADMIN_ID` and
   `TEST_STAFF_ID` (`src/test/setup.ts`). An arbitrary `sub` fails `requireActive` with 401.
 - A 403 test uses `is_system: false`; a system token bypasses `requirePerm` (T02).
+- A route under `me/` (S01 exception) has no 403 test. Test own-row scope instead: another
+  account's id → 404.
 - Assert `res.status` explicitly. Parse the body with the shared schema when the shape matters.
 - Rate limiting is off under `NODE_ENV=test`; do not test it through the global limiter.
 

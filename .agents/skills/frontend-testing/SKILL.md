@@ -112,6 +112,11 @@ bun run --cwd apps/web test src/test/master-unit/unit.service.test.ts
 bun run --cwd apps/web gate                                 # conventions + arch + typecheck + test:logic
 ```
 
+## Concurrency and idempotency
+
+A frontend test proves that one action sends one request. It does not prove that the backend
+deduplicates. That proof is a backend test (T07, T08).
+
 ## Browser and E2E gate (FQ06)
 
 Vitest cannot produce visual evidence and cannot exercise the real auth guard. Browser runs hit

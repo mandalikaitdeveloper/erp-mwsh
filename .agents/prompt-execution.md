@@ -51,7 +51,7 @@ Follow the repository execution workflow. Required:
     Never run a recursive delete on a product path (flow §8.1).
 11. Follow test-first rules: backend services and endpoints (`backend-testing`); frontend API
     functions, loaders, mutations, schemas, and helpers (`frontend-testing`). Presentation-only UI
-    needs visual evidence (`docs/testing/browser-ui.md`). Ask before any browser or E2E run.
+    needs visual evidence (`docs/testing/browser-ui.md`). Ask before any browser or E2E run (FQ06).
 12. After each task, run its `Verification` and show the output.
 13. Fixed gates stop in both modes. The security gates (`backend-security-review`,
     `frontend-security-review`) run in this session. The code review gate is the CODE review by

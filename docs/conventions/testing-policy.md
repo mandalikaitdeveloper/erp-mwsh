@@ -13,6 +13,7 @@ is needed for the presentation workflow below.
 | Backend jobs | Enqueue, idempotent `jobId`, lock acquire and release, progress, retry, and failure recovery (`backend-jobs`) |
 | Stock, money, or status changes | Concurrency test with parallel calls that asserts the invariant; conflict paths (P2002, guarded `update`) return the documented status |
 | List and detail queries | No query per row (N+1): assert the query count or the batch shape for 1 and many rows |
+| Modules with an `Abuse cases` table | One test per row (T11). The table is in `docs/modules/<module>/README.md` |
 | Prisma migrations | `bun run --cwd apps/api test:migration` on a disposable `_test` database: migration contracts and query plans |
 | Shared Zod contracts | RED → GREEN at the canonical `packages/shared` source: parse, reject, boundary values, normalization, and serialization. Do not repeat schema tests in the frontend only to test imports |
 | Frontend services | RED → GREEN: request mapping, response unwrap, `ApiClientError`, SSR behavior, and the auth boundary (401 refresh, 403) |
