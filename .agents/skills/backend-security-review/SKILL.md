@@ -204,7 +204,7 @@ Routes reviewed: N (list)
 <the report block from `owasp.md`, every line filled>
 
 ### ✅ Checked, no issue
-- Authorization: N routes gated with 401/403 tests; M self-service routes under `me/` (S01 exception) with 401 and own-row scope tests
+- Authorization: N routes gated with 401/403 tests; M self-service routes under `modules/application/me/` that touch only the token's account rows (S01 exception), with 401 and own-row scope tests
 - SQL and N+1: ...
 - Fraud and integrity: ...
 

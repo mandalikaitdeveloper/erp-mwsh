@@ -17,8 +17,8 @@ Declare every index that Prisma can express in schema.prisma, and read each migr
 
 ## Guard
 
-`backend-database` done checklist (read every `migration.sql`; no unintended `DROP INDEX`); `migrate dev --create-only` before apply.
+`.agents/skills/backend-database/SKILL.md` → Done checklist (read every `migration.sql`; no unintended `DROP INDEX`); `migrate dev --create-only` before apply.
 
 ## Evidence
 
-Commit 6cc58d29 on `bugfix/main-baseline-gaps` declares both indexes; `prisma migrate diff` is then empty. This branch does not hold that commit yet. An expression index or a `CHECK` stays in migration SQL only (`schema-design.md` §2).
+Commit 6cc58d29 on `bugfix/main-baseline-gaps` declares both indexes; `prisma migrate diff` is then empty. This branch does not hold that commit yet. An expression index or a `CHECK` stays in migration SQL only (`.agents/skills/backend-database/references/schema-design.md` §2).

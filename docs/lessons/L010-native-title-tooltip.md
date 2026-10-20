@@ -17,7 +17,7 @@ Never use a title attribute as a tooltip in features or routes; use CSS truncati
 
 ## Guard
 
-`frontend-verify` step 6c (`verify-greps.ts`, test case `<span title=...>`); `frontend-ui` → native control ban.
+`.agents/skills/frontend-verify/SKILL.md` step 6c (`scripts/verify-greps.ts`, test case `<span title=...>`); `.agents/skills/frontend-ui/SKILL.md` → native control ban.
 
 ## Evidence
 

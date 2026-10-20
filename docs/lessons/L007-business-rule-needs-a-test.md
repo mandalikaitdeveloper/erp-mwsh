@@ -17,7 +17,7 @@ Before the security gate, map every business rule to a test name; a rule with no
 
 ## Guard
 
-`feature-plan` checklist (acceptance criteria and business rules map to `Verification`); `backend-security-review` checklist (business-rule-to-test map).
+`.agents/skills/feature-plan/SKILL.md` checklist (acceptance criteria and business rules map to `Verification`); `.agents/skills/backend-security-review/SKILL.md` checklist (business-rule-to-test map).
 
 ## Evidence
 

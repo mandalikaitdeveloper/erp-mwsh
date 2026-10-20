@@ -17,7 +17,7 @@ When the test comes after the code, break the code once and see the test fail.
 
 ## Guard
 
-`docs/conventions/testing-policy.md` RED → GREEN; `feature-execute` §3; the ledger row names the mutation.
+`docs/conventions/testing-policy.md` RED → GREEN; `.agents/skills/feature-execute/SKILL.md` §3; the ledger row names the mutation.
 
 ## Evidence
 

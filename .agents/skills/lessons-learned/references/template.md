@@ -20,7 +20,7 @@ write the assumption.
 
 ## Rule
 
-One sentence, command form, at most 25 words. This is the line that goes into a skill or a
+One sentence, command form, at most 20 words. This is the line that goes into a skill or a
 rule table. It must stand alone without the story above.
 
 ## Guard
@@ -53,17 +53,16 @@ read of several files loses content. The reviewer must then refuse to approve.
 
 ## Rule
 
-Split a cross-model review into slices of at most 30 files, and tell the reviewer to read one
-file per command in parts of 150 lines.
+Split a cross-model review into slices of at most 30 files, read in parts of 150 lines.
 
 ## Guard
 
 `.agents/skills/lessons-learned/references/review-lessons.md` → "Slices and reads";
-`.agents/prompt-review.md` rule 7.
+`.agents/prompt-review.md` rule 8.
 
 ## Evidence
 
-The RUST-TURBO admin-auth code review records, rounds 1 to 4 (another repo).
+In the RUST-TURBO repo: `docs/reviews/2026-10-20-admin-auth-code-r1.md` to `code-r4.md`.
 ```
 
 ## Writing rules
