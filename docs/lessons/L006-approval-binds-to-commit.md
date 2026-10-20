@@ -13,11 +13,11 @@ An approval names one commit. A later change to a file in that slice makes the a
 
 ## Rule
 
-After a fix, review the slice that holds the changed files again; keep the other approvals and write the slice, round, and commit table.
+After a fix, review again only the slice with the changed files; record slice, round, and commit.
 
 ## Guard
 
-`.agents/prompt-review.md` rule 4; `lessons-learned/references/review-lessons.md` → Approvals bind to a commit.
+`.agents/prompt-review.md` rule 4; `.agents/skills/lessons-learned/references/review-lessons.md` → Approvals bind to a commit.
 
 ## Evidence
 

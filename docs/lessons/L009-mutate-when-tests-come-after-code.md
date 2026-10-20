@@ -13,7 +13,7 @@ A test that never failed proves nothing. RED was skipped because the code alread
 
 ## Rule
 
-When the test comes after the code, break the code on purpose once, see the test fail, then restore it, and say so in the ledger.
+When the test comes after the code, break the code once and see the test fail.
 
 ## Guard
 

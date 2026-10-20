@@ -17,7 +17,7 @@ Treat BLOCKED with zero findings as unread, fix the author-side cause, and run t
 
 ## Guard
 
-`.agents/prompt-review.md` rule 8; `lessons-learned/references/review-lessons.md` → A BLOCKED reply is not an approval.
+`.agents/prompt-review.md` rule 8; `.agents/skills/lessons-learned/references/review-lessons.md` → A BLOCKED reply is not an approval.
 
 ## Evidence
 

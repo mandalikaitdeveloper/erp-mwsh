@@ -13,11 +13,11 @@ A running agent session keeps the skill text it loaded first. Workers and review
 
 ## Rule
 
-After an edit to a skill or an agent doc, commit it and start a new agent session before you use the changed text.
+Commit a skill or agent-doc edit, then start a new agent session before you use it.
 
 ## Guard
 
-`AGENTS.md` → Skills; `CLAUDE.md` → Claude Code notes.
+`AGENTS.md` → Skills ("start a new agent session"; workers and reviewers: "launch them after the commit"); `CLAUDE.md` → Claude Code notes.
 
 ## Evidence
 

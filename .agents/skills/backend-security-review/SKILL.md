@@ -204,7 +204,7 @@ Routes reviewed: N (list)
 <the report block from `owasp.md`, every line filled>
 
 ### ✅ Checked, no issue
-- Authorization: all N routes gated, 401/403 tests present
+- Authorization: N routes gated with 401/403 tests; M self-service routes under `me/` (S01 exception) with 401 and own-row scope tests
 - SQL and N+1: ...
 - Fraud and integrity: ...
 

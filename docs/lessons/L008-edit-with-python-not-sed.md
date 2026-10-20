@@ -17,7 +17,7 @@ For a multi-line or quoted edit, write a small Python script with an exact-match
 
 ## Guard
 
-The pattern: `python3 - <<'EOF'` with `s.count(old) == 1` asserted before `replace`.
+None yet. This lesson is the only guard. The pattern: `python3 - <<'EOF'` with `s.count(old) == 1` asserted before `replace`.
 
 ## Evidence
 

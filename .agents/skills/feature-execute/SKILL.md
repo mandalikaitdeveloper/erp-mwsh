@@ -81,9 +81,9 @@ Take tasks in `Depends` order. For each task:
 5. Run the task's `Verification`. Keep the output and the exit code. Follow the bounded
    execution rules in `docs/conventions/testing-policy.md`: run the affected tests first, and
    keep the broad gates for `branch-finish`.
-6. Commit: `<type>(<module>): <T#> <summary>`. One task, one commit.
-7. When the task met an incident (a blocked command, a wrong assumption, a retry, a user
-   correction), write the lesson now (`lessons-learned`): `find` first, then `new` or an update.
+6. Did the task meet an incident (a blocked command, a wrong assumption, a retry, a user
+   correction)? Then write the lesson now (`lessons-learned`). Run `find` first, then `new` or an update.
+7. Commit: `<type>(<module>): <T#> <summary>`. One task, one commit. A lesson of the task goes into this commit.
 8. Add a ledger row to the plan (format: `docs/ai-development-flow.md` §7). Commit the row with
    the next task commit, or alone as `docs(<module>): ledger`. The plan's ledger is always
    writable for the plan owner, outside every task's `Files`. A subagent does not write the

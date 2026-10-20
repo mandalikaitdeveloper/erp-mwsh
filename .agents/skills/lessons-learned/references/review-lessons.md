@@ -38,7 +38,7 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 ## A rule change must reach every place that cites the rule (L005)
 
 - Four RUST-TURBO review rounds each found one more place without the S01 "authenticated-only"
-  exception: the rule table, the frontend rule, a checklist, the test template, T02.
+  exception. The places were the rule table, the frontend rule, a checklist, the test template, and T02.
 - Before you change a rule, grep its id and its key phrase across `.agents/`, `AGENTS.md`,
   `docs/conventions/`, and `docs/testing/`. Change every hit in one commit.
 

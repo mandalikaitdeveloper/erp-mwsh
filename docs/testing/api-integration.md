@@ -25,7 +25,7 @@ catat hasil keduanya.
 | Happy path | HTTP status eksplisit, response envelope, DTO `safeParse` |
 | Missing/invalid input | 400/422 sesuai route contract, field path/details |
 | Unauthenticated | 401, tidak ada side effect |
-| Authenticated without permission | 403, data tidak bocor. Tidak berlaku untuk route `me/` (S01 exception): uji own-row scope (404) |
+| Authenticated without permission | 403, data tidak bocor. Tidak berlaku untuk route self-service di `modules/application/me/` yang hanya menyentuh baris akun token (S01 exception): uji own-row scope (404) |
 | Missing resource | 404 |
 | State/version conflict | 409, versi/transaction tetap konsisten |
 | Race/unique constraint | Dua request paralel: satu sukses, satu error yang diharapkan |

@@ -97,11 +97,19 @@ test("the check warns about a long sentence and a private path but does not fail
 
 test("findRows matches any keyword in the row, ignoring case", () => {
     createLesson(dir, input);
-    createLesson(dir, { ...input, slug: "second", title: "Second", keywords: ["sqlx"], rule: "Run the sqlx check." });
+    createLesson(dir, { ...input, slug: "second", title: "Second", keywords: ["prisma"], rule: "Run the prisma check." });
 
     expect(findRows(dir, ["HEREDOC"]).map((r) => r.id)).toEqual(["L001"]);
-    expect(findRows(dir, ["sqlx", "backtick"]).map((r) => r.id)).toEqual(["L001", "L002"]);
+    expect(findRows(dir, ["prisma", "backtick"]).map((r) => r.id)).toEqual(["L001", "L002"]);
     expect(findRows(dir, ["nothing"])).toEqual([]);
+});
+
+test("findRows skips a retired lesson", () => {
+    createLesson(dir, input);
+    const index = join(dir, "README.md");
+    writeFileSync(index, readFileSync(index, "utf8").replace("| active |", "| retired |"));
+
+    expect(findRows(dir, ["heredoc"])).toEqual([]);
 });
 
 test("renderEntry keeps the five sections in order", () => {

@@ -13,7 +13,7 @@ Both indexes existed only in migration SQL. Prisma compares the schema with the 
 
 ## Rule
 
-Declare every index of a migration in schema.prisma, and read each generated migration.sql for an unintended DROP INDEX.
+Declare every index that Prisma can express in schema.prisma, and read each migration.sql for DROP INDEX.
 
 ## Guard
 
@@ -21,4 +21,4 @@ Declare every index of a migration in schema.prisma, and read each generated mig
 
 ## Evidence
 
-Commit 6cc58d29 on `bugfix/main-baseline-gaps` declares both indexes; `prisma migrate diff` is empty.
+Commit 6cc58d29 on `bugfix/main-baseline-gaps` declares both indexes; `prisma migrate diff` is then empty. This branch does not hold that commit yet. An expression index or a `CHECK` stays in migration SQL only (`schema-design.md` §2).

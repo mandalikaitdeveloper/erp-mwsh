@@ -17,7 +17,7 @@ In a browser check, wait for a visible element or a URL, never for networkidle.
 
 ## Guard
 
-`frontend-testing/scripts/browser_session.py` (no `networkidle`); `frontend-testing/references/patterns.md`.
+`.agents/skills/frontend-testing/scripts/browser_session.py` (no `networkidle`); `.agents/skills/frontend-testing/references/patterns.md`.
 
 ## Evidence
 

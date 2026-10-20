@@ -13,7 +13,7 @@ A native tooltip is the fastest fix for truncated text, and the agent forgot the
 
 ## Rule
 
-Do not add a title attribute for a tooltip in src/features or src/app; truncate with CSS or use the shadcn Tooltip (DS-N02).
+Never use a title attribute as a tooltip in features or routes; use CSS truncation or shadcn Tooltip.
 
 ## Guard
 

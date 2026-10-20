@@ -36,7 +36,7 @@ The commit that fixed it, the review file that found it, or the test that proves
 ## Worked example
 
 ```markdown
-# L003 — Keep one review slice under 30 files
+# L002 — Keep one review slice under 30 files
 
 Date: 2026-10-20 · Area: review · Source: review · Status: active
 Keywords: codex, BLOCKED, truncated, slice, review prompt
@@ -48,9 +48,8 @@ rounds answered the same for 46-file slices, with "output truncated" in Limitati
 
 ## Cause
 
-The reviewer reads files through a shell whose output is cut after about 150 lines. A file list
-that needs more than one such read per file, or a batch read of several files, loses content,
-and the reviewer must then refuse to approve.
+The reviewer reads files through a shell whose output is cut after about 150 lines. A batch
+read of several files loses content. The reviewer must then refuse to approve.
 
 ## Rule
 
@@ -64,7 +63,7 @@ file per command in parts of 150 lines.
 
 ## Evidence
 
-`docs/reviews/2026-10-20-admin-auth-code-r1.md` to `code-r4.md`.
+The RUST-TURBO admin-auth code review records, rounds 1 to 4 (another repo).
 ```
 
 ## Writing rules

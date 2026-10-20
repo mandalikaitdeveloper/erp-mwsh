@@ -45,10 +45,11 @@ Rules:
 7. The reviewer reports every finding it sees in one reply, not only the first or the most
    severe. Run the DESIGN and PLAN reviewers at effort `high`. In the 2026-10-20 flow trial, a
    PLAN reviewer at effort `medium` found one new medium finding per round for 6 rounds.
-8. Build the prompt from the review lessons (`lessons-learned/references/review-lessons.md`):
-   slices of at most 30 files; one file per read in parts of 150 lines; deleted files listed
-   apart; only existing records named; a `BLOCKED` reply fixed on the author side and run again;
-   an approval bound to its commit. After every round, write the lessons the round taught.
+8. Build the prompt from the review lessons (`lessons-learned/references/review-lessons.md`).
+   Use slices of at most 30 files. Tell the reviewer to read one file per command, 150 lines at
+   a time. List deleted files apart. Name only records that exist. Fix a `BLOCKED` reply on the
+   author side and run again. Bind each approval to its commit. After every round, write the
+   lessons the round taught.
 
 ## Prompt
 

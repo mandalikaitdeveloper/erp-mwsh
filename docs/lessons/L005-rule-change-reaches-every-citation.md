@@ -13,11 +13,11 @@ The author changed the rule row and the skill in front of it. Other files cite t
 
 ## Rule
 
-Before you change a rule, grep its id and key phrase across .agents, AGENTS.md, docs/conventions, and docs/testing, and change every hit in one commit.
+Before you change a rule, grep its id and key phrase repo-wide, and change every hit together.
 
 ## Guard
 
-`lessons-learned/references/review-lessons.md` → A rule change must reach every place that cites the rule. ERP commit of this lesson ported the S01 exception to every T02 and 403 citation.
+`.agents/skills/lessons-learned/references/review-lessons.md` → A rule change must reach every place that cites the rule. ERP commit of this lesson ported the S01 exception to every T02 and 403 citation.
 
 ## Evidence
 

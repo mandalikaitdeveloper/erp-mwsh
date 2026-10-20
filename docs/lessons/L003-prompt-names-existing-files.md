@@ -17,7 +17,7 @@ List deleted files apart from the slice files, and write the record of round N b
 
 ## Guard
 
-`.agents/prompt-review.md` rule 8; `lessons-learned/references/review-lessons.md` → The prompt names only files that exist.
+`.agents/prompt-review.md` rule 8; `.agents/skills/lessons-learned/references/review-lessons.md` → The prompt names only files that exist.
 
 ## Evidence
 

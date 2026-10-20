@@ -17,7 +17,7 @@ Give `codex exec` its prompt from a file on stdin, as the transports reviewer ro
 
 ## Guard
 
-`orchestrator/references/transports.md` §2 reviewer row (`- < "$SPEC"`); `lessons-learned/references/review-lessons.md` → The reviewer process ends.
+`.agents/skills/orchestrator/references/transports.md` §2 reviewer row (`- < "$SPEC"`); `.agents/skills/lessons-learned/references/review-lessons.md` → The reviewer process ends.
 
 ## Evidence
 

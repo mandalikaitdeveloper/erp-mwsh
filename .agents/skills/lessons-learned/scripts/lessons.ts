@@ -125,6 +125,7 @@ export function createLesson(dir: string, input: LessonInput): string {
 export function findRows(dir: string, keywords: string[]): IndexRow[] {
     const needles = keywords.map((k) => k.toLowerCase());
     return readIndexRows(dir).filter((row) => {
+        if (row.status === "retired") return false;
         const hay = `${row.area} ${row.rule} ${row.keywords}`.toLowerCase();
         return needles.some((n) => hay.includes(n));
     });

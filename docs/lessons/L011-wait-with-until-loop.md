@@ -17,7 +17,7 @@ To wait for a file or a process, run one background command with an until loop; 
 
 ## Guard
 
-The pattern: `until [ -s FILE ] || ! pgrep -f codex >/dev/null; do sleep 5; done` in one background command.
+For review waits: `.agents/skills/lessons-learned/references/review-lessons.md` → The reviewer process ends. For other waits: none yet. The pattern: `until [ -s FILE ] || ! pgrep -f codex >/dev/null; do sleep 5; done` in one background command.
 
 ## Evidence
 

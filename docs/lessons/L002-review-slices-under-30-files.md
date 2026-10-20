@@ -13,11 +13,11 @@ The reviewer reads files through a shell whose output is cut after about 150 lin
 
 ## Rule
 
-Split a cross-model review into slices of at most 30 files, and tell the reviewer to read one file per command in parts of 150 lines.
+Split a cross-model review into slices of at most 30 files, read in parts of 150 lines.
 
 ## Guard
 
-`lessons-learned/references/review-lessons.md` → Slices and reads; `.agents/prompt-review.md` rule 8.
+`.agents/skills/lessons-learned/references/review-lessons.md` → Slices and reads; `.agents/prompt-review.md` rule 8.
 
 ## Evidence
 

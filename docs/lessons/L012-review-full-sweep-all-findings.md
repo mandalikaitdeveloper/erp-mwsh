@@ -17,7 +17,7 @@ Run a cross-model review at effort high that reports every finding in one reply;
 
 ## Guard
 
-`.agents/prompt-review.md` rule 7; `orchestrator/references/review-loop.md` step 7.
+`.agents/prompt-review.md` rule 7; `.agents/skills/orchestrator/references/review-loop.md` step 7.
 
 ## Evidence
 
