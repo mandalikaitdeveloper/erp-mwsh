@@ -123,6 +123,15 @@ const CHECKS: Check[] = [
         roots: ["src/features/", "src/app/", "src/components/"],
         exclude: (f) => (!includeUi && isUi(f)) || isPrint(f) || isTest(f),
     },
+    {
+        id: "6h",
+        rule: "L017 number formatting without a locale (use formatNumber / formatQuantity from lib/utils)",
+        // toLocaleString() and Intl.NumberFormat() with no first argument pick the browser locale,
+        // so the separators differ per machine. A locale string or a variable as the first argument passes.
+        pattern: /\btoLocaleString\(\s*\)|\bNumberFormat\(\s*\)/,
+        roots: ["src/features/", "src/app/", "src/components/"],
+        exclude: (f) => isPrint(f) || isTest(f),
+    },
 ];
 
 type Line = { file: string; line: number; text: string };

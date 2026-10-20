@@ -47,6 +47,8 @@ test.each([
     ["6g", `<div className="rounded-xl" />`],
     ["6g", `<div className="rounded-[4px]" />`],
     ["6g", `<div className="bg-white text-black" />`],
+    ["6h", "<span>{qty.toLocaleString()}</span>"],
+    ["6h", "const f = new Intl.NumberFormat();"],
 ])("%s flags %s", (id, body) => {
     const { code, out } = run(feature(body));
     expect(out).toContain(`[${id}]`);

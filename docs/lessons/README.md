@@ -31,3 +31,6 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L014 | 2026-10-20 | database | Declare every index that Prisma can express in schema.prisma, and read each migration.sql for DROP INDEX. | DROP INDEX, migrate dev, drift, partial unique, trigram, schema.prisma | active |
 | L015 | 2026-10-20 | frontend | In a browser check, wait for a visible element or a URL, never for networkidle. | networkidle, playwright, vite, browser_session, timeout | active |
 | L016 | 2026-10-20 | tooling | Give `codex exec` its prompt from a file on stdin, as the transports reviewer row shows; never leave stdin open. | codex, stdin, hang, background, review | active |
+| L017 | 2026-10-20 | frontend | Never call toLocaleString() or Intl.NumberFormat() without a locale; use formatNumber or formatQuantity from lib/utils. | toLocaleString, Intl.NumberFormat, locale, id-ID, thousands, separator, formatNumber | active |
+| L018 | 2026-10-20 | frontend | Before you report a UI change, compare the screenshot with the mockup the user chose, cell by cell. | screenshot, mockup, header | active |
+| L019 | 2026-10-20 | shell | Run plain git commit; never pass -c core.hooksPath. The repo has no Git hooks. | git, commit, hooksPath, permission, denied, hooks | active |
