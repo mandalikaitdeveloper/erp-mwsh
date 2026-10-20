@@ -124,7 +124,7 @@ export function OutletStockCard({
                 </div>
 
                 {data && (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                         <InfoTile
                             icon={<Boxes className="size-3.5 text-primary" />}
                             label="SKU berstok"
@@ -148,12 +148,6 @@ export function OutletStockCard({
                             label="Reject"
                         >
                             {formatQty(data.summary.reject_qty)}
-                        </InfoTile>
-                        <InfoTile
-                            icon={<Hash className="size-3.5 text-primary" />}
-                            label="Tersedia"
-                        >
-                            {formatQty(data.summary.available_qty)}
                         </InfoTile>
                         <InfoTile
                             icon={<Calendar className="size-3.5 text-muted-foreground" />}
