@@ -134,8 +134,11 @@ The contract-lock commit (`docs/ai-development-flow.md` §6.2) holds the Prisma 
 `@erp/shared` schemas, enums, and permission keys, with `bun run --cwd packages/shared gate`,
 `bun run check:parity`, and `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green.
 The frontend track starts from that commit. The BE re-export and each route land with their real
-handler; never register a placeholder route. `bun scripts/check-parity.ts --strict` stays green: shared enums
-equal Prisma enums, and each frontend feature has a backend module.
+handler; never register a placeholder route. `bun run check:parity` (enum parity) is green at the
+lock. Module parity needs the backend `*.route.ts`, so `bun scripts/check-parity.ts --strict` can
+warn in the `fe` worktree until the `be` track merges. It must be green after the merge
+(`orchestrator` O7, `branch-finish` §2): shared enums equal Prisma enums, and each frontend feature
+has a backend module.
 
 ## URL conventions
 

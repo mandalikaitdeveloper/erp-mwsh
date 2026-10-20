@@ -93,10 +93,11 @@ One row per track. A worker writes only its `May write` paths.
 - Files in `docs/ai-development-flow.md` §6.3 have exactly one owner in the plan.
 - `contract` owns `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`,
   `packages/shared/src/<module>/`, `packages/shared/src/enums.ts`, the permission registry
-  (`packages/shared/src/rbac/permissions.ts`), and the route registration
-  (`<module>.route.ts`, `app.routes.ts`) until the contract SHA exists. After that, `be` owns
+  (`packages/shared/src/rbac/permissions.ts`) until the contract SHA exists. After that, `be` owns
   them. A contract change after the lock goes through `be` and pauses `fe`.
-- `be` owns `apps/api/src/modules/application/<module>/` and `apps/api/src/test/<module>/`.
+- `be` owns `apps/api/src/modules/application/<module>/` (the route registration in
+  `<module>.route.ts` included), `apps/api/src/modules/application/app.routes.ts`, and
+  `apps/api/src/test/<module>/`. The contract track never writes a route (flow §6.2).
   `fe` owns its feature folder, its routes under `apps/web/src/app/(application)/<module>/`,
   its tests under `apps/web/src/test/<module>/`, and the generated
   `apps/web/src/routeTree.gen.ts`.
