@@ -182,7 +182,7 @@ OWASP Top 10:2025 and API Top 10:2023 map to these rules in `rules/owasp.md`; ev
 | ID | Rule | Enforced by |
 |---|---|---|
 | T01 | MUST test every exported service function: success plus every business error it can throw (`statusCode` and `code`) | review |
-| T02 | MUST have at least one route test per endpoint through `app.request()`; protected endpoints also test 401 and 403 | review |
+| T02 | MUST have at least one route test per endpoint through `app.request()`; protected endpoints also test 401 and, when they check a permission, 403. An authenticated-only route (S01 exception) tests 401 and own-row scope, and has no 403 test | review |
 | T03 | MUST start a bug fix with a test that fails for the bug | review |
 | T04 | MUST use the real test Postgres and Redis (`src/test/preload.ts`); MUST NOT mock Prisma; `spyOn` only external IO | review |
 | T05 | MUST NOT use `.skip`, `.only`, `.todo`, delete assertions, or loosen a gate to make it pass | review |

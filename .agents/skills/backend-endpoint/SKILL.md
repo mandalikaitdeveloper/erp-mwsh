@@ -81,7 +81,8 @@ Add the filter to the Query schema in `@erp/shared` (`z.enum(...)` for closed se
 ### 7. Tests and gates
 
 - Service test: success + each new error (T01).
-- Route test: success, 401, 403 (non-system token), and the main 4xx (T02).
+- Route test: success, 401, 403 (non-system token), and the main 4xx (T02). An authenticated-only
+  route under `me/` has 401 and own-row scope, no 403 (S01 exception).
 - Standard/Full path → `backend-security-review`, then `backend-code-review` (gate rules in
   `backend-dev-flow` → Execution mode and gates). Fast path (`backend-dev-flow` §1): no code review gate; production source still runs
   the Fast security check (`docs/ai-development-flow.md` §2.1).

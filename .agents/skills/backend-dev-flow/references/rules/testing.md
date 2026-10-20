@@ -19,7 +19,8 @@ For each endpoint, at least:
   `body.status === "success"`) and the response shape;
 - no token → 401;
 - a token without the permission **and** `is_system: false` → 403. A system token bypasses
-  `requirePerm`, so it can never prove a 403;
+  `requirePerm`, so it can never prove a 403. An authenticated-only route (S01 exception) checks no
+  permission. It has the 401 test and an own-row scope test (another account's id → 404), and no 403 test;
 - one validation or business error asserting the status (422 from `validate`, or the module's code).
 
 ## T03 — Bug fix starts red

@@ -47,6 +47,9 @@ Run backend tests through the package script: `bun run --cwd apps/api test <path
 
 ## 4. Trace the cause
 
+Before the first hypothesis, run `bun .agents/skills/lessons-learned/scripts/lessons.ts find <error words>`. A hit is the first
+hypothesis.
+
 1. Follow the code path from the entry (route, controller, service, worker, query hook) to the
    failing point. Use CodeGraph first (`docs/conventions/discovery.md` §1): `codegraph_explore`
    through MCP, or `codegraph explore`, `codegraph callers`, and `codegraph impact` from the CLI
@@ -130,6 +133,7 @@ Verification: <verify report>
 Security: <findings and dispositions, or "none — checked: <what>">
 Review: <docs/reviews/... file and verdict, or "none (user decision)">
 Related risks: <sibling cases not covered, if any>
+Lesson: <L0NN (`lessons-learned`), or "none — <reason: a one-step slip, a product decision>">
 ```
 
 ## Stop rules

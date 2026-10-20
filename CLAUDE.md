@@ -17,5 +17,8 @@
   one. The index (`.codegraph/`) is gitignored; the main checkout has one, and a new worktree
   needs `codegraph init`. If the MCP server is not connected, use the CLI:
   `codegraph explore "<symbol or question>"` (`docs/conventions/discovery.md` §1).
+- A mistake, a blocked command, a review finding, or a user correction becomes a lesson
+  (`lessons-learned`, `docs/lessons/`). Read the lessons before work starts. Auto-memory does not
+  replace it: other agents and models cannot read auto-memory.
 - Auto-memory is a hint for this agent only. Move a decision that still holds into the repo docs
   (`docs/conventions/discovery.md` §3).

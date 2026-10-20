@@ -122,7 +122,7 @@ One row per track. A worker writes only its `May write` paths.
 - [ ] No `fe` task can start before the contract SHA (Full with a frontend track).
 - [ ] Every file in §6.3 that the plan touches has one owner.
 - [ ] No two tracks list the same path.
-- [ ] Every acceptance criterion from the module docs maps to a task's `Verification`.
+- [ ] Every acceptance criterion and every business rule from the module docs maps to a task's `Verification` (L007).
 - [ ] The last task updates the module docs.
 - [ ] `Execution Context` exists. Roster answers are copied; undecided fields and
       `Execution mode` are `PENDING`.

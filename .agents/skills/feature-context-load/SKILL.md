@@ -90,7 +90,11 @@ Find the track from the request or the path:
    §1). A new worktree needs `codegraph init` first. List the shared primitives the track must
    reuse, one line each.
 
-5. **Anti-patterns.** List the headings and rule IDs of
+5. **Lessons.** Run `bun .agents/skills/lessons-learned/scripts/lessons.ts find <layer> <module> <tool>` with the words of this
+   track (for example `prisma migration`, `vitest form`). List the hits, one line each. Read the
+   ones that touch the first task.
+
+6. **Anti-patterns.** List the headings and rule IDs of
    `backend-dev-flow/references/anti-patterns.md` (BE) or
    `frontend-dev-flow/references/anti-patterns.md` (FE), one line each. The agent reads the
    file when a rule applies to its task.
@@ -114,6 +118,9 @@ One message:
 ### Neighbor reference: `<neighbor>` (shape: <shape>)
 [BE] **Route:** [endpoints, requirePerm] **Controller:** [validated input, status codes, logActivity] **Service:** [signatures, transaction use] **Schema:** [re-exported names]
 [FE] **Service:** [function signatures] **Queries:** [queryOptions keys] **Hook:** [use.<leaf> exports] **Route:** [validateSearch, loader, list mode] **Component:** [pattern]
+
+### Lessons (from `docs/lessons/`)
+[one line per hit: id and rule; or "no match"]
 
 ### Anti-patterns (active)
 [one line per anti-pattern: rule ID and heading]

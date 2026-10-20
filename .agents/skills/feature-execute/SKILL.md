@@ -82,11 +82,13 @@ Take tasks in `Depends` order. For each task:
    execution rules in `docs/conventions/testing-policy.md`: run the affected tests first, and
    keep the broad gates for `branch-finish`.
 6. Commit: `<type>(<module>): <T#> <summary>`. One task, one commit.
-7. Add a ledger row to the plan (format: `docs/ai-development-flow.md` §7). Commit the row with
+7. When the task met an incident (a blocked command, a wrong assumption, a retry, a user
+   correction), write the lesson now (`lessons-learned`): `find` first, then `new` or an update.
+8. Add a ledger row to the plan (format: `docs/ai-development-flow.md` §7). Commit the row with
    the next task commit, or alone as `docs(<module>): ledger`. The plan's ledger is always
    writable for the plan owner, outside every task's `Files`. A subagent does not write the
    plan. It puts its rows in its final report, and the coordinator copies them in.
-8. When the plan's `GitHub tracking` is `yes`: `github-tracking` → Task committed
+9. When the plan's `GitHub tracking` is `yes`: `github-tracking` → Task committed
    (`issue tick`). A failed tick is reported in the ledger row, not retried; the commit stands.
    Pipeline workers never tick (no network, no keychain in the sandbox): the orchestrator ticks
    each task after it accepts the worker report, together with the ledger row.
@@ -111,7 +113,8 @@ After the last task of a track:
    `backend-security-review` for `apps/api` scope and `frontend-security-review` for
    `apps/web` scope.
 2. Fix the accepted findings test-first. Rerun the affected checks. Write each disposition under
-   its finding in the same file.
+   its finding in the same file. An accepted finding that shows a wrong habit, not a one-off
+   slip, becomes a lesson (`lessons-learned`).
 3. Last track only, plan owner: run the plan's `docs` tasks now. Without a `docs` task, make the
    status edits (`branch-finish` §3: module docs items `implemented`, `docs/prd/README.md`
    rows). Commit them. The last CODE review must see them (flow §7).
@@ -163,7 +166,7 @@ before you dispatch again or take over its work.
 | Failure | Response |
 |---|---|
 | RED test passes before the code exists | The test is wrong or the behavior already exists. Fix the test or tell the user |
-| Verification fails | `bug-fix` §1–§6 only. Skip its §7–§8: the task's `Verification` and the track gates cover the fix. Put the root cause in the ledger row. Do not stack guesses |
+| Verification fails | `bug-fix` §1–§6 only. Skip its §7–§8: the task's `Verification` and the track gates cover the fix. Put the root cause in the ledger row and write the lesson (`lessons-learned`). Do not stack guesses |
 | Three failed fixes for one problem | Stop. Report the attempts and the evidence |
 | Contract change needed after the lock | Stop the `fe` track. The `be` owner changes the contract and records a new SHA |
 | Tool or service missing (bun, Postgres, Redis) | Report the step that cannot run. The task is not done |

@@ -93,7 +93,7 @@ say that it is a self-review, and be stricter, not looser.
 | D12 | Conditional write with `count` check, or locked check-then-act; `expected_version` | Read status without a lock then a plain update; `count` ignored |
 | D13 | Each invariant has `@unique`, partial unique, or `CHECK` | Service-only check |
 | D14 | Check-then-act in one transaction with `FOR UPDATE` or an advisory lock; fixed lock order | Read and write in separate transactions, or a new lock outside the documented order |
-| T01/T02 | Tests per function and per endpoint incl. 401/403 (`is_system: false`) | Missing |
+| T01/T02 | Tests per function and per endpoint incl. 401/403 (`is_system: false`; an authenticated-only route under `me/` (S01 exception) tests 401 and own-row scope, no 403) | Missing |
 | T04 | Real test database; `spyOn` only for external IO | Prisma mocked, or `mock.module` on a shared module |
 | T07 | Race test for stock, money, status | Missing |
 | T08 | Idempotency tests: replay, conflict, parallel, per actor | Missing for an S11 endpoint |

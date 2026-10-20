@@ -345,6 +345,11 @@ reply does not mean that a worker failed: check its status before you launch it 
 | Test target is not the authorized database or Redis index | Stop before any write or migration. Fix the environment first |
 | Three failed fixes for one problem | Stop and question the design with the user |
 
+Every failure in this table, every accepted finding of another model's review, and every user
+correction ends in a lesson (`lessons-learned`). A lesson is one rule in `docs/lessons/`, moved
+into the skill, rule, or check where the next agent meets it. `branch-finish` §3 checks that each
+incident of the branch has one. Lessons are repo files, so every agent and model family reads them.
+
 ## 8.1 Scratch files and probes
 
 Never create a probe, a fixture for a script test, or a temporary file under `apps/`,

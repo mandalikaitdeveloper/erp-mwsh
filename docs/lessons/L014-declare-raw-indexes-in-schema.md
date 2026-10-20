@@ -1,0 +1,24 @@
+# L014 — Declare every index in schema.prisma
+
+Date: 2026-10-20 · Area: database · Source: verify · Status: active
+Keywords: DROP INDEX, migrate dev, drift, partial unique, trigram, schema.prisma
+
+## Symptom
+
+In the flow trial, `prisma migrate dev` proposed `DROP INDEX` for `units_name_trgm_idx` and `supplier_materials_one_preferred_per_rm`.
+
+## Cause
+
+Both indexes existed only in migration SQL. Prisma compares the schema with the database and drops what the schema lacks.
+
+## Rule
+
+Declare every index of a migration in schema.prisma, and read each generated migration.sql for an unintended DROP INDEX.
+
+## Guard
+
+`backend-database` done checklist (read every `migration.sql`; no unintended `DROP INDEX`); `migrate dev --create-only` before apply.
+
+## Evidence
+
+Commit 6cc58d29 on `bugfix/main-baseline-gaps` declares both indexes; `prisma migrate diff` is empty.

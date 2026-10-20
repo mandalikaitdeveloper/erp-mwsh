@@ -37,7 +37,7 @@ and `pr view` are safe to pre-approve.
 | Moment | Skill that calls it | Action |
 |---|---|---|
 | Plan approved | `feature-plan` step 8 | `labels ensure`; `milestone create` (title = plan file name without the date); one `issue create` per track from `templates/issue-track.md`, body written to a temp file outside the repo; write the numbers into the plan's `## GitHub` section. If the plan already has a `## GitHub` block with numbers, do not create again |
-| Task committed | `feature-execute` step 3.8 | `issue tick --number <track issue> --task <T#>` |
+| Task committed | `feature-execute` step 3.9 | `issue tick --number <track issue> --task <T#>` |
 | Gates closed | `branch-finish` step 2 | `issue tick --task G1` (security) and `--task G2` (code review) per track issue |
 | PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes, and `Milestone: #<n>`. Split mode track PR: `--base <feature branch>` |
 | PR merged | `branch-finish` step 6 | `issue close` for any track issue still open; `milestone close` when every track issue is closed |

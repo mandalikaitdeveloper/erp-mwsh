@@ -22,6 +22,7 @@ cause.
 → Read only the affected files, make the change, add or adjust its test, run `backend-verify`.
 A Fast change to `apps/api/src/` still needs the Fast security check (`docs/ai-development-flow.md` §2.1): the
 checklist on the diff and the evidence file; it stops only for a high or medium finding.
+Fast path too: run `bun .agents/skills/lessons-learned/scripts/lessons.ts find <tool> <layer>` before the edit.
 
 **Standard/Full path** — any tier above Fast (`docs/ai-development-flow.md` §2). Continue with steps 2–4.
 

@@ -88,7 +88,8 @@ The actor's access is read from the database in the transaction, never from toke
 - [ ] Keys in `CATALOG` (read, create/update or write, delete, restore, and a key per sensitive action).
 - [ ] `requirePerm` on every route, sub-routes included (preview, status, export, report, sheet, actions).
 - [ ] Keys written in `docs/modules/<module>/api.md` before the BE and FE tracks start.
-- [ ] Route tests: 401, 403 (`is_system: false`), success with the exact key.
+- [ ] Route tests: 401, 403 (`is_system: false`), success with the exact key. An authenticated-only
+      route under `me/` (S01 exception): 401 and own-row scope, no 403.
 - [ ] The frontend gates the route, the write actions, and the sidebar entry (`frontend-auth`).
 - [ ] An `fe` task classifies each new key in `apps/web/src/features/rbac/permission/permission-scopes.ts`;
       otherwise `src/test/rbac/permission-scopes.test.ts` fails (`SKILL.md` → checklist A, step 7).

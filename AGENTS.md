@@ -253,8 +253,9 @@ archunit tests in `apps/api/src/test/arch/`. The most important:
 - No explicit `any`, `as any`, `Record<string, any>`, or bare `Function`.
 - Long work (imports, sheet sync, forecast runs) runs in a BullMQ worker registered in
   `src/worker.ts`, with a Redis `SET NX` lock released in `finally`.
-- Tests use a real Postgres and Redis (`bun test --serial`); each endpoint tests 401 and 403
-  and its main error paths.
+- Tests use a real Postgres and Redis (`bun test --serial`); each endpoint tests 401, and 403
+  when it checks a permission, and its main error paths. A self-service route under `me/` tests
+  own-row scope instead of 403 (S01 exception).
 
 ## Frontend rules (summary)
 
@@ -296,6 +297,7 @@ important:
 | `docs/App/<module>/`, `apps/api/docs/` | Legacy module and API docs; read them as input, write new docs in `docs/modules/<module>/` |
 | `docs/plans/` | One plan per change: tasks, ownership, Execution Context, ledger (`feature-plan`) |
 | `docs/reviews/` | Cross-agent review records and the security evidence files that CI reads (`*-security.md`, flow §7) |
+| `docs/lessons/` | Lessons learned: one rule per mistake or incident, with its guard (`lessons-learned`) |
 | `docs/superpowers/` | Legacy plans, specs, and reviews (history, read only) |
 
 ## Testing policy
@@ -384,6 +386,7 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | `feature-execute` | Run an approved plan task by task: skill, RED, GREEN, Verification, commit, ledger, gates |
 | `bug-fix` | Root cause first: failing test, one hypothesis at a time, smallest fix, escalate tier when needed |
 | `branch-finish` | Fresh verify, docs current, readiness level, push and PR only on go-ahead |
+| `lessons-learned` | Record a mistake or incident as one rule in `docs/lessons/`, and read the lessons before work starts (`find`, `new`, `check`) |
 | `orchestrator` | Multi-agent run: roster, Orca or CLI transport, worktree per track, review loops, report |
 | `feature-context-load` | Context primer per track: module docs, plan tasks, contract, neighbor module, anti-patterns |
 | `backend-dev-flow` | Entry point for all backend work: fast/full path, preflight, layer → skill map, rule catalog |

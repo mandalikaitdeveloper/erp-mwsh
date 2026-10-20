@@ -34,6 +34,11 @@ BSEC rules below by hand.
 
 ## Checklist
 
+### 0. Business rules
+
+- [ ] Every business rule of the module docs names at least one test. A rule with no test is
+      not implemented (L007). List the gaps before the walk.
+
 ### 1. Authorization (S01, S05)
 
 - [ ] Every route registration has `requirePerm(key)` or `requireAnyPerm(...)` as its first
@@ -45,7 +50,8 @@ BSEC rules below by hand.
       the service; out of scope returns 404.
 - [ ] The actor comes from `c.get("user")`, never from the body or the path (S10).
 - [ ] 401 and 403 route tests exist for each protected endpoint; the 403 token has
-      `is_system: false`.
+      `is_system: false`. An authenticated-only route under `me/` (S01 exception) has the 401
+      test and an own-row scope test (another account's id → 404), and no 403 test.
 
 ### 2. SQL (D04, D05, D09)
 

@@ -9,7 +9,7 @@ is needed for the presentation workflow below.
 
 | Scope | Required approach |
 | --- | --- |
-| Backend services, routes, bug fixes | RED → GREEN → REFACTOR. `bun test` against a real Postgres and Redis (`apps/api/src/test/`); route tests through `app.request` with success, 401, 403, and the main 4xx |
+| Backend services, routes, bug fixes | RED → GREEN → REFACTOR. `bun test` against a real Postgres and Redis (`apps/api/src/test/`); route tests through `app.request` with success, 401, 403 (only where a permission is checked), and the main 4xx |
 | Backend jobs | Enqueue, idempotent `jobId`, lock acquire and release, progress, retry, and failure recovery (`backend-jobs`) |
 | Stock, money, or status changes | Concurrency test with parallel calls that asserts the invariant; conflict paths (P2002, guarded `update`) return the documented status |
 | List and detail queries | No query per row (N+1): assert the query count or the batch shape for 1 and many rows |

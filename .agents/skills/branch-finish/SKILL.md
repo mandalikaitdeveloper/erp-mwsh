@@ -74,6 +74,8 @@ Check these. The status edits were made before the last CODE review round (`feat
 - A change with UI scope has its UIT document in `docs/testing/<scope>-fe-uit.md`, or the plan
   records `N/A — no user-facing UI`.
 - The plan: every ledger row filled; the review records in `docs/reviews/` are linked.
+- `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a failed command, a retry, or an
+  accepted review finding names a lesson or says `no lesson`.
 
 After the approval, add only ledger rows and `docs/reviews/` files. Commit them with
 `docs(<module>): finish <topic>`. A missing status edit now is a change after the approval:
