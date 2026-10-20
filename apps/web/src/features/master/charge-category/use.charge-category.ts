@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useDebounce } from "@/shared/hooks";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import * as chargeCategoryService from "./charge-category.service";
@@ -91,11 +91,13 @@ export function useChargeCategoryTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const sortBy = search.sortBy ?? "name";
     const sortOrder = search.sortOrder ?? "asc";

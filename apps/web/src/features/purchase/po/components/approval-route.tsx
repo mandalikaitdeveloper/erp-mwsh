@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback } from "react";
 import { PurchaseOrderApprovalTable } from "./po-approval-table";
 import { usePurchaseOrderApprovalQuery } from "../use.po";
 import { PurchaseApprovalFilterBar } from "./po-approval-filter-bar";
@@ -6,7 +6,7 @@ import {
     QueryPurchaseOrderApprovalSchema,
     type QueryPurchaseOrderApprovalDTO,
 } from "@erp/shared/purchase/po/po.schema";
-import { useQueryParams, useDebounce } from "@/shared/hooks";
+import { useQueryParams, useDebouncedUrlInput } from "@/shared/hooks";
 
 export function validatePurchaseOrderApprovalSearch(search: Record<string, unknown>): QueryPurchaseOrderApprovalDTO {
     return QueryPurchaseOrderApprovalSchema.parse(search);
@@ -15,24 +15,13 @@ export function validatePurchaseOrderApprovalSearch(search: Record<string, unkno
 export function PurchaseOrderApprovalPage({ search }: { search: QueryPurchaseOrderApprovalDTO }) {
     const { batchSet } = useQueryParams();
     
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    const lastCommittedSearch = useRef(search.search);
-
-    useEffect(() => {
-        const committedSearch = debouncedSearch || undefined;
-        if (committedSearch !== lastCommittedSearch.current) {
-            lastCommittedSearch.current = committedSearch;
-            batchSet({ search: committedSearch, page: "1" });
-        }
-    }, [debouncedSearch, batchSet]);
-
-    useEffect(() => {
-        if (search.search !== lastCommittedSearch.current) {
-            lastCommittedSearch.current = search.search;
-            setSearchInput(search.search ?? "");
-        }
-    }, [search.search]);
+    const commitSearch = useCallback(
+        (value: string) => {
+            batchSet({ search: value || undefined, page: "1" });
+        },
+        [batchSet],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const state = {
         search: searchInput,

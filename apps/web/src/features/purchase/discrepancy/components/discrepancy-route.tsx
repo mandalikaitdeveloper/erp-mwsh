@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useDebounce, useQueryParams } from "@/shared/hooks";
+import { useCallback } from "react";
+import { useDebouncedUrlInput, useQueryParams } from "@/shared/hooks";
 import { QueryPurchaseOrderDiscrepancySchema, type QueryPurchaseOrderDiscrepancyDTO } from "@erp/shared/purchase/discrepancy/discrepancy.schema";
 import { usePurchaseOrderDiscrepancyQuery } from "../use.discrepancy";
 import { PurchaseOrderDiscrepancyFilterBar } from "./discrepancy-filter-bar";
@@ -9,28 +9,10 @@ export const validatePurchaseOrderDiscrepancySearch = (search: Record<string, un
 
 export function PurchaseOrderDiscrepancyPage({ search }: { search: QueryPurchaseOrderDiscrepancyDTO }) {
   const { batchSet } = useQueryParams();
-  const [input, setInput] = useState(search.search ?? "");
-  const debounced = useDebounce(input, 400);
-  const last = useRef(search.search);
-  const syncingFromRoute = useRef(false);
-  useEffect(() => {
-    if (search.search !== last.current) {
-      syncingFromRoute.current = true;
-      setInput(search.search ?? "");
-      last.current = search.search;
-    }
-  }, [search.search]);
-  useEffect(() => {
-    if (syncingFromRoute.current) {
-      syncingFromRoute.current = false;
-      return;
-    }
-    const value = debounced || undefined;
-    if (value !== last.current) {
-      last.current = value;
-      batchSet({ search: value, page: "1" });
-    }
-  }, [batchSet, debounced]);
+  const commitSearch = useCallback((value: string) => {
+    batchSet({ search: value || undefined, page: "1" });
+  }, [batchSet]);
+  const { value: input, setValue: setInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
   const query = usePurchaseOrderDiscrepancyQuery(search);
   const page = search.page ?? 1;
   const take = search.take ?? 25;
