@@ -1,0 +1,174 @@
+---
+name: branch-finish
+description: 'Closes a branch when every plan task and gate is done, or after bug-fix: fresh backend-verify and frontend-verify, the security and parity checks, docs and ledger check, an honest readiness level, then push and a PR through the github-tracking script only on the user''s go-ahead. Use for "tutup branch", "bikin PR", "siap merge", "finish the branch". Not for progress in the middle of a plan.'
+---
+
+# Branch Finish
+
+"Done" is a claim about the final code, with evidence from this session.
+
+## 1. Gate
+
+- [ ] Every plan task has a ledger row with a commit (or the bug report exists).
+- [ ] The security and code review gates of every touched track are closed, with
+      dispositions recorded.
+- Fast tier (no plan): skip the two items above. The verify output goes in the PR body. A
+  change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
+  `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
+  the final commit.
+- Bug tier (`bugfix`, `hotfix`, no plan): the bug report replaces the ledger. The security gate
+  is closed by its `Security:` section; the code review gate by the `bug-fix` §7 review file at
+  the final commit (or `Review: none (user decision)`, or the user's hotfix decision).
+- [ ] `git status --short` is clean, or shows only files you will commit now.
+- [ ] The branch has a job-type prefix (`docs/ai-development-flow.md` §2.0), never `main`:
+      `bun scripts/check-protected-branch.ts --branch "$(git branch --show-current)"` exits 0.
+- [ ] Every commit subject is Conventional Commits:
+      `bun scripts/check-commit-msg.ts --range origin/main..HEAD` exits 0. The repo has no
+      Git hooks (flow §8.2), so this step is the check. The script skips subjects that start
+      with `Merge`, `Revert`, `fixup!`, or `squash!` (`scripts/check-commit-msg.ts:27`), so a
+      track merge keeps git's default message (`orchestrator` O7).
+
+A failed item stops here. Go back to `feature-execute` or `bug-fix`.
+
+## 2. Verify fresh
+
+Run the full gate for each touched track on the final commit:
+
+- `apps/api`, `packages/shared` → `backend-verify`
+- `apps/web` → `frontend-verify`
+- Both when the contract changed (`apps/api/prisma/`, `packages/shared/src/`, route types in
+  `apps/api/src/rpc.ts`).
+
+Then run the two repo checks that CI also runs, on the final commit:
+
+1. `bun run check:security` — required when the branch changes production source under
+   `apps/api/src/` or `apps/web/src/` (test files and `/test/` folders do not count). The
+   script scans the diff from `main` to `HEAD` for the BSEC and FSEC patterns. It also needs a
+   security evidence file in that diff:
+   `docs/reviews/<date>-<topic>-<track>-security.md`, with the lines
+   `Scope:` (naming `apps/api` and/or `apps/web`), `Findings:`, `Remediation:`,
+   `Re-review:`, the exact line `Status: PASS`, and the skill name
+   `backend-security-review` or `frontend-security-review` for each scope.
+   `--base <sha>` and `--head <sha>` change the range.
+2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@erp/shared` enums.
+   Every frontend feature folder and route folder must match a backend module that has a
+   `*.route.ts`.
+
+Earlier output does not count once the code changed after it. A step that cannot run
+(Postgres or Redis down, no `apps/api/.env.test`) makes the readiness
+`Implementation complete` at most; say which step.
+
+When tracking is on, tick the gate boxes of each track issue now (the issue shows them open
+during the build; that is expected): `issue tick --number <n> --task G1` (security) and
+`--task G2` (code review). A failed tick is reported, not retried.
+
+## 3. Docs and records
+
+Check these. The status edits were made before the last CODE review round (`feature-execute`
+§4 step 3, `orchestrator` O7), so the approved commit contains them:
+
+- `docs/modules/<module>/`: items of this change are `implemented`; the plan link is there.
+- `docs/prd/README.md`: the module rows are `implemented` (only rows that exist).
+- The Postman collection (`apps/api/docs/postman/erp-flamboyan.postman_collection.json`) has
+  the new or changed endpoints: `bun run --cwd apps/api postman:validate` exits 0.
+- A change with UI scope has its UIT document in `docs/testing/<scope>-fe-uit.md`, or the plan
+  records `N/A — no user-facing UI`.
+- The plan: every ledger row filled; the review records in `docs/reviews/` are linked.
+- `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a failed command, a retry, or an
+  accepted review finding names a lesson or says `no lesson`.
+
+After the approval, add only ledger rows and `docs/reviews/` files. Commit them with
+`docs(<module>): finish <topic>`. A missing status edit now is a change after the approval:
+make it, then send the new head to the reviewer (`POLICY.md` → Manual merge rule, item 3).
+
+## 4. Readiness
+
+State exactly one level, with the evidence:
+
+| Level | Needs |
+|---|---|
+| Implementation complete | Tasks done; some verification missing — name it |
+| Ready for PR | Fresh full verify green; security and parity checks green; gates closed; docs current |
+| Ready to merge | Ready for PR + every `SOP Gate` job green on the PR head + no open blocking review |
+| Ready to deploy | Ready to merge + migration, rollback, configuration, and observability checks |
+
+Never claim a higher level than the evidence shows. A build does not prove UI behavior.
+
+## 5. Push and PR
+
+Push and PR only when the user says so in this session, or the plan's `Finish` (inline or
+orchestrator roster) says `push + draft PR`. Ask before the push otherwise.
+
+```bash
+git push -u origin <branch>
+bun .agents/skills/github-tracking/scripts/gh.ts pr create --draft --head <branch> \
+  --title "<type>(<module>): <summary>" --body-file <file>      # prints the PR url
+# split mode, track PR: add --base <feature branch>
+bun .agents/skills/github-tracking/scripts/gh.ts pr checks --sha <head sha>   # once; no loop
+```
+
+Right after a push `pr checks` often prints `no check runs` or `in_progress`. Report that as
+"CI pending", never as green. The `Ready to merge` level needs a completed `success` for every
+job of `.github/workflows/sop-gate.yml`: `sop-gate`, `SECURITY QUALITY`,
+`backend-integration`, `frontend-ui`, and `backend-migration`.
+
+The workflow does not use `gh`; the script uses the REST API with the git credential token.
+When the plan's `GitHub tracking` is `yes`, the body ends with `Closes #<issue>` for every
+track issue the PR completes and `Milestone: #<n>` (`github-tracking` → PR opened).
+
+PR body:
+
+```markdown
+## Summary
+<what changed and why, 3–5 lines>
+
+## Scope
+- Tier: <Standard | Full | Bug>
+- Team mode: <solo | split> (`docs/team.md`)
+- Module docs: docs/modules/<module>/
+- Plan: docs/plans/<file>.md
+- Reviews: docs/reviews/<files>
+- Security evidence: docs/reviews/<file>-security.md
+
+## Verification
+<backend-verify and/or frontend-verify report, check:security and check:parity output, as it came out>
+
+## Risks and follow-ups
+- <accepted low findings, unverified steps, open questions>
+```
+
+End the body with the attribution line that the session's commit and PR instructions require.
+
+## 6. Merge
+
+The user merges. GitHub does not enforce the `SOP Gate` jobs on `main`, so before you tell the
+user a PR is ready to merge, check the `POLICY.md` → Manual merge rule items and report each
+one with its evidence: the result of every `SOP Gate` job on the head commit; the approved
+review file and SHA, and the diff comparison when the head moved after the approval (or the
+reviewer-`none` reason); open findings.
+
+With the §4 readiness report, before the push in §5, when the plan says `GitHub tracking: yes`,
+ask the branch cleanup choice once (`github-tracking` → Branch cleanup). A `keep` answer adds a
+ledger `cleanup` row, so commit it before the push and CI runs on that head. When the repo
+setting auto-deletes merged branches, the default applies and the question is skipped:
+
+```text
+Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch
+```
+
+After the user reports the merge: `pr view --number <n>` for the merge SHA; on `2`, restore the
+branch at the head SHA. If the repo's auto-delete is off (`POLICY.md`), ask `hapus branch?`
+instead. Run `git push origin --delete <branch>` only on `ya`; that answer is the go-ahead
+that the Never list requires. When tracking is on, close the track issues still open and the
+milestone when every issue is closed (`github-tracking` → PR merged).
+
+Split mode (`docs/team.md`): a track PR targets `<branch>`, not `main`, and the other
+developer reviews it. Only the final PR from `<branch>` to `main` runs this section in full.
+
+## Never
+
+- Push to `main` or force-push a shared branch.
+- Call a PR ready to merge while one Manual merge rule item fails.
+- Mark the PR ready for review when the readiness is below `Ready for PR`.
+- Delete branches or worktrees without the user's go-ahead. The repo's auto-delete on merge
+  is the one exception; the cleanup question above lets the user keep a branch.

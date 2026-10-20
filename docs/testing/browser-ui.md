@@ -2,7 +2,7 @@
 
 Gunakan resep ini untuk perubahan route, component, form, table, dialog,
 permission visibility, atau responsive behavior. Aturan visual canonical tetap
-berasal dari `apps/web/src/styles.css` dan skill `frontend-ui-design`; dokumen
+berasal dari `apps/web/src/styles.css` dan skill `frontend-ui`; dokumen
 design system formal ditunda sampai keputusan visual disetujui.
 
 ## Setup

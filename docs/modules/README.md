@@ -1,0 +1,34 @@
+# Modules
+
+One folder per module, for the backend and the frontend together. Rules and templates:
+`.agents/skills/module-documentation/`. Product vocabulary: `docs/product-context.md`.
+
+The modules below existed before this flow. Their docs are legacy and stay where they are:
+`docs/App/<module>/` (product PRD and business flow) and `apps/api/docs/application/<module>/`
+(API and frontend integration). A new module, or the next change to an existing module, writes
+`docs/modules/<module>/` with `module-documentation`. Use the legacy docs as input; do not copy
+them in full.
+
+| Module | Status | Purpose | Docs |
+|---|---|---|---|
+| `auth` | implemented | Login, token refresh, logout (PASETO) | legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md` |
+| `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/` |
+| `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
+| `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
+| `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/` |
+| `integration` | implemented | Server-to-server Integration API v1 | legacy: `docs/integration/README.md` |
+| `integration-client` | implemented | Integration clients and keys | legacy: `docs/integration/README.md` |
+| `master` | implemented | Units, sizes, categories, charge categories, exchange rates | legacy: `docs/App/master/`, `apps/api/docs/application/master/` |
+| `inventory` | implemented | FG, RM, stock, issuance, stock condition | legacy: `apps/api/docs/application/inventory/` |
+| `warehouse` | implemented | Warehouses | legacy: `apps/api/docs/application/warehouse/` |
+| `outlet` | implemented | Outlet sales upload, data view, stock, safety stock | legacy: `apps/api/docs/application/outlet/` |
+| `forecast` | implemented | FG and RM forecast runs, settings, recipes | legacy: `apps/api/docs/application/forecast/` |
+| `suppliers` | implemented | Suppliers, fragrance suppliers, import, sheet sync | legacy: `apps/api/docs/application/suppliers/` |
+| `purchase` | implemented | Purchase orders and discrepancies | legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/` |
+| `qc` | implemented | Quality control: incoming, issue, handover, attachments | legacy: `apps/api/docs/application/qc/` |
+
+Cross-module docs in this folder:
+
+| File | Status | Purpose |
+|---|---|---|
+| [`table-reports.md`](table-reports.md) | implemented | CSV and print contract for the list datasets of several modules |

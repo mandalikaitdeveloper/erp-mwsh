@@ -1,133 +1,230 @@
 ---
 name: start-feature
-description: Use when starting any new feature, design session, brainstorming, or planning work in this project, or when unsure of the end-to-end development workflow / order of steps (with or without AI). MUST be invoked before brainstorming or any spec/plan creation begins. Triggers on phrases like "mulai fitur", "rancang ulang", "brainstorm", "desain baru", "buat modul baru", "kita akan bangun", "workflow development", "alur development", "mulai dari mana".
+description: Use when starting any job in this repo — new feature, bug fix, hotfix, refactor, chore, or docs — or any design session, brainstorming, or planning work, or when unsure of the end-to-end development workflow or the order of steps. Detects the job type, its branch prefix, and its entry skill, then asks the run shape and the roster. MUST be invoked before brainstorming or before module docs or a plan are written. Triggers on "mulai fitur", "rancang ulang", "brainstorm", "desain baru", "buat modul baru", "kita akan bangun", "workflow development", "alur development", "mulai dari mana".
 ---
 
 # Start Feature — Branch First
 
-**Iron Law:** No design or code before an active `feature/*` branch.
+**Iron law:** No design and no code before an active branch with the prefix of its job type
+(`docs/ai-development-flow.md` §2.0): `feature/`, `bugfix/`, `hotfix/`, `refactor/`, `chore/`,
+or `docs/`.
 
-Design commits directly on `main` get tangled on PR merge. Branch first, then design.
-Branch model is trunk-based: `main` only. If a task explicitly names a different base
-(e.g. a future `dev` branch once one exists), follow that instruction instead — see
-`docs/ai-development-flow.md` §2.
+Module docs or a plan committed on `main` get tangled with the PR later. Create the branch first,
+then design. The branch model is trunk-based: `main` only. If the task names a different base
+(for example a future `dev` branch), follow that instruction and say so.
 
 ## Flowchart
 
 ```dot
 digraph start_feature {
-    "Check current branch" [shape=box];
-    "Already on feature/*, bugfix/*, hotfix/*?" [shape=diamond];
-    "Proceed to brainstorming" [shape=box];
-    "BLOCK — create branch first" [shape=box];
-    "main up-to-date?" [shape=diamond];
-    "git pull origin main" [shape=box];
-    "Create feature branch" [shape=box];
-    "Confirm branch to user" [shape=box];
+    "Step 0: detect job type" [shape=box];
+    "Branch has a §2.0 prefix?" [shape=diamond];
+    "Another agent in this checkout?" [shape=diamond];
+    "Create a worktree" [shape=box];
+    "Update main, create branch" [shape=box];
+    "Job?" [shape=diamond];
+    "Step 4: run shape + roster" [shape=box];
+    "Design (Full) or plan (Standard)" [shape=box];
+    "bug-fix" [shape=box];
+    "Edit, then verify" [shape=box];
 
-    "Check current branch" -> "Already on feature/*, bugfix/*, hotfix/*?";
-    "Already on feature/*, bugfix/*, hotfix/*?" -> "Proceed to brainstorming" [label="yes"];
-    "Already on feature/*, bugfix/*, hotfix/*?" -> "BLOCK — create branch first" [label="no"];
-    "BLOCK — create branch first" -> "main up-to-date?";
-    "main up-to-date?" -> "git pull origin main" [label="no"];
-    "main up-to-date?" -> "Create feature branch" [label="yes"];
-    "git pull origin main" -> "Create feature branch";
-    "Create feature branch" -> "Confirm branch to user";
-    "Confirm branch to user" -> "Proceed to brainstorming";
+    "Step 0: detect job type" -> "Branch has a §2.0 prefix?";
+    "Branch has a §2.0 prefix?" -> "Job?" [label="yes"];
+    "Branch has a §2.0 prefix?" -> "Another agent in this checkout?" [label="no"];
+    "Another agent in this checkout?" -> "Create a worktree" [label="yes"];
+    "Another agent in this checkout?" -> "Update main, create branch" [label="no"];
+    "Create a worktree" -> "Job?";
+    "Update main, create branch" -> "Job?";
+    "Job?" -> "Step 4: run shape + roster" [label="any job on Standard or Full"];
+    "Job?" -> "bug-fix" [label="bugfix, hotfix"];
+    "Job?" -> "Edit, then verify" [label="Fast feature, Fast refactor, chore, docs"];
+    "Step 4: run shape + roster" -> "Design (Full) or plan (Standard)";
 }
 ```
 
-## Required Steps
+## Required steps
 
-**Step 1 — Check active branch:**
+**Step 0 — Detect the job type** with the table in `docs/ai-development-flow.md` §2.0. The
+current branch prefix wins. State one line and let the user correct it:
+
+```
+Job: <type> · Branch: <prefix>/<short-name> · Entry: <skill> · Reviewer: <agent:model | none> · Team: <solo | split>
+```
+
+`Team` comes from the `Mode:` line in `docs/team.md`. In `split` mode the roster names a
+developer per track and the backend developer owns the contract (`docs/team.md` → Split mode).
+
+Then route:
+- `bugfix`, `hotfix` → steps 1–3 here (branch), then `bug-fix`. Skip step 4; ask the reviewer
+  in the step 0 line.
+- `chore`, `docs` → steps 1–3, then edit. Skip step 4. A `docs` job that touches `.agents/`,
+  the agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/`,
+  and a `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/`,
+  name a reviewer of another model family in the step 0 line (flow §2.0) and run
+  `.agents/prompt-review.md`, stage DESIGN, on the final commit before the PR.
+- `refactor` → steps 1–3. Step 4 on Standard or Full. Design only on Full.
+- `feature` → steps 1–4 (step 4 on Standard or Full).
+- Any job that escalates to Standard or Full runs step 4 before its next edit.
+
+The escalation triggers that move a change off the Fast tier are in
+`docs/ai-development-flow.md` §2: a Prisma schema or migration change, a `@erp/shared`
+contract change, RBAC, auth, or security, transactions or data integrity, cross-module
+behavior, a destructive operation, a materially ambiguous business rule, or a bug with an
+unknown root cause.
+
+**Step 1 — Check the active branch and the working tree.** The repo has no Git hooks
+(`docs/ai-development-flow.md` §8.2), so this step is the only check before the first commit.
+
 ```bash
-git symbolic-ref HEAD --short
+git symbolic-ref --short HEAD
+git status --short
 ```
 
-**Step 2A — Already on `feature/*`, `bugfix/*`, or `hotfix/*`:**
-Proceed directly to brainstorming. No new branch needed.
+**Step 2A — Already on a branch with a §2.0 prefix:** go to step 4 (or the entry of step 0).
+Do not create a new branch.
 
-**Step 2B — On `main` or any other branch:**
+**Step 2B — On `main` or on another branch:** stop and create the branch first.
 
-BLOCK. Run:
-```bash
-git checkout main
-git pull origin main
-git checkout -b feature/<short-kebab-case-name>
+- If another agent session works in this checkout, do not switch its branch. Create a separate
+  worktree (`docs/ai-development-flow.md` §6.1 and §6.4):
+
+  ```bash
+  git worktree add ../ERP-FLAMBOYAN-<short-name> -b <prefix>/<short-name> main
+  ```
+
+  A new worktree has no `apps/api/.env` and no `apps/api/.env.test` (both are gitignored).
+  Copy them from the main checkout before the first backend command. Then:
+  1. Point `.env` `DATABASE_URL` at a development database for this worktree, for example
+     `flamboyan_<short-name>` (`createdb` asks). Never leave it on your own development
+     database: the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`).
+  2. Point `.env.test` `DATABASE_URL` at a `_test` database for this worktree, and set its own
+     `REDIS_DB`. The two `DATABASE_URL` values must differ:
+     `apps/api/src/test/test-environment.ts:18-24` refuses equal targets.
+  3. Run `bunx prisma generate` in `apps/api` before the first type check [Likely].
+
+  Steps and reasons: `orchestrator` O5 "Worktree environment", flow §6.4.
+
+- Otherwise, update `main` and branch from it:
+
+  ```bash
+  git switch main
+  git pull origin main
+  git switch -c <prefix>/<short-name>    # prefix from step 0
+  ```
+
+- If `git status` shows uncommitted changes that are not yours, stop and ask the user.
+
+Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with branches named
+`<user>/<name>`. That name has no §2.0 prefix. For a job branch, create the worktree with
+`git worktree add` as above, or rename the Orca branch to a §2.0 name before the first commit.
+
+**Step 3 — Confirm the branch to the user:**
+
+```
+Active branch: <prefix>/<short-name>
+Worktree: <path>
+Next: <entry skill from step 0>
 ```
 
-**Step 3 — Confirm to user:**
-```
-Active branch: feature/<name>
-Ready to start design.
-```
+**Step 4 — Ask the run shape and the roster (every job on Standard or Full).** Do this before any
+design or plan. It is the only place where the run shape is decided. Never pick it silently.
 
-Then invoke `superpowers:brainstorming`.
+1. Detect the agents (`orchestrator/references/roster.md` §1):
 
-## After the Branch — Full Dev Flow
+   ```bash
+   for c in claude codex agy opencode; do command -v "$c" >/dev/null && "$c" --version; done
+   ```
 
-The branch is step 0. The rest of the flow, run **with AI** (skills) or **manually**:
+2. Ask in ONE message:
 
-| Phase | With AI (skill) | Manual |
-|-------|-----------------|--------|
-| Design | `superpowers:brainstorming` → spec in `docs/superpowers/specs/` | write the spec yourself |
-| Contract *(new module touching both `apps/api` and `apps/web`)* | `module-documentation` → locks the BE↔FE contract in `@erp/shared` before either side writes code | write the contract doc yourself |
-| Plan | `superpowers:writing-plans` → plan in `docs/superpowers/plans/` | break into bite-sized tasks |
-| Build | `superpowers:subagent-driven-development` — **`backend-dev-flow` and `frontend-dev-flow` run in parallel once the Contract step (or the shared schema, if no separate contract doc was needed) is committed — not sequentially** | code each layer, commit per unit |
-| Review | `superpowers:requesting-code-review` | self-review + `backend-code-review` / `frontend-code-review` |
-| Finish | `superpowers:finishing-a-development-branch` → PR to `main` | PR to `main` |
+   ```text
+   Run shape for <topic>? Detected CLIs: <list with versions>
+   1 = Pipeline (orchestrator): several agents, parallel BE and FE tracks in worktrees,
+       cross-agent review loops. Needs two or more model families.
+   2 = Inline: this session builds every track. Another model family still reviews.
+   ```
 
-**Layer order + per-layer skills are NOT repeated here** — they live in `backend-dev-flow`
-(Database → Schema → Service → Controller/Routes → Testing) and `frontend-dev-flow`
-(Schema/DTO → Service → Query-hooks → UI). For BE/FE parallel execution and shared types,
-follow those dev-flow skills as written.
+   Propose `1` when two or more model families are available and the change has a backend and
+   a frontend track, or more than one backend module.
 
-Not a feature? Pick the right entry instead of brainstorming:
-- **Bug** → `superpowers:systematic-debugging` (root cause first, then fix).
-- **Fast-path change** (`docs/ai-development-flow.md` §3.1) → this skill does not apply; edit
-  directly on the current branch. On `main`, branch before committing.
+3. Pipeline → load `orchestrator` now. Its O0 asks the full roster: orchestrator, transport,
+   doc author, doc reviewer, BE executor, FE executor (and other parallel executors), code
+   reviewer, review cap, and finish.
+4. Inline → ask the short roster in the same message as step 2: doc reviewer, code reviewer
+   (`agent:model` + effort), review cap, finish (`stop before push` | `push + draft PR + CI
+   check`, `roster.md` §2). Each reviewer's model family must differ from
+   this session's (`roster.md` §4). Never OpenCode as a reviewer.
+5. GitHub tracking, in the same message for inline runs (a pipeline asks it as roster item 9):
 
-The commit gate is automatic (lefthook): commit-msg = Conventional Commits; pre-commit =
-`turbo run check` on affected packages; pre-push = `turbo run gate` + protected-branch block.
+   ```text
+   Perlu buat issue dan milestone di GitHub, lalu update otomatis saat task selesai? ya / tidak
+   ```
 
-## Naming Rules
+   `ya` → `github-tracking` runs at the moments its table lists, starting after the plan is
+   approved. `tidak` → nothing on GitHub beyond the PR. Record the answer as `GitHub tracking`
+   in the plan's `Execution Context`.
+6. Keep the answers in the session. `feature-plan` writes them into `## Execution Context`.
+   Inline records `Transport: inline`, `Orchestrator: none`, `Main executor: <this session's
+   agent:model>`, `Parallel executors: none`, `Doc author: <this session's agent:model>`, and
+   `Team mode` from `docs/team.md`, plus the answers to step 4.4. `Base commit` and
+   `Environment per track` stay `PENDING`; `feature-execute` §2 fills them.
 
-| Type | Prefix | Example |
-|------|--------|---------|
-| New feature | `feature/` | `feature/inventory-fg` |
-| Non-urgent bug | `bugfix/` | `bugfix/sheet-sync-retry` |
-| Production emergency | `hotfix/` | `hotfix/auth-token-null` |
+Then go to the next phase of the tier in `docs/ai-development-flow.md` §3: Design (Full) or
+Plan (Standard).
 
-- Lowercase kebab-case, 2–4 words
-- No personal names or dates
+## After the branch
 
-## Rationalizations — All Wrong
+The branch is phase 0. `docs/ai-development-flow.md` §3 lists the next phases and their
+skills.
+
+Step 0 routes every job type. A Fast `feature` skips step 4 and the plan: edit on the branch,
+then run `backend-verify` / `frontend-verify`, and the Fast security check when production source
+changed (`docs/ai-development-flow.md` §2.1).
+
+The layer order and the skill per layer are not repeated here. They live in
+`backend-dev-flow` and `frontend-dev-flow`. Backend and frontend tracks run in parallel only
+after the contract lock (flow §6.2), never before it.
+
+## Naming rules
+
+| Job | Prefix | Example | Commit type |
+|---|---|---|---|
+| New feature | `feature/` | `feature/inventory-fg` | `feat` |
+| Bug that is not urgent | `bugfix/` | `bugfix/sheet-sync-retry` | `fix` |
+| Production emergency | `hotfix/` | `hotfix/auth-token-null` | `fix` |
+| Same behavior, new structure | `refactor/` | `refactor/split-po-service` | `refactor`, `perf` |
+| Dependency, toolchain, CI | `chore/` | `chore/bump-prisma-7-9` | `build`, `ci`, `chore` |
+| Docs, skills, agent config | `docs/` | `docs/roster-gate` | `docs` |
+
+- Use lowercase kebab-case with 2–4 words.
+- Do not use personal names or dates.
+
+## Rationalizations — all wrong
 
 | Excuse | Reality |
-|--------|---------|
-| "It's just brainstorming, no code yet" | Spec + plan commits land on the branch. On `main` they pollute the PR. |
-| "I'll switch branch after designing" | Commits already on `main`. Switching branch doesn't move old commits. |
-| "Only 1 file changed" | 1 file directly on `main` = bypass workflow. Create the branch. |
-| "Feature is small, no branch needed" | No exceptions by size. Branches are free. |
-| "I'll create the branch later" | Later = never. Branch now, before design. |
+|---|---|
+| "It is only design, no code yet" | The module docs and plan commits land on the branch. On `main` they pollute the PR. |
+| "I will switch the branch after the design" | The commits are already on `main`. A branch switch does not move them. |
+| "Only one file changes" | One file on `main` bypasses the workflow. Create the branch. |
+| "The feature is small" | No exception by size. Branches cost nothing. |
+| "I will switch the branch in the shared checkout" | Another agent loses its working state. Use a worktree. |
+| "One agent is enough; I skip the roster" | The user decides the run shape. A builder never reviews its own code. |
 
-## Red Flags — STOP
+## Red flags — stop
 
-These mean you're on `main` and need to create a branch first:
-- "OK, let's start..."
-- "First, we'll design..."
-- Calling brainstorming directly without checking branch
+These mean you are about to design on `main`:
+- "OK, let us start..."
+- "First, we design..."
+- You start the design without a branch check.
 
-**Check branch. Always.**
+**Check the branch. Always.**
 
 ## Cross-references
 
-- `superpowers:brainstorming` — invoke AFTER branch is active (design → spec)
-- `superpowers:writing-plans` — spec → implementation plan
-- `superpowers:subagent-driven-development` — execute the plan task-by-task
-- `superpowers:requesting-code-review` — whole-branch review before finishing
-- `superpowers:finishing-a-development-branch` — when feature is done, PR to `main`
-- `superpowers:systematic-debugging` — entry point for bugs (not brainstorming)
-- `backend-dev-flow` / `frontend-dev-flow` — per-layer build order + skills
-- `scripts/check-protected-branch.ts` — hook blocking direct push to `main`
-- `docs/ai-development-flow.md` — canonical lifecycle, branch/base resolution, execution mode
+- `docs/ai-development-flow.md` — tiers, phases, parallel rules
+- `feature-design` — design phase (Full tier)
+- `feature-plan` — plan phase (Standard and Full tier)
+- `feature-context-load` — context primer before the first code task of a track
+- `bug-fix` — entry for `bugfix/` and `hotfix/` jobs
+- `backend-dev-flow` / `frontend-dev-flow` — layer order and skills per layer
+- `scripts/check-protected-branch.ts` — branch-name check that `branch-finish` §1 runs

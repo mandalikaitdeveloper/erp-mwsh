@@ -1,0 +1,96 @@
+# Worker spec
+
+One text block per launch. Write it to a file in the session scratch directory and deliver it
+with `transports.md`. Copy task IDs, skills, rules, files, and commands from the plan. Never
+write them from memory.
+
+## Template
+
+```text
+Target:   Tasks <T..> of <plan path>, track <contract|be|fe|be-<module>|docs>
+Worktree: <absolute path>   Branch: <branch>
+Change:   <one line per task, copied from the plan>
+
+Read first:
+  - AGENTS.md, docs/ai-development-flow.md, the plan, and docs/modules/<module>/.
+  - docs/product-context.md for product-domain work.
+  - Run feature-context-load for this track before the first code task.
+  - In a new worktree, run `codegraph init` once, then use the CodeGraph CLI before grep
+    (docs/conventions/discovery.md §1). Reuse the primitives in the plan's Codebase findings.
+
+Constraints:
+  - Execution mode <1|2>. Base commit <sha>. Contract SHA <sha or "n/a">. Fork SHA <sha>.
+  - REQUIRED SKILL per task — read the full .agents/skills/<name>/SKILL.md before that task:
+      <T4>: <skill-a>, <skill-b>
+  - Rules to meet per task: <T4>: <rule IDs>
+  - Testing: docs/conventions/testing-policy.md. Write the failing test first where it
+    requires TDD (backend, @erp/shared contracts, frontend service, hooks, and logic).
+    Presentation-only UI: visual evidence; ask the orchestrator before any browser run (FQ06).
+  - Test slot: Postgres database <name> (contains _test), REDIS_DB <n>. API port <p>, Vite
+    port <p>. Only this worker uses this slot. apps/api/.env.test points at it. Put
+    `env DATABASE_URL=<db url> REDIS_DB=<n>` on every Prisma command; the Prisma CLI reads only
+    apps/api/.env. Stop before any migration if the resolved target differs from this slot.
+  - Do not change the plan, the module docs, or the scope. A material gap → stop with
+    Outcome: failed and describe the gap.
+  - Scratch and probe files go to /tmp/<topic>/ only. Never create them under apps/, packages/,
+    docs/, or .agents/, and never run a recursive delete on a product path (flow §8.1).
+  - Commit after each task with a Conventional Commit message.
+
+Ownership:
+  - May write: <paths from the plan's ownership row>
+  - May write: docs/reviews/<date>-<topic>-<track>-security.md
+    (security evidence only; `bun run check:security` reads it there)
+  - Must not write: anything else, including the other tracks' paths, apps/api/prisma/ and
+    packages/shared/ after the contract SHA (unless this is the be track), the parity allowlist
+    in scripts/parity/, docs/plans/, and docs/prd/README.md (the orchestrator writes the status).
+  - Do not call GitHub (gh.ts). The orchestrator ticks issues from your report.
+
+Unit of this launch:
+  - <mode 1: "tasks up to the security checkpoint" | continuation | fix | mode 2: "task <T..> only">
+  - Stop when the unit ends. Do not start the next unit.
+
+Security row (when it is in this unit):
+  - Run backend-security-review (be) or frontend-security-review (fe). Write every finding
+    with a proposed fix to the security evidence file, with the lines Scope:, Findings:,
+    Remediation:, Re-review:, and Status: (feature-execute §4 step 1). Commit it. End with
+    Outcome: checkpoint. Do not fix findings in this launch.
+
+Final report (last message), in this order:
+  1. Changed files
+  2. Commands run, each with its exit code
+  3. RED → GREEN evidence per TDD task (failing output, then passing output)
+  4. Visual evidence paths for UI tasks
+  5. Skills read, per task
+  6. Rules marked N/A, with reasons
+  7. Commit SHAs
+  8. Ledger rows for these tasks, in the plan's ledger format (docs/ai-development-flow.md §7)
+  9. Active process IDs, and whether the test slot is released
+ 10. Outcome: succeeded | failed | checkpoint — with the reason (failed) or the stopped row
+     (checkpoint)
+```
+
+For the `orca` transport, Orca adds its own `worker_done` and `ask` commands to the preamble.
+The worker uses them exactly as given.
+
+## Variants
+
+| Variant | `Change:` | `Ownership:` | Ends with |
+|---|---|---|---|
+| Docs (doc author is not the orchestrator) | Write or fix module docs or the plan | `docs/modules/<module>/`, the plan file | `succeeded` |
+| Continuation (after a security checkpoint, mode 1) | Accepted security findings by ID with their fix, then the final track checks. Never the code review gate: the CODE review loop is that gate (flow §7) | Track ownership | `succeeded` — this settles the track |
+| Next task (mode 2) | The next task only; add "Previous report: <path>" | That task's files | `succeeded` or `checkpoint` |
+| Migration phase A (contract, or a later `be` migration) | Edit `apps/api/prisma/schema.prisma` only. Propose the migration name. Do not run `prisma migrate dev` | `apps/api/prisma/schema.prisma` | `checkpoint`; the orchestrator then runs `migrate dev --create-only` (`SKILL.md` O4) |
+| Migration phase B | Review `prisma/migrations/<ts>_<name>/migration.sql`; remove statements the change did not intend (`backend-database`); run the O4 phase B commands; commit schema and migration | `apps/api/prisma/` | `succeeded` |
+| Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text | Only the files in those findings | `succeeded`; report the new SHA after the track checks pass |
+
+## Track checks
+
+| Track | Checks |
+|---|---|
+| contract | from `apps/api`: `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`, `bunx prisma generate`, `env DATABASE_URL=<track test db> bunx prisma migrate deploy`, `bun run test:migration` (when a migration changed); then `bun run --cwd packages/shared gate`, `bun run --cwd apps/api gate`, `bun run --cwd apps/web typecheck`, `bun run check:parity` |
+| be | `bun run --cwd apps/api gate`, `bun run --cwd apps/api test src/test/<module>/`, `bun run --cwd packages/shared test` (when it changed), `bun run check:parity` |
+| fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed) |
+| docs | links resolve; `git diff --check`; `bun run --cwd apps/api postman:validate` |
+
+The full gates (`backend-verify`, `frontend-verify`, `bun run check:security`,
+`bun scripts/check-parity.ts --strict`) run once, by the orchestrator, in O7.

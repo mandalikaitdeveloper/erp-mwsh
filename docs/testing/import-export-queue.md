@@ -26,7 +26,8 @@ status itu). Queue menggunakan worker terpisah dari proses HTTP.
 - Default adalah CSV, bukan XLSX.
 - Header export harus sama persis dengan key schema import.
 - Verifikasi UTF-8 BOM, CRLF, escaping RFC 4180, enum token, dan cap
-  `EXPORT_MAX_ROWS = 50_000` sebelum rendering.
+  `REPORT_MAX_ROWS` lewat `assertReportSize` sebelum rendering (`export-csv`). Konstanta
+  `*_EXPORT_MAX_ROWS` per modul hanya ada di endpoint legacy.
 - Round-trip wajib untuk scope yang punya pasangan import: export → parse CSV →
   `safeParse` setiap row dengan schema canonical.
 - Response sync memakai 200 dan `text/csv; charset=utf-8`; async memakai 202
@@ -35,8 +36,10 @@ status itu). Queue menggunakan worker terpisah dari proses HTTP.
 ## Dependency and recovery checks
 
 Untuk import pipeline, ikuti pengecualian canonical di
-`backend-import-pipeline`: service/pipeline tests memakai mock Redis dan queue
-melalui `src/test/setup.ts`; jangan mock Prisma. Test route atau end-to-end yang
+`import-pipeline`: service/pipeline tests memakai Redis test yang terisolasi (`REDIS_DB`
+dari `.env.test`; `src/test/setup.ts` me-flush-nya) dan Postgres test yang nyata. Pakai
+`spyOn` hanya untuk satu panggilan yang perlu disimulasikan gagal (queue `add`, lock);
+jangan mock Prisma dan jangan ganti Redis. Test route atau end-to-end yang
 secara eksplisit memverifikasi dependency nyata boleh memakai Redis/worker nyata
 sesuai `backend-testing`, tetapi harus diberi label sebagai integration test dan
 tidak menggantikan coverage lock/queue unit. Jalankan dua request execute

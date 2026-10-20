@@ -1,0 +1,63 @@
+# Product PRD
+
+The feature list of ERP at product level. Vocabulary and invariants:
+`docs/product-context.md`. Each row links to the module docs that hold the detailed
+PRD-lite, ERD, flows, API, and UI. New and changed modules write `docs/modules/<module>/`.
+The modules that existed before this flow link to their legacy docs (`docs/modules/README.md`).
+
+`feature-design` keeps this table current: a design session that covers a product area adds
+or updates every row it touches, in the same commit as the module docs.
+
+## Status values
+
+One writer: the session that talks to the user (the inline session, or the orchestrator in a
+pipeline). Workers and track subagents never write this file; it is outside every ownership
+row (`docs/ai-development-flow.md` §6.3).
+
+| Status | Meaning | Set by |
+|---|---|---|
+| `idea` | Named, no module docs yet | the user, or `feature-design` step 6 (row added with the approval) |
+| `designed` | Module docs approved, no plan | `feature-design` step 6, after the approval |
+| `planned` | Plan approved (`docs/plans/`) | `feature-plan` step 8, with the plan link |
+| `in progress` | Plan running | `feature-execute` preflight step 0 |
+| `implemented` | Plan finished; module docs say `implemented` | `branch-finish` step 3 |
+
+## Features
+
+The `implemented` rows below were built before this flow. Their plans and specs are in
+`docs/superpowers/plans/` and `docs/superpowers/specs/` (history). The next change to such a
+module creates `docs/modules/<module>/` and moves the row link there.
+
+| Area | Feature | Module | Status | Plan |
+|---|---|---|---|---|
+| Platform | Authentication and sessions (PASETO, refresh cookie) | `auth` | implemented | — (legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`) |
+| Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | — (legacy: `apps/api/docs/application/rbac/`) |
+| Platform | User management | `user` | implemented | — (legacy: `apps/api/docs/application/user/`) |
+| Platform | Own profile, address, signature | `me` | implemented | — (legacy: `apps/api/docs/application/me/`) |
+| Platform | Activity log | `activity-log` | implemented | — (legacy: `apps/api/docs/application/activity-log/`) |
+| Platform | Integration API v1 (server-to-server) | `integration` | implemented | — (legacy: `docs/integration/README.md`) |
+| Platform | Integration clients and keys | `integration-client` | implemented | — (legacy: `docs/integration/README.md`) |
+| Platform | Table reports: CSV and print for list screens | cross-module | implemented | — ([`docs/modules/table-reports.md`](../modules/table-reports.md)) |
+| Master data | Units, sizes, FG and RM categories, charge categories, exchange rates | `master` | implemented | — (legacy: `docs/App/master/`, `apps/api/docs/application/master/`) |
+| Inventory | FG, RM, stock, issuance, stock condition | `inventory` | implemented | — (legacy: `apps/api/docs/application/inventory/`) |
+| Inventory | Warehouses | `warehouse` | implemented | — (legacy: `apps/api/docs/application/warehouse/`) |
+| Inventory | Outlets: sales upload, data view, stock, safety stock | `outlet` | implemented | — (legacy: `apps/api/docs/application/outlet/`) |
+| Planning | Forecast: FG and RM runs, settings, recipes, percentages | `forecast` | implemented | — (legacy: `apps/api/docs/application/forecast/`) |
+| Procurement | Suppliers, fragrance suppliers, import, sheet sync | `suppliers` | implemented | — (legacy: `apps/api/docs/application/suppliers/`) |
+| Procurement | Purchase orders, discrepancies | `purchase` | implemented | — (legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`) |
+| Procurement | Quality control: incoming, issue, handover, attachments | `qc` | implemented | — (legacy: `apps/api/docs/application/qc/`) |
+
+Add a row before the design session starts. Rename nothing after a module folder exists: the
+module name is the key.
+
+## Design session scope
+
+A design session can take one of two scopes. Say which one in the `feature-design` batch.
+
+| Scope | When | Output |
+|---|---|---|
+| `product` | A new product area with several modules, designed together so the contracts agree from the start | One row per module here; one `docs/modules/<module>/` folder per module; shared entities named once in `data.md` of the owning module |
+| `module` | One module, for example a new report or a change to the purchase order flow | One row here; one module folder |
+
+Both scopes produce the same module docs. The plan that follows may cover one module or the
+whole area (`docs/team.md` → Split mode).

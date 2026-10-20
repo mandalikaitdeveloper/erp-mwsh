@@ -21,14 +21,13 @@
     "check:parity": "bun scripts/check-parity.ts",
     "check:workflow": "bun scripts/check-workflow.ts",
     "check:security": "bun scripts/check-security-quality.ts",
-    "test:scripts": "bun test scripts/__tests__",
+    "test:scripts": "bun test scripts/__tests__ ./.agents/skills",
     "typecheck:scripts": "bunx tsc -p scripts/tsconfig.json --noEmit",
-    "prepare": "bun run check:bun && lefthook install"
+    "prepare": "bun run check:bun"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "@types/node": "^25.9.3",
-    "lefthook": "^2.1.9",
     "nitro": "npm:nitro-nightly@3.0.1-20260717-080150-bfc2f5ef",
     "turbo": "^2.10.13",
     "typescript": "^6.0.3"

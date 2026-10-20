@@ -1,94 +1,145 @@
 ---
 name: backend-dev-flow
-description: "Use when starting a new backend feature or adding endpoints in ERP (apps/api/src/modules/application/[module]/[feature]/ — Hono + Prisma + Bun). Orchestrator for the end-to-end backend SOP: Database → Schema → Service → Controller/Routes → Testing."
+description: Entry point and architecture rules for ALL backend work in apps/api (Bun + Hono + Prisma 7 + zod + BullMQ + PASETO/RBAC) and its contract in packages/shared — a modular monolith organized by feature. Use this skill whenever you touch apps/api or a @erp/shared schema, write or review backend TypeScript, or add a feature, module, endpoint, Prisma model, migration, query, permission key, error, job, or backend test — even if the user only says "add X to the API", "make a CRUD", "fix the backend bug", "tambah endpoint", "bikin modul", or "refactor this service". It runs the preflight, maps each layer to the right sub-skill (backend-module, backend-endpoint, backend-database, backend-auth, backend-jobs, backend-testing, backend-security-review, backend-code-review, backend-verify), and holds the rule catalog the other skills cite.
 ---
 
-# Backend Dev Flow (SOP Orchestrator)
+# Backend — Entry Point
 
-Stack: Hono + Prisma 7 (PostgreSQL) + Bun. Auth: PASETO Bearer + httpOnly refresh cookie. Async: BullMQ + Redis. Tests: `bun test`.
+`apps/api` is a **modular monolith organized by feature**. Each business feature lives in
+`src/modules/application/<feature>/` (auth and infra in `src/modules/auth/` and
+`src/modules/integration/`). A feature has its own schema re-export, service, controller, and
+route files. The wire contract lives in `packages/shared` (`@erp/shared`), and the frontend
+imports the same schemas. A change to one feature stays inside one folder plus its shared schema.
 
-Build order is **contract-first, then parallel**: do Layer A (Database) → Layer B (Schema, authored in `packages/shared`) in order — they decide the shape. **Once Layer B is committed, `frontend-dev-flow` can start in parallel** (it imports the same `@erp/shared` schema) while the backend continues Layer C (Service) → D/E (Controller/Routes) → F (Testing).
+## 1. Choose the path
 
-## Preflight And Fork
+**Fast path** — a small, reversible change inside one module (fix a message, adjust a query
+filter inside the service, fix a service bug with a known cause) with none of these triggers:
+Prisma model or migration, an `@erp/shared` schema, DTO, or enum change (an optional field
+included), new endpoint, new permission key, auth change, transaction or data-integrity change,
+cross-feature call, destructive operation, unclear business rule, or a bug with an unknown root
+cause.
+→ Read only the affected files, make the change, add or adjust its test, run `backend-verify`.
+A Fast change to `apps/api/src/` still needs the Fast security check (`docs/ai-development-flow.md` §2.1): the
+checklist on the diff and the evidence file; it stops only for a high or medium finding.
+Fast path too: run `bun .agents/skills/lessons-learned/scripts/lessons.ts find <tool> <layer>` before the edit.
 
-- Load `feature-context-load` before substantial module work.
-- Load `module-documentation` before a new or changed BE↔FE contract.
-- Verify the database prerequisite before the shared-contract handoff. If the
-  existing model is sufficient, record the inspected no-change decision; do not
-  invent a migration.
-- The tested shared contract commit is the consumer fork gate. After it,
-  frontend and backend consumers may proceed in parallel; FE does not wait for
-  backend service, controller, route, or a running API.
+**Standard/Full path** — any tier above Fast (`docs/ai-development-flow.md` §2). Continue with steps 2–4.
 
-## Execution Mode
+## 2. Preflight (Standard/Full path)
 
-Before Layer A, record an explicit user choice: "Execution mode? 1 = Full execution, 2 = Step-by-step." A bare `1` selects **Full execution**; a bare `2` selects **Step-by-step**. A missing or `PENDING` mode stops execution until the user chooses; do not infer it from the CLI, executor, prior session, or silence.
+Load context before you write code, so the change matches what already exists:
 
-- **Full execution** — before starting each row of the table below, state one line: `Invoking <skill> for <Layer>.` (for the two gate rows, `<Layer>` is the Layer-column text exactly as written, e.g. `Invoking backend-security-review for Security review.` — no extra prefix). Then proceed immediately — do not wait for a reply. At the two **fixed gate** rows: run the review, present its findings, then stop and wait for the user's explicit go-ahead before starting the next layer or applying any fix the review surfaced.
-- **Step-by-step** — the same announce line before EVERY row of the table, gates included, with no exception: stop and wait for the user's explicit go-ahead before writing any file for that row — for every row, not just the two fixed-gate rows. Full execution's "proceed immediately" does not apply to any row in this mode. At the two fixed-gate rows this means TWO separate pauses in this mode: one right after the announce line (before running the review), and the fixed-gate pause again after the review presents its findings (before moving to the next row) — both apply, they are not the same pause.
+1. Read `<feature>.service.ts` and `<feature>.route.ts` of the module you change (or of the
+   closest existing module, for a new one). Copy its patterns, not patterns from memory.
+   `src/modules/application/suppliers/` is a complete mid-size reference.
+2. Read the Prisma models involved in `apps/api/prisma/schema.prisma` and the migrations that
+   created or changed them (`apps/api/prisma/migrations/`).
+3. Read the shared contract of the feature in `packages/shared/src/<path>/<feature>.schema.ts`.
+4. Read `references/rules.md` once per session. Other skills cite its rule IDs.
+5. Run `feature-context-load`, or read `docs/modules/<feature>/` and the plan in `docs/plans/`.
+6. State the plan in a few lines, each with a verify step:
+   `1. Add model + migration → verify: bunx prisma migrate dev, then bunx prisma migrate status`.
 
-The **Checkpoint** column below marks every layer `announce` (behavior above) or **fixed gate — always pause** (stops in both modes, no exception, with the timing described above).
+## 3. Layer → skill map
 
-## Layer → Skill Map
+Work in this order. The type checker checks each layer against the one before it.
 
-| Step | Layer | Required skill(s) | Checkpoint |
-|------|-------|-------------------|------------|
-| A | Prisma model + index | `backend-database`, `backend-type-safety` | announce |
-| B | Shared Zod schema & DTO | `backend-schema-dto`, `frontend-schema-dto`, `backend-type-safety`, `backend-testing` RED/GREEN | announce |
-| C | Service / business logic | `backend-service`, `backend-type-safety`, `backend-testing` RED/GREEN | announce |
-| D/E | Controller and routes | `backend-controller-routes`, `backend-type-safety`, `backend-testing` RED/GREEN | announce |
-| opt | Import pipeline (BullMQ) | `backend-import-pipeline`, `backend-service`, `backend-testing` | announce |
-| opt | Export CSV | `backend-export-csv`, `backend-controller-routes`, `backend-testing` | announce |
-| opt | Google Sheets mirror | `backend-sheet-sync`, `backend-service`, `backend-testing` | announce |
-| opt | Permission or route gate | `rbac-permissions`, `backend-controller-routes`, `backend-testing` | announce |
-| gate | Security review | `backend-security-review` | **fixed gate — always pause** |
-| F | Testing | `backend-testing` | announce |
-| review | Backend quality review | `backend-code-review` | **fixed gate — always pause** |
+| Step | Layer | Skill |
+|---|---|---|
+| A | Prisma model, migration, query, transaction | `backend-database` |
+| B | New module scaffold (shared schema, service, controller, route, mount, tests) | `backend-module` |
+| B' | New or changed endpoint in an existing module | `backend-endpoint` |
+| C | Permission key, route authorization, actor in service | `backend-auth` |
+| C' | Work outside the request: queue, worker, cron, long-running job | `backend-jobs` |
+| D | Tests (written with or before each layer) | `backend-testing` |
+| gate | Security review — stop and report findings before you continue | `backend-security-review` |
+| gate | Code review against `references/rules.md` | `backend-code-review` |
+| done | Quality gate — required before you say "done" | `backend-verify` |
 
-## Directory Structure
+Cross-track feature skills (one skill for the backend and the frontend side, with the shared
+contract): load the one that fits together with the layer skills above.
 
-```
-apps/api/src/modules/application/[module]/[feature]/
-├── [feature].schema.ts       # Zod Request/Response/Query + DTO
-├── [feature].service.ts      # business logic, Prisma, raw SQL
-├── [feature].controller.ts   # thin HTTP handler
-├── [feature].route.ts        # Hono routes + validate(...)
-└── import/                   # optional — backend-import-pipeline
-    ├── import.schema.ts
-    ├── import.service.ts
-    ├── import.controller.ts
-    ├── import.route.ts
-    ├── queue/{[feature]-import.queue.ts, [feature]-import.worker.ts}
-    └── bulk/bulk.upsert.ts
+| Feature | Skill |
+|---|---|
+| File import: upload → preview → execute in a worker → status | `import-pipeline` |
+| CSV export of a list or a report dataset | `export-csv` |
+| Print output: table reports and document prints | `print-report` |
+| Google Sheets link and mirror sync | `sheet-sync` |
+| File and document upload, storage, download | `file-upload` |
 
-apps/api/prisma/schema.prisma
-apps/api/src/test/[feature]/       # tests — separate from module
-```
+Contract lock (`docs/ai-development-flow.md` §6.2): the migration (step A, only when the schema
+changes; else record the inspected model), the `@erp/shared` schemas, enums, and permission keys
+come first, in one commit. No placeholder route: a route is
+registered only with its real handler. After that commit, `frontend-dev-flow` can start in
+parallel, because it imports the same `@erp/shared` schema.
 
-> Auth/infra modules (auth, health) live at `apps/api/src/modules/[name]/` — outside `application/`.
+Typical sequences:
+- New feature: A → B → C → D → security gate → review gate → verify.
+- New endpoint: (A) → B' → C → D → security gate → review gate → verify.
+- Bug fix: run `bug-fix` (root cause, failing test first, smallest fix, review, verify). Job type comes first: `start-feature` step 0.
 
-## Cross-Cutting Rules (all steps)
+## Execution mode and gates
 
-- **No `z.coerce.*` in any schema** — strict types at the JSON-body contract; explicit `z.string().transform(...).pipe(<strict>)` only at URL query/param string boundaries and for wire dates → `backend-schema-dto` "Strict Schemas — NO `z.coerce()`"
-- **No `any`/lazy `unknown`** → `backend-type-safety`
-- **Index every new `where`/`orderBy` column** → `backend-database`
-- **Audit log** — every mutating handler (POST/PATCH/PUT/DELETE) must call `await logActivity(c, activity, description)` after service success; GET is never logged → `backend-controller-routes §D`
-- **Integration tokens** — routes under `/api/app/*` require `requireActive`; use `TEST_SUPERADMIN_ID` / `TEST_STAFF_ID` from `src/test/setup.ts`
-- **TDD scope** — shared contracts, services, and routes require RED → GREEN → REFACTOR under `docs/conventions/testing-policy.md`; presentation-only UI is verified visually by the frontend flow.
+On the Standard/Full path, ask once after plan approval: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
+Before each task, write `Invoking <skill> for <layer>.` Mode 2 then stops before each task; one task is one layer.
+Both gates (`backend-security-review`, `backend-code-review`) stop in both modes. Exception: under the `orchestrator`, a passing review loop closes the gate (`docs/ai-development-flow.md` §5). The Fast path needs no mode question.
+Details: `docs/ai-development-flow.md` §5.
 
-## Pre-Commit Checklist
+## 4. Core rules (summary)
 
-- [ ] Model + relations + enum correct; new `where`/`orderBy` columns have `@@index` + migration
-- [ ] Request/Response/Query schemas exported as DTOs
-- [ ] No `z.coerce.*` — strict request types; explicit `.transform().pipe()` only at query/param string boundaries and wire dates
-- [ ] Business rules + `ApiError`; single `$transaction`; no N+1 / race / floating promise
-- [ ] Raw SQL: parameterized, explicit row types, identifier whitelist, inside transaction
-- [ ] Controller thin; explicit status (201 create / 202 async / 200 read)
-- [ ] Routes: `validate("json", RequestSchema)` on every mutating route
-- [ ] `logActivity` on every POST/PATCH/PUT/DELETE handler
-- [ ] Import pipeline: BullMQ, Redis lock released in `finally`, worker registered in `worker.ts`
-- [ ] Export: CSV default, headers match import schema, `text/csv`
-- [ ] `bun run typecheck` green; no `any`/lazy `unknown`
-- [ ] `requirePerm` explicit on every route; raw SQL via `Prisma.sql`
-- [ ] Unit service tests + integration route tests; `bun test` green
-- [ ] Self code-review (`backend-code-review`) — fixed gate, see Layer → Skill Map
+Integrity rules that the summary below does not repeat but every money, stock, status, or
+document path must meet: S10–S14 (server-computed fields, idempotency key, posted records,
+separation of duties), D12–D14 (conditional update or version check, invariant constraints,
+row locks), T07–T08 and T11 (race, idempotency, and abuse-case tests).
+
+The full catalog with IDs and reasons is `references/rules.md`. The short form:
+
+- **Module layout.** `<feature>.{schema,service,controller,route}.ts`, approved suffixes only,
+  no repository layer. [A01]
+- **Boundaries.** A service never imports another top-level feature. Shared code goes to
+  `src/lib/` (business-agnostic) or `@erp/shared`. [A02] Imports form no cycle. [A03]
+- **Layering.** route → controller → service → schema. Controllers are thin. Business rules and
+  every Prisma call live in the service. A service never imports `hono`. [A04, A05]
+- **Contract.** Request/Response/Query/Param schemas live only in `@erp/shared`; the BE
+  `<feature>.schema.ts` only re-exports them. No `z.coerce.*`. [H01, H02]
+- **Errors.** Services throw `AppError` subclasses from `src/lib/errors.ts` with a stable
+  `code`. Prisma P2002/P2025/P2003 become business errors. Only `errorHandler` renders. [E01–E04]
+- **Wiring.** Singletons only in `src/config/` (`prisma`, `redisClient`, `bullConnection`).
+  Mount routes in the parent route. No DI container, no static-class services. [A06, A07]
+- **No `any`, no lazy `unknown`, no forced casts, no `console.*`.** `check:conventions` and
+  `tsc` enforce most of it. [G01–G05]
+- **SQL** is ORM first; raw SQL only through tagged templates (`Prisma.sql`, `Prisma.join`),
+  batched (no N+1), and transactional for multi-write changes. [D03, D04, D09]
+- **Delete strategy** is chosen per table: never (posted records), hard, soft (`deleted_at` +
+  trash), or status (suspend). A new soft-delete table also gets a partial active-row index and
+  a retention job (archive after 90 days, purge after 365 days). [D11]
+- **Authorization** is explicit on every route: `requirePerm(PERMISSIONS.x.y)` before `validate`. [S01]
+- **Audit.** Every mutating handler calls `logActivity` after the service succeeds; documents
+  with history also write a change row in the same transaction. [S02]
+- **Jobs** run in the worker process (`src/worker.ts`); payloads are validated with zod in the
+  worker; job ids are deterministic. [J01, J03, J06]
+- **Tests** run against the real test Postgres and Redis (`bun test`, `src/test/preload.ts`).
+  No Prisma mocks. [T04]
+
+## References
+
+Read a reference only when the task needs it:
+
+| File | Read when |
+|---|---|
+| `references/rules.md` | Once per session; before a review. Index of all MUST / MUST NOT rules |
+| `references/rules/typescript-code.md` | Details and examples for G (TypeScript code) and C (async) rules |
+| `references/rules/architecture.md` | Details for A (architecture) and E (errors) rules |
+| `references/rules/data.md` | Details for D (data, Prisma, SQL, delete strategy) rules |
+| `references/rules/api.md` | Details for H (HTTP contract, shared schemas, status codes, URLs) rules |
+| `references/rules/security.md` | Details for S (authorization, audit, secrets, fraud) rules |
+| `references/rules/testing.md` | Details for T (tests) rules |
+| `references/rules/jobs.md` | Details for J (BullMQ jobs, Redis, schedules) rules |
+| `references/bootstrap.md` | Touching `src/server.ts`, `src/worker.ts`, `src/config/`, `package.json` scripts |
+| `references/app-and-state.md` | Touching `src/app.ts` (global middleware, mounts), `app.routes.ts`, `src/rpc.ts` |
+| `references/errors.md` | Touching `src/lib/errors.ts`, `errorHandler`, `validate`, `src/lib/prisma-errors.ts` |
+| `references/cross-module.md` | One feature needs another feature's data, shares a transaction, or triggers a side effect |
+| `references/audit-log.md` | Writing a mutating handler or a document with change history |
+| `references/anti-patterns.md` | Tempted to add an abstraction; reviewing code |
+| `references/dependencies.md` | Adding a package; editing `package.json`, `turbo.json`, `tsconfig.json` |

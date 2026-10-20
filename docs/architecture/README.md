@@ -1,0 +1,15 @@
+# Architecture Decisions
+
+One short record per decision that shapes more than one module. A record has: context,
+decision, consequences, and revisit triggers. Skills hold the "how"; these records hold the
+"why". Open decisions stay in `AGENTS.md` → Open decisions until the user decides them.
+
+The first three records describe the stack that existed when this flow was adopted
+(2026-10-19). They record the code as it is, not a new choice.
+
+| Record | Status | Decision |
+|---|---|---|
+| [0001 Stack and repo shape](0001-stack.md) | Accepted (recorded 2026-10-19) | Hono + Prisma API and TanStack Start web app in one Bun + Turborepo monorepo; the wire contract is `@erp/shared` |
+| [0002 Local services](0002-local-services.md) | Accepted (recorded 2026-10-19) | Host Postgres and Redis, a separate BullMQ worker process, S3-compatible object storage; CI uses service containers |
+| [0003 Background jobs](0003-jobs.md) | Accepted (recorded 2026-10-19) | Redis + BullMQ; queue names in one registry; Redis locks for long runs |
+| Organization or tenant isolation | **Open** | See `AGENTS.md` → Open decisions. Input: `docs/product-context.md` |

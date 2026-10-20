@@ -1,0 +1,56 @@
+# Review lessons
+
+What cross-model review rounds taught about the reviewer side. Every prompt that
+`.agents/prompt-review.md` builds honors these. Each item points to its lesson in `docs/lessons/`.
+
+## One sweep with every finding, then a scoped verification (L012)
+
+- The design review of the flow port ran 14 rounds. Each round found one more finding, because
+  the reviewer reported only the first or the most severe one.
+- Run DESIGN, PLAN, and workflow-docs reviewers at effort `high`, and ask for every finding in one
+  reply (`.agents/prompt-review.md` rule 7).
+- Fix all accepted findings in one batch. Then send only the fix diff for a scope-limited
+  verification (`orchestrator/references/review-loop.md` step 7).
+
+## Slices and reads (L002)
+
+- A reviewer reads files through a shell whose output is cut after about 150 lines. A change of
+  100+ files, or one 46-file slice, ended in `BLOCKED` with "output truncated" (RUST-TURBO).
+- Split the change into slices of at most 30 files, grouped by layer (backend module, backend
+  shared, backend tests and migrations, frontend features, docs and skills).
+- Tell the reviewer: open one file per command, at most 150 lines per command. Finish the slice
+  files before the context files. A truncated read does not count as read.
+- Run the slices in parallel. Each slice gets its own output file and its own record section.
+
+## The prompt names only files that exist (L003)
+
+- A reviewer that must read a file that does not exist answers `BLOCKED`. Examples: a deleted
+  file in the slice list, or a review record that is not written yet.
+- List deleted files separately ("check in the diff only"). Write the record of round N before
+  round N+1 starts, and name only records that exist.
+
+## A BLOCKED reply is not an approval (L004)
+
+- `BLOCKED` with zero findings means "I could not read it", not "I found nothing". Record it,
+  fix the cause on the author side (slice size, prompt length, missing file), and run again.
+- Only `APPROVED` with every slice file in Coverage closes a slice.
+
+## A rule change must reach every place that cites the rule (L005)
+
+- Four RUST-TURBO review rounds each found one more place without the S01 "authenticated-only"
+  exception. The places were the rule table, the frontend rule, a checklist, the test template, and T02.
+- Before you change a rule, grep its id and its key phrase across `.agents/`, `AGENTS.md`,
+  `docs/conventions/`, and `docs/testing/`. Change every hit in one commit.
+
+## Approvals bind to a commit (L006)
+
+- An approval covers the commit it names (`.agents/prompt-review.md` rule 4). After a fix, the
+  slice that holds the changed files needs a new round. The other slices keep their approval
+  when their files did not change.
+- Write a table at the end of the last record: slice, round, reviewed commit, later changes.
+
+## The reviewer process ends (L016)
+
+- Give `codex exec` its prompt from a file on stdin (`- < "$SPEC"`), as the reviewer row of
+  `orchestrator/references/transports.md` §2 shows. A prompt argument with an open stdin waits.
+- Wait for the output file with one background `until` loop (L011), never with chained `sleep`.

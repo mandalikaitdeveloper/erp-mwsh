@@ -1,0 +1,216 @@
+# Data Table — TanStack Table v8, Server-Driven, Three Loading Modes
+
+The shared table is `DataTable` in `src/components/ui/table/data.tsx`. It runs on
+`@tanstack/react-table` 8 (`useReactTable`, `getCoreRowModel`, `getExpandedRowModel`) and
+`@tanstack/react-virtual` 3 (`useVirtualizer`). Features never build their own table core.
+`components/ui/table/` is a one-writer area (flow §6.3).
+
+## Contents
+
+- Files in `components/ui/table/`
+- `DataTable` props
+- One core, three modes
+- Feature columns — `components/table/columns.tsx`
+- Labels — `<feature>.labels.ts`
+- List component wiring
+- Row selection and table reports (CSV / print)
+- Long comboboxes
+- Checklist
+
+## Files in `components/ui/table/`
+
+| File | Owns |
+|---|---|
+| `data.tsx` | `DataTable`: core table, select column, expanded rows, column visibility / order / pinning state, virtualization, footer |
+| `data-table-grid.tsx` | Header and body rendering with borders, sticky header, pinned columns |
+| `data-table-pagination.tsx` | `DataTablePagination`: page buttons, "x–y dari total", page size select (`pageLength` default `[10, 25, 50, 100, 250, 500]`) |
+| `column-settings.tsx` | `ColumnSettings`: visibility, reorder, pinning reset |
+| `column-pinning.ts`, `use-column-pinning.ts`, `column-pin-control.tsx` | Left / right pinning, persisted per `tableId` |
+| `sortable.tsx` | `SortableHeader` |
+| `report-actions.tsx` | `GenericReportActions` (CSV and Cetak / PDF buttons) |
+| `export.ts` | `getSelectedIds`, `exportToCSV` (client CSV of the selected loaded rows) |
+
+## `DataTable` props
+
+| Prop | Use |
+|---|---|
+| `columns`, `data` | `ColumnDef<TData>[]` and the current page items |
+| `page`, `pageSize`, `total`, `onPageChange`, `onPageSizeChange`, `pageLength?` | Server paging from the TableState hook (FD04). `total` comes from `PaginatedResponse.total` |
+| `tableId` | Stable id; keys the persisted visibility, order, and pinning in `localStorage` |
+| `persistState` (default `true`) | Persist UI state per `tableId` through `useLocalStorage`. UI state only, never data or auth (FS02) |
+| `getRowId` | Row id from the data id (`(row) => String(row.id)`) (FT08) |
+| `enableMultiSelect`, `rowSelection`, `onRowSelectionChange`, `selectedCount`, `renderSelectedActions` | Row selection and bulk actions |
+| `state.columnVisibility`, `onColumnVisibilityChange` | Controlled visibility when the feature owns it |
+| `columnOrder`, `onColumnOrderChange`, `enableReorder`, `onVisibleColumnIdsChange` | Column order; the visible ids feed CSV / print column lists |
+| `sorting`, `onSortingChange` | Header sort events; the feature writes them to the URL (FU06) |
+| `renderSubComponent` | Expanded row content (turns off virtualization) |
+| `showFooter`, `stickyFirstColumn` | Footer row; sticky first column for wide tables |
+| `virtualize` (default `true`) | Render only the rows inside the `max-h-[600px]` scroll viewport |
+
+The table registers no client sort, filter, or pagination row model. The API sorts, filters,
+and pages (FU06).
+
+## One core, three modes
+
+| Mode | URL state | Query | Table |
+|---|---|---|---|
+| 1 `paged` (default; every current screen) | `page`, `take`, filters, sort | `queryOptions` list → `PaginatedResponse` | `DataTable` with paging props |
+| 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => last.page * last.take < last.total ? last.page + 1 : undefined` (`channel.queries.ts`) | `DataTable virtualize={false}` + a "Muat lagi" footer |
+| 3 `infinite-virtual` | filters, sort | same as mode 2 | `DataTable` (virtualize on) + "Muat lagi" footer |
+
+Modes 2 and 3 have no screen yet. Build them from these parts:
+- Flatten `data.pages.flatMap((page) => page.items)` in the feature hook.
+- Hide the paging footer: pass `page={1}`, `pageSize={rows.length}`, `total={rows.length}`, or
+  add a prop to `DataTable` in the same change (one-writer file).
+- Add a shared `DataTableLoadMore` in `components/ui/table/data-table-load-more.tsx` (new): a visible "Muat lagi"
+  `Button` that calls `fetchNextPage()`, disabled while `isFetchingNextPage`, and an
+  `aria-live="polite"` text "Menampilkan N dari total" (FU04).
+- Never auto-fetch every page in an effect for a list screen. The picker hooks in
+  `features/inventory/issuance/*` do that only to load a full option list.
+- Record the mode, page size, and the reason in `docs/modules/<module>/ui.md`.
+
+## Feature columns — `components/table/columns.tsx`
+
+A function that takes sort state and callbacks, and returns `ColumnDef<ResponseXDTO>[]`
+(real example: `features/master/charge-category/components/table/columns.tsx`).
+
+```tsx
+import type { ColumnDef } from "@tanstack/react-table";
+import { SortableHeader } from "@/components/ui/table/sortable";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+import type { ResponseChargeCategoryDTO } from "@erp/shared/master/charge-category/charge-category.schema";
+import { CHARGE_TREATMENT_LABELS } from "../../charge-category.labels";
+
+interface Props {
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
+    onSort: (key: string) => void;
+    onEdit: (id: number) => void;
+    onDelete: (id: number) => void;
+}
+
+export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDelete }: Props): ColumnDef<ResponseChargeCategoryDTO>[] => [
+    {
+        id: "name",
+        header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
+        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.name}</span>,
+    },
+    {
+        id: "treatment",
+        header: () => <span className="text-[9px] uppercase">PERLAKUAN</span>,
+        cell: ({ row }) => <span className="text-sm text-foreground">{CHARGE_TREATMENT_LABELS[row.original.treatment].label}</span>,
+    },
+    {
+        id: "actions",
+        header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
+        cell: ({ row }) => (
+            <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
+                <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Edit</Button>
+            </Can>
+        ),
+    },
+];
+```
+
+- Header text: `text-[9px] uppercase`. Main cell: `text-sm font-bold text-foreground`.
+  Metadata: `text-[9px] text-muted-foreground`. Numbers: `tabular-nums`, right-aligned (DS-T02).
+- Sortable columns use `SortableHeader` with a `sortKey` that the shared query schema allows in
+  `sortBy`. The TableState hook ignores other keys.
+- Row actions sit behind `<Can perm>` (FS01). Delete goes through `ConfirmDialog` (FF08).
+- In the list component, wrap the call in `useMemo` with the sort state and callbacks as
+  dependencies, so the `columns` array is stable.
+
+## Labels — `<feature>.labels.ts`
+
+```ts
+import type { PurchaseChargeTreatmentDTO } from "@erp/shared";
+
+export const CHARGE_TREATMENT_LABELS: Record<PurchaseChargeTreatmentDTO, { label: string; description: string }> = {
+    LANDED_COST: { label: "Landed cost", description: "Masuk harga pokok barang" },
+    INPUT_VAT: { label: "PPN masukan", description: "Pajak yang bisa dikreditkan" },
+    PREPAID_TAX: { label: "Pajak dibayar di muka", description: "Aset pajak" },
+    PERIOD_EXPENSE: { label: "Beban periode", description: "Dibebankan langsung" },
+};
+```
+
+A new enum value in `@erp/shared` fails `typecheck` here (FU07). Select options come from
+`Object.entries(LABELS)`.
+
+## List component wiring
+
+```tsx
+const table = useChargeCategoryTableState();
+const { data, meta, isLoading, isFetching } = useChargeCategoryQuery(table.queryParams);
+const columns = useMemo(
+    () => ChargeCategoryColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onEdit, onDelete }),
+    [table.sortBy, table.sortOrder, table.onSort, onEdit, onDelete],
+);
+
+{isLoading || isFetching ? (
+    <TableSkeleton />
+) : (
+    <DataTable
+        tableId="charge-category-table"
+        columns={columns}
+        data={data}
+        page={table.queryParams.page || 1}
+        pageSize={table.queryParams.take || 25}
+        total={meta?.total ?? 0}
+        onPageChange={table.setPage}
+        onPageSizeChange={table.setPageSize}
+        getRowId={(row: ResponseChargeCategoryDTO) => String(row.id)}
+    />
+)}
+```
+
+The TableState and Query hooks come from `frontend-api-client` (FD10). The route side is in
+`frontend-route/templates/list-route.md`.
+
+## Row selection and table reports (CSV / print)
+
+Selection for reports is bound to the current filter set, so ids from an old filter never
+leak into a report:
+
+```tsx
+const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: "forecast.others", query: table.queryParams });
+
+<GenericReportActions
+    scope="SELECTED"
+    selectedCount={reportSelection.selectedCount}
+    isPending={report.isPending}
+    onClear={reportSelection.clearSelection}
+    onCsv={() => void report.exportCsv(...)}
+    onPrint={() => void report.printPdf(...)}
+/>
+<DataTable enableMultiSelect rowSelection={reportSelection.rowSelection} onRowSelectionChange={reportSelection.onRowSelectionChange} ... />
+```
+
+- `useTableReportSelection` (`@/hooks/use-table-report-selection`) resets the selection when
+  the fingerprint (`@/lib/table-report-selection`: actor, dataset, query without
+  `page` / `take` / `sortBy` / `sortOrder` / `columns`) changes.
+- `useActionTableReport` (`@/hooks/use-table-report-actions`) runs the backend CSV
+  (`apiFetchBlob`) and report endpoints, guards double clicks with a ref, and renders print HTML
+  through `@/lib/utils/table-report` → `print-report`.
+- Prefer the backend report endpoints: they apply the export permission and the full filter
+  set. `exportToCSV` in `export.ts` exports only loaded rows.
+- Example screens: `features/forecast/others/components/index.tsx`,
+  `features/forecast/recipe/components/recipe-table.tsx`.
+
+## Long comboboxes
+
+A select with many options uses `SelectForm` with `canSearching`, or server search through
+`onSearchChange` (the caller filters the options). For more than about 200 loaded options, use
+`useVirtualizer` from `@tanstack/react-virtual` inside the `Command` list. Never use a second
+virtualization library.
+
+## Checklist
+
+- [ ] `DataTable` from `@/components/ui/table/data`; no raw `<table>` in features (FU01).
+- [ ] Paging, sort, and filters from the URL through the TableState hook (FD04, FU06).
+- [ ] `getRowId` from the data id; stable `tableId` (FT08).
+- [ ] Columns in `components/table/columns.tsx`, memoized in the list component.
+- [ ] Row actions behind `<Can>`; delete through `ConfirmDialog` (FS01, FF08).
+- [ ] Labels from `<feature>.labels.ts` (FU07).
+- [ ] `TableSkeleton` while loading; an empty message; errors through toasts or `RouteError` (FU04).
+- [ ] Mode recorded in `ui.md`; modes 2 and 3 have a visible "Muat lagi" and a live count.

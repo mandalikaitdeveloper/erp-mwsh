@@ -1,80 +1,200 @@
 ---
 name: frontend-security-review
-description: Use when a frontend feature in apps/web/src/features/ or apps/web/src/app/ is done (after frontend-dev-flow Step 9 — UI) and needs a security gate before commit — especially when the feature persists tokens, redirects from a query-string/user-controlled value, renders user-authored content, or adds a VITE_ env var. Catches credential exposure, open redirect, and XSS in the TanStack Start + PASETO Bearer stack.
+description: 'Security gate for apps/web (TanStack Start + PASETO Bearer) before tests are finalized and before commit. Checks the three permission layers against the backend requirePerm, token storage (in-memory access token, httpOnly refresh cookie, no Web Storage), the jotai store on the server, the refresh and 401/429 contract, redirect safety for next, XSS and print HTML escaping, VITE_ env exposure, error leakage, client-trust and integrity (no owner, status, or totals as authority, idempotency_key lifecycle, no personal data in URLs), uploads and downloads, and bun audit; then writes the evidence file that check:security reads. Use when a frontend feature is done, when auth, tokens, redirects, guards, or env vars changed, or for "aman tidak?" about apps/web, "security review frontend", "cek XSS", "audit halaman", "double submit".'
 ---
 
-# Frontend Security Review
+# Frontend Security Review (Gate)
 
-Security gate after `frontend-dev-flow` Step 9 (UI), before `frontend-testing`.
+On the Standard and Full tiers this is a **fixed gate**: run it, report the findings, and wait for the user's go-ahead (under
+the `orchestrator`, the disposition of each finding in the review loop replaces the go-ahead,
+flow §5) before you continue or apply fixes.
+Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
+finding.
 
+Position in the flow: route + forms + UI + auth → **security review** → tests completed → code
+review → verify. Rules: FS01–FS11, FA02, FA07, FD03, FF05, FF07, FF08
+(`../frontend-dev-flow/references/rules.md`).
+
+The backend is the authorization boundary (`requirePerm` on every route, `backend-auth`). This
+gate covers what exists only in the browser: the token and the session bootstrap, what the
+page stores and renders, redirects, and what the client sends as an authority.
+
+Three facts drive most findings:
+
+- **The API is public to the browser.** Anyone with a valid token can call every `/api/app/*`
+  route directly. Route guards, `<Can>`, hidden buttons, and the sidebar protect nothing.
+- **Anything in the bundle or in Web Storage is readable.** Every `VITE_*` value ships to every
+  visitor. Any XSS reads `localStorage`, `sessionStorage`, and non-httpOnly cookies.
+- **Anything the browser sends can be forged.** Hidden inputs, disabled fields, totals in
+  state, and the order of requests are under the user's control.
+
+## Scope
+
+Review the changed files plus the services, hooks, routes, and auth files they use. List them
+first:
+
+```bash
+git diff --name-only origin/main...HEAD -- apps/web/src
+grep -rnE 'apiFetch|apiFetchBlob|requirePermission|<Can|localStorage|sessionStorage|navigate\(|window\.location|dangerouslySetInnerHTML|import\.meta\.env' \
+  apps/web/src/features/<module> apps/web/src/app/\(application\)/<module>
 ```
-Step 1→...→9 (UI) → [frontend-security-review] → frontend-testing
-```
 
-BE is the authorization boundary; this gate covers what only exists on the client — credential storage, redirects, rendered content, and the auth-error handling contract. For authorization itself (route guard / `<Can>` / sidebar), this skill defers entirely to `rbac-permissions` — do not re-derive it here.
+For each mutation, read the whole chain: component → `useForm<X>` / `useAction<X>` →
+`<feature>.service.ts` → the backend route (`validate(...)`, `requirePerm(...)`). On an `fe`
+track worktree before the `be` merge, the route may not exist yet: check the service against the
+planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-side items
+"verify after merge". The whole-branch CODE review after the merge (`orchestrator` O7, or
+`feature-execute` §4 → Whole-branch CODE review) checks them against the real routes.
 
 ## Checklist
 
-### 1. Authorization — delegate, don't re-derive
+### 1. Authorization (FS01) — details in `frontend-auth` Checklist B
 
-New route or gated action → satisfy `rbac-permissions` Checklist B (FE section) in full: `beforeLoad` guard, `<Can>` wrap on write controls, sidebar `perm:` entry. Confirm the matching BE `requirePerm` exists — **the FE guard is UX, not the security boundary**; a page that only checks auth client-side is not gated.
+- [ ] Every new or changed screen has all three UI layers: route `beforeLoad` with
+      `requirePermission(context.store, PERMISSIONS.<module>.<key>)`, `<Can perm={...}>`
+      around every write control, and `perm:` on its `sidebar.config.ts` entry. A missing layer
+      means read-only users see pages or buttons that always 403.
+- [ ] Every permission key comes from `PERMISSIONS` (`@/shared/permissions`); no raw string.
+- [ ] The matching backend route calls `requirePerm(...)` with the same key, also on sub-routes
+      (preview, status, export). The UI layers are not the boundary. Before the `be` merge,
+      compare with the key in `api.md` or the plan and mark the item "verify after merge".
+- [ ] No new super-admin logic inline: every bypass derives from `isSuperAdminAtom`.
 
-### 2. Token & credential storage (REQUIRED)
+### 2. Tokens and session (FS02, FA07)
 
-- [ ] Access token and refresh token are never written to `localStorage` or `sessionStorage` — both are JS-readable, so any XSS on the page (yours or a dependency's) reads them directly
-- [ ] Session survives a full page reload via the existing pattern only: in-memory token (`accessTokenAtom`, cleared on reload) + httpOnly refresh-token cookie + silent bootstrap (`resolveAuthToken` in `auth.guard.ts`) — **do not invent a new persistence layer** to make "survive F5" feel snappier
-- [ ] `use-local-storage.ts` (`@/hooks`) is for non-sensitive UI state only (table column widths, filter prefs) — never for anything auth-related
+- [ ] The access token lives only in `accessTokenAtom` (memory). The refresh token lives only
+      in the httpOnly `REFRESH-TOKEN` cookie. Neither goes to `localStorage`,
+      `sessionStorage`, a URL, a log, or a query key.
+- [ ] Session survival after reload uses only `resolveAuthToken` (`auth.guard.ts`). No new
+      persistence layer "for F5".
+- [ ] `useLocalStorage` (`@/hooks/use-local-storage`) holds non-sensitive UI state only.
+- [ ] Server code never writes a token or a user into `jotaiStore` (one instance per process).
+      New guards follow the `if (!isServer)` pattern of `resolveAuthToken`.
 
-```ts
-// ❌ any Web Storage for a bearer token — readable by any injected script
-sessionStorage.setItem("erp.access_token", token);
+### 3. Transport and auth errors (FS07, FS08, FD03)
 
-// ✅ the pattern already in this codebase — in-memory + cookie bootstrap
-// (@/features/auth/auth.store.ts, auth.guard.ts) — nothing new to build
+- [ ] Every API call goes through a service and `apiFetch` / `apiFetchBlob` (FA02). No new
+      `fetch` with its own `Authorization` header outside `auth.service.ts`.
+- [ ] 401 → refresh once → retry once (`requestWithAuth`). No per-component refresh call, no
+      loop.
+- [ ] 429 from `/api/auth/refresh` is not an invalid session: no session clear, no silent
+      logout (`api.ts`, `auth.guard.ts`, `/login?notice=rate_limited`).
+- [ ] 403 `Account is not active` clears the session and goes to `/login?notice=inactive`; a
+      permission 403 never logs the user out.
+- [ ] The query client still skips retries for 401 / 403 / 429 (`@/lib/query`).
+- [ ] No cookie-only authentication for `/api/app/*` without CSRF review (FS07).
+
+### 4. Env and bundle (FS05)
+
+- [ ] No secret in `import.meta.env.VITE_*`. Allowed public values are the ones in
+      `apps/web/.env.example`. A new `VITE_*` value is public by design and is added there.
+- [ ] Server-only values (`API_URL`) are read per call through `backendOrigin()`, never in
+      client code.
+
+### 5. Rendering untrusted content (FS03)
+
+- [ ] No `dangerouslySetInnerHTML`. DOMPurify is not installed; adding HTML rendering needs a
+      sanitizer with an allowlist in the same change.
+- [ ] Print HTML builders (`*-print.ts`, `@/lib/utils/print-report`) pass every interpolated
+      value through `escapeHtml`, including names, notes, and addresses typed by other users.
+- [ ] `href` and `src` built from user data are checked for `http:` / `https:`. External links
+      with `target="_blank"` have `rel="noopener noreferrer"`.
+- [ ] No `eval`, `new Function`, or a string passed to `setTimeout`.
+
+### 6. Redirects (FS04)
+
+- [ ] Every `next` value and every redirect target from a search param passes the
+      same-origin relative check from `login-form.tsx`:
+      `next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login")`.
+- [ ] No `window.location.assign(...)` or `navigate(...)` with an unchecked user value.
+
+### 7. Errors (FS06)
+
+- [ ] No component renders `error.stack`. Unknown errors show a generic Indonesian message.
+- [ ] `console.*` calls do not print tokens, cookies, or full request or response bodies.
+- [ ] Error toasts show `ApiClientError.message` (backend text) or a generic message, never an
+      internal object dump.
+
+### 8. Client trust and integrity (FF05, FS09, FS10, FS11)
+
+- [ ] Form validation is UX only. Every mutation still handles its error response (FF05).
+- [ ] No owner, role, permission, approval status, or computed total goes to the API as an
+      authority. Browser totals are display only; the response is the saved value (FD09).
+- [ ] Hidden inputs, `disabled` or `readOnly` fields, and hidden buttons protect nothing. A
+      value the user may not change is not in the request body.
+- [ ] Every mutation whose shared request schema has `idempotency_key` sends one: a new key per
+      dialog open, a new key when the payload changes, a reset after success
+      (`useFormFGStockAdjust`). A key per click or per `mutate` call is a finding.
+- [ ] A disabled submit button is not double-submit protection. The backend check is.
+- [ ] Search params, path segments, and query keys hold ids, slugs, filters, sort, and paging
+      only. No names, phone numbers, emails, or addresses in a URL (FS11).
+- [ ] Destructive actions go through `ConfirmDialog` and an action hook (FF08). Posted or
+      locked records offer no edit or delete control unless the backend allows it.
+
+### 9. Uploads and downloads
+
+- [ ] File inputs are hidden and triggered by a shadcn `Button` (DS-N03). The upload goes
+      through a service with `formData`; the backend limits size and type.
+- [ ] The file name from the client is never used as a path or a storage key in the browser.
+- [ ] CSV exports come from a backend endpoint as a `Blob` (`apiFetchBlob` in a service, then
+      `useActionTableReport` in `@/hooks/use-table-report-actions`). The backend owns the
+      export permission and formula escaping. `exportToCSV` (`@/components/ui/table/export`)
+      builds CSV in the browser with quote escaping only and no formula guard; no feature uses
+      it today. A new use of it is a finding.
+
+### 10. Dependencies
+
+- [ ] New packages: `bun audit` has no high or critical advisory. No package duplicates an
+      existing one (UI kits, HTTP clients, date, state, form, or table libraries).
+
+## Report format
+
+```markdown
+## Frontend Security Review — <feature or change>
+
+Entry points reviewed: N
+(list: route or component → hook → service → backend route + permission key)
+
+### 🔴 Must fix
+1. **<file>:<line> — <issue> (FS01)**
+   Risk: <what an attacker or another user can do>. Fix: <specific change>.
+
+### 🟡 Should fix
+1. ...
+
+### Coverage (owasp.md)
+<the report block from `../backend-dev-flow/references/rules/owasp.md`, every line filled.
+For the frontend: under Idempotency and Race conditions, report double submit (one
+`idempotency_key` per dialog open, FS10; a disabled button alone is not the guard); under N+1,
+report HTTP N+1 (no API call per row or in a loop, FD06; exact call assertions, FQ07)>
+
+### ✅ Checked, no issue
+- Authorization: guard + <Can> + sidebar perm for N screens; keys match the backend requirePerm
+- Tokens: no Web Storage, no server-side store writes
+- Integrity: no authority fields in requests; idempotency_key lifecycle; no personal data in URLs
+- Rendering: no dangerouslySetInnerHTML; print builders escape values
 ```
 
-### 3. Redirect safety
+If there are no findings, say so in one line and list what was checked.
 
-Any `navigate()` / `window.location.assign()` / `<a href>` driven by a query-string or otherwise user-controlled value must be validated same-origin-relative before use. Reference implementation — `login-form.tsx`:
+## Evidence file (every run)
 
-```ts
-!!next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login");
+Write `docs/reviews/YYYY-MM-DD-<topic>-fe-security.md` (flow §7). The CI
+job `SECURITY QUALITY` (`bun run check:security`) fails a change to `apps/web/src/` without it.
+The file must contain these lines exactly as labels:
+
+```markdown
+# Frontend security evidence — <topic>
+
+Skill: frontend-security-review
+Scope: apps/web/src/features/<module>, apps/web/src/app/(application)/<module>
+Findings: <none | numbered list with file:line and rule ID>
+Remediation: <fix per finding, or "not needed">
+Re-review: <what was checked again after the fixes, with the command output>
+Status: PASS
 ```
 
-Reject (fall back to a safe default) anything that isn't a single leading `/` — a bare `startsWith("/")` alone still admits protocol-relative `//evil.com`.
-
-### 4. Rendering untrusted content
-
-- [ ] No `dangerouslySetInnerHTML` without running the value through a sanitizer (e.g. DOMPurify) with an **allowlist** (`ALLOWED_TAGS`/`ALLOWED_ATTR`), never a denylist/strip-script approach — denylists miss event handlers (`onerror=`) and `data:` URIs
-- [ ] Applies to any user-authored free text rendered for *other* viewers (bio, notes, comments) — the viewer is the one exposed, not the author, so "the user typed it themselves" is not a safety argument
-- [ ] Currently zero `dangerouslySetInnerHTML` in `apps/web/src` — keep it that way unless a sanitizer ships in the same change
-
-### 5. Client-trust boundary
-
-- [ ] Zod form validation is UX only — never assume it substitutes for BE validation, and never skip handling a mutation's error response on the theory "the form already checked this"
-- [ ] Don't branch UI-only logic (e.g. hiding a field) as a stand-in for a real permission check — that's `rbac-permissions` territory (§1)
-
-### 6. Auth error-handling contract
-
-- [ ] 401 → refresh once → retry once (`requestWithAuth` in `@/lib/api`) — no loops, no per-component ad-hoc refresh calls
-- [ ] 429 from `/api/auth/refresh` is **not** treated as an invalid session — no session clear, no silent logout; surface a retryable error instead (see `api.ts` / `auth.guard.ts` — a rate-limited refresh is not proof the refresh token is invalid)
-- [ ] Query client `retry` excludes 401/403/429 — auto-retrying a rate-limited or auth-rejected request just re-triggers the same block/rejection
-
-### 7. Env / build-time secrets
-
-- [ ] Anything prefixed `VITE_*` is bundled into client JS and readable in the shipped bundle by anyone — never put a real secret behind `VITE_*`, only public config (API base URL, public sheet links)
-- [ ] Current legitimate usage: `VITE_API_URL`, `VITE_API_PREFIX`, `VITE_GOOGLE_FG_SHEET_URL` — all non-secret by design; a new `VITE_*` var holding an API key or credential is a review-blocking finding
-
-## Common mistakes
-
-| Mistake | Fix |
-|---|---|
-| Token in `localStorage`/`sessionStorage` for "F5 persistence" | Use the existing in-memory + httpOnly-cookie bootstrap (`resolveAuthToken`) — the durable fix already exists, don't reinvent a weaker one |
-| `next` param passed straight to `navigate()` | Allowlist same-origin relative path — see §3 pattern |
-| `dangerouslySetInnerHTML={{ __html: userText }}` raw | DOMPurify with `ALLOWED_TAGS` allowlist, never denylist |
-| New `VITE_*` var holding a real credential | Move it server-side (`apps/api` env, proxied through a route) — anything `VITE_*` ships to every visitor's browser |
-| 429 on refresh → session cleared / user bounced to login | Distinguish 429 (retryable) from 401 (invalid session) — see §6 |
-
-## Cross-references
-
-`rbac-permissions` — §1 authorization, FE enforcement layers (route guard/`<Can>`/sidebar) | `frontend-service` — `apiFetch`, `ApiClientError`, token bridge | `frontend-code-review` — general quality review (non-security) | `backend-security-review` — BE-side mirror of this gate
+Write `Status: PASS` only when no open finding remains. Run `bun run check:security` and put
+its last line in `Re-review:`. Fast security check (flow §2.1): with no high or medium finding, continue without a stop.
+Standard and Full: then stop and wait for the user, or, under the `orchestrator`,
+end with `Outcome: checkpoint`.

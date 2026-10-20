@@ -1,0 +1,187 @@
+# Query Patterns
+
+## Default: the Prisma ORM
+
+Use the generated client first. It is typed from the schema, so a renamed column fails `tsc`.
+
+```ts
+const row = await prisma.supplier.findUnique({ where: { slug } });
+if (!row || row.deleted_at !== null || row.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
+```
+
+| Call | Use |
+|---|---|
+| `findUnique` | Lookup by a unique field (`slug`, `id`, `code`) |
+| `findFirst` | Lookup by a non-unique filter; always with a deterministic `orderBy` when several rows can match |
+| `findMany` | Lists; always with `take` (D10) or a bounded `where` |
+| `count` | Totals for pagination and the export cap (S18) |
+| `create` / `update` / `upsert` / `delete` | Single-row writes; wrap in try/catch for P2002/P2025 (E03, R007) |
+| `updateMany` / `deleteMany` | Conditional writes; check `count` (D08, D12) |
+| `$transaction(async (tx) => …)` | Two or more writes (D03) |
+
+`select` only the columns the DTO needs on hot paths. Keep shared `include`/`select` blocks as
+module-private constants (`const documentInclude = {…} satisfies Prisma.StockConditionDocumentInclude`).
+
+## Enums
+
+```prisma
+enum SupplierSource {
+  LOCAL
+  IMPORT
+}
+```
+
+```ts
+// packages/shared/src/enums.ts — same values, as a const array
+export const SupplierSource = ["LOCAL", "IMPORT"] as const;
+// schema
+source: z.enum(SupplierSource).default("LOCAL"),
+```
+
+`bun scripts/check-parity.ts --strict` compares the two. Add a value in its own migration and in
+`enums.ts` in the same change.
+
+## Optional filters
+
+Build the `where` object with conditional spreads. Prisma skips `undefined`.
+
+```ts
+const buildReportWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput => ({
+    is_fragrance: false,
+    deleted_at: query.trash ? { not: null } : null,
+    ...(query.source === undefined ? {} : { source: query.source }),
+    ...(query.search && {
+        OR: [
+            { code: { contains: query.search, mode: "insensitive" } },
+            { name: { contains: query.search, mode: "insensitive" } },
+        ],
+    }),
+});
+```
+
+`contains` + `mode: "insensitive"` is `ILIKE '%x%'`: it needs a GIN trigram index on large
+tables (D02). Updates: pass `data` straight through; Prisma skips `undefined` fields and writes
+`null` for an explicit clear. Do not write `...(data.x !== undefined && { x: data.x })` by hand.
+
+## Sort whitelist (D05)
+
+```ts
+const SUPPLIER_SORT_KEYS = new Set(["updated_at", "created_at", "code", "name", "country"]);
+const sortKey = SUPPLIER_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
+const orderBy: Prisma.SupplierOrderByWithRelationInput[] = [{ [sortKey]: sortDir }, { slug: "asc" }];
+```
+
+The schema already limits `sortBy` to `z.enum(SUPPLIER_SORT_KEYS)`; the code-side set is a second
+guard. The final `{ slug: "asc" }` keeps the order stable for pagination (D10).
+
+## Pagination (D10)
+
+```ts
+const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+const [items, total] = await Promise.all([
+    prisma.supplier.findMany({ where, skip, take, orderBy }),
+    prisma.supplier.count({ where }),
+]);
+return { items: items.map(mapResponse), total, page: Number(query.page ?? 1), take, query };
+```
+
+## Raw SQL (D04)
+
+Use raw SQL when the ORM cannot express the query efficiently: bulk upserts, row and advisory
+locks, `ORDER BY` over computed values, reports with aggregates. Write the reason in a comment.
+
+```ts
+// tagged template: values are bound parameters
+const rows = await prisma.$queryRaw<Array<{ slug: string }>>`
+    SELECT slug FROM suppliers WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NOT NULL`;
+
+// composed fragments
+const direction = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+const ordered = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
+    SELECT "row"."slug" FROM "suppliers" AS "row"
+    WHERE "row"."slug" = ANY(${slugs}::text[])
+    ORDER BY ${column} ${direction}, "row"."slug" ASC`);
+```
+
+- Every raw result has an explicit row type (G01). Postgres `bigint` comes back as `bigint`;
+  `COUNT(*)::int` returns a number.
+- `Prisma.raw` only for code constants (a table name from a whitelist object).
+- Never `$queryRawUnsafe` or `$executeRawUnsafe` (`check:security` BSEC003).
+- Multi-statement raw work runs inside `$transaction`.
+
+## Batch reads (D09)
+
+```ts
+const items = await prisma.purchaseOrderItem.findMany({ where: { po_id: { in: poIds } } });
+const byPo = new Map<string, typeof items>();
+for (const item of items) byPo.set(item.po_id, [...(byPo.get(item.po_id) ?? []), item]);
+```
+
+Chunk very large `in` lists (1,000 ids per query, as in the supplier report).
+
+## Bulk upsert
+
+```ts
+const values = chunk.map((r) => Prisma.sql`(${r.code}, ${r.name}, ${r.slug}, ${now}, ${now})`);
+await tx.$executeRaw`
+    INSERT INTO suppliers (code, name, slug, created_at, updated_at)
+    VALUES ${Prisma.join(values)}
+    ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, updated_at = EXCLUDED.updated_at`;
+```
+
+One statement per chunk of 500 rows, inside one transaction per chunk with
+`{ maxWait: 60_000, timeout: 120_000 }`. Never loop `prisma.x.upsert()` per row
+(`import-pipeline` skill). Use `RETURNING id, slug, (xmax = 0) AS inserted`
+when the caller needs insert-versus-update counts.
+
+## Atomic counters (D08)
+
+```ts
+const r = await tx.rMStock.updateMany({
+    where: { rm_id: rmId, location_id: locationId, qty: { gte: qty } },
+    data: { qty: { decrement: qty } },
+});
+if (r.count === 0) throw new BadRequestError("Saldo stok tidak mencukupi", "STOCK_INSUFFICIENT");
+```
+
+For stock, call `postStockEntries` (`src/lib/stock-ledger.ts`) instead: it locks, guards, writes
+the balance, and records the movement together.
+
+## Row locks
+
+```ts
+const [locked] = await tx.$queryRaw<Array<{ id: string; version: number }>>`
+    SELECT id, version FROM stock_condition_documents WHERE slug = ${slug} AND entity_type = 'FG' FOR UPDATE`;
+```
+
+- `FOR UPDATE` for a row you will change; `FOR SHARE` for a row whose state you rely on but do not
+  change (writers lock the warehouse row `FOR SHARE` to read `stock_role`).
+- Lock order for stock postings: domain and document locks → warehouse (`FOR SHARE`) → item parent
+  (`FOR UPDATE`) → balance rows sorted by entity, location, condition, period.
+- `FOR UPDATE SKIP LOCKED` lets several workers take different rows of a queue table.
+
+## Advisory locks
+
+```ts
+// transaction-scoped: released at commit or rollback
+await takeLock(tx, RBAC_GRANT);                 // src/lib/rbac/locks.ts → pg_advisory_xact_lock(key)
+
+// keyed by a value, on the dedicated lock pool
+await advisoryLockPrisma.$transaction(async (lockTx) => {
+    await lockTx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${NAMESPACE}), hashtext(${supplierSlug}))::text AS lock_acquired`);
+    return action();
+}, { timeout: 30_000 });
+```
+
+Take the advisory lock as the first statement. Keep the keys as named constants. Never hold a
+session-level advisory lock (`pg_advisory_lock`): a crash leaves it on the pooled connection.
+
+## Read-only snapshot for reports
+
+```ts
+prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+    // several reads that must see one snapshot
+}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
+```

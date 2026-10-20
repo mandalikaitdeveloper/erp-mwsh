@@ -1,6 +1,6 @@
 # Frontend Architecture Tests
 
-> Design-time counterpart: [frontend-sop-design-rules.md](./frontend-sop-design-rules.md).
+> Design-time counterpart: the rule catalog in `.agents/skills/frontend-dev-flow/references/rules.md` (checker codes map to rule IDs there).
 
 Structural SOPs enforced automatically. Run: `cd apps/web && bunx vitest run src/test/arch/`.
 

@@ -58,7 +58,7 @@ export const f005: ConventionRule = {
                         severity: "warn",
                         file: sf.getFilePath().replace(`${process.cwd()}/`, ""),
                         line: d.getStartLineNumber(),
-                        message: `'${d.getName()}' is defined locally with z.object(...) instead of imported from @erp/shared (SP4 migration debt — see frontend-schema-dto)`,
+                        message: `'${d.getName()}' is defined locally with z.object(...) instead of imported from @erp/shared (SP4 migration debt — see frontend-api-client)`,
                     });
                 }
             }

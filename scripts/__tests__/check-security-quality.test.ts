@@ -225,7 +225,7 @@ test("does not accept a bare leading-slash redirect allowlist", async () => {
 
 test("requires matching security evidence for each changed scope", async () => {
     const root = await fixture({
-        "docs/superpowers/reviews/2026-09-21-security-evidence.md": [
+        "docs/reviews/2026-09-21-topic-be-security.md": [
             "# Security evidence",
             "backend-security-review",
             "frontend-security-review",
@@ -238,7 +238,7 @@ test("requires matching security evidence for each changed scope", async () => {
     });
     const result = await validateEvidence(
         root,
-        ["docs/superpowers/reviews/2026-09-21-security-evidence.md"],
+        ["docs/reviews/2026-09-21-topic-be-security.md"],
         new Set(["backend", "frontend"]),
     );
     expect(result.errors).toEqual([]);
@@ -247,7 +247,7 @@ test("requires matching security evidence for each changed scope", async () => {
 
 test("rejects missing evidence, missing re-review, and failed status", async () => {
     const root = await fixture({
-        "docs/superpowers/reviews/2026-09-21-security-evidence.md": [
+        "docs/reviews/2026-09-21-topic-be-security.md": [
             "backend-security-review",
             "Scope: apps/api",
             "Findings: none",
@@ -256,7 +256,7 @@ test("rejects missing evidence, missing re-review, and failed status", async () 
     });
     const result = await validateEvidence(
         root,
-        ["docs/superpowers/reviews/2026-09-21-security-evidence.md"],
+        ["docs/reviews/2026-09-21-topic-be-security.md"],
         new Set(["backend", "frontend"]),
     );
     expect(result.errors).toEqual([
@@ -269,7 +269,7 @@ test("rejects missing evidence, missing re-review, and failed status", async () 
 
 test("does not accept evidence skill names without a matching production scope", async () => {
     const root = await fixture({
-        "docs/superpowers/reviews/2026-09-21-security-evidence.md": [
+        "docs/reviews/2026-09-21-topic-be-security.md": [
             "backend-security-review",
             "frontend-security-review",
             "Scope: docs only",
@@ -281,7 +281,7 @@ test("does not accept evidence skill names without a matching production scope",
     });
     const result = await validateEvidence(
         root,
-        ["docs/superpowers/reviews/2026-09-21-security-evidence.md"],
+        ["docs/reviews/2026-09-21-topic-be-security.md"],
         new Set(["backend", "frontend"]),
     );
     expect(result.errors).toEqual([

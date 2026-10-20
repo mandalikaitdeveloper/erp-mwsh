@@ -1,6 +1,6 @@
 # Frontend check-conventions (semantic linter)
 
-> Design-time counterpart: [frontend-sop-design-rules.md](./frontend-sop-design-rules.md).
+> Design-time counterpart: the rule catalog in `.agents/skills/frontend-dev-flow/references/rules.md` (checker codes map to rule IDs there).
 
 ts-morph linter for FE SOP rules that inspect function bodies. Run:
 
@@ -23,9 +23,12 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 
 None yet — add here (mirroring `apps/api`'s `R002_EXEMPT` pattern) if a rule needs a documented, reasoned exemption. Each entry must carry a one-line reason in the code, same as the backend convention.
 
-## Auto-gates (wired)
+## Gates (wired)
 
-Same mechanism as backend — `apps/web`'s `check`/`gate` scripts are picked up automatically by `lefthook.yml`'s `turbo run check`/`turbo run gate` and `.github/workflows/sop-gate.yml`'s `bunx turbo run gate`. No separate FE-specific hook/CI step exists or is needed (see sub-project 1, `docs/superpowers/specs/2026-07-16-ci-gate-monorepo-parity-design.md`).
+Same mechanism as backend (`check-conventions.md` → Gates). The repo installs no Git hooks.
+`apps/web`'s `gate` script runs in `frontend-verify` before a push and in
+`.github/workflows/sop-gate.yml` through `bunx turbo run gate`; the `frontend-ui` CI job runs
+`test:ui`.
 
 Run the same gate locally in one shot:
 ```bash

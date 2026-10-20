@@ -1,0 +1,144 @@
+# Repository Policy
+
+This policy covers use, contribution, security, and data handling for every workspace, package,
+document, automation, and artifact in this repository. Agent workflow details live in
+`AGENTS.md` and `docs/ai-development-flow.md`.
+
+## Use
+
+- Use this repository only to develop, test, deploy, and maintain the authorized ERP system.
+- Give access to the repository, environments, databases, Redis, object storage, Google
+  service accounts, and other third-party services on a least-privilege basis.
+- Do not copy production data, credentials, or secret configuration into issues, pull requests,
+  logs, fixtures, screenshots, or documentation.
+
+## Contribution
+
+- Work on a job-type branch (`feature/`, `bugfix/`, `hotfix/`, `refactor/`, `chore/`, `docs/`;
+  `docs/ai-development-flow.md` §2.0). Do not push to `main` directly.
+- Use Bun for every dependency and script. The Bun version is pinned in root `package.json`
+  (`bun run check:bun`).
+- Write commit messages in Conventional Commits (`docs/ai-development-flow.md` §7).
+  `branch-finish` checks them with `scripts/check-commit-msg.ts` before the push.
+- Keep the layer boundaries in the backend and frontend rule catalogs.
+- Add or update tests and docs when behavior, the `@erp/shared` contract, configuration, or the
+  workflow changes.
+- Merge into `main` only through a reviewed pull request, by the manual merge rule below.
+
+## Enforcement layers
+
+The agent permission rules (`.claude/settings.json`, `.gemini/settings.json`) are best-effort
+guards on the client. Git accepts bundled short flags and abbreviated long options, so a glob
+cannot block every bypass. The repo uses no Git hooks or agent hooks
+(`docs/ai-development-flow.md` §8.2). The branch-name, commit-message, and Bun-version checks
+are explicit `branch-finish` steps.
+
+Server-side branch protection and rulesets are not available: the repository
+(`mandalikaitdeveloper/erp-flamboyan`) is private on the GitHub Free plan. The protection API
+answers 404 for `main` and the rulesets API answers 403 (checked 2026-10-19). GitHub does not
+block a red merge, a direct push to `main`, or a force push. Until the plan changes, the manual
+merge rule below is the binding control. GitHub does not delete the head branch after a merge
+(`delete_branch_on_merge` is off). The user decides whether to delete it after the merge; when
+GitHub tracking is on, `github-tracking` → Branch cleanup applies.
+
+## Manual merge rule (GitHub Free)
+
+Check every item before you click **Merge** on a pull request into `main`:
+
+1. The PR is not a draft, and its base is `main`.
+2. All five jobs of the `SOP Gate` workflow (`.github/workflows/sop-gate.yml`) are green on the
+   latest PR head commit: `sop-gate`, `SECURITY QUALITY`, `backend-integration`, `frontend-ui`,
+   and `backend-migration`. Do not merge on a red, pending, or missing job. The workflow has no
+   aggregate check and no path filter, so every PR runs all five jobs. If a job is missing, find
+   the cause first. Fix the workflow in its own PR.
+3. The reviewed change is the change you merge. One of these is true:
+   - The PR head is the commit the reviewer approved.
+   - Every later commit only adds review records under `docs/reviews/`, only adds rows to the
+     plan's ledger table, or is a merge from `main`. Check both:
+     1. The PR diff without `docs/reviews/` and the plan is unchanged:
+        `git diff origin/main...<head> -- . ':!docs/reviews' ':!<plan>'` equals
+        `git diff <approved-base>...<approved> -- . ':!docs/reviews' ':!<plan>'`. Compare them
+        with `git patch-id --verbatim`: the two IDs must be equal. Never use `--stable` or the
+        default mode: they ignore whitespace, so `"a b"` and `"ab"` get the same ID.
+     2. The plan changed only by new rows in its `## Ledger` table, the last section:
+        - `diff <(git show <approved>:<plan> | sed '/^## Ledger/q') <(git show <head>:<plan> | sed '/^## Ledger/q')`
+          prints nothing (the text up to the `## Ledger` heading is unchanged), and
+        - `git diff <approved> <head> -- <plan> | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -vE '^\+\|'`
+          prints nothing (every changed line is an added table row).
+        `<plan>` is the plan path (`docs/plans/YYYY-MM-DD-<topic>.md`). A job without a plan
+        skips this check.
+     A merge that resolves a conflict or changes code, docs, or a plan text fails this test: send
+     the new head to the reviewer (`.agents/prompt-review.md` rule 4).
+   - The job has no reviewer: `chore` or `docs` with reviewer `none` (`docs/ai-development-flow.md`
+     §2.0), or a Bug fix with `Review: none (user decision)` in its bug report. The PR body says
+     which, and the user approves the PR in the conversation or on GitHub.
+4. No high or medium review finding is open. Low findings are listed in the PR as accepted risks.
+   A Bug fix without a plan uses its bug report and `docs/reviews/` file as the evidence.
+5. Use a merge commit (not squash or rebase), so the reviewed SHAs in `docs/reviews/` stay in
+   `main`.
+
+Never push to `main` directly and never force-push `main`, from any machine or the GitHub UI.
+If `main` breaks anyway, fix it with a new pull request (`hotfix/` or `bugfix/`); never rewrite
+its history.
+
+When the plan allows it (GitHub Pro, or a public repository), turn on branch protection on
+`main`: require the five `SOP Gate` jobs, require the branch to be up to date, block force
+pushes and deletion. Then keep this rule as the checklist for reviewers.
+
+## Quality gate
+
+Run the definition of done in `AGENTS.md` before a merge. If a gate fails, fix it or record it
+as a blocker. Never pass a gate by skipping a check, deleting an assertion, or replacing a real
+integration with a mock without an approved technical reason.
+
+## Security
+
+- Do not commit passwords, tokens, private keys, connection strings, cookies, or other secrets.
+- Keep local configuration in ignored `.env` and `.env.test` files. List every variable name,
+  without a real value, in the matching `.env.example`.
+- Do not expose backend secrets to browser code. In `apps/web`, only variables with the `VITE_`
+  prefix reach the browser; never put a secret in one.
+- Every new endpoint applies authentication and a permission check (`requirePerm`), and every
+  new page gates its actions in the UI (`backend-auth`, `frontend-auth`).
+- Validate all external input with the `@erp/shared` schemas. Do not build SQL from strings or
+  render untrusted HTML.
+- Do not claim data isolation between organizations or deployments before an approved design
+  adds it (`docs/product-context.md`).
+- A new dependency needs a clear purpose, a compatible license, and an acceptable security
+  history (`bun audit`).
+
+## Vulnerability reporting
+
+Do not put details of an unfixed vulnerability in a public issue, discussion, or pull request.
+Report it privately to the ERP maintainers, with:
+
+- The affected component and version or commit.
+- Minimal reproduction steps.
+- The impact and the abuse scenario.
+- A proof of concept without sensitive data.
+- A temporary mitigation, if one exists.
+
+The maintainers triage, prioritize, prepare a fix, and coordinate disclosure after a mitigation
+exists. Do not access, change, or extract data beyond what the approved verification needs.
+
+## Data and privacy
+
+- Use synthetic or anonymized data for development and tests. Staff accounts, signatures,
+  addresses, and supplier contacts are personal or business-sensitive data.
+- Do not log personal data, credentials, tokens, or sensitive payloads.
+- Apply retention and deletion per the module's delete strategy and the organization policy.
+- Store exports, imports, backups, outlet JSON files, and test artifacts that contain data only
+  in approved, access-controlled locations.
+
+## Dependencies and supply chain
+
+- Commit lockfile changes (`bun.lock`) with the dependency change. CI installs with
+  `bun install --frozen-lockfile`.
+- Do not run unreviewed third-party scripts or binaries in an environment that holds credentials.
+- Review security advisories. Upgrade in a controlled change with the full gate.
+- Build release artifacts only from verified source and the committed lockfile.
+
+## Enforcement
+
+A change that breaks this policy can be rejected, sent back for revision, or rolled back from a
+deployment. Escalate a security incident or a data exposure to the maintainers at once.

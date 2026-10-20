@@ -33,7 +33,7 @@ const F002_EXEMPT = new Set<string>([
 ]);
 
 /**
- * F002 enforces frontend-query-hooks' "Pisah strict: READ / WRITE / ACTION"
+ * F002 enforces the frontend-api-client hook split "READ / WRITE / ACTION"
  * rule: a single exported hook must not mix useQuery and useMutation in the
  * same function body. An earlier version of this rule tried to enforce a
  * naming convention (Form/Action verb-prefix), but the real codebase
@@ -59,7 +59,7 @@ export const f002: ConventionRule = {
                             "F002",
                             "error",
                             fn.node,
-                            `Hook '${fn.name}' calls both useQuery and useMutation — split READ and WRITE into separate hooks (see frontend-query-hooks 5-way split)`,
+                            `Hook '${fn.name}' calls both useQuery and useMutation — split READ and WRITE into separate hooks (see frontend-api-client hook split)`,
                         ),
                     );
                 }

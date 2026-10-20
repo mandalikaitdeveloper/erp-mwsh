@@ -1,6 +1,6 @@
 # check-conventions (semantic linter)
 
-> Design-time counterpart: [sop-design-rules.md](./sop-design-rules.md) makes specs/plans address these rules before code is written.
+> Design-time counterpart: the rule catalog in `.agents/skills/backend-dev-flow/references/rules.md` (checker codes map to rule IDs there).
 
 ts-morph linter for SOP rules that inspect function bodies. Run:
 
@@ -68,23 +68,19 @@ P2025/P2002 via `src/lib/prisma-errors.ts` where a missing row or unique clash
 should surface as a clean `ApiError`, or leave it if the bubbling default is
 acceptable.
 
-## Auto-gates (wired)
+## Gates (wired)
 
-Local git hooks (lefthook, `lefthook.yml`) + server-side CI. Hooks install via
-the `prepare` script on `bun install`; emergency bypass `--no-verify`.
+The repo installs no Git hooks (`docs/ai-development-flow.md` §8.2): hooks caused endless loops
+and were removed on 2026-10-19. The checks run in two places:
 
-| Stage | Hook / job | Runs |
-|-------|-----------|------|
-| **pre-commit** | lefthook | `scripts/check-parity.ts --strict` + `turbo run check --filter=...[HEAD]` (affected packages only) |
-| **commit-msg** | lefthook → `scripts/check-commit-msg.ts` | Conventional Commits format (block on bad type/format) |
-| **pre-push** | lefthook | `scripts/check-parity.ts --strict` + `bunx turbo run gate` (all packages: BE conventions+arch+tsc, FE tsc, shared tsc+test) |
-| **CI** | GitHub Actions `.github/workflows/sop-gate.yml` | Same two commands as pre-push (`turbo run gate` + `check-parity.ts --strict`) on push/PR to dev/staging/main (hard gate, can't bypass) |
+| Stage | Where | Runs |
+|-------|-------|------|
+| **Before push** | `branch-finish` §1–§2 (explicit steps) | `bun scripts/check-protected-branch.ts --branch <name>`, `bun scripts/check-commit-msg.ts --range origin/main..HEAD`, `backend-verify` / `frontend-verify`, `bun run check:security`, `bun scripts/check-parity.ts --strict` |
+| **CI** | GitHub Actions `.github/workflows/sop-gate.yml` on push and PR to `main` | `check:workflow`, `test:scripts`, `typecheck:scripts`, `bunx turbo run gate`, `check-parity.ts --strict`, `check:security`, and the backend, frontend UI, and migration test jobs (`docs/testing/ci.md`) |
 
-CI does not run `apps/api`'s own full `bun test` suite (tracked separately) —
-`turbo run gate` only runs `apps/api`'s `check:conventions`+`check:arch`+`typecheck`,
-not its `test` script. `packages/shared`'s tests DO run in CI as of this change
-(its `gate` script is `tsc --noEmit && bun test`). One local hook manager only —
-**do not add Husky**; it would fight lefthook over `.git/hooks`.
+`turbo run gate` runs `apps/api`'s `check:conventions`, `check:arch`, and `typecheck`, not its
+`test` script; the `backend-integration` CI job runs the API test suite. `packages/shared`'s
+`gate` script is `tsc --noEmit && bun test`. Do not add a hook manager (lefthook, Husky).
 
 Run the same gate locally in one shot (all packages — BE + FE + shared):
 ```bash
