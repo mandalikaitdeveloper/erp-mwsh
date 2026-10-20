@@ -38,7 +38,7 @@ changes and no shared contract changes.
 The `contract` task commits the header constants, the response schemas, the state enum, the
 Prisma model, and the permission keys before the `fe` task starts (flow §6.2, H07). The queue
 name and the backend env belong to the `be` track after the lock; the frontend env belongs to the
-`fe` track. Both tracks use every row of this table.
+`fe` track. Both tracks read every row of this table.
 
 | Item | Source | Notes |
 |---|---|---|
