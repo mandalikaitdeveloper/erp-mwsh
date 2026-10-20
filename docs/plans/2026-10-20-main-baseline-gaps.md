@@ -83,3 +83,11 @@ Inline run: one session writes every path. No parallel tracks.
 |---|---|---|---|---|---|---|
 | plan | – | claude:opus (author), codex:gpt-6-luna medium (reviewer) | ad396f81 | PLAN review r1 | APPROVED | `/tmp/baseline/plan-r1.out` |
 | approval | – | user | ad396f81 | plan approved; mode 1; trial databases approved | – | – |
+| build | T1 | claude:opus | ad396f81 → 75e3f559 | seed test without SEED_TARGET_DB: RED (Seed refused) → GREEN 2 pass | 0 | – |
+| build | T2 | claude:opus | → 928ec0d1 | test:migration on flamboyan_baseline_test: RED 3 refused → helper `isLocalTestDatabaseUrl` + unit test (9 pass) | 0 | newly runnable purchase-index-plans exposed drift from d510ebea |
+| build | T3 | claude:opus | → 6cc58d29 | `prisma migrate diff --from-config-datasource --to-schema`: two DROP INDEX → empty migration; api gate | 0 | – |
+| build | T4, T5 | claude:subagent | → e40a7e03, bd897210 | logic tests RED → GREEN (11 refetch, 3 TableState); 20 of 22 sites converted | 0 | left: use.recipe.ts (tested own sync), po-deletion-audit-page.tsx (button commit) |
+| security | fe | claude:opus | → 91d0b8ea | frontend-security-review on the diff; check:security | 0 | `docs/superpowers/reviews/2026-10-20-main-baseline-gaps-security-evidence.md` |
+| review | CODE r1 | codex:gpt-6-luna medium | 91d0b8ea | CODE review (all findings) | REVISE | F1: purchase-index-plans still drifted → fixed in daafea9e (boundary coverageRows, buildPurchaseOrderListWhere, approvals fixture at full volume) |
+| review | CODE verify | codex:gpt-6-luna medium | daafea9e | scope-limited verification | APPROVED | – |
+| verify | – | claude:opus | daafea9e | check:bun; api gate; shared gate; parity --strict; web gate; test:ui 1085; check:workflow; test:scripts 82; check:security; test:migration 124/0; api test 3744/0 | 0 | – |
