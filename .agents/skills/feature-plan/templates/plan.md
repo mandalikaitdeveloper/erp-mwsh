@@ -19,6 +19,9 @@ Standard tier: add the design note here — approach, permissions, data change, 
 | T5 | fe | api-client | `apps/web/src/features/<module>/<scope>/<scope>.{service,queries}.ts`, `use.<scope>.ts`, `apps/web/src/test/<module>/` | `frontend-api-client`, `frontend-testing` | FA02, FT02 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T2 |
 | T6 | docs | docs | `docs/modules/<module>/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/<scope>-fe-uit.md` | `module-documentation` | – | links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T4, T5 |
 
+Drop T1 when the change needs no Prisma schema change; record the inspected model in the change
+brief (flow §6.2 step 1) and set T2 `Depends` to `–`.
+
 Notes (only decisions a skill template cannot show):
 - N1: <decision>
 

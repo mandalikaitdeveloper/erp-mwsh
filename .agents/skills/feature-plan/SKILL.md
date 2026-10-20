@@ -64,7 +64,8 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 1. **One task = one commit** in one layer and one track. Split a task that needs two skills
    from different tracks.
 2. **Contract first.** On Full with a frontend track, the `contract` tasks come first:
-   Prisma model and migration in `apps/api/prisma/` → `@erp/shared` schemas
+   Prisma model and migration in `apps/api/prisma/` (only when the schema changes; else record
+   the inspected model, flow §6.2 step 1) → `@erp/shared` schemas
    (`packages/shared/src/<module>/<scope>/<scope>.schema.ts` with its `.schema.test.ts`), enums
    in `packages/shared/src/enums.ts`, permission keys in
    `packages/shared/src/rbac/permissions.ts` (flow §6.2). The contract

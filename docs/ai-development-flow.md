@@ -129,7 +129,7 @@ stay in `docs/superpowers/` as read-only history.
 | 1 | Design (Full) | `feature-design` + `module-documentation` | ready | `docs/modules/<module>/` | User approves the docs |
 | 2 | Plan (Standard, Full) | `feature-plan` | ready | `docs/plans/YYYY-MM-DD-<topic>.md` | User approves the plan and chooses the mode |
 | 3 | Context | `feature-context-load` | ready | Context message per track | Contract found |
-| 4 | Contract lock (Full with a frontend track) | `backend-dev-flow` → layer skills | ready | Contract commit SHA | Prisma migration applied, `@erp/shared` gate and the API and web type checks pass |
+| 4 | Contract lock (Full with a frontend track) | `backend-dev-flow` → layer skills | ready | Contract commit SHA | Prisma migration applied when the schema changes (else the inspected model is recorded, §6.2 step 1), `@erp/shared` gate and the API and web type checks pass |
 | 5 | Build | `feature-execute` → `backend-dev-flow` / `frontend-dev-flow` | ready | One commit per task | Each task's `Verification` passes |
 | 6 | Gates | `backend-security-review`, `backend-code-review`, `frontend-security-review`, `frontend-code-review` | ready | Findings with dispositions | User go-ahead (pipeline: §5) |
 | 7 | Verify | `backend-verify` / `frontend-verify` | ready | Verification report | All steps green |

@@ -87,7 +87,7 @@ Also in O3, while the user is present:
    is not a pipeline failure.
 
 **O4 — contract lock.** Only on Full with a frontend track. The main executor runs the
-`contract` tasks in the feature worktree and commits (`feature-plan` rule 2: Prisma migration,
+`contract` tasks in the feature worktree and commits (`feature-plan` rule 2: Prisma migration when the schema changes,
 `@erp/shared` schemas and permission keys; no placeholder route, flow §6.2). Record the contract
 SHA in the plan. A new frontend feature folder has no backend `*.route.ts` until the `be` track
 merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
