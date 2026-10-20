@@ -15,7 +15,8 @@ If this file and `AGENTS.md` disagree, `AGENTS.md` wins. Update `AGENTS.md` firs
 
 1. Use `start-feature` for the branch gate before any design or plan.
 2. Use `feature-context-load` at the start of each track.
-3. Use `backend-dev-flow` for `apps/api` and for the wire contract in `packages/shared`. Use
+3. Before a design or plan, run discovery with the CodeGraph CLI (`docs/conventions/discovery.md`).
+4. Use `backend-dev-flow` for `apps/api` and for the wire contract in `packages/shared`. Use
    `frontend-dev-flow` for `apps/web`.
 
 Skills live in `.agents/skills/` (`.gemini/settings.json` → `skills.paths`). Load the full

@@ -80,7 +80,11 @@ Required:
    Use the checklists of `backend-code-review`, `backend-security-review`, `backend-auth`,
    `frontend-code-review`, `frontend-security-review`, and `frontend-auth` for the layers
    touched. Check the `SOP decisions` table in the module README against the catalogs.
-4. DESIGN: look for unclear goals, requirements that can be read two ways, unclear scope
+4. DESIGN and PLAN: check `## Codebase findings` (Full: the module README; Standard: the design
+   note in the plan; format in `docs/conventions/discovery.md` §5). Each claim has `path:line` or
+   a source. Flag a design that rebuilds a primitive the findings list as reusable, or that
+   misses a caller the findings list as affected.
+   DESIGN: look for unclear goals, requirements that can be read two ways, unclear scope
    limits, decisions that conflict between module doc files, missing statuses, acceptance
    criteria that cannot be tested, invented domain terms, and SOP decisions that are missing
    or wrong.
@@ -97,6 +101,16 @@ Required:
    contract drift (a local frontend copy of an `@erp/shared` schema, a backend wire schema that
    is not re-exported from `@erp/shared`, broken enum parity), tests that
    only confirm the implementation, missing 401/403 tests, and changed files without tests.
+   Always check the three integrity classes, with a scenario for each finding:
+   - Idempotency (S11, T08, FS10): a stock, money, or document POST without `idempotency_key`,
+     a replay that repeats the effect, a form without one key per dialog open.
+   - Race conditions (D12–D14, T07): a check-then-act outside one transaction or one
+     conditional write, a state change without a database constraint, no parallel test.
+   - N+1 (D09, T09, FD06, FQ07): a query or an API call inside a loop or per row; a frontend
+     service without the exact call assertion; a backend list without a recorded N+1 review.
+   Then check every row of `.agents/skills/backend-dev-flow/references/rules/owasp.md`
+   (OWASP Top 10:2025 and API Top 10:2023). In Coverage, copy its report block and fill every
+   line: found (as findings), not found (what you checked), or n/a (why).
 5. Every finding needs concrete evidence: `path:line`, a quote, or a scenario
    (input → result). Do not invent findings. Zero findings is a valid result.
 6. Do not run tests or gates. The author runs the verification and supplies the evidence.

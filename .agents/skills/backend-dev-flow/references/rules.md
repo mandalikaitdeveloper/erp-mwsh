@@ -152,6 +152,15 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | S17 | MUST NOT add an update or delete path to a domain history table (`*_changes`, `qc_audit_events`); the activity log is operational and can be cleaned, so it is not the legal audit | review |
 | S18 | MUST protect exports: read or `*:export` permission, `REPORT_MAX_ROWS` cap checked with `count()` before rendering, formula-injection escaping, and an activity log for report exports | test + review |
 | S19 | MUST validate uploads: size limit, type by magic bytes (`src/lib/document-file.ts`) or a MIME allowlist for CSV, random storage keys (`generateKey`), and presigned URLs for download | test + review |
+| S20 | MUST keep each identity on its own route group: `/api/app/*` accepts only a PASETO access token, `/api/integration/v1/*` only an integration API key, `/api/auth/refresh` only a refresh token. A credential of another kind → 401. Never read the identity or role from a path, header, or body field (OWASP API5) | test (cross-identity 401 per group) + review |
+| S21 | MUST NOT fetch a URL that a user, a setting, or a job payload supplies unless it passes a host and scheme allowlist, with private, loopback, link-local, and metadata addresses blocked after DNS resolution and no redirect to an unchecked host (SSRF, OWASP API7). ERP fetches only fixed hosts today | test + review |
+| S22 | MUST bound the cost of every request: a database `statement_timeout` and pool connection timeout (gap: none today), the 60 s Hono `timeout` in `src/app.ts`, a hard `take` maximum (D10), `bodyLimit` on large bodies (S06), `.max()` on every array and string in the shared request schema, and an index for every free-text search (OWASP API4) | review + test (limits) |
+| S23 | MUST treat third-party responses (BI exchange-rate, Google Sheets) as untrusted input: parse and validate the shape, set a timeout (C04) and a body size cap, and re-check any value that changes money or status before it is stored (OWASP API10) | review |
+| S24 | MUST keep the deployed surface known: no debug, test, or documentation route in production without `authenticate` and a permission; the public routes stay `/health` and `modules/auth/`; every integration route is in `docs/integration/openapi.v1.json` (OWASP API9) | review + test (`openapi.test.ts`) |
+| S25 | MUST store credentials safely: passwords with argon2id (`src/lib/password.ts`); integration keys as a SHA-256 hash of a 256-bit secret; refresh tokens rotate per use and stay revocable in `refresh_tokens`; a password reset, password change, or role change revokes the account's refresh tokens (OWASP API2) | test + review |
+| S26 | MUST NOT write user input into a log message string, a header, or a redirect target unescaped: user values go into winston metadata fields (production logs are JSON), header values carry no CR or LF, and redirects go only to a fixed or allowlisted target | review |
+
+OWASP Top 10:2025 and API Top 10:2023 map to these rules in `rules/owasp.md`; every security review reports each item.
 
 ## J — Background jobs (detail: `rules/jobs.md`)
 

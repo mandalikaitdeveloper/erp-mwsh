@@ -10,6 +10,11 @@ Plans: [YYYY-MM-DD-<topic>](../../plans/YYYY-MM-DD-<topic>.md)
 <2–4 sentences: the problem this module solves and for whom. Use the terms from
 docs/product-context.md.>
 
+## Codebase findings
+
+<From discovery (`docs/conventions/discovery.md` §5): exists, reuse, affected, not found,
+practice with sources, recommendation. Evidence as `path:line`.>
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |

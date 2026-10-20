@@ -15,6 +15,8 @@ Read first:
   - AGENTS.md, docs/ai-development-flow.md, the plan, and docs/modules/<module>/.
   - docs/product-context.md for product-domain work.
   - Run feature-context-load for this track before the first code task.
+  - In a new worktree, run `codegraph init` once, then use the CodeGraph CLI before grep
+    (docs/conventions/discovery.md §1). Reuse the primitives in the plan's Codebase findings.
 
 Constraints:
   - Execution mode <1|2>. Base commit <sha>. Contract SHA <sha or "n/a">. Fork SHA <sha>.

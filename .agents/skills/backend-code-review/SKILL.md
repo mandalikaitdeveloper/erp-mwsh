@@ -28,6 +28,12 @@ say that it is a self-review, and be stricter, not looser.
    - tests for each changed service function and endpoint (T01, T02);
    - race, idempotency, and abuse-case tests where they apply (T07, T08, T11).
 3. Check the diff against the high-miss table below, then against the rest of the catalog.
+   Also check reuse and readability (`AGENTS.md` → Coding guidelines, "Reuse before you write"
+   and "Readable code"): new code that duplicates a primitive in `apps/api/src/lib/`,
+   `apps/api/src/middleware/`, or `packages/shared/src/lib/`, or another module; feature code
+   moved into `src/lib/` (A08); names that do not match the domain terms in
+   `docs/product-context.md`. Search for an existing version with CodeGraph or Grep
+   (`docs/conventions/discovery.md` §1, §4).
 4. Run the tool checks that are cheap and decisive.
    A read-only cross-family reviewer (the code review gate, flow §7) does not run them
    (`.agents/prompt-review.md` rule 6): the author runs them and puts the output in the review
@@ -124,6 +130,8 @@ Fix:
 
 Gates: security review <ran / not applicable / MISSING>, tests <present / MISSING>,
 conventions <clean / N errors>, arch <clean / N errors>, typecheck <clean / N errors>.
+Coverage: the full report block of `../backend-dev-flow/references/rules/owasp.md`, every line
+found, not found, or n/a, with what you checked or why.
 ````
 
 - Omit empty sections. More than 10 findings in one section: list the first 10 and say "10+".

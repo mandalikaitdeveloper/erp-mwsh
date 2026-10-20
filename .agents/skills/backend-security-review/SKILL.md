@@ -1,6 +1,6 @@
 ---
 name: backend-security-review
-description: Security gate for backend changes (apps/api, packages/shared) after the tests exist and before the code review — checks requirePerm on every route, scope and IDOR checks, raw SQL and sort whitelists, N+1 as a DoS vector, zod input validation and body limits, fraud and integrity (server-computed fields, idempotency keys, races, posted records, separation of duties, exports, uploads), sensitive data in responses and logs, error leakage, CORS, secrets, job payloads, and the BSEC checks of check:security. Use when a backend endpoint is implemented, when routes, SQL, stock, money, uploads, imports, jobs, or auth changed, or for "is this secure?", "security review", "cek keamanan", "audit endpoint", "fraud", "kecurangan", "double submit", "race condition", "idempotency".
+description: Security gate for backend changes (apps/api, packages/shared) after the tests exist and before the code review — checks requirePerm on every route, scope and IDOR checks, raw SQL and sort whitelists, N+1 as a DoS vector, zod input validation and body limits, fraud and integrity (server-computed fields, idempotency keys, races, posted records, separation of duties, exports, uploads), sensitive data in responses and logs, error leakage, CORS, secrets, job payloads, identity per route group, SSRF, resource limits, third-party responses, credential storage, log and header injection, the OWASP coverage report, and the BSEC checks of check:security. Use when a backend endpoint is implemented, when routes, SQL, stock, money, uploads, imports, jobs, or auth changed, or for "is this secure?", "security review", "cek keamanan", "audit endpoint", "fraud", "kecurangan", "double submit", "race condition", "idempotency".
 ---
 
 # Backend Security Review (Gate)
@@ -11,8 +11,10 @@ before you continue to the next layer or apply fixes.
 Position in the flow: implementation (module/endpoint + auth) → tests written → **security review**
 completed → code review → verify.
 
-Rules: S01–S19 (`../backend-dev-flow/references/rules/security.md`), D04, D05, D09, D12–D14,
-E04, H02–H04, J04, J06, T07–T11.
+Rules: S01–S26 (`../backend-dev-flow/references/rules/security.md`), D04, D05, D09, D10,
+D12–D14, E04, H02–H05, J04, J06, C04, T07–T11. The S20–S26 rows cover the OWASP API Security
+Top 10 (2023) items that the earlier rules did not. `../backend-dev-flow/references/rules/owasp.md`
+maps every OWASP item to these rules.
 
 ## Scope
 
@@ -128,6 +130,34 @@ Stock, money, and document status are fraud targets. Apply every check that fits
 - [ ] Race tests exist for stock, money, and status changes (T07).
 - [ ] Each row of the module's Abuse cases table has a test (T11).
 
+### 9. Identity, outbound calls, cost, surface (S20–S26)
+
+- [ ] `/api/app/*` accepts only a PASETO access token, `/api/integration/v1/*` only an
+      integration API key. A credential of the other kind is 401, with a test per group (S20).
+      No identity or role is read from a path, header, or body field.
+- [ ] No request goes to a URL from a user, a setting, or a job payload without the host and
+      scheme allowlist and the private-address block after DNS resolution (S21).
+- [ ] New queries stay bounded: `take` has a maximum (D10); arrays and strings in the shared
+      request schema have `.max()`; free-text search has an index; large bodies have `bodyLimit`;
+      the 60 s Hono `timeout` in `src/app.ts` stays on. No transaction `timeout` longer than the
+      request on a request path. The database has no `statement_timeout` today: report a new
+      slow or unbounded query as a finding (S22).
+- [ ] Third-party responses (BI exchange-rate, Google Sheets) are parsed, validated,
+      size-capped, and timed out, and re-checked before they change money or status (S23, C04).
+- [ ] No debug, test, or documentation route is served; public routes stay `/health` and
+      `modules/auth/`. A new integration route is in `docs/integration/openapi.v1.json` (S24).
+- [ ] Passwords go through `src/lib/password.ts` (argon2id). Integration keys are stored as a
+      hash. A password, key, or role change revokes the account's refresh tokens (S25).
+- [ ] User values reach logs as winston metadata, not in the message string. Header values carry
+      no raw user text. A redirect goes to a fixed or allowlisted target (S26).
+
+## Coverage report (always)
+
+Fill the report block of `../backend-dev-flow/references/rules/owasp.md`: the three integrity
+classes (idempotency, race conditions, N+1), then every OWASP Top 10:2025 and API Top 10:2023
+row. Each line is found (with findings), not found (with what you checked), or n/a (with the
+reason). Never drop a line, even when the change looks unrelated.
+
 ## Abuse-case walk
 
 Do this for every mutating endpoint in scope. Write one line per question in the report.
@@ -159,6 +189,9 @@ Routes reviewed: N (list)
 
 ### 🟡 Should fix
 1. ...
+
+### Coverage (owasp.md)
+<the report block from `owasp.md`, every line filled>
 
 ### ✅ Checked, no issue
 - Authorization: all N routes gated, 401/403 tests present

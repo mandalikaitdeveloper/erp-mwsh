@@ -48,7 +48,9 @@ Run backend tests through the package script: `bun run --cwd apps/api test <path
 ## 4. Trace the cause
 
 1. Follow the code path from the entry (route, controller, service, worker, query hook) to the
-   failing point. Use `codegraph_explore` first when `.codegraph/` exists.
+   failing point. Use CodeGraph first (`docs/conventions/discovery.md` §1): `codegraph_explore`
+   through MCP, or `codegraph explore`, `codegraph callers`, and `codegraph impact` from the CLI
+   when `.codegraph/` exists.
 2. Gather evidence instead of reading harder:
 
    | Area | Evidence |

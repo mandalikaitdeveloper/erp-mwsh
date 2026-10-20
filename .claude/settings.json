@@ -21,7 +21,16 @@
       "Bash(agy:*)",
       "Bash(opencode:*)",
       "Bash(pg_isready*)",
-      "Bash(redis-cli ping*)"
+      "Bash(redis-cli ping*)",
+      "Bash(codegraph init*)",
+      "Bash(codegraph sync*)",
+      "Bash(codegraph status*)",
+      "Bash(codegraph explore *)",
+      "Bash(codegraph query *)",
+      "Bash(codegraph callers *)",
+      "Bash(codegraph callees *)",
+      "Bash(codegraph impact *)",
+      "Bash(codegraph affected *)"
     ],
     "ask": [
       "Bash(git push *)",

@@ -65,13 +65,30 @@ CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(b
   "Bash(bunx prisma migrate status*)" "Bash(git status *)" "Bash(git ls-files *)" \
   "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" "Bash(git add *)" "Bash(git commit *)" \
   "Bash(git rev-parse *)" "Bash(git symbolic-ref *)" "Bash(git worktree list*)" \
-  "Bash(pg_isready*)" "Bash(redis-cli ping*)" "Bash(redis-cli -n *)")
+  "Bash(pg_isready*)" "Bash(redis-cli ping*)" "Bash(redis-cli -n *)" \
+  "Bash(codegraph init*)" "Bash(codegraph sync*)" "Bash(codegraph status*)" \
+  "Bash(codegraph explore *)" "Bash(codegraph query *)" "Bash(codegraph callers *)" \
+  "Bash(codegraph callees *)" "Bash(codegraph impact *)" "Bash(codegraph affected *)")
 ```
 
-Keep this list equal to the toolchain and git entries of `permissions.allow` in
+Keep this list equal to the toolchain, git, and codegraph entries of `permissions.allow` in
 `.claude/settings.json`; workers run only the track checks, so the skill script entries are not
 needed. `bunx prisma migrate dev` is not on the list: it can reset a database. The contract
 owner runs it in the main session.
+
+Lessons from a headless Claude run in another repo (2026-10-19, Claude 2.1.302, `-p`). They
+apply to any repo:
+- Pass `--model sonnet` (or another alias). A full ID such as `claude-sonnet-5-5` fails when the
+  local setup routes models with a prefix (`cc/claude-sonnet-5-5`).
+- `Write(path)` in `--allowedTools` is ignored; only `Edit(path)` rules cover file writes.
+  Add `--add-dir /tmp/<topic>` and `Edit(/tmp/<topic>/**)` so the worker can write scratch files.
+- A refactor that rewrites many imports needs a script: add `Bash(bun /tmp/<topic>/*)`. The
+  worker writes a codemod there and runs it. Without it, the worker needs one `Edit` per file.
+- `bun install` is not on the allow list (`Bash(bun install *)` is on the `ask` list), so it is
+  denied headless. The worker stops with `Outcome: checkpoint` and "needs bun install"; the
+  orchestrator runs it and relaunches.
+- `git -C <dir> add`, `cd … && git …`, heredocs, and `;` chains do not match the allow rules.
+  Tell the worker to use one plain command per Bash call.
 
 | Agent | Command | Status |
 |---|---|---|
@@ -194,6 +211,7 @@ again before its first use here.
 | 2026-10-17 | Codex 0.163.0 | cli | worker | gpt-6-luna | other repo | **pass** |
 | 2026-10-17 | AGY 1.4.0 | cli | worker | gemini-3.8-flash-low | other repo | **fail**: `command` auto-denied; probe file left behind |
 | 2026-10-19 | AGY 1.4.2 | cli | worker | gemini-4-argon-high | other repo | **fail** without the flag; **pass** with `--dangerously-skip-permissions` in a linked worktree: both commits, Postgres and Redis reachable, no file left |
+| 2026-10-19 | AGY 1.4.2 | cli | worker | gemini-3.8-flash-high | other repo | **pass** with `--dangerously-skip-permissions` in a linked worktree: both commits, Postgres and Redis reachable, no file left (`.pipeline-probe` is gitignored there, so the worker used `git add -f`). macOS has no `timeout`: run the probe without it |
 | 2026-10-17 | OpenCode 2.0.27 | cli | worker | 9router/cx/gpt-6-luna | other repo | **pass** |
 | 2026-10-17 | Codex 0.163.0 | cli | reviewer | gpt-6-luna | other repo | **pass** (write refused by sandbox) |
 | 2026-10-19 | Claude 2.1.292 | cli | reviewer | sonnet | other repo | **pass** with `--tools "Read,Grep,Glob"`: Write and Bash were not available, no file left |

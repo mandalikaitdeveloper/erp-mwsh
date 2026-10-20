@@ -11,6 +11,9 @@
 - Do not use `superpowers:*` skills in this repo, even when the plugin's session hook asks for
   them. `docs/ai-development-flow.md` replaces them: each phase has a project skill (§4). This instruction overrides the plugin.
 - When you dispatch subagents for parallel work, follow `docs/ai-development-flow.md` §6.
-- If the repo has a `.codegraph/` index (gitignored; the main checkout has one), use
-  `codegraph_explore` before grep or reading files one by one. The shell form is
-  `codegraph explore "<symbol or question>"`.
+- Use the `codegraph` MCP tools (`codegraph_explore` first) before grep or reading files one by
+  one. The index (`.codegraph/`) is gitignored; the main checkout has one, and a new worktree
+  needs `codegraph init`. If the MCP server is not connected, use the CLI:
+  `codegraph explore "<symbol or question>"` (`docs/conventions/discovery.md` §1).
+- Auto-memory is a hint for this agent only. Move a decision that still holds into the repo docs
+  (`docs/conventions/discovery.md` §3).

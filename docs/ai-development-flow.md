@@ -28,17 +28,19 @@ Modes: 1 = Full execution, 2 = Step-by-step
 1. **Ceremony scales with risk.** Three tiers plus a Bug tier (§2), not one heavy path for every change.
 2. **Layer skills own the "how".** Every task names its `REQUIRED SKILL` and rule IDs. A process
    step never replaces a layer skill.
-3. **Batch the questions.** Ask the open questions in one message, each with a recommended
+3. **Discover before asking.** Read the real code and known practice first
+   (`docs/conventions/discovery.md`). Ask only what the findings cannot answer.
+4. **Batch the questions.** Ask the open questions in one message, each with a recommended
    default. Do not ask one question per message.
-4. **Approve once.** The user approves the module docs, then the whole plan. Not section by
+5. **Approve once.** The user approves the module docs, then the whole plan. Not section by
    section.
-5. **Plans hold decisions, not code.** A task names files, skill, verification, and owner. The
+6. **Plans hold decisions, not code.** A task names files, skill, verification, and owner. The
    code comes from the layer skill templates.
-6. **Review at the gates.** Security and code review run once per track. No second reviewer per
+7. **Review at the gates.** Security and code review run once per track. No second reviewer per
    task.
-7. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
+8. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
    `frontend-verify`) once, when the code is stable.
-8. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
+9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
    only after the contract lock (§6).
 
 ## 2. Choose the job type, then the tier
@@ -151,6 +153,7 @@ Every phase now has a project skill. Load it; it holds the steps and the checks.
 
 | Phase | Skill | Core rule |
 |---|---|---|
+| Discovery | (step 1 of `feature-design` and `feature-plan`) | `docs/conventions/discovery.md`: CodeGraph, sourced research, memory as a hint; `## Codebase findings` with a recommendation |
 | Design | `feature-design` | One question batch (at most 5 per module, with defaults), module docs in one pass, one approval |
 | Plan | `feature-plan` | Task table with `REQUIRED SKILL`, rule IDs, `Verification`; ownership per track; no code |
 | Visual check | `design-board` | One local HTML page: option cards per question, rendered module docs and wireframes, plan task graph; the user answers in the terminal |

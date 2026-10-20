@@ -15,12 +15,13 @@ with a small diagram makes the choice clear without more questions.
 
 ## Render
 
-Run from the repo root. Every input is optional, but pass at least one of the first three.
+Run from the repo root. Every input is optional, but pass at least one of the first four.
 
 | Flag | Input |
 |---|---|
 | `--board <file.json>` | Option cards (`references/board-schema.md`) |
 | `--module <docs/modules/<module>>` | Module docs folder; must exist (Standard tier before its docs: omit it) |
+| `--doc <file.md>` | One extra Markdown doc, for example an ADR in `docs/architecture/`; repeat the flag for more |
 | `--plan <docs/plans/<file>.md>` | Plan; the task graph comes from its `Depends` column |
 | `--open` | Open the page in the default browser |
 | `--out <file.html>` | Output path inside `.design-board/` at the repo root; default `<topic>.html` there |
@@ -42,7 +43,7 @@ The output is about 5.5 MB because Mermaid is inlined. `.design-board/` must be 
 |---|---|---|
 | `feature-design` step 2: a question has 2–3 options with a diagram | `--board` | user, before answering |
 | `feature-design` step 6: approval of the module docs | `--module` | user, doc reviewer |
-| `feature-plan` step 7: approval of the plan | `--module --plan` | user |
+| `feature-plan` step 7: approval of the plan | `--module --plan`, plus `--doc` for each linked ADR | user |
 | `frontend-ui` before a new screen: compare layouts | `--board` with `wireframe` cards, or `--module` | user |
 
 Do not render for a Fast-tier change, or when every question has a plain yes/no answer.

@@ -4,8 +4,8 @@
 // a plan file. Mermaid and marked are inlined from assets/vendor, so the page works offline.
 //
 //   bun .agents/skills/design-board/scripts/render-board.ts \
-//     [--board <path.json>] [--module <docs/modules/<m>>] [--plan <docs/plans/<file>.md>] \
-//     [--out <path.html>] [--open]
+//     [--board <path.json>] [--module <docs/modules/<m>>] [--doc <file.md>]... \
+//     [--plan <docs/plans/<file>.md>] [--out <path.html>] [--open]
 //
 // Output default: .design-board/<topic>.html (gitignored).
 
@@ -22,13 +22,14 @@ const repoRoot = resolve(here, "..", "..", "..", "..");
 type Options = {
     board?: string;
     module?: string;
+    docs: string[];
     plan?: string;
     out?: string;
     open: boolean;
 };
 
 const parseArgs = (argv: string[]): Options => {
-    const options: Options = { open: false };
+    const options: Options = { docs: [], open: false };
     for (let i = 0; i < argv.length; i += 1) {
         const arg = argv[i];
         const next = (): string => {
@@ -46,6 +47,9 @@ const parseArgs = (argv: string[]): Options => {
             case "--module":
                 options.module = next();
                 break;
+            case "--doc":
+                options.docs.push(next());
+                break;
             case "--plan":
                 options.plan = next();
                 break;
@@ -59,8 +63,8 @@ const parseArgs = (argv: string[]): Options => {
                 throw new Error(`unknown argument: ${arg}`);
         }
     }
-    if (!options.board && !options.module && !options.plan) {
-        throw new Error("pass at least one of --board, --module, --plan");
+    if (!options.board && !options.module && options.docs.length === 0 && !options.plan) {
+        throw new Error("pass at least one of --board, --module, --doc, --plan");
     }
     return options;
 };
@@ -84,15 +88,21 @@ const main = (): void => {
 
     const board = options.board ? (JSON.parse(read(options.board)) as Record<string, unknown>) : null;
 
-    const docs = options.module
+    const moduleDocs = options.module
         ? readdirSync(options.module)
               .filter((name) => name.endsWith(".md"))
               .sort((a, b) => docRank(a) - docRank(b) || a.localeCompare(b))
               .map((name) => ({ name, text: read(join(options.module as string, name)) }))
         : [];
-    if (options.module && docs.length === 0) {
+    if (options.module && moduleDocs.length === 0) {
         throw new Error(`no .md file in ${options.module}`);
     }
+
+    // --doc files (an architecture record, a design note) render after the module docs, in flag order.
+    const docs = [...moduleDocs, ...options.docs.map((path) => {
+        if (!path.endsWith(".md")) throw new Error(`--doc needs a .md file: ${path}`);
+        return { name: basename(path), text: read(path) };
+    })];
 
     const plan = options.plan ? { name: basename(options.plan), text: read(options.plan) } : null;
 
@@ -108,6 +118,7 @@ const main = (): void => {
         sources: {
             board: options.board ?? null,
             module: options.module ?? null,
+            docs: options.docs,
             plan: options.plan ?? null,
         },
         board,

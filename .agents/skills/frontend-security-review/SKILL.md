@@ -155,6 +155,12 @@ Entry points reviewed: N
 ### 🟡 Should fix
 1. ...
 
+### Coverage (owasp.md)
+<the report block from `../backend-dev-flow/references/rules/owasp.md`, every line filled.
+For the frontend: under Idempotency and Race conditions, report double submit (one
+`idempotency_key` per dialog open, FS10; a disabled button alone is not the guard); under N+1,
+report HTTP N+1 (no API call per row or in a loop, FD06; exact call assertions, FQ07)>
+
 ### ✅ Checked, no issue
 - Authorization: guard + <Can> + sidebar perm for N screens; keys match the backend requirePerm
 - Tokens: no Web Storage, no server-side store writes

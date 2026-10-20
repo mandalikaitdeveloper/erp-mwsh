@@ -15,13 +15,17 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 
 ## Steps
 
-1. **Read** the approved module docs (Full) or the affected code (Standard), the
-   rules of each track (`backend-dev-flow/references/rules.md`,
+1. **Read** the approved module docs (Full) or run discovery on the affected code (Standard,
+   `docs/conventions/discovery.md`), the rules of each track (`backend-dev-flow/references/rules.md`,
    `frontend-dev-flow/references/rules.md`), and the layer → skill maps in
    `backend-dev-flow` and `frontend-dev-flow`.
 2. **Write the change brief** (5–10 lines): what changes, why, links to the module doc sections,
    non-goals. Standard tier adds the design note here: approach, permissions, data change,
-   contract change.
+   contract change, and the codebase findings (`docs/conventions/discovery.md` §5).
+   - A Standard change without module docs still needs diagrams when it changes structure.
+     A platform or architecture change writes an ADR in `docs/architecture/` with Mermaid
+     blocks: topology, dependencies, request flow, and an ERD when tables change. A module
+     change updates the module's `data.md` or `flow.md` instead. The design note links them.
 3. **Write the tasks** as one table (rules below) in `docs/plans/YYYY-MM-DD-<topic>.md`.
 4. **Write the ownership table** for every track (rules below).
 5. **Add `## Execution Context`** and an empty `## Ledger`. Copy the run shape and roster answers
@@ -31,8 +35,9 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
    the plan approval.
 6. **Check** the plan against the checklist. Commit it (`docs(plan): <topic>`).
 7. **Approval:** load the `design-board` skill and run its render script with `--plan <plan>`
-   (add `--module docs/modules/<module>` only when that folder exists) and `--open`, so the
-   user sees the task graph. In a pipeline, the orchestrator runs the PLAN review loop first;
+   (add `--module docs/modules/<module>` only when that folder exists, and `--doc <file>` for
+   each ADR or design doc the brief links) and `--open`, so the user sees the diagrams and the
+   task graph. In a pipeline, the orchestrator runs the PLAN review loop first;
    inline, when `Doc reviewer` is not `none`, run `.agents/prompt-review.md` stage PLAN first.
    Then the user approves the plan once and chooses the execution mode. Record the mode in the
    plan.

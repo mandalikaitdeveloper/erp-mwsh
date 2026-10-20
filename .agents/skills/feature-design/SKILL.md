@@ -29,13 +29,16 @@ Read, in this order, and stop reading when the scope is clear:
    history: read them, never edit them.
 3. The rules of each touched track, once per session: `backend-dev-flow/references/rules.md`
    and `frontend-dev-flow/references/rules.md`. `docs/DESIGN.md` for UI scope.
-4. The closest existing code: `apps/api/prisma/schema.prisma`,
-   `apps/api/src/modules/application/<module>/`, `packages/shared/src/<module>/`,
-   `packages/shared/src/rbac/permissions.ts`, `apps/web/src/features/<module>/`, and
-   `apps/web/src/app/(application)/<module>/`.
-5. The open decisions in `AGENTS.md`. If the change depends on one, it goes in the batch.
+4. The open decisions in `AGENTS.md`. If the change depends on one, it goes in the batch.
 
-Write a short "Known" list: what the code and docs already answer. Do not ask about it.
+Then run discovery. `docs/conventions/discovery.md` owns the steps. It covers the closest
+existing code: `apps/api/prisma/schema.prisma`, `apps/api/src/modules/application/<module>/`,
+`packages/shared/src/<module>/`, `packages/shared/src/rbac/permissions.ts`,
+`apps/web/src/features/<module>/`, and `apps/web/src/app/(application)/<module>/`.
+Write the `## Codebase findings` section of the module README from it.
+Do not ask what the findings already answer.
+End the findings with a recommendation and its reason.
+Lead the question batch with that recommendation.
 
 State the session scope in one line: `product` (several modules of one area, designed together
 so their contracts agree) or `module` (one module). `docs/prd/README.md` → Design session
@@ -118,7 +121,7 @@ continue with `feature-plan`.
 | Do not | Do instead |
 |---|---|
 | One question per message | One batch, at most 5, with defaults |
-| Ask what the code answers | Put it in the "Known" list |
+| Ask what the code answers | Put it in `## Codebase findings` |
 | Approve section by section | One approval for the whole folder |
 | Write tasks, file lists, or code | Those belong to `feature-plan` |
 | Copy Zod fields or Prisma column types | Name them; `@erp/shared` and `schema.prisma` are the source |

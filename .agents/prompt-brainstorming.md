@@ -29,7 +29,8 @@ References:
 
 Follow docs/ai-development-flow.md. Required:
 
-1. Read AGENTS.md and docs/product-context.md.
+1. Read AGENTS.md and docs/product-context.md. Then run discovery (docs/conventions/discovery.md).
+   Lead with the recommendation that the findings support.
 2. State the tier (Fast, Standard, Full) and the reason in one line. If Fast, run
    `start-feature` steps 0–3 for the branch, then edit directly. Otherwise run `start-feature`: step 0 states the job type and branch, and
    step 4 asks the run shape (pipeline or inline) and the roster before the design.

@@ -66,6 +66,7 @@ you wrote, say so, and be stricter.
 | FT09 / FD02 | Explicit service return types; `useMutation<ResponseDTO, ApiClientError, RequestDTO>` | Inferred return type or mutation generics |
 | FD10 | Hook split `use<X>` / `useForm<X>` / `useAction<X>` / `use<X>TableState` / `use<X>Query`; combined list + detail hook gated with `skipToken` | Mutation in a `use<X>` hook; `enabled: !!id` on a combined hook that exposes `refetch()` (stray 404s) |
 | FA06 / FD05 | `queryKey` + `queryFn` only in the query factory; root key constant; `invalidateQueries({ queryKey: [KEY], type: "all" })` after every mutation; new loader lines use `queryClient.query({ ...opts, staleTime: "static" })` | Inline keys in a hook or loader; a mutation without invalidation; a new `ensureQueryData` / `fetchQuery` / `prefetchQuery` |
+| FD06 / FQ07 | One API call per list or detail; independent calls run in `Promise.all` in a loader. The service test asserts the exact `apiFetch` calls | An API call in a loop or per row (HTTP N+1); sequential awaits that do not depend on each other; a call-count assertion missing for a changed service |
 | FD04 | List state in the URL: shared query schema in `validateSearch`, `loaderDeps`, TableState hook; filter and sort reset `page: 1`; debounced search; mode matches `ui.md` | Filters in `useState`; `URLSearchParams` by hand; page not reset; list screen without a recorded mode |
 | FD03 / FF06 | Errors surface as `ApiClientError`; forms call `handleApiFormError(error, form.setError)`; other actions set `errorAtom` | try/catch in a service; a swallowed error; server field errors shown only as a toast |
 | FF01 / FF04 | react-hook-form + `zodResolver` + `<Form methods={form}>` + `*Form` wrappers; no `z.coerce` | Raw `<form>`; `useState` per field; another form library; `z.coerce.*` |
@@ -80,13 +81,19 @@ you wrote, say so, and be stricter.
 | FU06 | Sort, filter, and paging through the API | `.sort()` / `.filter()` on page data |
 | FU07 | Enum labels in `<feature>.labels.ts` typed with the shared enum type | Inline label switch; a `Record<string, string>` map |
 | FS02 / FS04 / FS05 | No token in Web Storage; `next` checked; no secret `VITE_*` | Any of them (also `check:security` FSEC001–FSEC004) |
-| FS10 | `idempotency_key` lifecycle where the shared schema has the field | Key per click or per `mutate` call; no reset after success |
+| FS10 | `idempotency_key` lifecycle where the shared schema has the field: one key per dialog open, a new key when the payload changes, a reset after success (S11) | No key; a key per click, per render, or per `mutate` call; no reset after success; a disabled button used as the only double-submit guard |
 | FQ01 / FQ07 | Logic tests exist; service tests assert the exact `apiFetch` calls | Missing; `toHaveBeenCalled()` without arguments |
 
 ## Also check
 
-- DRY: a pattern used twice becomes a shared component, hook, or helper (`frontend-ui`). Search
-  `@/lib/utils`, `@/shared/hooks`, and `@/components/ui/*` before you accept a new helper.
+- DRY (`AGENTS.md` → Coding guidelines, "Reuse before you write"): a pattern used twice becomes
+  a shared component, hook, or helper (`frontend-ui`). Search `@/lib/utils`, `@/shared/hooks`,
+  `@/hooks`, and `@/components/ui/*` with CodeGraph or Grep before you accept a new helper. Only
+  business-agnostic code moves there; feature code stays in `src/features/<module>/`, and the
+  shared folders never import `@/features/*` (`docs/conventions/discovery.md` §4). New code that
+  rebuilds an existing shared export is a finding.
+- Names (`AGENTS.md` → Coding guidelines, "Readable code"): use the domain terms of
+  `docs/product-context.md` and the backend module name; one responsibility per file.
 - Comments explain why, not what. No `TODO`/`FIXME`, no commented-out code.
 - No dead code: unused imports, props, exports, hooks, atoms, or Tailwind classes.
 - Component size (FA08): 400 lines or less, one responsibility per file (list orchestrator,

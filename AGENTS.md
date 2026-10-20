@@ -55,14 +55,25 @@ For docs, specs, plans, skills, code comments, API descriptions, commits, and PR
 
 1. **Think before coding.** State assumptions. If a request has several readings, name them
    instead of picking one silently. If something is unclear, stop and ask.
-2. **Simplicity first.** Write the minimum code that solves the problem. No speculative
+2. **Discover first.** Before a design or plan, read the real code and known practice
+   (`docs/conventions/discovery.md`): CodeGraph for the codebase, sourced research for business
+   rules and libraries, memory as a hint only. Lead with a recommendation the findings support.
+3. **Reuse before you write (DRY).** Use an existing primitive from `apps/api/src/lib/`,
+   `apps/api/src/middleware/`, `packages/shared/src/lib/`, `apps/web/src/components/ui/`, or
+   `apps/web/src/lib/` when one fits. A pattern that appears a second time moves into the
+   shared place; one use stays local. Feature code stays in its feature folder; `src/lib/`
+   never imports `src/modules/` (A08, `docs/conventions/discovery.md` §4).
+4. **Readable code.** Names say what a thing is in the domain terms of `docs/product-context.md`.
+   One responsibility per function and file. Follow the official guidance of each library at the
+   version in Stack; the rule catalogs below hold the binding details.
+5. **Simplicity first.** Write the minimum code that solves the problem. No speculative
    features, abstractions for single use, or configurability nobody asked for.
-3. **Surgical changes.** Touch only what the task needs. Match the existing style. Do not
+6. **Surgical changes.** Touch only what the task needs. Match the existing style. Do not
    refactor or reformat unrelated code; mention dead code you notice instead of deleting it.
    Remove only what your own change made unused.
-4. **Goal-driven execution.** Turn the task into checks: "fix the bug" → "write a failing
+7. **Goal-driven execution.** Turn the task into checks: "fix the bug" → "write a failing
    test, make it pass". For multi-step work, write a short plan with a verify step per line.
-5. **Scratch stays out of the product.** Probes, fixtures for a script test, and temporary
+8. **Scratch stays out of the product.** Probes, fixtures for a script test, and temporary
    output go to `/tmp/<topic>/` or `.design-board/`, never under `apps/`, `packages/`,
    `docs/`, or `.agents/`. Never run a recursive delete on those paths
    (`docs/ai-development-flow.md` §8.1).
@@ -278,6 +289,7 @@ important:
 | `docs/DESIGN.md` + `docs/design.rules.json` + `.design-config.ts` | Visual design rules `DS-xxx` and tokens; `apps/web/src/styles.css` holds the values. Only `"enforcement": "gated"` rules are machine-checked (`apps/web/src/test/arch/palette.arch.test.ts`) |
 | `docs/conventions/writing-standard.md` | ASD-STE100 writing rules (full form of "Writing standard" above) |
 | `docs/conventions/testing-policy.md` | TDD scope and bounded verification (full form of "Testing policy" below) |
+| `docs/conventions/discovery.md` | Discovery before design and plan: CodeGraph, sourced research, memory as a hint, the "Codebase findings" format |
 | `docs/testing/` | Verification playbooks: index, API integration, browser/UI, import/export/queue, CI (`ci.md`) |
 | `docs/modules/<module>/` | Permanent module docs, backend and frontend: PRD-lite, ERD, flows, API, UI (`module-documentation`) |
 | `docs/App/<module>/`, `apps/api/docs/` | Legacy module and API docs; read them as input, write new docs in `docs/modules/<module>/` |

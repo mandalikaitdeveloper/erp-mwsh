@@ -82,7 +82,13 @@ Find the track from the request or the path:
      `apps/web/src/app/(application)/<feature>/`, and one representative file under
      `components/`. Note the list loading mode recorded in the module's `ui.md`.
 
-4. **Anti-patterns.** List the headings and rule IDs of
+4. **Reuse and blast radius.** Read the `## Codebase findings` of the module README (or the
+   plan's design note). For each symbol the track changes, run `codegraph callers <symbol>` (or
+   `codegraph_callers` through MCP) when `.codegraph/` exists (`docs/conventions/discovery.md`
+   §1). A new worktree needs `codegraph init` first. List the shared primitives the track must
+   reuse, one line each.
+
+5. **Anti-patterns.** List the headings and rule IDs of
    `backend-dev-flow/references/anti-patterns.md` (BE) or
    `frontend-dev-flow/references/anti-patterns.md` (FE), one line each. The agent reads the
    file when a rule applies to its task.

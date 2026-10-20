@@ -283,11 +283,175 @@ steals a session.
 **Test.** HTML bytes with a `.png` type → 400 `DOCUMENT_FILE_INVALID`; a file over the limit →
 413; the stored key never contains the original name.
 
+## Identity, outbound calls, cost, surface (S20–S26)
+
+These rules cover the OWASP API Security Top 10 (2023) items that S01–S19 do not. Each rule
+states the target. Where ERP does not meet the target today, the rule names the gap. A change
+that touches the gap fixes it or records it in the review.
+
+## S20 — One identity per route group
+
+**Why.** An integration client that calls an application route, or a user token that works on
+the integration API, merges two identities. A route that reads a `role` from the body lets a
+user call functions they do not hold (OWASP API5).
+
+**Pattern.** Each group has one credential and one middleware:
+- `/api/app/*`: `authenticate` (`src/middleware/auth.ts`) accepts only a PASETO access token.
+  `decryptAccess` rejects any token whose `type` is not `"access"` (`src/lib/paseto.ts:49`), so a
+  refresh token or an integration key is 401.
+- `/api/integration/v1/*`: `authenticateIntegration` (`src/middleware/integration-auth.ts:42`)
+  accepts only an `erp_<prefix>_<secret>` key (`src/lib/integration-key.ts:4`). A user token
+  does not match the key pattern, so it is 401 `INTEGRATION_UNAUTHORIZED`.
+- `/api/auth/refresh`: only a refresh token (`decryptRefresh`, `type: "refresh"`).
+- The actor, role, permissions, and `is_system` come from the verified credential. Never from a
+  path, a header, or a body field (S10).
+
+**Test.** A user access token on an integration route → 401 (`src/test/integration/integration-auth.test.ts:42`).
+An integration key on one `/api/app/*` route → 401. A refresh token as the Bearer token on one
+`/api/app/*` route → 401. Gap: no route test covers the last two today (`paseto.test.ts` covers the
+`type` check only at unit level). Add both when a change touches `authenticate` or adds a route group.
+
+## S21 — No server-side request to a user-supplied URL (SSRF)
+
+**Why.** A setting or a job payload holds `http://169.254.169.254/` or an internal host. The API
+or the worker fetches it and leaks cloud credentials or internal data (OWASP API7).
+
+**Current state.** ERP fetches only fixed hosts:
+- BI exchange rates: a constant base URL; only the currency and dates go into the query string
+  (`src/modules/application/master/exchange-rate/exchange-rate.worker.ts:5`, `:15`).
+- Google Sheets: the `googleapis` client; the spreadsheet id and tab name come from `env.ts`
+  (`src/modules/application/suppliers/sheet/sheet.service.ts:33`), never from a request.
+- S3: Bun `S3Client` with the bucket and endpoint from `env.ts` (`src/lib/s3.ts:5`).
+  `presignUrl` signs a key that the server generated (`generateKey`, S19).
+
+**Pattern** (for the first feature that needs a user or setting URL): allow only `https` and a
+host allowlist. Resolve the host, then reject private, loopback, link-local, and metadata ranges
+on the resolved address. Disable redirects, or check each hop again. Set a timeout (C04) and a
+response size cap. Design it with the user first.
+
+**Test.** `http://127.0.0.1`, `http://169.254.169.254`, a host that resolves to `10.0.0.1`, and a
+redirect to an internal host are each rejected.
+
+## S22 — Bounded cost per request (resource consumption)
+
+**Why.** One slow query, one huge array in a body, or one unindexed `contains` search on a large
+table holds pool connections. Then every user waits (OWASP API4).
+
+**Pattern (target).**
+- Database: `statement_timeout` and `idle_in_transaction_session_timeout` on every API and
+  worker connection, and a pool `connectionTimeoutMillis`. A job that needs longer sets
+  `SET LOCAL statement_timeout` inside its transaction.
+- Request: the Hono `timeout(60000)` in `src/app.ts:76` stays on (504 after 60 s).
+- Lists: `take` has a hard maximum in the shared Query schema (D10). `GetPagination`
+  (`src/lib/utils/pagination.ts:1`) does not cap `take`; the schema must.
+- Bodies: `bodyLimit` on routes that read a large body (S06); auth routes cap at 16 KiB.
+- Request schemas: every array and string in `@erp/shared` has `.max()`.
+- Search: free-text search on a large table uses a `gin_trgm_ops` index
+  (`raw_materials_name_trgm_idx`, `prisma/schema.prisma:834`) or a prefix match.
+- `sanitizer` (`src/middleware/sanitizer.ts:5`) rejects a query value over 2,000 characters.
+
+**Gaps today.**
+- `src/config/prisma.ts:6` builds the `pg` pool with only `connectionString`: no
+  `statement_timeout`, no `idle_in_transaction_session_timeout`, no `connectionTimeoutMillis`.
+  The API and the worker share this file. A slow query runs until it ends.
+- The 60 s Hono timeout returns 504 but does not cancel the query. Some request-path interactive
+  transactions set `timeout: 120_000` (`exportCsv`, `forecast.service.ts:107`), longer than the request.
+- Not every shared `z.array` has `.max()`. Check each array in the change.
+
+Review flags a new unbounded query, array, or string. Fixing the pool gap is a separate task
+that needs the user's decision.
+
+**Test.** A body with an array over the cap → 422 from `validate`. A body over a route
+`bodyLimit` → 413. A list with `take` over the maximum → 422. A query value over 2,000
+characters → 400 `INVALID_INPUT`.
+
+## S23 — Third-party responses are untrusted
+
+**Why.** The BI service returns an unexpected shape, a huge body, or a wrong rate. Trusting it
+stores a wrong exchange rate that later prices purchase orders (OWASP API10).
+
+**Pattern.** Parse the response into a known shape and validate it. Set a timeout (C04) and cap
+the body size. Re-check a value that changes money or status before you store it.
+
+**Current state.** `parseLatestSellRate` checks the XML shape and keeps only finite, positive
+rates (`exchange-rate.worker.ts:33`). Gaps: `fetch(url)` at `exchange-rate.worker.ts:63` has no
+`AbortSignal.timeout` (C04) and no body size cap; no range check against the last stored rate.
+`readRange` (`src/lib/google-sheets.ts:21`) casts the sheet values to `string[][]` without a
+check. Validate each sheet row with a schema before it changes a record.
+
+## S24 — Known deployed surface
+
+**Why.** A debug route, an open documentation route, or a job board in production gives an
+attacker a map or a control panel (OWASP API9).
+
+**Pattern.**
+- Public routes are only `/health` (`src/app.ts:92`) and the routes in `src/modules/auth/`.
+  Every other route sits under `authenticate` or `authenticateIntegration`.
+- The API serves no documentation, debug, or job-board route. The integration OpenAPI document is
+  a committed file (`docs/integration/openapi.v1.json`, written by
+  `bun run --cwd apps/api integration:openapi`), not a route. The Postman collection is a file
+  (`apps/api/docs/postman/erp-flamboyan.postman_collection.json`).
+- Every integration route appears in the OpenAPI document. A new route in
+  `integration.routes.ts` updates the generator in the same change.
+
+**Test.** `src/test/integration/openapi.test.ts` checks that the committed document matches the
+generator and lists the catalog and outlet stock operations. Gap: no test compares the
+registered integration routes with the document. Review checks it by hand.
+
+## S25 — Credential storage
+
+**Why.** A leaked table of plain or fast-hashed passwords gives the attacker every account. A
+session that survives a password change keeps a thief logged in (OWASP API2).
+
+**Pattern.**
+- Passwords: `hashPassword` uses argon2id through `Bun.password` (`src/lib/password.ts:2`).
+  Login verifies a dummy hash for an unknown account, so timing does not reveal it
+  (`auth.service.ts:96`).
+- Integration keys: only the SHA-256 hash of a 256-bit random secret is stored
+  (`src/lib/integration-key.ts:11`). The lookup is by hash; revoked and expired keys fail.
+- Refresh tokens: PASETO v3.local; the `refresh_tokens` row holds the `jti`, family, and expiry.
+  Each refresh rotates the row in one transaction; a reused token revokes the family
+  (`auth.service.ts:174`).
+- Revocation: a password reset (`user.service.ts:255`), a password change
+  (`me.service.ts:64`), and a role change (`account.service.ts:71`) revoke the account's refresh
+  tokens.
+- Never compare a password, token, or key with `===` on the secret.
+
+**Known limit.** The access token is stateless. After a revoke it stays valid until
+`ACCESS_TOKEN_TTL_SEC` (default 900 s, `src/config/env.ts:28`), with the permissions it was
+issued with. `requireActive` (`src/middleware/active.ts:6`) blocks a suspended account on every
+request. A change that needs instant permission loss is an open decision.
+
+**Test.** After a password change, the old refresh token → 401. A reused refresh token revokes
+its family. A revoked integration key → 401.
+
+## S26 — No injection into logs, headers, or redirects
+
+**Why.** A name with a newline forges a log line. A CR or LF in a header value splits the
+response. A user-controlled redirect sends a user to a phishing page.
+
+**Pattern.**
+- Put user values in winston metadata (`logger.info("Supplier created", { slug })`), never in
+  the message string. Production uses `winston.format.json()` (`src/lib/logger.ts`), which
+  escapes control characters in every field. The development format prints the message as is.
+- `requestLogger` (`src/middleware/request.logger.ts:24`) puts only the method, path, status,
+  and duration in the message; the query and body go to metadata and pass the redaction.
+- Header values come from code constants or validated values. `Content-Disposition` file names
+  are built from fixed text, `Date.now()`, or validated numbers (`csvResponse` callers), or are
+  encoded with `encodeURIComponent` (`reject.service.ts:442`). Never put raw user text in a header.
+- The API sends no redirect today. A new redirect goes only to a fixed path or an allowlisted
+  origin. The web app checks `next` itself (FS04).
+- `requestId` (`src/middleware/request.ts:4`) echoes a client `x-request-id` without a format
+  check. Treat the request id in logs as client data, not as proof.
+
+**Test.** A body field `"A\nINFO forged"` produces one JSON log line in the production format.
+
 ## Other checks for the security review
 
 - Workers validate `job.data` with the payload schema before use (BSEC005, J06).
 - Job payloads carry no secrets or tokens (J04).
 - Redis keys are built from validated ids, never raw input; the import cache key holds the owner.
-- Passwords are hashed in `src/lib/password.ts`; never compare a password or token with `===`.
+- Password hashing and credential storage: S25. Rate limits for credential endpoints: S15.
+- Outbound calls and third-party data: S21, S23, C04.
 - Google Sheets writes use `valueInputOption: "USER_ENTERED"`, so a cell value that starts with
   `=` becomes a formula in the sheet. Escape user text before a sheet write (S18).

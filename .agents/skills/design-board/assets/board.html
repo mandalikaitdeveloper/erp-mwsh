@@ -232,8 +232,8 @@
   // --- Phase 2: module docs ----------------------------------------------------------------
   if (data.docs && data.docs.length) {
     const sec = $("section", { class: "phase", id: "docs" }, [
-      $("h2", {}, [`Dokumen modul — ${data.sources.module}`]),
-      $("p", { class: "lead" }, ["Dirender dari docs/modules. Diagram berasal dari blok Mermaid di file."]),
+      $("h2", {}, [data.sources.module ? `Dokumen — ${data.sources.module}` : "Dokumen arsitektur dan desain"]),
+      $("p", { class: "lead" }, [`Dirender dari ${[data.sources.module, ...(data.sources.docs || [])].filter(Boolean).join(", ")}. Diagram berasal dari blok Mermaid di file.`]),
     ]);
     for (const d of data.docs) {
       const id = `doc-${d.name.replace(/\W/g, "-")}`;
