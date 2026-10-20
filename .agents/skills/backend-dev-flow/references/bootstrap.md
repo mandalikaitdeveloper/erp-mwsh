@@ -86,5 +86,5 @@ add it to `apps/api/.env.example` with a placeholder, and add it to the CI `env:
 | `check:conventions` | `bun scripts/check-conventions.ts` | R001–R009 (`--rule R002` for one rule) |
 | `check:arch` | `NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/` | Structural rules, no database |
 | `check` / `gate` | conventions + arch (+ typecheck in `gate`) | Package gate used by `turbo run gate` |
-| `seed`, `db:seed:rbac`, `db:seed:charge-categories` | `bun prisma/seed*.ts` | Seed data; the RBAC seed upserts system positions with every key |
+| `seed`, `db:seed:rbac`, `db:seed:charge-categories` | `bun prisma/seed*.ts` | Seed data; the RBAC seed upserts system positions with every key. `seed` and `db:seed:rbac` refuse to run unless `SEED_TARGET_DB` equals the `DATABASE_URL` database name |
 | `gen:feature` | `bun scripts/gen-feature.ts` | Stub: prints "not implemented yet". Scaffold by copying a module (`backend-module`) |

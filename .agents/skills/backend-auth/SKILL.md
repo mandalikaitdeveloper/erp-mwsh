@@ -44,7 +44,7 @@ scope. No 403 test (`../backend-dev-flow/references/rules/security.md` → S01).
 4. Run the registry tests: `bun run --cwd packages/shared test` (`rbac/permissions.test.ts`).
 5. System positions bypass every check, so they need no change. Non-system roles that should
    hold the key get it through the RBAC screens (`PUT /api/app/rbac/...`) or a seed update
-   (`bun run --cwd apps/api db:seed:rbac`).
+   (`SEED_TARGET_DB=<database name> bun run --cwd apps/api db:seed:rbac`).
 6. Lock the key in the module docs (`docs/modules/<module>/api.md`) before the BE and FE tracks start.
 7. **Cross-track item, owned by the `fe` track.** The key MUST also match a scope in
    `SCOPE_DEFINITIONS` of `apps/web/src/features/rbac/permission/permission-scopes.ts:16`

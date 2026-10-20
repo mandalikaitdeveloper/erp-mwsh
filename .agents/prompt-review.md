@@ -50,6 +50,9 @@ Rules:
    a time. List deleted files apart. Name only records that exist. Fix a `BLOCKED` reply on the
    author side and run again. Bind each approval to its commit. After every round, write the
    lessons the round taught.
+9. Before you launch a reviewer, ask the user for its CLI (provider), model, and effort.
+   Propose a default for each one; the rule 7 effort is only the proposal. Never launch on your
+   own choice (L020).
 
 ## Prompt
 

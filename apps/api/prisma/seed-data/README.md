@@ -54,7 +54,7 @@ Main Bottle and Vial EDAR each total 100% independently per group.
 
 ## Offline seeding and reproduction
 
-Running `bun run db:seed` from `apps/api` validates the committed fixtures before
+Running `SEED_TARGET_DB=<database name> bun run db:seed` from `apps/api` validates the committed fixtures before
 any database mutation and requires no production access. Validation rejects bad
 suffixes, missing references, duplicate natural/composite keys, incompatible enum
 values and non-finite quantities. Normal seeding upserts masters and Growth,

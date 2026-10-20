@@ -63,7 +63,7 @@ RBAC endpoints live under `/api/app/rbac/{divisions,positions,roles,permissions,
 |---|---|
 | Backend `requirePerm` / `requireAnyPerm` / `hasPerm` | `is_system: true` → skip the key check |
 | Frontend | `is_system` (or a wildcard or super-admin role) derives one "super admin" state that the route guard, `<Can>`, and the sidebar read (`frontend-auth`) |
-| Seed (`prisma/seed-data/rbac.ts`, `bun run db:seed:rbac`) | System positions get `is_system: true`; enumerating keys is convenience, the bypass is the guarantee |
+| Seed (`prisma/seed-data/rbac.ts`, `SEED_TARGET_DB=<database name> bun run db:seed:rbac`) | System positions get `is_system: true`; enumerating keys is convenience, the bypass is the guarantee |
 | RBAC CRUD | System positions and protected roles cannot be deleted or reassigned by non-system actors |
 
 ## Delegation and protection rules (`src/lib/rbac/role-assignment.ts`)

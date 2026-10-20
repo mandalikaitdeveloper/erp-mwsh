@@ -34,3 +34,4 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L017 | 2026-10-20 | frontend | Never call toLocaleString() or Intl.NumberFormat() without a locale; use formatNumber or formatQuantity from lib/utils. | toLocaleString, Intl.NumberFormat, locale, id-ID, thousands, separator, formatNumber | active |
 | L018 | 2026-10-20 | frontend | Before you report a UI change, compare the screenshot with the mockup the user chose, cell by cell. | screenshot, mockup, header | active |
 | L019 | 2026-10-20 | shell | Run plain git commit; never pass -c core.hooksPath. The repo has no Git hooks. | git, commit, hooksPath, permission, denied, hooks | active |
+| L020 | 2026-10-20 | review | Before you launch a reviewer, ask the user for its CLI, model, and effort; propose defaults. | reviewer, model, effort, provider, codex, ask | active |
