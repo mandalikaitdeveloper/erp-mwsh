@@ -35,7 +35,8 @@ Do not use it for:
 - screen tables and dialogs → `frontend-ui`.
 
 **Tier.** A new report or print-data endpoint is **Standard** at least. It changes the API
-contract and adds an export surface (S18). A new renderer for data that the page already has is
+contract and adds an export surface (S18). Endpoint plus print button plus a new or changed
+`@erp/shared` report schema is **Full** (both tracks and a shared contract, flow §2). A new renderer for data that the page already has is
 **Fast** when no endpoint, permission, or shared schema changes. A new permission key makes it
 Standard.
 

@@ -28,8 +28,10 @@ Do not use it for:
 
 **Tier.** A new mirror is **Standard** at least: it adds a queue, a Prisma model, env keys, and
 endpoints. A new permission key stays Standard (flow §2). Full when two modules are involved or
-the change has a backend and a frontend track. A column change is
-Standard: the header contract changes and the import headers change with it.
+the change has a backend and a frontend track. A column change that edits the `@erp/shared`
+header contract is **Full** when the web app uses that contract (flow §2: a shared contract
+used by both apps); the import headers change with it. It is Standard only when one track
+changes and no shared contract changes.
 
 ## 2. Shared contract
 
