@@ -348,6 +348,8 @@ model Unit {
   rawMaterials RawMaterial[]
 
   @@index([name])
+  // Created by raw SQL in 20260914100000_add_unit_name_indexes; declared so migrate dev keeps it.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "units_name_trgm_idx")
   @@map("units")
 }
 
@@ -1113,6 +1115,8 @@ model SupplierMaterial {
   raw_material RawMaterial @relation(fields: [raw_material_id], references: [id], onDelete: Cascade)
 
   @@unique([supplier_id, raw_material_id])
+  // Created by raw SQL in 20260811121000_unique_preferred_supplier_per_rm; declared so migrate dev keeps it.
+  @@unique([raw_material_id], where: raw("is_preferred = TRUE"), map: "supplier_materials_one_preferred_per_rm")
   @@index([raw_material_id])
   @@index([supplier_id])
   @@map("supplier_materials")
