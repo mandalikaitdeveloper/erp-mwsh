@@ -47,11 +47,12 @@ the existing soft-delete tables are backlog (`backend-database` → `references/
 | Purge | `purge<X>Archive(now)` | `<table>_archive.archived_at` older than 365 days → hard delete |
 
 The SQL lives in the owning feature's service (`soft-delete.md` §6). The processor only loops
-over batches and logs. It follows the activity-log pattern: a shared processor in `src/queues/`
-calls the module service (`src/queues/activity-log.processor.ts:3-6`).
+over batches and logs. A retention job belongs to one feature, so its queue and worker files live
+in that feature folder (`queue/`), not in `src/queues/`, which holds shared processors only
+(`setup.md`). Register the worker in `src/worker.ts`.
 
 ```ts
-// src/queues/<table>-retention.processor.ts
+// src/modules/application/<module>/queue/<table>-retention.worker.ts (processor function)
 export const supplierRetentionProcessor = async (job: Pick<Job, "name">): Promise<{ archived: number; purged: number }> => {
     if (job.name !== "retention") throw new Error(`Unknown retention job: ${job.name}`);
     const now = new Date();

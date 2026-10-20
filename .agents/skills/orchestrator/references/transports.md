@@ -77,7 +77,8 @@ trusted, and every new worktree path is one. Pass the allowlist on the command l
 CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(bun scripts/*)" \
   "Bash(bun --version)" "Bash(bun audit*)" "Bash(bunx turbo *)" "Bash(bunx tsc *)" \
   "Bash(bunx vitest *)" "Bash(bunx prisma generate*)" "Bash(bunx prisma migrate deploy*)" \
-  "Bash(bunx prisma migrate status*)" "Bash(git status *)" "Bash(git ls-files *)" \
+  "Bash(bunx prisma migrate status*)" "Bash(env DATABASE_URL=* bunx prisma migrate deploy*)" \
+  "Bash(env DATABASE_URL=* bunx prisma migrate status*)" "Bash(env DATABASE_URL=* bunx prisma generate*)" "Bash(git status *)" "Bash(git ls-files *)" \
   "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" "Bash(git add *)" "Bash(git commit *)" \
   "Bash(git rev-parse *)" "Bash(git symbolic-ref *)" "Bash(git worktree list*)" \
   "Bash(pg_isready*)" "Bash(redis-cli ping*)" "Bash(redis-cli -n *)" \

@@ -39,10 +39,11 @@ Run Prisma commands from `apps/api`. `prisma.config.ts` loads `DATABASE_URL` fro
 ```bash
 cd apps/api
 # 1. edit prisma/schema.prisma
-bunx prisma migrate dev --name add_supplier_country_index            # writes and applies migration.sql
-# SQL that the schema cannot express (CHECK, backfill, special index):
-bunx prisma migrate dev --create-only --name add_stock_qty_checks    # write only
-#    edit prisma/migrations/<timestamp>_add_stock_qty_checks/migration.sql, then:
+bunx prisma migrate dev --create-only --name add_supplier_country_index   # write only, never apply first
+# 2. read prisma/migrations/<timestamp>_add_supplier_country_index/migration.sql:
+#    delete every unintended DROP (see the MUST below); add SQL the schema cannot express
+#    (CHECK, backfill, special index) in the same file
+# 3. apply it
 bunx prisma migrate dev
 bunx prisma migrate status                                           # nothing pending, no drift
 ```
