@@ -13,9 +13,10 @@ imports the same schemas. A change to one feature stays inside one folder plus i
 
 ## 1. Choose the path
 
-**Fast path** — a small, reversible change inside one module (fix a message, add an optional
-response field, adjust a query filter) with none of these triggers: Prisma model or migration,
-new endpoint, new permission key, auth change, transaction or data-integrity change,
+**Fast path** — a small, reversible change inside one module (fix a message, adjust a query
+filter inside the service, fix a service bug with a known cause) with none of these triggers:
+Prisma model or migration, an `@erp/shared` schema, DTO, or enum change (an optional field
+included), new endpoint, new permission key, auth change, transaction or data-integrity change,
 cross-feature call, destructive operation, unclear business rule, or a bug with an unknown root
 cause.
 → Read only the affected files, make the change, add or adjust its test, run `backend-verify`.
