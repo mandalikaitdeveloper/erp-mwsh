@@ -1,7 +1,8 @@
 # Export CSV — Plan Task Rows
 
 Copy into the `feature-plan` task table. Replace `<module>`, `<scope>`, and `<X>`. A
-backend-only export (Standard) keeps T1–T3 and T6. Full tier: every `fe` task depends on T1 (contract SHA).
+backend-only export (Standard) keeps T1–T3 and T6; there, T6 depends on T3 only and drops the
+FE UIT document. Full tier: every `fe` task depends on T1 (contract SHA).
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|

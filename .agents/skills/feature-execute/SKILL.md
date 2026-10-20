@@ -123,8 +123,9 @@ Both gates stop in both modes. Never skip a gate because the track was small.
 more CODE review after both tracks passed their gates (inline) or merged (§5 step 5): same
 reviewer, same `Review cap`, on `git diff <base>..HEAD`. It checks every item that a frontend gate
 marked "verify after merge" (route method, `validate(...)`, `requirePerm(...)` key) against the real
-routes, and runs `bun scripts/check-parity.ts --strict`. Under the `orchestrator`, O7 is this
-review. The status edits of step 3 come before it.
+routes. Before the review, the author runs `bun scripts/check-parity.ts --strict` on the merged
+branch and gives the output to the reviewer; the reviewer runs no gate
+(`.agents/prompt-review.md` rule 6). Under the `orchestrator`, O7 is this review. The status edits of step 3 come before it.
 
 A finding is a claim, not an order. Check it against the code before you accept it. Reject it
 only with evidence: a `path:line`, a test, or a rule ID. Ask when the finding is unclear; do

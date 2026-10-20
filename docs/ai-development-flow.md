@@ -198,8 +198,10 @@ literal question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 ### 6.2 Contract lock
 
 The frontend track types against the `@erp/shared` schemas and DTOs, and calls the API with
-`apiFetch` (`apps/web/src/lib/api.ts`) or the typed Hono client (`apps/web/src/lib/api-client.ts`,
-`hc<AppType>` from `@erp/api/client`). It starts only after the contract exists. The frontend
+`apiFetch` (`apps/web/src/lib/api.ts`), the standard transport. A new endpoint is not in
+`AppType` until the `be` track registers its route, so the typed Hono client
+(`apps/web/src/lib/api-client.ts`, `hc<AppType>` from `@erp/api/client`) can call it only after
+that route merges. The frontend track starts only after the contract exists. The frontend
 does not need a running API or a finished backend service to start.
 
 1. One backend owner changes `apps/api/prisma/schema.prisma`, creates the migration in
