@@ -17,7 +17,8 @@ the import writes only existing tables; then T2 has no dependency (`–`). Full 
 
 The contract lock registers no route (flow §6.2). T5 mounts the routes with real handlers,
 `validate(...)`, and `requirePerm(...)`. Until the `be` track merges, `check:parity --strict`
-warns in the `fe` worktree; the strict check runs after the merge.
+fails in the `fe` worktree (exit 1); run `bun run check:parity` there, and the strict check after
+the merge.
 
 Notes the planner may add (no code):
 - N1: lock form (token-fenced 60 s + request marker, or simple 1800 s) and the reason.

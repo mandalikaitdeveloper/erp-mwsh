@@ -5,9 +5,10 @@ description: 'Review React 19 and TanStack Start code in apps/web against the fr
 
 # Frontend Code Review (Gate)
 
-This is a **fixed gate** at the end of a frontend feature: run it, report, and wait for the
+On the Standard, Full, and Bug tiers this is a **fixed gate** at the end of a frontend feature: run it, report, and wait for the
 user's go-ahead before applying fixes or finishing the branch. Under the `orchestrator`, an
 `APPROVED` CODE review verdict closes the gate instead (flow §5).
+The Fast tier has no code review gate (flow §2.1); use this skill there only when the user asks.
 
 ## Modes
 

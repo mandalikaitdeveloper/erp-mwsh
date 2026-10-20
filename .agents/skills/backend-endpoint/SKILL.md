@@ -5,8 +5,9 @@ description: Add or change an HTTP endpoint in an EXISTING backend module (apps/
 
 # Add or Change an Endpoint
 
-An endpoint is a contract with the frontend. Every change flows from the `@erp/shared` schema
-through the route types (`src/rpc.ts`) into `apps/web`. Treat a schema change as a public API change.
+An endpoint is a contract with the frontend. The `@erp/shared` schemas and DTOs are that
+contract: `apps/web` types against them and calls the API with `apiFetch`, before and after the
+route exists (flow §6.2). The route types (`src/rpc.ts`) follow when the route merges. Treat a schema change as a public API change.
 
 Rules: H01–H07 (`../backend-dev-flow/references/rules/api.md`), S01, S02. Full code of every
 layer: `../backend-module/templates/`.

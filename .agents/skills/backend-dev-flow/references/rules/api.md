@@ -2,7 +2,9 @@
 
 The API contract flows one way: Prisma model → `@erp/shared` zod schemas and DTOs
 (`packages/shared/src/<path>/<feature>.schema.ts`) → BE re-export + `validate(...)` → Hono route
-types (`apps/api/src/rpc.ts`, exported as `@erp/api/client`) → `apps/web`. The frontend imports
+types (`apps/api/src/rpc.ts`, exported as `@erp/api/client`). `apps/web` types against the
+`@erp/shared` DTOs and calls the API with `apiFetch`; it does not wait for the route types (flow
+§6.2). The frontend imports
 the same schema. A field that is not in the shared schema does not exist for the frontend.
 
 ## H01 — The contract lives in `@erp/shared` (R005)
@@ -135,8 +137,8 @@ schema changes; else the plan records the inspected model), the `@erp/shared` sc
 `bun run check:parity`, and `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green.
 The frontend track starts from that commit. The BE re-export and each route land with their real
 handler; never register a placeholder route. `bun run check:parity` (enum parity) is green at the
-lock. Module parity needs the backend `*.route.ts`, so `bun scripts/check-parity.ts --strict` can
-warn in the `fe` worktree until the `be` track merges. It must be green after the merge
+lock. Module parity needs the backend `*.route.ts`, so `bun scripts/check-parity.ts --strict` fails
+(exit 1) in the `fe` worktree until the `be` track merges; run `bun run check:parity` there. It must be green after the merge
 (`orchestrator` O7, `branch-finish` §2): shared enums equal Prisma enums, and each frontend feature
 has a backend module.
 

@@ -53,6 +53,7 @@ git ls-files --error-unmatch apps/web/src/routeTree.gen.ts
 git status --porcelain -- apps/web/src/routeTree.gen.ts
 
 # 6. Canonical greps on lines added since the merge base with origin/main. Own tool call.
+#    Add --include-ui when the diff touches src/components/ui/** (DS-S01 is gated there too).
 bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 
 # 7. Security scan + evidence file (CI job SECURITY QUALITY, flow §7).
@@ -79,7 +80,8 @@ Notes:
   (`docs/DESIGN.md` → Known Deviations, `ensureQueryData` in existing routes). A legacy line
   that you edit becomes an added line: fix it in the same change. `--base <ref>` changes the
   base. `--all` audits every line (legacy hits expected; report only). `--include-ui` adds
-  `src/components/ui/**` to 6g after you add or retune a shadcn file. The script test runs with
+  `src/components/ui/**` to 6g; it is required when the diff touches `src/components/ui/**`
+  (DS-S01 is gated for all of `src/components/**`). The script test runs with
   `bun test ./.agents/skills/frontend-verify/scripts/verify-greps.test.ts`.
 - **Checks 6a–6g.** 6a FU02/DS-C01 palettes. 6b FU02/DS-C02 hex, `rgb()`, `hsl()`, `oklch()`
   literals. 6c FU01/FF08/DS-N01–N02 native controls, raw `<button>` / `<table>`, `confirm()`,

@@ -72,7 +72,8 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
    lock registers no placeholder route and no stub handler: routes come in `be` tasks with a real
    handler, `validate(...)`, and `requirePerm(...)`. The `fe` track types against the
    `@erp/shared` DTOs. Until the `be` track merges, a new frontend feature folder has no backend
-   `*.route.ts`, so `check:parity --strict` warns in the `fe` worktree; that is expected. The
+   `*.route.ts`, so `check:parity --strict` fails (exit 1) in the `fe` worktree; that is expected.
+   Run `bun run check:parity` (warnings only) there. The
    strict parity check runs after the merge (`orchestrator` O7, `branch-finish`). Every `fe` task
    depends on the last contract task.
 3. **Test-first is visible.** Where `docs/conventions/testing-policy.md` requires TDD, the

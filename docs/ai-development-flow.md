@@ -220,8 +220,9 @@ does not need a running API or a finished backend service to start.
    the need, record the inspected model and the reason. Do not create an empty migration.
 2. The same owner writes the wire contract in `packages/shared/src/<module>/` (Zod schemas, DTO
    types, enums in `packages/shared/src/enums.ts`) and its tests. New permission keys go into
-   `packages/shared/src/rbac/permissions.ts`. The backend module re-exports the shared schemas;
-   it never declares its own wire schema.
+   `packages/shared/src/rbac/permissions.ts`. The lock writes nothing under `apps/api/src/`:
+   the `be` track adds the backend re-export of the shared schemas after the lock. The backend
+   never declares its own wire schema.
 3. Do not register a placeholder route. A route registered in
    `apps/api/src/modules/application/app.routes.ts` must have a real handler, `validate(...)`,
    and `requirePerm(...)`. The route types reach the web app through `apps/api/src/rpc.ts`

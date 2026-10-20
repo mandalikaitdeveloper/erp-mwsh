@@ -9,7 +9,7 @@ Structural SOPs enforced automatically. Run: `bun test src/test/arch/`.
 - **Structural** (this suite, ArchUnitTS): import direction, cycles, naming,
   file location, DB-isolation. Cannot inspect function bodies.
 - **Semantic** (R002–R007, `bun run check:conventions`): see
-  `docs/conventions/check-conventions.md` and `scripts/check-conventions.ts`.
+  `docs/conventions/check-conventions.md` and `apps/api/scripts/check-conventions.ts`.
 
 ## Rules
 
