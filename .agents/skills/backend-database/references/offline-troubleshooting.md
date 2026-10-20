@@ -43,7 +43,7 @@ The test suite resets its data itself (`resetDatabase()` in `src/test/setup.ts`)
 schema of `flamboyan_test` from the migrations, after the user agrees:
 
 ```bash
-cd apps/api && DATABASE_URL="<the _test URL from .env.test>" bunx prisma migrate reset --force --skip-seed
+cd apps/api && DATABASE_URL="<the _test URL from .env.test>" bunx prisma migrate reset --force
 ```
 
 Only one runner may use a test database and Redis index pair at a time
