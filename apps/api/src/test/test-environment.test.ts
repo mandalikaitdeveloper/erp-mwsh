@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertTestEnvironment, developmentTargets } from "./test-environment.js";
+import { assertTestEnvironment, developmentTargets, isLocalTestDatabaseUrl } from "./test-environment.js";
 
 const isolated = {
     nodeEnv: "test", databaseUrl: "postgresql://local@localhost/flamboyan_test",
@@ -38,5 +38,24 @@ describe("destructive test environment guard", () => {
         }
         expect(() => assertTestEnvironment({ ...isolated, nodeEnv: "development" })).toThrow("NODE_ENV");
         expect(() => assertTestEnvironment({ ...isolated, redisDb: "bad" })).toThrow("Redis");
+    });
+});
+
+describe("local migration test database", () => {
+    const local = (name: string, extra = "") => new URL(`postgresql://local@localhost:5432/${name}${extra}`);
+    test("accepts any local database whose name follows the _test rule", () => {
+        expect(isLocalTestDatabaseUrl(local("flamboyan_test"))).toBe(true);
+        expect(isLocalTestDatabaseUrl(local("flamboyan_rbac_test"))).toBe(true);
+        expect(isLocalTestDatabaseUrl(local("flamboyan_baseline_test", "?schema=public"))).toBe(true);
+        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@127.0.0.1/flamboyan_test_2"))).toBe(true);
+    });
+    test("rejects a non-test name, a remote host, another port, extra options, or no user", () => {
+        expect(isLocalTestDatabaseUrl(local("flamboyan"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(local("contest"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@db.example.com/flamboyan_test"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@localhost:6543/flamboyan_test"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(local("flamboyan_test", "?sslmode=disable"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(new URL("postgresql://localhost/flamboyan_test"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(new URL("mysql://local@localhost/flamboyan_test"))).toBe(false);
     });
 });

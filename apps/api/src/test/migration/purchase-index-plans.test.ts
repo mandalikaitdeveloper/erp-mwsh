@@ -7,7 +7,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { GetPagination } from "../../lib/utils/pagination.js";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
-import { assertCurrentTestEnvironment } from "../test-environment.js";
+import { assertCurrentTestEnvironment, isLocalTestDatabaseUrl } from "../test-environment.js";
 
 // bun test src/test/migration/purchase-index-plans.test.ts
 // Accept .env.test locally and the disposable database in CI; all fixture DDL
@@ -18,12 +18,10 @@ if (!databaseUrl) throw new Error("Explicit disposable DATABASE_URL required");
 const url = new URL(databaseUrl);
 const ciDatabase = url.hostname === "127.0.0.1" && url.port === "55439"
   && url.pathname === "/purchase_hardening_test" && url.username === "purchase_test" && !url.search;
-const localDatabase = ["localhost", "127.0.0.1"].includes(url.hostname) && (url.port || "5432") === "5432"
-  && url.pathname === "/flamboyan_test" && url.username.length > 0
-  && (!url.search || url.search === "?schema=public");
+const localDatabase = isLocalTestDatabaseUrl(url);
 if (!['postgres:', 'postgresql:'].includes(url.protocol)
   || (!ciDatabase && !localDatabase) || url.hash) {
-  throw new Error("Refusing migration test: require the approved local flamboyan_test or CI purchase_hardening_test database");
+  throw new Error("Refusing migration test: require a local _test database or the CI purchase_hardening_test database");
 }
 await assertCurrentTestEnvironment(true);
 if (!process.argv.some((arg) => arg.includes("src/test/migration/"))) {
