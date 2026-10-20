@@ -36,6 +36,65 @@ Rules for scheduled work:
 - One summary log line per run: counts and duration.
 - Bootstrap errors are logged, not fatal: the worker still serves the other queues.
 
+## Retention job (soft-delete tables, D11)
+
+Every NEW soft-delete table has a retention job (user decision 2026-10-20). No table has one yet;
+the existing soft-delete tables are backlog (`backend-database` → `references/soft-delete.md` → Gap).
+
+| Step | Service function | Rows |
+|---|---|---|
+| Archive | `archiveTrashed<X>(now)` | `deleted_at` older than 90 days, no FK reference → `<table>_archive`, one transaction |
+| Purge | `purge<X>Archive(now)` | `<table>_archive.archived_at` older than 365 days → hard delete |
+
+The SQL lives in the owning feature's service (`soft-delete.md` §6). The processor only loops
+over batches and logs. It follows the activity-log pattern: a shared processor in `src/queues/`
+calls the module service (`src/queues/activity-log.processor.ts:3-6`).
+
+```ts
+// src/queues/<table>-retention.processor.ts
+export const supplierRetentionProcessor = async (job: Pick<Job, "name">): Promise<{ archived: number; purged: number }> => {
+    if (job.name !== "retention") throw new Error(`Unknown retention job: ${job.name}`);
+    const now = new Date();
+    let archived = 0;
+    let purged = 0;
+    for (let i = 0; i < MAX_BATCHES_PER_RUN; i++) {      // bounded run; batches, not rows (D09)
+        const moved = await archiveTrashedSuppliers(now);
+        archived += moved;
+        if (moved < RETENTION_BATCH) break;
+    }
+    for (let i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+        const deleted = await purgeSupplierArchive(now);
+        purged += deleted;
+        if (deleted < RETENTION_BATCH) break;
+    }
+    logger.info("Supplier retention run", { archived, purged });
+    if (archived + purged > 0) {
+        await logActivityFor("system@system.local", "CLEAN", `Retensi supplier: ${archived} diarsipkan, ${purged} dihapus permanen`);
+    }
+    return { archived, purged };
+};
+
+export async function bootstrapSupplierRetention(): Promise<void> {
+    const queue = new Queue(QUEUES.SUPPLIER_RETENTION, { connection: bullConnection });
+    await queue.add("retention", {}, {
+        repeat: { pattern: "30 2 * * *", tz: "Asia/Jakarta" }, // 02:30 WIB every day
+        jobId: "supplier-retention-cron",
+    });
+}
+```
+
+Rules:
+- One queue per module in `QUEUES` (`<module>-retention`, J07), registered with `registerQueue` and a
+  bootstrap call in `src/worker.ts`, as `QUEUES.FX_RATE` is (`src/worker.ts:55-56`).
+- Run at night, outside working hours. Each batch is its own transaction, so a run never holds a
+  long lock.
+- Idempotent: a repeated tick finds no old rows and moves nothing (J03).
+- A batch that fails on a `Restrict` FK rolls back alone. Let the job fail and retry on the next tick.
+- Write the activity log entry as `system@system.local` with action `CLEAN`
+  (`src/queues/activity-log.processor.ts:27-31`).
+- Test the service functions against the test database (`soft-delete.md` §5). The processor test
+  passes a fake job `{ name: "retention" }`.
+
 ## Manual triggers
 
 A user-triggered variant of a scheduled job (activity-log clean with a filter) is a normal job

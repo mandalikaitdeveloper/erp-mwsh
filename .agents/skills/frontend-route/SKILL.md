@@ -106,8 +106,10 @@ staleTime: "static" })` (FD05). `frontend-verify` step 6d flags `ensureQueryData
   and `useNavigate({ from: ROUTE_PATH })`, then `navigate({ search: (prev) => ({ ...prev, ...next }) })`.
   Never keep list state in `useState`, except the text of the search input before the debounce.
 - A filter, sort, or search change resets `page: 1`.
-- The search input debounces 500 ms (`useDebounce` or `useDebouncedUrlInput` from
-  `@/shared/hooks`). Source and rules: `references/search-state.md`.
+- The search input debounces 500 ms with `useDebouncedUrlInput` from `@/shared/hooks`. Never
+  `useState(search.search)` + `useDebounce` + an effect: the input does not follow back and
+  forward navigation, and the mount commit resets `page`. `use.charge-category.ts` still has
+  that bug. Source and rules: `references/search-state.md`.
 - Sort and pagination go to the API. Never sort or filter page data in the browser (FU06).
 
 ## List loading modes

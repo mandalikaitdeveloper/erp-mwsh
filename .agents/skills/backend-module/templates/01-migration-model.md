@@ -58,6 +58,9 @@ Rules:
 - A child model indexes its FK: `supplier_id Int` + `@@index([supplier_id])`, and uses
   `onDelete: Restrict` when history depends on the parent.
 - Name every partial and GIN index with `map:`.
+- `Supplier` shows the older index shape and has no retention job (D11 backlog). A NEW soft-delete
+  model uses a partial index `where: raw("deleted_at IS NULL")` per list query and adds a
+  `<Model>Archive` model and a retention job (`backend-database` → `references/soft-delete.md` §6).
 
 ## Migration
 
@@ -67,7 +70,9 @@ bunx prisma migrate dev --name create_suppliers
 ```
 
 Prisma writes `prisma/migrations/<timestamp>_create_suppliers/migration.sql`. Read it before you
-commit: check that it creates exactly what you intended and drops nothing.
+commit: check that it creates exactly what you intended and drops nothing. Today every
+`migrate dev` proposes `DROP INDEX` for `supplier_materials_one_preferred_per_rm` and
+`units_name_trgm_idx`. Delete those lines (`backend-database` → Migration workflow).
 
 Constraints the schema language cannot express go in a `--create-only` migration:
 

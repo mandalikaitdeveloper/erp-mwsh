@@ -77,6 +77,7 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
 | `src/components/auth/can.tsx` | `<Can perm anyOf allOf fallback>` |
 | `src/components/layout/sidebar.config.ts` | `SIDEBAR_GROUPS` with `perm` / `allOf`, `filterSidebarGroups` |
 | `src/shared/permissions.ts` | `PERMISSIONS`, `PermissionKey`, `WILDCARD_PERMISSION`, `SUPER_ADMIN_ROLES` |
+| `src/features/rbac/permission/permission-scopes.ts` | `SCOPE_DEFINITIONS`: the permission editor group of every registry key (`classifyPermission`) |
 | `src/app/(application)/route.tsx` | Shell guard and `/me` bootstrap |
 | `src/app/(auth)/login.tsx` | `validateSearch` (`next`, `notice`), redirect away when signed in |
 
@@ -92,6 +93,15 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
    the key get it through `PUT /rbac/positions/:id/permissions`.
 3. Use the key as `PERMISSIONS.<module>.<camelKey>` in the route guard, `<Can>`, and the
    sidebar item.
+4. Classify the key in `SCOPE_DEFINITIONS` of
+   `src/features/rbac/permission/permission-scopes.ts` (the permission editor groups keys by
+   these scopes). Add a scope entry with `prefixes` (or `exact`) when no existing prefix covers
+   the key. Some modules have a catch-all prefix (`supplier:`, `forecast:`, `outlet:`,
+   `warehouse:`, `user:`, `system:`); `master:` has none, so every new `master:<feature>:` key
+   needs its own entry. Without it the key falls to `unknown`, and
+   `src/test/rbac/permission-scopes.test.ts:58-62` ("covers the registered catalog without
+   falling back to unknown") fails in `bun run --cwd apps/web test:logic`. This file belongs
+   to the `fe` track (`feature-plan` → Ownership).
 
 ## Checklist B — gate a screen (all three, or the feature works only for superadmin)
 
@@ -108,6 +118,8 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
       the merge.
 - [ ] The route uses keys from `PERMISSIONS` only; a key outside the registry hides the screen
       from every real user.
+- [ ] Each new key has a scope in `src/features/rbac/permission/permission-scopes.ts`
+      (Checklist A step 4); `src/test/rbac/permission-scopes.test.ts` passes.
 - [ ] Reference: `app/(application)/master/charge-category/index.tsx` (guard) and
       `features/master/charge-category/components/index.tsx` + `table/columns.tsx` (`<Can>`).
 

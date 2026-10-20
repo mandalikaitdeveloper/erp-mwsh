@@ -65,7 +65,13 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
    from different tracks.
 2. **Contract first.** On Full with a frontend track, the `contract` tasks come first:
    Prisma model and migration in `apps/api/prisma/` (only when the schema changes; else record
-   the inspected model, flow §6.2 step 1) → `@erp/shared` schemas
+   the inspected model, flow §6.2 step 1). A worker cannot run `bunx prisma migrate dev`, so a
+   migration task that a worker owns has two phases (`orchestrator` O4): the worker edits
+   `schema.prisma` and stops (`Outcome: checkpoint`); the main session runs
+   `bunx prisma migrate dev --create-only --name <name>` (user-approved, `ask` list); the
+   worker reviews the SQL, removes unintended `DROP` statements (`backend-database`), applies
+   it, runs `test:migration`, and commits. A later `be` migration uses the same phases.
+   Then → `@erp/shared` schemas
    (`packages/shared/src/<module>/<scope>/<scope>.schema.ts` with its `.schema.test.ts`), enums
    in `packages/shared/src/enums.ts`, permission keys in
    `packages/shared/src/rbac/permissions.ts` (flow §6.2). The contract
@@ -102,7 +108,10 @@ One row per track. A worker writes only its `May write` paths.
   `apps/api/src/test/<module>/`. The contract track never writes a route (flow §6.2).
   `fe` owns its feature folder, its routes under `apps/web/src/app/(application)/<module>/`,
   its tests under `apps/web/src/test/<module>/`, and the generated
-  `apps/web/src/routeTree.gen.ts`.
+  `apps/web/src/routeTree.gen.ts`. When the plan adds a permission key, `fe` also owns
+  `apps/web/src/features/rbac/permission/permission-scopes.ts`: each new key needs a scope
+  there, or `apps/web/src/test/rbac/permission-scopes.test.ts` fails (`frontend-auth`
+  Checklist A).
 - `docs` belongs to the plan owner on `<branch>`. Its tasks run after the tracks merge and
   before the last CODE review (flow §7), so the approved commit holds the status edits.
 - Two tracks never share a file. If they must, merge the two tasks into one track.

@@ -3,6 +3,11 @@
 One procedure for every stage: DESIGN (O1), PLAN (O2), CODE per track (O6), CODE whole branch
 (O7). The reviewer runs read-only with a `cli` reviewer row from `transports.md`.
 
+Effort: run the DESIGN and PLAN reviewers at effort `high` (Codex
+`-c model_reasoning_effort=high`, AGY `--effort high`; `roster.md` §2). In the 2026-10-20 flow
+trial, a PLAN reviewer at effort `medium` found one new medium finding per round for 6 rounds.
+The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, rule 7).
+
 | Stage | Reviewer | Target | Saved as |
 |---|---|---|---|
 | DESIGN | doc reviewer | `docs/modules/<module>/` at the commit | `docs/reviews/<date>-<topic>-design-r<n>.md` |
@@ -39,6 +44,19 @@ A track worktree that merged another track for module parity (an `fe` branch tha
 7. **Cap** (roster line 7, default 5):
    - any open high or medium finding → stop and list them for the user;
    - only low findings open → leave the loop and record them under "Accepted risks".
+
+   **Scope-limited final verification.** When the last round at the cap returned `REVISE` and
+   the author fixed every accepted finding, run one more round on the fix only:
+   - Target: `git diff <last reviewed SHA>..<fix SHA>`, saved to
+     `/tmp/<topic>/review-<sha>.diff`, plus the previous review file.
+   - Ask: does each fix close its finding, and does the fix diff add a high or medium issue?
+     The reviewer does not review code outside the fix diff.
+   - Save it as round `r<cap+1>` with `scope: fix-only` at the top of the file.
+   - All fixes confirmed, no new high or medium finding → leave the loop. Otherwise stop and
+     list the open findings for the user.
+
+   This round closes the loop. It is not a new full round: a finding outside the fix diff goes
+   to the user, not to another round.
 
 ## What a passing loop authorizes
 

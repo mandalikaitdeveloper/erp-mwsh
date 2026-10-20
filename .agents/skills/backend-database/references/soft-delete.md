@@ -13,12 +13,23 @@ active (deleted_at IS NULL)
   ▼
 trashed (deleted_at IS NOT NULL)   ← POST /:slug/restore sets deleted_at = null
   │  DELETE /trash/clean → deleteMany({ where: { deleted_at: { not: null } } })   (manual, permissioned)
+  │  retention job: deleted_at older than 90 days and no FK reference → <table>_archive
+  ▼
+archived (<table>_archive)         ← no restore endpoint; the row left the live table
+  │  retention job: archived_at older than 365 days → hard delete
   ▼
 gone
 ```
 
-ERP has no archive table and no retention job. Clean trash is a user action with the module's
-delete permission and an activity log entry (`CLEAN`).
+Clean trash is a user action with the module's delete permission and an activity log entry
+(`CLEAN`). The retention job (§6) is required for a NEW soft-delete table (D11, user decision
+2026-10-20).
+
+**Gap.** No existing table has a `<table>_archive` table or a retention job yet. These tables
+use `deleted_at` and are backlog: `divisions`, `users`, `finish_goods`, `suppliers`,
+`warehouses`, `outlets`, `raw_materials`, `stock_document_attachments`,
+`purchase_order_payment_term_documents`, `qc_attachments` (`apps/api/prisma/schema.prisma`).
+Do not claim that they comply. Add retention to one of them only as its own planned task.
 
 ## 1. Schema
 
@@ -39,8 +50,11 @@ model Supplier {
 
 Checklist:
 - [ ] `deleted_at DateTime?`.
-- [ ] List indexes lead with `deleted_at` (equality) and end with the sort column, or are partial
-      on `deleted_at IS NULL`.
+- [ ] NEW table: a partial index on active rows for each list query, for example
+      `@@index([updated_at], where: raw("deleted_at IS NULL"), map: "<table>_active_updated_at_idx")`.
+      The `partialIndexes` preview feature is on (`schema.prisma:4`). The `deleted_at`-leading
+      indexes above are the older shape in existing tables.
+- [ ] NEW table: a `<table>_archive` model and a retention job (§6).
 - [ ] A unique column that must be reusable after delete uses a partial unique index
       (`@@unique([field], where: raw("deleted_at IS NULL"), map: "...")`). Otherwise the create
       and restore paths map P2002 to a business error.
@@ -104,3 +118,85 @@ Routes (register static paths before `/:slug`):
 - Two parallel deletes → one success (T07).
 - Clean trash removes only trashed rows; a referenced row returns 409 and stays.
 - A unique value of a trashed row: reusable (partial unique) or a clear 400 (full unique), as the module decided.
+- NEW table, retention job (§6): an unreferenced row trashed 91 days ago moves to `<table>_archive`;
+  a referenced row and a row trashed 89 days ago stay; an archive row 366 days old is deleted.
+  Pass `now` into the service function, so the test needs no clock fake.
+- NEW table, FK list: a test reads the inbound FKs from `pg_constraint`
+  (`contype = 'f' AND confrelid = '<table>'::regclass`) and compares them with the job's
+  `NOT EXISTS` list. A new FK then fails the test until the job checks it.
+
+## 6. Retention job (NEW soft-delete tables)
+
+Required for every NEW soft-delete table (D11, user decision 2026-10-20). Existing tables are
+backlog (Lifecycle → Gap). Two limits:
+
+| Step | Rows | Action |
+|---|---|---|
+| Archive | `deleted_at` older than **90 days**, and no FK reference | Move to `<table>_archive` in one transaction |
+| Purge | `<table>_archive.archived_at` older than **365 days** | Hard delete |
+
+**Archive table.** Declare it in `schema.prisma`, so `migrate dev` does not propose a drop:
+
+```prisma
+model SupplierArchive {
+  id          Int      @id                 // the live id; no autoincrement
+  slug        String                       // no @unique: a new active row can reuse the slug
+  // ... every other live column, same types ...
+  deleted_at  DateTime
+  archived_at DateTime @default(now())
+
+  @@index([archived_at])
+  @@map("suppliers_archive")
+}
+```
+
+The archive has no relations, no FKs, and no business unique constraints. It holds the row for
+audit only. No endpoint restores or lists it unless the module docs decide one.
+
+**Archive step.** One statement in one transaction, one bounded batch per call:
+
+```ts
+// <feature>.service.ts — worked example on suppliers (suppliers itself is still backlog)
+const RETENTION_BATCH = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export async function archiveTrashedSuppliers(now: Date): Promise<number> {
+    const cutoff = new Date(now.getTime() - 90 * DAY_MS);
+    return prisma.$transaction((tx) => tx.$executeRaw`
+        WITH picked AS (
+            SELECT s.id FROM suppliers s
+            WHERE s.deleted_at < ${cutoff}
+              AND NOT EXISTS (SELECT 1 FROM purchase_orders po WHERE po.supplier_id = s.id)
+              AND NOT EXISTS (SELECT 1 FROM supplier_materials sm WHERE sm.supplier_id = s.id)
+            ORDER BY s.deleted_at, s.id
+            LIMIT ${RETENTION_BATCH}
+            FOR UPDATE SKIP LOCKED
+        ), moved AS (
+            DELETE FROM suppliers s USING picked
+            WHERE s.id = picked.id AND s.deleted_at < ${cutoff}
+            RETURNING s.*
+        )
+        INSERT INTO suppliers_archive (id, slug, /* every column */ deleted_at, archived_at)
+        SELECT id, slug, /* every column */ deleted_at, now() FROM moved`,
+        { maxWait: 10_000, timeout: 60_000 });
+}
+
+export async function purgeSupplierArchive(now: Date): Promise<number> {
+    const cutoff = new Date(now.getTime() - 365 * DAY_MS);
+    return prisma.$executeRaw`
+        DELETE FROM suppliers_archive WHERE id IN (
+            SELECT id FROM suppliers_archive WHERE archived_at < ${cutoff}
+            ORDER BY archived_at LIMIT ${RETENTION_BATCH})`;
+}
+```
+
+Rules:
+- Add one `NOT EXISTS` for **every** inbound FK, including `Cascade` and `SetNull` ones. The
+  inbound FKs to `suppliers` are `purchase_orders.supplier_id` and `supplier_materials.supplier_id`
+  (both `Restrict`, `schema.prisma:1112`, `:1155`).
+- A `Restrict` FK is the backstop: a race fails the batch, the transaction rolls back, and the
+  next run retries. A `Cascade` FK has no backstop, so a reference to a soft-delete table uses
+  `onDelete: Restrict` (§1).
+- Re-check `deleted_at < cutoff` in the `DELETE`, so a row restored during the run stays.
+- Write the column list in full. `SELECT *` breaks when a migration adds a column.
+- The job and its schedule: `backend-jobs` → `references/schedules.md` → Retention job.

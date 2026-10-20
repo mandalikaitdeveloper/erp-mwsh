@@ -20,14 +20,24 @@ committed skill asset must not carry a working login. Export them in your shell
     export E2E_PASSWORD='...'
     export E2E_BASE_URL='http://localhost:3001'   # optional, this is the default
 
-Usage: keep your automation script in a scratch folder (for example /tmp/erp-browser/)
-and run it with PYTHONPATH=.agents/skills/frontend-testing/scripts, then:
+Usage: keep your automation script in a scratch folder (for example /tmp/erp-browser/).
+Run it with PYTHONPATH=.agents/skills/frontend-testing/scripts. `python3 -I` ignores
+PYTHONPATH and does not put the script folder on sys.path. Under -I, the caller adds
+this folder to sys.path itself before the import:
 
+    import sys
+    sys.path.insert(0, "/abs/path/to/.agents/skills/frontend-testing/scripts")
     from browser_session import login, shot
     with login() as (browser, page):
-        page.goto("http://localhost:3001/purchase")
-        page.wait_for_load_state("networkidle")
+        page.goto("http://localhost:3001/purchase", wait_until="domcontentloaded")
+        page.wait_for_selector("main")   # an element that the page shows when ready
         shot(page, "purchase-list")
+
+Do not wait for "networkidle". On the Vite dev server it did not settle (flow trial,
+2026-10-20). Wait for an element of the page instead.
+
+The first page load on a new Vite dev server compiles the app and is slow. The
+timeouts here are high for that reason (E2E_TIMEOUT_MS, default 120000).
 """
 
 from __future__ import annotations
@@ -41,6 +51,7 @@ from playwright.sync_api import sync_playwright
 
 BASE_URL = os.environ.get("E2E_BASE_URL", "http://localhost:3001")
 SHOT_DIR = pathlib.Path(os.environ.get("E2E_SHOT_DIR", "/tmp/erp-browser-evidence"))
+TIMEOUT_MS = int(os.environ.get("E2E_TIMEOUT_MS", "120000"))
 
 
 def _require_credentials() -> tuple[str, str]:
@@ -75,13 +86,17 @@ def login(headless: bool = True, capture_console: bool = True):
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=headless)
         page = browser.new_page()
+        page.set_default_timeout(TIMEOUT_MS)
+        page.set_default_navigation_timeout(TIMEOUT_MS)
 
         if capture_console:
             page.on("console", lambda m: print(f"[console:{m.type}] {m.text}"))
             page.on("pageerror", lambda e: print(f"[pageerror] {e}"))
 
-        page.goto(f"{BASE_URL}/login")
-        page.wait_for_load_state("networkidle")
+        # "networkidle" did not settle on the Vite dev server (flow trial,
+        # 2026-10-20). Wait for the login form instead.
+        page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded")
+        page.wait_for_selector('input[name="email"]')
 
         # react-hook-form registers by `name`; labels mix Indonesian and English,
         # so name selectors are the stable choice.
@@ -90,8 +105,8 @@ def login(headless: bool = True, capture_console: bool = True):
         page.click('button[type="submit"]')
 
         # LoginForm redirects to `next` or "/" after router.invalidate().
-        page.wait_for_url(lambda url: "/login" not in url, timeout=15_000)
-        page.wait_for_load_state("networkidle")
+        page.wait_for_url(lambda url: "/login" not in url)
+        page.wait_for_load_state("domcontentloaded")
 
         try:
             yield browser, page

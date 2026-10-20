@@ -119,7 +119,12 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
   `handleApiFormError` (FF06, `frontend-forms`). Hooks never call `toast()` directly.
 - **`skipToken`, never `enabled`, in a combined list + detail hook.** `enabled: false` blocks
   only automatic fetches. A manual `.refetch()` always runs. Details: `references/client.md`.
-- Debounce search with `useDebounce` (500 ms) or `useDebouncedUrlInput` from `@/shared/hooks`.
+- **`refetch` calls only the active query.** A `refetch()` on a `skipToken` query sets its
+  `error` state (`Missing queryFn`). Never `Promise.all([list.refetch(), detail.refetch()])`;
+  `use.charge-category.ts` still has that bug (`references/client.md`).
+- Debounce the search input with `useDebouncedUrlInput` from `@/shared/hooks`. Never
+  `useState(search.search)` + `useDebounce` + an effect: the input does not follow back and
+  forward navigation (`frontend-route/references/search-state.md`).
 - Prefer `mutate` with callbacks. Use `mutateAsync` in a try/catch when the caller must await
   (form submit, chained mutations).
 

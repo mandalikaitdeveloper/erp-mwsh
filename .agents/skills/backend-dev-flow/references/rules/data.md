@@ -177,15 +177,33 @@ Choose a strategy per table when you create it, and write the choice in the modu
 | **Status (suspend)** | Accounts: a user must stop working but keep history | `status: "SUSPENDED"`; hard delete only from `SUSPENDED` |
 
 A soft-delete table MUST have:
-1. `deleted_at DateTime?` and indexes that lead with it for the list queries
-   (`@@index([deleted_at, updated_at])`) or a partial index on active rows.
+1. `deleted_at DateTime?`.
 2. Every normal read filters `deleted_at: null`; only the trash list reads `deleted_at: { not: null }`.
 3. Unique columns that must be reusable after delete use a partial unique index; otherwise the
    restore path maps P2002 to a business error.
 4. A restore endpoint (`<module>:restore` or `:delete` permission) and a clean-trash endpoint
    that hard-deletes trashed rows, each with `logActivity`.
 
-ERP has no archive table and no retention job. Clean trash is a manual, permissioned action.
+A NEW soft-delete table MUST also have (user decision 2026-10-20):
+5. A partial index on active rows for each list query:
+   `@@index([<sort column>], where: raw("deleted_at IS NULL"), map: "<table>_active_<column>_idx")`.
+   The `partialIndexes` preview feature is on (`apps/api/prisma/schema.prisma:4`).
+6. A `<table>_archive` table and a retention job (BullMQ repeatable job, `backend-jobs` →
+   `references/schedules.md` → Retention job). Each run does two steps:
+   - Move rows with `deleted_at` older than **90 days** to `<table>_archive`, in one transaction.
+     Skip every row that a foreign key still references. Posted records keep their master rows.
+   - Hard-delete `<table>_archive` rows with `archived_at` older than **365 days**.
+7. A test for the job: an old unreferenced row moves, a referenced row stays, a young row stays,
+   and an old archive row is deleted.
+
+Pattern and SQL: `backend-database` → `references/soft-delete.md` → Retention.
+
+**Gap (existing tables).** No table in ERP follows rules 5–7 yet. ERP has no `<table>_archive`
+table and no retention job. These soft-delete tables are backlog, not compliant:
+`divisions`, `users`, `finish_goods`, `suppliers`, `warehouses`, `outlets`, `raw_materials`,
+`stock_document_attachments`, `purchase_order_payment_term_documents`, `qc_attachments`
+(`deleted_at` in `apps/api/prisma/schema.prisma`). A change that adds retention to one of them is
+its own planned task. Until then, clean trash stays a manual, permissioned action for them.
 
 ## Concurrency and integrity (D12–D14)
 

@@ -295,8 +295,8 @@ PYTHONPATH=.agents/skills/frontend-testing/scripts python3 /tmp/erp-browser/chec
 from browser_session import login, shot
 
 with login() as (browser, page):
-    page.goto("http://localhost:3001/master/charge-category")
-    page.wait_for_load_state("networkidle")
+    page.goto("http://localhost:3001/master/charge-category", wait_until="domcontentloaded")
+    page.wait_for_selector("table")       # an element the page shows when it is ready
     print(page.url)                       # "/" means the account lacks the permission
     shot(page, "charge-category-list")    # /tmp/erp-browser-evidence/charge-category-list.png
     page.set_viewport_size({"width": 390, "height": 844})
@@ -305,6 +305,11 @@ with login() as (browser, page):
 
 - The helper fills `input[name="email"]` and `input[name="password"]` (react-hook-form registers
   by `name`), waits for the URL to leave `/login`, and prints `console` and `pageerror` events.
+- Never wait for `networkidle`. On the Vite dev server it did not settle (flow trial,
+  2026-10-20). Wait for an element of the page. The first load compiles the app and is slow;
+  the helper sets a 120 s default timeout (`E2E_TIMEOUT_MS`).
+- `python3 -I` ignores `PYTHONPATH` and the script folder. Under `-I`, add the helper folder
+  to `sys.path` in your script before the import.
 - A blank module page is almost always a client-side throw: read the printed page errors first.
 - Smoke check: `python3 .agents/skills/frontend-testing/scripts/browser_session.py` logs in and
   saves a dashboard screenshot.

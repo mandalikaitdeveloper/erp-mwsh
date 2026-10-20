@@ -111,7 +111,8 @@ The full catalog with IDs and reasons is `references/rules.md`. The short form:
 - **SQL** is ORM first; raw SQL only through tagged templates (`Prisma.sql`, `Prisma.join`),
   batched (no N+1), and transactional for multi-write changes. [D03, D04, D09]
 - **Delete strategy** is chosen per table: never (posted records), hard, soft (`deleted_at` +
-  trash), or status (suspend). [D11]
+  trash), or status (suspend). A new soft-delete table also gets a partial active-row index and
+  a retention job (archive after 90 days, purge after 365 days). [D11]
 - **Authorization** is explicit on every route: `requirePerm(PERMISSIONS.x.y)` before `validate`. [S01]
 - **Audit.** Every mutating handler calls `logActivity` after the service succeeds; documents
   with history also write a change row in the same transaction. [S02]

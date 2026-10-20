@@ -19,7 +19,8 @@ asserts that list queries use their indexes). Add one for a hot query you index.
 |---|---|
 | `where: { fk_id }` | `@@index([fk_id])` — required for every FK |
 | `where: { a, b }` + `orderBy: { created_at: "desc" }` | `@@index([a, b, created_at])` — equality first, then sort |
-| Soft-delete list `where: { deleted_at: null }` + sort | `@@index([deleted_at, updated_at])`, or a partial index `where: raw("deleted_at IS NULL")` |
+| Soft-delete list `where: { deleted_at: null }` + sort | NEW table: partial `@@index([updated_at], where: raw("deleted_at IS NULL"), map: "<table>_active_updated_at_idx")` (D11). Existing tables use `@@index([deleted_at, updated_at])` (backlog) |
+| Retention job on a soft-delete table | `@@index([deleted_at])` for the archive step; `@@index([archived_at])` on `<table>_archive`; an index on each inbound FK column for the `NOT EXISTS` checks (D02, D11) |
 | `where: { status: "PENDING" }` on a mostly-finished table | Partial `@@index([created_at], where: raw("status = 'PENDING'"), map: "...")` |
 | `contains` / `ILIKE '%x%'` | `@@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "<table>_name_trgm_idx")` (needs `pg_trgm`) |
 | `startsWith` | B-tree on the column |

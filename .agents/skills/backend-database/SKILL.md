@@ -47,13 +47,30 @@ bunx prisma migrate dev
 bunx prisma migrate status                                           # nothing pending, no drift
 ```
 
+**MUST: read every generated `migration.sql` before you apply or commit it.** Delete every
+`DROP INDEX`, `DROP CONSTRAINT`, or other drop that your change did not intend. Prefer
+`--create-only`, so you can read the file before it runs. Known drift: two raw-SQL indexes exist
+in the migrations but not in `schema.prisma`, so every `migrate dev` proposes to drop them:
+
+| Index | Created in | Can `schema.prisma` declare it? |
+|---|---|---|
+| `supplier_materials_one_preferred_per_rm` | `migrations/20260811121000_unique_preferred_supplier_per_rm/migration.sql:11` | Yes: `@@unique([raw_material_id], where: raw("is_preferred = TRUE"), map: "supplier_materials_one_preferred_per_rm")` on `SupplierMaterial` (`partialIndexes`, `schema.prisma:4`) |
+| `units_name_trgm_idx` | `migrations/20260914100000_add_unit_name_indexes/migration.sql:4` | Yes: `@@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "units_name_trgm_idx")` on `Unit`, like `raw_materials_name_trgm_idx` (`schema.prisma:834`) |
+
+Both declarations give an empty `prisma migrate diff` against a fully migrated database (checked
+2026-10-20). Until a task adds them to `schema.prisma`, delete their `DROP INDEX` lines by hand
+(`migrations/20261019090000_qc_incoming/migration.sql:6-7` records this). Declare a new raw index
+in `schema.prisma` when Prisma can express it. Use raw SQL only when it cannot (CHECK, expression index).
+
 Then from the repo root: `bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrate`
 (validate, generate, and `migrate status` against the development and test databases).
 
 Every new model:
 
 1. Write the **delete strategy** (never / hard / soft / status) in the module's
-   `docs/modules/<module>/data.md`, and for a soft-delete model add `deleted_at DateTime?` (D11).
+   `docs/modules/<module>/data.md`. A NEW soft-delete model adds `deleted_at DateTime?`, a
+   partial index on active rows, a `<table>_archive` model, and a retention job (D11,
+   `references/soft-delete.md` §6).
 2. Id: `String @id @default(uuid())` (newer tables) or `Int @id @default(autoincrement())`
    (follow the neighbors); a public `slug String @unique` when users or URLs address the record.
 3. `created_at DateTime @default(now())`, `updated_at DateTime @updatedAt`; `updated_by String?`
@@ -105,8 +122,10 @@ const result = await prisma.$transaction(async (tx) => {
 ## Done checklist
 
 - [ ] Migration created with `prisma migrate dev`; one logical change; no edit of an applied migration (D01).
+- [ ] Every generated `migration.sql` read; no unintended `DROP INDEX` or `DROP CONSTRAINT` (for example `supplier_materials_one_preferred_per_rm`, `units_name_trgm_idx`) (D01).
 - [ ] `prisma validate` and `prisma generate` ran; `migrate status` shows nothing pending on the development and test databases (D06).
 - [ ] Delete strategy written in `data.md`; soft delete has `deleted_at` indexes, restore, and clean trash (D11).
+- [ ] NEW soft-delete table: partial index `WHERE deleted_at IS NULL` per list query, `<table>_archive`, and a retention job (archive after 90 days unless an FK references the row; purge the archive after 365 days) (D11).
 - [ ] Every FK and filter or sort column indexed; GIN trigram for `contains` search (D02).
 - [ ] Invariants backed by `@unique`, partial unique, or a named `CHECK` (D13).
 - [ ] Raw SQL only as tagged templates; sort columns from an enum (D04, D05).

@@ -90,6 +90,7 @@ is a 404; a missing key does not compile (`PermissionKey`).
 - [ ] Wire schemas only in `@erp/shared`; BE schema file re-exports; 4 base pairs, no derived exports, no `z.coerce` (H01, H02).
 - [ ] Responses mapped to the Response DTO; no internal or credential field (H04).
 - [ ] Indexes for every FK and list, filter, and sort column; soft delete has trash, restore, clean trash (D02, D11).
+- [ ] New soft-delete table: partial index `WHERE deleted_at IS NULL`, `<table>_archive`, retention job (D11, `../backend-database/references/soft-delete.md` §6).
 - [ ] Prisma enums equal `@erp/shared/enums` (D06, parity).
 - [ ] Tests: each service function success + each error; each route success, 401, 403 (non-system token), 422 (T01, T02).
 - [ ] Stock, money, and status paths: server-computed fields (S10), `idempotency_key` (S11), race and idempotency tests (T07, T08).

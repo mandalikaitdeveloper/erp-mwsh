@@ -69,6 +69,7 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 | bun | Local Bun differs from the pin | Install the pinned version; never edit `packageManager` to match |
 | prisma | Schema error, or the workspace is not installed | Fix the schema; run `bun install` |
 | migrate | Pending migration, drift, or a missing `.env`/`.env.test` | `bunx prisma migrate dev` (development) or `bun run test:setup` (test); never edit an applied migration (D01) |
+| migrate: a new `migration.sql` has `DROP INDEX "supplier_materials_one_preferred_per_rm"` or `"units_name_trgm_idx"` | Raw-SQL indexes that `schema.prisma` does not declare; `migrate dev` always proposes the drop | Delete the unintended `DROP` lines before you apply or commit. Read the whole file for other unintended drops (`backend-database` → Migration workflow) |
 | conventions R001 | `any`, `as any`, `Record<string, any>`, `Function` | Concrete types, `unknown` + narrowing (G01) |
 | conventions R002 | Mutating handler without `logActivity` | Add it after the service call (S02) |
 | conventions R003 | Two writes without `$transaction` | Wrap them (D03) |

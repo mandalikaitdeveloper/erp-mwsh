@@ -62,7 +62,7 @@ export function ChargeCategoryCard({ category, onEdit }: Props) {
 | Current user permissions | `usePermissions()` or `<Can>` (`frontend-auth`) |
 | Page title in the topbar | `usePageTitle("...")` (`@/components/providers/page-title`) |
 | Talk to the DOM or a third-party widget | `useEffect` with a cleanup return (FT05) |
-| Debounce a search input | `useDebounce` or `useDebouncedUrlInput` (`@/shared/hooks`) |
+| Debounce a search input | `useDebouncedUrlInput` (`@/shared/hooks`) when the text mirrors a URL param; `useDebounce` otherwise |
 | Persist a non-sensitive UI preference | `useLocalStorage` (`@/hooks/use-local-storage`); never auth data (FS02) |
 
 ## Effects

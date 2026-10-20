@@ -218,6 +218,9 @@ does not need a running API or a finished backend service to start.
    `apps/api/prisma/migrations/`, and applies it to the owner's own database
    (`backend-database`). Run `bunx prisma generate` from `apps/api`. If the schema already covers
    the need, record the inspected model and the reason. Do not create an empty migration.
+   A pipeline worker cannot run `bunx prisma migrate dev`. Its migration task has two phases:
+   the worker edits the schema, the main session runs `migrate dev --create-only`, and the
+   worker reviews the SQL and commits (`orchestrator` O4).
 2. The same owner writes the wire contract in `packages/shared/src/<module>/` (Zod schemas, DTO
    types, enums in `packages/shared/src/enums.ts`) and its tests. New permission keys go into
    `packages/shared/src/rbac/permissions.ts`. The lock writes nothing under `apps/api/src/`:
@@ -247,7 +250,7 @@ names the owner.
 | Backend data | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/` (contract lock owner), `apps/api/prisma/seed-data/rbac.ts` (permission seed), `apps/api/src/test/setup.ts` (`resetDatabase()` delete order) |
 | Contract | `packages/shared/src/index.ts`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` (permission registry), `packages/shared/src/<module>/` of the module in the plan, `apps/api/src/rpc.ts` |
 | Gates | `scripts/parity/allowlist.ts` (BE ↔ FE module parity), `apps/api/scripts/check-conventions.ts`, `apps/web/scripts/check-conventions.ts`, `packages/shared/scripts/` |
-| Frontend wiring | `apps/web/src/router.tsx`, `apps/web/src/app/__root.tsx`, `apps/web/src/app/(application)/route.tsx`, `apps/web/src/lib/`, `apps/web/src/styles.css`, `apps/web/src/components/ui/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/shared/permissions.ts`, `apps/web/vite.config.ts`, `apps/web/src/routeTree.gen.ts` (generated) |
+| Frontend wiring | `apps/web/src/router.tsx`, `apps/web/src/app/__root.tsx`, `apps/web/src/app/(application)/route.tsx`, `apps/web/src/lib/`, `apps/web/src/styles.css`, `apps/web/src/components/ui/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/shared/permissions.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts` (permission editor scopes), `apps/web/vite.config.ts`, `apps/web/src/routeTree.gen.ts` (generated) |
 | Agent docs | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents/` |
 | Product status | `docs/prd/README.md` (the inline session or the orchestrator only) |
 
@@ -262,7 +265,7 @@ The API reads `apps/api/.env`. Under `NODE_ENV=test`, `bun test` also loads `app
 
 | Resource | Rule |
 |---|---|
-| Postgres | One database per worktree in `DATABASE_URL`. Migrations run only against that database. The test database name must contain `_test`: `assertCurrentTestEnvironment()` (`apps/api/src/test/test-environment.ts`) refuses any other name and the development database. The main checkout tests use `flamboyan_test`; a track worktree uses its own, for example `flamboyan_test_be` |
+| Postgres | One development database (`.env`) and one test database (`.env.test`) per worktree, and the two `DATABASE_URL` values differ. A track worktree never points `.env` at the developer's own development database (`orchestrator` O5). Migrations run only against these databases. The test database name must contain `_test`: `assertCurrentTestEnvironment()` (`apps/api/src/test/test-environment.ts`) refuses any other name and the development database. The main checkout tests use `flamboyan_test`; a track worktree uses its own, for example `flamboyan_test_be` |
 | Prisma CLI | `prisma.config.ts` loads only `.env`, not `.env.test`. Pass the test `DATABASE_URL` inline to every Prisma CLI command for a test database. `bun run test:setup` always migrates `flamboyan_test`; a track worktree runs `DATABASE_URL=<its test url> bunx prisma migrate deploy` from `apps/api` instead |
 | Redis | One database index per worktree in `REDIS_DB` (`REDIS_HOST`, `REDIS_PORT` stay the same). The test guard refuses a test `REDIS_DB` equal to the development `REDIS_DB` in `apps/api/.env`, because `flushRedis()` clears it. The main checkout uses its `.env` value for development and 2 for tests; track worktrees use 3 and up, one each. Under `NODE_ENV=test`, BullMQ queue names get the `test-` prefix (`src/config/queue.ts`) |
 | One runner per pair | One test runner at a time per Postgres database and Redis index pair. `src/test/setup.ts` resets both before and after the run. Record the owner and the command in the plan ledger before the run starts. Stop the runner and its child processes before you start a new one |
@@ -277,7 +280,7 @@ Every subagent or worker prompt contains:
 2. `REQUIRED SKILL` and rule IDs per task, copied from the plan.
 3. Files it may write and files it must not write.
 4. Base commit, contract SHA, and execution mode.
-5. Its test database and Redis index (§6.4).
+5. Its development database, test database, and Redis index (§6.4).
 6. The `Verification` command per task.
 7. Report format: changed files, commands with exit codes, RED → GREEN evidence, commit SHAs,
    ledger rows for the coordinator to copy (§7), active process IDs, and

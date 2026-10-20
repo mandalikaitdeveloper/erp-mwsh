@@ -6,8 +6,10 @@ this file holds the code. Rules: FD04, FU06, FT05.
 ### Table state hook
 
 `use<X>TableState` in `use.<feature>.ts` is the only place that reads and writes list search
-params. The list component calls it; the route file only declares `validateSearch`. Real
-source: `features/master/charge-category/use.charge-category.ts`.
+params. The list component calls it; the route file only declares `validateSearch`. Source:
+`features/master/charge-category/use.charge-category.ts`, with the search input of
+`features/integration-client/use.integration-client.ts:90-94`. The charge-category file still
+has the search input bug below; do not copy its lines 91-95.
 
 ```ts
 const ROUTE_ID = "/(application)/master/charge-category/";   // route id: keeps the group
@@ -22,11 +24,11 @@ export function useChargeCategoryTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });   // URL commit: allowed effect (FT05)
-    }, [debouncedSearch, patch]);
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value.trim() || undefined, page: 1 });
+    }, [patch]);
+    // Local text follows the URL on back/forward; no commit on mount (deep link keeps its page).
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
     const sortBy = search.sortBy ?? "name";
     const sortOrder = search.sortOrder ?? "asc";
@@ -65,16 +67,24 @@ Two helpers live in `@/shared/hooks`:
 
 | Helper | Use |
 |---|---|
-| `useDebounce(value, delay = 500)` | Timer hook. Used by the table state hook above |
-| `useDebouncedUrlInput(urlValue, onCommit)` | Keeps local text, commits after 500 ms, and follows URL changes from outside (back button, reset) without a second commit. Prefer it for new search inputs |
+| `useDebouncedUrlInput(urlValue, onCommit)` | Keeps local text, commits after 500 ms, and follows URL changes from outside (back button, reset) without a second commit (`src/shared/hooks.ts:20`). Use it for every search input that mirrors a URL param |
+| `useDebounce(value, delay = 500)` | Plain timer hook. Not for a URL-backed search input |
+
+**Anti-pattern — search input initialised once from the URL.** Do not write this:
 
 ```ts
-const { value, setValue } = useDebouncedUrlInput(search.search ?? "", (text) =>
-    patch({ search: text || undefined, page: 1 }));
+const [searchInput, setSearchInput] = useState(search.search ?? "");   // read once on mount
+const debouncedSearch = useDebounce(searchInput, 500);
+useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch, patch]);
 ```
 
-- The `useDebounce` + effect pattern above does not follow a back navigation into the input.
-  `useDebouncedUrlInput` does.
+- `useState` reads the URL value only on mount. After back or forward navigation the URL
+  changes, but the input keeps the old text.
+- The effect also runs on mount and patches `page: 1`, so a deep link to page 2 or later
+  loses its page.
+- `use.charge-category.ts:91-95` still has this code, and so do 21 other lines in
+  `apps/web/src` (`grep -rn 'useState(search.search' apps/web/src`). They are not
+  fixed yet. A change to one of them moves it to `useDebouncedUrlInput`, test-first.
 - `useQueryParams()` (`get`, `set`, `batchSet` with `replace: true`) is route-agnostic. Use it
   only in shared components that cannot name a route id; feature screens use the typed
   `useSearch({ from })`.

@@ -12,7 +12,7 @@ Standard tier: add the design note here — approach, permissions, data change, 
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | contract | migration | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_<name>/migration.sql` | `backend-database` | D01, D11 | `cd apps/api && env DATABASE_URL=<track db> bunx prisma migrate deploy && bunx prisma generate` | – |
+| T1 | contract | migration | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_<name>/migration.sql` | `backend-database` | D01, D11 | Two phases (`orchestrator` O4): schema edit → `migrate dev --create-only` by the main session → SQL reviewed (no unintended `DROP`). Then from `apps/api`: `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<track test db> bunx prisma migrate deploy`; `bun run test:migration` | – |
 | T2 | contract | shared contract | `packages/shared/src/<module>/<scope>/<scope>.schema.ts`, `<scope>.schema.test.ts`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` | `backend-module`, `backend-auth` | H01, S01 | `cd packages/shared && bun test src/<module>` (fails first); `bun run check:parity` | T1 |
 | T3 | be | service | `apps/api/src/modules/application/<module>/<scope>/<scope>.{schema,service}.ts`, `apps/api/src/test/<module>/<scope>/` | `backend-module`, `backend-database`, `backend-testing` | A04, A05, D03 | `bun run --cwd apps/api test src/test/<module>/<scope>/` (fails first) | T2 |
 | T4 | be | endpoint | `apps/api/src/modules/application/<module>/<scope>/<scope>.{route,controller}.ts`, `<module>.route.ts`, `app.routes.ts`, `apps/api/src/test/<module>/<scope>/` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02 | `bun run --cwd apps/api test src/test/<module>/<scope>/` (401/403 fail first); `bun run --cwd apps/web typecheck` | T3 |
@@ -31,7 +31,7 @@ Notes (only decisions a skill template cannot show):
 |---|---|---|---|---|
 | contract | <agent:model, or developer name in split mode> | `<branch>` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/<module>/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
 | be | <owner> | `<branch>-be` | `apps/api/src/modules/application/<module>/`, `apps/api/src/modules/application/app.routes.ts`, `apps/api/src/test/<module>/` | `apps/web/`, `packages/` |
-| fe | <owner> | `<branch>-fe` | `apps/web/src/features/<module>/`, `apps/web/src/app/(application)/<module>/`, `apps/web/src/test/<module>/`, `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
+| fe | <owner> | `<branch>-fe` | `apps/web/src/features/<module>/`, `apps/web/src/app/(application)/<module>/`, `apps/web/src/test/<module>/`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts` (only when the plan adds a permission key; `frontend-auth` Checklist A) | `apps/api/`, `packages/` |
 | docs | plan owner (inline session or orchestrator) | `<branch>`, after the tracks merge | `docs/modules/<module>/`, `docs/prd/README.md`, Postman collection, `docs/testing/<scope>-fe-uit.md`, the plan's ledger | `apps/*/src/`, `packages/` |
 
 ## Execution Context
@@ -51,7 +51,7 @@ Notes (only decisions a skill template cannot show):
 - Contract SHA: `PENDING` (or `n/a` without a contract lock)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
 
 ## GitHub
 

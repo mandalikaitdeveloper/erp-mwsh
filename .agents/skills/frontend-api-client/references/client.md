@@ -152,36 +152,54 @@ fine only when nothing calls `.refetch()` on it (next section).
 
 ## Feature hooks — `use.charge-category.ts`
 
-READ — list and detail in one hook, gated with `skipToken`:
+READ — list and detail in one hook, gated with `skipToken`. `refetch` calls only the active
+query:
 
 ```ts
 export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) {
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
+    const listActive = params !== undefined && !validId;
+    const detailActive = validId && params === undefined;
     const list = useQuery({
         queryKey: chargeCategoryQueries.list(params ?? {}).queryKey,
-        queryFn: params && !validId ? chargeCategoryQueries.list(params).queryFn : skipToken,
+        queryFn: listActive ? chargeCategoryQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
         queryKey: chargeCategoryQueries.detail(validId ? id : 0).queryKey,
-        queryFn: validId && !params ? chargeCategoryQueries.detail(id).queryFn : skipToken,
+        queryFn: detailActive ? chargeCategoryQueries.detail(id).queryFn : skipToken,
     });
     return {
         chargeCategories: list.data, chargeCategory: detail.data,
         isLoading: list.isLoading || detail.isLoading, isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
-        refetch: async () => { await Promise.all([list.refetch(), detail.refetch()]); },
+        refetch: async () => {
+            if (listActive) await list.refetch();     // never refetch a skipToken query
+            if (detailActive) await detail.refetch();
+        },
     };
 }
 ```
+
+**Known bug in the real source — do not copy.** `use.charge-category.ts:33-35` returns (the
+`use.<feature>.ts` hooks of `master/unit`, `suppliers`, `suppliers/fragrance`, `outlet`,
+`forecast/recipe`, `inventory/fg`, and `inventory/fg/stock/reject` have the same code)
+`refetch: async () => { await Promise.all([list.refetch(), detail.refetch()]); }`. One of the
+two queries is always on `skipToken`. A `refetch()` on a `skipToken` query sends no request,
+but the query goes to the `error` state with `Missing queryFn`
+(`@tanstack/query-core` 5.104 `utils.ts` `ensureQueryFn`; probe 2026-10-20). The combined
+`isError` becomes true, so a "Refresh" click shows the error state. These files are not fixed
+yet; a change to one of them fixes its hook test-first.
 
 **Gotcha — `enabled: false` does not stop a manual `.refetch()`.** In TanStack Query v5,
 `enabled` blocks only automatic fetches (mount, focus, interval). A combined hook exposes
 `refetch` for both queries. With `enabled` gating, a "Refresh" click on the list also runs
 `detail.refetch()` with an empty id (`detail(slug ?? "")`). That sends a stray `GET /<feature>/`
-that returns 404, once per click. `skipToken` as `queryFn` blocks even a manual refetch. This
-happened in `inventory/rm/use.rm.ts` and five mirror modules (`fg`, `suppliers`,
-`suppliers/fragrance`, `outlet`, `warehouse`). `master/unit/use.unit.ts` and
-`use.charge-category.ts` use `skipToken` correctly; copy those.
+that returns 404, once per click. `skipToken` as `queryFn` blocks the request, but a manual
+refetch of that query still sets its `error` state (bug above). So gate the query with
+`skipToken` and gate the `refetch` call with the same condition. This happened in
+`inventory/rm/use.rm.ts` and five mirror modules (`fg`, `suppliers`, `suppliers/fragrance`,
+`outlet`, `warehouse`). Copy the gating of `queryFn` from `master/unit/use.unit.ts` and
+`use.charge-category.ts`, and the `refetch` from the example above, not from those files.
 
 WRITE — create and update:
 
@@ -237,8 +255,12 @@ export function useChargeCategoryTableState() {
             navigate({ from: ROUTE_PATH, search: (prev: QueryChargeCategoryDTO) => ({ ...prev, ...next }) }),
         [navigate],
     );
-    // searchInput + useDebounce(searchInput, 500) → patch({ search, page: 1 }); sortBy / sortOrder;
-    // filters; queryParams via useMemo; setPage, setPageSize (resets page: 1)
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value.trim() || undefined, page: 1 });
+    }, [patch]);
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+    // sortBy / sortOrder; filters; queryParams via useMemo; setPage, setPageSize (resets page: 1)
+    // Never `useState(search.search)` + `useDebounce` + effect: see frontend-route search-state.md
 }
 
 export function useChargeCategoryQuery(params: QueryChargeCategoryDTO) {
@@ -321,5 +343,6 @@ Recipes: `frontend-testing` `references/patterns.md`. Per feature, in `src/test/
 - `use.<feature>.test.tsx` — `/** @vitest-environment jsdom */`, `vi.mock` the service module,
   `renderHook` with a fresh `QueryClient` (`retry: false`) and a `JotaiProvider` around it.
   Assert the service call and `invalidateQueries` with `{ queryKey: [ROOT], type: "all" }`.
-- Combined hook: assert that a list `refetch()` does not call the detail service (skipToken).
+- Combined hook: assert that a list `refetch()` does not call the detail service (skipToken)
+  and that `isError` stays `false` after it.
 - Idempotency: the same payload reuses the key; a changed payload and a success get a new key.

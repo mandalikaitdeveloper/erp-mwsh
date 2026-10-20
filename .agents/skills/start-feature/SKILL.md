@@ -93,8 +93,16 @@ Do not create a new branch.
   ```
 
   A new worktree has no `apps/api/.env` and no `apps/api/.env.test` (both are gitignored).
-  Copy them from the main checkout before the first backend command. Give the worktree its
-  own database and Redis index (flow §6.4).
+  Copy them from the main checkout before the first backend command. Then:
+  1. Point `.env` `DATABASE_URL` at a development database for this worktree, for example
+     `flamboyan_<short-name>` (`createdb` asks). Never leave it on your own development
+     database: the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`).
+  2. Point `.env.test` `DATABASE_URL` at a `_test` database for this worktree, and set its own
+     `REDIS_DB`. The two `DATABASE_URL` values must differ:
+     `apps/api/src/test/test-environment.ts:18-24` refuses equal targets.
+  3. Run `bunx prisma generate` in `apps/api` before the first type check [Likely].
+
+  Steps and reasons: `orchestrator` O5 "Worktree environment", flow §6.4.
 
 - Otherwise, update `main` and branch from it:
 

@@ -44,11 +44,16 @@ Stop before any code when one of these fails:
    - `apps/api/.env` and `apps/api/.env.test` exist in this worktree (both are gitignored; copy
      them from the main checkout).
    - `bun test` loads `.env.test` on top of `.env`. Its `DATABASE_URL` names a database with
-     `_test` in the name, and its `REDIS_DB` differs from the `.env` value.
-     `apps/api/src/test/test-environment.ts` refuses other targets.
+     `_test` in the name and differs from the `.env` `DATABASE_URL`. Its `REDIS_DB` differs
+     from the `.env` value. `apps/api/src/test/test-environment.ts:15-31` refuses other targets.
+   - In a track worktree, the `.env` `DATABASE_URL` names the track development database
+     (`flamboyan_<name>_<track>`), never the developer's own development database
+     (`orchestrator` O5, "Worktree environment").
    - The Prisma CLI reads only `.env` (`apps/api/prisma.config.ts` loads `dotenv/config`). Pass
-     `env DATABASE_URL=<track db>` on every Prisma command. `NODE_ENV=test` alone does not
-     select the test database.
+     `env DATABASE_URL=<track dev db>` or `<track test db>` on every Prisma command.
+     `NODE_ENV=test` alone does not select the test database.
+   - In a new worktree, run `bunx prisma generate` in `apps/api` before the first type check
+     [Likely: fresh worktrees showed spurious TypeScript errors without it, 2026-10-20].
    - The targets match `Environment per track` in the plan. Inline plan owner: when
      `Base commit` or `Environment per track` is `PENDING`, write the current `HEAD` and this
      checkout's test database and `REDIS_DB` index there (flow §6.4) before the first task.
@@ -136,15 +141,19 @@ not guess the reviewer's intent.
 Use this only for a Full-tier plan with two tracks when one CLI is enough. For different CLIs,
 cross-agent review, or a roster, use `orchestrator`.
 
-1. Finish the `contract` tasks yourself, if the plan has any. Record the contract SHA.
+1. Finish the `contract` tasks yourself, if the plan has any. Record the contract SHA. When a
+   subagent owns a migration, use the two phases of `orchestrator` O4:
+   `bunx prisma migrate dev` is on the `ask` list and not on the worker allow list.
 2. Create one worktree per track from the fork SHA: the contract SHA, or the plan branch HEAD
    when there is no contract task (`orchestrator/references/transports.md` §1).
 3. Dispatch one subagent per track with the template in
    `orchestrator/references/worker-spec.md`. Each subagent runs this skill for its tasks.
 4. Never let two subagents write the same path. Never edit a subagent's files yourself; send
    the fix back to it.
-5. Merge each finished track with `git merge --no-ff`. A conflict means the ownership failed:
-   stop and report.
+5. Merge each finished track with `git merge --no-ff <track-branch>`, without `-m`. Git's
+   default subject `Merge branch '<track-branch>'` passes `scripts/check-commit-msg.ts:27`;
+   a custom subject such as `merge: ...` fails `branch-finish` §1. A conflict means the
+   ownership failed: stop and report.
 
 An empty tool response does not mean that a subagent failed. Check its status or its process
 before you dispatch again or take over its work.

@@ -40,6 +40,7 @@ SESSION 1 — with the user
 
 UNATTENDED — mode 1 (mode 2 stops before each launch)
   O4  contract lock: main executor in the feature worktree → contract SHA
+      (migration in two phases: schema → orchestrator migrate dev --create-only → SQL review)
   O5  fan-out: one worktree per track from the fork SHA; launch tracks in parallel
   O6  per track: security checkpoint → continuation → CODE review loop
   O7  integration: merge tracks into <branch>; backend-verify + frontend-verify;
@@ -71,17 +72,20 @@ probe stops here; offer a verified alternative. Never add a broader permission f
 the user's explicit approval recorded in the plan.
 
 Also in O3, while the user is present:
-1. Create one Postgres test database per `be` track from `Environment per track`
-   (`createdb flamboyan_<name>_<track>_test`; it asks). The name must contain `_test`: the
-   guard in `apps/api/src/test/test-environment.ts` refuses other names. Workers cannot run
-   `createdb`. An `fe` track that runs only Vitest needs no database and no Redis index.
+1. Create two Postgres databases per `contract` and `be` track from `Environment per track`
+   (`createdb` asks): a development database `flamboyan_<name>_<track>` for the worktree
+   `.env`, and a test database `flamboyan_<name>_<track>_test` for its `.env.test`. The test
+   name must contain `_test`: the guard in `apps/api/src/test/test-environment.ts:15-17`
+   refuses other names. Workers cannot run `createdb`. An `fe` track that runs only Vitest
+   needs no database and no Redis index.
 2. Assign one test slot (one database and one `REDIS_DB` index) per owner. Write the table of
    slots in `Environment per track`: owner, database, `REDIS_DB`, command scope. Never give one
    slot to two runners at the same time. The orchestrator reuses the `be` slot in O7 only after
    that track settles.
 3. Tell the user which commands of the unattended phase are on the `ask` list of
    `.claude/settings.json`, or on no list (they prompt by default): `git worktree add` and
-   `remove`, `git merge`, `bunx prisma migrate deploy`, `git push`, and `gh.ts pr create`. The
+   `remove`, `git merge`, `bunx prisma migrate dev` (O4 phase A), `bunx prisma migrate deploy`,
+   `git push`, and `gh.ts pr create`. The
    `branch-finish` checks (`bun scripts/check-*.ts`, `bun run check:*`) are allowed. The user
    approves them for this session now, or answers each prompt when it appears. A pending prompt
    is not a pipeline failure.
@@ -89,8 +93,32 @@ Also in O3, while the user is present:
 **O4 — contract lock.** Only on Full with a frontend track. The main executor runs the
 `contract` tasks in the feature worktree and commits (`feature-plan` rule 2: Prisma migration when the schema changes,
 `@erp/shared` schemas and permission keys; no placeholder route, flow §6.2). Record the contract
-SHA in the plan. A new frontend feature folder has no backend `*.route.ts` until the `be` track
-merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
+SHA in the plan.
+
+Before phase A, set up the feature worktree environment with the `contract` databases (O5,
+"Worktree environment"). A worker cannot run `bunx prisma migrate dev`: it is not on the
+worker allow list (`references/transports.md` §2). A migration task therefore runs in two phases:
+1. **Phase A (worker).** The contract worker edits `apps/api/prisma/schema.prisma` only. It
+   stops with `Outcome: checkpoint` and proposes the migration name.
+2. **Orchestrator.** In the main session, in the same worktree, run
+   `cd apps/api && env DATABASE_URL=<track dev db> bunx prisma migrate dev --create-only --name <name>`.
+   The command is on the `ask` list, so the user approves it (O3 step 3). `--create-only`
+   writes `prisma/migrations/<ts>_<name>/migration.sql` and applies nothing.
+3. **Phase B (worker, continuation).** The worker reads the SQL and removes each statement
+   that the change did not intend, for example a `DROP` of an object outside the change
+   (`backend-database`). Then it runs these from `apps/api`, one command per call:
+   - `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`
+   - `env DATABASE_URL=<track dev db> bunx prisma migrate status`
+   - `bunx prisma generate`
+   - `env DATABASE_URL=<track test db> bunx prisma migrate deploy`
+   - `bun run test:migration`
+
+   It commits the schema and the migration in one task commit.
+
+A migration that the `be` track adds after the lock uses the same two phases in the `be`
+worktree, with the `be` databases.
+
+A new frontend feature folder has no backend `*.route.ts` until the `be` track merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
 `--strict` after the merge. Never add a parity allowlist entry to get a track green.
 
 **O5 — fan-out.** Before the first launch the orchestrator sets the PRD rows to `in progress`.
@@ -99,15 +127,30 @@ merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 run
 the **fork SHA**: the contract SHA when O4 ran, otherwise the plan branch HEAD at fan-out. Record
 it in the plan as `Fork SHA`. Tracks: `<branch>-be`, `<branch>-fe` (and `<branch>-be-<module>`
 for a second backend module). Each worker gets its own test slot (`docs/ai-development-flow.md`
-§6.4). `apps/api/.env` and `apps/api/.env.test` are gitignored, so a new worktree has neither:
-copy both from the main checkout into each `be` worktree. In its `.env.test`, set
-`DATABASE_URL` to the track test database and `REDIS_DB` to the track index. The API reads
-Redis from `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB` (`apps/api/src/config/env.ts`); it has
-no `REDIS_URL`. An exported variable wins over the `.env` files, and the Prisma CLI reads only
-`.env`, so also set the values on each command: `env DATABASE_URL=<track db> REDIS_DB=<n>
-<command>` for the migrate run and the worker launch (`references/transports.md` §1). Run
-`cd apps/api && env DATABASE_URL=<track db> bunx prisma migrate deploy` in each `be` worktree.
-Launch the tracks in parallel.
+§6.4). Set up each `be` worktree with the steps below, then launch the tracks in parallel.
+
+Worktree environment (each `be` worktree here; the feature worktree before O4 with the
+`contract` databases):
+1. Copy `apps/api/.env` and `apps/api/.env.test` from the main checkout. Both are gitignored,
+   so a new worktree has neither.
+2. In `.env`, set `DATABASE_URL` to the track development database
+   (`flamboyan_<name>_<track>`). Never leave it on the developer's own development database:
+   the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`), so a Prisma command in the
+   worktree would change that database.
+3. In `.env.test`, set `DATABASE_URL` to the track test database
+   (`flamboyan_<name>_<track>_test`) and `REDIS_DB` to the track index. The two
+   `DATABASE_URL` values must differ: the guard refuses a test target with the same host,
+   port, and database as `.env` (`apps/api/src/test/test-environment.ts:18-24`). The API reads
+   Redis from `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB` (`apps/api/src/config/env.ts`); it has
+   no `REDIS_URL`.
+4. An exported variable wins over the `.env` files. So also set the values on each command:
+   `env DATABASE_URL=<track test db> REDIS_DB=<n> <command>` for the worker launch
+   (`references/transports.md` §1).
+5. From `apps/api`, run `env DATABASE_URL=<track dev db> bunx prisma migrate deploy` and
+   `env DATABASE_URL=<track test db> bunx prisma migrate deploy`.
+6. Run `bunx prisma generate` in `apps/api` before the first type check [Likely: fresh
+   worktrees in the 2026-10-20 trial showed about 30 TypeScript errors in `apps/api/src` that
+   were gone on the integrated branch].
 
 **O6 — tracks.** Each track runs its tasks up to its security checkpoint (after its last task;
 `feature-plan` rule 6), writes the security evidence file, and ends with `Outcome: checkpoint`.
@@ -122,7 +165,10 @@ Check the content of the test files in each report, not only the pass count. A t
 checks `typeof` or that mocks the unit under test is a finding (ERP pipeline, 2026-10-19).
 
 **O7 — integration.** Merge each settled track branch into `<branch>` with
-`git merge --no-ff`. A merge conflict means the ownership failed: stop and report. Run
+`git merge --no-ff <track-branch>`, without `-m`. Git writes its default subject
+`Merge branch '<track-branch>'`, which `scripts/check-commit-msg.ts:27` skips. A custom subject
+such as `merge: be track` is not a Conventional Commits type and fails `branch-finish` §1. A
+merge conflict means the ownership failed: stop and report. Run
 `backend-verify` and `frontend-verify` in full in the feature worktree, then
 `bun run check:security` and `bun scripts/check-parity.ts --strict`. Run the plan's `docs`
 tasks on `<branch>` (the orchestrator is their owner) and commit them: the status edits must be

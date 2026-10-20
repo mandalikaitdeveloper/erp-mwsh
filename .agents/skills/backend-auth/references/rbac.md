@@ -90,6 +90,8 @@ The actor's access is read from the database in the transaction, never from toke
 - [ ] Keys written in `docs/modules/<module>/api.md` before the BE and FE tracks start.
 - [ ] Route tests: 401, 403 (`is_system: false`), success with the exact key.
 - [ ] The frontend gates the route, the write actions, and the sidebar entry (`frontend-auth`).
+- [ ] An `fe` task classifies each new key in `apps/web/src/features/rbac/permission/permission-scopes.ts`;
+      otherwise `src/test/rbac/permission-scopes.test.ts` fails (`SKILL.md` → checklist A, step 7).
 
 ## Common mistakes (each one shipped once)
 

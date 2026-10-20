@@ -40,6 +40,12 @@ clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, 
    hold the key get it through the RBAC screens (`PUT /api/app/rbac/...`) or a seed update
    (`bun run --cwd apps/api db:seed:rbac`).
 6. Lock the key in the module docs (`docs/modules/<module>/api.md`) before the BE and FE tracks start.
+7. **Cross-track item, owned by the `fe` track.** The key MUST also match a scope in
+   `SCOPE_DEFINITIONS` of `apps/web/src/features/rbac/permission/permission-scopes.ts:16`
+   (a `prefixes` or `exact` entry). Otherwise it falls into the `unknown` scope, and
+   `apps/web/src/test/rbac/permission-scopes.test.ts:58-62` fails in `bun run --cwd apps/web gate`.
+   The contract track never writes `apps/web`. Put this item in the plan as an `fe` task that
+   depends on the contract commit. Run that test once in the contract track to see the gap.
 
 ## Gate an endpoint (checklist B)
 

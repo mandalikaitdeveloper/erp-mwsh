@@ -38,9 +38,13 @@ Rules:
    the PR diff unchanged, keeps it valid
    (`POLICY.md` → Manual merge rule, item 3).
 5. Stop after the review cap per stage (default 5). If findings remain, report them to the user instead of
-   forcing agreement.
+   forcing agreement. One scope-limited round on the fix diff may close the loop
+   (`orchestrator/references/review-loop.md` step 7).
 6. Never run two agents that write in the same working tree. Run them in turns, or use
    separate `git worktree` checkouts.
+7. The reviewer reports every finding it sees in one reply, not only the first or the most
+   severe. Run the DESIGN and PLAN reviewers at effort `high`. In the 2026-10-20 flow trial, a
+   PLAN reviewer at effort `medium` found one new medium finding per round for 6 rounds.
 
 ## Prompt
 
@@ -113,6 +117,8 @@ Required:
    line: found (as findings), not found (what you checked), or n/a (why).
 5. Every finding needs concrete evidence: `path:line`, a quote, or a scenario
    (input → result). Do not invent findings. Zero findings is a valid result.
+   Report ALL findings in this reply. Do not stop at the first finding, and do not keep a
+   finding for a later round. Each extra round costs a full review cycle.
 6. Do not run tests or gates. The author runs the verification and supplies the evidence.
 
 Reply in exactly this format:

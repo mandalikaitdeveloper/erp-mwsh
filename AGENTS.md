@@ -368,6 +368,11 @@ bun run dev                                     # turbo: API + worker (apps/api)
 `.agents/skills/`. Skills are written in English. Keep each `SKILL.md` short and move details
 to `references/` or `templates/` so agents load only what the task needs.
 
+After an edit to `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or
+`docs/ai-development-flow.md`, start a new agent session before you use the changed text. A
+running session keeps the text it loaded first (the 2026-10-20 flow trial ran a stale
+`feature-design`). This applies to workers and reviewers too: launch them after the commit.
+
 | Skill | Use for |
 |---|---|
 | `start-feature` | Branch gate before any design or plan; worktree for parallel agents |

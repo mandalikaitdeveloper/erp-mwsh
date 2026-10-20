@@ -40,7 +40,7 @@ Detected: transport <orca|cli>; CLIs <claude x.y, codex x.y, agy x.y, opencode x
    CLI with .agents/prompt-pipeline.md instead.
 1. Transport: <proposal> (orca | cli)
 2. Doc author (module docs + plan): <proposal: the orchestrator>
-3. Doc reviewer (DESIGN, PLAN): <agent:model> — family must differ from line 2
+3. Doc reviewer (DESIGN, PLAN): <agent:model> effort high — family must differ from line 2
 4. Main executor (contract lock + backend track): <agent:model>
 5. Parallel executors: fe = <agent:model>[, be-<module> = <agent:model>]
 6. Code reviewer (CODE, per track and whole branch): <agent:model> — family must differ from
@@ -67,6 +67,9 @@ user proposes the same model:
 - `claude:claude-opus-5-5` as the BE and FE executor under `orca`: every launch succeeded.
 - `codex:gpt-6.1-sol` and `codex:gpt-6-luna` (effort medium) as the read-only code reviewer:
   every round returned a parsable verdict.
+- Doc reviewer (line 3): propose effort `high`. In the 2026-10-20 flow trial, the PLAN
+  reviewer at effort `medium` found one new medium finding per round for 6 rounds, so the
+  loop hit the cap. Record the effort in `Execution Context` (§6).
 
 ## 3. Validate the answers
 

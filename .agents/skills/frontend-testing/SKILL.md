@@ -136,8 +136,9 @@ After a yes:
 4. Run API on `:3000` and web on `:3001` (`bun run dev` at the root, or in `apps/api` and
    `apps/web`). Drive only `http://localhost:3001`: the refresh cookie is `SameSite=Strict`
    and reaches the API only through the Vite `/api` proxy.
-5. Log in with `scripts/browser_session.py` (`login()` and `shot()`). Wait for `networkidle`
-   (or a bounded app-specific condition) before you judge a page.
+5. Log in with `scripts/browser_session.py` (`login()` and `shot()`). Before you judge a
+   page, wait for one of its elements (`page.wait_for_selector(...)`). Do not wait for
+   `networkidle`: it never settles on the Vite dev server.
 6. Run the matrix in one server and browser lifecycle. On failure, capture URL, screenshot,
    console and page errors, and the request status. Fix the cause and rerun only the affected
    cases. Report a partial run as partial.

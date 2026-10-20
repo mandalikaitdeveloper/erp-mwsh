@@ -111,7 +111,10 @@ you wrote, say so, and be stricter.
 - Memoization: `useMemo` / `useCallback` for a measured cost or a stable reference (a
   `DataTable` `columns` array, a complex object prop to a memoized child).
 - Framework habits: no `next/*` imports, no `"use client"`, no `process.env.NEXT_PUBLIC_*`.
-- Search input: debounced through `useDebounce` or `useDebouncedUrlInput` (`@/shared/hooks`).
+- Search input: a URL-backed input uses `useDebouncedUrlInput` (`@/shared/hooks`), not
+  `useState(search.x)` + `useDebounce` + an effect (stale text after back navigation).
+- Combined list + detail hook: `refetch` calls only the active query, never
+  `Promise.all([list.refetch(), detail.refetch()])` (a `skipToken` refetch sets `isError`).
 
 ## Report format
 

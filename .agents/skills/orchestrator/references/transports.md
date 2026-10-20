@@ -23,16 +23,31 @@ which has no §2.0 prefix. Create track worktrees with `git worktree add` as abo
 Orca worktree for a track, check out `<branch>-<track>` at the fork SHA in it first.
 
 `apps/api/.env` and `apps/api/.env.test` are gitignored. Copy both from the main checkout into
-each `be` worktree. In the worktree `.env.test`, set:
+each `contract` and `be` worktree. The orchestrator creates both databases in O3.
+
+In the worktree `.env`, set:
+- `DATABASE_URL` → the track development database `flamboyan_<name>_<track>`. Never leave it
+  on the developer's own development database. The Prisma CLI reads only `.env`
+  (`apps/api/prisma.config.ts:3`), so every Prisma command in the worktree without an inline
+  `DATABASE_URL` changes the database that `.env` names.
+
+In the worktree `.env.test`, set:
 - `DATABASE_URL` → the track test database `flamboyan_<name>_<track>_test` (the name must
-  contain `_test`; `apps/api/src/test/test-environment.ts` refuses other names);
+  contain `_test`; `apps/api/src/test/test-environment.ts:15-17` refuses other names). It must
+  differ from the `.env` value: `test-environment.ts:18-24` refuses a test target with the same
+  host, port, and database as `.env` ("Destructive tests cannot target the development
+  database");
 - `REDIS_DB` → the track index (flow §6.4). It must differ from the `REDIS_DB` of the worktree
   `.env`. The API has no `REDIS_URL`; it reads `REDIS_HOST`, `REDIS_PORT`, and `REDIS_DB`;
 - `PORT` → the track API port, when the track runs the API.
 
+Then run `bunx prisma generate` in `apps/api` of the new worktree before the first type check.
+[Likely] Without it, fresh worktrees in the 2026-10-20 trial showed about 30 TypeScript errors in
+`apps/api/src`; the same code had none on the integrated branch.
+
 `bun test` loads `.env.test` over `.env`. An exported `DATABASE_URL` or `REDIS_DB` in the
 orchestrator shell wins over both files. The Prisma CLI reads only `.env`
-(`apps/api/prisma.config.ts`). So put `env DATABASE_URL=<track db> REDIS_DB=<n>` directly
+(`apps/api/prisma.config.ts`). So put `env DATABASE_URL=<track test db> REDIS_DB=<n>` directly
 before the agent binary of each §2 worker command, after `cd "$WT" &&` (for example
 `cd "$WT" && env DATABASE_URL=… REDIS_DB=… claude -p …`; Codex: `env … codex exec …`). Before
 `env`, the `&&` would leave the agent without the values. Under Orca (§3) the worker reads the
@@ -73,8 +88,13 @@ CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(b
 
 Keep this list equal to the toolchain, git, and codegraph entries of `permissions.allow` in
 `.claude/settings.json`; workers run only the track checks, so the skill script entries are not
-needed. `bunx prisma migrate dev` is not on the list: it can reset a database. The contract
-owner runs it in the main session.
+needed. `bunx prisma migrate dev` is not on the list: it can reset a database. A migration task
+runs in two phases (`SKILL.md` O4): the worker edits `schema.prisma` and ends with
+`Outcome: checkpoint`; the orchestrator runs
+`env DATABASE_URL=<track dev db> bunx prisma migrate dev --create-only --name <name>` in the main
+session (`ask` list, user-approved); the continuation worker reviews and edits the SQL, runs
+`migrate deploy`, `migrate status`, `generate`, and `test:migration`, and commits. This applies
+to the `contract` track and to a later `be` migration.
 
 Lessons from a headless Claude run in another repo (2026-10-19, Claude 2.1.302, `-p`). They
 apply to any repo:
@@ -233,4 +253,4 @@ does not use `gh` (`github-tracking` → `scripts/gh.ts`).
 | Problem | Fix | Owner |
 |---|---|---|
 | AGY worker cannot run shell commands headless | The AGY worker row uses `--dangerously-skip-permissions`, with the approval recorded per plan. A narrow allow list stays the safer option: AGY reads `~/.gemini/config/config.json` ("shared config permissions") and its own project grants, not the repo `.gemini/settings.json`; the format is not verified | user |
-| `apps/api/scripts/prisma-test-target.sh` accepts only `flamboyan_test` | A track test database cannot use it. Use `env DATABASE_URL=<track db> bunx prisma migrate deploy` in `apps/api` | user |
+| `apps/api/scripts/prisma-test-target.sh` accepts only `flamboyan_test` | A track test database cannot use it. Use `env DATABASE_URL=<track test db> bunx prisma migrate deploy` in `apps/api` | user |

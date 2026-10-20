@@ -72,7 +72,8 @@ say that it is a self-review, and be stricter, not looser.
 | D09 | No `await` inside a loop over rows; bulk upsert per chunk | Present |
 | D08 | Atomic counters | Read-modify-write of stock or counters |
 | D10 | `GetPagination`, `take` max, stable tie-break | Manual `skip`, no max, or no unique last `orderBy` |
-| D11 | Delete strategy per model; soft-delete reads filter `deleted_at` | Missing filter, missing restore or clean-trash gate |
+| D11 | Delete strategy per model; soft-delete reads filter `deleted_at`; a NEW soft-delete table has a partial index `WHERE deleted_at IS NULL`, `<table>_archive`, and a retention job (90 days archive, FK-referenced rows kept; 365 days purge) | Missing filter, missing restore or clean-trash gate; a new soft-delete table without the partial index, archive, or retention job; a retention `NOT EXISTS` list that misses an inbound FK |
+| D01 | Every `migration.sql` drops only what the change intends | An unintended `DROP INDEX`/`DROP CONSTRAINT`, for example `supplier_materials_one_preferred_per_rm` or `units_name_trgm_idx` (raw-SQL indexes that `schema.prisma` does not declare) |
 | D02 | Index for every new `where`/`orderBy`/FK column | Missing `@@index` |
 | D06 | Prisma enums equal `@erp/shared/enums` | Parity error |
 | H04 | Mapped DTOs; no credential fields | Raw Prisma row returned, or a token field in a schema (BSEC004) |

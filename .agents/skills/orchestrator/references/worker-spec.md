@@ -79,13 +79,15 @@ The worker uses them exactly as given.
 | Docs (doc author is not the orchestrator) | Write or fix module docs or the plan | `docs/modules/<module>/`, the plan file | `succeeded` |
 | Continuation (after a security checkpoint, mode 1) | Accepted security findings by ID with their fix, then the final track checks. Never the code review gate: the CODE review loop is that gate (flow §7) | Track ownership | `succeeded` — this settles the track |
 | Next task (mode 2) | The next task only; add "Previous report: <path>" | That task's files | `succeeded` or `checkpoint` |
+| Migration phase A (contract, or a later `be` migration) | Edit `apps/api/prisma/schema.prisma` only. Propose the migration name. Do not run `prisma migrate dev` | `apps/api/prisma/schema.prisma` | `checkpoint`; the orchestrator then runs `migrate dev --create-only` (`SKILL.md` O4) |
+| Migration phase B | Review `prisma/migrations/<ts>_<name>/migration.sql`; remove statements the change did not intend (`backend-database`); run the O4 phase B commands; commit schema and migration | `apps/api/prisma/` | `succeeded` |
 | Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text | Only the files in those findings | `succeeded`; report the new SHA after the track checks pass |
 
 ## Track checks
 
 | Track | Checks |
 |---|---|
-| contract | `cd apps/api && env DATABASE_URL=<track db> bunx prisma migrate deploy && bunx prisma generate`, `bun run --cwd packages/shared gate`, `bun run --cwd apps/api gate`, `bun run --cwd apps/web typecheck`, `bun run check:parity` |
+| contract | from `apps/api`: `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`, `bunx prisma generate`, `env DATABASE_URL=<track test db> bunx prisma migrate deploy`, `bun run test:migration` (when a migration changed); then `bun run --cwd packages/shared gate`, `bun run --cwd apps/api gate`, `bun run --cwd apps/web typecheck`, `bun run check:parity` |
 | be | `bun run --cwd apps/api gate`, `bun run --cwd apps/api test src/test/<module>/`, `bun run --cwd packages/shared test` (when it changed), `bun run check:parity` |
 | fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed) |
 | docs | links resolve; `git diff --check`; `bun run --cwd apps/api postman:validate` |
