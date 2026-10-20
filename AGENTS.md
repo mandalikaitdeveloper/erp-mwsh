@@ -175,7 +175,8 @@ destructive operation, unclear business rule, or a bug with an unknown root caus
 `frontend-verify` for `apps/web`). Skip the module docs, the plan, and the execution-mode question.
 The frontend triggers are listed in `frontend-dev-flow` (contract change, new route, new form or
 action, permission change, and others). A Fast change to production source under
-`apps/api/src/` or `apps/web/src/` still needs the security evidence file (flow §7).
+`apps/api/src/` or `apps/web/src/` still needs the Fast security check (flow §2.1): the
+security-review checklist on the diff and the evidence file; it stops only for a high or medium finding.
 
 ### Standard and Full path
 

@@ -29,7 +29,8 @@ route, new service or mutation, new form or action, new permission or auth chang
 cross-feature behavior, destructive action, unclear business rule, or a bug with an unknown
 root cause.
 → Read only the affected files, make the change, adjust its test, run `frontend-verify`.
-A Fast change to `apps/web/src/` still needs the security evidence file (flow §2.1, §7).
+A Fast change to `apps/web/src/` still needs the Fast security check (`docs/ai-development-flow.md` §2.1): the
+checklist on the diff and the evidence file; it stops only for a high or medium finding.
 
 **Standard/Full path** — any tier above Fast (`docs/ai-development-flow.md` §2). Continue
 with steps 2–4.

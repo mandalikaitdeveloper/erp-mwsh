@@ -7,6 +7,8 @@ description: Security gate for backend changes (apps/api, packages/shared) after
 
 This is a **fixed gate**: run it, report the findings to the user, and wait for their go-ahead (under the `orchestrator`, the disposition of each finding in the review loop replaces the go-ahead, flow §5)
 before you continue to the next layer or apply fixes.
+Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
+finding.
 
 Position in the flow: implementation (module/endpoint + auth) → tests written → **security review**
 completed → code review → verify.

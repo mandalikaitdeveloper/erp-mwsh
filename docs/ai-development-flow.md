@@ -86,7 +86,7 @@ two tiers, choose the higher one and say why.
 
 | Tier | Use when | Artifacts | Mode question | Gates |
 |---|---|---|---|---|
-| **Fast** | Small, reversible change in one module or feature folder, with none of the triggers in `AGENTS.md` → Fast path | None | No | `backend-verify` / `frontend-verify` |
+| **Fast** | Small, reversible change in one module or feature folder, with none of the triggers in `AGENTS.md` → Fast path | None | No | Fast security check when production source changes (§2.1); `backend-verify` / `frontend-verify` |
 | **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | Plan with a short design note; module docs updated by the last task | Yes | Security and code review of the track, then verify |
 | **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | Module docs + plan | Yes | Contract lock, then security and code review per track, then verify |
 | **Bug** | Unexpected behavior | Failing test or written repro | No | Escalate to Standard or Full when the fix hits their triggers |
@@ -102,7 +102,17 @@ A Fast change has no plan and no ledger. Commit it on the branch of its job type
 ledger and gate checks for a Fast change.
 
 A Fast change that edits production source under `apps/api/src/` or `apps/web/src/` still needs
-the security evidence file that CI checks (§7, `bun run check:security`).
+the security evidence file that CI checks (§7, `bun run check:security`). The **Fast security
+check** produces it:
+
+1. Run the checklist of `backend-security-review` or `frontend-security-review` on the diff of
+   the touched track only, with the coverage block.
+2. Write the evidence file (§7 format) with the findings and their dispositions.
+3. No finding, or only low findings with a disposition: continue without a stop.
+4. A high or medium finding: stop and report it to the user, as the full gate does. A finding
+   that needs a Standard trigger (permission, contract, migration) changes the tier (§2.0 rule 4).
+
+The Fast tier has no code review gate.
 
 ### 2.3 Platform bootstrap
 

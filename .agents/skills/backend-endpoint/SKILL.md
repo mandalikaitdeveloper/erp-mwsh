@@ -82,6 +82,7 @@ Add the filter to the Query schema in `@erp/shared` (`z.enum(...)` for closed se
 - Service test: success + each new error (T01).
 - Route test: success, 401, 403 (non-system token), and the main 4xx (T02).
 - Standard/Full path → `backend-security-review`, then `backend-code-review` (gate rules in
-  `backend-dev-flow` → Execution mode and gates). Fast path (`backend-dev-flow` §1): no gates.
+  `backend-dev-flow` → Execution mode and gates). Fast path (`backend-dev-flow` §1): no code review gate; production source still runs
+  the Fast security check (`docs/ai-development-flow.md` §2.1).
 - Always → `backend-verify`, including the shared gate and the web typecheck
   (`bunx turbo run typecheck --filter=@erp/web`) so frontend breakage shows up now.

@@ -170,7 +170,8 @@ The branch is phase 0. `docs/ai-development-flow.md` §3 lists the next phases a
 skills.
 
 Step 0 routes every job type. A Fast `feature` skips step 4 and the plan: edit on the branch,
-then run `backend-verify` / `frontend-verify`.
+then run `backend-verify` / `frontend-verify`, and the Fast security check when production source
+changed (`docs/ai-development-flow.md` §2.1).
 
 The layer order and the skill per layer are not repeated here. They live in
 `backend-dev-flow` and `frontend-dev-flow`. Backend and frontend tracks run in parallel only

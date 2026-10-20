@@ -29,7 +29,9 @@ Use it for:
 - A plan that has an import feature.
 
 Do not use it for:
-- A single-file document upload (PO term documents, outlet JSON) → `file-upload`.
+- A single-file document upload (PO term documents, attachments) → `file-upload`. The outlet
+  Sales/BARDAT JSON upload is a data import (preview → execute) and stays in this skill;
+  `file-upload` owns only the multipart helper it shares (`src/lib/get.file.ts`).
 - A CSV or print download → `export-csv`.
 - A Google Sheets mirror after the import → `sheet-sync` (the worker only enqueues one resync-all).
 

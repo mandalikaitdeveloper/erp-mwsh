@@ -13,6 +13,7 @@ description: 'Closes a branch when every plan task and gate is done, or after bu
 - [ ] The security and code review gates of every touched track are closed, with
       dispositions recorded.
 - Fast tier (no plan): skip the two items above. The verify output goes in the PR body. A
+  change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). A
   `docs` job with a reviewer (flow §2.0) still needs its review record in `docs/reviews/` at
   the final commit.
 - Bug tier (`bugfix`, `hotfix`, no plan): the bug report replaces the ledger. The security gate

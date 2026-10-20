@@ -8,6 +8,8 @@ description: 'Security gate for apps/web (TanStack Start + PASETO Bearer) before
 This is a **fixed gate**: run it, report the findings, and wait for the user's go-ahead (under
 the `orchestrator`, the disposition of each finding in the review loop replaces the go-ahead,
 flow §5) before you continue or apply fixes.
+Fast tier: the same checklist runs as the Fast security check (`docs/ai-development-flow.md` §2.1); it stops only for a high or medium
+finding.
 
 Position in the flow: route + forms + UI + auth → **security review** → tests completed → code
 review → verify. Rules: FS01–FS11, FA02, FA07, FD03, FF05, FF07, FF08
