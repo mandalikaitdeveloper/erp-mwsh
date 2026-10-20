@@ -50,9 +50,11 @@ The `contract` task commits these before the `fe` task starts (flow §6.2, H07).
 Contract-lock order:
 1. Migration for `<X>SheetSyncFailure` (`backend-database`).
 2. Shared sheet schema + test; header constants already exist in the import schema.
-3. Add `VITE_GOOGLE_<X>_SHEET_URL` to `apps/web/.env.example` and the FS05 allow list. That
-   rule lists only FG and RM URLs today; ask the user before you add a new one.
-4. Run the contract gates (flow §6.2 step 4). Commit. Record the SHA.
+3. Run the contract gates (flow §6.2 step 4). Commit. Record the SHA.
+
+The contract track never writes `apps/web/`. The `fe` track adds `VITE_GOOGLE_<X>_SHEET_URL` to
+`apps/web/.env.example` and the FS05 allow list after the lock. That rule lists only FG and RM
+URLs today; ask the user before you add a new one.
 
 ## 3. Backend
 

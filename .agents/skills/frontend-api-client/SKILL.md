@@ -26,9 +26,11 @@ Full source patterns of every file above: `references/client.md`.
 1. Find the shared schema: `packages/shared/src/<path>/<feature>.schema.ts`. `<path>` mirrors
    the backend module tree (`master/charge-category/charge-category.schema`).
 2. Find the route in `apps/api/src/modules/application/<module>/<feature>.route.ts`: method,
-   path, `validate(...)` schema, `requirePerm(...)` key.
-3. Missing or wrong → stop. The backend owner changes the contract first (`backend-endpoint`,
-   `backend-module`, flow §6.2 contract lock).
+   path, `validate(...)` schema, `requirePerm(...)` key. Before the `be` track merges, the route
+   may not exist yet (flow §6.2): take method, path, and permission key from
+   `docs/modules/<module>/api.md` or the plan, and type against the `@erp/shared` DTOs.
+3. Shared schema missing or wrong → stop. The backend owner changes the contract first
+   (`backend-endpoint`, `backend-module`, flow §6.2 contract lock).
 4. Import the DTO types you need: `ResponseXDTO`, `RequestXDTO`, `QueryXDTO`, and
    `PaginatedResponse` from `@erp/shared`.
 

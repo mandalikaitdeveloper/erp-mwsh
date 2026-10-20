@@ -12,7 +12,7 @@ gates; it never replaces them.
 | Design review | Agent A | Agent B, new session | Module docs at a commit, before the user approves them |
 | Plan review | Agent A | Agent B, new session | Approved module docs + plan, before the execution mode is chosen |
 | Code review | Builder agent | The other agent, new session | `git diff <base>..HEAD` after the security gate passes, before the branch is finished. This review is the code review gate (flow §7) |
-| Workflow docs | Agent A | Agent B, new session | A `docs` job that touches skills, agent docs, the flow, `docs/team.md`, or `POLICY.md` (flow §2.0): the diff `<base>..<head>`, scripts included; stage DESIGN, no module docs, no plan |
+| Workflow docs | Agent A | Agent B, new session | A `docs` job that touches skills, agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (flow §2.0), or a `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/`: the diff `<base>..<head>`, scripts included; stage DESIGN, no module docs, no plan |
 
 Rules:
 

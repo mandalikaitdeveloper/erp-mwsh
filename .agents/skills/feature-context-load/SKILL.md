@@ -130,7 +130,8 @@ Ready to invoke `<backend-dev-flow|frontend-dev-flow>`.
 | Module docs, legacy docs, and plan all missing | Stop; ask for feature-design or feature-plan first |
 | Plan missing | Stop: "no plan — Standard and Full need one" (`AGENTS.md`). A Fast-tier change does not use this skill |
 | BE: no Prisma model for the feature | Note "Tables not yet defined — the migration task creates them" |
-| FE: `@erp/shared` schema or route file missing | Stop; the backend contract comes first |
+| FE: `@erp/shared` schema missing | Stop; the backend contract comes first |
+| FE: route file missing, schema present | Continue: list the planned routes from `api.md` or the plan; the `be` track adds the routes (flow §6.2) |
 | Legacy README disagrees with schema or code | Trust the code; flag the stale line in the output |
 | Neighbor ambiguous | User session: list 2–3 candidates and ask. Worker: pick by shape, record the reason |
 | Product context `PENDING` for this domain | Stop; ask the user |
