@@ -26,7 +26,7 @@ Rules: D01–D14 (`../backend-dev-flow/references/rules/data.md`). Read only the
 pg_isready                                         # host Postgres; no Docker (AGENTS.md → Local setup)
 cd apps/api
 bunx prisma migrate deploy && bunx prisma generate # development database from apps/api/.env
-bun run seed                                       # seed data, RBAC positions
+SEED_TARGET_DB=<dev database name> bun run seed    # seed data, RBAC positions; name must match DATABASE_URL
 bun run test:setup                                 # migrate flamboyan_test
 ```
 

@@ -43,13 +43,16 @@ Rules:
 6. Never run two agents that write in the same working tree. Run them in turns, or use
    separate `git worktree` checkouts.
 7. The reviewer reports every finding it sees in one reply, not only the first or the most
-   severe. Run the DESIGN and PLAN reviewers at effort `high`. In the 2026-10-20 flow trial, a
+   severe. Propose effort `high` for the DESIGN and PLAN reviewers (rule 9). In the 2026-10-20 flow trial, a
    PLAN reviewer at effort `medium` found one new medium finding per round for 6 rounds.
 8. Build the prompt from the review lessons (`lessons-learned/references/review-lessons.md`).
    Use slices of at most 30 files. Tell the reviewer to read one file per command, 150 lines at
    a time. List deleted files apart. Name only records that exist. Fix a `BLOCKED` reply on the
    author side and run again. Bind each approval to its commit. After every round, write the
    lessons the round taught.
+9. Before you launch a reviewer, ask the user for its CLI (provider), model, and effort.
+   Propose a default for each one (rule 7 for effort). Use the user's choice and record it in
+   the review file. Never launch on your own choice (L020).
 
 ## Prompt
 

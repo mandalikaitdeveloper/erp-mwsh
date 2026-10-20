@@ -26,7 +26,7 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L009 | 2026-10-20 | process | When the test comes after the code, break the code once and see the test fail. | RED, mutation, test after code, TDD, ledger | active |
 | L010 | 2026-10-20 | frontend | Never use a title attribute as a tooltip in features or routes; use CSS truncation or shadcn Tooltip. | title, tooltip, DS-N02, verify-greps, native control | active |
 | L011 | 2026-10-20 | shell | To wait for a file or a process, run one background command with an until loop; never chain sleep calls. | sleep, blocked, until, background, wait, codex | active |
-| L012 | 2026-10-20 | review | Run a cross-model review at effort high that reports every finding in one reply; then verify only the fix diff. | review loop, rounds, effort, all findings, verification | active |
+| L012 | 2026-10-20 | review | Propose effort high for a cross-model review that reports every finding in one reply; then verify only the fix diff. | review loop, rounds, effort, all findings, verification | active |
 | L013 | 2026-10-20 | process | Commit a skill or agent-doc edit, then start a new agent session before you use it. | skill, stale, session, reload, worker, reviewer | active |
 | L014 | 2026-10-20 | database | Declare every index that Prisma can express in schema.prisma, and read each migration.sql for DROP INDEX. | DROP INDEX, migrate dev, drift, partial unique, trigram, schema.prisma | active |
 | L015 | 2026-10-20 | frontend | In a browser check, wait for a visible element or a URL, never for networkidle. | networkidle, playwright, vite, browser_session, timeout | active |
@@ -34,3 +34,4 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L017 | 2026-10-20 | frontend | Never call toLocaleString() or Intl.NumberFormat() without a locale; use formatNumber or formatQuantity from lib/utils. | toLocaleString, Intl.NumberFormat, locale, id-ID, thousands, separator, formatNumber | active |
 | L018 | 2026-10-20 | frontend | Before you report a UI change, compare the screenshot with the mockup the user chose, cell by cell. | screenshot, mockup, header | active |
 | L019 | 2026-10-20 | shell | Run plain git commit; never pass -c core.hooksPath. The repo has no Git hooks. | git, commit, hooksPath, permission, denied, hooks | active |
+| L020 | 2026-10-21 | review | Before you launch a reviewer, ask the user for its CLI, model, and effort; propose defaults. | reviewer, model, effort, provider, codex, ask | active |

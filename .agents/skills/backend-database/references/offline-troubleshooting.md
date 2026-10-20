@@ -34,7 +34,7 @@ runs these and checks both the development and the test database.
 Destructive. Ask the user first, and check `DATABASE_URL` points to your own database:
 
 ```bash
-cd apps/api && bunx prisma migrate reset && bun run seed
+cd apps/api && bunx prisma migrate reset && SEED_TARGET_DB=<dev database name> bun run seed
 ```
 
 ## Reset the test database
@@ -43,7 +43,7 @@ The test suite resets its data itself (`resetDatabase()` in `src/test/setup.ts`)
 schema of `flamboyan_test` from the migrations, after the user agrees:
 
 ```bash
-cd apps/api && DATABASE_URL="<the _test URL from .env.test>" bunx prisma migrate reset --force --skip-seed
+cd apps/api && DATABASE_URL="<the _test URL from .env.test>" bunx prisma migrate reset --force
 ```
 
 Only one runner may use a test database and Redis index pair at a time

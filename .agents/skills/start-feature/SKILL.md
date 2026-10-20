@@ -60,7 +60,8 @@ Then route:
 - `chore`, `docs` → steps 1–3, then edit. Skip step 4. A `docs` job that touches `.agents/`,
   the agent docs, the flow, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/`,
   and a `chore` job that touches `.claude/`, `.gemini/`, `scripts/`, or `.github/workflows/`,
-  name a reviewer of another model family in the step 0 line (flow §2.0) and run
+  name a reviewer of another model family in the step 0 line (flow §2.0). Ask the user for its
+  CLI, model, and effort before launch (`.agents/prompt-review.md` rule 9). Then run
   `.agents/prompt-review.md`, stage DESIGN, on the final commit before the PR.
 - `refactor` → steps 1–3. Step 4 on Standard or Full. Design only on Full.
 - `feature` → steps 1–4 (step 4 on Standard or Full).

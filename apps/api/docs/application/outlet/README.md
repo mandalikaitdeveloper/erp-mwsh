@@ -271,7 +271,7 @@ Semua endpoint protected (Bearer) + account `ACTIVE` (gate diwarisi dari `app.ro
 | Soft delete / clean trash | `outlet:delete`  |
 | Restore                   | `outlet:restore` |
 
-> Perm baru — perlu re-seed RBAC (`bun run db:seed`) saat deploy.
+> Perm baru — perlu re-seed RBAC (`SEED_TARGET_DB=<database name> bun run db:seed:rbac`) saat deploy.
 
 ---
 

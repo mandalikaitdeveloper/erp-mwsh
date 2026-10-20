@@ -13,7 +13,7 @@ The reviewer reported only the first or most severe finding each round. Each fix
 
 ## Rule
 
-Run a cross-model review at effort high that reports every finding in one reply; then verify only the fix diff.
+Propose effort high for a cross-model review that reports every finding in one reply; then verify only the fix diff.
 
 ## Guard
 

@@ -50,16 +50,18 @@ reject mismatched runtimes before invoking tools or newer test-runner flags.
 
 Follow these steps to get the project up and running locally:
 
+Run every command from the monorepo root. `AGENTS.md` → Local setup has the full list.
+
 1. **Clone the repository:**
    ```sh
-   git clone https://github.com/flamboyanitdeveloper/api-erp.git
-   cd api-erp
+   git clone https://github.com/mandalikaitdeveloper/erp-flamboyan.git
+   cd erp-flamboyan
    ```
 
 2. **Set up environment variables:**
    ```sh
-   cp .env.example .env
-   # Open .env and fill in your database and Redis credentials
+   cp apps/api/.env.example apps/api/.env
+   # Open apps/api/.env and fill in your database and Redis credentials
    ```
 
 3. **Install dependencies:**
@@ -69,19 +71,19 @@ Follow these steps to get the project up and running locally:
 
 4. **Initialize the database:**
    ```sh
-   bunx prisma db push
-   bun run seed # Seed initial data like divisions and positions
+   (cd apps/api && bunx prisma migrate deploy && bunx prisma generate) # also after every pull that changes the schema
+   SEED_TARGET_DB=<database name> bun run --cwd apps/api seed # the name must match DATABASE_URL
    ```
 
-5. **Start the development server:**
+5. **Start the API server and the worker:**
    ```sh
-   bun run dev
+   bun run --cwd apps/api dev
    ```
-   *The server will be running at `http://localhost:3000`.*
+   *The server will be running at `http://localhost:3000`. The `dev` script also starts the worker.*
 
-6. **Start the background worker (Optional, for queue processing):**
+6. **Start only the background worker (optional):**
    ```sh
-   bun run worker:dev
+   bun run --cwd apps/api worker:dev
    ```
 
 ## 📂 Project Structure
@@ -123,7 +125,7 @@ Each feature module is completely self-contained with the following layer flow:
 | `bun run typecheck` | Run TypeScript type-checking without emitting files |
 | `bun test` | Run all tests sequentially with a test database |
 | `bun run gate` | Run all checks (conventions, arch, typecheck) before committing |
-| `bun run seed` | Seed the database with initial required data |
+| `bun run seed` | Seed the database with initial required data. Needs `SEED_TARGET_DB` set to the `DATABASE_URL` database name |
 | `bun run gen:feature` | Scaffold a new feature module interactively |
 | `bun run postman:push` | Sync the generated Postman collection to the cloud |
 
