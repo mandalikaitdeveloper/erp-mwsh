@@ -229,7 +229,7 @@ export function RangeSliderForm({
 //   step={10000}
 //   defaultValue={[0, 500000]}
 //   showValue={true}
-//   valueFormat={(value) => `Rp ${value.toLocaleString()}`}
+//   valueFormat={(value) => formatIdr(value)}
 //   description="Pilih rentang harga yang diinginkan"
 // />
 

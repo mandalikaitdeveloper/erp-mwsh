@@ -52,7 +52,7 @@ bun run --cwd apps/web build
 git ls-files --error-unmatch apps/web/src/routeTree.gen.ts
 git status --porcelain -- apps/web/src/routeTree.gen.ts
 
-# 6. Canonical greps on lines added since the merge base with origin/main. Own tool call.
+# 6. Canonical greps (6a–6h) on lines added since the merge base with origin/main. Own tool call.
 #    Add --include-ui when the diff touches src/components/ui/** (DS-S01 is gated there too).
 bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 
@@ -83,13 +83,13 @@ Notes:
   `src/components/ui/**` to 6g; it is required when the diff touches `src/components/ui/**`
   (DS-S01 is gated for all of `src/components/**`). The script test runs with
   `bun test ./.agents/skills/frontend-verify/scripts/verify-greps.test.ts`.
-- **Checks 6a–6g.** 6a FU02/DS-C01 palettes. 6b FU02/DS-C02 hex, `rgb()`, `hsl()`, `oklch()`
+- **Checks 6a–6h.** 6a FU02/DS-C01 palettes. 6b FU02/DS-C02 hex, `rgb()`, `hsl()`, `oklch()`
   literals. 6c FU01/FF08/DS-N01–N02 native controls, raw `<button>` / `<table>`, `confirm()`,
   `title=` tooltips in features and routes. 6d FD05 deprecated Query methods
   (`ensureQueryData`, `fetchQuery`, `prefetchQuery`, infinite forms). 6e FA02 `apiFetch`,
   `fetch`, `axios`, or `hono/client` outside `*.service.ts`. 6f FS02 tokens in Web Storage,
   `document.cookie`. 6g DS-S01 radius outside the `--radius` scale and DS-C06 `bg-` / `text-` /
-  `border-` white or black. Print builders (`*-print.ts`, `print-report`) are exempt from 6a–6c
+  `border-` white or black. 6h `toLocaleString()` or `Intl.NumberFormat()` without a locale (L017). Print builders (`*-print.ts`, `print-report`) are exempt from 6a–6c
   and 6g (DS-P01). Test files are exempt except from 6d.
 - **Step 7.** `check:security` diffs against `main` (or `GITHUB_BASE_SHA`). A change to
   production source under `apps/web/src/` needs the evidence file
@@ -100,6 +100,8 @@ Notes:
 
 Browser and Playwright checks are not part of this gate. They run only after the user says yes
 (FQ06, `frontend-testing` → Browser and E2E gate).
+When a browser check runs, compare the screenshot with the mockup the user chose, cell by cell,
+before you report the change (L018).
 
 Steps 0, 4, and 8 may be skipped only when clearly irrelevant. State the reason in the report.
 

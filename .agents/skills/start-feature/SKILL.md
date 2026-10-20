@@ -74,6 +74,7 @@ unknown root cause.
 
 **Step 1 — Check the active branch and the working tree.** The repo has no Git hooks
 (`docs/ai-development-flow.md` §8.2), so this step is the only check before the first commit.
+Commit with plain `git commit`; never pass `-c core.hooksPath` (L019).
 
 ```bash
 git symbolic-ref --short HEAD

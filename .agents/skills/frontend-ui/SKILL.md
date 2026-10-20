@@ -61,6 +61,7 @@ Token values and the utility map: `references/design-tokens.md`. Short form:
 - Solid status surfaces take their own foreground: `bg-success text-success-foreground` (DS-C04).
 - Poppins everywhere (`@fontsource/poppins` in `__root.tsx`). `font-mono` is tabular Poppins.
   Comparable numbers use `tabular-nums` (DS-T02).
+- Never call `toLocaleString()` or `Intl.NumberFormat()` without a locale (L017, verify-greps 6h).
 - Format values with `@/lib/utils` (`formatWib`, `formatNumber`, `formatQuantity`,
   `formatCurrency`) and `@/lib/utils/currency` (`formatCurrencyAmount`, `formatIdr`,
   `formatUnitPrice`) (FD08).
