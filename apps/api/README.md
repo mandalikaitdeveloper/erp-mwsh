@@ -70,7 +70,7 @@ Follow these steps to get the project up and running locally:
 4. **Initialize the database:**
    ```sh
    bunx prisma db push
-   bun run seed # Seed initial data like divisions and positions
+   SEED_TARGET_DB=<database name> bun run seed # Seed initial data; the name must match DATABASE_URL
    ```
 
 5. **Start the development server:**
@@ -123,7 +123,7 @@ Each feature module is completely self-contained with the following layer flow:
 | `bun run typecheck` | Run TypeScript type-checking without emitting files |
 | `bun test` | Run all tests sequentially with a test database |
 | `bun run gate` | Run all checks (conventions, arch, typecheck) before committing |
-| `bun run seed` | Seed the database with initial required data |
+| `bun run seed` | Seed the database with initial required data. Needs `SEED_TARGET_DB` set to the `DATABASE_URL` database name |
 | `bun run gen:feature` | Scaffold a new feature module interactively |
 | `bun run postman:push` | Sync the generated Postman collection to the cloud |
 

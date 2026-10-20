@@ -358,8 +358,8 @@ bun run check:bun
 bun install
 cp apps/api/.env.example apps/api/.env          # fill DATABASE_URL, REDIS_*, PASETO_LOCAL_KEY (64 hex chars)
 # create apps/api/.env.test: NODE_ENV=test, DATABASE_URL=.../flamboyan_test, REDIS_DB=2 (gitignored)
-(cd apps/api && bunx prisma migrate deploy && bunx prisma generate)
-bun run --cwd apps/api seed
+(cd apps/api && bunx prisma migrate deploy && bunx prisma generate)   # also after every pull that changes the schema
+SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed   # must match DATABASE_URL
 bun run --cwd apps/api test:setup               # migrate flamboyan_test
 cp apps/web/.env.example apps/web/.env
 bun run dev                                     # turbo: API + worker (apps/api) and web on :3001

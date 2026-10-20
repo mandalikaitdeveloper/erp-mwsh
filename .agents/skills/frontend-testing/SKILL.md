@@ -136,7 +136,7 @@ After a yes:
 2. Separate read-only cases from writes. Writes on the dev database are destructive: confirm
    the scope first. If a fixture or permission is missing, mark the case blocked and ask.
 3. Setup: Postgres and Redis up; `apps/api/.env` on the dev database; seeded once
-   (`bun run --cwd apps/api seed`); `python3 -m playwright install chromium` once; credentials
+   (`SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed`); `python3 -m playwright install chromium` once; credentials
    in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them).
 4. Run API on `:3000` and web on `:3001` (`bun run dev` at the root, or in `apps/api` and
    `apps/web`). Drive only `http://localhost:3001`: the refresh cookie is `SameSite=Strict`

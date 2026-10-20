@@ -34,7 +34,7 @@ runs these and checks both the development and the test database.
 Destructive. Ask the user first, and check `DATABASE_URL` points to your own database:
 
 ```bash
-cd apps/api && bunx prisma migrate reset && bun run seed
+cd apps/api && bunx prisma migrate reset && SEED_TARGET_DB=<dev database name> bun run seed
 ```
 
 ## Reset the test database
