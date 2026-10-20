@@ -78,7 +78,7 @@ Details: `references/frontend.md`.
 | Dropzone | Drag-and-drop `Card` + hidden file input + "Pilih file"; local error under it | `frontend-ui` | FU05, FU08 |
 | Upload dialog | react-hook-form for title (and type); `handleApiFormError` for field errors | `frontend-forms` | FF01, FF06, FF07 |
 | Delete dialog | `ConfirmDialog` with a required reason | `frontend-forms` | FF08 |
-| Download | Open the tab in the click, `opener = null`, then set the presigned URL after an `https:` check | `frontend-ui` | FS03 |
+| Download | Open the tab in the click, `opener = null`, then set the presigned URL after the protocol check (`https:`; `http:` only when the page is `http:`, local dev) | `frontend-ui` | FS03 |
 | Gating | `<Can perm={write key}>` around upload and delete; list under the read key | `frontend-auth` | FS01 |
 
 **States.** `idle` → `selected` (local check passed) or `invalid` (local message) → `uploading`
@@ -125,7 +125,7 @@ Test-first per `docs/conventions/testing-policy.md`.
 - [ ] Delete is soft, with actor and reason, in one transaction with the history row (D11, S02).
 - [ ] Upload replays with the same `idempotency_key` return the first row (S11, T08).
 - [ ] The frontend checks the file for UX only; the server is the authority (FF05).
-- [ ] The download tab opens in the click; the URL passes an `https:` check (FS03).
+- [ ] The download tab opens in the click; the URL passes the protocol check: `https:`, or `http:` only when the page is `http:` (FS03).
 
 ## 8. Anti-patterns
 
