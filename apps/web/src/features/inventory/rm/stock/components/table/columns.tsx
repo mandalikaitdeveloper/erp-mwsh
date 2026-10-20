@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { stockConditionColumnGroup } from "@/features/inventory/stock-condition/condition-columns";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,42 +49,11 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
             ),
         },
         ...locColumns,
-        {
-            id: "good_qty",
-            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-success">GOOD</span>,
-            cell: ({ row }) => (
-                <span className="font-mono font-bold text-sm text-foreground">
-                    {row.original.good_qty ?? 0}
-                </span>
-            ),
-        },
-        {
-            id: "hold_qty",
-            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-warning">HOLD</span>,
-            cell: ({ row }) => (
-                <span className="font-mono font-bold text-sm text-foreground">
-                    {row.original.hold_qty ?? 0}
-                </span>
-            ),
-        },
-        {
-            id: "reject_qty",
-            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-destructive">REJECT</span>,
-            cell: ({ row }) => (
-                <span className="font-mono font-bold text-sm text-foreground">
-                    {row.original.reject_qty ?? 0}
-                </span>
-            ),
-        },
-        {
-            id: "available_qty",
-            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-primary">TERSEDIA</span>,
-            cell: ({ row }) => (
-                <span className="font-mono font-bold text-sm text-foreground">
-                    {row.original.available_qty ?? 0}
-                </span>
-            ),
-        },
+        stockConditionColumnGroup<ResponseRMStockDTO>({
+            good: (row) => row.good_qty,
+            hold: (row) => row.hold_qty,
+            reject: (row) => row.reject_qty,
+        }),
         {
             id: "total",
             header: () => <span className="text-[9px] uppercase font-black tracking-widest text-muted-foreground">TOTAL</span>,

@@ -118,6 +118,8 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
     const renderedRows = virtualRows ? virtualRows.items.map((item) => rows[item.index]) : rows;
     const colSpan = table.getVisibleLeafColumns().length;
     const layoutKey = table.getVisibleLeafColumns().map((column) => `${column.id}:${column.getIsPinned() || ""}`).join("|");
+    // Only the leaf header row reorders columns; a group header (header.colSpan > 1) is not a reorder value.
+    const leafGroupIndex = table.getHeaderGroups().length - 1;
     return (
         <table className="w-full border-collapse border border-border">
             <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
@@ -140,7 +142,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                 key={header.id}
                                 value={header.column.id}
                                 pinned={!!header.column.getIsPinned()}
-                                drag={enableReorder && !header.column.getIsPinned() ? "x" : false}
+                                drag={enableReorder && !header.column.getIsPinned() && groupIndex === leafGroupIndex ? "x" : false}
                                 aria-labelledby={header.isPlaceholder ? undefined : `${headerId}-${groupIndex}-${index}`}
                                 data-column-id={header.column.id}
                                 data-pin-side={header.column.getIsPinned() || undefined}

@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { stockConditionColumnGroup } from "@/features/inventory/stock-condition/condition-columns";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
@@ -71,36 +72,11 @@ export const getOutletStockDetailColumns = (props: {
             </span>
         ),
     },
-    {
-        id: "good_qty",
-        accessorKey: "good_qty",
-        header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-success">GOOD</span>,
-        cell: ({ row }) => (
-            <div className="font-mono tabular-nums text-sm font-semibold text-foreground">
-                {formatQty(row.original.good_qty ?? 0)}
-            </div>
-        ),
-    },
-    {
-        id: "reject_qty",
-        accessorKey: "reject_qty",
-        header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-destructive">REJECT</span>,
-        cell: ({ row }) => (
-            <div className="font-mono tabular-nums text-sm font-semibold text-foreground">
-                {formatQty(row.original.reject_qty ?? 0)}
-            </div>
-        ),
-    },
-    {
-        id: "available_qty",
-        accessorKey: "available_qty",
-        header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-primary">TERSEDIA</span>,
-        cell: ({ row }) => (
-            <div className="font-mono tabular-nums text-sm font-semibold text-foreground">
-                {formatQty(row.original.available_qty ?? 0)}
-            </div>
-        ),
-    },
+    stockConditionColumnGroup<StockDetailItem>({
+        good: (row) => row.good_qty,
+        reject: (row) => row.reject_qty,
+        format: formatQty,
+    }),
     {
         id: "qty",
         accessorKey: "qty",
