@@ -29,6 +29,8 @@ const ROUTE_ID = "/(application)/inventory/fg/";
 const ROUTE_PATH = "/inventory/fg/";
 
 export function useInventoryFG(params?: QueryFGDTO, slug?: string) {
+    const isListActive = !!(params && !slug);
+    const isDetailActive = !!(slug && !params);
     const list = useQuery({
         queryKey: inventoryFgQueries.list(params as QueryFGDTO).queryKey,
         queryFn: params && !slug ? inventoryFgQueries.list(params).queryFn : skipToken,
@@ -44,7 +46,9 @@ export function useInventoryFG(params?: QueryFGDTO, slug?: string) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            const [, result] = await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (!isDetailActive) return undefined;
+            const result = await detail.refetch();
             return result.isError ? undefined : result.data;
         },
     };

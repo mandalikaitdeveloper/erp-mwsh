@@ -26,6 +26,8 @@ const ROUTE_ID = "/(application)/forecast/recipe/";
 const ROUTE_PATH = "/forecast/recipe";
 
 export function useRecipe(params?: QueryFGRecipeDTO, fgSlug?: string) {
+    const isListActive = !!(params && !fgSlug);
+    const isDetailActive = !!(fgSlug && !params);
     const list = useQuery({
         ...recipeQueries.list(params ?? {}),
         queryFn: params && !fgSlug ? recipeQueries.list(params).queryFn : skipToken,
@@ -40,7 +42,10 @@ export function useRecipe(params?: QueryFGRecipeDTO, fgSlug?: string) {
         isLoading: list.isLoading || detail.isLoading,
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
-        refetch: async () => { await Promise.all([list.refetch(), detail.refetch()]); },
+        refetch: async () => {
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
+        },
     };
 }
 

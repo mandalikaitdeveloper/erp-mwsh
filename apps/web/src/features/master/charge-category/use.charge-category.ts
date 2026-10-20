@@ -16,6 +16,8 @@ import {
 
 export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) {
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
+    const isListActive = !!(params && !validId);
+    const isDetailActive = !!(validId && !params);
     const list = useQuery({
         queryKey: chargeCategoryQueries.list(params ?? {}).queryKey,
         queryFn: params && !validId ? chargeCategoryQueries.list(params).queryFn : skipToken,
@@ -31,7 +33,8 @@ export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) 
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }

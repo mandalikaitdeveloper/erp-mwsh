@@ -20,6 +20,8 @@ const ROUTE_ID = "/(application)/outlet/";
 const ROUTE_PATH = "/outlet/";
 
 export function useOutlet(params?: QueryOutletDTO, slug?: string) {
+    const isListActive = !!(params && !slug);
+    const isDetailActive = !!(slug && !params);
     const list = useQuery({
         queryKey: outletQueries.list(params as QueryOutletDTO).queryKey,
         queryFn: params && !slug ? outletQueries.list(params).queryFn : skipToken,
@@ -35,7 +37,8 @@ export function useOutlet(params?: QueryOutletDTO, slug?: string) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }

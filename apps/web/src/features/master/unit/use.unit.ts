@@ -18,6 +18,8 @@ const ROUTE_PATH = "/master/unit/";
 
 export function useInventoryUnit(params?: QueryUnitDTO, id?: number) {
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
+    const isListActive = !!(params && !validId);
+    const isDetailActive = !!(validId && !params);
     const list = useQuery({
         queryKey: ["inventory.unit", params],
         queryFn: params && !validId ? () => unitService.list(params) : skipToken,
@@ -33,7 +35,8 @@ export function useInventoryUnit(params?: QueryUnitDTO, id?: number) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }

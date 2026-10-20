@@ -26,6 +26,8 @@ const ROUTE_ID = "/(application)/suppliers/fragrance/";
 const ROUTE_PATH = "/suppliers/fragrance/";
 
 export function useFragrance(params?: QueryFragranceDTO, slug?: string) {
+    const isListActive = !!(params && !slug);
+    const isDetailActive = !!(slug && !params);
     const list = useQuery({
         queryKey: fragranceQueries.list(params as QueryFragranceDTO).queryKey,
         queryFn: params && !slug ? fragranceQueries.list(params).queryFn : skipToken,
@@ -41,7 +43,8 @@ export function useFragrance(params?: QueryFragranceDTO, slug?: string) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }

@@ -19,6 +19,8 @@ const ROUTE_ID = "/(application)/warehouse/";
 const ROUTE_PATH = "/warehouse/";
 
 export function useWarehouse(params?: QueryWarehouseDTO, slug?: string) {
+    const isListActive = !!(params && !slug);
+    const isDetailActive = !!(slug && !params);
     const list = useQuery({
         queryKey: warehouseQueries.list(params as QueryWarehouseDTO).queryKey,
         queryFn: params && !slug ? warehouseQueries.list(params).queryFn : skipToken,
@@ -34,7 +36,8 @@ export function useWarehouse(params?: QueryWarehouseDTO, slug?: string) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }

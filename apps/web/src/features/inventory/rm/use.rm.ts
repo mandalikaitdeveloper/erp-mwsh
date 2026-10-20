@@ -31,6 +31,8 @@ const ROUTE_ID = "/(application)/inventory/rm/";
 const ROUTE_PATH = "/inventory/rm/";
 
 export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
+  const isListActive = !!(params && !slug);
+  const isDetailActive = !!(slug && !params);
   const list = useQuery({
     queryKey: inventoryRmQueries.list(params as QueryRMDTO).queryKey,
     queryFn:
@@ -52,7 +54,8 @@ export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
     isFetching: list.isFetching || detail.isFetching,
     listRefetch: list.refetch,
     refetch: async () => {
-      await Promise.all([list.refetch(), detail.refetch()]);
+      if (isListActive) await list.refetch();
+      if (isDetailActive) await detail.refetch();
     },
   };
 }

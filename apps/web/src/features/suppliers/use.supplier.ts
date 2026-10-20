@@ -26,6 +26,8 @@ const ROUTE_ID = "/(application)/suppliers/";
 const ROUTE_PATH = "/suppliers/";
 
 export function useSupplier(params?: QuerySupplierDTO, slug?: string) {
+    const isListActive = !!(params && !slug);
+    const isDetailActive = !!(slug && !params);
     const list = useQuery({
         queryKey: supplierQueries.list(params as QuerySupplierDTO).queryKey,
         queryFn: params && !slug ? supplierQueries.list(params).queryFn : skipToken,
@@ -41,7 +43,8 @@ export function useSupplier(params?: QuerySupplierDTO, slug?: string) {
         isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
+            if (isListActive) await list.refetch();
+            if (isDetailActive) await detail.refetch();
         },
     };
 }
