@@ -26,8 +26,17 @@ describe("DataTable grid borders", () => {
             page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}}
             enableReorder={false} persistState={false} showFooter stickyFirstColumn />);
         expect(screen.getByRole("columnheader", { name: /^Outlet A$/ }).getAttribute("colspan")).toBe("2");
+        // The ungrouped FG header spans both header rows; the leaf row holds only the grouped leaves.
+        const fgHeader = screen.getByRole("columnheader", { name: /^FG$/ });
+        expect(fgHeader.getAttribute("rowspan")).toBe("2");
+        expect(fgHeader.className).toContain("left-0");
         const table = screen.getByRole("table");
-        for (const row of table.querySelectorAll("thead tr, tfoot tr")) {
+        const headerRows = [...table.querySelectorAll("thead tr")];
+        expect(headerRows).toHaveLength(2);
+        expect([...headerRows[0]!.children].reduce((sum, cell) => sum + Number(cell.getAttribute("colspan") ?? 1), 0)).toBe(3);
+        expect([...headerRows[1]!.children].map((cell) => cell.textContent)).toEqual(["2026-04-01", "2026-04-02"]);
+        expect(headerRows[1]!.children[0]?.className).not.toContain("left-0");
+        for (const row of table.querySelectorAll("tfoot tr")) {
             expect([...row.children].reduce((sum, cell) => sum + Number(cell.getAttribute("colspan") ?? 1), 0)).toBe(3);
             expect(row.children[0]?.className).toContain("left-0");
         }
