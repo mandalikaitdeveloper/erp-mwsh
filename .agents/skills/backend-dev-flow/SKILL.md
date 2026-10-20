@@ -67,8 +67,9 @@ contract): load the one that fits together with the layer skills above.
 | Google Sheets link and mirror sync | `sheet-sync` |
 | File and document upload, storage, download | `file-upload` |
 
-Contract lock (`docs/ai-development-flow.md` §6.2): the migration (step A), the `@erp/shared`
-schemas, enums, and permission keys come first, in one commit. No placeholder route: a route is
+Contract lock (`docs/ai-development-flow.md` §6.2): the migration (step A, only when the schema
+changes; else record the inspected model), the `@erp/shared` schemas, enums, and permission keys
+come first, in one commit. No placeholder route: a route is
 registered only with its real handler. After that commit, `frontend-dev-flow` can start in
 parallel, because it imports the same `@erp/shared` schema.
 

@@ -130,8 +130,8 @@ change a path or method, change the meaning of a status code or an error `code`.
 
 ## H07 — Commit the contract together
 
-The contract-lock commit (`docs/ai-development-flow.md` §6.2) holds the Prisma migration, the
-`@erp/shared` schemas, enums, and permission keys, with `bun run --cwd packages/shared gate`,
+The contract-lock commit (`docs/ai-development-flow.md` §6.2) holds the Prisma migration (only when the
+schema changes; else the plan records the inspected model), the `@erp/shared` schemas, enums, and permission keys, with `bun run --cwd packages/shared gate`,
 `bun run check:parity`, and `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green.
 The frontend track starts from that commit. The BE re-export and each route land with their real
 handler; never register a placeholder route. `bun run check:parity` (enum parity) is green at the
