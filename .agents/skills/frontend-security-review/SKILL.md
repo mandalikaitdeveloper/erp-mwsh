@@ -41,8 +41,8 @@ For each mutation, read the whole chain: component → `useForm<X>` / `useAction
 `<feature>.service.ts` → the backend route (`validate(...)`, `requirePerm(...)`). On an `fe`
 track worktree before the `be` merge, the route may not exist yet: check the service against the
 planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-side items
-"verify after merge". The whole-branch CODE review after the merge (`orchestrator` O7,
-`feature-execute` §4) checks them against the real routes.
+"verify after merge". The whole-branch CODE review after the merge (`orchestrator` O7, or
+`feature-execute` §4 → Whole-branch CODE review) checks them against the real routes.
 
 ## Checklist
 

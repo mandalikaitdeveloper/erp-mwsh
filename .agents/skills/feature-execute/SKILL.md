@@ -119,6 +119,13 @@ After the last task of a track:
 
 Both gates stop in both modes. Never skip a gate because the track was small.
 
+**Whole-branch CODE review (two tracks).** When the plan has a `be` and an `fe` track, run one
+more CODE review after both tracks passed their gates (inline) or merged (§5 step 5): same
+reviewer, same `Review cap`, on `git diff <base>..HEAD`. It checks every item that a frontend gate
+marked "verify after merge" (route method, `validate(...)`, `requirePerm(...)` key) against the real
+routes, and runs `bun scripts/check-parity.ts --strict`. Under the `orchestrator`, O7 is this
+review. The status edits of step 3 come before it.
+
 A finding is a claim, not an order. Check it against the code before you accept it. Reject it
 only with evidence: a `path:line`, a test, or a rule ID. Ask when the finding is unclear; do
 not guess the reviewer's intent.

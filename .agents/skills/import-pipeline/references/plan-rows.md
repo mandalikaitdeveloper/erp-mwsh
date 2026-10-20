@@ -1,7 +1,7 @@
 # Import Pipeline — Plan Task Rows
 
 Copy into the `feature-plan` task table. Replace `<module>`, `<scope>`, and `<X>`. Drop T1 when
-the import writes only existing tables. Full tier: every `fe` task depends on T2 (contract SHA).
+the import writes only existing tables; then T2 has no dependency (`–`). Full tier: every `fe` task depends on T2 (contract SHA).
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
