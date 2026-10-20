@@ -103,7 +103,9 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
 - [ ] Sidebar entry in `sidebar.config.ts` with `perm:` (one key, or an array = any-of; `allOf`
       for every-of). A branch with no visible leaf is pruned automatically.
 - [ ] The matching backend route has `requirePerm` with the same key, on every route including
-      preview, status, and export sub-routes (`backend-auth`).
+      preview, status, and export sub-routes (`backend-auth`). Before the `be` track merges,
+      compare with the key in `docs/modules/<module>/api.md` or the plan; verify the route after
+      the merge.
 - [ ] The route uses keys from `PERMISSIONS` only; a key outside the registry hides the screen
       from every real user.
 - [ ] Reference: `app/(application)/master/charge-category/index.tsx` (guard) and

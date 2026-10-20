@@ -38,7 +38,11 @@ grep -rnE 'apiFetch|apiFetchBlob|requirePermission|<Can|localStorage|sessionStor
 ```
 
 For each mutation, read the whole chain: component → `useForm<X>` / `useAction<X>` →
-`<feature>.service.ts` → the backend route (`validate(...)`, `requirePerm(...)`).
+`<feature>.service.ts` → the backend route (`validate(...)`, `requirePerm(...)`). On an `fe`
+track worktree before the `be` merge, the route may not exist yet: check the service against the
+planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-side items
+"verify after merge". The whole-branch CODE review after the merge (`orchestrator` O7,
+`feature-execute` §4) checks them against the real routes.
 
 ## Checklist
 
@@ -50,7 +54,8 @@ For each mutation, read the whole chain: component → `useForm<X>` / `useAction
       means read-only users see pages or buttons that always 403.
 - [ ] Every permission key comes from `PERMISSIONS` (`@/shared/permissions`); no raw string.
 - [ ] The matching backend route calls `requirePerm(...)` with the same key, also on sub-routes
-      (preview, status, export). The UI layers are not the boundary.
+      (preview, status, export). The UI layers are not the boundary. Before the `be` merge,
+      compare with the key in `api.md` or the plan and mark the item "verify after merge".
 - [ ] No new super-admin logic inline: every bypass derives from `isSuperAdminAtom`.
 
 ### 2. Tokens and session (FS02, FA07)

@@ -124,7 +124,8 @@ export const update = (id: number, body: Partial<RequestChargeCategoryDTO>): Pro
 export const remove = (id: number): Promise<{ deleted: number }> => apiFetch<{ deleted: number }>(`${BASE}/${id}`, { method: "DELETE" });
 ```
 
-- Use the method the backend route declares (`PUT` or `PATCH`). Read the route file.
+- Use the method the backend route declares (`PUT` or `PATCH`). Read the route file, or
+  `docs/modules/<module>/api.md` and the plan before the `be` track merges.
 - An action without data returns `Promise<void>`. An export returns `Promise<Blob>` through
   `apiFetchBlob`; save it with `downloadBlob` from `@/lib/utils`.
 - Always go through a service, never `apiFetch` in a component (FA02). The service is also the

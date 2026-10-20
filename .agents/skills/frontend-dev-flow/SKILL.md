@@ -42,9 +42,10 @@ with steps 2–4.
    `app/(application)/master/charge-category/index.tsx`.
 2. Read the contract you consume in `packages/shared/src/<module>/` (request, response, query
    schemas, enums) and the backend route in `apps/api/src/modules/application/<module>/`
-   (path, method, `requirePerm` key). If the shared schema is missing, stop: the contract
-   comes first (flow §6.2, `backend-dev-flow`). The frontend does not wait for the backend
-   service or a running API.
+   (path, method, `requirePerm` key). Before the `be` track merges, the route may not exist yet:
+   take path, method, and key from `docs/modules/<module>/api.md` or the plan. If the shared
+   schema is missing, stop: the contract comes first (flow §6.2, `backend-dev-flow`). The
+   frontend does not wait for the backend service, the routes, or a running API.
 3. Read `references/rules.md` once per session. Other skills cite its rule IDs.
 4. Run `feature-context-load`, or read `docs/modules/<module>/` and the plan in `docs/plans/`.
    Legacy module docs in `docs/App/<module>/` are input only.

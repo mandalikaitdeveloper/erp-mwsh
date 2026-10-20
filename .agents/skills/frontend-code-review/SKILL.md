@@ -58,7 +58,7 @@ you wrote, say so, and be stricter.
 
 | Rule | Check | 🔴 when |
 |---|---|---|
-| FS01 | Each gated screen: route `beforeLoad` `requirePermission(context.store, PERMISSIONS...)`, `<Can perm>` on create, edit, delete, and bulk controls, sidebar `perm:`; the backend route has `requirePerm` with the same key | Any of the three UI layers missing; a raw string key; the UI layer treated as the only check |
+| FS01 | Each gated screen: route `beforeLoad` `requirePermission(context.store, PERMISSIONS...)`, `<Can perm>` on create, edit, delete, and bulk controls, sidebar `perm:`; the backend route has `requirePerm` with the same key (before the `be` merge: the key in `api.md` or the plan; verify the route after the merge) | Any of the three UI layers missing; a raw string key; the UI layer treated as the only check |
 | FA02 | API calls only in `<feature>.service.ts` through `apiFetch` / `apiFetchBlob` | `fetch`, `apiFetch`, or axios in a component, hook, route, or loader |
 | FA03 / FA04 | Layer direction schema → service → queries → hooks → components → routes; no cross-feature `.service.ts` import | A lower layer imports an upper one; `import ... from "@/features/<other>/<other>.service"` |
 | FT02 / FD01 | DTOs, enums, and query schemas from `@erp/shared`; FE schema file holds only `.extend()` form fields | Local `z.object` for a wire shape; re-export file; `ResponseXSchema.extend`; named derivative DTO export; index-signature API type |

@@ -115,11 +115,11 @@ Test-first per `docs/conventions/testing-policy.md`.
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | contract | migration | `apps/api/prisma/schema.prisma` (`<X>SheetSyncFailure`), migration | `sheet-sync`, `backend-database` | D01, D02 | `bunx prisma migrate dev` on the track DB; `bunx prisma generate` | – |
-| T2 | contract | shared contract | `packages/shared/src/<module>/sheet/sheet.schema.ts`, `.schema.test.ts`, `apps/web/.env.example` | `sheet-sync`, `backend-module` | H01, G12 | `cd packages/shared && bun test src/<module>/sheet` (fails first); `bun run check:parity` | T1 |
+| T2 | contract | shared contract | `packages/shared/src/<module>/sheet/sheet.schema.ts`, `.schema.test.ts` | `sheet-sync`, `backend-module` | H01, G12 | `cd packages/shared && bun test src/<module>/sheet` (fails first); `bun run check:parity` | T1 |
 | T3 | be | jobs | `<module>/sheet/{sheet.schema,sheet.utils,sheet.queue,sheet.service,sheet.worker}.ts`, `src/config/{queue,env}.ts`, `src/worker.ts`, `apps/api/src/test/<module>/sheet/` | `sheet-sync`, `backend-jobs`, `backend-testing` | J01–J07, J10, C03, C04, S18 | `bun run --cwd apps/api test src/test/<module>/sheet/` (fails first) | T2 |
 | T4 | be | endpoint | `<module>/sheet/{sheet.controller,sheet.route}.ts`, `<module>.route.ts`, `<module>.service.ts` (enqueue hooks) | `sheet-sync`, `backend-endpoint`, `backend-auth` | S01, S02, H05 | route test 202/404/409/503/401/403 (fails first) | T3 |
 | T5 | fe | api-client | `features/<module>/sheet/{sheet.service,sheet.queries,use.sheet}.ts`, `apps/web/src/test/<module>/sheet/` | `sheet-sync`, `frontend-api-client`, `frontend-testing` | FA02, FA06, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>/sheet` (fails first) | T2 |
-| T6 | fe | ui | `features/<module>/components/<x>-sheet-{link-button,sync-drawer}.tsx`, toolbar | `sheet-sync`, `frontend-ui`, `frontend-auth` | FU01, FU04, FU07, FS01, FS05 | `visual: drawer idle/running/failed/disabled` | T5 |
+| T6 | fe | ui | `features/<module>/components/<x>-sheet-{link-button,sync-drawer}.tsx`, toolbar, `apps/web/.env.example` (`VITE_GOOGLE_<X>_SHEET_URL`) | `sheet-sync`, `frontend-ui`, `frontend-auth` | FU01, FU04, FU07, FS01, FS05 | `visual: drawer idle/running/failed/disabled` | T5 |
 | T7 | docs | docs | `docs/modules/<module>/{api,flow,ui}.md`, Postman, UIT document | `module-documentation` | – | links resolve; `bun run --cwd apps/api postman:validate` | T4, T6 |
 
 ## 7. Checklist
