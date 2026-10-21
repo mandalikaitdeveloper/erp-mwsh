@@ -28,6 +28,17 @@ export const evaluateGroupItems = (items: AnchorGroupCheckItem[], recipeLines: R
         if (item.is_others) reasons.push(`RM ${item.rm_name} bertipe Others`);
     }
 
+    // Index the lines once: by FG (the RM it holds) and by RM (the FG that use it), so each member costs O(its own lines).
+    const rmIdsByFg = new Map<string, Set<string>>();
+    const fgIdsByRm = new Map<string, Set<string>>();
+    const memberFgIds = new Set(items.flatMap((item) => (item.role === "MEMBER" && item.paired_fg_id ? [item.paired_fg_id] : [])));
+    const memberRmIds = new Set(items.filter((item) => item.role === "MEMBER").map((item) => item.rm_id));
+    for (const line of recipeLines) {
+        if (!memberFgIds.has(line.fg_id) && !memberRmIds.has(line.rm_id)) continue;
+        (rmIdsByFg.get(line.fg_id) ?? rmIdsByFg.set(line.fg_id, new Set()).get(line.fg_id)!).add(line.rm_id);
+        (fgIdsByRm.get(line.rm_id) ?? fgIdsByRm.set(line.rm_id, new Set()).get(line.rm_id)!).add(line.fg_id);
+    }
+
     for (const member of items.filter((item) => item.role === "MEMBER")) {
         if (!member.paired_fg_id) {
             reasons.push(`RM ${member.rm_name} belum terhubung ke FG (paired_fg_id kosong)`);
@@ -35,14 +46,14 @@ export const evaluateGroupItems = (items: AnchorGroupCheckItem[], recipeLines: R
         }
         if (member.paired_fg_deleted) reasons.push(`FG pasangan RM ${member.rm_name} sudah dihapus`);
 
-        const ownLines = recipeLines.filter((line) => line.fg_id === member.paired_fg_id);
-        if (!ownLines.some((line) => line.rm_id === member.rm_id)) {
+        const ownRmIds = rmIdsByFg.get(member.paired_fg_id) ?? new Set<string>();
+        if (!ownRmIds.has(member.rm_id)) {
             reasons.push(`Resep FG pasangan tidak memuat RM ${member.rm_name}`);
         }
-        if (ownLines.some((line) => line.rm_id !== member.rm_id && line.rm_id !== anchor?.rm_id)) {
+        if ([...ownRmIds].some((rmId) => rmId !== member.rm_id && rmId !== anchor?.rm_id)) {
             reasons.push(`Resep FG pasangan RM ${member.rm_name} memuat RM selain RM anggota dan anchor grup`);
         }
-        if (recipeLines.some((line) => line.rm_id === member.rm_id && line.fg_id !== member.paired_fg_id)) {
+        if ([...(fgIdsByRm.get(member.rm_id) ?? [])].some((fgId) => fgId !== member.paired_fg_id)) {
             reasons.push(`RM ${member.rm_name} dipakai di resep FG lain`);
         }
     }
