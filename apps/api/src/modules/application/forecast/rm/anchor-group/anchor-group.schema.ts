@@ -1,0 +1,16 @@
+export {
+    RmAnchorRoleSchema,
+    RequestRmAnchorGroupSchema,
+    ParamRmAnchorGroupSchema,
+    QueryRmAnchorGroupSchema,
+    QueryRmAnchorGroupPreviewSchema,
+    ResponseRmAnchorGroupSchema,
+    ResponseRmAnchorGroupPreviewSchema,
+    type RmAnchorRoleDTO,
+    type RequestRmAnchorGroupDTO,
+    type ParamRmAnchorGroupDTO,
+    type QueryRmAnchorGroupDTO,
+    type QueryRmAnchorGroupPreviewDTO,
+    type ResponseRmAnchorGroupDTO,
+    type ResponseRmAnchorGroupPreviewDTO,
+} from "@erp/shared/forecast/rm/anchor-group.schema";

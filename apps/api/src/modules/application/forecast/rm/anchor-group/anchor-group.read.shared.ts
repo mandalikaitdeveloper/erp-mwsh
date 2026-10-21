@@ -1,0 +1,87 @@
+import type { PrismaClient } from "@prisma/client";
+
+export type AnchorGroupReadDb = Pick<PrismaClient, "rmAnchorGroup" | "fGRecipeItem">;
+
+export type AnchorGroupCheckItem = {
+    rm_id: string;
+    rm_name: string;
+    role: "ANCHOR" | "MEMBER";
+    is_others: boolean;
+    rm_deleted: boolean;
+    paired_fg_id: string | null;
+    paired_fg_deleted: boolean;
+};
+
+export type RecipeLine = { fg_id: string; rm_id: string };
+
+/**
+ * BR5, BR5b, and BR6 for one group, as reason texts. An empty list means the
+ * group is valid. The same rules run on save (the reasons become a 409) and on
+ * read (BR6a: an invalid group is inactive).
+ */
+export const evaluateGroupItems = (items: AnchorGroupCheckItem[], recipeLines: RecipeLine[]): string[] => {
+    const reasons: string[] = [];
+    const anchor = items.find((item) => item.role === "ANCHOR");
+
+    for (const item of items) {
+        if (item.rm_deleted) reasons.push(`RM ${item.rm_name} sudah dihapus`);
+        if (item.is_others) reasons.push(`RM ${item.rm_name} bertipe Others`);
+    }
+
+    for (const member of items.filter((item) => item.role === "MEMBER")) {
+        if (!member.paired_fg_id) {
+            reasons.push(`RM ${member.rm_name} belum terhubung ke FG (paired_fg_id kosong)`);
+            continue;
+        }
+        if (member.paired_fg_deleted) reasons.push(`FG pasangan RM ${member.rm_name} sudah dihapus`);
+
+        const ownLines = recipeLines.filter((line) => line.fg_id === member.paired_fg_id);
+        if (!ownLines.some((line) => line.rm_id === member.rm_id)) {
+            reasons.push(`Resep FG pasangan tidak memuat RM ${member.rm_name}`);
+        }
+        if (ownLines.some((line) => line.rm_id !== member.rm_id && line.rm_id !== anchor?.rm_id)) {
+            reasons.push(`Resep FG pasangan RM ${member.rm_name} memuat RM selain RM anggota dan anchor grup`);
+        }
+        if (recipeLines.some((line) => line.rm_id === member.rm_id && line.fg_id !== member.paired_fg_id)) {
+            reasons.push(`RM ${member.rm_name} dipakai di resep FG lain`);
+        }
+    }
+    return reasons;
+};
+
+/** Recipe lines that touch the member RM or the member FG of the given items, in one query. */
+export const loadGroupRecipeLines = async (db: AnchorGroupReadDb, items: AnchorGroupCheckItem[]): Promise<RecipeLine[]> => {
+    const memberRmIds = items.filter((item) => item.role === "MEMBER").map((item) => item.rm_id);
+    const memberFgIds = items.flatMap((item) => (item.role === "MEMBER" && item.paired_fg_id ? [item.paired_fg_id] : []));
+    if (memberRmIds.length === 0) return [];
+    return db.fGRecipeItem.findMany({
+        where: { OR: [{ rm_id: { in: memberRmIds } }, { fg_id: { in: memberFgIds } }] },
+        select: { fg_id: true, rm_id: true },
+    });
+};
+
+type StoredItem = {
+    rm_id: string;
+    role: "ANCHOR" | "MEMBER";
+    rm: { name: string; is_others: boolean; deleted_at: Date | null; paired_fg_id: string | null; paired_fg: { deleted_at: Date | null } | null };
+};
+
+export const toCheckItem = (item: StoredItem): AnchorGroupCheckItem => ({
+    rm_id: item.rm_id,
+    rm_name: item.rm.name,
+    role: item.role,
+    is_others: item.rm.is_others,
+    rm_deleted: item.rm.deleted_at !== null,
+    paired_fg_id: item.rm.paired_fg_id,
+    paired_fg_deleted: item.rm.paired_fg?.deleted_at != null,
+});
+
+/** Validity of several stored groups with one batched recipe query (no query per group). */
+export const evaluateStoredGroups = async (
+    db: AnchorGroupReadDb,
+    groups: Array<{ id: number; items: StoredItem[] }>,
+): Promise<Map<number, string[]>> => {
+    const checks = groups.map((group) => ({ id: group.id, items: group.items.map(toCheckItem) }));
+    const lines = await loadGroupRecipeLines(db, checks.flatMap((group) => group.items));
+    return new Map(checks.map((group) => [group.id, evaluateGroupItems(group.items, lines)]));
+};

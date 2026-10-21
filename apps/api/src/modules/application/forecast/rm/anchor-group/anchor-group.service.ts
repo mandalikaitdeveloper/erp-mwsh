@@ -1,0 +1,217 @@
+import { Prisma } from "@prisma/client";
+import prisma from "../../../../../config/prisma.js";
+import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import {
+    ResponseRmAnchorGroupSchema,
+    type QueryRmAnchorGroupDTO,
+    type RequestRmAnchorGroupDTO,
+    type ResponseRmAnchorGroupDTO,
+} from "./anchor-group.schema.js";
+import {
+    evaluateGroupItems,
+    evaluateStoredGroups,
+    loadGroupRecipeLines,
+    toCheckItem,
+    type AnchorGroupCheckItem,
+} from "./anchor-group.read.shared.js";
+
+const GROUP_INCLUDE = {
+    items: {
+        orderBy: [{ role: "asc" }, { id: "asc" }],
+        include: {
+            rm: {
+                select: {
+                    slug: true,
+                    barcode: true,
+                    name: true,
+                    is_others: true,
+                    deleted_at: true,
+                    paired_fg_id: true,
+                    paired_fg: { select: { deleted_at: true } },
+                },
+            },
+        },
+    },
+} satisfies Prisma.RmAnchorGroupInclude;
+
+type StoredGroup = Prisma.RmAnchorGroupGetPayload<{ include: typeof GROUP_INCLUDE }>;
+
+const nameTaken = () => new ConflictError("Nama grup anchor sudah dipakai");
+const rmTaken = () => new ConflictError("Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain");
+
+const toResponse = (group: StoredGroup, reasons: string[]): ResponseRmAnchorGroupDTO =>
+    ResponseRmAnchorGroupSchema.parse({
+        id: group.id,
+        name: group.name,
+        anchor_unit_label: group.anchor_unit_label,
+        units_per_pack: group.units_per_pack,
+        stock_per_anchor_unit: group.stock_per_anchor_unit.toNumber(),
+        is_valid: reasons.length === 0,
+        invalid_reasons: reasons,
+        items: group.items.map((item) => ({
+            rm_slug: item.rm.slug,
+            rm_barcode: item.rm.barcode,
+            rm_name: item.rm.name,
+            role: item.role,
+            yield_per_anchor_unit: item.yield_per_anchor_unit?.toNumber() ?? null,
+        })),
+        updated_by: group.updated_by,
+        updated_at: group.updated_at,
+    });
+
+const findGroup = async (db: Pick<typeof prisma, "rmAnchorGroup">, id: number): Promise<StoredGroup> => {
+    const group = await db.rmAnchorGroup.findUnique({ where: { id }, include: GROUP_INCLUDE });
+    if (!group) throw new NotFoundError("Grup anchor tidak ditemukan");
+    return group;
+};
+
+export const list = async (query: QueryRmAnchorGroupDTO): Promise<{ items: ResponseRmAnchorGroupDTO[]; total: number; page: number; take: number }> => {
+    const page = query.page ?? 1;
+    const take = query.take ?? 20;
+    const search = query.search?.trim();
+    const where: Prisma.RmAnchorGroupWhereInput = search
+        ? {
+              OR: [
+                  { name: { contains: search, mode: "insensitive" } },
+                  { items: { some: { rm: { OR: [{ name: { contains: search, mode: "insensitive" } }, { barcode: { contains: search, mode: "insensitive" } }] } } } },
+              ],
+          }
+        : {};
+    const [total, groups] = await Promise.all([
+        prisma.rmAnchorGroup.count({ where }),
+        prisma.rmAnchorGroup.findMany({
+            where,
+            orderBy: [{ name: "asc" }, { id: "asc" }],
+            skip: (page - 1) * take,
+            take,
+            include: GROUP_INCLUDE,
+        }),
+    ]);
+    const reasons = await evaluateStoredGroups(prisma, groups);
+    return { items: groups.map((group) => toResponse(group, reasons.get(group.id) ?? [])), total, page, take };
+};
+
+export const detail = async (id: number): Promise<ResponseRmAnchorGroupDTO> => {
+    const group = await findGroup(prisma, id);
+    const reasons = await evaluateStoredGroups(prisma, [group]);
+    return toResponse(group, reasons.get(group.id) ?? []);
+};
+
+type SaveItem = { rm_slug: string; role: "ANCHOR" | "MEMBER"; yield_per_anchor_unit: number | null };
+
+const toSaveItems = (body: RequestRmAnchorGroupDTO): SaveItem[] => [
+    { rm_slug: body.anchor_rm_slug, role: "ANCHOR", yield_per_anchor_unit: null },
+    ...body.members.map((member) => ({ rm_slug: member.rm_slug, role: "MEMBER" as const, yield_per_anchor_unit: member.yield_per_anchor_unit })),
+];
+
+/**
+ * Resolves the RM of a save, locks them FOR SHARE in id order, and checks BR5, BR5b, and BR6.
+ * 404 (missing, deleted RM, deleted member FG) comes before 409 (rule broken, RM already in a group).
+ */
+const prepareItems = async (tx: Prisma.TransactionClient, saveItems: SaveItem[], groupId: number | null) => {
+    const slugs = saveItems.map((item) => item.rm_slug);
+    const rms = await tx.rawMaterial.findMany({
+        where: { slug: { in: slugs } },
+        select: {
+            id: true,
+            slug: true,
+            name: true,
+            is_others: true,
+            deleted_at: true,
+            paired_fg_id: true,
+            paired_fg: { select: { deleted_at: true } },
+        },
+    });
+    const bySlug = new Map(rms.map((rm) => [rm.slug, rm]));
+    const missing = slugs.filter((slug) => !bySlug.has(slug) || bySlug.get(slug)!.deleted_at !== null);
+    if (missing.length > 0) throw new NotFoundError(`RM tidak ditemukan: ${missing.join(", ")}`);
+
+    const checkItems: AnchorGroupCheckItem[] = saveItems.map((item) => {
+        const rm = bySlug.get(item.rm_slug)!;
+        return toCheckItem({ rm_id: rm.id, role: item.role, rm });
+    });
+    const deletedFg = checkItems.filter((item) => item.role === "MEMBER" && item.paired_fg_deleted);
+    if (deletedFg.length > 0) throw new NotFoundError(`FG pasangan sudah dihapus: ${deletedFg.map((item) => item.rm_name).join(", ")}`);
+
+    const rmIds = checkItems.map((item) => item.rm_id).sort();
+    await tx.$queryRaw`SELECT id FROM raw_materials WHERE id IN (${Prisma.join(rmIds)}) ORDER BY id FOR SHARE`;
+
+    const taken = await tx.rmAnchorGroupItem.count({
+        where: { rm_id: { in: rmIds }, ...(groupId === null ? {} : { group_id: { not: groupId } }) },
+    });
+    if (taken > 0) throw rmTaken();
+
+    const reasons = evaluateGroupItems(checkItems, await loadGroupRecipeLines(tx, checkItems));
+    if (reasons.length > 0) throw new ConflictError(reasons.join("; "));
+
+    return saveItems.map((item) => ({
+        rm_id: bySlug.get(item.rm_slug)!.id,
+        role: item.role,
+        yield_per_anchor_unit: item.yield_per_anchor_unit === null ? null : new Prisma.Decimal(item.yield_per_anchor_unit),
+    }));
+};
+
+const groupData = (body: RequestRmAnchorGroupDTO, actorEmail: string) => ({
+    name: body.name,
+    anchor_unit_label: body.anchor_unit_label,
+    units_per_pack: body.units_per_pack,
+    stock_per_anchor_unit: new Prisma.Decimal(body.stock_per_anchor_unit),
+    updated_by: actorEmail,
+});
+
+export const create = async (body: RequestRmAnchorGroupDTO, actorEmail: string): Promise<ResponseRmAnchorGroupDTO> => {
+    try {
+        const id = await prisma.$transaction(async (tx) => {
+            const items = await prepareItems(tx, toSaveItems(body), null);
+            const group = await tx.rmAnchorGroup.create({
+                data: {
+                    ...groupData(body, actorEmail),
+                    items: { create: items.map((item) => ({ ...item, updated_by: actorEmail })) },
+                },
+                select: { id: true },
+            });
+            return group.id;
+        });
+        return await detail(id);
+    } catch (error) {
+        if (isPrismaUniqueError(error)) throw conflictFor(error);
+        throw error;
+    }
+};
+
+export const update = async (id: number, body: RequestRmAnchorGroupDTO, actorEmail: string): Promise<ResponseRmAnchorGroupDTO> => {
+    try {
+        await prisma.$transaction(async (tx) => {
+            const existing = await tx.rmAnchorGroup.findUnique({ where: { id }, select: { id: true } });
+            if (!existing) throw new NotFoundError("Grup anchor tidak ditemukan");
+            const items = await prepareItems(tx, toSaveItems(body), id);
+            await tx.rmAnchorGroupItem.deleteMany({ where: { group_id: id } });
+            await tx.rmAnchorGroup.update({
+                where: { id },
+                data: {
+                    ...groupData(body, actorEmail),
+                    items: { create: items.map((item) => ({ ...item, updated_by: actorEmail })) },
+                },
+            });
+        });
+        return await detail(id);
+    } catch (error) {
+        if (isPrismaUniqueError(error)) throw conflictFor(error);
+        throw error;
+    }
+};
+
+export const remove = async (id: number): Promise<{ id: number; name: string }> => {
+    const group = await prisma.rmAnchorGroup.findUnique({ where: { id }, select: { id: true, name: true } });
+    if (!group) throw new NotFoundError("Grup anchor tidak ditemukan");
+    const { count } = await prisma.rmAnchorGroup.deleteMany({ where: { id } });
+    if (count === 0) throw new NotFoundError("Grup anchor tidak ditemukan");
+    return group;
+};
+
+/** P2002 on the group name is a taken name; on `rm_id` or the anchor index it is a taken RM (BR1, BR2). */
+function conflictFor(error: unknown): ConflictError {
+    const text = JSON.stringify((error as { meta?: unknown }).meta ?? {}) + String((error as Error).message ?? "");
+    return text.includes("name") && !text.includes("rm_id") && !text.includes("rm_anchor_group_items") ? nameTaken() : rmTaken();
+}
