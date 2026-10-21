@@ -97,7 +97,29 @@ export const list = async (query: QueryRmAnchorGroupDTO): Promise<{ items: Respo
         }),
     ]);
     const reasons = await evaluateStoredGroups(prisma, groups);
+    await addOverflowReasons(groups, reasons);
     return { items: groups.map((group) => toResponse(group, reasons.get(group.id) ?? [])), total, page, take };
+};
+
+const OVERFLOW_REASON = "Hasil konversi melebihi batas angka";
+
+/**
+ * BR12: a valid group whose conversion overflows for the current month is inactive on read.
+ * Reads the planning source once for the valid groups of the page; the source skips overflowing groups.
+ */
+const addOverflowReasons = async (groups: StoredGroup[], reasons: Map<number, string[]>): Promise<void> => {
+    const valid = groups.filter((group) => (reasons.get(group.id) ?? []).length === 0);
+    if (valid.length === 0) return;
+    const now = new Date();
+    const overflowGroupIds = new Set<number>();
+    await loadRmPlanningSource(
+        prisma,
+        valid.flatMap((group) => group.items.map((item) => item.rm_id)),
+        { month: now.getUTCMonth() + 1, year: now.getUTCFullYear(), horizon: 2 },
+        undefined,
+        { ignoreOverrides: true, overflowGroupIds },
+    );
+    for (const id of overflowGroupIds) reasons.set(id, [OVERFLOW_REASON]);
 };
 
 export const detail = async (id: number): Promise<ResponseRmAnchorGroupDTO> => {

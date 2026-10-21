@@ -534,7 +534,7 @@ export const getForecastRm = async (
                 month: anchorMonth,
                 year: anchorYear,
                 horizon,
-            }, outletSafetyStock),
+            }, outletSafetyStock, { overflowGroupIds: new Set() }),
             fetchPlanningGroupMap(db, rmIds),
         ]);
         orderedRms.forEach((rm, index) => {

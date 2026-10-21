@@ -173,10 +173,17 @@ export type AnchorGroupContext = {
  * batched recipe query for the validity of all of them. An invalid group is inactive on read
  * (BR6a): it is left out, so its RM follow the plain recipe path.
  */
-export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string[] | null): Promise<AnchorGroupContext[]> => {
+export const loadValidAnchorGroups = async (
+    db: AnchorGroupReadDb,
+    rmIds: string[] | null,
+    excludeGroupIds: ReadonlySet<number> = new Set(),
+): Promise<AnchorGroupContext[]> => {
     if (rmIds !== null && rmIds.length === 0) return [];
     const groups = await db.rmAnchorGroup.findMany({
-        where: rmIds === null ? {} : { items: { some: { rm_id: { in: rmIds } } } },
+        where: {
+            ...(rmIds === null ? {} : { items: { some: { rm_id: { in: rmIds } } } }),
+            ...(excludeGroupIds.size > 0 ? { id: { notIn: [...excludeGroupIds] } } : {}),
+        },
         orderBy: { id: "asc" },
         include: {
             items: {

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { BadRequestError } from "../../../../../lib/errors.js";
 import {
     BOM_ELIGIBLE_FG_STATUSES,
     loadBomProjection,
@@ -60,12 +61,45 @@ export const loadRmPlanningSource = async (
     rmIds: string[],
     period: RmPlanningSourcePeriod,
     outletSafetyStock?: ReadonlyMap<string, number>,
-    options: { ignoreOverrides?: boolean } = {},
+    options: PlanningSourceOptions = {},
+): Promise<Map<string, RmPlanningSourceEntry>> => {
+    // BR12: a group that overflows answers 400 by default. A caller that passes `overflowGroupIds`
+    // reads on without that group: its RM follow the plain path and its id lands in the set.
+    for (;;) {
+        try {
+            return await readRmPlanningSource(db, rmIds, period, outletSafetyStock, options);
+        } catch (error) {
+            const overflow = options.overflowGroupIds;
+            if (!(error instanceof AnchorGroupOverflowError) || !overflow || overflow.has(error.groupId)) throw error;
+            overflow.add(error.groupId);
+        }
+    }
+};
+
+export type PlanningSourceOptions = {
+    ignoreOverrides?: boolean;
+    /** Opt in to skipping overflowing groups; filled with the skipped group ids. */
+    overflowGroupIds?: Set<number>;
+};
+
+/** Overflow of the BOM magnitude guard inside one anchor group (BR12). Still a 400. */
+export class AnchorGroupOverflowError extends BadRequestError {
+    constructor(public readonly groupId: number, cause: BadRequestError) {
+        super(cause.message);
+    }
+}
+
+const readRmPlanningSource = async (
+    db: ForecastRmReadDb,
+    rmIds: string[],
+    period: RmPlanningSourcePeriod,
+    outletSafetyStock: ReadonlyMap<string, number> | undefined,
+    options: PlanningSourceOptions,
 ): Promise<Map<string, RmPlanningSourceEntry>> => {
     const result = new Map<string, RmPlanningSourceEntry>();
     if (rmIds.length === 0) return result;
 
-    const anchorGroups = await loadValidAnchorGroups(db, rmIds);
+    const anchorGroups = await loadValidAnchorGroups(db, rmIds, options.overflowGroupIds);
     const memberAnchorLines = new Set(
         anchorGroups.flatMap((group) => group.members.map((member) => `${member.fg_id}|${group.anchorRmId}`)),
     );
@@ -141,6 +175,16 @@ export const loadRmPlanningSource = async (
     return result;
 };
 
+/** `convertSheets` with the group id attached to an overflow, so a read can skip that group. */
+const convertGroupSheets = (sheets: Prisma.Decimal, group: AnchorGroupContext) => {
+    try {
+        return convertSheets(sheets, group);
+    } catch (error) {
+        if (error instanceof BadRequestError) throw new AnchorGroupOverflowError(group.id, error);
+        throw error;
+    }
+};
+
 /**
  * One batched read for every group: member stock, total open PO, FG opening stock, and member
  * overrides. The anchor entry is rebuilt from the uncovered member need plus the recipe need
@@ -205,8 +249,8 @@ const applyAnchorGroups = async (
                     role: "MEMBER",
                     groupId: group.id,
                     groupName: group.name,
-                    sheets: covered.sheetsMonthly.map((value) => convertSheets(value, group).sheets),
-                    packs: covered.sheetsMonthly.map((value) => convertSheets(value, group).packs),
+                    sheets: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).sheets),
+                    packs: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).packs),
                     pairedFgStock: fgStock,
                     coverageMonths: null,
                     uncovered: covered.uncoveredMonthly.map((value) => value.toNumber()),
@@ -215,8 +259,8 @@ const applyAnchorGroups = async (
         }
 
         const own = result.get(group.anchorRmId);
-        const converted = sheetsMonthly.map((sheets) => convertSheets(sheets, group));
-        const convertedSafety = convertSheets(safetySheets, group);
+        const converted = sheetsMonthly.map((sheets) => convertGroupSheets(sheets, group));
+        const convertedSafety = convertGroupSheets(safetySheets, group);
         result.set(group.anchorRmId, {
             monthly: converted.map((value, index) => new Prisma.Decimal(value.stockUnit).add(own?.monthly[index] ?? ZERO)),
             safety: new Prisma.Decimal(convertedSafety.stockUnit).add(own?.safety ?? ZERO),

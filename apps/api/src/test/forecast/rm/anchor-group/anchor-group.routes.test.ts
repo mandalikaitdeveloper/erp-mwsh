@@ -281,6 +281,47 @@ describe("anchor groups: preview", () => {
 
         expect(res.status).toBe(409);
     });
+
+    test.each([true, false])("AC11: one overflowing group does not fail the list (FG_BOM %p); preview answers 400", async (active) => {
+        await setMode(active);
+        const { anchor, member, fg } = await fixture();
+        // The settings list reads the current month, the planning list reads October 2026.
+        const now = new Date();
+        const periods = [{ month: 10, year: 2026 }, { month: now.getUTCMonth() + 1, year: now.getUTCFullYear() }];
+        for (const { month, year } of periods.filter((p, i) => periods.findIndex((q) => q.month === p.month && q.year === p.year) === i)) {
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, month, year,
+                    base_forecast: new Prisma.Decimal(1_000_000_000_000), final_forecast: new Prisma.Decimal(1_000_000_000_000),
+                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                    forecast_for: monthDate(month, year), generated_in: monthDate(month, year),
+                },
+            });
+        }
+        const group = await prisma.rmAnchorGroup.create({
+            data: {
+                name: `${GROUP_PREFIX} overflow`,
+                anchor_unit_label: "lembar",
+                units_per_pack: 100,
+                stock_per_anchor_unit: new Prisma.Decimal(1),
+                items: {
+                    create: [
+                        { rm_id: anchor.id, role: "ANCHOR" },
+                        { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal("0.000001") },
+                    ],
+                },
+            },
+        });
+
+        const list = await app.request("/api/app/forecast/rm?group=TESTER&visibility=ALL&start_month=10&start_year=2026&horizon=2", { headers: auth(rmReadToken) });
+        expect(list.status).toBe(200);
+
+        const settings = ListEnvelopeSchema.parse(await (await app.request(`${BASE}?search=${encodeURIComponent(group.name)}`, { headers: auth(rmReadToken) })).json());
+        expect(settings.data.items[0]).toMatchObject({ is_valid: false });
+        expect(settings.data.items[0]!.invalid_reasons).toContain("Hasil konversi melebihi batas angka");
+
+        expect((await app.request(`${BASE}/${group.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) })).status).toBe(400);
+    });
 });
 
 describe("anchor groups: abuse cases", () => {
