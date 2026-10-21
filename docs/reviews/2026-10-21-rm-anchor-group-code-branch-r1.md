@@ -48,3 +48,7 @@ Limitations: Tanpa git, perubahan file, tes, gate, browser, atau eksekusi migrat
 - B1 accepted (medium). Owner be: the RM-taken conflict carries the slugs that are taken; owner fe: the form maps them to the anchor field or the member rows. Implemented as a 409 ConflictError whose message stays human-readable plus a structured `details` list `{ path: ["members", i, "rm_slug"] | ["anchor_rm_slug"], message }`; the error handler forwards `details` for every AppError that has them.
 - B2 accepted (low). Owner fe: the URL schema validates `search` per section (max 100 for FG Grouping, 150 for Grup Anchor).
 - B3, B4 accepted (low). Owner docs (orchestrator): fix api.md error codes and the RBAC grant text.
+
+## Fix result (head d2f5a2b33f230810c8ca74a2614d05f0990e0bf4)
+
+B1 be `af975c6a` (ConflictError details + handler forward + member/anchor paths); B1 fe `b35867aa` (fixture uses the real BE body, message on the right field); B2 `bb1938c2` (search max per section); B3/B4 docs in api.md. Orchestrator check on this SHA: web typecheck 0; web test:logic forecast+layout 456 pass; web test:ui forecast 443 pass; api forecast/rm + middleware 392 pass; check:security PASS; check:parity --strict 0.
