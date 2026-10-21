@@ -70,6 +70,7 @@ const toResponse = (group: StoredGroup, reasons: string[]): ResponseRmAnchorGrou
         anchor_unit_label: group.anchor_unit_label,
         units_per_pack: group.units_per_pack,
         stock_per_anchor_unit: group.stock_per_anchor_unit.toNumber(),
+        safety_percentage: group.safety_percentage.toNumber(),
         is_valid: reasons.length === 0,
         invalid_reasons: reasons,
         items: group.items.map((item) => ({
@@ -273,6 +274,7 @@ const groupData = (body: RequestRmAnchorGroupDTO, actorEmail: string) => ({
     anchor_unit_label: body.anchor_unit_label,
     units_per_pack: body.units_per_pack,
     stock_per_anchor_unit: new Prisma.Decimal(body.stock_per_anchor_unit),
+    safety_percentage: new Prisma.Decimal(body.safety_percentage),
     updated_by: actorEmail,
 });
 

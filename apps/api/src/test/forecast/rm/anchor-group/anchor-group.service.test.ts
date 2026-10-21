@@ -76,6 +76,7 @@ function body(anchorSlug: string, memberSlugs: string[], overrides: Partial<Requ
         anchor_unit_label: "lembar",
         units_per_pack: 100,
         stock_per_anchor_unit: 0.35714286,
+        safety_percentage: 25,
         members: memberSlugs.map((rm_slug) => ({ rm_slug, yield_per_anchor_unit: 256 })),
         ...overrides,
     };
@@ -100,6 +101,24 @@ describe("anchor-group service: create", () => {
             [anchor.slug, "ANCHOR", null],
             [member.rm.slug, "MEMBER", 256],
         ]);
+    });
+
+    test("BR14: safety_percentage is stored, returned by create, detail, and list, and changed by update", async () => {
+        const anchor = await createRm();
+        const member = await createMember();
+
+        const created = await anchorGroupService.create(body(anchor.slug, [member.rm.slug], { safety_percentage: 37.5 }), ACTOR);
+        expect(created.safety_percentage).toBe(37.5);
+        expect((await anchorGroupService.detail(created.id)).safety_percentage).toBe(37.5);
+        const listed = await anchorGroupService.list({ search: created.name } as Parameters<typeof anchorGroupService.list>[0]);
+        expect(listed.items.find((item) => item.id === created.id)?.safety_percentage).toBe(37.5);
+
+        const updated = await anchorGroupService.update(
+            created.id,
+            body(anchor.slug, [member.rm.slug], { name: created.name, safety_percentage: 0 }),
+            ACTOR,
+        );
+        expect(updated.safety_percentage).toBe(0);
     });
 
     test("accepts a member FG recipe that also holds the group anchor RM", async () => {
