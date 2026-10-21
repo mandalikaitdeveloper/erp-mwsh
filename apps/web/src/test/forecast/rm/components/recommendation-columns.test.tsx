@@ -292,3 +292,70 @@ test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, memb
     const coverageCell = screen.getByTestId("anchor_coverage_months");
     expect(coverageCell.textContent).toContain("2,5 bln");
 });
+
+type AnchorInfo = NonNullable<NonNullable<ResponseForecastRmDTO["planning"]>["anchor"]>;
+
+test("TESTER tab shows 'Minimum beli' on ANCHOR rows only, empty on MEMBER rows and null (AC13)", () => {
+    const base: ResponseForecastRmDTO = {
+        ...rowData,
+        planning: {
+            source: "FG_BOM",
+            group: "TESTER",
+            supplier_priority_valid: true,
+            work_order_id: null,
+            hidden_at: null,
+            effective_horizon: 1,
+            monthly: [],
+            safety_stock: 0,
+            safety_stock_outlet: 0,
+            total_safety_stock: 0,
+            total_need: 0,
+            total_need_two_months: 0,
+            recommendation_quantity: 0,
+            anchor: {
+                role: "ANCHOR",
+                group_id: 1,
+                group_name: "Grup Kertas",
+                sheets: 100,
+                packs: 1,
+                paired_fg_stock: 0,
+                coverage_months: 0,
+                anchor_overridden: false,
+                minimum_order_packs: 20,
+                minimum_order_stock_quantity: 714.29,
+            },
+        },
+    };
+    const withAnchor = (patch: Partial<AnchorInfo>): ResponseForecastRmDTO => ({
+        ...base,
+        planning: { ...base.planning!, anchor: { ...base.planning!.anchor!, ...patch } },
+    });
+    const options = {
+        periods: [{ month: 1, year: 2026 }],
+        fgForecastActive: true,
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(),
+        onEditHorizon: vi.fn(),
+        onEditNeed: vi.fn(),
+    };
+
+    expect(getRmRecommendationColumns({ ...options, group: "FFO" }).map((c) => c.id)).not.toContain("anchor_minimum_order");
+
+    function MinimumTable({ row }: { row: ResponseForecastRmDTO }) {
+        const columns = getRmRecommendationColumns({ ...options, group: "TESTER" });
+        const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
+        return <table><thead>{table.getHeaderGroups().map(g => <tr key={g.id}>{g.headers.map(h => <th key={h.id}>{flexRender(h.column.columnDef.header, h.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+    }
+
+    const { rerender } = render(<MinimumTable row={withAnchor({})} />);
+    expect(screen.getByRole("columnheader", { name: "Minimum beli" })).toBeTruthy();
+    expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("20 pack · 714,29 satuan stok RM");
+
+    rerender(<MinimumTable row={withAnchor({ role: "MEMBER" })} />);
+    expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("");
+
+    rerender(<MinimumTable row={withAnchor({ minimum_order_packs: null, minimum_order_stock_quantity: null })} />);
+    expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("");
+});
