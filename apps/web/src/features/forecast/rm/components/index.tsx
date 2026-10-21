@@ -157,6 +157,7 @@ export function ForecastRmList() {
           const options: Parameters<typeof getForecastRmColumns>[0] = {
             periods,
             planningMode: Boolean(table.group),
+            group: table.group,
             onEditNeed: (row, period) => setNeedTarget({ row, period }),
             onEditSafetyRatio: setSafetyRatioRow,
             onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
@@ -171,7 +172,7 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.rm_slug, rm_name: row.rm_name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); } }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); } }) : getForecastRmColumns(options);
         },
         [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths],
     );

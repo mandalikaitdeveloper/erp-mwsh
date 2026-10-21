@@ -123,6 +123,7 @@ function AnchorRoleTable({ row }: { row: ResponseForecastRmDTO }) {
     const columns = getRmRecommendationColumns({
         periods: [{ month: 1, year: 2026 }],
         fgForecastActive: true,
+        group: "TESTER",
         onEditSafetyRatio: vi.fn(),
         onRunRow: vi.fn(),
         onResetRow: vi.fn(),
@@ -198,4 +199,92 @@ test("renders anchor and member role labels via RM_ANCHOR_ROLE_LABELS", () => {
     rerender(<AnchorRoleTable row={memberRow} />);
     expect(screen.getByText("Member")).toBeTruthy();
     expect(screen.queryByText("Anchor di-override")).toBeNull();
+});
+
+test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, member row shows coverage (A1.4 step 3)", () => {
+    const testerRow: ResponseForecastRmDTO = {
+        ...rowData,
+        planning: {
+            source: "FG_BOM",
+            group: "TESTER",
+            supplier_priority_valid: true,
+            work_order_id: null,
+            hidden_at: null,
+            effective_horizon: 1,
+            monthly: [{ month: 1, year: 2026, source_need: 100, override_need: null, effective_need: 100, locked: false }],
+            safety_stock: 10,
+            safety_stock_outlet: 0,
+            total_safety_stock: 10,
+            total_need: 100,
+            total_need_two_months: 100,
+            recommendation_quantity: 45,
+            anchor: {
+                role: "MEMBER",
+                group_id: 1,
+                group_name: "Kertas Absorb 0.6MM",
+                sheets: 500,
+                packs: 5,
+                paired_fg_stock: 1200,
+                coverage_months: 2.5,
+                anchor_overridden: false,
+            },
+        },
+    };
+
+    // In FFO tab: none of the 6 columns exist
+    const ffoColumns = getRmRecommendationColumns({
+        periods: [{ month: 1, year: 2026 }],
+        fgForecastActive: true,
+        group: "FFO",
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(),
+        onEditHorizon: vi.fn(),
+        onEditNeed: vi.fn(),
+    });
+    const ffoIds = ffoColumns.map((c) => c.id);
+    expect(ffoIds).not.toContain("anchor_group");
+    expect(ffoIds).not.toContain("anchor_role");
+    expect(ffoIds).not.toContain("anchor_sheets");
+    expect(ffoIds).not.toContain("anchor_packs");
+    expect(ffoIds).not.toContain("anchor_paired_fg_stock");
+    expect(ffoIds).not.toContain("anchor_coverage_months");
+
+    // In TESTER tab: all 6 columns exist
+    const testerColumns = getRmRecommendationColumns({
+        periods: [{ month: 1, year: 2026 }],
+        fgForecastActive: true,
+        group: "TESTER",
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(),
+        onEditHorizon: vi.fn(),
+        onEditNeed: vi.fn(),
+    });
+    const testerIds = testerColumns.map((c) => c.id);
+    expect(testerIds).toContain("anchor_group");
+    expect(testerIds).toContain("anchor_role");
+    expect(testerIds).toContain("anchor_sheets");
+    expect(testerIds).toContain("anchor_packs");
+    expect(testerIds).toContain("anchor_paired_fg_stock");
+    expect(testerIds).toContain("anchor_coverage_months");
+
+    // Render table with TESTER columns and check that member row shows coverage
+    function TesterTable() {
+        const table = useReactTable({ data: [testerRow], columns: testerColumns, getCoreRowModel: getCoreRowModel() });
+        return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+    }
+
+    render(<TesterTable />);
+    expect(screen.getByRole("columnheader", { name: "Grup" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Peran" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Lembar" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Pack" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Stok FG pasangan" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Coverage (bln)" })).toBeTruthy();
+
+    const coverageCell = screen.getByTestId("anchor_coverage_months");
+    expect(coverageCell.textContent).toContain("2,5 bln");
 });

@@ -40,13 +40,14 @@ const row: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function PlanningTable({ planningMode = false, planning, openPoQuantity, openPoMonthly = [], openPoPeriods = [], onOpenPoCell }: {
+function PlanningTable({ planningMode = false, planning, openPoQuantity, openPoMonthly = [], openPoPeriods = [], onOpenPoCell, group }: {
     planningMode?: boolean;
     planning?: ResponseForecastRmDTO["planning"];
     openPoQuantity: number;
     openPoMonthly?: ResponseForecastRmDTO["open_po_monthly"];
     openPoPeriods?: { month: number; year: number }[];
     onOpenPoCell?: (row: ResponseForecastRmDTO, period: { month: number; year: number }) => void;
+    group?: string;
 }) {
     const columns = getPlanningColumns({
         planningMode,
@@ -54,6 +55,7 @@ function PlanningTable({ planningMode = false, planning, openPoQuantity, openPoM
         onWorkOrder: vi.fn(),
         openPoPeriods,
         onOpenPoCell,
+        group,
     });
     const table = useReactTable({
         data: [{ ...row, planning, open_po_quantity: openPoQuantity, open_po_monthly: openPoMonthly, available_stock: 40 + openPoQuantity }],
@@ -99,6 +101,22 @@ describe("getPlanningColumns Open PO grid", () => {
 });
 
 describe("getPlanningColumns anchor group columns", () => {
+    test("hides anchor group columns in FFO tab even in planningMode (A1.4 step 3)", () => {
+        const columns = getPlanningColumns({
+            planningMode: true,
+            periodsLength: 1,
+            onWorkOrder: vi.fn(),
+            group: "FFO",
+        });
+        const columnIds = columns.map((c) => c.id);
+        expect(columnIds).not.toContain("anchor_group");
+        expect(columnIds).not.toContain("anchor_role");
+        expect(columnIds).not.toContain("anchor_sheets");
+        expect(columnIds).not.toContain("anchor_packs");
+        expect(columnIds).not.toContain("anchor_paired_fg_stock");
+        expect(columnIds).not.toContain("anchor_coverage_months");
+    });
+
     test("renders group, role, sheets, packs, paired stock, coverage, and override badge for anchor RM", () => {
         const anchorPlanning = {
             source: "FG_BOM" as const,
@@ -125,7 +143,7 @@ describe("getPlanningColumns anchor group columns", () => {
         };
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <PlanningTable planningMode planning={anchorPlanning} openPoQuantity={0} />
+                <PlanningTable planningMode planning={anchorPlanning} openPoQuantity={0} group="TESTER" />
             </QueryClientProvider>
         );
         expect(screen.getByText("Kertas Absorb 0.6MM")).toBeTruthy();
@@ -161,7 +179,7 @@ describe("getPlanningColumns anchor group columns", () => {
         };
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <PlanningTable planningMode planning={memberPlanning} openPoQuantity={0} />
+                <PlanningTable planningMode planning={memberPlanning} openPoQuantity={0} group="TESTER" />
             </QueryClientProvider>
         );
         expect(screen.getByText("Member")).toBeTruthy();

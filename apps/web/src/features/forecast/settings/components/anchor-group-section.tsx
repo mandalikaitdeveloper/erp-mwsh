@@ -118,6 +118,18 @@ export function AnchorGroupSection() {
             ),
         },
         {
+            id: "safety_percentage",
+            accessorKey: "safety_percentage",
+            header: () => <div className="text-right">% Safety</div>,
+            cell: ({ row }) => (
+                <div className="text-right font-mono tabular-nums text-foreground">
+                    {row.original.safety_percentage != null
+                        ? `${formatQuantity(row.original.safety_percentage, 2)}%`
+                        : "—"}
+                </div>
+            ),
+        },
+        {
             id: "members",
             header: () => <div className="text-right">Member</div>,
             cell: ({ row }) => {
