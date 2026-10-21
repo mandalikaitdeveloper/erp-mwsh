@@ -166,3 +166,20 @@ Change brief: the planner should not compute 5000 ÷ 14000 by hand. The form tak
 | A2.3 | be | service | `apps/api/src/modules/application/forecast/rm/anchor-group/` (return the new fields, minimum order in the stock unit), `apps/api/src/modules/application/forecast/rm/internal/rm-planning.source.shared.ts` (anchor minimum order on the row), tests | `backend-module`, `backend-testing` | BR16, BR17, S10 | `bun run --cwd apps/api test src/test/forecast/rm/` — fail first: AC13 (derivation, 422 out of bounds after rounding, minimum order 20 → 714.29, clear with null, recommendation and supplier `min_buy` unchanged), AC14 (edit-save keeps 0.357142857) | A2.2b |
 | A2.4 | fe | form + ui | `apps/web/src/features/forecast/settings/` (minimum order field with clear, derived preview text "1 lembar = … KG · 1 pack = … KG"), `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx` (minimum order on the anchor row), tests | `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FU01 | `bun run --cwd apps/web test:logic src/test/forecast/settings` (converter: reference fields, clear minimum to null — fail first); `bun run --cwd apps/web test:ui src/test/forecast` (AC13 display — fail first) | A2.2b |
 | A2.5 | docs | docs | `docs/modules/forecast/anchor-group/`, Postman body, UIT | `module-documentation` | – | `postman:validate` | A2.3, A2.4 |
+
+### Ledger A1–A2
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| REVIEW A1 | design+plan | codex:gpt-6.1-sol (low) | `3a49b5e1` → `84ec748c` | `codex exec -s read-only` | 0 | r1, r2 REVISE; r3 APPROVED |
+| BUILD | A1.1–A1.2 | claude:sonnet | `e2090113` → `6c9e1fc4` | migrate deploy, test:migration, shared gate | 0 | 142 / 886 pass |
+| BUILD | A1.3 | claude:sonnet | `6c9e1fc4` → `52873e04` | `test src/test/forecast/` | 0 | 1071 pass; typecheck fix |
+| BUILD | A1.4 | agy:gemini-3.8-flash-high | `6c9e1fc4` → `91ff7ed7` | test:logic, test:ui settings + rm | 0 | first launch stalled 90 min (lost background task); relaunched with foreground tests |
+| REVIEW A2 | design+plan | codex:gpt-6.1-sol (low) | `506bbeba` → `0ffff03b` | `codex exec -s read-only` | 0 | r1, r2 REVISE; r3 APPROVED |
+| BUILD | A2.1–A2.2b | claude:sonnet | `a5ff884a` → `62249d7b` | test:migration, shared gate, anchor tests | 0 | 149 / 891 / 139 pass |
+| CODE A1+A2 r1 | – | codex:gpt-6.1-sol (low) | `62249d7b` | `codex exec -s read-only` | 0 | REVISE D1–D3 |
+| FIX | D1–D3 | claude:sonnet | `62249d7b` → `0d611de5`…`c0fd0f8b` | anchor tests, rm ui, settings logic | 0 | D1/D3 with neutral unit label (no contract change) |
+| CODE A1+A2 r2 | – | codex:gpt-6.1-sol (low) | `a729f08d` | `codex exec -s read-only` | 0 | REVISE D4 medium (test text), D3 low accepted; cap 2 reached |
+| FIX | D4 | claude:sonnet | `a729f08d` → `f0d0afe0` | settings ui | 0 | 195/195 |
+| VERIFY | branch | orchestrator | `975d6466` | api gate; shared gate; parity --strict; web check; web logic; web ui; api test (local `flamboyan_test`); test:migration; web build; check:security | 0 except web ui | api 3894 pass; migration 152; shared 891; web logic 1737; web ui 1128/1129 (`qc/handover`, fails on main too); security PASS |
+| ENV | dev DB | orchestrator | – | migrate deploy, seed, groups | 0 | dev on remote Prisma Postgres (`db.prisma.io`, direct host); groups 0.6MM (140 pack = 5000 KG, min 20 pack) and 0.4MM valid |

@@ -55,10 +55,10 @@ set and in bounds.
 | `yield_per_anchor_unit` | `Decimal(18,6)` | > 0, ≤ 1,000,000 |
 | `stock_per_anchor_unit` | `Decimal(18,9)` | > 0, ≤ 1,000,000 |
 | `units_per_pack` | `Int` | 1–100,000 |
-| `safety_percentage` | `Decimal(5,2)` | 0–200, default 25 (addendum A1) |
-| `reference_packs` | `Int` | 1–100,000 (addendum A2) |
-| `reference_stock_quantity` | `Decimal(24,9)` | > 0, ≤ 100,000,000,000 (addendum A2; scale 9 keeps the backfill exact) |
-| `minimum_order_packs` | `Int?` | 1–100,000, nullable (addendum A2) |
+| `safety_percentage` | `Decimal(5,2)` | 0–200, default 25 |
+| `reference_packs` | `Int` | 1–100,000 |
+| `reference_stock_quantity` | `Decimal(24,9)` | > 0, ≤ 100,000,000,000 (scale 9 keeps the backfill exact) |
+| `minimum_order_packs` | `Int?` | 1–100,000, nullable |
 | `stock_per_anchor_unit` | derived, stored | = `reference_stock_quantity` ÷ (`reference_packs` × `units_per_pack`), rounded half-up to 9 decimals and stored by the server at save (BR16). Stored because every read uses it |
 
 Backfill (A2.1): `reference_packs` = 1 and `reference_stock_quantity` = `stock_per_anchor_unit` × `units_per_pack`. With scale 9 this is exact, so the derived value equals the saved one (AC14).
