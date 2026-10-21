@@ -85,6 +85,25 @@ describe("planBackfill", () => {
     });
 });
 
+describe("planBackfill: unmatched", () => {
+    test("C10: an RM without an FG of the same code is reported as unmatched", async () => {
+        await createRm("BFPR-LONELY");
+        await createRm("BFPR-DELETED-LONELY", { deleted: true });
+        await createRm("BFPR-OTHERS-LONELY", { others: true });
+        const paired = await createFg("BFPR-ALREADY");
+        await createRm("BFPR-ALREADY-RM", { pairedFgId: paired.id });
+
+        const plan = mine(await planBackfill(prisma));
+
+        expect(plan.pairs).toEqual([]);
+        const reasons = new Map(plan.skipped.map((entry) => [entry.code, entry.reason]));
+        expect(reasons.get("BFPR-LONELY")).toBe("unmatched");
+        expect(reasons.has("BFPR-DELETED-LONELY")).toBe(false);
+        expect(reasons.has("BFPR-OTHERS-LONELY")).toBe(false);
+        expect(reasons.has("BFPR-ALREADY-RM")).toBe(false);
+    });
+});
+
 describe("applyBackfill", () => {
     test("a dry run writes 0 rows", async () => {
         await createFg("BFPR-DRY");

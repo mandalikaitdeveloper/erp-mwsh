@@ -59,6 +59,19 @@ export const planBackfill = async (db: BackfillDb): Promise<BackfillPlan> => {
         else if (row.rm_grouped) skip("RM sudah menjadi item grup anchor");
         else plan.pairs.push({ rm_id: row.rm_ids[0]!, fg_id: row.fg_ids[0]!, code: row.code });
     }
+
+    // Regular, live, unpaired RM that no FG matches by code: reported so the operator can pair them by hand.
+    const unmatched = await db.$queryRaw<Array<{ code: string }>>`
+        SELECT DISTINCT UPPER(TRIM(rm.barcode)) AS code
+        FROM raw_materials rm
+        WHERE rm.barcode IS NOT NULL
+          AND rm.deleted_at IS NULL
+          AND rm.is_others = false
+          AND rm.paired_fg_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM finish_goods fg WHERE UPPER(TRIM(fg.code)) = UPPER(TRIM(rm.barcode)))
+        ORDER BY 1
+    `;
+    for (const row of unmatched) plan.skipped.push({ code: row.code, reason: "unmatched" });
     return plan;
 };
 
