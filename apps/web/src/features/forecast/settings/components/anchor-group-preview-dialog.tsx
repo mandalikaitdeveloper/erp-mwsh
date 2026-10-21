@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatNumber } from "@/lib/utils";
+import { formatNumber, formatQuantity } from "@/lib/utils";
 import { useAnchorGroupPreview } from "@/features/forecast/settings/use.anchor-group";
 
 const MONTH_NAMES = [
@@ -52,12 +52,19 @@ export function AnchorGroupPreviewDialog({
 
                 <div className="flex items-center gap-3 py-2">
                     <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-muted-foreground">Bulan:</span>
+                        <label htmlFor="preview-month-select" id="preview-month-label" className="text-xs font-semibold text-muted-foreground">
+                            Bulan:
+                        </label>
                         <Select
                             value={String(month)}
                             onValueChange={(val) => setMonth(Number(val))}
                         >
-                            <SelectTrigger className="h-8 w-24 text-xs">
+                            <SelectTrigger
+                                id="preview-month-select"
+                                aria-labelledby="preview-month-label"
+                                aria-label="Bulan"
+                                className="h-8 w-24 text-xs"
+                            >
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -71,12 +78,19 @@ export function AnchorGroupPreviewDialog({
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-muted-foreground">Tahun:</span>
+                        <label htmlFor="preview-year-select" id="preview-year-label" className="text-xs font-semibold text-muted-foreground">
+                            Tahun:
+                        </label>
                         <Select
                             value={String(year)}
                             onValueChange={(val) => setYear(Number(val))}
                         >
-                            <SelectTrigger className="h-8 w-28 text-xs">
+                            <SelectTrigger
+                                id="preview-year-select"
+                                aria-labelledby="preview-year-label"
+                                aria-label="Tahun"
+                                className="h-8 w-28 text-xs"
+                            >
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -137,7 +151,7 @@ export function AnchorGroupPreviewDialog({
                                                     {formatNumber(member.rm_uncovered_need)}
                                                 </TableCell>
                                                 <TableCell className="text-right font-mono text-xs tabular-nums text-foreground">
-                                                    {formatNumber(member.sheets)}
+                                                    {formatQuantity(member.sheets, 2)}
                                                 </TableCell>
                                             </TableRow>
                                         ))
@@ -148,9 +162,9 @@ export function AnchorGroupPreviewDialog({
 
                         <div className="rounded-md border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
                             <span className="font-semibold text-foreground">Total anchor: </span>
-                            {formatNumber(preview.anchor.sheets)} {preview.anchor_unit_label} ·{" "}
-                            {formatNumber(preview.anchor.packs)} pack ·{" "}
-                            {formatNumber(preview.anchor.stock_unit_need)} KG
+                            {formatQuantity(preview.anchor.sheets, 2)} {preview.anchor_unit_label} ·{" "}
+                            {formatQuantity(preview.anchor.packs, 2)} pack ·{" "}
+                            {formatQuantity(preview.anchor.stock_unit_need, 2)} satuan stok RM
                         </div>
                     </div>
                 )}
