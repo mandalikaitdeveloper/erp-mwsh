@@ -48,6 +48,7 @@ const mockData: ResponseRmAnchorGroupDTO[] = [
         anchor_unit_label: "lembar",
         units_per_pack: 100,
         stock_per_anchor_unit: 5000,
+        safety_percentage: 25,
         is_valid: true,
         invalid_reasons: [],
         items: [
@@ -75,6 +76,7 @@ const mockData: ResponseRmAnchorGroupDTO[] = [
         anchor_unit_label: "lembar",
         units_per_pack: 50,
         stock_per_anchor_unit: 1000,
+        safety_percentage: 25,
         is_valid: false,
         invalid_reasons: ["RM anchor tidak memiliki stok", "Yield tidak valid"],
         items: [],
@@ -116,6 +118,7 @@ const hookState = vi.hoisted((): HookState => ({
                 anchor_unit_label: "lembar",
                 units_per_pack: 100,
                 stock_per_anchor_unit: 5000,
+                safety_percentage: 25,
                 is_valid: true,
                 invalid_reasons: [],
                 items: [
@@ -143,6 +146,7 @@ const hookState = vi.hoisted((): HookState => ({
                 anchor_unit_label: "lembar",
                 units_per_pack: 50,
                 stock_per_anchor_unit: 1000,
+                safety_percentage: 25,
                 is_valid: false,
                 invalid_reasons: ["RM anchor tidak memiliki stok", "Yield tidak valid"],
                 items: [],
@@ -335,5 +339,25 @@ describe("AnchorGroupSection", () => {
         // Regression: values > 100 fail the URL schema
         expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 250 }).success).toBe(false);
         expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 500 }).success).toBe(false);
+    });
+
+    test("renders % Safety column header and value (A1.4 step 2)", () => {
+        hookState.data = {
+            items: [
+                {
+                    ...mockData[0],
+                    safety_percentage: 25,
+                },
+            ],
+            total: 1,
+            page: 1,
+            take: 20,
+            query: {},
+        };
+
+        renderWithProviders(<AnchorGroupSection />);
+
+        expect(screen.getByText("% Safety")).toBeTruthy();
+        expect(screen.getByText("25%")).toBeTruthy();
     });
 });
