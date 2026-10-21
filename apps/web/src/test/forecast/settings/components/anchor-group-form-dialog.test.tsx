@@ -9,20 +9,34 @@ import { ApiClientError } from "@/lib/api";
 
 const createMutateMock = vi.fn();
 const updateMutateMock = vi.fn();
-let hookPending = false;
+let activeRequests = 0;
 
 vi.mock("@/features/forecast/settings/use.anchor-group", () => ({
     useFormAnchorGroup: () => ({
         create: {
-            mutateAsync: createMutateMock,
+            mutateAsync: vi.fn(async (...args: unknown[]) => {
+                activeRequests += 1;
+                try {
+                    return await createMutateMock(...args);
+                } finally {
+                    activeRequests -= 1;
+                }
+            }),
             get isPending() {
-                return hookPending;
+                return activeRequests > 0;
             },
         },
         update: {
-            mutateAsync: updateMutateMock,
+            mutateAsync: vi.fn(async (...args: unknown[]) => {
+                activeRequests += 1;
+                try {
+                    return await updateMutateMock(...args);
+                } finally {
+                    activeRequests -= 1;
+                }
+            }),
             get isPending() {
-                return hookPending;
+                return activeRequests > 0;
             },
         },
     }),
@@ -74,19 +88,20 @@ function renderWithProviders(ui: ReactNode) {
         defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
     const store = createStore();
-    return render(
+    const Wrapper = ({ children }: { children: ReactNode }) => (
         <JotaiProvider store={store}>
             <QueryClientProvider client={queryClient}>
-                {ui}
+                {children}
             </QueryClientProvider>
-        </JotaiProvider>,
+        </JotaiProvider>
     );
+    return render(ui, { wrapper: Wrapper });
 }
 
 describe("AnchorGroupFormDialog", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        hookPending = false;
+        activeRequests = 0;
         capturedPickerProps.length = 0;
     });
 
@@ -295,23 +310,103 @@ describe("AnchorGroupFormDialog", () => {
         });
     });
 
-    test("blocks dialog close and disables buttons while pending (C13)", async () => {
-        hookPending = true;
-        const onOpenChange = vi.fn();
+    test("submits with a pending promise, blocks close on Escape and X button, and closes only for original session (C13)", async () => {
+        let resolveCreate!: (value: unknown) => void;
+        const pendingPromise = new Promise((resolve) => {
+            resolveCreate = resolve;
+        });
+        createMutateMock.mockReturnValueOnce(pendingPromise);
 
+        const onOpenChange = vi.fn();
+        const { rerender } = renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={onOpenChange} />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Pending" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
+
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
+        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        // Buttons must become disabled while request is pending
+        await waitFor(() => {
+            expect(screen.getByRole("button", { name: "Menyimpan…" })).toBeTruthy();
+        });
+        expect(screen.getByRole("button", { name: "Batal" }).hasAttribute("disabled")).toBe(true);
+        expect(screen.getByRole("button", { name: "Menyimpan…" }).hasAttribute("disabled")).toBe(true);
+
+        // Press Escape and click X close button while pending
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" });
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+        // Dialog must remain open
+        expect(onOpenChange).not.toHaveBeenCalled();
+
+        // Advance session by closing and reopening the dialog
+        rerender(<AnchorGroupFormDialog open={false} onOpenChange={onOpenChange} />);
+        rerender(<AnchorGroupFormDialog open={true} onOpenChange={onOpenChange} />);
+
+        // Resolve the stale promise from the first session
+        resolveCreate({ id: 1 });
+        await new Promise((r) => setTimeout(r, 50));
+
+        // onOpenChange(false) must NOT be called for the new session
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    test("submits with a pending promise and closes dialog when original session resolves (C13)", async () => {
+        let resolveCreate!: (value: unknown) => void;
+        const pendingPromise = new Promise((resolve) => {
+            resolveCreate = resolve;
+        });
+        createMutateMock.mockReturnValueOnce(pendingPromise);
+
+        const onOpenChange = vi.fn();
         renderWithProviders(
             <AnchorGroupFormDialog open={true} onOpenChange={onOpenChange} />,
         );
 
-        const batalButton = screen.getByRole("button", { name: "Batal" });
-        const simpanButton = screen.getByRole("button", { name: "Menyimpan…" });
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Pending Selesai" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
 
-        expect(batalButton.hasAttribute("disabled")).toBe(true);
-        expect(simpanButton.hasAttribute("disabled")).toBe(true);
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
-        // Try to trigger close via Batal button
-        fireEvent.click(batalButton);
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
+        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(screen.getByRole("button", { name: "Menyimpan…" })).toBeTruthy();
+        });
+
+        // Press Escape and click X close button while pending
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" });
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+        // Dialog must remain open
         expect(onOpenChange).not.toHaveBeenCalled();
+
+        // Resolve promise on the original session
+        resolveCreate({ id: 1 });
+
+        await waitFor(() => {
+            expect(onOpenChange).toHaveBeenCalledWith(false);
+        });
     });
 
     test("passes forecast lookup queryOptions to both anchor and member RmPicker instances (C5)", () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2, Plus } from "lucide-react";
@@ -79,6 +79,7 @@ export function AnchorGroupFormDialog({
 }: AnchorGroupFormDialogProps) {
     const { create, update } = useFormAnchorGroup();
     const isPending = create.isPending || update.isPending;
+    const sessionRef = useRef(0);
 
     const form = useForm<AnchorGroupFormValues>({
         resolver: zodResolver(AnchorGroupFormSchema),
@@ -92,6 +93,7 @@ export function AnchorGroupFormDialog({
 
     useEffect(() => {
         if (!open) return;
+        sessionRef.current += 1;
         if (initialData) {
             const anchorItem = initialData.items.find((i) => i.role === "ANCHOR");
             const memberItems = initialData.items.filter((i) => i.role === "MEMBER");
@@ -124,6 +126,7 @@ export function AnchorGroupFormDialog({
     };
 
     const onSubmit = async (values: AnchorGroupFormValues) => {
+        const submitSession = sessionRef.current;
         try {
             const body = toAnchorGroupRequest(values);
             if (initialData) {
@@ -131,7 +134,9 @@ export function AnchorGroupFormDialog({
             } else {
                 await create.mutateAsync(body);
             }
-            onOpenChange(false);
+            if (sessionRef.current === submitSession) {
+                onOpenChange(false);
+            }
         } catch (err: unknown) {
             if (err instanceof ApiClientError) {
                 const handled = handleApiFormError(err, form.setError, {
