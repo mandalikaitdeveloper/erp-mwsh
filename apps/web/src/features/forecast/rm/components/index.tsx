@@ -6,6 +6,7 @@ import { Search, Play, Lock, LockOpen, Download, Printer, FilterX, CalendarRange
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SelectFilter } from "@/components/ui/form/select";
@@ -191,8 +192,13 @@ export function ForecastRmList() {
         <div className="flex min-w-0 w-full flex-col gap-5">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div className="min-w-0 space-y-1">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">{table.group ? `Rekomendasi ${table.group === "FP_IMPORT" ? "FP Import" : table.group === "FP_LOCAL" ? "FP Local" : table.group === "TESTER" ? "Kertas Tester" : "FFO"}` : "Master RM"}</h1>
-                <p className="text-sm text-muted-foreground">{table.group ? (fgForecastActive ? "Kebutuhan bahan dari Forecast FG dan resep, Safety Stock, stok, serta Open PO." : "Forecast bahan baku dari Sales, Safety Stock, stok, serta Open PO.") : "Forecast bahan baku dari Sales, Safety Stock, dan stok."}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">{table.group ? `Rekomendasi ${table.group === "FP_IMPORT" ? "FP Import" : table.group === "FP_LOCAL" ? "FP Local" : table.group === "TESTER" ? "Kertas Tester" : "FFO"}` : "Master RM"}</h1>
+                        {table.group === "TESTER" && forecasts?.some(row => row.planning?.anchor?.anchor_overridden) && (
+                            <Badge variant="outline" className="border-warning/40 bg-warning/10 text-xs text-warning">Anchor di-override</Badge>
+                        )}
+                    </div>
+                    <p className="text-sm text-muted-foreground">{table.group ? (fgForecastActive ? "Kebutuhan bahan dari Forecast FG dan resep, Safety Stock, stok, serta Open PO." : "Forecast bahan baku dari Sales, Safety Stock, stok, serta Open PO.") : "Forecast bahan baku dari Sales, Safety Stock, dan stok."}</p>
                 </div>
                         <div aria-label="Aksi Forecast RM" className="flex w-full shrink-0 flex-wrap items-center gap-2 md:w-auto md:justify-end">
                             <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !forecasts?.length || !visibleColumnIds} onClick={() => void report.exportCsv(reportOptions)}>
