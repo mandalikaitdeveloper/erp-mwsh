@@ -197,6 +197,40 @@ describe("loadRmPlanningSource with an anchor group", () => {
         expect(values((await loadRmPlanningSource(prisma, [anchor.id], PERIOD)).get(anchor.id))![0]).toBe(10);
     });
 
+    test("C4: coverage months above the BOM magnitude answer 400 and name the group", async () => {
+        const { anchor, member, fg, group } = await createGroup({ yieldPerUnit: 1, stockPerUnit: 0.000000001 });
+        await setForecast(fg.id, 10, 2026, 1);
+        await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 1_000_000_000 } });
+
+        await expect(loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD)).rejects.toMatchObject({
+            statusCode: 400,
+            message: expect.stringContaining(group.name),
+        });
+    });
+
+    test("C4: the paired FG stock equivalent above the BOM magnitude answers 400", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 0.000001 });
+        await setForecast(fg.id, 10, 2026, 0);
+        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(10) } });
+        // 1e9 stock × 10 ÷ 0.000001 = 1e16, above the 9e15 BOM limit.
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 1_000_000_000 } });
+
+        await expect(loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("C4: the anchor need after adding the non-member need answers 400 above the BOM magnitude", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250 });
+        await setForecast(fg.id, 10, 2026, 500);
+        // Each non-member line stays under the BOM limit (5e15); their sum with the anchor need does not.
+        for (let index = 0; index < 2; index += 1) {
+            const other = await createFg();
+            await addRecipeLine(other.id, anchor.id, 5_000_000);
+            await setForecast(other.id, 10, 2026, 1_000_000_000);
+        }
+
+        await expect(loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
     test("an RM outside a group keeps the plain recipe path", async () => {
         const rm = await createRm();
         const fg = await createFg();

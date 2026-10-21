@@ -7,6 +7,7 @@ import {
 } from "../../recipe/recipe-bom.shared.js";
 import {
     accumulateBomAllocation,
+    bomDecimalToNumber,
     convertFgAllocation,
     createBomTotals,
     type BomLine,
@@ -144,15 +145,18 @@ export const loadRmPlanningSource = async (
     return result;
 };
 
-/** `convertSheets` with the group name in an overflow message, so a planning admin can find the group (BR12). */
-const convertGroupSheets = (sheets: Prisma.Decimal, group: AnchorGroupContext) => {
+/** Runs a guarded computation and names the group in an overflow message, so a planning admin can find it (BR12). */
+const guardGroup = <T>(group: AnchorGroupContext, compute: () => T): T => {
     try {
-        return convertSheets(sheets, group);
+        return compute();
     } catch (error) {
         if (error instanceof BadRequestError) throw new BadRequestError(`Grup anchor ${group.name}: ${error.message}`);
         throw error;
     }
 };
+
+const convertGroupSheets = (sheets: Prisma.Decimal, group: AnchorGroupContext) =>
+    guardGroup(group, () => convertSheets(sheets, group));
 
 /**
  * One batched read for every group: member stock, total open PO, FG opening stock, and member
@@ -230,9 +234,24 @@ const applyAnchorGroups = async (
         const own = result.get(group.anchorRmId);
         const converted = sheetsMonthly.map((sheets) => convertGroupSheets(sheets, group));
         const convertedSafety = convertGroupSheets(safetySheets, group);
+        const monthly = converted.map((value, index) => new Prisma.Decimal(value.stockUnit).add(own?.monthly[index] ?? ZERO));
+        const safety = new Prisma.Decimal(convertedSafety.stockUnit).add(own?.safety ?? ZERO);
+        // The sums with the non-member need, the FG stock equivalent, and the coverage are not converted above.
+        guardGroup(group, () => {
+            monthly.forEach((value) => bomDecimalToNumber(value));
+            bomDecimalToNumber(safety);
+        });
+        const pairedFgStock = guardGroup(group, () => bomDecimalToNumber(fgStockEquivalentSheets(equivalents)));
+        const coverageMonths = guardGroup(group, () => {
+            const months = anchorCoverageMonths(
+                new Prisma.Decimal(stockByRm.get(group.anchorRmId) ?? 0).div(group.stockPerAnchorUnit),
+                sheetsMonthly,
+            );
+            return months === null ? null : bomDecimalToNumber(new Prisma.Decimal(months));
+        });
         result.set(group.anchorRmId, {
-            monthly: converted.map((value, index) => new Prisma.Decimal(value.stockUnit).add(own?.monthly[index] ?? ZERO)),
-            safety: new Prisma.Decimal(convertedSafety.stockUnit).add(own?.safety ?? ZERO),
+            monthly,
+            safety,
             outletSafety: own?.outletSafety ?? ZERO,
             anchor: {
                 role: "ANCHOR",
@@ -240,11 +259,8 @@ const applyAnchorGroups = async (
                 groupName: group.name,
                 sheets: converted.map((value) => value.sheets),
                 packs: converted.map((value) => value.packs),
-                pairedFgStock: fgStockEquivalentSheets(equivalents).toDecimalPlaces(2).toNumber(),
-                coverageMonths: anchorCoverageMonths(
-                    new Prisma.Decimal(stockByRm.get(group.anchorRmId) ?? 0).div(group.stockPerAnchorUnit),
-                    sheetsMonthly,
-                ),
+                pairedFgStock: new Prisma.Decimal(pairedFgStock).toDecimalPlaces(2).toNumber(),
+                coverageMonths,
                 uncovered: [],
             },
         });
