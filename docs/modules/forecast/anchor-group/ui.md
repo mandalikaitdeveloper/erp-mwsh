@@ -6,8 +6,8 @@ Design rules: `docs/DESIGN.md`. UIT document: `docs/testing/forecast-anchor-grou
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/settings?section=anchor` | New section "Grup Anchor" in Forecast Settings | `forecast:rm:read` or `forecast:read` | create, edit, delete (`forecast:rm:anchor-groups`) | planned |
-| `/forecast/rm?group=TESTER` | New tab "Kertas Tester" in Recommendation | `forecast:rm:read` | override (`forecast:rm:adjust`), Work Order (`forecast:rm:workorder-write`) | planned |
+| `/forecast/settings?section=anchor` | New section "Grup Anchor" in Forecast Settings. The route guard stays `forecast:read` (`apps/web/src/app/(application)/forecast/settings.tsx:11`) | `forecast:read` | create, edit, delete (`forecast:rm:anchor-groups`); preview (`forecast:read`) | planned |
+| `/forecast/rm?group=TESTER` | New tab "Kertas Tester" in Recommendation; only in FG-active mode | `forecast:rm:read` | override (`forecast:rm:adjust`), Work Order (`forecast:rm:workorder-write`) | planned |
 | `/forecast/rm/settings` dialog | Horizon and open PO for `TESTER` | `forecast:rm:read` | save (`forecast:rm:horizon-settings`) | planned |
 
 ## Wireframes
@@ -29,8 +29,19 @@ Nama grup | Anchor RM (combobox)
 Satuan anchor: lembar | Isi per pack: 100 | Stok per lembar: 5000 / 14000 KG
 Member FG | Yield (pcs/lembar) | Sumber demand | Ikat/toko/minggu | Pcs/ikat | Toko | Minggu/bulan @table
 + Tambah member @muted
-Preview bulan ini: 2.197 lembar · 22 pack · 784,7 KG @muted
 Batal @muted | Simpan @primary
+```
+
+The preview is a separate action on a saved group ("Lihat preview"), because it reads saved
+values only.
+
+### Preview dialog
+
+```wireframe
+Preview Kertas Absorb 0.6MM — Okt 2026 @primary
+Member | Demand FG (pcs) | Kebutuhan RM (pcs) | Lembar @table
+Total anchor: 2.197,27 lembar · 21,97 pack · 784,74 KG @muted
+Tutup @muted
 ```
 
 ### Recommendation tab "Kertas Tester"
@@ -43,7 +54,8 @@ RM | Peran | Kebutuhan | Lembar | Pack | Stok FG pasangan | Stok RM | Open PO | 
 ```
 
 Anchor rows show sheets and packs next to the stock unit. Member rows are indented under their
-anchor. The override dialog states the cascade: "Override anchor dibagi ke member sesuai porsi".
+anchor. An anchor with an override shows the badge "Anchor di-override". The override dialog of an
+anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 ## List loading mode (user decision, FD04)
 
