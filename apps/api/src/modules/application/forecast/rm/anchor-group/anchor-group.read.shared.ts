@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
 export type AnchorGroupReadDb = Pick<PrismaClient, "rmAnchorGroup" | "fGRecipeItem">;
 
@@ -84,4 +84,77 @@ export const evaluateStoredGroups = async (
     const checks = groups.map((group) => ({ id: group.id, items: group.items.map(toCheckItem) }));
     const lines = await loadGroupRecipeLines(db, checks.flatMap((group) => group.items));
     return new Map(checks.map((group) => [group.id, evaluateGroupItems(group.items, lines)]));
+};
+
+export type AnchorGroupContextMember = {
+    rm_id: string;
+    fg_id: string;
+    yieldPerUnit: Prisma.Decimal;
+    /** Saved `total_need_horizon` of the member RM; null when unset. */
+    horizon: number | null;
+};
+
+export type AnchorGroupContext = {
+    id: number;
+    name: string;
+    unitsPerPack: number;
+    stockPerAnchorUnit: Prisma.Decimal;
+    anchorRmId: string;
+    members: AnchorGroupContextMember[];
+};
+
+/**
+ * Valid groups that hold one of `rmIds`, with their items: one query for the groups and one
+ * batched recipe query for the validity of all of them. An invalid group is inactive on read
+ * (BR6a): it is left out, so its RM follow the plain recipe path.
+ */
+export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string[]): Promise<AnchorGroupContext[]> => {
+    if (rmIds.length === 0) return [];
+    const groups = await db.rmAnchorGroup.findMany({
+        where: { items: { some: { rm_id: { in: rmIds } } } },
+        orderBy: { id: "asc" },
+        include: {
+            items: {
+                orderBy: [{ role: "asc" }, { id: "asc" }],
+                include: {
+                    rm: {
+                        select: {
+                            name: true,
+                            is_others: true,
+                            deleted_at: true,
+                            paired_fg_id: true,
+                            paired_fg: { select: { deleted_at: true } },
+                            forecast_param: { select: { total_need_horizon: true } },
+                        },
+                    },
+                },
+            },
+        },
+    });
+    if (groups.length === 0) return [];
+    const reasons = await evaluateStoredGroups(db, groups);
+
+    return groups.flatMap((group) => {
+        if ((reasons.get(group.id) ?? []).length > 0) return [];
+        const anchor = group.items.find((item) => item.role === "ANCHOR");
+        if (!anchor) return [];
+        const members = group.items.flatMap((item) =>
+            item.role === "MEMBER" && item.rm.paired_fg_id && item.yield_per_anchor_unit
+                ? [{
+                    rm_id: item.rm_id,
+                    fg_id: item.rm.paired_fg_id,
+                    yieldPerUnit: item.yield_per_anchor_unit,
+                    horizon: item.rm.forecast_param?.total_need_horizon ?? null,
+                }]
+                : [],
+        );
+        return [{
+            id: group.id,
+            name: group.name,
+            unitsPerPack: group.units_per_pack,
+            stockPerAnchorUnit: group.stock_per_anchor_unit,
+            anchorRmId: anchor.rm_id,
+            members,
+        }];
+    });
 };
