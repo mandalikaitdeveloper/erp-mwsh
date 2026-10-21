@@ -44,7 +44,7 @@ const rowData: ResponseForecastRmDTO = {
 
 const onEditNeed = vi.fn();
 function Table({ locked = false, correction = null }: { locked?: boolean; correction?: ResponseForecastRmDTO["recommendation_correction"] }) {
-    const row = {
+    const row: ResponseForecastRmDTO = {
         ...rowData,
         recommendation_correction: correction,
         planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 },
