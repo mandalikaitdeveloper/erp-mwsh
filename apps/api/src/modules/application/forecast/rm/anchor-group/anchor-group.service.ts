@@ -12,6 +12,8 @@ import {
     type ResponseRmAnchorGroupPreviewDTO,
 } from "./anchor-group.schema.js";
 import { loadBomProjection } from "../../recipe/recipe-bom.shared.js";
+import type { ForecastRmReadDb } from "../internal/rm-forecast.db.shared.js";
+import { withRmPlanningSnapshot } from "../internal/rm-planning.snapshot.shared.js";
 import { loadRmPlanningSource } from "../internal/rm-planning.source.shared.js";
 import {
     buildAnchorPreview,
@@ -111,15 +113,23 @@ export const detail = async (id: number): Promise<ResponseRmAnchorGroupDTO> => {
  * Saved-group demand for one month. It reads the same planning source as the list in either mode,
  * ignores every saved override, and writes nothing (flow → Preview).
  */
-export const preview = async (id: number, query: QueryRmAnchorGroupPreviewDTO): Promise<ResponseRmAnchorGroupPreviewDTO> => {
-    const group = await findGroup(prisma, id);
-    const reasons = (await evaluateStoredGroups(prisma, [group])).get(group.id) ?? [];
+export const preview = (id: number, query: QueryRmAnchorGroupPreviewDTO): Promise<ResponseRmAnchorGroupPreviewDTO> =>
+    // One RepeatableRead snapshot: the group, its validity, the source, and the FG projection read the same state (BR13).
+    withRmPlanningSnapshot(prisma, (db) => previewInSnapshot(db, id, query));
+
+const previewInSnapshot = async (
+    db: ForecastRmReadDb,
+    id: number,
+    query: QueryRmAnchorGroupPreviewDTO,
+): Promise<ResponseRmAnchorGroupPreviewDTO> => {
+    const group = await findGroup(db, id);
+    const reasons = (await evaluateStoredGroups(db, [group])).get(group.id) ?? [];
     if (reasons.length > 0) throw new ConflictError(`Grup anchor tidak valid: ${reasons.join("; ")}`);
 
     const anchorItem = group.items.find((item) => item.role === "ANCHOR")!;
     const memberItems = group.items.filter((item) => item.role === "MEMBER");
     const source = await loadRmPlanningSource(
-        prisma,
+        db,
         group.items.map((item) => item.rm_id),
         { month: query.month, year: query.year, horizon: 2 },
         undefined,
@@ -127,7 +137,7 @@ export const preview = async (id: number, query: QueryRmAnchorGroupPreviewDTO): 
     );
     // Net FG demand before the recipe conversion (BR7): the FG projection of the first month.
     const projection = await loadBomProjection(
-        prisma,
+        db,
         memberItems.flatMap((item) => (item.rm.paired_fg_id ? [item.rm.paired_fg_id] : [])),
         { start_month: query.month, start_year: query.year, horizon: 2 },
     );

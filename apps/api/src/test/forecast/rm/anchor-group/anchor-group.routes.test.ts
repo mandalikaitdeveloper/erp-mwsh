@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import app from "../../../../app.js";
@@ -259,6 +259,28 @@ describe("anchor groups: preview", () => {
         expect(res.status).toBe(200);
         const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
         expect(body.members[0]).toMatchObject({ fg_net_demand: 512, rm_uncovered_need: 512 * multiplier });
+    });
+
+    test("C9: preview reads one snapshot, so a config edit between its reads shows in neither", async () => {
+        await setMode(true);
+        const { member, created } = await createGroupWithForecast(512);
+        const readShared = await import("../../../../modules/application/forecast/rm/anchor-group/anchor-group.read.shared.js");
+        const original = readShared.evaluateStoredGroups;
+        // Runs after the preview read the group and before it reads the planning source.
+        const spy = spyOn(readShared, "evaluateStoredGroups").mockImplementation(async (...args) => {
+            const result = await original(...args);
+            spy.mockRestore();
+            await prisma.rmAnchorGroupItem.update({ where: { rm_id: member.id }, data: { yield_per_anchor_unit: new Prisma.Decimal(128) } });
+            return result;
+        });
+
+        const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
+        spy.mockRestore();
+
+        expect(res.status).toBe(200);
+        const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
+        // yield 256 as read first: 512 / 256 = 2 sheets. A read of the new yield (128) would give 4.
+        expect(body.members[0]).toMatchObject({ yield_per_anchor_unit: 256, sheets: 2 });
     });
 
     test("ignores saved overrides and writes no row", async () => {
