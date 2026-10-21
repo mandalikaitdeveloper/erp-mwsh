@@ -34,11 +34,23 @@ export const calculatePlanning = (
   );
   return {
     effective,
-    // BR12: the sums are guarded at the response boundary; the Decimal stays exact until here.
-    totalNeed: bomDecimalToNumber(total),
-    twoMonths: bomDecimalToNumber(sum(effective.slice(0, 2))),
-    recommendation: bomDecimalToNumber(recommendation),
+    totalNeed: total.toNumber(),
+    twoMonths: sum(effective.slice(0, 2)).toNumber(),
+    recommendation: recommendation.toNumber(),
   };
+};
+
+/**
+ * BR12: the same calculation for an RM of a valid anchor group. The sums answer 400 above the BOM
+ * magnitude. An RM outside a group keeps `calculatePlanning` unchanged (AC8).
+ */
+export const calculateGroupPlanning = (
+  ...args: Parameters<typeof calculatePlanning>
+): PlanningCalculation => {
+  const result = calculatePlanning(...args);
+  [...result.effective, result.totalNeed, result.twoMonths, result.recommendation]
+    .forEach((value) => bomDecimalToNumber(new Prisma.Decimal(value)));
+  return result;
 };
 
 export type PreferredSupplierGroupRow = {

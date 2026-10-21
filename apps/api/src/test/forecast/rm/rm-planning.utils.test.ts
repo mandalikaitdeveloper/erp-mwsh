@@ -1,15 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import {
+  calculateGroupPlanning,
   calculatePlanning,
   resolvePlanningGroup,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.utils.js";
 import { toAnchorRow } from "../../../modules/application/forecast/rm/internal/rm-planning.read.shared.js";
 
 describe("BR12 aggregate magnitude guard (C4)", () => {
-  test("two months of 5e15 need sum past the BOM magnitude and answer 400", () => {
-    expect(() => calculatePlanning([5e15, 5e15], [null, null], 2, 0, 0, 0)).toThrow(
+  test("a group RM sums two months of 5e15 past the BOM magnitude and answers 400", () => {
+    expect(() => calculateGroupPlanning([5e15, 5e15], [null, null], 2, 0, 0, 0)).toThrow(
       expect.objectContaining({ statusCode: 400 }),
     );
+  });
+
+  test("an RM outside a group keeps the unguarded sum (C17)", () => {
+    expect(calculatePlanning([5e15, 5e15], [null, null], 2, 0, 0, 0).totalNeed).toBe(1e16);
   });
 
   test("the anchor row sums sheets over the horizon and answers 400 past the limit", () => {

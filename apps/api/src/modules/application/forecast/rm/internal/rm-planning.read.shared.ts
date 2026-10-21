@@ -4,7 +4,7 @@ import type { RmPlanningSourceAnchor } from "../anchor-group/anchor-group.read.s
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
-import { calculatePlanning } from "./rm-planning.utils.js";
+import { calculateGroupPlanning, calculatePlanning } from "./rm-planning.utils.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import type { SelectedRM } from "./rm-forecast.types.shared.js";
 
@@ -111,7 +111,7 @@ export const applyRmPlanning = (
     const openPo = response.open_po_quantity;
     const outletSafety = ctx.sourceOutletSafety ?? 0;
     const totalSafety = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety).toNumber();
-    const calc = calculatePlanning(
+    const calc = (ctx.anchor ? calculateGroupPlanning : calculatePlanning)(
         ctx.sourceMonthly,
         overrideArray,
         effectiveHorizon,
