@@ -82,7 +82,7 @@ before the SHA is recorded. After the SHA, `fe` owns the web files and `be` owns
 - Doc reviewer: `codex:gpt-6.1-sol`, effort medium (user choice 2026-10-21)
 - Main executor (contract + be): `claude:sonnet` (user choice 2026-10-21)
 - Parallel executors: fe = `agy:gemini-3.8-flash-high` with `--dangerously-skip-permissions`, only in the fe worktree (user approval 2026-10-21 11:38 WIB)
-- Code reviewer: `codex:gpt-6.1-sol`, effort medium (user choice 2026-10-21)
+- Code reviewer: `codex:gpt-6.1-sol`, effort medium (user choice 2026-10-21); whole-branch CODE review at effort low (user choice 2026-10-21 17:15 WIB)
 - Review cap: 5
 - Cost cap per Claude worker launch: USD 15
 - Finish: stop before push
