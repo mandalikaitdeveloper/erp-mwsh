@@ -4,7 +4,7 @@ Skill: frontend-security-review (gate for apps/web change on track fe)
 Scope: apps/web/src/features/forecast/settings (anchor group service, queries, hooks, form schema, section, form dialog, preview dialog), apps/web/src/features/forecast/rm (planning columns, recommendation columns, need override dialog, index, planning navigation), apps/web/src/components/layout/sidebar.config.ts, apps/web/src/features/rbac/permission/permission-scopes.ts
 Findings: none
 Remediation: not needed
-Re-review: verified on feature/rm-paper-tester-fe; test:logic (sidebar.permissions.test.ts + forecast/settings: 8 files, 124 passed, exit 0), test:ui (forecast/settings + forecast/rm/components: 33 files, 273 passed, exit 0), check:conventions (0 error, 0 warn, exit 0), check:arch (4 files, 9 passed, exit 0) all green; full web typecheck is run by the orchestrator with large heap.
+Re-review: verified on feature/rm-paper-tester-fe post CODE review r1 fixes (C1–C4, C6–C14); test:logic src/test/forecast src/test/layout (49 files, 452 passed, exit 0), test:ui src/test/forecast (50 files, 438 passed, exit 0), check:conventions (0 error, 0 warn, exit 0), check:arch (4 files, 9 passed, exit 0) all green; full web typecheck is run by the orchestrator with large heap.
 
 Checked:
 - Authorization: Section actions (create, edit, delete) gated by `<Can perm={PERMISSIONS.forecastRm.anchorGroups}>`. Route `/forecast/settings` keeps existing `forecast:read` guard. Recommendation tab "Kertas Tester" in `sidebar.config.ts` gated by `PERMISSIONS.forecastRm.read`. Need override action keeps `PERMISSIONS.forecastRm.adjust`. Scope `forecast-rm-anchor-group` registered in `permission-scopes.ts`. Backend `requirePerm` aligns with plan and `api.md` (verify after BE merge).
