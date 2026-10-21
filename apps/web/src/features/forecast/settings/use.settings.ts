@@ -64,11 +64,16 @@ const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
 // URL search fields are picked from the shared query contracts (with URL-style
 // optionality) so frontend validation can never drift weaker than the shared
 // wire schema — including the history date-range rule delegated below.
+// Pagination defaults are omitted at the shared URL level so each section
+// applies its own section-specific default (anchor: 20 per ui.md, history: 25).
+const sharedPaginationSearchFields = z.object({
+    page: QueryRmAnchorGroupSchema.shape.page.unwrap().removeDefault().optional(),
+    take: QueryRmAnchorGroupSchema.shape.take.unwrap().removeDefault().optional(),
+});
+
 const sharedAnchorSearchFields = z
     .object({
         search: QueryRmAnchorGroupSchema.shape.search,
-        page: QueryRmAnchorGroupSchema.shape.page,
-        take: QueryRmAnchorGroupSchema.shape.take,
     })
     .partial();
 
@@ -80,8 +85,6 @@ const sharedHistorySearchFields = z
         actor: QueryForecastHistorySchema.shape.actor,
         start_date: QueryForecastHistorySchema.shape.start_date,
         end_date: QueryForecastHistorySchema.shape.end_date,
-        page: QueryForecastHistorySchema.shape.page,
-        take: QueryForecastHistorySchema.shape.take,
     })
     .partial();
 
@@ -93,6 +96,7 @@ const sharedHistorySearchFields = z
 export const ForecastSettingsSearchSchema = z
     .object({
         section: sectionSchema.catch("global").optional(),
+        ...sharedPaginationSearchFields.shape,
         ...sharedAnchorSearchFields.shape,
         ...sharedHistorySearchFields.shape,
     })
