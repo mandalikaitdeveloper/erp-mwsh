@@ -106,7 +106,7 @@ describe("AnchorGroupFormSchema", () => {
     it("formats the read-only conversion line from the inputs", () => {
         expect(formatConversionPreview({
             anchor_unit_label: "lembar", units_per_pack: "100", reference_packs: "140", reference_stock_quantity: "5000",
-        })).toBe("1 lembar = 0,357142857 · 1 pack = 35,714285714");
+        })).toBe("1 lembar = 0,357142857 satuan stok RM · 1 pack = 35,714285714 satuan stok RM");
         expect(formatConversionPreview({
             anchor_unit_label: "lembar", units_per_pack: "100", reference_packs: "", reference_stock_quantity: "5000",
         })).toBeNull();

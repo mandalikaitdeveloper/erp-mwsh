@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatQuantity } from "@/lib/utils";
 import {
     RequestRmAnchorGroupSchema,
     type RequestRmAnchorGroupDTO,
@@ -131,7 +132,7 @@ export function formatConversionPreview(
     if (![units, packs, stock].every((n) => Number.isFinite(n) && n > 0)) return null;
     const perPack = stock / packs;
     const perUnit = perPack / units;
-    const format = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 9 });
+    const format = (n: number) => `${formatQuantity(n, 9)} satuan stok RM`;
     return `1 ${values.anchor_unit_label.trim() || "unit"} = ${format(perUnit)} · 1 pack = ${format(perPack)}`;
 }
 
