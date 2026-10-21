@@ -11,6 +11,7 @@ import {
     type ResponseRmAnchorGroupDTO,
     type ResponseRmAnchorGroupPreviewDTO,
 } from "./anchor-group.schema.js";
+import { loadBomProjection } from "../../recipe/recipe-bom.shared.js";
 import { loadRmPlanningSource } from "../internal/rm-planning.source.shared.js";
 import {
     buildAnchorPreview,
@@ -124,7 +125,16 @@ export const preview = async (id: number, query: QueryRmAnchorGroupPreviewDTO): 
         undefined,
         { ignoreOverrides: true },
     );
-    const fgNetDemand = new Map(memberItems.map((item) => [item.rm_id, source.get(item.rm_id)?.monthly[0]?.toNumber() ?? 0]));
+    // Net FG demand before the recipe conversion (BR7): the FG projection of the first month.
+    const projection = await loadBomProjection(
+        prisma,
+        memberItems.flatMap((item) => (item.rm.paired_fg_id ? [item.rm.paired_fg_id] : [])),
+        { start_month: query.month, start_year: query.year, horizon: 2 },
+    );
+    const fgNetDemand = new Map(memberItems.map((item) => {
+        const amount = item.rm.paired_fg_id ? projection.get(item.rm.paired_fg_id)?.projection.forecast[0]?.amount : undefined;
+        return [item.rm_id, amount?.available ? amount.value : 0];
+    }));
 
     return ResponseRmAnchorGroupPreviewSchema.parse(buildAnchorPreview({
         group,

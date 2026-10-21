@@ -227,7 +227,7 @@ describe("anchor groups: preview", () => {
         const created = ItemEnvelopeSchema.parse(
             await (await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) })).json(),
         ).data;
-        return { anchor, member, created };
+        return { anchor, member, fg, created };
     }
 
     test.each([true, false])("200 in both modes (FG_BOM %p): the saved group demand for one month", async (active) => {
@@ -240,6 +240,25 @@ describe("anchor groups: preview", () => {
         const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
         expect(body.members).toEqual([expect.objectContaining({ rm_slug: member.slug, fg_net_demand: 5120, rm_uncovered_need: 5120, yield_per_anchor_unit: 256, sheets: 20 })]);
         expect(body.anchor).toMatchObject({ rm_slug: anchor.slug, sheets: 20, packs: 0.2, stock_unit_need: 7.14 });
+    });
+
+    test.each([
+        { label: "recipe multiplier 2", quantity: 2, useSize: false, multiplier: 2 },
+        { label: "use_size_calc with size 3 and quantity 2", quantity: 2, useSize: true, multiplier: 6 },
+    ])("C3: fg_net_demand is the FG demand before the recipe conversion ($label)", async ({ quantity, useSize, multiplier }) => {
+        await setMode(true);
+        const { member, fg, created } = await createGroupWithForecast(512);
+        if (useSize) {
+            const size = await prisma.finishGoodSize.upsert({ where: { size: 3 }, create: { size: 3 }, update: {} });
+            await prisma.finishGood.update({ where: { id: fg.id }, data: { size_id: size.id } });
+        }
+        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(quantity), use_size_calc: useSize } });
+
+        const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
+
+        expect(res.status).toBe(200);
+        const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
+        expect(body.members[0]).toMatchObject({ fg_net_demand: 512, rm_uncovered_need: 512 * multiplier });
     });
 
     test("ignores saved overrides and writes no row", async () => {
