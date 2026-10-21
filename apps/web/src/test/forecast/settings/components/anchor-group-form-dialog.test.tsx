@@ -263,6 +263,38 @@ describe("AnchorGroupFormDialog", () => {
         });
     });
 
+    test("falls back to root error when 409 response has malformed details (C3)", async () => {
+        const error = new ApiClientError(409, "Konflik versi data grup anchor", {
+            details: [
+                { path: 7, message: "Konflik" },
+            ],
+        });
+        createMutateMock.mockRejectedValueOnce(error);
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Malformed" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
+
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
+        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(screen.getByText("Konflik versi data grup anchor")).toBeTruthy();
+        });
+    });
+
     test("blocks dialog close and disables buttons while pending (C13)", async () => {
         hookPending = true;
         const onOpenChange = vi.fn();
