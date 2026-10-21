@@ -1740,6 +1740,7 @@ model RmAnchorGroup {
   anchor_unit_label     String   @db.VarChar(50)
   units_per_pack        Int
   stock_per_anchor_unit Decimal  @db.Decimal(18, 9)
+  safety_percentage     Decimal  @default(25) @db.Decimal(5, 2)
   updated_by            String?  @db.VarChar(100)
   created_at            DateTime @default(now())
   updated_at            DateTime @updatedAt

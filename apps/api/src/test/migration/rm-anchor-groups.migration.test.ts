@@ -10,6 +10,11 @@ const MIGRATION = new URL(
   import.meta.url,
 );
 
+const SAFETY_MIGRATION = new URL(
+  "../../../prisma/migrations/20261021135215_rm_anchor_group_safety/migration.sql",
+  import.meta.url,
+);
+
 const schemaName = `test_rm_anchor_groups_${process.pid}_${Date.now()}`;
 const client = new Client({ connectionString: env.DATABASE_URL });
 
@@ -18,6 +23,15 @@ async function insertGroup(name: string, unitsPerPack = 100, stockPerUnit = "0.3
     `INSERT INTO "rm_anchor_groups" ("name", "anchor_unit_label", "units_per_pack", "stock_per_anchor_unit", "updated_at")
      VALUES ($1, 'lembar', $2, $3, CURRENT_TIMESTAMP) RETURNING id`,
     [name, unitsPerPack, stockPerUnit],
+  );
+  return res.rows[0]!.id;
+}
+
+async function insertGroupWithSafety(name: string, safety: string): Promise<number> {
+  const res = await client.query<{ id: number }>(
+    `INSERT INTO "rm_anchor_groups" ("name", "anchor_unit_label", "units_per_pack", "stock_per_anchor_unit", "safety_percentage", "updated_at")
+     VALUES ($1, 'lembar', 100, '0.357142857', $2, CURRENT_TIMESTAMP) RETURNING id`,
+    [name, safety],
   );
   return res.rows[0]!.id;
 }
@@ -45,6 +59,7 @@ beforeAll(async () => {
     INSERT INTO "raw_materials" VALUES ('rm-1'), ('rm-2'), ('rm-3'), ('rm-4'), ('rm-5'), ('rm-6'), ('rm-7');
   `);
   await client.query(await Bun.file(MIGRATION).text());
+  await client.query(await Bun.file(SAFETY_MIGRATION).text());
 });
 
 afterAll(async () => {
@@ -83,6 +98,28 @@ describe("20261021050812_rm_anchor_groups", () => {
     it("rejects a duplicate group name", async () => {
       await insertGroup("dup-name");
       await expectConstraint(insertGroup("dup-name"), "rm_anchor_groups_name_key");
+    });
+  });
+
+  describe("20261021135215_rm_anchor_group_safety", () => {
+    it("defaults safety_percentage to 25 when omitted", async () => {
+      const id = await insertGroup("safety-default");
+      const res = await client.query<{ safety_percentage: string }>(
+        `SELECT "safety_percentage" FROM "rm_anchor_groups" WHERE id = $1`,
+        [id],
+      );
+      expect(Number(res.rows[0]!.safety_percentage)).toBe(25);
+    });
+
+    it("accepts safety_percentage 0 and 200", async () => {
+      await insertGroupWithSafety("safety-low", "0");
+      await insertGroupWithSafety("safety-high", "200");
+    });
+
+    it("rejects safety_percentage above 200 and below 0", async () => {
+      const check = "rm_anchor_groups_safety_percentage_check";
+      await expectConstraint(insertGroupWithSafety("safety-201", "201"), check);
+      await expectConstraint(insertGroupWithSafety("safety-neg", "-1"), check);
     });
   });
 
