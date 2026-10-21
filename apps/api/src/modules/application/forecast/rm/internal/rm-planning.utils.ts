@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
 
 export type PlanningCalculation = {
   effective: number[];
@@ -33,9 +34,10 @@ export const calculatePlanning = (
   );
   return {
     effective,
-    totalNeed: total.toNumber(),
-    twoMonths: sum(effective.slice(0, 2)).toNumber(),
-    recommendation: recommendation.toNumber(),
+    // BR12: the sums are guarded at the response boundary; the Decimal stays exact until here.
+    totalNeed: bomDecimalToNumber(total),
+    twoMonths: bomDecimalToNumber(sum(effective.slice(0, 2))),
+    recommendation: bomDecimalToNumber(recommendation),
   };
 };
 

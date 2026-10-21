@@ -3,6 +3,7 @@ import type { ResponseRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.
 import type { RmPlanningSourceAnchor } from "../anchor-group/anchor-group.read.shared.js";
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
 import { calculatePlanning } from "./rm-planning.utils.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import type { SelectedRM } from "./rm-forecast.types.shared.js";
@@ -70,18 +71,21 @@ export type ApplyRmPlanningContext = {
     anchor?: RmPlanningSourceAnchor;
 };
 
-const toAnchorRow = (
+export const toAnchorRow = (
     anchor: RmPlanningSourceAnchor,
     ctx: ApplyRmPlanningContext,
     horizon: number,
 ): NonNullable<ResponseRmPlanningDTO["anchor"]> => {
-    const sum = (values: number[]) => values.slice(0, horizon).reduce((total, value) => total + value, 0);
+    // BR12: sum as Decimal and guard the magnitude at the response boundary.
+    const sum = (values: number[]) => bomDecimalToNumber(
+        values.slice(0, horizon).reduce((total, value) => total.add(value), new Prisma.Decimal(0)).toDecimalPlaces(2),
+    );
     return {
         role: anchor.role,
         group_id: anchor.groupId,
         group_name: anchor.groupName,
-        sheets: Number(sum(anchor.sheets).toFixed(2)),
-        packs: Number(sum(anchor.packs).toFixed(2)),
+        sheets: sum(anchor.sheets),
+        packs: sum(anchor.packs),
         paired_fg_stock: anchor.pairedFgStock,
         coverage_months: anchor.coverageMonths,
         // BR10: an anchor override replaces the anchor need only.

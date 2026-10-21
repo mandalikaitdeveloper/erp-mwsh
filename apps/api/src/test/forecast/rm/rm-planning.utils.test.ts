@@ -3,6 +3,24 @@ import {
   calculatePlanning,
   resolvePlanningGroup,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.utils.js";
+import { toAnchorRow } from "../../../modules/application/forecast/rm/internal/rm-planning.read.shared.js";
+
+describe("BR12 aggregate magnitude guard (C4)", () => {
+  test("two months of 5e15 need sum past the BOM magnitude and answer 400", () => {
+    expect(() => calculatePlanning([5e15, 5e15], [null, null], 2, 0, 0, 0)).toThrow(
+      expect.objectContaining({ statusCode: 400 }),
+    );
+  });
+
+  test("the anchor row sums sheets over the horizon and answers 400 past the limit", () => {
+    const anchor = {
+      role: "ANCHOR" as const, groupId: 1, groupName: "G", sheets: [5e15, 5e15], packs: [1, 1],
+      pairedFgStock: 0, coverageMonths: null, uncovered: [],
+    };
+    const ctx = { overrides: new Map(), readMonths: [], rm: { id: "x" } } as unknown as Parameters<typeof toAnchorRow>[1];
+    expect(() => toAnchorRow(anchor, ctx, 2)).toThrow(expect.objectContaining({ statusCode: 400 }));
+  });
+});
 
 describe("calculatePlanning", () => {
   test("override 0 is applied, horizon 1 uses only the first month, comparison stays two months", () => {

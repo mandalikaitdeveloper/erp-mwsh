@@ -258,6 +258,14 @@ describe("loadRmPlanningSource with an anchor group", () => {
         await expect(loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD)).rejects.toMatchObject({ statusCode: 400 });
     });
 
+    test("C4: a member need above the BOM magnitude answers 400 even when the sheets fit", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 1_000_000 });
+        await setForecast(fg.id, 10, 2026, 10_000_000_000);
+        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(1_000_000) } });
+
+        await expect(loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
     test("an RM outside a group keeps the plain recipe path", async () => {
         const rm = await createRm();
         const fg = await createFg();

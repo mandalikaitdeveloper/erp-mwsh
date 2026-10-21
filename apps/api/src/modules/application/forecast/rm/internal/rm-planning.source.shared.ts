@@ -196,6 +196,11 @@ const applyAnchorGroups = async (
                 return override !== undefined ? new Prisma.Decimal(override) : own?.monthly[index] ?? ZERO;
             });
             const safety = (own?.safety ?? ZERO).add(own?.outletSafety ?? ZERO);
+            // BR12: the member need is converted to a number later, so it needs its own magnitude guard.
+            guardGroup(group, () => {
+                monthly.forEach((value) => bomDecimalToNumber(value));
+                bomDecimalToNumber(safety);
+            });
             const horizon = Math.min(member.horizon ?? period.horizon, Math.max(period.horizon, 1));
             const covered = coverMemberNeed({
                 monthlyNeed: monthly,
@@ -226,7 +231,7 @@ const applyAnchorGroups = async (
                     packs: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).packs),
                     pairedFgStock: fgStock,
                     coverageMonths: null,
-                    uncovered: covered.uncoveredMonthly.map((value) => value.toNumber()),
+                    uncovered: covered.uncoveredMonthly.map((value) => guardGroup(group, () => bomDecimalToNumber(value))),
                 };
             }
         }
