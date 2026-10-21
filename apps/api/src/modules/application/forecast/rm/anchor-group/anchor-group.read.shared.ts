@@ -107,7 +107,15 @@ export type RmPlanningSourceAnchor = {
     packs: number[];
     /** Member: its FG opening stock. Anchor: Σ member FG stock in sheets (AC9). */
     pairedFgStock: number;
-    /** Anchor only: anchor stock in sheets ÷ mean monthly anchor sheets; null when the mean is 0. */
+    /**
+     * Stok RM of the row, in the RM stock unit. Member: RM stock + paired FG stock × recipe multiplier (BR8).
+     * Anchor: anchor RM stock only (BR9).
+     */
+    stock: number;
+    /**
+     * Anchor: anchor stock in sheets ÷ mean monthly anchor sheets. Member: Stok RM ÷ mean member effective
+     * need over its horizon (BR8). Null when the mean is 0.
+     */
     coverageMonths: number | null;
     /** Member only: the member RM need per month that its stock and open PO do not cover (BR8). */
     uncovered: number[];
@@ -175,6 +183,8 @@ export type AnchorGroupContext = {
     name: string;
     unitsPerPack: number;
     stockPerAnchorUnit: Prisma.Decimal;
+    /** Member safety as a percentage of the mean gross FG forecast (BR14). */
+    safetyPercentage: Prisma.Decimal;
     anchorRmId: string;
     members: AnchorGroupContextMember[];
 };
@@ -230,6 +240,7 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
             name: group.name,
             unitsPerPack: group.units_per_pack,
             stockPerAnchorUnit: group.stock_per_anchor_unit,
+            safetyPercentage: group.safety_percentage,
             anchorRmId: anchor.rm_id,
             members,
         }];
