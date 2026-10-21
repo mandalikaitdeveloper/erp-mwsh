@@ -43,7 +43,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Inventory | Warehouses | `warehouse` | implemented | — (legacy: `apps/api/docs/application/warehouse/`) |
 | Inventory | Outlets: sales upload, data view, stock, safety stock | `outlet` | implemented | — (legacy: `apps/api/docs/application/outlet/`) |
 | Planning | Forecast: FG and RM runs, settings, recipes, percentages | `forecast` | implemented | — (legacy: `apps/api/docs/application/forecast/`) |
-| Planning | Anchor groups: Kertas Tester and Kertas Absorb in Recommendation | `forecast` | idea | — ([`docs/modules/forecast/anchor-group/`](../modules/forecast/anchor-group/README.md)) |
+| Planning | Anchor groups: Kertas Tester and Kertas Absorb in Recommendation | `forecast` | designed | — ([`docs/modules/forecast/anchor-group/`](../modules/forecast/anchor-group/README.md)) |
 | Procurement | Suppliers, fragrance suppliers, import, sheet sync | `suppliers` | implemented | — (legacy: `apps/api/docs/application/suppliers/`) |
 | Procurement | Purchase orders, discrepancies | `purchase` | implemented | — (legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`) |
 | Procurement | Quality control: incoming, issue, handover, attachments | `qc` | implemented | — (legacy: `apps/api/docs/application/qc/`) |
