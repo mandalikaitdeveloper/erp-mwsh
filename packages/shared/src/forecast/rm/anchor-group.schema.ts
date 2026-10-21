@@ -22,7 +22,17 @@ const stockPerAnchorUnit = z.number("Stok per unit anchor harus berupa angka")
   .max(MAX_BOUND, "Stok per unit anchor maksimal 1.000.000")
   .refine((value) => hasMaxDecimals(value, 9), "Stok per unit anchor maksimal 9 angka desimal");
 
-export const RmAnchorRoleSchema = z.enum(RM_ANCHOR_ROLES);
+// Mirrors the CHECK of migration 20261021135215_rm_anchor_group_safety (column DECIMAL(5,2)).
+const MAX_SAFETY_PERCENTAGE = 200;
+const DEFAULT_SAFETY_PERCENTAGE = 25;
+
+const safetyPercentage = z.number("Safety harus berupa angka")
+  .finite("Safety harus berupa angka")
+  .min(0, "Safety minimal 0")
+  .max(MAX_SAFETY_PERCENTAGE, "Safety maksimal 200")
+  .refine((value) => hasMaxDecimals(value, 2), "Safety maksimal 2 angka desimal");
+
+export const RmAnchorRoleSchema =z.enum(RM_ANCHOR_ROLES);
 export type RmAnchorRoleDTO = z.infer<typeof RmAnchorRoleSchema>;
 
 const RequestRmAnchorGroupMemberSchema = z.object({
@@ -39,6 +49,7 @@ export const RequestRmAnchorGroupSchema = z.object({
     .min(1, "Isi per pack minimal 1")
     .max(100_000, "Isi per pack maksimal 100.000"),
   stock_per_anchor_unit: stockPerAnchorUnit,
+  safety_percentage: safetyPercentage.default(DEFAULT_SAFETY_PERCENTAGE),
   members: z.array(RequestRmAnchorGroupMemberSchema)
     .min(1, "Minimal satu RM anggota")
     .max(MAX_MEMBERS, "Maksimal 200 RM anggota"),
@@ -85,6 +96,7 @@ export const ResponseRmAnchorGroupSchema = z.object({
   anchor_unit_label: z.string(),
   units_per_pack: z.number().int().positive(),
   stock_per_anchor_unit: z.number().finite(),
+  safety_percentage: z.number().finite(),
   is_valid: z.boolean(),
   invalid_reasons: z.array(z.string()),
   items: z.array(ResponseRmAnchorGroupItemSchema),
