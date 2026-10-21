@@ -21,6 +21,7 @@ describe("anchorGroupQueries", () => {
         const params = { page: 2, take: 20, search: "kertas" };
         const query = anchorGroupQueries.list(params);
         expect(query.queryKey).toEqual([ANCHOR_GROUP_KEY, "list", params]);
+        expect(query.staleTime).toBe(30_000);
 
         await query.queryFn?.({} as never);
         expect(service.list).toHaveBeenCalledWith(params);

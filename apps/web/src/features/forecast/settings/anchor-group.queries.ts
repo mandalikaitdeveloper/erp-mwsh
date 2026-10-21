@@ -20,6 +20,7 @@ export const anchorGroupQueries = {
         queryOptions({
             queryKey: anchorGroupKeys.list(params),
             queryFn: () => anchorGroupService.list(params),
+            staleTime: 30_000,
         }),
     detail: (id: number) =>
         queryOptions({
