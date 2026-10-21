@@ -27,7 +27,7 @@ Grup | Anchor RM | Satuan | Konversi | Member | Aksi @table
 Grup Anchor: Kertas Absorb 0.6MM @primary
 Nama grup | Anchor RM (combobox)
 Satuan anchor: lembar | Isi per pack: 100 | Stok per lembar: 5000 / 14000 KG
-Member FG | Yield (pcs/lembar) | Sumber demand | Ikat/toko/minggu | Pcs/ikat | Toko | Minggu/bulan @table
+Member RM (FG pasangan) | Yield (pcs/lembar) | Sumber demand | Ikat/toko/minggu | Pcs/ikat | Toko | Minggu/bulan @table
 + Tambah member @muted
 Batal @muted | Simpan @primary
 ```
@@ -49,12 +49,13 @@ Tutup @muted
 ```wireframe
 Sidebar @sidebar | Rekomendasi — FFO | FP Import | FP Local | Kertas Tester @primary
 Cari | Status | Horizon | Visibilitas
-RM | Peran | Kebutuhan | Lembar | Pack | Stok FG pasangan | Stok RM | Open PO | Coverage (bln) | Rekomendasi @table
+Grup | Peran | RM | Kebutuhan | Lembar | Pack | Stok FG pasangan | Stok RM | Open PO | Coverage (bln) | Rekomendasi @table
 < 1 2 3 > @muted
 ```
 
-Anchor rows show sheets and packs next to the stock unit. Member rows are indented under their
-anchor. An anchor with an override shows the badge "Anchor di-override". The override dialog of an
+The list is flat, one row per RM, ordered by group, role (anchor first), and barcode on the
+server ([flow](flow.md#scope-grouping-and-list-order)). Anchor rows show sheets and packs next to
+the stock unit. An anchor with an override shows the badge "Anchor di-override". The override dialog of an
 anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 ## List loading mode (user decision, FD04)
@@ -76,12 +77,12 @@ anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `members[]` (`fg_slug`, `yield_per_anchor_unit`, `demand_mode`, usage fields) | 409 → member row or anchor field; 422 → fields | planned |
+| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `members[]` (`rm_slug`, `yield_per_anchor_unit`, `demand_mode`, usage fields) | 409 → member row or anchor field; 422 → fields | planned |
 
 Usage fields show only when `demand_mode = OUTLET_USAGE`.
 
 ## States
 
 Standard loading, empty, error, and no-permission states (`docs/DESIGN.md`). Empty Grup Anchor
-list: "Belum ada grup anchor". A tab row whose member FG has no paired RM shows the warning badge
-"RM pasangan belum di-link".
+list: "Belum ada grup anchor". A row whose group configuration broke after save (`config_valid = false`, README BR6) shows the
+warning badge "Konfigurasi grup tidak valid".

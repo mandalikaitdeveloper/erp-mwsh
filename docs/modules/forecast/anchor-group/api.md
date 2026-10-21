@@ -7,32 +7,30 @@ envelope: `apps/api/docs/ERROR_HANDLING.md`.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/rm/anchor-groups` | List groups with members; `page`, `take` ≤ 100, `search` (D10) | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | planned |
+| GET | `/api/app/forecast/rm/anchor-groups` | List groups with items; `page`, `take` ≤ 100, `search` (D10) | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/forecast/rm/anchor-groups/:id` | One group | `forecast:read` or `forecast:rm:read` | 200 | 401, 403, 404 | planned |
-| GET | `/api/app/forecast/rm/anchor-groups/:id/preview` | Saved-group demand for `month`, `year` ([flow](flow.md#preview)) | `forecast:read` or `forecast:rm:read` | 200 | 400, 401, 403, 404 | planned |
-| POST | `/api/app/forecast/rm/anchor-groups` | Create a group with members | `forecast:rm:anchor-groups` | 201 | 401, 403, 404, 409, 422 | planned |
-| PUT | `/api/app/forecast/rm/anchor-groups/:id` | Replace the group and its members | `forecast:rm:anchor-groups` | 200 | 401, 403, 404, 409, 422 | planned |
+| GET | `/api/app/forecast/rm/anchor-groups/:id/preview` | Saved-group demand for `month`, `year` ([flow](flow.md#preview)) | `forecast:read` or `forecast:rm:read` | 200 | 400, 401, 403, 404, 409 | planned |
+| POST | `/api/app/forecast/rm/anchor-groups` | Create a group with its anchor and members | `forecast:rm:anchor-groups` | 201 | 401, 403, 404, 409, 422 | planned |
+| PUT | `/api/app/forecast/rm/anchor-groups/:id` | Replace the group and its items | `forecast:rm:anchor-groups` | 200 | 401, 403, 404, 409, 422 | planned |
 | DELETE | `/api/app/forecast/rm/anchor-groups/:id` | Delete the group | `forecast:rm:anchor-groups` | 200 | 401, 403, 404 | planned |
 
 Changed endpoints (additive, H06):
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| GET | `/api/app/forecast/rm`, `/planning/report`, `/report/*`, `/export` | `group=TESTER` accepted in `FG_BOM` mode. Planning rows get an optional `anchor` object: role (`ANCHOR`/`MEMBER`), group id and name, sheets, packs, paired FG stock, coverage months, `anchor_overridden` | planned |
+| GET | `/api/app/forecast/rm`, `/planning/report`, `/report/*`, `/export` | `group=TESTER` accepted in `FG_BOM` mode. Planning rows get an optional `anchor` object: role, group id and name, sheets, packs, paired FG stock, coverage months, `anchor_overridden`, `config_valid` | planned |
 | GET | `/api/app/forecast/rm/settings` | Returns the `TESTER` row | planned |
-| PUT | `/api/app/forecast/recipe/:fg_slug` | 409 on a BR6 violation | planned |
-| DELETE | `/api/app/forecast/recipe/:fg_slug` | 409 when the FG is an anchor member | planned |
-| POST | recipe import execute (`forecast/recipe/import`) | The apply step reports a BR6 violation per FG group as a failed group | planned |
-| PUT | RM update (`inventory/rm`) | 409 when `paired_fg_id` changes for a member FG (BR14) | planned |
+
+No change to the override routes, the recipe routes, the RM routes, or the RM engine run.
 
 ## Error cases
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `BAD_REQUEST` | Preview without a valid `month` and `year` | planned |
-| 404 | `NOT_FOUND` | Group id, anchor RM, or member FG does not exist or is deleted | planned |
-| 409 | `CONFLICT` | Anchor RM already in a group; FG already a member; group name taken; member FG without a paired RM; BR6, BR7, or BR14 violation | planned |
-| 422 | `VALIDATION_ERROR` | A bound in data.md broken; usage fields missing for `OUTLET_USAGE` or present for `ISSUANCE`; unknown fields; duplicate FG; 0 or more than 200 members | planned |
+| 400 | `BAD_REQUEST` | Preview without a valid `month` and `year`; a computed value above the BOM magnitude guard (BR12) | planned |
+| 404 | `NOT_FOUND` | Group id or an item RM does not exist or is deleted | planned |
+| 409 | `CONFLICT` | RM already in a group; group name taken; BR5 or BR6 broken; preview in `RM_ENGINE` mode | planned |
+| 422 | `VALIDATION_ERROR` | A bound in data.md broken; usage fields wrong for the demand mode; unknown fields; duplicate RM; not one anchor; 0 or more than 200 members | planned |
 
 ## Permission
 
