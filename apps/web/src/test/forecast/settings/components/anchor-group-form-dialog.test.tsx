@@ -1,0 +1,170 @@
+/** @vitest-environment jsdom */
+import type { ReactNode } from "react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { describe, expect, test, vi, beforeEach } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { ApiClientError } from "@/lib/api";
+
+const createMutateMock = vi.fn();
+const updateMutateMock = vi.fn();
+
+vi.mock("@/features/forecast/settings/use.anchor-group", () => ({
+    useFormAnchorGroup: () => ({
+        create: {
+            mutateAsync: createMutateMock,
+            isPending: false,
+        },
+        update: {
+            mutateAsync: updateMutateMock,
+            isPending: false,
+        },
+    }),
+}));
+
+vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
+    RmPicker: ({ value, onChange, placeholder, "aria-label": ariaLabel }: any) => (
+        <input
+            data-testid="rm-picker"
+            aria-label={ariaLabel || placeholder || "Pilih RM"}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+        />
+    ),
+}));
+
+import { AnchorGroupFormDialog } from "@/features/forecast/settings/components/anchor-group-form-dialog";
+
+function renderWithProviders(ui: ReactNode) {
+    const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const store = createStore();
+    return render(
+        <JotaiProvider store={store}>
+            <QueryClientProvider client={queryClient}>
+                {ui}
+            </QueryClientProvider>
+        </JotaiProvider>,
+    );
+}
+
+describe("AnchorGroupFormDialog", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    test("renders dialog fields when open", () => {
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+        expect(screen.getByText("Tambah Grup Anchor")).toBeTruthy();
+        expect(screen.getByLabelText(/Nama grup/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Satuan anchor/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Isi per pack/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Stok per unit anchor/i)).toBeTruthy();
+    });
+
+    test("submits form data when valid", async () => {
+        createMutateMock.mockResolvedValueOnce({ id: 1 });
+        const onOpenChange = vi.fn();
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={onOpenChange} />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Baru" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+
+        // Anchor RM picker
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
+
+        // Add member
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
+        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(createMutateMock).toHaveBeenCalledWith({
+                name: "Grup Baru",
+                anchor_rm_slug: "rm-anchor",
+                anchor_unit_label: "lembar",
+                units_per_pack: 100,
+                stock_per_anchor_unit: 5000,
+                members: [{ rm_slug: "rm-member", yield_per_anchor_unit: 2.5 }],
+            });
+        });
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    test("maps 409 conflict error with details to the member row", async () => {
+        const error = new ApiClientError(409, "Conflict", {
+            details: [
+                { path: ["members", 0, "rm_slug"], message: "RM anggota sudah terdaftar dalam grup lain" },
+            ],
+        });
+        createMutateMock.mockRejectedValueOnce(error);
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Konflik" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
+
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
+        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(screen.getByText("RM anggota sudah terdaftar dalam grup lain")).toBeTruthy();
+        });
+    });
+
+    test("maps 422 validation error details to fields", async () => {
+        const error = new ApiClientError(422, "Validation Error", {
+            details: [
+                { path: ["name"], message: "Nama grup sudah digunakan" },
+            ],
+        });
+        createMutateMock.mockRejectedValueOnce(error);
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Duplikat" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
+
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
+        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(screen.getByText("Nama grup sudah digunakan")).toBeTruthy();
+        });
+    });
+});

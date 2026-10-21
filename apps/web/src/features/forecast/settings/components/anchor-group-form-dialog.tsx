@@ -1,0 +1,316 @@
+import { useEffect, useMemo } from "react";
+import { useForm, useFieldArray, Controller } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Trash2, Plus } from "lucide-react";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Form } from "@/components/ui/form/main";
+import { InputForm } from "@/components/ui/form/input";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
+import { ApiClientError } from "@/lib/api";
+import { handleApiFormError } from "@/lib/utils/error";
+import { useFormAnchorGroup } from "@/features/forecast/settings/use.anchor-group";
+import {
+    AnchorGroupFormSchema,
+    toAnchorGroupRequest,
+    type AnchorGroupFormValues,
+} from "@/features/forecast/settings/anchor-group-form.schema";
+import type { ResponseRmAnchorGroupDTO } from "@erp/shared/forecast/rm/anchor-group.schema";
+
+interface AnchorGroupFormDialogProps {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    initialData?: ResponseRmAnchorGroupDTO | null;
+}
+
+const DEFAULT_VALUES: AnchorGroupFormValues = {
+    name: "",
+    anchor_rm_slug: "",
+    anchor_unit_label: "lembar",
+    units_per_pack: "100",
+    stock_per_anchor_unit: "",
+    members: [],
+};
+
+export function AnchorGroupFormDialog({
+    open,
+    onOpenChange,
+    initialData,
+}: AnchorGroupFormDialogProps) {
+    const { create, update } = useFormAnchorGroup();
+    const isPending = create.isPending || update.isPending;
+
+    const form = useForm<AnchorGroupFormValues>({
+        resolver: zodResolver(AnchorGroupFormSchema),
+        defaultValues: DEFAULT_VALUES,
+    });
+
+    const { fields, append, remove } = useFieldArray({
+        control: form.control,
+        name: "members",
+    });
+
+    useEffect(() => {
+        if (!open) return;
+        if (initialData) {
+            const anchorItem = initialData.items.find((i) => i.role === "ANCHOR");
+            const memberItems = initialData.items.filter((i) => i.role === "MEMBER");
+            form.reset({
+                name: initialData.name,
+                anchor_rm_slug: anchorItem?.rm_slug ?? "",
+                anchor_unit_label: initialData.anchor_unit_label,
+                units_per_pack: String(initialData.units_per_pack),
+                stock_per_anchor_unit: String(initialData.stock_per_anchor_unit),
+                members: memberItems.map((m) => ({
+                    rm_slug: m.rm_slug,
+                    yield_per_anchor_unit: m.yield_per_anchor_unit != null ? String(m.yield_per_anchor_unit) : "",
+                })),
+            });
+        } else {
+            form.reset(DEFAULT_VALUES);
+        }
+    }, [open, initialData, form]);
+
+    const selectedMemberSlugs = useMemo(() => {
+        const members = form.watch("members") || [];
+        return members.map((m) => m?.rm_slug).filter(Boolean);
+    }, [form.watch("members")]);
+
+    const anchorRmSlug = form.watch("anchor_rm_slug");
+
+    const onSubmit = async (values: AnchorGroupFormValues) => {
+        try {
+            const body = toAnchorGroupRequest(values);
+            if (initialData) {
+                await update.mutateAsync({ id: initialData.id, body });
+            } else {
+                await create.mutateAsync(body);
+            }
+            onOpenChange(false);
+        } catch (err: unknown) {
+            if (err instanceof ApiClientError) {
+                const handled = handleApiFormError(err, form.setError);
+                if (!handled && err.status === 409) {
+                    const body = err.body as { details?: Array<{ path: string | (string | number)[]; message: string }> } | null;
+                    if (body?.details && Array.isArray(body.details)) {
+                        for (const issue of body.details) {
+                            const rawPath = Array.isArray(issue.path) ? issue.path.join(".") : issue.path;
+                            const targetPath = (rawPath.match(/^members\.\d+$/) ? `${rawPath}.rm_slug` : rawPath) as never;
+                            form.setError(targetPath, { type: "server", message: issue.message });
+                        }
+                    } else {
+                        form.setError("root", { type: "server", message: err.message || "Konflik data grup anchor" });
+                    }
+                }
+            }
+        }
+    };
+
+    const isEdit = Boolean(initialData);
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle className="text-base font-bold text-foreground">
+                        {isEdit ? "Edit Grup Anchor" : "Tambah Grup Anchor"}
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-muted-foreground">
+                        {isEdit ? `Edit konfigurasi ${initialData?.name}` : "Lengkapi konfigurasi grup anchor baru"}
+                    </DialogDescription>
+                </DialogHeader>
+
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                    {form.formState.errors.root && (
+                        <div className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
+                            {form.formState.errors.root.message}
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <InputForm
+                            name="name"
+                            label="Nama Grup"
+                            placeholder="Contoh: Kertas Absorb 0.6MM"
+                            required
+                        />
+
+                        <div className="flex flex-col gap-1.5">
+                            <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                                Anchor RM <span className="text-destructive">*</span>
+                            </Label>
+                            <Controller
+                                control={form.control}
+                                name="anchor_rm_slug"
+                                render={({ field, fieldState }) => (
+                                    <>
+                                        <RmPicker
+                                            value={field.value}
+                                            onChange={field.onChange}
+                                            placeholder="Pilih Anchor RM"
+                                            excludeSlugs={selectedMemberSlugs}
+                                            selectedLabel={
+                                                initialData?.items.find((i) => i.role === "ANCHOR" && i.rm_slug === field.value)?.rm_name
+                                            }
+                                        />
+                                        {fieldState.error && (
+                                            <p className="text-xs text-destructive">{fieldState.error.message}</p>
+                                        )}
+                                    </>
+                                )}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <InputForm
+                            name="anchor_unit_label"
+                            label="Satuan Anchor"
+                            placeholder="Contoh: lembar"
+                            required
+                        />
+                        <InputForm
+                            name="units_per_pack"
+                            label="Isi Per Pack"
+                            placeholder="Contoh: 100"
+                            required
+                        />
+                        <InputForm
+                            name="stock_per_anchor_unit"
+                            label="Stok Per Unit Anchor"
+                            placeholder="Contoh: 5000"
+                            required
+                        />
+                    </div>
+
+                    <div className="space-y-3 pt-2">
+                        <div className="flex items-center justify-between border-b border-border pb-2">
+                            <div>
+                                <h4 className="text-xs font-bold text-foreground">Member RM (FG Pasangan)</h4>
+                                <p className="text-[11px] text-muted-foreground">
+                                    RM yang dihasilkan dari anchor ini beserta nilai yield (pcs/unit)
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => append({ rm_slug: "", yield_per_anchor_unit: "" })}
+                                className="h-7 text-xs"
+                            >
+                                <Plus className="mr-1 size-3" />
+                                + Tambah member
+                            </Button>
+                        </div>
+
+                        {form.formState.errors.members?.root && (
+                            <p className="text-xs text-destructive">
+                                {form.formState.errors.members.root.message}
+                            </p>
+                        )}
+                        {typeof form.formState.errors.members?.message === "string" && (
+                            <p className="text-xs text-destructive">
+                                {form.formState.errors.members.message}
+                            </p>
+                        )}
+
+                        {fields.length === 0 ? (
+                            <div className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                                Belum ada member RM ditambahkan. Klik &quot;+ Tambah member&quot; di atas.
+                            </div>
+                        ) : (
+                            <div className="space-y-2">
+                                {fields.map((field, idx) => {
+                                    const memberError = form.formState.errors.members?.[idx];
+                                    const existingItem = initialData?.items.find((i) => i.role === "MEMBER" && i.rm_slug === field.rm_slug);
+                                    return (
+                                        <div
+                                            key={field.id}
+                                            className="flex flex-col gap-2 rounded-md border border-border bg-card p-2 md:flex-row md:items-center"
+                                        >
+                                            <div className="flex-1">
+                                                <Controller
+                                                    control={form.control}
+                                                    name={`members.${idx}.rm_slug`}
+                                                    render={({ field: mField, fieldState }) => (
+                                                        <>
+                                                            <RmPicker
+                                                                value={mField.value}
+                                                                onChange={mField.onChange}
+                                                                placeholder="Pilih Member RM"
+                                                                excludeSlugs={[anchorRmSlug, ...selectedMemberSlugs.filter((s) => s !== mField.value)]}
+                                                                selectedLabel={existingItem?.rm_name}
+                                                            />
+                                                            {fieldState.error && (
+                                                                <p className="text-xs text-destructive">{fieldState.error.message}</p>
+                                                            )}
+                                                        </>
+                                                    )}
+                                                />
+                                            </div>
+
+                                            <div className="w-full md:w-44">
+                                                <Controller
+                                                    control={form.control}
+                                                    name={`members.${idx}.yield_per_anchor_unit`}
+                                                    render={({ field: yField, fieldState }) => (
+                                                        <div>
+                                                            <Input
+                                                                aria-label="Yield"
+                                                                placeholder="Yield (pcs/unit)"
+                                                                value={yField.value}
+                                                                onChange={yField.onChange}
+                                                                className="h-9 text-xs"
+                                                            />
+                                                            {fieldState.error && (
+                                                                <p className="text-xs text-destructive">{fieldState.error.message}</p>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                />
+                                            </div>
+
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                aria-label="Hapus member"
+                                                onClick={() => remove(idx)}
+                                                className="size-8 text-destructive hover:bg-destructive/10"
+                                            >
+                                                <Trash2 className="size-4" />
+                                            </Button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    <DialogFooter className="pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => onOpenChange(false)}
+                            disabled={isPending}
+                        >
+                            Batal
+                        </Button>
+                        <Button type="submit" disabled={isPending}>
+                            {isPending ? "Menyimpan…" : "Simpan"}
+                        </Button>
+                    </DialogFooter>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}

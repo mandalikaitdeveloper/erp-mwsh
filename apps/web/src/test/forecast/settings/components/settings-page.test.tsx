@@ -44,6 +44,9 @@ vi.mock("@/features/forecast/settings/components/percentage-grid", () => ({
 vi.mock("@/features/forecast/settings/components/history-panel", () => ({
     HistoryPanel: () => <div>MockHistoryPanel</div>,
 }));
+vi.mock("@/features/forecast/settings/components/anchor-group-section", () => ({
+    AnchorGroupSection: () => <div>MockAnchorSection</div>,
+}));
 
 import { ForecastSettingsPage } from "@/features/forecast/settings/components/settings-page";
 
@@ -106,6 +109,31 @@ describe("ForecastSettingsPage workspace", () => {
         mocks.search = { section: "bogus" };
         render(<ForecastSettingsPage />);
         expect(screen.getByText("MockGlobalPanel")).toBeTruthy();
+    });
+
+    test("renders the anchor section for section=anchor when engine is MODEL", () => {
+        mocks.engine = "MODEL";
+        mocks.search = { section: "anchor" };
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("MockAnchorSection")).toBeTruthy();
+    });
+
+    test("renders the anchor section for section=anchor when engine is PERCENTAGE", () => {
+        mocks.engine = "PERCENTAGE";
+        mocks.search = { section: "anchor" };
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("MockAnchorSection")).toBeTruthy();
+    });
+
+    test("shows Grup Anchor in the sidebar for both MODEL and PERCENTAGE", () => {
+        mocks.engine = "MODEL";
+        const { unmount } = render(<ForecastSettingsPage />);
+        expect(screen.getByText("Grup Anchor")).toBeTruthy();
+        unmount();
+
+        mocks.engine = "PERCENTAGE";
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("Grup Anchor")).toBeTruthy();
     });
 
     test("navigates with the new section when a sidebar item is clicked", () => {

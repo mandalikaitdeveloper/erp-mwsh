@@ -53,7 +53,7 @@ function invalidateForecastData(qc: ReturnType<typeof useQueryClient>) {
 
 /* ─── WORKSPACE SECTION (FE-only URL state) ────────────────────────────────── */
 
-const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history"] as const;
+export const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history", "anchor"] as const;
 export type ForecastSettingsSection = (typeof FORECAST_SETTINGS_SECTION_VALUES)[number];
 
 const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
