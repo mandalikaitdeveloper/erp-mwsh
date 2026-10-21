@@ -116,3 +116,16 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | BUILD | T4a | claude:sonnet | `0deedd46` → `2301628e` | `test:logic` two files | 0 | 20 pass |
 | FIX | T4a | claude:sonnet | `2301628e` → `84363344` | `recommendation-columns.test.tsx` | 0 | fixture typed as DTO; 6 pass |
 | VERIFY | contract | orchestrator | `84363344` | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `apps/web typecheck` vs baseline | 0 / 2 | api gate green; web typecheck 30 errors = baseline `a06699d6`, 0 new; worker tsc OOM without the heap flag |
+| BUILD | T5–T12 | claude:sonnet | `84363344` → `dc372e60` | track checks | 0 | security checkpoint M1–M4, L1–L3 |
+| FIX | security | claude:sonnet | `dc372e60` → `4a3aedcb` | `test src/test/forecast/rm/`, `test:migration` | 0 | M1, M2, M4, L1 fixed; M3 migration rewritten to `roles` after it failed on `positions` (orchestrator spec error) |
+| BUILD | T13–T15 | agy:gemini-3.8-flash-high | `84363344` → `c72c24af` | track checks | 0 / 1 | checkpoint rejected: 11 new type errors, 2 failing tests |
+| FIX | fe | agy:gemini-3.8-flash-high | `c72c24af` → `dd481a2d` | web typecheck vs baseline, test:logic, test:ui | 0 | settled |
+| CODE fe r1–r3 | fe | codex:gpt-6.1-sol (medium) | `dd481a2d` → `1e12712b` | `codex exec -s read-only` | 0 | r1 REVISE 14, r2 REVISE 5, r3 APPROVED |
+| CODE be r1–r5 | be | codex:gpt-6.1-sol (medium) | `4a3aedcb` → `13893eca` | `codex exec -s read-only` | 0 | r1 REVISE 13 (C1 high: orchestrator M2 disposition broke BR12, reverted), r2–r4 REVISE, r5 APPROVED |
+| MERGE | be, fe | orchestrator | `8de82f86`, `70a6da4f` | `git merge --no-ff` | 0 | no conflict |
+| VERIFY | branch | orchestrator | `8ecf0f3e` | api gate; api test; shared gate; parity --strict; web typecheck, conventions, arch, test:logic, test:ui, build; check:security | 0 except web test:ui | api 3865 pass; web logic 1728 pass; web ui 1121/1122 (qc/handover fails on main too); web typecheck 0 after `bun install` (the 30 "baseline" errors were missing packages) |
+| DOCS | T16 | orchestrator | `e3b15bde` | `postman:validate` | 0 | module docs implemented, Postman folder, UIT doc |
+| CODE branch r1 | – | codex:gpt-6.1-sol (low) | `8ecf0f3e` | `codex exec -s read-only` | 0 | REVISE B1 medium, B2–B4 low |
+| FIX | B1–B4 | claude:sonnet, agy:gemini-3.8-flash-high, orchestrator | `af975c6a`, `b35867aa`, `bb1938c2`, docs | targeted suites, check:security, parity | 0 | fixed |
+| CODE branch r2 | – | codex:gpt-6.1-sol (low) | `99706e1d` | `codex exec -s read-only` | 0 | APPROVED |
+| E2E / K6 | – | – | – | – | – | Browser verification: skipped — not requested (user, 2026-10-21 17:59 WIB). K6: skipped — not requested |
