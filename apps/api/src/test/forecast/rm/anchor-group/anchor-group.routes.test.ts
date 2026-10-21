@@ -214,6 +214,40 @@ describe("anchor groups: CRUD", () => {
         );
     });
 
+    test("B1: 409 on a taken member carries details with the member index path", async () => {
+        const first = await fixture();
+        expect((await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(first.anchor.slug, first.member.slug)) })).status).toBe(201);
+
+        const second = await fixture();
+        const body = validBody(second.anchor.slug, second.member.slug, `${GROUP_PREFIX} other`);
+        body.members.push({ rm_slug: first.member.slug, yield_per_anchor_unit: 10 });
+        const res = await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(body) });
+
+        expect(res.status).toBe(409);
+        const payload = (await res.json()) as { code: string; details: { path: (string | number)[]; message: string }[] };
+        expect(payload.code).toBe("CONFLICT");
+        expect(payload.details).toHaveLength(1);
+        expect(payload.details[0]!.path).toEqual(["members", 1, "rm_slug"]);
+        expect(payload.details[0]!.message).toBe("RM sudah terdaftar di grup anchor lain");
+    });
+
+    test("B1: 409 on a taken anchor carries details with the anchor path", async () => {
+        const first = await fixture();
+        expect((await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(first.anchor.slug, first.member.slug)) })).status).toBe(201);
+
+        const second = await fixture();
+        const res = await app.request(BASE, {
+            method: "POST",
+            headers: json(anchorGroupsToken),
+            body: JSON.stringify(validBody(first.anchor.slug, second.member.slug, `${GROUP_PREFIX} other`)),
+        });
+
+        expect(res.status).toBe(409);
+        const payload = (await res.json()) as { code: string; details: { path: (string | number)[]; message: string }[] };
+        expect(payload.code).toBe("CONFLICT");
+        expect(payload.details).toEqual([{ path: ["anchor_rm_slug"], message: "RM sudah terdaftar di grup anchor lain" }]);
+    });
+
     test("404 for an unknown RM slug and for an unknown group id", async () => {
         const { member } = await fixture();
 

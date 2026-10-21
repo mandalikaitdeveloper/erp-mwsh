@@ -78,6 +78,19 @@ describe("canonical error envelope", () => {
     });
   }
 
+  test("ConflictError forwards details when given and omits the key otherwise", async () => {
+    const app = buildApp();
+    app.get("/conflict-details", () => {
+      throw new ConflictError("Bentrok", "CONFLICT", [{ path: ["a"], message: "m" }]);
+    });
+    const withDetails = await (await app.request("/conflict-details")).json() as Record<string, unknown>;
+    expect(withDetails.details).toEqual([{ path: ["a"], message: "m" }]);
+    const without = await (await app.request("/conflict")).json() as Record<string, unknown>;
+    expect(without).not.toHaveProperty("details");
+    const notFound = await (await app.request("/not-found")).json() as Record<string, unknown>;
+    expect(notFound).not.toHaveProperty("details");
+  });
+
   test("ServiceUnavailableError sets Retry-After only when retryAfterSeconds is given", async () => {
     expect((await buildApp().request("/busy")).headers.get("Retry-After")).toBe("1");
     expect((await buildApp().request("/unavailable")).headers.get("Retry-After")).toBeNull();

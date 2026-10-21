@@ -43,8 +43,10 @@ export class ValidationError extends AppError {
 }
 
 export class ConflictError extends AppError {
-    constructor(message = "Conflict", code = "CONFLICT") {
+    public readonly details?: unknown;
+    constructor(message = "Conflict", code = "CONFLICT", details?: unknown) {
         super(message, 409, code);
+        this.details = details;
     }
 }
 
