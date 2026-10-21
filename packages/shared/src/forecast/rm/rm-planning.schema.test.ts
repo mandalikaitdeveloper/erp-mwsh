@@ -5,6 +5,7 @@ import {
   QueryRmPlanningSchema,
   ResponseRmPlanningSchema,
   RmPlanningColumnSchema,
+  RmPlanningGroupSchema,
 } from "./rm-planning.schema.ts";
 
 describe("RM planning request contract", () => {
@@ -136,6 +137,37 @@ describe("RM planning response contract", () => {
 
   test("rejects an empty monthly array", () => {
     expect(ResponseRmPlanningSchema.safeParse({ ...valid, monthly: [] }).success).toBe(false);
+  });
+
+  test("accepts the TESTER group", () => {
+    expect(RmPlanningGroupSchema.safeParse("TESTER").success).toBe(true);
+    expect(QueryRmPlanningSchema.safeParse({ group: "TESTER" }).success).toBe(true);
+    expect(ResponseRmPlanningSchema.parse({ ...valid, group: "TESTER" }).group).toBe("TESTER");
+    expect(RmPlanningGroupSchema.safeParse("OTHER").success).toBe(false);
+  });
+
+  describe("anchor row object", () => {
+    const anchor = {
+      role: "MEMBER" as "ANCHOR" | "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 2197.27, packs: 21.97,
+      paired_fg_stock: 120, coverage_months: 1.5, anchor_overridden: false,
+    };
+
+    test("is optional and nullable", () => {
+      expect(ResponseRmPlanningSchema.parse(valid).anchor).toBeUndefined();
+      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: null }).anchor).toBeNull();
+    });
+
+    test("parses a member and an anchor object", () => {
+      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor }).anchor).toEqual(anchor);
+      const anchorRole = { ...anchor, role: "ANCHOR" as const, paired_fg_stock: null, coverage_months: null, anchor_overridden: true };
+      expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: anchorRole }).anchor).toEqual(anchorRole);
+    });
+
+    test("rejects an unknown role and a non-finite number", () => {
+      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, role: "OTHER" } }).success).toBe(false);
+      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, sheets: Infinity } }).success).toBe(false);
+      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, group_id: 0 } }).success).toBe(false);
+    });
   });
 });
 

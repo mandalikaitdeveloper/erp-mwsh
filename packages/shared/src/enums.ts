@@ -234,3 +234,4 @@ export type QCAttachmentOwnerTypeDTO = z.infer<typeof QCAttachmentOwnerTypeEnumS
 export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
 
 export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;
+export const RM_ANCHOR_ROLES = ["ANCHOR", "MEMBER"] as const;
