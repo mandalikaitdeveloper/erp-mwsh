@@ -181,6 +181,37 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
     });
 });
 
+describe("C4/C17 magnitude guard scope", () => {
+    test("C4: a member source need above the BOM magnitude answers 400 in list and detail, even with an override of 0", async () => {
+        await setMode(true);
+        const { fg, member } = await createTesterGroup({ yieldPerUnit: 1_000_000, forecast: 10_000_000_000 });
+        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(1_000_000) } });
+        await prisma.rMNeedOverride.createMany({ data: [10, 11].map((month) => ({
+            rm_id: member.id, month, year: 2026, quantity: new Prisma.Decimal(0), created_by: ACTOR,
+        })) });
+
+        await expect(rmForecastService.get(testerQuery())).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rmForecastService.detail(member.slug, 10, 2026, 2)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("C17: an RM_ENGINE RM outside any group keeps the unguarded aggregate (1e16)", async () => {
+        await setMode(false);
+        const rm = await createRm("OUTSIDE");
+        await Promise.all([10, 11].map((month) => prisma.rMForecast.create({
+            data: {
+                rm_id: rm.id, month, year: 2026, status: "DRAFT", need_produce: new Prisma.Decimal(0),
+                base_forecast: new Prisma.Decimal(5e15), final_forecast: new Prisma.Decimal(5e15),
+                forecast_for: monthDate(month, 2026), generated_in: monthDate(10, 2026),
+            },
+        })));
+
+        const list = await rmForecastService.get({ visibility: "ALL", ...PERIOD, horizon: 2, search: rm.name } as QueryForecastRmDTO);
+        expect(list.items.find((row) => row.rm_slug === rm.slug)!.planning!.total_need).toBe(1e16);
+        const detail = await rmForecastService.detail(rm.slug, 10, 2026, 2);
+        expect(detail.planning!.total_need).toBe(1e16);
+    });
+});
+
 describe("TESTER in RM_ENGINE mode", () => {
     beforeEach(async () => { await setMode(false); });
 

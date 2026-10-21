@@ -191,6 +191,8 @@ const applyAnchorGroups = async (
 
         for (const member of group.members) {
             const own = result.get(member.rm_id);
+            // BR12: the source need is sent as `source_need` even when an override replaces it, so guard it first.
+            guardGroup(group, () => own?.monthly.forEach((value) => bomDecimalToNumber(value)));
             const monthly = monthlyPeriods.map((month, index) => {
                 const override = overrideMap.get(planningKey(member.rm_id, month.year, month.month));
                 return override !== undefined ? new Prisma.Decimal(override) : own?.monthly[index] ?? ZERO;
