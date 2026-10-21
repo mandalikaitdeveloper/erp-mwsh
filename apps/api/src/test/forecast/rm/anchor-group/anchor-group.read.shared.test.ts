@@ -23,12 +23,18 @@ describe("evaluateGroupItems", () => {
         // Lines of other FG and RM that the groups of a full deployment would add to the same batch.
         for (let index = 0; index < 200_000; index += 1) lines.push({ fg_id: `other-fg-${index}`, rm_id: `other-rm-${index}` });
 
-        const started = performance.now();
-        const reasons = evaluateGroupItems([anchor, ...members], lines);
-        const elapsed = performance.now() - started;
+        // Count the reads of each line field: a linear pass reads a line a constant number of times,
+        // a scan per member would read it once per member. No wall-clock limit (T06).
+        let reads = 0;
+        const counted: RecipeLine[] = lines.map((line) => ({
+            get fg_id() { reads += 1; return line.fg_id; },
+            get rm_id() { reads += 1; return line.rm_id; },
+        }));
+
+        const reasons = evaluateGroupItems([anchor, ...members], counted);
 
         expect(reasons).toEqual([]);
-        expect(elapsed).toBeLessThan(100);
+        expect(reads).toBeLessThanOrEqual(counted.length * 4);
     });
 
     test("keeps BR5b and BR6 reasons", () => {
