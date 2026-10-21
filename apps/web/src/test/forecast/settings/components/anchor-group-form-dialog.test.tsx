@@ -148,7 +148,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
         // Add member
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         const updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
         fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
@@ -200,14 +200,14 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
         // Add member row 0
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         let updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member-0" } });
         let yieldInputs = screen.getAllByLabelText(/Yield/i);
         fireEvent.change(yieldInputs[0], { target: { value: "2.5" } });
 
         // Add member row 1
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[2], { target: { value: "rm-member-1" } });
         yieldInputs = screen.getAllByLabelText(/Yield/i);
@@ -260,7 +260,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
         // Add member row 0
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         const updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member-0" } });
         const yieldInputs = screen.getAllByLabelText(/Yield/i);
@@ -302,7 +302,7 @@ describe("AnchorGroupFormDialog", () => {
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         const updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
         fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
@@ -330,7 +330,7 @@ describe("AnchorGroupFormDialog", () => {
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         const updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
         fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
@@ -362,7 +362,7 @@ describe("AnchorGroupFormDialog", () => {
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         const updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
         fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
@@ -394,7 +394,7 @@ describe("AnchorGroupFormDialog", () => {
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         const updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
         fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
@@ -426,7 +426,7 @@ describe("AnchorGroupFormDialog", () => {
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         const updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
         fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
@@ -479,7 +479,7 @@ describe("AnchorGroupFormDialog", () => {
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
         const updatedPickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
         fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
@@ -510,7 +510,7 @@ describe("AnchorGroupFormDialog", () => {
             <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
         );
 
-        fireEvent.click(screen.getByText("+ Tambah member"));
+        fireEvent.click(screen.getByRole("button", { name: /Tambah member/i }));
 
         expect(capturedPickerProps.length).toBeGreaterThanOrEqual(2);
         const anchorPicker = capturedPickerProps[0];

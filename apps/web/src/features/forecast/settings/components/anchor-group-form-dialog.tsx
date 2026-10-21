@@ -195,7 +195,7 @@ export function AnchorGroupFormDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="max-h-[90vh] max-w-2xl overflow-x-hidden overflow-y-auto">
+            <DialogContent className="max-h-[90vh] max-w-3xl grid-cols-1 overflow-x-hidden overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">
                         {isEdit ? "Edit Grup Anchor" : "Tambah Grup Anchor"}
@@ -205,7 +205,7 @@ export function AnchorGroupFormDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="min-w-0 space-y-4">
 
                     <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
                         <InputForm
@@ -247,7 +247,7 @@ export function AnchorGroupFormDialog({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                    <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <InputForm
                             name="anchor_unit_label"
                             label="Satuan Anchor"
@@ -274,7 +274,7 @@ export function AnchorGroupFormDialog({
                     </div>
 
                     <div className="space-y-1.5">
-                        <div className="grid grid-cols-1 items-start gap-2 md:grid-cols-[1fr_auto_1fr]">
+                        <div className="grid min-w-0 grid-cols-1 items-start gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                             <InputForm
                                 name="reference_packs"
                                 label="Jumlah pack"
@@ -295,7 +295,7 @@ export function AnchorGroupFormDialog({
                     </div>
 
                     <div className="space-y-3 pt-2">
-                        <div className="flex items-center justify-between border-b border-border pb-2">
+                        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
                             <div>
                                 <h4 className="text-xs font-bold text-foreground">Member RM (FG Pasangan)</h4>
                                 <p className="text-[11px] text-muted-foreground">
@@ -310,7 +310,7 @@ export function AnchorGroupFormDialog({
                                 className="h-7 text-xs"
                             >
                                 <Plus className="mr-1 size-3" />
-                                + Tambah member
+                                Tambah member
                             </Button>
                         </div>
 
@@ -327,7 +327,7 @@ export function AnchorGroupFormDialog({
 
                         {fields.length === 0 ? (
                             <div className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                                Belum ada member RM ditambahkan. Klik &quot;+ Tambah member&quot; di atas.
+                                Belum ada member RM ditambahkan. Klik &quot;Tambah member&quot; di atas.
                             </div>
                         ) : (
                             <div className="space-y-2">

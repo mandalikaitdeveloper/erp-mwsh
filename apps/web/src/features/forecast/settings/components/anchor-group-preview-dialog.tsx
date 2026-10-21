@@ -43,7 +43,7 @@ export function AnchorGroupPreviewDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[90vh] max-w-2xl overflow-x-hidden overflow-y-auto">
+            <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-x-hidden overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">
                         Preview {preview?.group_name || groupName || "Grup Anchor"} — {titleMonth} {year}
