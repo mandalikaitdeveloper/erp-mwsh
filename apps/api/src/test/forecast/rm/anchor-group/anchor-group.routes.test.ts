@@ -148,6 +148,20 @@ describe("anchor groups: CRUD", () => {
         expect(logs.map((log) => log.activity)).toEqual(["CREATE", "UPDATE", "DELETE"]);
     });
 
+    test("C13: the list answers the canonical page shape with the echoed query", async () => {
+        const first = await fixture();
+        await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(first.anchor.slug, first.member.slug)) });
+        const second = await fixture();
+        await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(second.anchor.slug, second.member.slug)) });
+
+        const res = await app.request(`${BASE}?search=${encodeURIComponent(GROUP_PREFIX)}&page=2&take=1`, { headers: auth(rmReadToken) });
+
+        expect(res.status).toBe(200);
+        const { data } = (await res.json()) as { data: { items: unknown[]; total: number; page: number; take: number; query: Record<string, unknown> } };
+        expect(data).toMatchObject({ total: 2, page: 2, take: 1, query: { search: GROUP_PREFIX, page: 2, take: 1 } });
+        expect(data.items).toHaveLength(1);
+    });
+
     test("409 for a member without paired_fg_id and nothing is stored", async () => {
         const { anchor } = await fixture();
         const unpaired = await prisma.rawMaterial.create({

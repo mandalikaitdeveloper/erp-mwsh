@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { GetPagination } from "../../../../../lib/utils/pagination.js";
+import type { PaginatedResponse } from "../../../../../types/index.js";
 import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import {
     ResponseRmAnchorGroupPreviewSchema,
@@ -77,9 +79,9 @@ const findGroup = async (db: Pick<typeof prisma, "rmAnchorGroup">, id: number): 
     return group;
 };
 
-export const list = async (query: QueryRmAnchorGroupDTO): Promise<{ items: ResponseRmAnchorGroupDTO[]; total: number; page: number; take: number }> => {
+export const list = async (query: QueryRmAnchorGroupDTO): Promise<PaginatedResponse<ResponseRmAnchorGroupDTO, QueryRmAnchorGroupDTO>> => {
+    const { skip, take } = GetPagination(query.page ?? 1, query.take ?? 20);
     const page = query.page ?? 1;
-    const take = query.take ?? 20;
     const search = query.search?.trim();
     const where: Prisma.RmAnchorGroupWhereInput = search
         ? {
@@ -94,13 +96,13 @@ export const list = async (query: QueryRmAnchorGroupDTO): Promise<{ items: Respo
         prisma.rmAnchorGroup.findMany({
             where,
             orderBy: [{ name: "asc" }, { id: "asc" }],
-            skip: (page - 1) * take,
+            skip,
             take,
             include: GROUP_INCLUDE,
         }),
     ]);
     const reasons = await evaluateStoredGroups(prisma, groups);
-    return { items: groups.map((group) => toResponse(group, reasons.get(group.id) ?? [])), total, page, take };
+    return { items: groups.map((group) => toResponse(group, reasons.get(group.id) ?? [])), total, page, take, query };
 };
 
 export const detail = async (id: number): Promise<ResponseRmAnchorGroupDTO> => {
