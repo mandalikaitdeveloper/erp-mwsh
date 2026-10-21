@@ -1,0 +1,205 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import app from "../../../../app.js";
+import prisma from "../../../../config/prisma.js";
+import { encryptAccess } from "../../../../lib/paseto.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
+import { ResponseRmAnchorGroupSchema } from "@erp/shared/forecast/rm/anchor-group.schema";
+
+const BASE = "/api/app/forecast/rm/anchor-groups";
+const ACTOR_EMAIL = "anchor-group-routes@test.local";
+const RM_PREFIX = "AGR-";
+const FG_PREFIX = "AGRFG-";
+const GROUP_PREFIX = "AGR group";
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+const json = (token: string) => ({ ...auth(token), "content-type": "application/json" });
+
+const ItemEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmAnchorGroupSchema });
+const ListEnvelopeSchema = z.object({
+    status: z.literal("success"),
+    data: z.object({ items: ResponseRmAnchorGroupSchema.array(), total: z.number() }),
+});
+
+let superToken: string;
+let noPermToken: string;
+let forecastReadToken: string;
+let rmReadToken: string;
+let anchorGroupsToken: string;
+
+async function cleanup(): Promise<void> {
+    await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.loggingActivity.deleteMany({ where: { email: ACTOR_EMAIL } });
+}
+
+beforeAll(async () => {
+    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: ACTOR_EMAIL });
+    noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ACTOR_EMAIL });
+    forecastReadToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:read"], is_system: false, email: ACTOR_EMAIL });
+    rmReadToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR_EMAIL });
+    anchorGroupsToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:anchor-groups"], is_system: false, email: ACTOR_EMAIL });
+});
+
+beforeEach(cleanup);
+afterEach(cleanup);
+
+let counter = 0;
+async function fixture() {
+    counter += 1;
+    const anchor = await prisma.rawMaterial.create({
+        data: { barcode: `${RM_PREFIX}A${counter}`, slug: `${RM_PREFIX}a${counter}`.toLowerCase(), name: `AGR anchor ${counter}`, is_others: false },
+    });
+    const fg = await prisma.finishGood.create({
+        data: { code: `${FG_PREFIX}${counter}`, slug: `${FG_PREFIX}${counter}`.toLowerCase(), name: `AGR FG ${counter}`, is_others: false, status: "ACTIVE" },
+    });
+    const member = await prisma.rawMaterial.create({
+        data: { barcode: `${RM_PREFIX}M${counter}`, slug: `${RM_PREFIX}m${counter}`.toLowerCase(), name: `AGR member ${counter}`, is_others: false, paired_fg_id: fg.id },
+    });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
+    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });
+    return { anchor, member };
+}
+
+function validBody(anchorSlug: string, memberSlug: string, name = `${GROUP_PREFIX} ${counter}`) {
+    return {
+        name,
+        anchor_rm_slug: anchorSlug,
+        anchor_unit_label: "lembar",
+        units_per_pack: 100,
+        stock_per_anchor_unit: 0.357,
+        members: [{ rm_slug: memberSlug, yield_per_anchor_unit: 256 }],
+    };
+}
+
+describe("anchor groups: authentication and authorization", () => {
+    test("every endpoint answers 401 without a token", async () => {
+        for (const [method, path] of [["GET", BASE], ["GET", `${BASE}/1`], ["POST", BASE], ["PUT", `${BASE}/1`], ["DELETE", `${BASE}/1`]] as const) {
+            expect((await app.request(path, { method })).status).toBe(401);
+        }
+    });
+
+    test("GET list answers 403 without a read key (is_system: false)", async () => {
+        expect((await app.request(BASE, { headers: auth(noPermToken) })).status).toBe(403);
+    });
+
+    test("POST, PUT, and DELETE answer 403 without forecast:rm:anchor-groups", async () => {
+        const { anchor, member } = await fixture();
+        const body = JSON.stringify(validBody(anchor.slug, member.slug));
+        for (const token of [noPermToken, rmReadToken, forecastReadToken]) {
+            expect((await app.request(BASE, { method: "POST", headers: json(token), body })).status).toBe(403);
+            expect((await app.request(`${BASE}/1`, { method: "PUT", headers: json(token), body })).status).toBe(403);
+            expect((await app.request(`${BASE}/1`, { method: "DELETE", headers: auth(token) })).status).toBe(403);
+        }
+    });
+
+    test("AC10: forecast:read alone lists and reads groups, forecast:rm:read alone lists", async () => {
+        const { anchor, member } = await fixture();
+        const created = ItemEnvelopeSchema.parse(
+            await (await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) })).json(),
+        );
+
+        const byForecastRead = await app.request(BASE, { headers: auth(forecastReadToken) });
+        expect(byForecastRead.status).toBe(200);
+        const byRmRead = await app.request(BASE, { headers: auth(rmReadToken) });
+        expect(byRmRead.status).toBe(200);
+        expect((await app.request(`${BASE}/${created.data.id}`, { headers: auth(forecastReadToken) })).status).toBe(200);
+    });
+});
+
+describe("anchor groups: CRUD", () => {
+    test("POST 201 creates, PUT 200 replaces, DELETE 200 removes, and each mutation is logged", async () => {
+        const { anchor, member } = await fixture();
+
+        const createRes = await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) });
+        expect(createRes.status).toBe(201);
+        const created = ItemEnvelopeSchema.parse(await createRes.json()).data;
+        expect(created.is_valid).toBe(true);
+
+        const putRes = await app.request(`${BASE}/${created.id}`, {
+            method: "PUT",
+            headers: json(anchorGroupsToken),
+            body: JSON.stringify({ ...validBody(anchor.slug, member.slug, created.name), units_per_pack: 50 }),
+        });
+        expect(putRes.status).toBe(200);
+        expect(ItemEnvelopeSchema.parse(await putRes.json()).data.units_per_pack).toBe(50);
+
+        const listRes = await app.request(`${BASE}?search=${encodeURIComponent(created.name)}`, { headers: auth(rmReadToken) });
+        expect(ListEnvelopeSchema.parse(await listRes.json()).data.total).toBe(1);
+
+        expect((await app.request(`${BASE}/${created.id}`, { method: "DELETE", headers: auth(anchorGroupsToken) })).status).toBe(200);
+        expect((await app.request(`${BASE}/${created.id}`, { headers: auth(rmReadToken) })).status).toBe(404);
+
+        const logs = await prisma.loggingActivity.findMany({ where: { email: ACTOR_EMAIL }, orderBy: { id: "asc" } });
+        expect(logs.map((log) => log.activity)).toEqual(["CREATE", "UPDATE", "DELETE"]);
+    });
+
+    test("409 for a member without paired_fg_id and nothing is stored", async () => {
+        const { anchor } = await fixture();
+        const unpaired = await prisma.rawMaterial.create({
+            data: { barcode: `${RM_PREFIX}U${counter}`, slug: `${RM_PREFIX}u${counter}`.toLowerCase(), name: "AGR unpaired", is_others: false },
+        });
+
+        const res = await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(anchor.slug, unpaired.slug)) });
+
+        expect(res.status).toBe(409);
+        expect(await prisma.rmAnchorGroup.count({ where: { name: { startsWith: GROUP_PREFIX } } })).toBe(0);
+    });
+
+    test("404 for an unknown RM slug and for an unknown group id", async () => {
+        const { member } = await fixture();
+
+        const missingRm = await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody("agr-missing", member.slug)) });
+        expect(missingRm.status).toBe(404);
+        expect((await app.request(`${BASE}/999999999`, { headers: auth(rmReadToken) })).status).toBe(404);
+        expect((await app.request(`${BASE}/999999999`, { method: "DELETE", headers: auth(anchorGroupsToken) })).status).toBe(404);
+    });
+
+    test("400 for a non-numeric group id", async () => {
+        expect((await app.request(`${BASE}/abc`, { headers: auth(rmReadToken) })).status).toBe(400);
+    });
+
+    test("system position bypasses the key check", async () => {
+        const { anchor, member } = await fixture();
+        const res = await app.request(BASE, { method: "POST", headers: json(superToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) });
+        expect(res.status).toBe(201);
+    });
+});
+
+describe("anchor groups: abuse cases", () => {
+    test("AB1: a body that carries computed values is rejected with 422", async () => {
+        const { anchor, member } = await fixture();
+        for (const extra of [{ need: 10 }, { sheets: 2 }, { share: 0.5 }]) {
+            const res = await app.request(BASE, {
+                method: "POST",
+                headers: json(anchorGroupsToken),
+                body: JSON.stringify({ ...validBody(anchor.slug, member.slug), ...extra }),
+            });
+            expect(res.status).toBe(422);
+        }
+        const memberExtra = await app.request(BASE, {
+            method: "POST",
+            headers: json(anchorGroupsToken),
+            body: JSON.stringify({ ...validBody(anchor.slug, member.slug), members: [{ rm_slug: member.slug, yield_per_anchor_unit: 256, sheets: 1 }] }),
+        });
+        expect(memberExtra.status).toBe(422);
+    });
+
+    test("AB5: extreme numbers and member counts are rejected with 422", async () => {
+        const { anchor, member } = await fixture();
+        const send = (patch: Record<string, unknown>) =>
+            app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify({ ...validBody(anchor.slug, member.slug), ...patch }) });
+
+        expect((await send({ members: [{ rm_slug: member.slug, yield_per_anchor_unit: 0 }] })).status).toBe(422);
+        expect((await send({ members: [{ rm_slug: member.slug, yield_per_anchor_unit: -1 }] })).status).toBe(422);
+        expect((await send({ members: [{ rm_slug: member.slug, yield_per_anchor_unit: 1_000_001 }] })).status).toBe(422);
+        expect((await send({ stock_per_anchor_unit: 0 })).status).toBe(422);
+        expect((await send({ units_per_pack: 100_001 })).status).toBe(422);
+        expect((await send({ members: [] })).status).toBe(422);
+        const tooMany = Array.from({ length: 201 }, (_, index) => ({ rm_slug: `agr-many-${index}`, yield_per_anchor_unit: 1 }));
+        expect((await send({ members: tooMany })).status).toBe(422);
+    });
+});
