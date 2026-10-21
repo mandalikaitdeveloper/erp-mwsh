@@ -144,13 +144,15 @@ export function AnchorGroupSection() {
                 return (
                     <Popover>
                         <PopoverTrigger asChild>
-                            <button
+                            <Button
                                 type="button"
-                                className="inline-flex w-fit items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-destructive hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                variant="ghost"
+                                size="xs"
+                                className="h-auto inline-flex w-fit items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-destructive hover:bg-destructive/20 hover:text-destructive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                                 aria-label={`Lihat alasan tidak valid ${group.name}`}
                             >
                                 Tidak valid
-                            </button>
+                            </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-64 p-3 text-xs" align="start">
                             <p className="mb-1 font-semibold text-destructive">Alasan tidak valid:</p>
