@@ -42,7 +42,7 @@ UNATTENDED — mode 1 (mode 2 stops before each launch)
   O4  contract lock: main executor in the feature worktree → contract SHA
       (migration in two phases: schema → orchestrator migrate dev --create-only → SQL review)
   O5  fan-out: one worktree per track from the fork SHA; launch tracks in parallel
-  O6  per track: security checkpoint → continuation → CODE review loop
+  O6  per track: security checkpoint → continuation (Full: + CODE review loop per track)
   O7  integration: merge tracks into <branch>; backend-verify + frontend-verify;
       check:security + check:parity --strict; whole-branch CODE review loop
   O8  finish as the roster says: stop before push, or push + draft PR + CI check
@@ -148,7 +148,9 @@ Worktree environment (each `be` worktree here; the feature worktree before O4 wi
    (`references/transports.md` §1).
 5. From `apps/api`, run `env DATABASE_URL=<track dev db> bunx prisma migrate deploy` and
    `env DATABASE_URL=<track test db> bunx prisma migrate deploy`.
-6. Run `bunx prisma generate` in `apps/api` before the first type check [Likely: fresh
+6. Run `bunx prisma generate` in `apps/api`, then `bun run --cwd apps/api build` (writes
+   `apps/api/dist/rpc.d.ts`, which the web typecheck reads; `references/transports.md` §2), before
+   the first type check [Certain since 2026-10-21; earlier note: fresh
    worktrees in the 2026-10-20 trial showed about 30 TypeScript errors in `apps/api/src` that
    were gone on the integrated branch].
 
@@ -157,7 +159,8 @@ Worktree environment (each `be` worktree here; the feature worktree before O4 wi
 Disposition each finding (accept or reject with evidence), then dispatch the continuation:
 accepted fixes and the final track checks. The worker never runs the code review gate on its
 own code; the CODE review loop below is that gate (flow §7). A track is settled at
-`Outcome: succeeded`. Then run its CODE review loop. With `GitHub tracking: yes`, the
+`Outcome: succeeded`. Full tier: then run its CODE review loop. Standard tier: skip the per-track
+CODE review; the whole-branch CODE review in O7 is the code review gate (cap 2 rounds, flow §7). With `GitHub tracking: yes`, the
 orchestrator ticks each task of the report (`issue tick`) when it writes the ledger rows;
 workers never call GitHub.
 
@@ -191,6 +194,10 @@ in the approved commit (flow §7). Then run the whole-branch CODE review loop on
   accept `succeeded`.
 - An empty wait or a silent process is not a failure. Inspect the worker before you retry,
   launch a duplicate, or take over its work.
+- **Heartbeat.** While a worker runs, check it every 15 minutes: a new commit, a changed file in
+  its worktree, or new output in `$OUT`. After 15 minutes with none of these, inspect it at once
+  (`references/transports.md` §2 → Heartbeat). A worker that waits on its own background task, or
+  whose child process is gone, is stalled: stop it and relaunch it with a continuation spec.
 - Before you stop a runner, stop its child processes and confirm that they exited.
 - Never infer a model or a transport from the last run.
 

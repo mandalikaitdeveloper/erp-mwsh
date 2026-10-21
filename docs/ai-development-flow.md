@@ -36,8 +36,10 @@ Modes: 1 = Full execution, 2 = Step-by-step
    section.
 6. **Plans hold decisions, not code.** A task names files, skill, verification, and owner. The
    code comes from the layer skill templates.
-7. **Review at the gates.** Security and code review run once per track. No second reviewer per
-   task.
+7. **Review at the gates.** Security review runs once per track. On the **Standard** tier, the
+   CODE review runs **once for the whole branch** at the end, with a cap of 2 rounds; there is no
+   DESIGN review and no CODE review per track. Full tier keeps the per-track CODE reviews. No
+   second reviewer per task.
 8. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
    `frontend-verify`) once, when the code is stable.
 9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
@@ -291,8 +293,12 @@ reply does not mean that a worker failed: check its status before you launch it 
 
 ## 7. Reviews and evidence
 
-- The four gates run once per track. They show findings and wait for the user. Under the
+- The gates run once per track. They show findings and wait for the user. Under the
   `orchestrator`, a passing review loop replaces the user's go-ahead (§5).
+- **Standard tier:** one CODE review of `git diff <base>..HEAD` after the tracks merge, cap 2
+  rounds, then the fix-only round of `review-loop.md` step 7 if needed. No DESIGN review (the
+  plan's design note is reviewed with the PLAN) and no CODE review per track. A change of a
+  plan addendum is reviewed once, together with its plan section (cap 2).
 - The code review gate of a track **is** the CODE review by another model family
   (`.agents/prompt-review.md`). The reviewer applies the `backend-code-review` and
   `frontend-code-review` checklists. The builder never runs the code review gate on its own

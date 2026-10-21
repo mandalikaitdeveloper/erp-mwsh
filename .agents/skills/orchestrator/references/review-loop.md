@@ -12,8 +12,8 @@ The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, 
 |---|---|---|---|
 | DESIGN | doc reviewer | `docs/modules/<module>/` at the commit | `docs/reviews/<date>-<topic>-design-r<n>.md` |
 | PLAN | doc reviewer | the plan + module docs at the commit | `docs/reviews/<date>-<topic>-plan-r<n>.md` |
-| CODE track | code reviewer | `git diff <fork-sha>..<track-head>`, saved to `/tmp/<topic>/review-<sha>.diff` (fork SHA: orchestrator O5) | `docs/reviews/<date>-<topic>-code-<track>-r<n>.md` |
-| CODE branch | code reviewer | `git diff <base>..HEAD`, saved to `/tmp/<topic>/review-<sha>.diff` | `docs/reviews/<date>-<topic>-code-branch-r<n>.md` |
+| CODE track (Full only) | code reviewer | `git diff <fork-sha>..<track-head>`, saved to `/tmp/<topic>/review-<sha>.diff` (fork SHA: orchestrator O5) | `docs/reviews/<date>-<topic>-code-<track>-r<n>.md` |
+| CODE branch (Standard: the only CODE review, cap 2) | code reviewer | `git diff <base>..HEAD`, saved to `/tmp/<topic>/review-<sha>.diff` | `docs/reviews/<date>-<topic>-code-branch-r<n>.md` |
 
 A track worktree that merged another track for module parity (an `fe` branch that merged the
 `be` module folder) limits the CODE track diff to its own paths:

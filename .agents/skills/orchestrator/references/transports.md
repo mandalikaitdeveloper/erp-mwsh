@@ -68,6 +68,30 @@ Another orchestrator CLI: run `nohup <command> & echo $!`, then poll `$OUT`. Rec
 or the PID in the ledger. Timeout: 60 minutes per launch unless the plan says otherwise. On
 timeout, read `$OUT` before you decide anything.
 
+**Heartbeat (every launch).** Watch each worker with one bounded loop (Claude Code: `Monitor`)
+that prints a line on a new commit, on a worktree change, or on the process exit, and a
+`no-progress` line after 15 minutes without any of them. On `no-progress`:
+1. List the worker's child processes (`pgrep -P <pid>`). No live child and no CPU use means it is
+   waiting on itself: an AGY or Codex agent that started a background task and lost it shows
+   `waiting … for 1 background task(s)` in `$OUT`.
+2. A stalled worker: stop it (children first), keep its uncommitted edits, and relaunch with a
+   continuation spec that says "run every test in the foreground".
+3. A busy worker (a live test or `tsc` child with CPU): leave it and check again in 15 minutes.
+Record a stall and its relaunch as a ledger row.
+
+**Typecheck in workers.** `tsc` for `apps/api` and `apps/web` needs a large heap and dies with
+`JavaScript heap out of memory` at the default. Workers run `bun run --cwd apps/api typecheck:heap`
+and `bun run --cwd apps/web typecheck:heap`. The plain `typecheck` script stays for CI. Add
+`"Bash(bun run --cwd apps/api typecheck:heap)"` and `"Bash(bun run --cwd apps/web typecheck:heap)"`
+to `CLAUDE_WORKER_TOOLS` (they also match `Bash(bun run *)`).
+
+**Web typecheck needs the API declarations.** `apps/web` reads the API route types from
+`@erp/api/client` → `apps/api/dist/rpc.d.ts`. `dist/` is gitignored, so a new worktree has no such
+file and `tsc` falls back to the `apps/api` sources under the web rules (`noUnusedLocals`,
+`verbatimModuleSyntax`): about 30 false errors in `../api/src/`. Run
+`bun run --cwd apps/api build` once per worktree (after `bun install` and `prisma generate`), and
+again after an API route change, before any web typecheck.
+
 ### Workers (write access)
 
 Claude ignores the `permissions.allow` list of `.claude/settings.json` in a workspace that is not

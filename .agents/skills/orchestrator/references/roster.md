@@ -45,7 +45,7 @@ Detected: transport <orca|cli>; CLIs <claude x.y, codex x.y, agy x.y, opencode x
 5. Parallel executors: fe = <agent:model>[, be-<module> = <agent:model>]
 6. Code reviewer (CODE, per track and whole branch): <agent:model> — family must differ from
    lines 4 and 5
-7. Review cap per stage: 5
+7. Review cap per stage: 5 (Full); Standard: PLAN 2, whole-branch CODE 2, no DESIGN or per-track CODE review (flow §7)
 7b. Cost cap per Claude worker launch (USD, `--max-budget-usd`; `cli` transport only): <proposal>
 8. Finish: stop before push | push + draft PR + CI check
 9. GitHub tracking: perlu buat issue dan milestone di GitHub, lalu update otomatis saat task
