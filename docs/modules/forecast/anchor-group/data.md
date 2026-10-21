@@ -16,6 +16,7 @@ erDiagram
         string anchor_unit_label
         int units_per_pack
         decimal stock_per_anchor_unit
+        decimal safety_percentage
         string updated_by
     }
     RM_ANCHOR_GROUP_ITEM {
@@ -51,6 +52,7 @@ set and in bounds.
 | `yield_per_anchor_unit` | `Decimal(18,6)` | > 0, ≤ 1,000,000 |
 | `stock_per_anchor_unit` | `Decimal(18,9)` | > 0, ≤ 1,000,000 |
 | `units_per_pack` | `Int` | 1–100,000 |
+| `safety_percentage` | `Decimal(5,2)` | 0–200, default 25 (planned, plan addendum A1) |
 | members per group | — | 1–200 |
 
 Legal inputs can still multiply past safe numbers. Every computed value (sheets,

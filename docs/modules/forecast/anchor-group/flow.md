@@ -10,11 +10,10 @@ today (README AC8).
 ```mermaid
 flowchart TD
     A[Member FG of member RM via paired_fg_id] --> B[FG forecast gross per month - engine or manual]
-    B --> D[Allocate opening FG stock - loadBomProjection]
-    D --> E[Member RM need = recipe line of the member RM - convertFgAllocation]
+    B --> E[Member RM need = gross forecast x recipe line - no FG stock allocation]
     E -->|member override wins per month| E2[Member effective need + safety]
-    E2 --> M[Recommendation of member RM - calculatePlanning]
-    E2 --> F[Member RM stock + open PO cover need in month order, then safety - allocateStock]
+    E2 --> M[Recommendation of member RM = need + safety - Stok RM - open PO]
+    E2 --> F[Stok RM = member RM stock + paired FG stock x recipe multiplier; with open PO cover horizon need, then safety - allocateStock]
     F --> G[Anchor sheets = uncovered need / yield; safety sheets = uncovered safety / yield]
     G --> H[Anchor need = sheets x stock_per_anchor_unit]
     I[Recipe lines of the anchor RM in FG that are not members] --> H
@@ -22,8 +21,10 @@ flowchart TD
     H2 --> J[calculatePlanning: need + safety - stock - open PO]
 ```
 
-- Step E reuses `loadBomProjection` and `convertFgAllocation` (`recipe-bom.shared.ts`,
-  `recipe-bom.utils.ts`) without change. The read calls them for group RM in both modes.
+- Step E uses the gross FG forecast of `loadBomProjection` for member FG (no FG stock
+  allocation), then `convertFgAllocation`. The paired FG stock moves to the member Stok RM
+  (README BR8), so it counts once. Non-member FG keep the net path.
+- Member safety: README BR14 (group `safety_percentage`, default 25).
 - The source for the anchor RM skips the recipe anchor line of every member FG (BR9). The recipe
   rows do not change. A member FG recipe holds no other line (README BR5b), so no old base
   material of a member FG is counted beside the group need.

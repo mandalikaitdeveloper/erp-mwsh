@@ -26,7 +26,7 @@ Grup | Anchor RM | Satuan | Konversi | Member | Status | Aksi @table
 ```wireframe
 Grup Anchor: Kertas Absorb 0.6MM @primary
 Nama grup | Anchor RM (combobox)
-Satuan anchor: lembar | Isi per pack: 100 | Stok per lembar: 5000 / 14000 KG
+Satuan anchor: lembar | Isi per pack: 100 | Stok per lembar: 5000 / 14000 KG | % Safety: 25
 Member RM (FG pasangan) | Yield (pcs/lembar) | Aksi @table
 + Tambah member @muted
 Batal @muted | Simpan @primary
@@ -53,9 +53,11 @@ Grup | Peran | RM | Kebutuhan | Lembar | Pack | Stok FG pasangan | Stok RM | Ope
 < 1 2 3 > @muted
 ```
 
-The list is flat, one row per RM, ordered by group, role (anchor first), and barcode on the
-server ([flow](flow.md#scope-grouping-and-list-order)). Anchor rows show sheets and packs next to
-the stock unit. An anchor with an override shows the badge "Anchor di-override". The override dialog of an
+The list is flat, one row per RM. Every anchor row comes first, then the members by group and
+barcode, on the server ([flow](flow.md#scope-grouping-and-list-order), README BR15). Anchor rows
+show sheets and packs next to the stock unit. The columns Grup, Peran, Lembar, Pack, Stok FG
+pasangan, and Coverage show only in the `TESTER` tab. The Stok RM column of a member includes the
+paired FG stock (README BR8). An anchor with an override shows the badge "Anchor di-override". The override dialog of an
 anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 ## List loading mode (user decision, FD04)
@@ -77,7 +79,7 @@ anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | implemented |
+| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `safety_percentage`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | implemented |
 
 ## States
 

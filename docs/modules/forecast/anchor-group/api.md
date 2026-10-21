@@ -48,4 +48,5 @@ use `requireAnyPerm("forecast:read", "forecast:rm:read")`.
 
 - `RmPlanningGroupSchema` gains `TESTER` (additive).
 - New schemas: request, response, query, and param for anchor groups; the preview response.
+- Addendum A1 (additive): group request and response gain `safety_percentage` (0–200, default 25).
 - Planning row response: new optional `anchor` object.

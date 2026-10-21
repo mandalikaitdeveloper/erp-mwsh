@@ -129,3 +129,25 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | FIX | B1–B4 | claude:sonnet, agy:gemini-3.8-flash-high, orchestrator | `af975c6a`, `b35867aa`, `bb1938c2`, docs | targeted suites, check:security, parity | 0 | fixed |
 | CODE branch r2 | – | codex:gpt-6.1-sol (low) | `99706e1d` | `codex exec -s read-only` | 0 | APPROVED |
 | E2E / K6 | – | – | – | – | – | Browser verification: skipped — not requested (user, 2026-10-21 17:59 WIB). K6: skipped — not requested |
+
+## Addendum A1 — legacy parity (2026-10-21, user decisions 20:42–20:44 WIB)
+
+Change brief: a manual review against the legacy Recommendation found three gaps. Member stock
+was 0 in the Stok RM column, because the paired FG stock only cut the need. Safety was 0,
+because tester FG have no issuance. The TESTER columns showed in every tab. The user decided:
+member Stok RM includes the paired FG stock, with the gross FG forecast (README BR7, BR8);
+anchor stock is the anchor RM stock only (BR9); member safety from the group
+`safety_percentage`, default 25 (BR14); anchors first in the list (BR15); TESTER columns only
+in the TESTER tab; member coverage computed.
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| A1.1 | contract | migration | `apps/api/prisma/schema.prisma` (`RmAnchorGroup.safety_percentage Decimal(5,2) @default(25)`), `apps/api/prisma/migrations/<ts>_rm_anchor_group_safety/migration.sql` (CHECK 0–200), `apps/api/src/test/migration/rm-anchor-groups.migration.test.ts` | `backend-database` | D01, D13 | `migrate deploy` dev + test; `bun run --cwd apps/api test:migration` (CHECK case fails first) | – |
+| A1.2 | contract | shared contract | `packages/shared/src/forecast/rm/anchor-group.schema.ts` (+ test): `safety_percentage` request (0–200, optional, default 25) and response | `backend-module` | H01, H06 | `cd packages/shared && bun test src/forecast/rm` (fails first) | A1.1 |
+| A1.3 | be | service | `apps/api/src/modules/application/forecast/rm/anchor-group/`, `apps/api/src/modules/application/forecast/rm/internal/rm-planning.source.shared.ts`, `rm-planning.scope.shared.ts`, `rm-planning.read.shared.ts`, `rm-forecast.read.shared.ts`, tests in `apps/api/src/test/forecast/rm/` | `backend-database`, `backend-testing` | BR7, BR8, BR9, BR14, BR15, D09 | `bun run --cwd apps/api test src/test/forecast/rm/` (AC2, AC3, AC4a, AC4b, AC12 fail first; C17 regression stays green) | A1.2 |
+| A1.4 | fe | ui + form | `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `planning-columns.tsx`, `apps/web/src/features/forecast/settings/` (form `% Safety`, section column), tests in `apps/web/src/test/forecast/` | `frontend-ui`, `frontend-forms`, `frontend-testing` | FD01, FU01 | `bun run --cwd apps/web test:ui src/test/forecast` (TESTER columns hidden in FFO, `% Safety` field fail first) | A1.2 |
+| A1.5 | docs | docs | `docs/modules/forecast/anchor-group/`, Postman body, UIT | `module-documentation` | – | `postman:validate` | A1.3, A1.4 |
+
+Data (scratch, not in the repo): import legacy Work Orders and need overrides for the tester RM
+into `erp_v1` for a side-by-side check. Roster unchanged; whole-branch CODE review by
+`codex:gpt-6.1-sol` effort low.
