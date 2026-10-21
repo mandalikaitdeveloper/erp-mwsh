@@ -34,7 +34,8 @@ A track worktree that merged another track for module parity (an `fe` branch tha
 4. **Disposition.** For each finding, check it against the code or docs. Accept it, or reject it
    with evidence (a `path:line`, a test, or a rule). Write the disposition under the finding in
    the saved file. A rejection without evidence is not allowed. An unclear finding gets a
-   question to the reviewer in the next round, not a guess.
+   question to the reviewer in the next round, not a guess. Name the business rules a fix touches;
+   a fix that changes an approved rule (README `BR*`, `AB*`) goes to the user first (L022).
 5. **Fix.**
    - DESIGN or PLAN: the doc author fixes. If the doc author is the orchestrator, it edits.
    - CODE: send a fix dispatch (`worker-spec.md`) to the track owner. The orchestrator never

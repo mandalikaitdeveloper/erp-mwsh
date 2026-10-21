@@ -35,4 +35,9 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L018 | 2026-10-20 | frontend | Before you report a UI change, compare the screenshot with the mockup the user chose, cell by cell. | screenshot, mockup, header | active |
 | L019 | 2026-10-20 | shell | Run plain git commit; never pass -c core.hooksPath. The repo has no Git hooks. | git, commit, hooksPath, permission, denied, hooks | active |
 | L020 | 2026-10-21 | review | Before you launch a reviewer, ask the user for its CLI, model, and effort; propose defaults. | reviewer, model, effort, provider, codex, ask | active |
+| L021 | 2026-10-22 | database | Write migration tests against the real migrated tables, never against tables the test creates itself. | migration, test, schema, roles, permissions | active |
+| L022 | 2026-10-22 | review | Check each fix disposition against the approved business rules before dispatch; a conflict goes to the user. | disposition, business-rule, review, BR12, orchestrator | active |
+| L023 | 2026-10-22 | process | Before a data step, state the exact target database (dev, test, or production) and never assume one. | database, production, dev, env, target | active |
+| L024 | 2026-10-22 | tooling | Run the API build in a new worktree before the web typecheck; missing dist gives false errors. | typecheck, worktree, dist, rpc, baseline | active |
+| L025 | 2026-10-22 | process | Inspect a worker after 15 minutes without commit, file change, or output; relaunch only a proven stall. | worker, stall, heartbeat, agy, background | active |
 | L026 | 2026-10-22 | process | Before you add two stock sources into one number, ask where a received item is booked and how it moves between them. | stock, paired, FG, RM, tester, anchor, BR8, double count | active |

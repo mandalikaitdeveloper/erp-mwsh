@@ -99,6 +99,8 @@ Never edit a migration that ran anywhere outside your machine. Add a new one.
   rely on `CONCURRENTLY`.
 - Data migrations with a contract get a test in `src/test/migration/` (`bun run test:migration`,
   disposable `_test` database, CI job `backend-migration`).
+- Run that test on the real migrated tables (one transaction, rolled back), never on a table the
+  test creates itself: a fake table hides a wrong column (L021).
 
 ## Transactions and locks (D03, D12–D14)
 
