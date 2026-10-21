@@ -56,3 +56,7 @@ A1–A5 accepted. A1: `reference_stock_quantity` Decimal(24,9), max 1e11, exact 
 ## Round 2
 
 Reviewed `a15ba219`: REVISE A3 (medium), A5 (low). Both accepted: A2.2b now owns every typed test fixture; ui.md form status split.
+
+## Round 3
+
+Reviewed `0ffff03b`: APPROVED.
