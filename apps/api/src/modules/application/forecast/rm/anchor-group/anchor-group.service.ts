@@ -166,6 +166,8 @@ const toSaveItems = (body: RequestRmAnchorGroupDTO): SaveItem[] => [
  */
 const prepareItems = async (tx: Prisma.TransactionClient, saveItems: SaveItem[], groupId: number | null) => {
     const slugs = saveItems.map((item) => item.rm_slug);
+    // Lock first, read after: a writer that holds a row must commit before this save reads its eligibility (BR6, D14).
+    await tx.$queryRaw`SELECT id FROM raw_materials WHERE slug IN (${Prisma.join(slugs)}) ORDER BY id FOR SHARE`;
     const rms = await tx.rawMaterial.findMany({
         where: { slug: { in: slugs } },
         select: {
@@ -190,7 +192,6 @@ const prepareItems = async (tx: Prisma.TransactionClient, saveItems: SaveItem[],
     if (deletedFg.length > 0) throw new NotFoundError(`FG pasangan sudah dihapus: ${deletedFg.map((item) => item.rm_name).join(", ")}`);
 
     const rmIds = checkItems.map((item) => item.rm_id).sort();
-    await tx.$queryRaw`SELECT id FROM raw_materials WHERE id IN (${Prisma.join(rmIds)}) ORDER BY id FOR SHARE`;
 
     const taken = await tx.rmAnchorGroupItem.count({
         where: { rm_id: { in: rmIds }, ...(groupId === null ? {} : { group_id: { not: groupId } }) },

@@ -319,6 +319,31 @@ describe("anchor-group service: update, detail, list, delete", () => {
         expect(expected).toContainEqual(actual);
     });
 
+    test.each(["others", "deleted"] as const)("C5: a save that waits on a held RM row validates the committed state (%s)", async (change) => {
+        const anchor = await createRm();
+        const member = await createMember();
+        let save: Promise<unknown> = Promise.resolve();
+        let outcome: PromiseSettledResult<unknown> | undefined;
+
+        await prisma.$transaction(async (tx) => {
+            // Another transaction holds the anchor row and changes what BR6 reads.
+            await tx.rawMaterial.update({
+                where: { id: anchor.id },
+                data: change === "others" ? { is_others: true } : { deleted_at: new Date() },
+            });
+            save = anchorGroupService.create(body(anchor.slug, [member.rm.slug]), ACTOR).then(
+                (value) => { outcome = { status: "fulfilled", value }; },
+                (reason) => { outcome = { status: "rejected", reason }; },
+            );
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            expect(outcome).toBeUndefined();
+        });
+        await save;
+
+        expect(outcome?.status).toBe("rejected");
+        expect(await groupCount()).toBe(0);
+    });
+
     test("update can keep an RM that is already in the same group", async () => {
         const anchor = await createRm();
         const member = await createMember();
