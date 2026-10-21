@@ -95,6 +95,11 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "anchor_sheets", header: "Lembar", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.sheets ?? null} /> },
         { id: "anchor_packs", header: "Pack", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.packs ?? null} /> },
         { id: "anchor_paired_fg_stock", header: "Stok FG pasangan", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.paired_fg_stock ?? null} /> },
+        { id: "anchor_minimum_order", header: "Minimum beli", cell: ({ row }) => {
+            const anchor = row.original.planning?.anchor;
+            if (anchor?.role !== "ANCHOR" || anchor.minimum_order_packs == null || anchor.minimum_order_stock_quantity == null) return null;
+            return <span className="text-xs tabular-nums">{formatQuantity(anchor.minimum_order_packs)} pack · {formatQuantity(anchor.minimum_order_stock_quantity)} satuan stok RM</span>;
+        } },
     ] : [];
     const anchorCoverageColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
         { id: "anchor_coverage_months", header: "Coverage (bln)", cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{row.original.planning?.anchor?.coverage_months != null ? `${formatQuantity(row.original.planning.anchor.coverage_months)} bln` : "—"}</span> },
