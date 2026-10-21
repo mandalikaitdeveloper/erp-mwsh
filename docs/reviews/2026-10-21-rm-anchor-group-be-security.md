@@ -18,8 +18,9 @@ Re-review: on head `b4dcc589`, run from the repo root.
 - `bun run --cwd apps/api test:migration` → exit 1: 125 pass, 1 fail in `purchase-index-plans.test.ts` (60 s hook timeout, a file this track did not touch; it fails alone too)
 - `bun run check:parity` → exit 0, 0 error, 0 warn
 - T10 mutation (not committed): the anchor eligibility branch `COALESCE(gi.eligible, false)` in the TESTER scope SQL was replaced with `false`. `rm-planning.anchor.test.ts` went 9 fail, 5 pass (for example AC6a: `rows.get(anchor.slug)` undefined). After the restore: 14 pass.
-Not run: `tsc` (the orchestrator runs it), `check:security`. Not done: `prisma migrate deploy` on the development and test databases (the sandbox asked for approval and the run was not approved); the orchestrator applies it.
-Status: PASS (all four medium findings are fixed in code and tests; the migration deploy and the `tsc` run remain with the orchestrator)
+Not run by the worker: `tsc`, `check:security`, `prisma migrate deploy`.
+Orchestrator verification on the merged branch `feature/rm-paper-tester` (after the CODE reviews, be r5 APPROVED at `13893eca`): both migrations applied on the track and test databases (`migrate status` up to date); `apps/api gate` exit 0 (typecheck included); full `bun run --cwd apps/api test` 3865 pass, 0 fail; `packages/shared gate` 883 pass; `check:parity --strict` 0 error.
+Status: PASS
 
 Routes reviewed: 7 (GET `/`, GET `/:id`, GET `/:id/preview`, POST `/`, PUT `/:id`, DELETE `/:id` under `/api/app/forecast/rm/anchor-groups`) plus the changed list, report, export, and detail reads of `/api/app/forecast/rm` (no route change, read logic change).
 
