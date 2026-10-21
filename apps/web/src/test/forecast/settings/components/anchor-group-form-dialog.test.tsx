@@ -9,16 +9,21 @@ import { ApiClientError } from "@/lib/api";
 
 const createMutateMock = vi.fn();
 const updateMutateMock = vi.fn();
+let hookPending = false;
 
 vi.mock("@/features/forecast/settings/use.anchor-group", () => ({
     useFormAnchorGroup: () => ({
         create: {
             mutateAsync: createMutateMock,
-            isPending: false,
+            get isPending() {
+                return hookPending;
+            },
         },
         update: {
             mutateAsync: updateMutateMock,
-            isPending: false,
+            get isPending() {
+                return hookPending;
+            },
         },
     }),
 }));
@@ -65,6 +70,7 @@ function renderWithProviders(ui: ReactNode) {
 describe("AnchorGroupFormDialog", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        hookPending = false;
     });
 
     test("renders dialog fields when open", () => {
@@ -178,5 +184,84 @@ describe("AnchorGroupFormDialog", () => {
         await waitFor(() => {
             expect(screen.getByText("Nama grup sudah digunakan")).toBeTruthy();
         });
+    });
+
+    test("displays 500 error as root error above buttons (C3)", async () => {
+        const error = new ApiClientError(500, "Internal Server Error terjadi pada server");
+        createMutateMock.mockRejectedValueOnce(error);
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Error 500" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
+
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
+        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(screen.getByText("Internal Server Error terjadi pada server")).toBeTruthy();
+        });
+    });
+
+    test("displays root-level issue without path as root error (C3)", async () => {
+        const error = new ApiClientError(422, "Validation Error", {
+            details: [
+                { path: [], message: "Aturan grup anchor tidak terpenuhi pada sistem" },
+            ],
+        });
+        createMutateMock.mockRejectedValueOnce(error);
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Root Issue" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
+
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
+        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(screen.getByText("Aturan grup anchor tidak terpenuhi pada sistem")).toBeTruthy();
+        });
+    });
+
+    test("blocks dialog close and disables buttons while pending (C13)", async () => {
+        hookPending = true;
+        const onOpenChange = vi.fn();
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={onOpenChange} />,
+        );
+
+        const batalButton = screen.getByRole("button", { name: "Batal" });
+        const simpanButton = screen.getByRole("button", { name: "Menyimpan…" });
+
+        expect(batalButton.hasAttribute("disabled")).toBe(true);
+        expect(simpanButton.hasAttribute("disabled")).toBe(true);
+
+        // Try to trigger close via Batal button
+        fireEvent.click(batalButton);
+        expect(onOpenChange).not.toHaveBeenCalled();
     });
 });

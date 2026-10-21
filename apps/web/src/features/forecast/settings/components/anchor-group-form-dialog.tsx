@@ -26,6 +26,26 @@ import {
 } from "@/features/forecast/settings/anchor-group-form.schema";
 import type { ResponseRmAnchorGroupDTO } from "@erp/shared/forecast/rm/anchor-group.schema";
 
+interface ConflictIssue {
+    path?: string | (string | number)[];
+    message: string;
+}
+
+function isConflictDetailsBody(body: unknown): body is { details?: ConflictIssue[] } {
+    if (typeof body !== "object" || body === null) return false;
+    if (!("details" in body)) return true;
+    const details = (body as { details?: unknown }).details;
+    if (details === undefined || details === null) return true;
+    if (!Array.isArray(details)) return false;
+    return details.every(
+        (item) =>
+            typeof item === "object" &&
+            item !== null &&
+            "message" in item &&
+            typeof item.message === "string",
+    );
+}
+
 interface AnchorGroupFormDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -87,6 +107,11 @@ export function AnchorGroupFormDialog({
 
     const anchorRmSlug = form.watch("anchor_rm_slug");
 
+    const handleOpenChange = (nextOpen: boolean) => {
+        if (isPending) return;
+        onOpenChange(nextOpen);
+    };
+
     const onSubmit = async (values: AnchorGroupFormValues) => {
         try {
             const body = toAnchorGroupRequest(values);
@@ -98,19 +123,35 @@ export function AnchorGroupFormDialog({
             onOpenChange(false);
         } catch (err: unknown) {
             if (err instanceof ApiClientError) {
-                const handled = handleApiFormError(err, form.setError);
-                if (!handled && err.status === 409) {
-                    const body = err.body as { details?: Array<{ path: string | (string | number)[]; message: string }> } | null;
-                    if (body?.details && Array.isArray(body.details)) {
-                        for (const issue of body.details) {
-                            const rawPath = Array.isArray(issue.path) ? issue.path.join(".") : issue.path;
-                            const targetPath = (rawPath.match(/^members\.\d+$/) ? `${rawPath}.rm_slug` : rawPath) as never;
-                            form.setError(targetPath, { type: "server", message: issue.message });
+                const handled = handleApiFormError(err, form.setError, {
+                    onUnmappedIssue: (message) => {
+                        form.setError("root", { type: "server", message });
+                    },
+                });
+                if (!handled) {
+                    if (err.status === 409 && isConflictDetailsBody(err.body)) {
+                        const details = err.body?.details;
+                        if (details && details.length > 0) {
+                            for (const issue of details) {
+                                const rawPath = Array.isArray(issue.path) ? issue.path.join(".") : (issue.path ?? "");
+                                const targetPath = (rawPath.match(/^members\.\d+$/) ? `${rawPath}.rm_slug` : rawPath) as never;
+                                if (targetPath) {
+                                    form.setError(targetPath, { type: "server", message: issue.message });
+                                } else {
+                                    form.setError("root", { type: "server", message: issue.message });
+                                }
+                            }
+                        } else {
+                            form.setError("root", { type: "server", message: err.message || "Konflik data grup anchor" });
                         }
                     } else {
-                        form.setError("root", { type: "server", message: err.message || "Konflik data grup anchor" });
+                        form.setError("root", { type: "server", message: err.message || "Gagal menyimpan grup anchor" });
                     }
                 }
+            } else if (err instanceof Error) {
+                form.setError("root", { type: "server", message: err.message || "Terjadi kesalahan" });
+            } else {
+                form.setError("root", { type: "server", message: "Terjadi kesalahan" });
             }
         }
     };
@@ -118,7 +159,7 @@ export function AnchorGroupFormDialog({
     const isEdit = Boolean(initialData);
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">
@@ -130,11 +171,6 @@ export function AnchorGroupFormDialog({
                 </DialogHeader>
 
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                    {form.formState.errors.root && (
-                        <div className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
-                            {form.formState.errors.root.message}
-                        </div>
-                    )}
 
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <InputForm
@@ -295,11 +331,17 @@ export function AnchorGroupFormDialog({
                         )}
                     </div>
 
+                    {form.formState.errors.root && (
+                        <div role="alert" className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
+                            {form.formState.errors.root.message}
+                        </div>
+                    )}
+
                     <DialogFooter className="pt-2">
                         <Button
                             type="button"
                             variant="outline"
-                            onClick={() => onOpenChange(false)}
+                            onClick={() => handleOpenChange(false)}
                             disabled={isPending}
                         >
                             Batal
