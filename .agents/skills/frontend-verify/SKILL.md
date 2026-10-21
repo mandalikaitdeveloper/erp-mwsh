@@ -30,7 +30,7 @@ the package with `--cwd` instead of changing directory.
 ```bash
 # 0. Contract — required when packages/shared changed (flow §6.2).
 bun run --cwd packages/shared gate
-bun run --cwd apps/api typecheck:heap && bun run --cwd apps/web typecheck:heap
+NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web   # turbo builds @erp/api (dist/rpc.d.ts) first
 bun run check:parity                     # Prisma enums ↔ @erp/shared, BE ↔ FE module parity
 
 # 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F007, FS1)

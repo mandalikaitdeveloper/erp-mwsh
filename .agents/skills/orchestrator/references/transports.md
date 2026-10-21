@@ -69,20 +69,25 @@ or the PID in the ledger. Timeout: 60 minutes per launch unless the plan says ot
 timeout, read `$OUT` before you decide anything.
 
 **Heartbeat (every launch).** Watch each worker with one bounded loop (Claude Code: `Monitor`)
-that prints a line on a new commit, on a worktree change, on new output in `$OUT`, or on the
-process exit, and a `no-progress` line after 15 minutes without any of these. On `no-progress`:
+that prints a line on a new commit, on a worktree change, on new output in the worker's live
+stream (Claude and AGY: `$OUT`; Codex: `$OUT.log`, because `-o $OUT` holds only the final reply), or
+on the process exit, and a `no-progress` line after 15 minutes without any of these. On `no-progress`:
 1. List the worker's child processes (`pgrep -P <pid>`, then their children) and their CPU use.
 2. **Busy:** a live test, `tsc`, or build child that uses CPU. Leave it; check again in 15 minutes.
-3. **Stalled:** no live child process (or only idle shells) for two checks in a row, often with
-   `waiting … for 1 background task(s)` in `$OUT` while the task's process is gone. Stop it
-   (children first), keep its uncommitted edits, and relaunch with a continuation spec that says
-   "run every test in the foreground".
-A background task with a live process is not a stall.
+3. **Unclear:** no live child process. A worker that waits for a model reply has none and is
+   healthy. Read the tail of its live stream and check again in 15 minutes.
+4. **Stalled (proven):** the live stream shows the agent waiting on its own background task
+   (for example `waiting … for 1 background task(s)`) while that task's process is gone, or the
+   stream and the worktree are unchanged for 45 minutes in a row. Stop it (children first), keep
+   its uncommitted edits, and relaunch with a continuation spec that says "run every test in the
+   foreground".
+A missing child process alone is not a stall; a background task with a live process is not one.
 Record a stall and its relaunch as a ledger row.
 
 **Typecheck in workers.** `tsc` for `apps/api` and `apps/web` needs a large heap and dies with
 `JavaScript heap out of memory` at the default. Workers run `bun run --cwd apps/api typecheck:heap`
-and `bun run --cwd apps/web typecheck:heap`; `backend-verify` and `frontend-verify` use them too.
+and `bun run --cwd apps/web typecheck:heap`. `backend-verify` uses `typecheck:heap` for the API and
+keeps Turbo for the web step (Turbo builds `@erp/api` first), with the 8192 heap.
 A gate that wraps the plain `typecheck` (`apps/api gate`, `apps/web check`, Turbo) runs with
 `NODE_OPTIONS=--max-old-space-size=8192` in front, set by the orchestrator. The plain `typecheck`
 script stays for CI (`.github/workflows/sop-gate.yml` sets 4096). Add

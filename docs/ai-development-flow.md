@@ -169,7 +169,7 @@ Every phase now has a project skill. Load it; it holds the steps and the checks.
 | Design | `feature-design` | One question batch (at most 5 per module, with defaults), module docs in one pass, one approval |
 | Plan | `feature-plan` | Task table with `REQUIRED SKILL`, rule IDs, `Verification`; ownership per track; no code |
 | Visual check | `design-board` | One local HTML page: option cards per question, rendered module docs and wireframes, plan task graph; the user answers in the terminal |
-| Execute | `feature-execute` | Gate → baseline → per task: skill, RED, GREEN, `Verification`, commit, ledger → two gates per track |
+| Execute | `feature-execute` | Gate → baseline → per task: skill, RED, GREEN, `Verification`, commit, ledger → security gate per track; code review gate per track (Full) or once per branch (Standard) |
 | Bug | `bug-fix` | Reproduce with a failing test, one hypothesis at a time, fix the cause, stop after three failures |
 | Finish | `branch-finish` | Fresh full verify, docs current, honest readiness level, push and PR only on the user's go-ahead |
 | Multi-agent | `orchestrator` | Roster every run, verified transports, worktree per track, review loops, report |
@@ -300,7 +300,7 @@ reply does not mean that a worker failed: check its status before you launch it 
   medium findings after round 2 go to the user. Full keeps the cap of 5 and the fix-only round. No DESIGN review (the
   plan's design note is reviewed with the PLAN) and no CODE review per track. A change of a
   plan addendum is reviewed once, together with its plan section (cap 2).
-- The code review gate of a track **is** the CODE review by another model family
+- The code review gate (per track on Full, once per branch on Standard) **is** the CODE review by another model family
   (`.agents/prompt-review.md`). The reviewer applies the `backend-code-review` and
   `frontend-code-review` checklists. The builder never runs the code review gate on its own
   code. The security gates (`*-security-review`) run in the building session before it.

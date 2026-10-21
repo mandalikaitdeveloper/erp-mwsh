@@ -203,7 +203,7 @@ const steps: Step[] = [
         },
     },
     { id: "parity", rule: "D06, H07", commands: () => [{ argv: ["bun", "scripts/check-parity.ts", "--strict"] }] },
-    { id: "web", rule: "H06", commands: () => [{ argv: ["bun", "run", "typecheck:heap"], cwd: "apps/web" }] },
+    { id: "web", rule: "H06", commands: () => [{ argv: ["bunx", "turbo", "run", "typecheck", "--filter=@erp/web"], env: { NODE_OPTIONS: "--max-old-space-size=8192" } }] },
     { id: "security", rule: "S01, H02, D04, H04, J06 (BSEC001–BSEC005)", commands: () => [{ argv: ["bun", "run", "check:security"] }] },
     {
         id: "migration-test",

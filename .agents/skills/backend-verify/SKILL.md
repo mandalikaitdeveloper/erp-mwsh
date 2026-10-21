@@ -40,11 +40,11 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 3 | `migrate` | `bunx prisma migrate status` for the development database (exported `DATABASE_URL`, else `apps/api/.env`) and the test database (`apps/api/.env.test`, must be `_test`) | D01 |
 | 4 | `conventions` | `bun run check:conventions` in `apps/api` (R001–R009) | G01, G02, S02, D03, H01, H02, H05, A01, E03 |
 | 5 | `arch` | `bun run check:arch` in `apps/api` (`ARCH_ONLY=1`, no database) | A01–A08, J07 |
-| 6 | `typecheck` | `bun run typecheck` in `apps/api` | G13 |
+| 6 | `typecheck` | `bun run typecheck:heap` in `apps/api` | G13 |
 | 7 | `shared` | `bun run gate` in `packages/shared` (R009 + `tsc` + `bun test`) | H01, H02 |
 | 8 | `test` | `bun run test` in `apps/api` (serial, needs `.env.test`, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step) | T01–T08, T11 |
 | 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@erp/shared/enums`, BE ↔ FE modules) | D06, H07 |
-| 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas) | H06 |
+| 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas) | H06 |
 | 11 | `security` | `bun run check:security` (BSEC001–BSEC005 on `main..HEAD` + the evidence file) | S01, H02, D04, H04, J06 |
 | opt | `migration-test` | `bun run test:migration` in `apps/api` | D01, D13 |
 

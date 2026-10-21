@@ -90,8 +90,8 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 5. **Docs last.** The last task updates `docs/modules/<module>/` (status `implemented`). A task
    that adds or changes endpoints also updates the Postman collection and, for UI scope, the
    UIT document (`module-documentation` → ERP records).
-6. **Gates are not tasks.** The security and code review gates run per track after its last
-   task. Do not list them as tasks. The `orchestrator` calls this point the track's "security
+6. **Gates are not tasks.** The security gate runs per track after its last task. The code review
+   gate runs per track on Full, and once for the whole branch on Standard (flow §7). Do not list them as tasks. The `orchestrator` calls this point the track's "security
    checkpoint".
 
 ## Ownership rules
