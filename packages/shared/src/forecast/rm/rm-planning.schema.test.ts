@@ -150,6 +150,7 @@ describe("RM planning response contract", () => {
     const anchor = {
       role: "MEMBER" as "ANCHOR" | "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 2197.27, packs: 21.97,
       paired_fg_stock: 120, coverage_months: 1.5, anchor_overridden: false,
+      minimum_order_packs: null as number | null, minimum_order_stock_quantity: null as number | null,
     };
 
     test("is optional and nullable", () => {
@@ -159,8 +160,19 @@ describe("RM planning response contract", () => {
 
     test("parses a member and an anchor object", () => {
       expect(ResponseRmPlanningSchema.parse({ ...valid, anchor }).anchor).toEqual(anchor);
-      const anchorRole = { ...anchor, role: "ANCHOR" as const, paired_fg_stock: null, coverage_months: null, anchor_overridden: true };
+      const anchorRole = {
+        ...anchor, role: "ANCHOR" as const, paired_fg_stock: null, coverage_months: null, anchor_overridden: true,
+        minimum_order_packs: 20, minimum_order_stock_quantity: 714.29,
+      };
       expect(ResponseRmPlanningSchema.parse({ ...valid, anchor: anchorRole }).anchor).toEqual(anchorRole);
+    });
+
+    test("requires the minimum order fields and rejects a non-finite value", () => {
+      const { minimum_order_packs: _packs, ...withoutPacks } = anchor;
+      const { minimum_order_stock_quantity: _stock, ...withoutStock } = anchor;
+      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: withoutPacks }).success).toBe(false);
+      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: withoutStock }).success).toBe(false);
+      expect(ResponseRmPlanningSchema.safeParse({ ...valid, anchor: { ...anchor, minimum_order_stock_quantity: Infinity } }).success).toBe(false);
     });
 
     test("rejects an unknown role and a non-finite number", () => {

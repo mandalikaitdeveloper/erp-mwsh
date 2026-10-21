@@ -92,6 +92,9 @@ export const ResponseRmPlanningSchema = z.object({
     paired_fg_stock: z.number().finite().nullable(),
     coverage_months: z.number().finite().nullable(),
     anchor_overridden: z.boolean(),
+    // Information only (BR17): set on the anchor row, null on member rows.
+    minimum_order_packs: z.number().int().positive().nullable(),
+    minimum_order_stock_quantity: z.number().finite().nullable(),
   }).nullable().optional(),
 });
 export type ResponseRmPlanningDTO = z.infer<typeof ResponseRmPlanningSchema>;

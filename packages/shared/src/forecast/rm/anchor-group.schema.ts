@@ -16,11 +16,25 @@ const yieldPerAnchorUnit = z.number("Yield harus berupa angka")
   .max(MAX_BOUND, "Yield maksimal 1.000.000")
   .refine((value) => hasMaxDecimals(value, 6), "Yield maksimal 6 angka desimal");
 
-const stockPerAnchorUnit = z.number("Stok per unit anchor harus berupa angka")
-  .finite("Stok per unit anchor harus berupa angka")
-  .gt(0, "Stok per unit anchor harus lebih dari 0")
-  .max(MAX_BOUND, "Stok per unit anchor maksimal 1.000.000")
-  .refine((value) => hasMaxDecimals(value, 9), "Stok per unit anchor maksimal 9 angka desimal");
+// Bounds mirror the CHECKs of migration 20261021161122_rm_anchor_group_reference.
+const MAX_PACKS = 100_000;
+const MAX_REFERENCE_STOCK = 100_000_000_000;
+
+const referencePacks = z.number("Jumlah pack harus berupa angka")
+  .int("Jumlah pack harus bilangan bulat")
+  .min(1, "Jumlah pack minimal 1")
+  .max(MAX_PACKS, "Jumlah pack maksimal 100.000");
+
+const referenceStockQuantity = z.number("Berat harus berupa angka")
+  .finite("Berat harus berupa angka")
+  .gt(0, "Berat harus lebih dari 0")
+  .max(MAX_REFERENCE_STOCK, "Berat maksimal 100.000.000.000")
+  .refine((value) => hasMaxDecimals(value, 9), "Berat maksimal 9 angka desimal");
+
+const minimumOrderPacks = z.number("Minimum beli harus berupa angka")
+  .int("Minimum beli harus bilangan bulat")
+  .min(1, "Minimum beli minimal 1 pack")
+  .max(MAX_PACKS, "Minimum beli maksimal 100.000 pack");
 
 // Mirrors the CHECK of migration 20261021135215_rm_anchor_group_safety (column DECIMAL(5,2)).
 const MAX_SAFETY_PERCENTAGE = 200;
@@ -48,7 +62,9 @@ export const RequestRmAnchorGroupSchema = z.object({
     .int("Isi per pack harus bilangan bulat")
     .min(1, "Isi per pack minimal 1")
     .max(100_000, "Isi per pack maksimal 100.000"),
-  stock_per_anchor_unit: stockPerAnchorUnit,
+  reference_packs: referencePacks,
+  reference_stock_quantity: referenceStockQuantity,
+  minimum_order_packs: minimumOrderPacks.nullable().optional(),
   safety_percentage: safetyPercentage.default(DEFAULT_SAFETY_PERCENTAGE),
   members: z.array(RequestRmAnchorGroupMemberSchema)
     .min(1, "Minimal satu RM anggota")
@@ -96,6 +112,9 @@ export const ResponseRmAnchorGroupSchema = z.object({
   anchor_unit_label: z.string(),
   units_per_pack: z.number().int().positive(),
   stock_per_anchor_unit: z.number().finite(),
+  reference_packs: z.number().int().positive(),
+  reference_stock_quantity: z.number().finite(),
+  minimum_order_packs: z.number().int().positive().nullable(),
   safety_percentage: z.number().finite(),
   is_valid: z.boolean(),
   invalid_reasons: z.array(z.string()),
