@@ -24,11 +24,6 @@ erDiagram
         string rm_id UK
         string role
         decimal yield_per_anchor_unit
-        string demand_mode
-        decimal bundles_per_outlet_week
-        int pcs_per_bundle
-        int outlet_count
-        decimal weeks_per_month
     }
 ```
 
@@ -37,16 +32,14 @@ erDiagram
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `RmAnchorGroup` (`rm_anchor_groups`) | One base material conversion. Example: "Kertas Absorb 0.6MM", "lembar", 100 sheets per pack, 5000/14000 KG per sheet | `name @unique`; CHECK bounds below | `@@index([updated_at])` | planned |
-| `RmAnchorGroupItem` (`rm_anchor_group_items`) | One RM in a group: the anchor, or a member with its yield and demand mode | `rm_id @unique` (BR2), FK `RawMaterial` `onDelete: Restrict`; FK group `onDelete: Cascade`; partial unique index on `group_id` where `role = 'ANCHOR'` (BR1); CHECK role fields below (BR4) | `@@index([group_id, role])` | planned |
+| `RmAnchorGroupItem` (`rm_anchor_group_items`) | One RM in a group: the anchor, or a member with its yield | `rm_id @unique` (BR2), FK `RawMaterial` `onDelete: Restrict`; FK group `onDelete: Cascade`; partial unique index on `group_id` where `role = 'ANCHOR'` (BR1); CHECK role fields below (BR4) | `@@index([group_id, role])` | planned |
 
 A member item is the paired RM. Its FG comes from `RawMaterial.paired_fg_id` (implemented), so no
 FG column is stored. The partial unique index needs a raw SQL step in the migration
 (`backend-database`, `--create-only`), declared in `schema.prisma` as well (lesson L014).
 
-CHECK on `rm_anchor_group_items`:
-- `role = 'ANCHOR'` → yield, demand mode, and usage fields are null.
-- `role = 'MEMBER'` → yield and demand mode are set.
-- `demand_mode = 'OUTLET_USAGE'` → the four usage fields are set. Otherwise they are null.
+CHECK on `rm_anchor_group_items`: `role = 'ANCHOR'` → yield is null; `role = 'MEMBER'` → yield is
+set and in bounds.
 
 `RmRecommendationSetting` gains one row for `TESTER` through the existing auto-create
 (`recommendation-settings.service.ts:19`).
@@ -58,13 +51,9 @@ CHECK on `rm_anchor_group_items`:
 | `yield_per_anchor_unit` | `Decimal(18,6)` | > 0, ≤ 1,000,000 |
 | `stock_per_anchor_unit` | `Decimal(18,9)` | > 0, ≤ 1,000,000 |
 | `units_per_pack` | `Int` | 1–100,000 |
-| `bundles_per_outlet_week` | `Decimal(12,2)` | > 0, ≤ 100,000 |
-| `pcs_per_bundle` | `Int` | 1–100,000 |
-| `outlet_count` | `Int` | 1–10,000 |
-| `weeks_per_month` | `Decimal(4,2)` | > 0, ≤ 5 |
 | members per group | — | 1–200 |
 
-Legal inputs can still multiply past safe numbers. Every computed value (usage product, sheets,
+Legal inputs can still multiply past safe numbers. Every computed value (sheets,
 stock-unit need, safety, coverage) passes the BOM magnitude guard before it becomes a wire
 number (`recipe-bom.utils.ts:22`, BR12). Calculations use `Prisma.Decimal` and do not round
 between steps. The read rounds sheets and packs to 2 decimals for display. It rounds the anchor
@@ -76,7 +65,6 @@ need in stock unit to 2 decimals, the scale of `RMNeedOverride.quantity` (`schem
 |---|---|---|---|
 | `RmPlanningGroup` | `RmPlanningGroupSchema` in `packages/shared/src/forecast/rm/rm-planning.schema.ts` | `FFO`, `FP_IMPORT`, `FP_LOCAL`, **`TESTER`** (added) | planned |
 | `RmAnchorRole` (new) | `RM_ANCHOR_ROLES` in `packages/shared/src/enums.ts` | `ANCHOR`, `MEMBER` | planned |
-| `RmAnchorDemandMode` (new) | `RM_ANCHOR_DEMAND_MODES` in `packages/shared/src/enums.ts` | `ISSUANCE`, `OUTLET_USAGE` | planned |
 
 `bun run check:parity` fails when the two lists differ.
 
@@ -85,7 +73,7 @@ need in stock unit to 2 decimals, the scale of `RMNeedOverride.quantity` (`schem
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
 | `RmAnchorGroup` | `id` → all; `name` → all | No derived value is stored. Packs and stock-unit values are computed on read | 3NF |
-| `RmAnchorGroupItem` | `id` → all; `rm_id` → all | The member FG comes from `paired_fg_id`, not stored. Member fields depend on `role` and usage fields on `demand_mode` (CHECK) | 3NF |
+| `RmAnchorGroupItem` | `id` → all; `rm_id` → all | The member FG comes from `paired_fg_id`, not stored. The yield depends on `role` (CHECK) | 3NF |
 
 ## Delete strategy
 

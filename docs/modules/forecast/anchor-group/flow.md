@@ -1,16 +1,16 @@
 # Forecast — Anchor groups — Flow
 
-Anchor groups act only on the Recommendation read in `FG_BOM` mode. `RM_ENGINE` mode, the RM
-engine run, and the RM history read recipes as today (README AC8).
+Anchor groups act on the Recommendation read in both modes. The RM of a valid group always use
+the FG forecast path below, as in legacy (README BR7). Other RM keep their mode: `FG_BOM` or the
+saved RM engine forecast in `RM_ENGINE`. The RM engine run and the RM history read recipes as
+today (README AC8).
 
-## Demand calculation (read, `FG_BOM`)
+## Demand calculation (read)
 
 ```mermaid
 flowchart TD
-    A[Member FG of member RM via paired_fg_id] -->|ISSUANCE| B[FG forecast gross per month]
-    A -->|OUTLET_USAGE| C[bundles x pcs per bundle x outlets x weeks]
+    A[Member FG of member RM via paired_fg_id] --> B[FG forecast gross per month - engine or manual]
     B --> D[Allocate opening FG stock - loadBomProjection]
-    C --> D
     D --> E[Member RM need = recipe line of the member RM - convertFgAllocation]
     E -->|member override wins per month| E2[Member effective need + safety]
     E2 --> M[Recommendation of member RM - calculatePlanning]
@@ -23,7 +23,7 @@ flowchart TD
 ```
 
 - Step E reuses `loadBomProjection` and `convertFgAllocation` (`recipe-bom.shared.ts`,
-  `recipe-bom.utils.ts`). Step C replaces the gross FG forecast before allocation.
+  `recipe-bom.utils.ts`) without change. The read calls them for group RM in both modes.
 - The source for the anchor RM skips the recipe anchor line of every member FG (BR9). The recipe
   rows do not change. A member FG recipe holds no other line (README BR5b), so no old base
   material of a member FG is counted beside the group need.
@@ -37,8 +37,9 @@ flowchart TD
   (`anchor stock in sheets ÷ mean monthly anchor sheets`; empty when the mean is 0). A member row
   shows its FG opening stock. The anchor row shows Σ (member FG stock × recipe multiplier of the
   member RM line) ÷ yield, in sheets (README AC9).
-- Example (KA-0.6MM, user note 2026-01-20): KTL 30 × 150 × 25 × 5 = 562,500 pcs per month →
-  2,197.27 sheets → 21.97 packs → 784.74 KG.
+- Example (KA-0.6MM, user note 2026-01-20): the PIC enters the KTL FG forecast 30 × 150 × 25 × 5
+  = 562,500 pcs per month by hand. With no FG or RM stock: 2,197.27 sheets → 21.97 packs →
+  784.74 KG.
 
 ## Scope, grouping, and list order
 
@@ -77,10 +78,9 @@ reasons. No lock on other writers is needed.
 
 ## Preview
 
-`GET /anchor-groups/:id/preview?month&year` reads the saved group for one month in `FG_BOM`
-mode. It returns per member the FG net demand, the member RM uncovered need, and the sheets.
-For the anchor it returns sheets, packs, and the stock unit. It ignores overrides and writes
-nothing. In `RM_ENGINE` mode it returns 409 "Preview hanya untuk mode FG aktif".
+`GET /anchor-groups/:id/preview?month&year` reads the saved group for one month, in either mode.
+It returns per member the FG net demand, the member RM uncovered need, and the sheets. For the
+anchor it returns sheets, packs, and the stock unit. It ignores overrides and writes nothing.
 
 ## One-off script
 

@@ -9,7 +9,7 @@ Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
 
 Some RM are planned from a shared base material, the **anchor RM**. Kertas Tester is the first case.
 Tester papers (KTP, KTL, KTB) are cut from Kertas Absorb sheets (KA-0.6MM, KA-0.4MM). The anchor
-group holds the yield per sheet, the unit conversion, and the demand source. These values are
+group holds the yield per sheet and the unit conversion. These values are
 now hard-coded in barcodes and recipe tricks. The PIC plans the tester papers and the absorb
 paper in one Recommendation tab, from data that an admin can change.
 
@@ -25,7 +25,8 @@ paper in one Recommendation tab, from data that an admin can change.
 - Not found: any tester, absorb, yield, or unit-conversion logic in `apps/api/src` or `apps/web/src`.
 - Legacy (`mandalika-api-v2`, read only): the tester scope is barcode prefixes `KTL-/KTP-/KTB-/KA-` (`shared/material-type-scope.ts:8`). The sheet→KG factors are literals (`recomendation-v2.service.ts:671-680`). The KA→KT override cascade copies the KA quantity in sheets into KT rows in pcs (`:1202-1300`). That is a unit error.
 - Context, not evidence (author read-only probe of legacy production, 2026-10-21; the queries need production credentials and are not committed): 25 active KT RM in PCS; 24 have an FG with the same code. 2 KA RM in KG. Tester recipes hold KA at 1 ÷ pcs per sheet (KTP 1/232, KTL 1/256, KTB 1/144, KTP-PEL 1/580). RM stock of every KT/KA is 0 in 2026-10.
-- Recommendation: an anchor group owns the yield and the conversion (user answer A). In `FG_BOM` mode the anchor need of a member FG comes from the member paired-RM net need, not from the recipe anchor line. Overrides flow one way, from member to anchor. Reuse the primitives above.
+- Legacy need source (read only): the legacy ERP has no RM engine. KA need is always Σ FG `final_forecast` × recipe qty (`recomendation-v2.service.ts:295-313`, `recommendation-stock.ts:74-83`).
+- Recommendation: an anchor group owns the yield and the conversion (user answer A). The RM of a valid group always use the FG forecast path, in both modes, as in legacy (user answer 1b, 2026-10-21). The anchor need of a member FG comes from the member RM net need, not from the recipe anchor line. Overrides flow one way, from member to anchor. Reuse the primitives above.
 
 ## Actors and permissions
 
@@ -42,19 +43,18 @@ control.
 ## Scope
 
 In scope:
-- Anchor group CRUD in Forecast Settings: anchor RM, unit labels, conversion, members with yield and demand mode.
-- Member demand mode per member: `ISSUANCE` (the FG forecast) or `OUTLET_USAGE` (bundles × pcs per bundle × outlets × weeks).
-- Anchor RM need from members in `FG_BOM` mode, in sheets and in the RM stock unit. Safety follows the same path.
-- Planning group `TESTER` with its own horizon and open-PO months, in `FG_BOM` mode.
+- Anchor group CRUD in Forecast Settings: anchor RM, unit labels, conversion, members with yield.
+- Anchor RM need from members, in sheets and in the RM stock unit, in both modes (`FG_BOM` and `RM_ENGINE`). Safety follows the same path.
+- Planning group `TESTER` with its own horizon and open-PO months, in both modes.
 - Extra Recommendation fields: group, role, sheets, packs, paired FG stock, coverage in months.
 - A one-off script to backfill `paired_fg_id` by equal code. Dry run by default.
 
 Out of scope:
-- `RM_ENGINE` mode and the RM forecast run. They read recipes as today; the `TESTER` tab is not shown.
+- The RM forecast run. It reads recipes as today. Its output for a grouped RM is not used by Recommendation.
+- A new demand source. Member demand is the FG forecast (engine or manual `forecast:adjust`). The outlet usage formula of the user note is entered as a manual FG forecast (user answer A, 2026-10-21).
 - Recipe changes. Recipes keep their anchor lines (KA in tester recipes).
 - FG `KA-0.4MM` "Kertas Absorb" as a product. It stays a normal FG.
 - A free-text formula engine. The formula shape is fixed; every number is data.
-- Changes to the FG Forecast screen. `OUTLET_USAGE` changes only the RM planning input.
 - An override cascade from the anchor to its members (user decision 2026-10-21, BR10).
 - An endpoint to change `paired_fg_id`. Anchor groups in more than one level.
 - Enforcement of the minimum order (20 packs per type). It is shown as text only.
@@ -66,14 +66,14 @@ Out of scope:
 | BR1 | A group has exactly one anchor RM and 1–200 member RM. | DB partial unique + shared schema | planned |
 | BR2 | An RM has at most one role in all groups: anchor or member. | DB unique on `rm_id` | planned |
 | BR3 | Numbers are in bounds: see data.md → Precision and bounds. | shared schema + DB CHECK | planned |
-| BR4 | `OUTLET_USAGE` needs the four usage numbers. `ISSUANCE` and the anchor role store none of them. | shared schema + DB CHECK | planned |
+| BR4 | A member item has a yield. An anchor item has none. | shared schema + DB CHECK | planned |
 | BR5 | A member RM has a `paired_fg_id`, its FG recipe has a line of that RM, and no other FG recipe uses that RM. The yield is member RM units per one anchor unit (for example 232 pcs per sheet). | service on save; validity on read | planned |
 | BR5b | A member FG recipe holds only the paired RM line and, optionally, lines of the group anchor RM. A change of the anchor RM therefore needs a recipe edit first (old anchor → new anchor). | service on save; validity on read | planned |
 | BR6 | Group save needs every RM regular (`is_others = false`) and not deleted, and every member FG not deleted. | service | planned |
 | BR6a | A group is valid on read only when BR5, BR5b, and BR6 hold for every item. An invalid group is inactive: its RM follow today's path (supplier group, every recipe line counted). The settings list shows "Tidak valid" with the reasons. | service + read | planned |
-| BR7 | Member RM need follows today's BOM path. `OUTLET_USAGE` replaces the gross FG forecast before the FG stock allocation. | service | planned |
+| BR7 | The RM of a valid group use the FG forecast path in both modes: FG forecast → opening FG stock allocation → recipe line (today's `FG_BOM` path). Saved RM engine forecasts of these RM are not read. | service | planned |
 | BR8 | Member RM stock and open PO cover, in order: the months of the member effective horizon, the member safety, then the later months. Anchor sheets = uncovered need ÷ yield; anchor safety sheets = uncovered safety ÷ yield. | service | planned |
-| BR9 | In `FG_BOM` mode, the anchor need = anchor sheets × `stock_per_anchor_unit` + the recipe need of FG that are not members. The recipe anchor line of a member FG is not counted. | service | planned |
+| BR9 | The anchor need = anchor sheets × `stock_per_anchor_unit` + the recipe need of FG that are not members (FG forecast path). The recipe anchor line of a member FG is not counted. | service | planned |
 | BR10 | Overrides flow one way. A member override changes the member need and so the anchor need. An anchor override replaces the anchor need only. User decision, 2026-10-21. | service | planned |
 | BR11 | In a valid group, the anchor and every member RM belong to planning group `TESTER`, which wins over the supplier group. The anchor is eligible in active mode when one member FG is ACTIVE, also without an anchor recipe line. | scope SQL | planned |
 | BR12 | Every converted value passes the BOM magnitude guard. Overflow returns 400. | service | planned |
@@ -84,14 +84,14 @@ Out of scope:
 | ID | Given / when / then | Covered by |
 |---|---|---|
 | AC1 | Given KA-0.6MM with KTL yield 256 and `stock_per_anchor_unit` 5000/14000 KG. When the uncovered KTL need is 562,500 pcs in a month. Then the anchor need is 2,197.27 sheets, 21.97 packs, and 784.74 KG. | service test |
-| AC2 | Given an `OUTLET_USAGE` member 30 × 150 × 25 × 5. Then the gross FG demand is 562,500 pcs per month before FG stock allocation. | utils test |
+| AC2 | Given a manual FG forecast of 562,500 pcs for a KTL member and FG stock 62,500. Then the member need is 500,000 pcs and the anchor need is 1,953.13 sheets. | service test |
 | AC3 | Given safety 0 and member FG stock larger than the horizon demand. Then the monthly member and anchor need are 0 for that horizon. | service test |
 | AC4 | Given member need 232, safety 232, member RM stock 464 pcs, yield 232. Then the member recommendation is 0, and the anchor need and safety are 0. Given horizon 1, need 232 in M1 and M2, safety 232, stock 464. Then the anchor gets 0 sheets in M1, 0 safety sheets, and 1 sheet in M2. | service test |
 | AC5 | Given a member RM without `paired_fg_id`, a member FG recipe without the paired RM line, a member RM in another FG recipe, an Others RM, or an RM already in a group. When the group is saved. Then 409 and nothing is stored. Given a member FG recipe with a line of another RM (for example the old anchor after a switch A→B). Then 409. Given a deleted RM. Then 404. | route tests |
 | AC5a | Given a saved group whose member recipe loses the paired RM line. Then the group is inactive: the anchor need equals the plain recipe result, and the settings list shows "Tidak valid". | service test |
 | AC6 | Given a new anchor RM with no recipe line and one ACTIVE member FG. Then it is listed in the `TESTER` tab, counted, found by search, sorted, and exported with its member need. | route test |
 | AC7 | Given member need 500 pcs with yield 250 (anchor 2 sheets). When the member override is 1,000 pcs. Then the anchor need of that month is 4 sheets. When the anchor is overridden. Then no member row changes. | service test |
-| AC8 | Given `RM_ENGINE` mode, a saved group, and an RM engine rerun. Then the RM list, the history, and the run output equal the result without any group. | route + run tests |
+| AC8 | Given `RM_ENGINE` mode and a valid group. Then the group RM show the same need as in `FG_BOM` mode; every RM outside a group shows the engine value as today; the RM run output and the history equal the result without any group. | route + run tests |
 | AC9 | Given a member paired RM line with quantity 2 and FG stock 232, yield 232. Then the paired FG stock equivalent is 2 sheets. | service test |
 | AC10 | Given a user with only `forecast:read`, then the group list and preview return 200 and POST returns 403. Given only `forecast:rm:read`, then the list returns 200. | route tests |
 | AC11 | Given yield 0.000001, conversion 1,000,000, and a large need. Then the read returns 400 with the BOM magnitude message. | service test |
@@ -121,5 +121,6 @@ Out of scope:
 ## Decisions and open questions
 
 - Decided 2026-10-21 (user): overrides flow one way (BR10); member RM stock and open PO lower the anchor need (BR8).
+- Decided 2026-10-21 (user): no `OUTLET_USAGE` demand mode (answer A); group RM use the FG forecast path in both modes, as in legacy (answer 1b, BR7). Answers 2 and 3 of that batch fall away: the RM engine output is not read for group RM, so a stale engine run cannot double count.
 - ASSUMPTION: KA stays in its RM unit KG for stock and PO. The group converts sheets to KG. — owner: user
 - KTP-PEL yield 240 on KA-0.6MM (user note) replaces 580 (legacy recipe). KA-0.4MM conversion is entered per group. — owner: user, blocks: nothing in code

@@ -18,7 +18,7 @@ Changed endpoints (additive, H06):
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| GET | `/api/app/forecast/rm`, `/planning/report`, `/export`; POST `/report/print`, `/report/csv` | `group=TESTER` accepted in `FG_BOM` mode. Planning rows get an optional `anchor` object: role, group id and name, sheets, packs, paired FG stock, coverage months, `anchor_overridden` | planned |
+| GET | `/api/app/forecast/rm`, `/planning/report`, `/export`; POST `/report/print`, `/report/csv` | `group=TESTER` accepted in both modes. Group RM use the FG forecast path (README BR7). Planning rows get an optional `anchor` object: role, group id and name, sheets, packs, paired FG stock, coverage months, `anchor_overridden` | planned |
 | GET | `/api/app/forecast/rm/settings` | Returns the `TESTER` row | planned |
 
 No change to the override routes, the recipe routes, the RM routes, or the RM engine run.
@@ -29,8 +29,8 @@ No change to the override routes, the recipe routes, the RM routes, or the RM en
 |---|---|---|---|
 | 400 | `BAD_REQUEST` | Preview without a valid `month` and `year`; a computed value above the BOM magnitude guard (BR12) | planned |
 | 404 | `NOT_FOUND` | Group id, or an item RM or member FG that does not exist or is deleted (checked first) | planned |
-| 409 | `CONFLICT` | RM already in a group; group name taken; an existing RM that breaks BR5 or BR5b or is Others; preview in `RM_ENGINE` mode or on an invalid group | planned |
-| 422 | `VALIDATION_ERROR` | A bound in data.md broken; usage fields wrong for the demand mode; unknown fields; duplicate RM; not one anchor; 0 or more than 200 members | planned |
+| 409 | `CONFLICT` | RM already in a group; group name taken; an existing RM that breaks BR5 or BR5b or is Others; preview on an invalid group | planned |
+| 422 | `VALIDATION_ERROR` | A bound in data.md broken; yield missing on a member or set on the anchor; unknown fields; duplicate RM; not one anchor; 0 or more than 200 members | planned |
 
 ## Permission
 

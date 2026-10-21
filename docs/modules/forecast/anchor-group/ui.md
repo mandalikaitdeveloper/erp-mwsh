@@ -7,7 +7,7 @@ Design rules: `docs/DESIGN.md`. UIT document: `docs/testing/forecast-anchor-grou
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/forecast/settings?section=anchor` | New section "Grup Anchor" in Forecast Settings. The route guard stays `forecast:read` (`apps/web/src/app/(application)/forecast/settings.tsx:11`) | `forecast:read` | create, edit, delete (`forecast:rm:anchor-groups`); preview (`forecast:read`) | planned |
-| `/forecast/rm?group=TESTER` | New tab "Kertas Tester" in Recommendation; only in FG-active mode | `forecast:rm:read` | override (`forecast:rm:adjust`), Work Order (`forecast:rm:workorder-write`) | planned |
+| `/forecast/rm?group=TESTER` | New tab "Kertas Tester" in Recommendation, in both modes | `forecast:rm:read` | override (`forecast:rm:adjust`), Work Order (`forecast:rm:workorder-write`) | planned |
 | `/forecast/rm/settings` dialog | Horizon and open PO for `TESTER` | `forecast:rm:read` | save (`forecast:rm:horizon-settings`) | planned |
 
 ## Wireframes
@@ -27,7 +27,7 @@ Grup | Anchor RM | Satuan | Konversi | Member | Status | Aksi @table
 Grup Anchor: Kertas Absorb 0.6MM @primary
 Nama grup | Anchor RM (combobox)
 Satuan anchor: lembar | Isi per pack: 100 | Stok per lembar: 5000 / 14000 KG
-Member RM (FG pasangan) | Yield (pcs/lembar) | Sumber demand | Ikat/toko/minggu | Pcs/ikat | Toko | Minggu/bulan @table
+Member RM (FG pasangan) | Yield (pcs/lembar) | Aksi @table
 + Tambah member @muted
 Batal @muted | Simpan @primary
 ```
@@ -77,9 +77,7 @@ anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `members[]` (`rm_slug`, `yield_per_anchor_unit`, `demand_mode`, usage fields) | 409 → member row or anchor field; 422 → fields | planned |
-
-Usage fields show only when `demand_mode = OUTLET_USAGE`.
+| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | planned |
 
 ## States
 
