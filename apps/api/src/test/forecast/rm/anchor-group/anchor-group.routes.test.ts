@@ -5,6 +5,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
+import { ResponseFGRecipeMaterialListSchema } from "@erp/shared/forecast/recipe/recipe.schema";
 import { ResponseRmAnchorGroupPreviewSchema, ResponseRmAnchorGroupSchema } from "@erp/shared/forecast/rm/anchor-group.schema";
 
 const BASE = "/api/app/forecast/rm/anchor-groups";
@@ -216,6 +217,46 @@ describe("anchor groups: CRUD", () => {
         const { anchor, member } = await fixture();
         const res = await app.request(BASE, { method: "POST", headers: json(superToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) });
         expect(res.status).toBe(201);
+    });
+});
+
+describe("anchor groups: lookup materials", () => {
+    const LOOKUP = `${BASE}/lookup/materials`;
+    const LookupEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseFGRecipeMaterialListSchema });
+
+    test("401 without a token, 403 without forecast:rm:anchor-groups", async () => {
+        expect((await app.request(LOOKUP)).status).toBe(401);
+        for (const token of [noPermToken, rmReadToken, forecastReadToken]) {
+            expect((await app.request(LOOKUP, { headers: auth(token) })).status).toBe(403);
+        }
+    });
+
+    test("200 lists regular, non-deleted RM in the recipe lookup shape and the path is not taken as an id", async () => {
+        const { anchor } = await fixture();
+        await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}OTH`, slug: `${RM_PREFIX}oth`.toLowerCase(), name: "AGR others", is_others: true } });
+        await prisma.rawMaterial.create({ data: { barcode: `${RM_PREFIX}DEL`, slug: `${RM_PREFIX}del`.toLowerCase(), name: "AGR deleted", is_others: false, deleted_at: new Date() } });
+
+        const res = await app.request(`${LOOKUP}?search=${RM_PREFIX}&take=50`, { headers: auth(anchorGroupsToken) });
+
+        expect(res.status).toBe(200);
+        const { data } = LookupEnvelopeSchema.parse(await res.json());
+        const slugs = data.items.map((item) => item.slug);
+        expect(slugs).toContain(anchor.slug);
+        expect(slugs).not.toContain(`${RM_PREFIX}oth`.toLowerCase());
+        expect(slugs).not.toContain(`${RM_PREFIX}del`.toLowerCase());
+        expect(data).toMatchObject({ page: 1, take: 50, query: { search: RM_PREFIX } });
+    });
+
+    test("search narrows by name or barcode and pages", async () => {
+        const { anchor, member } = await fixture();
+
+        const byBarcode = LookupEnvelopeSchema.parse(await (await app.request(`${LOOKUP}?search=${anchor.barcode}`, { headers: auth(superToken) })).json()).data;
+        expect(byBarcode.items.map((item) => item.slug)).toEqual([anchor.slug]);
+        const byName = LookupEnvelopeSchema.parse(await (await app.request(`${LOOKUP}?search=${encodeURIComponent(member.name)}`, { headers: auth(superToken) })).json()).data;
+        expect(byName.items.map((item) => item.slug)).toEqual([member.slug]);
+        const paged = LookupEnvelopeSchema.parse(await (await app.request(`${LOOKUP}?search=${RM_PREFIX}&take=1&page=2`, { headers: auth(superToken) })).json()).data;
+        expect(paged.items).toHaveLength(1);
+        expect(paged.total).toBeGreaterThanOrEqual(2);
     });
 });
 

@@ -1,3 +1,10 @@
+// The group form RM picker answers like the recipe material lookup: same query and option shapes.
+export {
+    QueryFGRecipeSchema as QueryRmAnchorGroupMaterialSchema,
+    type QueryFGRecipeDTO as QueryRmAnchorGroupMaterialDTO,
+    type ResponseFGRecipeMaterialOptionDTO as ResponseRmAnchorGroupMaterialOptionDTO,
+} from "@erp/shared/forecast/recipe/recipe.schema";
+
 export {
     RmAnchorRoleSchema,
     RequestRmAnchorGroupSchema,

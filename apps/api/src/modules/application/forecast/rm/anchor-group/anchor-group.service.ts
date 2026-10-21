@@ -8,9 +8,11 @@ import {
     ResponseRmAnchorGroupPreviewSchema,
     ResponseRmAnchorGroupSchema,
     type QueryRmAnchorGroupDTO,
+    type QueryRmAnchorGroupMaterialDTO,
     type QueryRmAnchorGroupPreviewDTO,
     type RequestRmAnchorGroupDTO,
     type ResponseRmAnchorGroupDTO,
+    type ResponseRmAnchorGroupMaterialOptionDTO,
     type ResponseRmAnchorGroupPreviewDTO,
 } from "./anchor-group.schema.js";
 import { loadBomProjection } from "../../recipe/recipe-bom.shared.js";
@@ -103,6 +105,30 @@ export const list = async (query: QueryRmAnchorGroupDTO): Promise<PaginatedRespo
     ]);
     const reasons = await evaluateStoredGroups(prisma, groups);
     return { items: groups.map((group) => toResponse(group, reasons.get(group.id) ?? [])), total, page, take, query };
+};
+
+/** Regular, non-deleted RM for the group form picker; same shape as the recipe material lookup. */
+export const materialOptions = async (
+    query: QueryRmAnchorGroupMaterialDTO,
+): Promise<PaginatedResponse<ResponseRmAnchorGroupMaterialOptionDTO, QueryRmAnchorGroupMaterialDTO>> => {
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 50));
+    const where: Prisma.RawMaterialWhereInput = {
+        deleted_at: null,
+        is_others: false,
+        ...(query.search ? { OR: [
+            { name: { contains: query.search, mode: "insensitive" } },
+            { barcode: { contains: query.search, mode: "insensitive" } },
+        ] } : {}),
+    };
+    const [items, total] = await Promise.all([
+        prisma.rawMaterial.findMany({
+            where, skip, take, orderBy: [{ name: "asc" }, { id: "asc" }],
+            select: { slug: true, name: true, barcode: true },
+        }),
+        prisma.rawMaterial.count({ where }),
+    ]);
+    return { items, total, page, take, query };
 };
 
 export const detail = async (id: number): Promise<ResponseRmAnchorGroupDTO> => {
