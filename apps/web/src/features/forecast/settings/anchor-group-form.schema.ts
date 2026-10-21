@@ -29,12 +29,14 @@ const MemberFormSchema = sharedMemberSchema
 const AnchorGroupFormBase = z.object(RequestRmAnchorGroupSchema.shape).omit({
     units_per_pack: true,
     stock_per_anchor_unit: true,
+    safety_percentage: true,
     members: true,
 });
 
 export const AnchorGroupFormSchema = AnchorGroupFormBase.extend({
     units_per_pack: z.string().trim().min(1, "Isi per pack wajib diisi"),
     stock_per_anchor_unit: z.string().trim().min(1, "Stok per unit anchor wajib diisi"),
+    safety_percentage: z.string().trim().min(1, "% Safety wajib diisi").default("25"),
     members: z.array(MemberFormSchema),
 }).superRefine((values, ctx) => {
     const unitsNum = parseLocalizedNumber(values.units_per_pack);
@@ -53,12 +55,21 @@ export const AnchorGroupFormSchema = AnchorGroupFormBase.extend({
         }
     }
 
+    const safetyNum = parseLocalizedNumber(values.safety_percentage);
+    const safetyParsed = RequestRmAnchorGroupSchema.shape.safety_percentage.safeParse(safetyNum);
+    if (!safetyParsed.success) {
+        for (const issue of safetyParsed.error.issues) {
+            ctx.addIssue({ code: "custom", path: ["safety_percentage"], message: issue.message });
+        }
+    }
+
     const candidateDTO: RequestRmAnchorGroupDTO = {
         name: values.name,
         anchor_rm_slug: values.anchor_rm_slug,
         anchor_unit_label: values.anchor_unit_label,
         units_per_pack: unitsParsed.success ? unitsNum : 1,
         stock_per_anchor_unit: stockParsed.success ? stockNum : 1,
+        safety_percentage: safetyParsed.success ? safetyNum : 25,
         members: values.members.map((m) => {
             const yieldNum = parseLocalizedNumber(m.yield_per_anchor_unit);
             return {
@@ -87,6 +98,7 @@ export function toAnchorGroupRequest(values: AnchorGroupFormValues): RequestRmAn
         anchor_unit_label: values.anchor_unit_label.trim(),
         units_per_pack: Math.round(parseLocalizedNumber(values.units_per_pack)),
         stock_per_anchor_unit: parseLocalizedNumber(values.stock_per_anchor_unit),
+        safety_percentage: parseLocalizedNumber(values.safety_percentage),
         members: values.members.map((m) => ({
             rm_slug: m.rm_slug.trim(),
             yield_per_anchor_unit: parseLocalizedNumber(m.yield_per_anchor_unit),

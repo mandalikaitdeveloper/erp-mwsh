@@ -148,6 +148,7 @@ describe("AnchorGroupFormDialog", () => {
                 anchor_unit_label: "lembar",
                 units_per_pack: 100,
                 stock_per_anchor_unit: 5000,
+                safety_percentage: 25,
                 members: [{ rm_slug: "rm-member", yield_per_anchor_unit: 2.5 }],
             });
         });
@@ -519,5 +520,30 @@ describe("AnchorGroupFormDialog", () => {
         expect(memberOpts.queryKey[0]).toBe("forecast.rm.anchor-groups.materials");
         expect(memberOpts.queryKey[0]).not.toContain("/inventory/rm");
         expect(memberOpts.queryKey[0]).not.toContain("inventory.rm");
+    });
+
+    test("populates safety_percentage from initialData in edit mode", () => {
+        const initialData = {
+            id: 10,
+            name: "Grup Edit",
+            anchor_unit_label: "lembar",
+            units_per_pack: 50,
+            stock_per_anchor_unit: 2000,
+            safety_percentage: 15,
+            is_valid: true,
+            invalid_reasons: [],
+            items: [
+                { rm_slug: "rm-anchor", rm_barcode: null, rm_name: "Anchor RM", role: "ANCHOR" as const, yield_per_anchor_unit: null },
+            ],
+            updated_by: null,
+            updated_at: new Date().toISOString(),
+        };
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} initialData={initialData} />,
+        );
+
+        const safetyInput = screen.getByLabelText(/% Safety/i) as HTMLInputElement;
+        expect(safetyInput.value).toBe("15");
     });
 });

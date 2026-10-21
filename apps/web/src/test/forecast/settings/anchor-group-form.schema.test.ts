@@ -29,6 +29,7 @@ describe("AnchorGroupFormSchema", () => {
                 anchor_unit_label: "lembar",
                 units_per_pack: 100,
                 stock_per_anchor_unit: 5000,
+                safety_percentage: 25,
                 members: [
                     { rm_slug: "rm-tester-1", yield_per_anchor_unit: 2.5 },
                     { rm_slug: "rm-tester-2", yield_per_anchor_unit: 10 },
@@ -133,5 +134,75 @@ describe("AnchorGroupFormSchema", () => {
             ...validForm,
             members: [{ rm_slug: "rm-tester-1", yield_per_anchor_unit: "1000001" }],
         }).success).toBe(false);
+    });
+
+    it("defaults safety_percentage to 25 and converts to number in DTO", () => {
+        const parsed = AnchorGroupFormSchema.safeParse(validForm);
+        expect(parsed.success).toBe(true);
+        if (parsed.success) {
+            expect(parsed.data.safety_percentage).toBe("25");
+            const dto = toAnchorGroupRequest(parsed.data);
+            expect(dto.safety_percentage).toBe(25);
+        }
+    });
+
+    it("accepts safety_percentage boundaries 0 and 200", () => {
+        const parse0 = AnchorGroupFormSchema.safeParse({ ...validForm, safety_percentage: "0" });
+        expect(parse0.success).toBe(true);
+        if (parse0.success) {
+            expect(toAnchorGroupRequest(parse0.data).safety_percentage).toBe(0);
+        }
+
+        const parse200 = AnchorGroupFormSchema.safeParse({ ...validForm, safety_percentage: "200" });
+        expect(parse200.success).toBe(true);
+        if (parse200.success) {
+            expect(toAnchorGroupRequest(parse200.data).safety_percentage).toBe(200);
+        }
+    });
+
+    it("rejects safety_percentage below 0 and above 200 (-1 and 201)", () => {
+        const parseNeg = AnchorGroupFormSchema.safeParse({ ...validForm, safety_percentage: "-1" });
+        expect(parseNeg.success).toBe(false);
+
+        const parse201 = AnchorGroupFormSchema.safeParse({ ...validForm, safety_percentage: "201" });
+        expect(parse201.success).toBe(false);
+    });
+
+    it("preserves safety_percentage across edit round trip", () => {
+        const savedGroup = {
+            id: 1,
+            name: "Kertas Absorb 0.6MM",
+            anchor_unit_label: "lembar",
+            units_per_pack: 100,
+            stock_per_anchor_unit: 5000,
+            safety_percentage: 15.5,
+            is_valid: true,
+            invalid_reasons: [],
+            items: [
+                { rm_slug: "rm-absorb-06", rm_barcode: null, rm_name: "KA 0.6", role: "ANCHOR" as const, yield_per_anchor_unit: null },
+                { rm_slug: "rm-tester-1", rm_barcode: null, rm_name: "KT 1", role: "MEMBER" as const, yield_per_anchor_unit: 2.5 },
+            ],
+            updated_by: null,
+            updated_at: new Date().toISOString(),
+        };
+
+        const formValues = {
+            name: savedGroup.name,
+            anchor_rm_slug: savedGroup.items[0].rm_slug,
+            anchor_unit_label: savedGroup.anchor_unit_label,
+            units_per_pack: String(savedGroup.units_per_pack),
+            stock_per_anchor_unit: String(savedGroup.stock_per_anchor_unit),
+            safety_percentage: String(savedGroup.safety_percentage),
+            members: [
+                { rm_slug: savedGroup.items[1].rm_slug, yield_per_anchor_unit: String(savedGroup.items[1].yield_per_anchor_unit) },
+            ],
+        };
+
+        const parsed = AnchorGroupFormSchema.safeParse(formValues);
+        expect(parsed.success).toBe(true);
+        if (parsed.success) {
+            const dto = toAnchorGroupRequest(parsed.data);
+            expect(dto.safety_percentage).toBe(15.5);
+        }
     });
 });

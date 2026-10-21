@@ -69,6 +69,7 @@ const DEFAULT_VALUES: AnchorGroupFormValues = {
     anchor_unit_label: "lembar",
     units_per_pack: "100",
     stock_per_anchor_unit: "",
+    safety_percentage: "25",
     members: [],
 };
 
@@ -103,6 +104,7 @@ export function AnchorGroupFormDialog({
                 anchor_unit_label: initialData.anchor_unit_label,
                 units_per_pack: String(initialData.units_per_pack),
                 stock_per_anchor_unit: String(initialData.stock_per_anchor_unit),
+                safety_percentage: String(initialData.safety_percentage ?? 25),
                 members: memberItems.map((m) => ({
                     rm_slug: m.rm_slug,
                     yield_per_anchor_unit: m.yield_per_anchor_unit != null ? String(m.yield_per_anchor_unit) : "",
@@ -228,7 +230,7 @@ export function AnchorGroupFormDialog({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                         <InputForm
                             name="anchor_unit_label"
                             label="Satuan Anchor"
@@ -245,6 +247,12 @@ export function AnchorGroupFormDialog({
                             name="stock_per_anchor_unit"
                             label="Stok Per Unit Anchor"
                             placeholder="Contoh: 5000"
+                            required
+                        />
+                        <InputForm
+                            name="safety_percentage"
+                            label="% Safety"
+                            placeholder="Contoh: 25"
                             required
                         />
                     </div>
