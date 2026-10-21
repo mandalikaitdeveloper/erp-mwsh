@@ -77,14 +77,24 @@ export const applyBackfill = async (
     return db.$transaction(async (tx) => {
         const rmIds = plan.pairs.map((pair) => pair.rm_id);
         const fgIds = plan.pairs.map((pair) => pair.fg_id);
-        // One statement for all pairs; the guards recheck every pair at write time.
+        // Lock both sides in id order first, so the guards below read committed, stable rows (D14).
+        await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ANY(${[...rmIds].sort()}::text[]) ORDER BY id FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ANY(${[...fgIds].sort()}::text[]) ORDER BY id FOR SHARE`;
+        // One statement for all pairs; the guards recheck every candidate rule of the plan at write time.
         const updated = await tx.$executeRaw`
             UPDATE raw_materials rm
             SET paired_fg_id = pair.fg_id
             FROM UNNEST(${rmIds}::text[], ${fgIds}::text[]) AS pair(rm_id, fg_id)
+            JOIN finish_goods fg ON fg.id = pair.fg_id
             WHERE rm.id = pair.rm_id
               AND rm.paired_fg_id IS NULL
               AND rm.deleted_at IS NULL
+              AND rm.is_others = false
+              AND fg.deleted_at IS NULL
+              AND UPPER(TRIM(rm.barcode)) = UPPER(TRIM(fg.code))
+              AND (SELECT COUNT(*) FROM raw_materials same WHERE UPPER(TRIM(same.barcode)) = UPPER(TRIM(fg.code))) = 1
+              AND (SELECT COUNT(*) FROM finish_goods same WHERE UPPER(TRIM(same.code)) = UPPER(TRIM(fg.code))) = 1
+              AND NOT EXISTS (SELECT 1 FROM rm_anchor_group_items item WHERE item.rm_id = rm.id)
               AND NOT EXISTS (SELECT 1 FROM raw_materials taken WHERE taken.paired_fg_id = pair.fg_id)
         `;
         return { updated, guarded: plan.pairs.length - updated };

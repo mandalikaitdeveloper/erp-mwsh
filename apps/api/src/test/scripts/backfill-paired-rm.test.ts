@@ -106,6 +106,40 @@ describe("applyBackfill", () => {
         expect(await pairedOf(rm.id)).toBe(fg.id);
     });
 
+    test("C6: apply rechecks every candidate rule when eligibility changes between plan and apply", async () => {
+        const cases = {
+            others: async (rm: { id: string }) => { await prisma.rawMaterial.update({ where: { id: rm.id }, data: { is_others: true } }); },
+            rmDeleted: async (rm: { id: string }) => { await prisma.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } }); },
+            fgDeleted: async (_rm: { id: string }, fg: { id: string }) => { await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } }); },
+            codeChanged: async (rm: { id: string }) => { await prisma.rawMaterial.update({ where: { id: rm.id }, data: { barcode: "BFPR-CHANGED" } }); },
+            ambiguous: async (_rm: { id: string }) => { await createFg("bfpr-case-ambiguous"); },
+            grouped: async (rm: { id: string }) => {
+                const anchor = await createRm("BFPR-CASE-ANCHOR");
+                await prisma.rmAnchorGroup.create({
+                    data: {
+                        name: "BFPR group case", anchor_unit_label: "lembar", units_per_pack: 1, stock_per_anchor_unit: 1,
+                        items: { create: [{ rm_id: anchor.id, role: "ANCHOR" }, { rm_id: rm.id, role: "MEMBER", yield_per_anchor_unit: 1 }] },
+                    },
+                });
+            },
+        };
+        const prepared = [];
+        for (const [name, change] of Object.entries(cases)) {
+            const code = `BFPR-CASE-${name.toUpperCase()}`;
+            const fg = await createFg(code);
+            const rm = await createRm(code);
+            prepared.push({ name, rm, fg, change });
+        }
+        const plan = await planBackfill(prisma);
+        expect(mine(plan).pairs.map((pair) => pair.code).sort()).toEqual(prepared.map((item) => `BFPR-CASE-${item.name.toUpperCase()}`).sort());
+        for (const item of prepared) await item.change(item.rm, item.fg);
+
+        const result = await applyBackfill(prisma, plan, { apply: true });
+
+        for (const item of prepared) expect([item.name, await pairedOf(item.rm.id)]).toEqual([item.name, null]);
+        expect(result.guarded).toBeGreaterThanOrEqual(prepared.length);
+    });
+
     test("apply recheck: an RM paired after the plan is not overwritten (paired_fg_id IS NULL guard)", async () => {
         await createFg("BFPR-RACE");
         const rm = await createRm("BFPR-RACE");
