@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,6 +7,29 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRmAnchorGroupDTO } from "@erp/shared/forecast/rm/anchor-group.schema";
+import { ForecastSettingsSearchSchema } from "@/features/forecast/settings/use.settings";
+
+type DataTableCapturedProps = {
+    pageLength?: number[];
+    pageSize?: number;
+    onPageSizeChange?: (size: number) => void;
+};
+const capturedDataTableProps: DataTableCapturedProps[] = [];
+
+vi.mock("@/components/ui/table/data", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/components/ui/table/data")>();
+    return {
+        ...actual,
+        DataTable: <TData, TValue>(props: ComponentProps<typeof actual.DataTable<TData, TValue>>) => {
+            capturedDataTableProps.push({
+                pageLength: props.pageLength,
+                pageSize: props.pageSize,
+                onPageSizeChange: props.onPageSizeChange,
+            });
+            return <actual.DataTable {...props} />;
+        },
+    };
+});
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 
@@ -184,6 +207,7 @@ function renderWithProviders(ui: ReactNode) {
 describe("AnchorGroupSection", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        capturedDataTableProps.length = 0;
         permissionState.permissions.clear();
         permissionState.permissions.add(PERMISSIONS.forecast.read);
         tableStateMock.search = "";
@@ -289,5 +313,27 @@ describe("AnchorGroupSection", () => {
         const trigger = screen.getByRole("button", { name: /Lihat alasan tidak valid/i });
         expect(trigger).toBeTruthy();
         expect(trigger.getAttribute("type")).toBe("button");
+    });
+
+    test("passes pageLength limited to contract values (<= 100) and ensures each option parses in URL schema (C16)", () => {
+        renderWithProviders(<AnchorGroupSection />);
+
+        expect(capturedDataTableProps.length).toBeGreaterThan(0);
+        const lastProps = capturedDataTableProps[capturedDataTableProps.length - 1];
+        expect(lastProps.pageLength).toEqual([10, 20, 50, 100]);
+
+        // Regression: ensure all offered pageLength values parse validly in URL schema
+        for (const size of lastProps.pageLength ?? []) {
+            expect(size).toBeLessThanOrEqual(100);
+            const parsed = ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: size });
+            expect(parsed.success).toBe(true);
+            if (parsed.success) {
+                expect(parsed.data.take).toBe(size);
+            }
+        }
+
+        // Regression: values > 100 fail the URL schema
+        expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 250 }).success).toBe(false);
+        expect(ForecastSettingsSearchSchema.safeParse({ section: "anchor", take: 500 }).success).toBe(false);
     });
 });
