@@ -15,6 +15,11 @@ const SAFETY_MIGRATION = new URL(
   import.meta.url,
 );
 
+const REFERENCE_MIGRATION = new URL(
+  "../../../prisma/migrations/20261021161122_rm_anchor_group_reference/migration.sql",
+  import.meta.url,
+);
+
 const schemaName = `test_rm_anchor_groups_${process.pid}_${Date.now()}`;
 const client = new Client({ connectionString: env.DATABASE_URL });
 
@@ -60,6 +65,10 @@ beforeAll(async () => {
   `);
   await client.query(await Bun.file(MIGRATION).text());
   await client.query(await Bun.file(SAFETY_MIGRATION).text());
+  // Legacy rows exist before the reference migration so the backfill has data to convert.
+  await insertGroup("legacy-fraction", 100, "0.357142857");
+  await insertGroup("legacy-max", 100000, "1000000");
+  await client.query(await Bun.file(REFERENCE_MIGRATION).text());
 });
 
 afterAll(async () => {
@@ -120,6 +129,76 @@ describe("20261021050812_rm_anchor_groups", () => {
       const check = "rm_anchor_groups_safety_percentage_check";
       await expectConstraint(insertGroupWithSafety("safety-201", "201"), check);
       await expectConstraint(insertGroupWithSafety("safety-neg", "-1"), check);
+    });
+  });
+
+  describe("20261021161122_rm_anchor_group_reference", () => {
+    async function reference(name: string) {
+      const res = await client.query<{
+        reference_packs: number;
+        reference_stock_quantity: string;
+        minimum_order_packs: number | null;
+      }>(`SELECT * FROM "rm_anchor_groups" WHERE name = $1`, [name]);
+      return res.rows[0]!;
+    }
+
+    async function insertReference(name: string, packs: number, stock: string, minimum: number | null) {
+      await client.query(
+        `INSERT INTO "rm_anchor_groups"
+           ("name", "anchor_unit_label", "units_per_pack", "stock_per_anchor_unit", "reference_packs", "reference_stock_quantity", "minimum_order_packs", "updated_at")
+         VALUES ($1, 'lembar', 100, '1', $2, $3, $4, CURRENT_TIMESTAMP)`,
+        [name, packs, stock, minimum],
+      );
+    }
+
+    it("backfills 0.357142857 x 100 exactly and divides back without loss", async () => {
+      const row = await reference("legacy-fraction");
+      expect(row.reference_packs).toBe(1);
+      expect(row.reference_stock_quantity).toBe("35.714285700");
+      expect(row.minimum_order_packs).toBeNull();
+      const back = await client.query<{ value: string }>(
+        `SELECT round("reference_stock_quantity" / ("reference_packs" * "units_per_pack"), 9)::text AS value
+         FROM "rm_anchor_groups" WHERE name = 'legacy-fraction'`,
+      );
+      expect(back.rows[0]!.value).toBe("0.357142857");
+    });
+
+    it("backfills the maximum legal old value 1000000 x 100000", async () => {
+      const row = await reference("legacy-max");
+      expect(row.reference_stock_quantity).toBe("100000000000.000000000");
+    });
+
+    it("defaults a new group to 1 pack = 1 stock unit with no minimum order", async () => {
+      await insertGroup("reference-default");
+      const row = await reference("reference-default");
+      expect(row.reference_packs).toBe(1);
+      expect(Number(row.reference_stock_quantity)).toBe(1);
+      expect(row.minimum_order_packs).toBeNull();
+    });
+
+    it("accepts the bounds of the reference columns", async () => {
+      await insertReference("ref-low", 1, "0.000000001", 1);
+      await insertReference("ref-high", 100000, "100000000000", 100000);
+      await insertReference("ref-null-min", 140, "5000", null);
+    });
+
+    it("rejects reference_packs outside 1..100000", async () => {
+      const check = "rm_anchor_groups_reference_packs_check";
+      await expectConstraint(insertReference("ref-packs-0", 0, "1", null), check);
+      await expectConstraint(insertReference("ref-packs-high", 100001, "1", null), check);
+    });
+
+    it("rejects reference_stock_quantity at or below 0 and above 100000000000", async () => {
+      const check = "rm_anchor_groups_reference_stock_quantity_check";
+      await expectConstraint(insertReference("ref-stock-0", 1, "0", null), check);
+      await expectConstraint(insertReference("ref-stock-neg", 1, "-1", null), check);
+      await expectConstraint(insertReference("ref-stock-high", 1, "100000000000.000000001", null), check);
+    });
+
+    it("rejects minimum_order_packs outside 1..100000", async () => {
+      const check = "rm_anchor_groups_minimum_order_packs_check";
+      await expectConstraint(insertReference("ref-min-0", 1, "1", 0), check);
+      await expectConstraint(insertReference("ref-min-high", 1, "1", 100001), check);
     });
   });
 

@@ -1735,15 +1735,18 @@ enum RmAnchorRole {
 }
 
 model RmAnchorGroup {
-  id                    Int      @id @default(autoincrement())
-  name                  String   @unique @db.VarChar(100)
-  anchor_unit_label     String   @db.VarChar(50)
-  units_per_pack        Int
-  stock_per_anchor_unit Decimal  @db.Decimal(18, 9)
-  safety_percentage     Decimal  @default(25) @db.Decimal(5, 2)
-  updated_by            String?  @db.VarChar(100)
-  created_at            DateTime @default(now())
-  updated_at            DateTime @updatedAt
+  id                       Int      @id @default(autoincrement())
+  name                     String   @unique @db.VarChar(100)
+  anchor_unit_label        String   @db.VarChar(50)
+  units_per_pack           Int
+  stock_per_anchor_unit    Decimal  @db.Decimal(18, 9)
+  safety_percentage        Decimal  @default(25) @db.Decimal(5, 2)
+  reference_packs          Int      @default(1)
+  reference_stock_quantity Decimal  @default(1) @db.Decimal(24, 9)
+  minimum_order_packs      Int?
+  updated_by               String?  @db.VarChar(100)
+  created_at               DateTime @default(now())
+  updated_at               DateTime @updatedAt
 
   items RmAnchorGroupItem[]
 
