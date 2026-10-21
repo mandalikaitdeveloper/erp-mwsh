@@ -119,6 +119,37 @@ test("flags a Purchasing correction read-only in the pinned Material cell", () =
     expect(within(cell).queryByRole("button", { name: /koreksi/i })).toBeNull();
 });
 
+function AnchorRoleTable({ row }: { row: ResponseForecastRmDTO }) {
+    const columns = getRmRecommendationColumns({
+        periods: [{ month: 1, year: 2026 }],
+        fgForecastActive: true,
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(),
+        onEditHorizon: vi.fn(),
+        onEditNeed,
+    });
+    const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
+    return (
+        <table>
+            <tbody>
+                {table.getRowModel().rows.map((r) => (
+                    <tr key={r.id}>
+                        {r.getVisibleCells()
+                            .filter((cell) => cell.column.id === "anchor_role")
+                            .map((cell) => (
+                                <td key={cell.id}>
+                                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                </td>
+                            ))}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
+}
+
 test("renders anchor and member role labels via RM_ANCHOR_ROLE_LABELS", () => {
     const anchorRow: ResponseForecastRmDTO = {
         ...rowData,
@@ -137,15 +168,9 @@ test("renders anchor and member role labels via RM_ANCHOR_ROLE_LABELS", () => {
             total_need_two_months: 0,
             recommendation_quantity: 0,
             anchor: {
+                role: "ANCHOR",
                 group_id: 1,
                 group_name: "Grup Kertas",
-                role: "ANCHOR",
-                anchor_rm_slug: "kain-katun",
-                anchor_rm_name: "Kain Katun",
-                anchor_unit_label: "lembar",
-                units_per_pack: 100,
-                stock_per_anchor_unit: 10,
-                yield_per_anchor_unit: null,
                 sheets: 100,
                 packs: 1,
                 paired_fg_stock: 0,
@@ -165,41 +190,12 @@ test("renders anchor and member role labels via RM_ANCHOR_ROLE_LABELS", () => {
             },
         },
     };
-    const columns = getRmRecommendationColumns({
-        periods: [{ month: 1, year: 2026 }],
-        fgForecastActive: true,
-        onEditSafetyRatio: vi.fn(),
-        onRunRow: vi.fn(),
-        onResetRow: vi.fn(),
-        onWorkOrder: vi.fn(),
-        onEditHorizon: vi.fn(),
-        onEditNeed,
-    });
-    const { rerender } = render(
-        <table>
-            <tbody>
-                <tr>
-                    {columns.find((c) => c.id === "anchor_role")?.cell?.({
-                        row: { original: anchorRow },
-                    } as never)}
-                </tr>
-            </tbody>
-        </table>
-    );
+
+    const { rerender } = render(<AnchorRoleTable row={anchorRow} />);
     expect(screen.getByText("Anchor")).toBeTruthy();
     expect(screen.getByText("Anchor di-override")).toBeTruthy();
 
-    rerender(
-        <table>
-            <tbody>
-                <tr>
-                    {columns.find((c) => c.id === "anchor_role")?.cell?.({
-                        row: { original: memberRow },
-                    } as never)}
-                </tr>
-            </tbody>
-        </table>
-    );
+    rerender(<AnchorRoleTable row={memberRow} />);
     expect(screen.getByText("Member")).toBeTruthy();
     expect(screen.queryByText("Anchor di-override")).toBeNull();
 });

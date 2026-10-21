@@ -10,11 +10,10 @@ import {
     type ForecastHistoryActionDTO,
     type ForecastHistoryEntityDTO,
 } from "@erp/shared";
-import {
-    QueryForecastGroupSchema,
-    type QueryForecastGroupDTO,
-    type RequestForecastGroupDTO,
-    type ResponseForecastGroupDTO,
+import type {
+    QueryForecastGroupDTO,
+    RequestForecastGroupDTO,
+    ResponseForecastGroupDTO,
 } from "@erp/shared/forecast/settings/group.schema";
 import {
     QueryForecastHistorySchema,
@@ -94,7 +93,6 @@ const sharedHistorySearchFields = z
 export const ForecastSettingsSearchSchema = z
     .object({
         section: sectionSchema.catch("global").optional(),
-        search: QueryRmAnchorGroupSchema.shape.search,
         ...sharedAnchorSearchFields.shape,
         ...sharedHistorySearchFields.shape,
     })
