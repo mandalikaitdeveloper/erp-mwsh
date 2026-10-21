@@ -1,6 +1,7 @@
--- Positions that already manage the RM recommendation horizon keep managing anchor groups.
+-- Roles that already manage the RM recommendation horizon keep managing anchor groups.
+-- Permission keys live in "roles"."permissions" (see 20261016120000_rbac_org_structure).
 -- Data only: no schema change. Safe to run twice.
-UPDATE "positions"
+UPDATE "roles"
 SET "permissions" = array_append("permissions", 'forecast:rm:anchor-groups')
-WHERE "permissions" @> ARRAY['forecast:rm:horizon-settings']::TEXT[]
-  AND NOT ("permissions" @> ARRAY['forecast:rm:anchor-groups']::TEXT[]);
+WHERE 'forecast:rm:horizon-settings' = ANY("permissions")
+  AND NOT ('forecast:rm:anchor-groups' = ANY("permissions"));
