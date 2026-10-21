@@ -52,3 +52,7 @@ Limitations: Tanpa tes, gates, migrasi, atau perubahan file sesuai instruksi. Re
 ## Dispositions
 
 A1–A5 accepted. A1: `reference_stock_quantity` Decimal(24,9), max 1e11, exact backfill, AC14. A2: round half-up to 9, validate after rounding, 422. A3: compat task A2.2b before the A2 contract SHA. A4: null clears; recommendation and supplier min_buy unchanged (AC13). A5: SOP H06, data.md storage, status planned.
+
+## Round 2
+
+Reviewed `a15ba219`: REVISE A3 (medium), A5 (low). Both accepted: A2.2b now owns every typed test fixture; ui.md form status split.

@@ -80,7 +80,7 @@ anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `reference_packs`, `reference_stock_quantity`, `minimum_order_packs`, `safety_percentage`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | implemented |
+| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `reference_packs`, `reference_stock_quantity`, `minimum_order_packs`, `safety_percentage`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | implemented; A2 fields `reference_packs`, `reference_stock_quantity`, `minimum_order_packs` planned (addendum A2) |
 
 ## States
 
