@@ -87,7 +87,7 @@ describe("sidebar permission filtering", () => {
         const ppic = SIDEBAR_GROUPS.find((group) => group.label === "PPIC");
         expect(itemsOf(ppic ? [ppic] : [], "Forecast").filter(item => item.url === "/forecast")).toHaveLength(1);
         expect(ppic?.items.map((item) => item.title)).toEqual(["Forecast", "Forecast RM"]);
-        for (const title of ["Forecast Others", "Resep (BOM)", "Master RM", "FFO", "FP Import", "FP Local"]) {
+        for (const title of ["Forecast Others", "Resep (BOM)", "Master RM", "FFO", "FP Import", "FP Local", "Kertas Tester"]) {
             expect(itemsOf(ppic ? [ppic] : [], title)).toHaveLength(1);
         }
     });
@@ -359,6 +359,7 @@ describe("sidebar permission filtering", () => {
             expect.objectContaining({ title: "FFO", rmPlanningGroup: "FFO" }),
             expect.objectContaining({ title: "FP Import", rmPlanningGroup: "FP_IMPORT" }),
             expect.objectContaining({ title: "FP Local", rmPlanningGroup: "FP_LOCAL" }),
+            expect.objectContaining({ title: "Kertas Tester", rmPlanningGroup: "TESTER" }),
         ]);
         expect(itemsOf(groups, "Forecast Others")).toHaveLength(0);
         expect(itemsOf(groups, "Pengaturan")).toHaveLength(0);
@@ -366,7 +367,7 @@ describe("sidebar permission filtering", () => {
     });
     it("hides only RM master while FG Forecast is active", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.read]), true);
-        expect(itemsOf(groups, "Rekomendasi")[0]?.items?.map(item => item.rmPlanningGroup)).toEqual(["FFO", "FP_IMPORT", "FP_LOCAL"]);
+        expect(itemsOf(groups, "Rekomendasi")[0]?.items?.map(item => item.rmPlanningGroup)).toEqual(["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"]);
     });
 
     it("shows Suppliers and General only for a holder of supplier:read", () => {

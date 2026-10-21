@@ -1,8 +1,10 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
-import { cn } from "@/lib/utils";
+import { cn, formatQuantity } from "@/lib/utils";
+import { RM_ANCHOR_ROLE_LABELS } from "../anchor-role.labels";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { FormulaHint } from "./column-cells";
@@ -28,6 +30,49 @@ export function getPlanningColumns({
     ...(planningMode ? ([
       { id: "supplier_group", header: "Grup Supplier", cell: ({ row }) => <div className="text-xs">{row.original.planning ? <>{row.original.planning.group ?? "Belum terklasifikasi"}{!row.original.planning.supplier_priority_valid && <p className="text-destructive">Supplier prioritas tidak valid</p>}</> : "Planning tidak tersedia"}</div> },
       { id: "source", header: "Sumber", cell: ({ row }) => <span className="text-xs">{row.original.planning?.source === "FG_BOM" ? "FG → BOM" : row.original.planning?.source === "RM_ENGINE" ? "Engine RM" : "Planning tidak tersedia"}</span> },
+      {
+        id: "anchor_group",
+        header: "Grup",
+        cell: ({ row }) => <span className="text-xs">{row.original.planning?.anchor?.group_name ?? "—"}</span>,
+      },
+      {
+        id: "anchor_role",
+        header: "Peran",
+        cell: ({ row }) => {
+          const anchor = row.original.planning?.anchor;
+          if (!anchor) return <span className="text-xs">—</span>;
+          return (
+            <div className="flex flex-col gap-1">
+              <span className="text-xs">{RM_ANCHOR_ROLE_LABELS[anchor.role]}</span>
+              {anchor.role === "ANCHOR" && anchor.anchor_overridden && (
+                <Badge variant="outline" className="border-warning/40 bg-warning/10 text-[9px] text-warning">
+                  Anchor di-override
+                </Badge>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: "anchor_sheets",
+        header: "Lembar",
+        cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.planning?.anchor ? formatQuantity(row.original.planning.anchor.sheets) : "—"}</span>,
+      },
+      {
+        id: "anchor_packs",
+        header: "Pack",
+        cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.planning?.anchor ? formatQuantity(row.original.planning.anchor.packs) : "—"}</span>,
+      },
+      {
+        id: "anchor_paired_fg_stock",
+        header: "Stok FG pasangan",
+        cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.planning?.anchor?.paired_fg_stock != null ? formatQuantity(row.original.planning.anchor.paired_fg_stock) : "—"}</span>,
+      },
+      {
+        id: "anchor_coverage_months",
+        header: "Coverage (bln)",
+        cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.planning?.anchor?.coverage_months != null ? `${formatQuantity(row.original.planning.anchor.coverage_months)} bln` : "—"}</span>,
+      },
     ] satisfies ColumnDef<ResponseForecastRmDTO>[]) : []),
     {
       id: "total_need",

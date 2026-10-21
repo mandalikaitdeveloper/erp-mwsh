@@ -118,3 +118,84 @@ test("flags a Purchasing correction read-only in the pinned Material cell", () =
     expect(badge.getAttribute("title")).toBe("Buffer");
     expect(within(cell).queryByRole("button", { name: /koreksi/i })).toBeNull();
 });
+
+function AnchorRoleTable({ row }: { row: ResponseForecastRmDTO }) {
+    const columns = getRmRecommendationColumns({
+        periods: [{ month: 1, year: 2026 }],
+        fgForecastActive: true,
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(),
+        onEditHorizon: vi.fn(),
+        onEditNeed,
+    });
+    const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
+    return (
+        <table>
+            <tbody>
+                {table.getRowModel().rows.map((r) => (
+                    <tr key={r.id}>
+                        {r.getVisibleCells()
+                            .filter((cell) => cell.column.id === "anchor_role")
+                            .map((cell) => (
+                                <td key={cell.id}>
+                                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                </td>
+                            ))}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
+}
+
+test("renders anchor and member role labels via RM_ANCHOR_ROLE_LABELS", () => {
+    const anchorRow: ResponseForecastRmDTO = {
+        ...rowData,
+        planning: {
+            source: "FG_BOM",
+            group: "TESTER",
+            supplier_priority_valid: true,
+            work_order_id: null,
+            hidden_at: null,
+            effective_horizon: 1,
+            monthly: [],
+            safety_stock: 0,
+            safety_stock_outlet: 0,
+            total_safety_stock: 0,
+            total_need: 0,
+            total_need_two_months: 0,
+            recommendation_quantity: 0,
+            anchor: {
+                role: "ANCHOR",
+                group_id: 1,
+                group_name: "Grup Kertas",
+                sheets: 100,
+                packs: 1,
+                paired_fg_stock: 0,
+                coverage_months: 0,
+                anchor_overridden: true,
+            },
+        },
+    };
+    const memberRow: ResponseForecastRmDTO = {
+        ...anchorRow,
+        planning: {
+            ...anchorRow.planning!,
+            anchor: {
+                ...anchorRow.planning!.anchor!,
+                role: "MEMBER",
+                anchor_overridden: false,
+            },
+        },
+    };
+
+    const { rerender } = render(<AnchorRoleTable row={anchorRow} />);
+    expect(screen.getByText("Anchor")).toBeTruthy();
+    expect(screen.getByText("Anchor di-override")).toBeTruthy();
+
+    rerender(<AnchorRoleTable row={memberRow} />);
+    expect(screen.getByText("Member")).toBeTruthy();
+    expect(screen.queryByText("Anchor di-override")).toBeNull();
+});

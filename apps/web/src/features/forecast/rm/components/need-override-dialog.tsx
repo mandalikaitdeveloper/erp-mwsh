@@ -54,6 +54,11 @@ export function NeedOverrideDialog({ row, period, open, onOpenChange, onSubmit, 
         <div><p className="text-[10px] font-extrabold uppercase text-muted-foreground">Kebutuhan sumber</p><p className="mt-1 text-sm font-bold tabular-nums text-foreground">{month ? formatRmQuantity(month.source_need) : "Tidak tersedia"}</p></div>
         <div><p className="text-[10px] font-extrabold uppercase text-muted-foreground">Nilai saat ini</p><p className="mt-1 text-sm font-bold tabular-nums text-foreground">{month ? formatRmQuantity(month.effective_need) : "Tidak tersedia"}</p><p className="text-[9px] text-muted-foreground">{month?.override_need != null ? "Override manual" : "Mengikuti sumber"}</p></div>
       </div>
+      {row.planning?.anchor?.role === "ANCHOR" && (
+        <p className="rounded-md border border-info/25 bg-info/10 p-3 text-xs text-info">
+          Override hanya mengubah anchor; member tidak berubah
+        </p>
+      )}
       {month?.locked && <p role="status" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">Periode terkunci. Kebutuhan tidak dapat diubah.</p>}
       <Form methods={form} onSubmit={(event) => { event.preventDefault(); void run(false); }} className="space-y-5">
         <div className="space-y-2">
