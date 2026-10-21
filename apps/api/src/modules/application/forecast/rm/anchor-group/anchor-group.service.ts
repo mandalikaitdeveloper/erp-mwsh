@@ -53,7 +53,15 @@ type StoredGroup = Prisma.RmAnchorGroupGetPayload<{ include: typeof GROUP_INCLUD
 const MAX_GROUPS = 200;
 
 const nameTaken =() => new ConflictError("Nama grup anchor sudah dipakai");
-const rmTaken = () => new ConflictError("Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain");
+const RM_TAKEN_MESSAGE = "Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain";
+const RM_TAKEN_DETAIL = "RM sudah terdaftar di grup anchor lain";
+/** `takenPaths` marks the field of each taken RM; the race path has none, so it sends one root-level message. */
+const rmTaken = (takenPaths?: (string | number)[][]) =>
+    new ConflictError(
+        RM_TAKEN_MESSAGE,
+        "CONFLICT",
+        takenPaths ? takenPaths.map((path) => ({ path, message: RM_TAKEN_DETAIL })) : [{ message: RM_TAKEN_DETAIL }],
+    );
 
 const toResponse = (group: StoredGroup, reasons: string[]): ResponseRmAnchorGroupDTO =>
     ResponseRmAnchorGroupSchema.parse({
@@ -231,10 +239,18 @@ const prepareItems = async (tx: Prisma.TransactionClient, saveItems: SaveItem[],
 
     const rmIds = checkItems.map((item) => item.rm_id).sort();
 
-    const taken = await tx.rmAnchorGroupItem.count({
+    const taken = await tx.rmAnchorGroupItem.findMany({
         where: { rm_id: { in: rmIds }, ...(groupId === null ? {} : { group_id: { not: groupId } }) },
+        select: { rm_id: true },
     });
-    if (taken > 0) throw rmTaken();
+    if (taken.length > 0) {
+        const takenIds = new Set(taken.map((item) => item.rm_id));
+        // checkItems follows saveItems: index 0 is the anchor, index i is members[i - 1].
+        const takenPaths = checkItems.flatMap((item, index) =>
+            takenIds.has(item.rm_id) ? [index === 0 ? ["anchor_rm_slug"] : ["members", index - 1, "rm_slug"]] : [],
+        );
+        throw rmTaken(takenPaths);
+    }
 
     const reasons = evaluateGroupItems(checkItems, await loadGroupRecipeLines(tx, checkItems));
     if (reasons.length > 0) throw new ConflictError(reasons.join("; "));
