@@ -106,3 +106,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | DESIGN r7 | – | codex:gpt-6.1-sol (medium) | `96eba116` | `codex exec -s read-only` | 1 → 0 | first run usage limit (no verdict); retry APPROVED, `…-design-r7.md` |
 | PLAN r2 | – | codex:gpt-6.1-sol (medium) | `96eba116` | `codex exec -s read-only` | 1 → 0 | first run usage limit; retry REVISE P5, P10–P13, `…-plan-r2.md` |
 | PLAN r3 | – | codex:gpt-6.1-sol (medium) | `ac74c254` | `codex exec -s read-only` | 0 | REVISE P5, P10, P14; P13 low accepted risk, `…-plan-r3.md` |
+| PLAN r4 | – | codex:gpt-6.1-sol (medium) | `a28be82d` | `codex exec -s read-only` | 0 | APPROVED, `…-plan-r4.md`. User approval: "lanjut sampai selesai" + mode 1 (2026-10-21) |
+| O3 smoke | – | claude:sonnet (2.1.305), agy:gemini-3.8-flash-high (1.4.3) | probe branch | worker probe, `transports.md` §4 | 0 | both pass: two commits, Postgres and Redis reachable, no file left |

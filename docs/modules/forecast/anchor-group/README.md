@@ -1,6 +1,6 @@
 # Forecast — Anchor groups
 
-Status: planned (plan path TBD)
+Status: planned ([plan](../../../plans/2026-10-21-rm-anchor-group.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/anchor-group/`, contract `packages/shared/src/forecast/rm/anchor-group.schema.ts`, frontend `apps/web/src/features/forecast/settings/` (settings section) and `apps/web/src/features/forecast/rm/` (Recommendation tab)
 Base path: `/api/app/forecast/rm/anchor-groups`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
