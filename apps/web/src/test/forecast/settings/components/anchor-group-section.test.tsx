@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
@@ -60,7 +60,20 @@ const mockData: ResponseRmAnchorGroupDTO[] = [
     },
 ];
 
-const hookState = vi.hoisted(() => ({
+interface HookState {
+    data: {
+        items: ResponseRmAnchorGroupDTO[];
+        total: number;
+        page: number;
+        take: number;
+        query: Record<string, unknown>;
+    };
+    isLoading: boolean;
+    isError: boolean;
+    removeMutate: ReturnType<typeof vi.fn>;
+}
+
+const hookState = vi.hoisted((): HookState => ({
     data: {
         items: [
             {
@@ -76,14 +89,14 @@ const hookState = vi.hoisted(() => ({
                         rm_slug: "rm-absorb-06",
                         rm_barcode: "RM001",
                         rm_name: "Kertas Absorb",
-                        role: "ANCHOR" as const,
+                        role: "ANCHOR",
                         yield_per_anchor_unit: null,
                     },
                     {
                         rm_slug: "rm-tester-1",
                         rm_barcode: "RM002",
                         rm_name: "Kertas Tester 1",
-                        role: "MEMBER" as const,
+                        role: "MEMBER",
                         yield_per_anchor_unit: 2.5,
                     },
                 ],

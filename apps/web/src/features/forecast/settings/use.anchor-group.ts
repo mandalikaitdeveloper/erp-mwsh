@@ -9,7 +9,6 @@ import type {
     QueryRmAnchorGroupPreviewDTO,
     RequestRmAnchorGroupDTO,
     ResponseRmAnchorGroupDTO,
-    ResponseRmAnchorGroupPreviewDTO,
 } from "@erp/shared/forecast/rm/anchor-group.schema";
 
 /* ─── READ HOOKS ───────────────────────────────────────────────────────────── */
@@ -21,12 +20,12 @@ export function useAnchorGroup(params?: QueryRmAnchorGroupDTO, id?: number) {
 
     const list = useQuery({
         queryKey: anchorGroupQueries.list(params ?? {}).queryKey,
-        queryFn: isListActive ? anchorGroupQueries.list(params).queryFn : skipToken,
+        queryFn: isListActive && params ? anchorGroupQueries.list(params).queryFn : skipToken,
     });
 
     const detail = useQuery({
-        queryKey: anchorGroupQueries.detail(validId ? id : 0).queryKey,
-        queryFn: isDetailActive ? anchorGroupQueries.detail(id).queryFn : skipToken,
+        queryKey: anchorGroupQueries.detail(validId && typeof id === "number" ? id : 0).queryKey,
+        queryFn: isDetailActive && typeof id === "number" ? anchorGroupQueries.detail(id).queryFn : skipToken,
     });
 
     return {
@@ -49,8 +48,8 @@ export function useAnchorGroups(params?: QueryRmAnchorGroupDTO) {
 export function useAnchorGroupDetail(id?: number) {
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
     return useQuery({
-        queryKey: anchorGroupQueries.detail(validId ? id : 0).queryKey,
-        queryFn: validId ? anchorGroupQueries.detail(id).queryFn : skipToken,
+        queryKey: anchorGroupQueries.detail(validId && typeof id === "number" ? id : 0).queryKey,
+        queryFn: validId && typeof id === "number" ? anchorGroupQueries.detail(id).queryFn : skipToken,
     });
 }
 
@@ -58,8 +57,8 @@ export function useAnchorGroupPreview(id?: number, params?: QueryRmAnchorGroupPr
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
     const validParams = Boolean(params && params.month && params.year);
     return useQuery({
-        queryKey: anchorGroupQueries.preview(validId ? id : 0, params ?? { month: 1, year: 2026 }).queryKey,
-        queryFn: validId && validParams && params ? anchorGroupQueries.preview(id, params).queryFn : skipToken,
+        queryKey: anchorGroupQueries.preview(validId && typeof id === "number" ? id : 0, params ?? { month: 1, year: 2026 }).queryKey,
+        queryFn: validId && typeof id === "number" && validParams && params ? anchorGroupQueries.preview(id, params).queryFn : skipToken,
     });
 }
 

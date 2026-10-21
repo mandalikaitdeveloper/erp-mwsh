@@ -230,7 +230,6 @@ export function AnchorGroupFormDialog({
                         ) : (
                             <div className="space-y-2">
                                 {fields.map((field, idx) => {
-                                    const memberError = form.formState.errors.members?.[idx];
                                     const existingItem = initialData?.items.find((i) => i.role === "MEMBER" && i.rm_slug === field.rm_slug);
                                     return (
                                         <div

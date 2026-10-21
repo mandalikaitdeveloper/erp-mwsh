@@ -28,10 +28,13 @@ const MemberFormSchema = z.object({
     }
 });
 
-export const AnchorGroupFormSchema = RequestRmAnchorGroupSchema.safeExtend({
-    name: z.string().trim().min(1, "Nama grup wajib diisi").max(100, "Nama grup maksimal 100 karakter"),
-    anchor_rm_slug: z.string().trim().min(1, "RM wajib diisi").max(150, "Slug RM maksimal 150 karakter"),
-    anchor_unit_label: z.string().trim().min(1, "Satuan anchor wajib diisi").max(50, "Satuan anchor maksimal 50 karakter"),
+const AnchorGroupFormBase = z.object(RequestRmAnchorGroupSchema.shape).omit({
+    units_per_pack: true,
+    stock_per_anchor_unit: true,
+    members: true,
+});
+
+export const AnchorGroupFormSchema = AnchorGroupFormBase.extend({
     units_per_pack: z.string().trim().min(1, "Isi per pack wajib diisi"),
     stock_per_anchor_unit: z.string().trim().min(1, "Stok per unit anchor wajib diisi"),
     members: z.array(MemberFormSchema)

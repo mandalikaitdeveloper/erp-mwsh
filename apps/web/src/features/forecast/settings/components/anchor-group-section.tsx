@@ -39,8 +39,6 @@ export function AnchorGroupSection() {
     const [previewGroupId, setPreviewGroupId] = useState<number | null>(null);
     const [previewGroupName, setPreviewGroupName] = useState<string>("");
 
-    const [deletingGroup, setDeletingGroup] = useState<ResponseRmAnchorGroupDTO | null>(null);
-
     const groups = response?.items ?? [];
     const total = response?.total ?? 0;
     const totalPages = Math.max(1, Math.ceil(total / 20));
@@ -59,12 +57,6 @@ export function AnchorGroupSection() {
         setPreviewGroupId(group.id);
         setPreviewGroupName(group.name);
         setPreviewOpen(true);
-    };
-
-    const handleDelete = async () => {
-        if (!deletingGroup) return;
-        await remove.mutateAsync(deletingGroup.id);
-        setDeletingGroup(null);
     };
 
     return (
@@ -201,15 +193,23 @@ export function AnchorGroupSection() {
                                                                 <Edit2 className="size-3.5" />
                                                             </Button>
 
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                aria-label={`Hapus ${group.name}`}
-                                                                onClick={() => setDeletingGroup(group)}
-                                                                className="size-8 text-destructive hover:bg-destructive/10"
-                                                            >
-                                                                <Trash2 className="size-3.5" />
-                                                            </Button>
+                                                            <ConfirmDialog
+                                                                trigger={
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        aria-label={`Hapus ${group.name}`}
+                                                                        className="size-8 text-destructive hover:bg-destructive/10"
+                                                                    >
+                                                                        <Trash2 className="size-3.5" />
+                                                                    </Button>
+                                                                }
+                                                                title={`Hapus ${group.name}?`}
+                                                                description="Grup anchor akan dihapus secara permanen. Anggota RM akan kembali ke tab supplier masing-masing."
+                                                                confirmLabel="Hapus"
+                                                                variant="destructive"
+                                                                onConfirm={() => remove.mutateAsync(group.id)}
+                                                            />
                                                         </Can>
                                                     </div>
                                                 </TableCell>
@@ -262,17 +262,6 @@ export function AnchorGroupSection() {
                 groupName={previewGroupName}
                 open={previewOpen}
                 onOpenChange={setPreviewOpen}
-            />
-
-            <ConfirmDialog
-                open={Boolean(deletingGroup)}
-                onOpenChange={(open) => !open && setDeletingGroup(null)}
-                title={`Hapus ${deletingGroup?.name}?`}
-                description="Grup anchor akan dihapus secara permanen. Anggota RM akan kembali ke tab supplier masing-masing."
-                confirmText="Hapus"
-                cancelText="Batal"
-                variant="destructive"
-                onConfirm={handleDelete}
             />
         </div>
     );
