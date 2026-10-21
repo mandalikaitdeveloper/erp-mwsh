@@ -4,6 +4,7 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import * as anchorGroupService from "./anchor-group.service";
 import { ANCHOR_GROUP_KEY, anchorGroupQueries } from "./anchor-group.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import type {
     QueryRmAnchorGroupDTO,
     QueryRmAnchorGroupPreviewDTO,
@@ -85,6 +86,7 @@ export function useFormAnchorGroupCreate() {
         onSuccess: () => {
             setNotif({ title: "Grup Anchor", message: "Grup anchor berhasil ditambahkan" });
             void qc.invalidateQueries({ queryKey: [ANCHOR_GROUP_KEY], type: "all" });
+            void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
     });
 }
@@ -99,6 +101,7 @@ export function useFormAnchorGroupUpdate() {
         onSuccess: () => {
             setNotif({ title: "Grup Anchor", message: "Grup anchor berhasil diperbarui" });
             void qc.invalidateQueries({ queryKey: [ANCHOR_GROUP_KEY], type: "all" });
+            void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
     });
 }
@@ -122,6 +125,7 @@ export function useActionAnchorGroupDelete() {
         onSuccess: () => {
             setNotif({ title: "Grup Anchor", message: "Grup anchor berhasil dihapus" });
             void qc.invalidateQueries({ queryKey: [ANCHOR_GROUP_KEY], type: "all" });
+            void qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
         },
         onError: (err) => {
             setError({ message: err.message || "Gagal menghapus grup anchor" });

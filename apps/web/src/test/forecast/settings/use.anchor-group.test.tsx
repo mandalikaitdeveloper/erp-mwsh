@@ -34,6 +34,7 @@ import {
     useActionAnchorGroup,
 } from "@/features/forecast/settings/use.anchor-group";
 import { ANCHOR_GROUP_KEY } from "@/features/forecast/settings/anchor-group.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 
 function createTestWrapper() {
     const queryClient = new QueryClient({
@@ -120,8 +121,10 @@ describe("useAnchorGroups and useAnchorGroupPreview", () => {
 });
 
 describe("useFormAnchorGroup (WRITE hook)", () => {
-    it("create invalidates [ANCHOR_GROUP_KEY] and emits notification", async () => {
+    it("create invalidates [ANCHOR_GROUP_KEY] and planning queries, and emits notification", async () => {
         const { wrapper, queryClient, store } = createTestWrapper();
+        const planningKey = [...forecastRmKeys.all, "list", { page: 1 }];
+        queryClient.setQueryData(planningKey, { items: [] });
         const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
         const createdGroup = { id: 10, name: "Created" };
         createMock.mockResolvedValueOnce(createdGroup);
@@ -141,14 +144,18 @@ describe("useFormAnchorGroup (WRITE hook)", () => {
 
         expect(createMock).toHaveBeenCalled();
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [ANCHOR_GROUP_KEY], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: forecastRmKeys.all, type: "all" });
+        expect(queryClient.getQueryState(planningKey)?.isInvalidated).toBe(true);
         expect(store.get(notificationAtom)).toEqual({
             title: "Grup Anchor",
             message: "Grup anchor berhasil ditambahkan",
         });
     });
 
-    it("update invalidates [ANCHOR_GROUP_KEY] and emits notification", async () => {
+    it("update invalidates [ANCHOR_GROUP_KEY] and planning queries, and emits notification", async () => {
         const { wrapper, queryClient, store } = createTestWrapper();
+        const planningKey = [...forecastRmKeys.all, "list", { page: 1 }];
+        queryClient.setQueryData(planningKey, { items: [] });
         const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
         const updatedGroup = { id: 10, name: "Updated" };
         updateMock.mockResolvedValueOnce(updatedGroup);
@@ -178,6 +185,8 @@ describe("useFormAnchorGroup (WRITE hook)", () => {
             members: [{ rm_slug: "rm-2", yield_per_anchor_unit: 1 }],
         });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [ANCHOR_GROUP_KEY], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: forecastRmKeys.all, type: "all" });
+        expect(queryClient.getQueryState(planningKey)?.isInvalidated).toBe(true);
         expect(store.get(notificationAtom)).toEqual({
             title: "Grup Anchor",
             message: "Grup anchor berhasil diperbarui",
@@ -186,8 +195,10 @@ describe("useFormAnchorGroup (WRITE hook)", () => {
 });
 
 describe("useActionAnchorGroup (ACTION hook)", () => {
-    it("remove invalidates [ANCHOR_GROUP_KEY] and emits notification", async () => {
+    it("remove invalidates [ANCHOR_GROUP_KEY] and planning queries, and emits notification", async () => {
         const { wrapper, queryClient, store } = createTestWrapper();
+        const planningKey = [...forecastRmKeys.all, "list", { page: 1 }];
+        queryClient.setQueryData(planningKey, { items: [] });
         const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
         removeMock.mockResolvedValueOnce(undefined);
 
@@ -199,6 +210,8 @@ describe("useActionAnchorGroup (ACTION hook)", () => {
 
         expect(removeMock).toHaveBeenCalledWith(15);
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [ANCHOR_GROUP_KEY], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: forecastRmKeys.all, type: "all" });
+        expect(queryClient.getQueryState(planningKey)?.isInvalidated).toBe(true);
         expect(store.get(notificationAtom)).toEqual({
             title: "Grup Anchor",
             message: "Grup anchor berhasil dihapus",
