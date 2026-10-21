@@ -20,7 +20,7 @@ describe("BR12 aggregate magnitude guard (C4)", () => {
   test("the anchor row sums sheets over the horizon and answers 400 past the limit", () => {
     const anchor = {
       role: "ANCHOR" as const, groupId: 1, groupName: "G", sheets: [5e15, 5e15], packs: [1, 1],
-      pairedFgStock: 0, coverageMonths: null, uncovered: [],
+      pairedFgStock: 0, stock: 0, coverageMonths: null, uncovered: [],
     };
     const ctx = { overrides: new Map(), readMonths: [], rm: { id: "x" } } as unknown as Parameters<typeof toAnchorRow>[1];
     expect(() => toAnchorRow(anchor, ctx, 2)).toThrow(expect.objectContaining({ statusCode: 400 }));
