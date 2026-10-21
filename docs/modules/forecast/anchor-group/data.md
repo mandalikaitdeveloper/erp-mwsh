@@ -57,9 +57,11 @@ set and in bounds.
 | `units_per_pack` | `Int` | 1–100,000 |
 | `safety_percentage` | `Decimal(5,2)` | 0–200, default 25 (addendum A1) |
 | `reference_packs` | `Int` | 1–100,000 (addendum A2) |
-| `reference_stock_quantity` | `Decimal(18,4)` | > 0, ≤ 1,000,000,000 (addendum A2) |
+| `reference_stock_quantity` | `Decimal(24,9)` | > 0, ≤ 100,000,000,000 (addendum A2; scale 9 keeps the backfill exact) |
 | `minimum_order_packs` | `Int?` | 1–100,000, nullable (addendum A2) |
-| `stock_per_anchor_unit` | derived | = `reference_stock_quantity` ÷ (`reference_packs` × `units_per_pack`), computed by the server at save (BR16) |
+| `stock_per_anchor_unit` | derived, stored | = `reference_stock_quantity` ÷ (`reference_packs` × `units_per_pack`), rounded half-up to 9 decimals and stored by the server at save (BR16). Stored because every read uses it |
+
+Backfill (A2.1): `reference_packs` = 1 and `reference_stock_quantity` = `stock_per_anchor_unit` × `units_per_pack`. With scale 9 this is exact, so the derived value equals the saved one (AC14).
 | members per group | — | 1–200 |
 
 Legal inputs can still multiply past safe numbers. Every computed value (sheets,
@@ -83,7 +85,7 @@ need in stock unit to 2 decimals, the scale of `RMNeedOverride.quantity` (`schem
 
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
-| `RmAnchorGroup` | `id` → all; `name` → all | No derived value is stored. Packs and stock-unit values are computed on read | 3NF |
+| `RmAnchorGroup` | `id` → all; `name` → all | Only `stock_per_anchor_unit` is stored as a derived value (BR16). Packs and stock-unit values are computed on read | 3NF |
 | `RmAnchorGroupItem` | `id` → all; `rm_id` → all | The member FG comes from `paired_fg_id`, not stored. The yield depends on `role` (CHECK) | 3NF |
 
 ## Delete strategy
