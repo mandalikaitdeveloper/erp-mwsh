@@ -125,7 +125,7 @@ describe("AnchorGroupFormDialog", () => {
         );
         fireEvent.change(screen.getByLabelText(/Jumlah pack/i), { target: { value: "140" } });
         fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
-        expect(screen.getByText("1 lembar = 0,357142857 · 1 pack = 35,714285714")).toBeTruthy();
+        expect(screen.getByText("1 lembar = 0,357142857 satuan stok RM · 1 pack = 35,714285714 satuan stok RM")).toBeTruthy();
     });
 
     test("submits form data when valid", async () => {
