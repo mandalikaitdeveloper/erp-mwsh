@@ -67,13 +67,14 @@ Out of scope:
 | BR2 | An RM has at most one role in all groups: anchor or member. | DB unique on `rm_id` | planned |
 | BR3 | Numbers are in bounds: see data.md → Precision and bounds. | shared schema + DB CHECK | planned |
 | BR4 | `OUTLET_USAGE` needs the four usage numbers. `ISSUANCE` and the anchor role store none of them. | shared schema + DB CHECK | planned |
-| BR5 | A member RM has a `paired_fg_id`, and its FG recipe has a line of that RM. The yield is member RM units per one anchor unit (for example 232 pcs per sheet). | service on save; badge on read | planned |
-| BR6 | Group save needs every RM regular (`is_others = false`) and not deleted, and every member FG not deleted. A later change shows the badge "Konfigurasi grup tidak valid"; the row follows today's planning scope. | service + read | planned |
+| BR5 | A member RM has a `paired_fg_id`, its FG recipe has a line of that RM, and no other FG recipe uses that RM. The yield is member RM units per one anchor unit (for example 232 pcs per sheet). | service on save; validity on read | planned |
+| BR6 | Group save needs every RM regular (`is_others = false`) and not deleted, and every member FG not deleted. | service | planned |
+| BR6a | A group is valid on read only when BR5 and BR6 hold for every item. An invalid group is inactive: its RM follow today's path (supplier group, every recipe line counted). The settings list shows "Tidak valid" with the reasons. | service + read | planned |
 | BR7 | Member RM need follows today's BOM path. `OUTLET_USAGE` replaces the gross FG forecast before the FG stock allocation. | service | planned |
-| BR8 | Member RM stock and open PO cover the monthly need first, in month order, then the safety. Anchor sheets = uncovered need ÷ yield; anchor safety sheets = uncovered safety ÷ yield. | service | planned |
+| BR8 | Member RM stock and open PO cover, in order: the months of the member effective horizon, the member safety, then the later months. Anchor sheets = uncovered need ÷ yield; anchor safety sheets = uncovered safety ÷ yield. | service | planned |
 | BR9 | In `FG_BOM` mode, the anchor need = anchor sheets × `stock_per_anchor_unit` + the recipe need of FG that are not members. The recipe anchor line of a member FG is not counted. | service | planned |
 | BR10 | Overrides flow one way. A member override changes the member need and so the anchor need. An anchor override replaces the anchor need only. User decision, 2026-10-21. | service | planned |
-| BR11 | The anchor and every member RM belong to planning group `TESTER`. This group wins over the supplier group. | scope SQL | planned |
+| BR11 | In a valid group, the anchor and every member RM belong to planning group `TESTER`, which wins over the supplier group. The anchor is eligible in active mode when one member FG is ACTIVE, also without an anchor recipe line. | scope SQL | planned |
 | BR12 | Every converted value passes the BOM magnitude guard. Overflow returns 400. | service | planned |
 | BR13 | A group change applies to the next read. Saved overrides and Work Orders keep their values. | service | planned |
 
@@ -83,10 +84,11 @@ Out of scope:
 |---|---|---|
 | AC1 | Given KA-0.6MM with KTL yield 256 and `stock_per_anchor_unit` 5000/14000 KG. When the uncovered KTL need is 562,500 pcs in a month. Then the anchor need is 2,197.27 sheets, 21.97 packs, and 784.74 KG. | service test |
 | AC2 | Given an `OUTLET_USAGE` member 30 × 150 × 25 × 5. Then the gross FG demand is 562,500 pcs per month before FG stock allocation. | utils test |
-| AC3 | Given member FG stock larger than the horizon demand. Then member and anchor need are 0 for that horizon. | service test |
-| AC4 | Given member need 232, safety 232, member RM stock 464 pcs, yield 232. Then the member recommendation is 0, and the anchor need and safety are 0. | service test |
-| AC5 | Given a member RM without `paired_fg_id`, a member FG recipe without the paired RM line, an Others RM, or an RM already in a group. When the group is saved. Then 409 and nothing is stored. | route tests |
-| AC6 | Given an anchor that only members use. Then it is listed in the `TESTER` tab, counted, sorted, and exported with its member need. | route test |
+| AC3 | Given safety 0 and member FG stock larger than the horizon demand. Then the monthly member and anchor need are 0 for that horizon. | service test |
+| AC4 | Given member need 232, safety 232, member RM stock 464 pcs, yield 232. Then the member recommendation is 0, and the anchor need and safety are 0. Given horizon 1, need 232 in M1 and M2, safety 232, stock 464. Then the anchor gets 0 sheets in M1, 0 safety sheets, and 1 sheet in M2. | service test |
+| AC5 | Given a member RM without `paired_fg_id`, a member FG recipe without the paired RM line, a member RM in another FG recipe, an Others RM, or an RM already in a group. When the group is saved. Then 409 and nothing is stored. Given a deleted RM. Then 404. | route tests |
+| AC5a | Given a saved group whose member recipe loses the paired RM line. Then the group is inactive: the anchor need equals the plain recipe result, and the settings list shows "Tidak valid". | service test |
+| AC6 | Given a new anchor RM with no recipe line and one ACTIVE member FG. Then it is listed in the `TESTER` tab, counted, found by search, sorted, and exported with its member need. | route test |
 | AC7 | Given member need 500 pcs with yield 250 (anchor 2 sheets). When the member override is 1,000 pcs. Then the anchor need of that month is 4 sheets. When the anchor is overridden. Then no member row changes. | service test |
 | AC8 | Given `RM_ENGINE` mode, a saved group, and an RM engine rerun. Then the RM list, the history, and the run output equal the result without any group. | route + run tests |
 | AC9 | Given a member paired RM line with quantity 2 and FG stock 232, yield 232. Then the paired FG stock equivalent is 2 sheets. | service test |

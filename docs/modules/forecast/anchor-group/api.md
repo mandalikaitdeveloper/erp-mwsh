@@ -7,7 +7,7 @@ envelope: `apps/api/docs/ERROR_HANDLING.md`.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/rm/anchor-groups` | List groups with items; `page`, `take` ≤ 100, `search` (D10) | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | planned |
+| GET | `/api/app/forecast/rm/anchor-groups` | List groups with items and validity (`is_valid`, reasons); `page`, `take` ≤ 100, `search` (D10) | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/forecast/rm/anchor-groups/:id` | One group | `forecast:read` or `forecast:rm:read` | 200 | 401, 403, 404 | planned |
 | GET | `/api/app/forecast/rm/anchor-groups/:id/preview` | Saved-group demand for `month`, `year` ([flow](flow.md#preview)) | `forecast:read` or `forecast:rm:read` | 200 | 400, 401, 403, 404, 409 | planned |
 | POST | `/api/app/forecast/rm/anchor-groups` | Create a group with its anchor and members | `forecast:rm:anchor-groups` | 201 | 401, 403, 404, 409, 422 | planned |
@@ -18,7 +18,7 @@ Changed endpoints (additive, H06):
 
 | Method | Path | Change | Status |
 |---|---|---|---|
-| GET | `/api/app/forecast/rm`, `/planning/report`, `/report/*`, `/export` | `group=TESTER` accepted in `FG_BOM` mode. Planning rows get an optional `anchor` object: role, group id and name, sheets, packs, paired FG stock, coverage months, `anchor_overridden`, `config_valid` | planned |
+| GET | `/api/app/forecast/rm`, `/planning/report`, `/report/*`, `/export` | `group=TESTER` accepted in `FG_BOM` mode. Planning rows get an optional `anchor` object: role, group id and name, sheets, packs, paired FG stock, coverage months, `anchor_overridden` | planned |
 | GET | `/api/app/forecast/rm/settings` | Returns the `TESTER` row | planned |
 
 No change to the override routes, the recipe routes, the RM routes, or the RM engine run.
@@ -28,8 +28,8 @@ No change to the override routes, the recipe routes, the RM routes, or the RM en
 | Status | `code` | When | Status |
 |---|---|---|---|
 | 400 | `BAD_REQUEST` | Preview without a valid `month` and `year`; a computed value above the BOM magnitude guard (BR12) | planned |
-| 404 | `NOT_FOUND` | Group id or an item RM does not exist or is deleted | planned |
-| 409 | `CONFLICT` | RM already in a group; group name taken; BR5 or BR6 broken; preview in `RM_ENGINE` mode | planned |
+| 404 | `NOT_FOUND` | Group id, or an item RM or member FG that does not exist or is deleted (checked first) | planned |
+| 409 | `CONFLICT` | RM already in a group; group name taken; an existing RM that breaks BR5 or is Others; preview in `RM_ENGINE` mode or on an invalid group | planned |
 | 422 | `VALIDATION_ERROR` | A bound in data.md broken; usage fields wrong for the demand mode; unknown fields; duplicate RM; not one anchor; 0 or more than 200 members | planned |
 
 ## Permission

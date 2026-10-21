@@ -17,7 +17,7 @@ Design rules: `docs/DESIGN.md`. UIT document: `docs/testing/forecast-anchor-grou
 ```wireframe
 Sidebar @sidebar | Pengaturan Forecast — Grup Anchor @primary
 Cari grup | + Tambah Grup @primary
-Grup | Anchor RM | Satuan | Konversi | Member | Aksi @table
+Grup | Anchor RM | Satuan | Konversi | Member | Status | Aksi @table
 < 1 2 > @muted
 ```
 
@@ -84,5 +84,6 @@ Usage fields show only when `demand_mode = OUTLET_USAGE`.
 ## States
 
 Standard loading, empty, error, and no-permission states (`docs/DESIGN.md`). Empty Grup Anchor
-list: "Belum ada grup anchor". A row whose group configuration broke after save (`config_valid = false`, README BR6) shows the
-warning badge "Konfigurasi grup tidak valid".
+list: "Belum ada grup anchor". A group whose configuration broke after save (README BR6a) shows the status "Tidak valid" in the
+Grup Anchor list, with the reasons in a popover. Its RM then appear in their supplier tab, so the
+Recommendation tab shows no badge for them.

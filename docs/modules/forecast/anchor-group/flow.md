@@ -26,8 +26,11 @@ flowchart TD
   `recipe-bom.utils.ts`). Step C replaces the gross FG forecast before allocation.
 - The source for the anchor RM skips the recipe anchor line of every member FG (BR9). The recipe
   rows do not change.
-- Step F uses the member RM stock and open PO of the same read. The open PO total covers the
-  `open_po_months` of `TESTER`.
+- Step F uses the member RM stock and open PO of the same read. They cover the months of the
+  member effective horizon first, then the member safety, then the later months (README BR8).
+  The open PO total covers the `open_po_months` of `TESTER`.
+- A member RM is used only by its paired FG (README BR5), so the member need has one source and
+  the anchor need of that FG has one path.
 - Every computed value passes the BOM magnitude guard (BR12).
 - Display values on read: sheets, packs (`sheets ÷ units_per_pack`), paired FG stock, coverage
   (`anchor stock in sheets ÷ mean monthly anchor sheets`; empty when the mean is 0). A member row
@@ -40,8 +43,11 @@ flowchart TD
 
 The scope SQL (`rm-planning.scope.shared.ts`) joins `rm_anchor_group_items`. Then:
 - `group = TESTER` when the RM has an item, else `preferred_group` (BR11).
-- The existing filters stay: `is_others = false`, not deleted, and in active mode a recipe line
-  in an ACTIVE FG. Anchor and member RM pass them because recipes keep their lines.
+- The existing filters stay: `is_others = false` and not deleted. Active mode keeps an RM with a
+  recipe line in an ACTIVE FG, **or** the anchor of a valid group with one ACTIVE member FG
+  (README BR11, AC6).
+- Only valid groups join (README BR6a). The read computes validity once per request for all
+  groups, in one batched query.
 - The `TESTER` list is flat, one row per RM, with group name and role columns. The default order
   is group name, role (anchor first), barcode, id. Search matches the RM and the group name.
   Count, pagination, sort, report, and export use the same base query.
@@ -62,9 +68,10 @@ The scope SQL (`rm-planning.scope.shared.ts`) joins `rm_anchor_group_items`. The
    BR2).
 3. The controller writes the activity log.
 
-BR5 and BR6 can break after save, for example by an eligibility change or a soft delete. The
-read then shows the badge and keeps today's scope (README BR6). No lock on other writers is
-needed.
+BR5 and BR6 can break after save: a recipe edit, an eligibility change, or a soft delete. The
+group then becomes inactive on read (README BR6a). Its RM fall back to today's path, so no need
+is lost or counted twice. The settings list and the group detail show the status and the
+reasons. No lock on other writers is needed.
 
 ## Preview
 
@@ -77,5 +84,7 @@ nothing. In `RM_ENGINE` mode it returns 409 "Preview hanya untuk mode FG aktif".
 
 `apps/api/scripts/backfill-paired-rm.ts` (planned), run by hand per deployment. Default is a dry
 run that prints its changes. It sets `paired_fg_id` where
-`UPPER(TRIM(fg.code)) = UPPER(TRIM(rm.barcode))`, both sides are free, and the RM has no group
-item. It prints the unmatched rows. It writes only with `--apply`, in one transaction.
+`UPPER(TRIM(fg.code)) = UPPER(TRIM(rm.barcode))` matches exactly one FG and one RM, both are
+not deleted, the RM is regular, both sides are free, and the RM has no group item. It prints the
+unmatched and the ambiguous rows. It writes only with `--apply`, in one transaction that
+rechecks each pair (`paired_fg_id IS NULL` in the update `where`).
