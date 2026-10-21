@@ -281,6 +281,23 @@ describe("anchor-group service: update, detail, list, delete", () => {
         expect(await prisma.rmAnchorGroupItem.count({ where: { rm_id: memberA.rm.id } })).toBe(0);
     });
 
+    test("AB2: parallel updates of one group are serialized and all answer 200", async () => {
+        const anchor = await createRm();
+        const members = [await createMember(), await createMember(), await createMember(), await createMember()];
+        const created = await anchorGroupService.create(body(anchor.slug, [members[0]!.rm.slug]), ACTOR);
+        const bodies = members.map((member, index) =>
+            body(anchor.slug, [member.rm.slug], { name: created.name, units_per_pack: 60 + index }),
+        );
+
+        const results = await Promise.allSettled(bodies.map((request) => anchorGroupService.update(created.id, request, ACTOR)));
+
+        expect(results.map((result) => result.status)).toEqual(bodies.map(() => "fulfilled"));
+        const final = await anchorGroupService.detail(created.id);
+        const actual = { units: final.units_per_pack, members: final.items.filter((item) => item.role === "MEMBER").map((item) => item.rm_slug) };
+        const expected = bodies.map((request) => ({ units: request.units_per_pack, members: request.members.map((member) => member.rm_slug) }));
+        expect(expected).toContainEqual(actual);
+    });
+
     test("update can keep an RM that is already in the same group", async () => {
         const anchor = await createRm();
         const member = await createMember();

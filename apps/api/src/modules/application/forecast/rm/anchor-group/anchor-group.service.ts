@@ -194,6 +194,12 @@ const prepareItems = async (tx: Prisma.TransactionClient, saveItems: SaveItem[],
     }));
 };
 
+/** Serializes writers of one group. 404 when the row is gone (D12). */
+const lockGroup = async (tx: Prisma.TransactionClient, id: number): Promise<void> => {
+    const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM rm_anchor_groups WHERE id = ${id} FOR UPDATE`;
+    if (rows.length === 0) throw new NotFoundError("Grup anchor tidak ditemukan");
+};
+
 const groupData = (body: RequestRmAnchorGroupDTO, actorEmail: string) => ({
     name: body.name,
     anchor_unit_label: body.anchor_unit_label,
@@ -225,8 +231,7 @@ export const create = async (body: RequestRmAnchorGroupDTO, actorEmail: string):
 export const update = async (id: number, body: RequestRmAnchorGroupDTO, actorEmail: string): Promise<ResponseRmAnchorGroupDTO> => {
     try {
         await prisma.$transaction(async (tx) => {
-            const existing = await tx.rmAnchorGroup.findUnique({ where: { id }, select: { id: true } });
-            if (!existing) throw new NotFoundError("Grup anchor tidak ditemukan");
+            await lockGroup(tx, id);
             const items = await prepareItems(tx, toSaveItems(body), id);
             await tx.rmAnchorGroupItem.deleteMany({ where: { group_id: id } });
             await tx.rmAnchorGroup.update({
@@ -244,13 +249,13 @@ export const update = async (id: number, body: RequestRmAnchorGroupDTO, actorEma
     }
 };
 
-export const remove = async (id: number): Promise<{ id: number; name: string }> => {
-    const group = await prisma.rmAnchorGroup.findUnique({ where: { id }, select: { id: true, name: true } });
-    if (!group) throw new NotFoundError("Grup anchor tidak ditemukan");
-    const { count } = await prisma.rmAnchorGroup.deleteMany({ where: { id } });
-    if (count === 0) throw new NotFoundError("Grup anchor tidak ditemukan");
-    return group;
-};
+export const remove = async (id: number): Promise<{ id: number; name: string }> =>
+    prisma.$transaction(async (tx) => {
+        await lockGroup(tx, id);
+        const group = await tx.rmAnchorGroup.findUniqueOrThrow({ where: { id }, select: { id: true, name: true } });
+        await tx.rmAnchorGroup.delete({ where: { id } });
+        return group;
+    });
 
 /** P2002 on the group name is a taken name; on `rm_id` or the anchor index it is a taken RM (BR1, BR2). */
 function conflictFor(error: unknown): ConflictError {
