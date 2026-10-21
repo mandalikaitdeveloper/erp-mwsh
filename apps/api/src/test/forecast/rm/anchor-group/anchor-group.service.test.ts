@@ -214,6 +214,27 @@ describe("anchor-group service: create", () => {
             .rejects.toMatchObject({ statusCode: 409 });
     });
 
+    test("M1: the 201st group answers 409 with the cap message", async () => {
+        const anchor = await createRm();
+        const member = await createMember();
+        const room = 200 - (await prisma.rmAnchorGroup.count());
+        await prisma.rmAnchorGroup.createMany({
+            data: Array.from({ length: room }, (_, index) => ({
+                name: `${GROUP_PREFIX} cap ${index}`,
+                anchor_unit_label: "lembar",
+                units_per_pack: 100,
+                stock_per_anchor_unit: new Prisma.Decimal(1),
+                updated_by: ACTOR,
+            })),
+        });
+
+        await expect(anchorGroupService.create(body(anchor.slug, [member.rm.slug]), ACTOR)).rejects.toMatchObject({
+            statusCode: 409,
+            message: "Jumlah grup anchor sudah mencapai batas 200",
+        });
+        expect(await prisma.rmAnchorGroup.count()).toBe(200);
+    });
+
     test("AB2: the same create sent twice in parallel gives one success and one 409", async () => {
         const anchor = await createRm();
         const member = await createMember();

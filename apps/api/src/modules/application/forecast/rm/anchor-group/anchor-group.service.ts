@@ -42,7 +42,10 @@ const GROUP_INCLUDE = {
 
 type StoredGroup = Prisma.RmAnchorGroupGetPayload<{ include: typeof GROUP_INCLUDE }>;
 
-const nameTaken = () => new ConflictError("Nama grup anchor sudah dipakai");
+/** Every planning read loads all groups, so the count is capped (security finding M1). */
+const MAX_GROUPS = 200;
+
+const nameTaken =() => new ConflictError("Nama grup anchor sudah dipakai");
 const rmTaken = () => new ConflictError("Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain");
 
 const toResponse = (group: StoredGroup, reasons: string[]): ResponseRmAnchorGroupDTO =>
@@ -211,6 +214,8 @@ const groupData = (body: RequestRmAnchorGroupDTO, actorEmail: string) => ({
 export const create = async (body: RequestRmAnchorGroupDTO, actorEmail: string): Promise<ResponseRmAnchorGroupDTO> => {
     try {
         const id = await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('rm_anchor_groups_cap'))`;
+            if ((await tx.rmAnchorGroup.count()) >= MAX_GROUPS) throw new ConflictError(`Jumlah grup anchor sudah mencapai batas ${MAX_GROUPS}`);
             const items = await prepareItems(tx, toSaveItems(body), null);
             const group = await tx.rmAnchorGroup.create({
                 data: {
