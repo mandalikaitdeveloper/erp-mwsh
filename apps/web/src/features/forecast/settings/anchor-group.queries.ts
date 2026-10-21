@@ -4,6 +4,7 @@ import type {
     QueryRmAnchorGroupDTO,
     QueryRmAnchorGroupPreviewDTO,
 } from "@erp/shared/forecast/rm/anchor-group.schema";
+import type { QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 export const ANCHOR_GROUP_KEY = "forecast.settings.anchor-group";
 
@@ -13,6 +14,8 @@ export const anchorGroupKeys = {
     detail: (id: number) => [ANCHOR_GROUP_KEY, "detail", id] as const,
     preview: (id: number, params: QueryRmAnchorGroupPreviewDTO) =>
         [ANCHOR_GROUP_KEY, "preview", id, params] as const,
+    materials: (params: QueryFGRecipeDTO = {}) =>
+        ["forecast.rm.anchor-groups.materials", params] as const,
 };
 
 export const anchorGroupQueries = {
@@ -32,4 +35,11 @@ export const anchorGroupQueries = {
             queryKey: anchorGroupKeys.preview(id, params),
             queryFn: () => anchorGroupService.preview(id, params),
         }),
+    materials: (params: QueryFGRecipeDTO = {}) => {
+        const queryKey: readonly [string, QueryFGRecipeDTO] = anchorGroupKeys.materials(params);
+        return queryOptions({
+            queryKey,
+            queryFn: () => anchorGroupService.materials(params),
+        });
+    },
 };

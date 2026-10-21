@@ -28,27 +28,43 @@ vi.mock("@/features/forecast/settings/use.anchor-group", () => ({
     }),
 }));
 
+interface MockRmPickerProps {
+    value?: string;
+    onChange?: (value: string) => void;
+    placeholder?: string;
+    "aria-label"?: string;
+    excludeSlugs?: string[];
+    selectedLabel?: string;
+    queryOptions?: (params: {
+        search?: string;
+        take: number;
+        page: number;
+        sortBy: "name";
+        sortOrder: "asc";
+        is_others?: boolean;
+    }) => { queryKey: readonly unknown[]; queryFn?: () => unknown };
+}
+
+const capturedPickerProps: MockRmPickerProps[] = [];
+
 vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
-    RmPicker: ({
-        value,
-        onChange,
-        placeholder,
-        "aria-label": ariaLabel,
-    }: {
-        value?: string;
-        onChange: (value: string) => void;
-        placeholder?: string;
-        "aria-label"?: string;
-        excludeSlugs?: string[];
-        selectedLabel?: string;
-    }) => (
-        <input
-            data-testid="rm-picker"
-            aria-label={ariaLabel || placeholder || "Pilih RM"}
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-        />
-    ),
+    RmPicker: (props: MockRmPickerProps) => {
+        capturedPickerProps.push(props);
+        const {
+            value,
+            onChange,
+            placeholder,
+            "aria-label": ariaLabel,
+        } = props;
+        return (
+            <input
+                data-testid="rm-picker"
+                aria-label={ariaLabel || placeholder || "Pilih RM"}
+                value={value}
+                onChange={(e) => onChange?.(e.target.value)}
+            />
+        );
+    },
 }));
 
 import { AnchorGroupFormDialog } from "@/features/forecast/settings/components/anchor-group-form-dialog";
@@ -71,6 +87,7 @@ describe("AnchorGroupFormDialog", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         hookPending = false;
+        capturedPickerProps.length = 0;
     });
 
     test("renders dialog fields when open", () => {
@@ -263,5 +280,38 @@ describe("AnchorGroupFormDialog", () => {
         // Try to trigger close via Batal button
         fireEvent.click(batalButton);
         expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    test("passes forecast lookup queryOptions to both anchor and member RmPicker instances (C5)", () => {
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+
+        fireEvent.click(screen.getByText("+ Tambah member"));
+
+        expect(capturedPickerProps.length).toBeGreaterThanOrEqual(2);
+        const anchorPicker = capturedPickerProps[0];
+        const memberPicker = capturedPickerProps[capturedPickerProps.length - 1];
+
+        expect(typeof anchorPicker.queryOptions).toBe("function");
+        expect(typeof memberPicker.queryOptions).toBe("function");
+
+        const sampleParams = {
+            search: "absorb",
+            take: 50,
+            page: 1,
+            sortBy: "name" as const,
+            sortOrder: "asc" as const,
+        };
+
+        const anchorOpts = anchorPicker.queryOptions!(sampleParams);
+        expect(anchorOpts.queryKey[0]).toBe("forecast.rm.anchor-groups.materials");
+        expect(anchorOpts.queryKey[0]).not.toContain("/inventory/rm");
+        expect(anchorOpts.queryKey[0]).not.toContain("inventory.rm");
+
+        const memberOpts = memberPicker.queryOptions!(sampleParams);
+        expect(memberOpts.queryKey[0]).toBe("forecast.rm.anchor-groups.materials");
+        expect(memberOpts.queryKey[0]).not.toContain("/inventory/rm");
+        expect(memberOpts.queryKey[0]).not.toContain("inventory.rm");
     });
 });

@@ -9,6 +9,7 @@ import type {
     QueryRmAnchorGroupPreviewDTO,
     RequestRmAnchorGroupDTO,
 } from "@erp/shared/forecast/rm/anchor-group.schema";
+import type { QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 const apiFetchMock = apiFetch as unknown as Mock;
 
@@ -110,6 +111,36 @@ describe("anchorGroupService", () => {
         expect(result).toEqual(mockPreview);
         expect(apiFetchMock.mock.calls).toEqual([
             ["/forecast/rm/anchor-groups/3/preview", { searchParams: params }],
+        ]);
+    });
+
+    it("materials calls GET /forecast/rm/anchor-groups/lookup/materials with searchParams and parses response", async () => {
+        const query: QueryFGRecipeDTO = { search: "rm-test", page: 1, take: 50 };
+        const mockLookupResponse = {
+            items: [{ slug: "rm-test", name: "RM Test", barcode: "BC-123" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: { search: "rm-test" },
+        };
+        apiFetchMock.mockResolvedValueOnce(mockLookupResponse);
+
+        const result = await anchorGroupService.materials(query);
+        expect(result.items).toEqual([{ slug: "rm-test", name: "RM Test", barcode: "BC-123" }]);
+        expect(apiFetchMock.mock.calls).toEqual([
+            [
+                "/forecast/rm/anchor-groups/lookup/materials",
+                {
+                    searchParams: {
+                        page: 1,
+                        recipe_state: "all",
+                        search: "rm-test",
+                        sortBy: "updated_at",
+                        sortOrder: "desc",
+                        take: 50,
+                    },
+                },
+            ],
         ]);
     });
 });

@@ -15,9 +15,10 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
+import { RmPicker, type RmPickerQueryParams } from "@/features/inventory/rm/components/rm-picker";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
+import { anchorGroupQueries } from "@/features/forecast/settings/anchor-group.queries";
 import { useFormAnchorGroup } from "@/features/forecast/settings/use.anchor-group";
 import {
     AnchorGroupFormSchema,
@@ -197,6 +198,11 @@ export function AnchorGroupFormDialog({
                                             selectedLabel={
                                                 initialData?.items.find((i) => i.role === "ANCHOR" && i.rm_slug === field.value)?.rm_name
                                             }
+                                            queryOptions={(params: RmPickerQueryParams) => anchorGroupQueries.materials({
+                                                search: params.search,
+                                                page: params.page,
+                                                take: params.take,
+                                            })}
                                         />
                                         {fieldState.error && (
                                             <p className="text-xs text-destructive">{fieldState.error.message}</p>
@@ -284,6 +290,11 @@ export function AnchorGroupFormDialog({
                                                                 placeholder="Pilih Member RM"
                                                                 excludeSlugs={[anchorRmSlug, ...selectedMemberSlugs.filter((s) => s !== mField.value)]}
                                                                 selectedLabel={existingItem?.rm_name}
+                                                                queryOptions={(params: RmPickerQueryParams) => anchorGroupQueries.materials({
+                                                                    search: params.search,
+                                                                    page: params.page,
+                                                                    take: params.take,
+                                                                })}
                                                             />
                                                             {fieldState.error && (
                                                                 <p className="text-xs text-destructive">{fieldState.error.message}</p>

@@ -4,9 +4,11 @@ vi.mock("@/features/forecast/settings/anchor-group.service", () => ({
     list: vi.fn(),
     detail: vi.fn(),
     preview: vi.fn(),
+    materials: vi.fn(),
 }));
 
 import * as service from "@/features/forecast/settings/anchor-group.service";
+import type { QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 import {
     ANCHOR_GROUP_KEY,
     anchorGroupQueries,
@@ -42,5 +44,14 @@ describe("anchorGroupQueries", () => {
 
         await query.queryFn?.({} as never);
         expect(service.preview).toHaveBeenCalledWith(9, params);
+    });
+
+    it("materials queryOptions builds key and invokes service.materials", async () => {
+        const params: QueryFGRecipeDTO = { search: "kertas", page: 1, take: 50 };
+        const query = anchorGroupQueries.materials(params);
+        expect(query.queryKey).toEqual(["forecast.rm.anchor-groups.materials", params]);
+
+        await query.queryFn?.({} as never);
+        expect(service.materials).toHaveBeenCalledWith(params);
     });
 });
