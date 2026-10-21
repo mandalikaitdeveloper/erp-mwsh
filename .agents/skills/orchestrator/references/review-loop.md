@@ -12,8 +12,8 @@ The prompt also asks for all findings in one reply (`.agents/prompt-review.md`, 
 |---|---|---|---|
 | DESIGN | doc reviewer | `docs/modules/<module>/` at the commit | `docs/reviews/<date>-<topic>-design-r<n>.md` |
 | PLAN | doc reviewer | the plan + module docs at the commit | `docs/reviews/<date>-<topic>-plan-r<n>.md` |
-| CODE track | code reviewer | `git diff <fork-sha>..<track-head>`, saved to `/tmp/<topic>/review-<sha>.diff` (fork SHA: orchestrator O5) | `docs/reviews/<date>-<topic>-code-<track>-r<n>.md` |
-| CODE branch | code reviewer | `git diff <base>..HEAD`, saved to `/tmp/<topic>/review-<sha>.diff` | `docs/reviews/<date>-<topic>-code-branch-r<n>.md` |
+| CODE track (Full only) | code reviewer | `git diff <fork-sha>..<track-head>`, saved to `/tmp/<topic>/review-<sha>.diff` (fork SHA: orchestrator O5) | `docs/reviews/<date>-<topic>-code-<track>-r<n>.md` |
+| CODE branch (Standard: the only CODE review, cap 2) | code reviewer | `git diff <base>..HEAD`, saved to `/tmp/<topic>/review-<sha>.diff` | `docs/reviews/<date>-<topic>-code-branch-r<n>.md` |
 
 A track worktree that merged another track for module parity (an `fe` branch that merged the
 `be` module folder) limits the CODE track diff to its own paths:
@@ -45,7 +45,8 @@ A track worktree that merged another track for module parity (an `fe` branch tha
    - any open high or medium finding → stop and list them for the user;
    - only low findings open → leave the loop and record them under "Accepted risks".
 
-   **Scope-limited final verification.** When the last round at the cap returned `REVISE` and
+   **Scope-limited final verification (Full tier only).** On Standard, round 2 is the last
+   round, so this step does not apply. When the last round at the cap returned `REVISE` and
    the author fixed every accepted finding, run one more round on the fix only:
    - Target: `git diff <last reviewed SHA>..<fix SHA>`, saved to
      `/tmp/<topic>/review-<sha>.diff`, plus the previous review file.

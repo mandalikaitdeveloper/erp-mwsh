@@ -36,8 +36,10 @@ Modes: 1 = Full execution, 2 = Step-by-step
    section.
 6. **Plans hold decisions, not code.** A task names files, skill, verification, and owner. The
    code comes from the layer skill templates.
-7. **Review at the gates.** Security and code review run once per track. No second reviewer per
-   task.
+7. **Review at the gates.** Security review runs once per track. On the **Standard** tier, the
+   CODE review runs **once for the whole branch** at the end, with a cap of 2 rounds; there is no
+   DESIGN review and no CODE review per track. Full tier keeps the per-track CODE reviews. No
+   second reviewer per task.
 8. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
    `frontend-verify`) once, when the code is stable.
 9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
@@ -87,7 +89,7 @@ two tiers, choose the higher one and say why.
 | Tier | Use when | Artifacts | Mode question | Gates |
 |---|---|---|---|---|
 | **Fast** | Small, reversible change in one module or feature folder, with none of the triggers in `AGENTS.md` → Fast path | None | No | Fast security check when production source changes (§2.1); `backend-verify` / `frontend-verify` |
-| **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | Plan with a short design note; module docs updated by the last task | Yes | Security and code review of the track, then verify |
+| **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | Plan with a short design note; module docs updated by the last task | Yes | Security review of the track, one whole-branch CODE review (cap 2), then verify |
 | **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | Module docs + plan | Yes | Contract lock, then security and code review per track, then verify |
 | **Bug** | Unexpected behavior | Failing test or written repro | No | Escalate to Standard or Full when the fix hits their triggers |
 
@@ -167,7 +169,7 @@ Every phase now has a project skill. Load it; it holds the steps and the checks.
 | Design | `feature-design` | One question batch (at most 5 per module, with defaults), module docs in one pass, one approval |
 | Plan | `feature-plan` | Task table with `REQUIRED SKILL`, rule IDs, `Verification`; ownership per track; no code |
 | Visual check | `design-board` | One local HTML page: option cards per question, rendered module docs and wireframes, plan task graph; the user answers in the terminal |
-| Execute | `feature-execute` | Gate → baseline → per task: skill, RED, GREEN, `Verification`, commit, ledger → two gates per track |
+| Execute | `feature-execute` | Gate → baseline → per task: skill, RED, GREEN, `Verification`, commit, ledger → security gate per track; code review gate per track (Full) or once per branch (Standard) |
 | Bug | `bug-fix` | Reproduce with a failing test, one hypothesis at a time, fix the cause, stop after three failures |
 | Finish | `branch-finish` | Fresh full verify, docs current, honest readiness level, push and PR only on the user's go-ahead |
 | Multi-agent | `orchestrator` | Roster every run, verified transports, worktree per track, review loops, report |
@@ -291,9 +293,14 @@ reply does not mean that a worker failed: check its status before you launch it 
 
 ## 7. Reviews and evidence
 
-- The four gates run once per track. They show findings and wait for the user. Under the
+- The gates run once per track. They show findings and wait for the user. Under the
   `orchestrator`, a passing review loop replaces the user's go-ahead (§5).
-- The code review gate of a track **is** the CODE review by another model family
+- **Standard tier:** one CODE review of `git diff <base>..HEAD` after the tracks merge, cap 2
+  rounds **in total**: round 2 checks the fixes. No fix-only round after the cap; open high or
+  medium findings after round 2 go to the user. Full keeps the cap of 5 and the fix-only round. No DESIGN review (the
+  plan's design note is reviewed with the PLAN) and no CODE review per track. A change of a
+  plan addendum is reviewed once, together with its plan section (cap 2).
+- The code review gate (per track on Full, once per branch on Standard) **is** the CODE review by another model family
   (`.agents/prompt-review.md`). The reviewer applies the `backend-code-review` and
   `frontend-code-review` checklists. The builder never runs the code review gate on its own
   code. The security gates (`*-security-review`) run in the building session before it.

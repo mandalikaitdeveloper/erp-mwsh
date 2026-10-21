@@ -14,6 +14,7 @@
     "test:logic": "vitest run --config vitest.logic.config.ts",
     "test:ui": "vitest run --config vitest.ui.config.ts",
     "typecheck": "tsc --noEmit",
+    "typecheck:heap": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
     "check:conventions": "bun scripts/check-conventions.ts",
     "check:arch": "vitest run --testTimeout 60000 src/test/arch/",
     "check": "bun run check:conventions && bun run check:arch && bun run typecheck",

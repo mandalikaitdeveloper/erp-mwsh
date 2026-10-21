@@ -190,7 +190,7 @@ const steps: Step[] = [
         rule: "L1–L3, D1, B1, C1, C2, N1, N2, S1, Q1–Q4 → A01–A08, J07",
         commands: () => [{ argv: ["bun", "run", "check:arch"], cwd: "apps/api" }],
     },
-    { id: "typecheck", rule: "G13", commands: () => [{ argv: ["bun", "run", "typecheck"], cwd: "apps/api" }] },
+    { id: "typecheck", rule: "G13", commands: () => [{ argv: ["bun", "run", "typecheck:heap"], cwd: "apps/api" }] },
     { id: "shared", rule: "H01, H02 (R009)", commands: () => [{ argv: ["bun", "run", "gate"], cwd: "packages/shared" }] },
     {
         id: "test",
@@ -203,7 +203,7 @@ const steps: Step[] = [
         },
     },
     { id: "parity", rule: "D06, H07", commands: () => [{ argv: ["bun", "scripts/check-parity.ts", "--strict"] }] },
-    { id: "web", rule: "H06", commands: () => [{ argv: ["bunx", "turbo", "run", "typecheck", "--filter=@erp/web"] }] },
+    { id: "web", rule: "H06", commands: () => [{ argv: ["bunx", "turbo", "run", "typecheck", "--filter=@erp/web"], env: { NODE_OPTIONS: "--max-old-space-size=8192" } }] },
     { id: "security", rule: "S01, H02, D04, H04, J06 (BSEC001–BSEC005)", commands: () => [{ argv: ["bun", "run", "check:security"] }] },
     {
         id: "migration-test",

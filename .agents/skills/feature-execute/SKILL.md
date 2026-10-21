@@ -118,12 +118,15 @@ After the last task of a track:
 3. Last track only, plan owner: run the plan's `docs` tasks now. Without a `docs` task, make the
    status edits (`branch-finish` §3: module docs items `implemented`, `docs/prd/README.md`
    rows). Commit them. The last CODE review must see them (flow §7).
-4. Run the code review gate: the CODE review by the plan's `Code reviewer`
+4. Run the code review gate. **Full tier:** after each track. **Standard tier:** once, after the
+   last track, on `git diff <base>..HEAD` (flow §7, cap 2 rounds); skip it for earlier tracks.
+   The gate is the CODE review by the plan's `Code reviewer`
    (`.agents/prompt-review.md`, `orchestrator/references/review-loop.md`). The reviewer uses the
    `backend-code-review` / `frontend-code-review` checklists. The builder never runs the code
    review gate on its own code. Show the findings. Stop for the go-ahead.
 5. Fix the accepted findings test-first. Rerun the affected checks. Send the next round to the
-   reviewer in a new session, up to the `Review cap`.
+   reviewer in a new session, up to the `Review cap` (Standard: 2 rounds in total, the fix check
+   included).
 
 Both gates stop in both modes. Never skip a gate because the track was small.
 

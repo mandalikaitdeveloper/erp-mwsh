@@ -30,13 +30,13 @@ the package with `--cwd` instead of changing directory.
 ```bash
 # 0. Contract — required when packages/shared changed (flow §6.2).
 bun run --cwd packages/shared gate
-bunx turbo run typecheck --filter=@erp/api --filter=@erp/web
+NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web   # turbo builds @erp/api (dist/rpc.d.ts) first
 bun run check:parity                     # Prisma enums ↔ @erp/shared, BE ↔ FE module parity
 
 # 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F007, FS1)
 #    + check:arch (Vitest + archunit: FL1-FL3, FN1, F005 contract, palette DS-C01/C03/C04/T01)
 #    + typecheck (tsc --noEmit).
-bun run --cwd apps/web check
+NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check   # check includes tsc; the heap stops the OOM
 
 # 2. Lint — apps/web has no ESLint or Prettier. Step 1 and review cover the lint-type rules.
 

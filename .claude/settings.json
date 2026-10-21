@@ -30,7 +30,9 @@
       "Bash(codegraph callers *)",
       "Bash(codegraph callees *)",
       "Bash(codegraph impact *)",
-      "Bash(codegraph affected *)"
+      "Bash(codegraph affected *)",
+      "Bash(bun run --cwd apps/api typecheck:heap)",
+      "Bash(bun run --cwd apps/web typecheck:heap)"
     ],
     "ask": [
       "Bash(git push *)",
@@ -85,9 +87,9 @@
       "Bash(rm -R* apps*)",
       "Bash(rm -R* docs*)",
       "Bash(rm -R* .agents*)",
-      "Bash(* \u0026\u0026 rm -r* apps*)",
-      "Bash(* \u0026\u0026 rm -r* docs*)",
-      "Bash(* \u0026\u0026 rm -r* .agents*)",
+      "Bash(* && rm -r* apps*)",
+      "Bash(* && rm -r* docs*)",
+      "Bash(* && rm -r* .agents*)",
       "Bash(*; rm -r* apps*)",
       "Bash(*; rm -r* docs*)",
       "Bash(*; rm -r* .agents*)",
