@@ -89,9 +89,9 @@ before the SHA is recorded. After the SHA, `fe` owns the web files and `be` owns
 - GitHub tracking: no
 - Team mode: solo
 - Unattended commands approved for this session (user, 2026-10-21 11:38 WIB): `git worktree add`/`remove`, `git merge`, `bunx prisma migrate dev --create-only`, `bunx prisma migrate deploy`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `84363344`
+- Fork SHA (track worktrees start here): `84363344`
+- Base commit: `a06699d6` (baseline note: `apps/web` typecheck already fails at this commit with 30 errors, most from `apps/api` sources in the web tsconfig; the branch is checked as "no new error" against it, user go-ahead 2026-10-21 13:26 WIB)
 - Environment per track: contract and be share one slot in turns (the be launch starts after the contract track settles) — dev db `flamboyan_rm_tester_be` with `REDIS_DB` 3, test db `flamboyan_rm_tester_be_test` with `REDIS_DB` 4, API port 3000 (be only); fe — Vitest only, no database, Vite port 3002 for visual checks (user approval of the databases 2026-10-21 11:38 WIB)
 
 ## Ledger
@@ -108,3 +108,11 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | PLAN r3 | – | codex:gpt-6.1-sol (medium) | `ac74c254` | `codex exec -s read-only` | 0 | REVISE P5, P10, P14; P13 low accepted risk, `…-plan-r3.md` |
 | PLAN r4 | – | codex:gpt-6.1-sol (medium) | `a28be82d` | `codex exec -s read-only` | 0 | APPROVED, `…-plan-r4.md`. User approval: "lanjut sampai selesai" + mode 1 (2026-10-21) |
 | O3 smoke | – | claude:sonnet (2.1.305), agy:gemini-3.8-flash-high (1.4.3) | probe branch | worker probe, `transports.md` §4 | 0 | both pass: two commits, Postgres and Redis reachable, no file left |
+| BUILD | T1 A | claude:sonnet | `a06699d6` → (no commit) | `bunx prisma validate` | 0 | schema phase A; orchestrator ran `migrate dev --create-only` → `20261021050812_rm_anchor_groups` |
+| BUILD | T1 B | claude:sonnet | `a06699d6` → `c2dac59e` | migrate deploy dev+test, status, generate | 0 | 3 CHECKs appended, no DROP |
+| BUILD | T2 | claude:sonnet | `c2dac59e` → `e2839b9f` | `bun run test:migration` | 0 | RED 4 fail without CHECKs; GREEN 137 pass |
+| BUILD | T3 | claude:sonnet | `e2839b9f` → `bf86e86e` | `bun run --cwd packages/shared gate`; `check:parity` | 0 | 883 pass; parity 0 error |
+| BUILD | T4b | claude:sonnet | `bf86e86e` → `0deedd46` | `rm-recommendation-settings.routes.test.ts` | 0 | 16 pass; no RED run recorded |
+| BUILD | T4a | claude:sonnet | `0deedd46` → `2301628e` | `test:logic` two files | 0 | 20 pass |
+| FIX | T4a | claude:sonnet | `2301628e` → `84363344` | `recommendation-columns.test.tsx` | 0 | fixture typed as DTO; 6 pass |
+| VERIFY | contract | orchestrator | `84363344` | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `apps/web typecheck` vs baseline | 0 / 2 | api gate green; web typecheck 30 errors = baseline `a06699d6`, 0 new; worker tsc OOM without the heap flag |
