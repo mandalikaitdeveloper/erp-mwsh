@@ -25,7 +25,8 @@ flowchart TD
 - Step E reuses `loadBomProjection` and `convertFgAllocation` (`recipe-bom.shared.ts`,
   `recipe-bom.utils.ts`). Step C replaces the gross FG forecast before allocation.
 - The source for the anchor RM skips the recipe anchor line of every member FG (BR9). The recipe
-  rows do not change.
+  rows do not change. A member FG recipe holds no other line (README BR5b), so no old base
+  material of a member FG is counted beside the group need.
 - Step F uses the member RM stock and open PO of the same read. They cover the months of the
   member effective horizon first, then the member safety, then the later months (README BR8).
   The open PO total covers the `open_po_months` of `TESTER`.
@@ -63,12 +64,13 @@ The scope SQL (`rm-planning.scope.shared.ts`) joins `rm_anchor_group_items`. The
 ## Configuration save
 
 1. Validate the body with the shared schema (strict, bounds, one anchor, 1–200 unique members).
-2. In one transaction: lock the item RM rows `FOR SHARE` in id order. Check BR5 and BR6 (409).
+2. In one transaction: lock the item RM rows `FOR SHARE` in id order. Check BR5, BR5b, and BR6
+   (409).
    Write the group and replace its items. Map P2002 on `rm_id` or the anchor index to 409 (BR1,
    BR2).
 3. The controller writes the activity log.
 
-BR5 and BR6 can break after save: a recipe edit, an eligibility change, or a soft delete. The
+BR5, BR5b, and BR6 can break after save: a recipe edit, an eligibility change, or a soft delete. The
 group then becomes inactive on read (README BR6a). Its RM fall back to today's path, so no need
 is lost or counted twice. The settings list and the group detail show the status and the
 reasons. No lock on other writers is needed.
