@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useForm, useFieldArray, Controller } from "react-hook-form";
+import { useForm, useFieldArray, Controller, type Path } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2, Plus } from "lucide-react";
 import {
@@ -150,7 +150,7 @@ export function AnchorGroupFormDialog({
                         if (details && details.length > 0) {
                             for (const issue of details) {
                                 const rawPath = Array.isArray(issue.path) ? issue.path.join(".") : (issue.path ?? "");
-                                const targetPath = (rawPath.match(/^members\.\d+$/) ? `${rawPath}.rm_slug` : rawPath) as never;
+                                const targetPath = (rawPath.match(/^members\.\d+$/) ? `${rawPath}.rm_slug` : rawPath) as Path<AnchorGroupFormValues>;
                                 if (targetPath) {
                                     form.setError(targetPath, { type: "server", message: issue.message });
                                 } else {

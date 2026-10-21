@@ -10,10 +10,11 @@ import {
     type ForecastHistoryActionDTO,
     type ForecastHistoryEntityDTO,
 } from "@erp/shared";
-import type {
-    QueryForecastGroupDTO,
-    RequestForecastGroupDTO,
-    ResponseForecastGroupDTO,
+import {
+    QueryForecastGroupSchema,
+    type QueryForecastGroupDTO,
+    type RequestForecastGroupDTO,
+    type ResponseForecastGroupDTO,
 } from "@erp/shared/forecast/settings/group.schema";
 import {
     QueryForecastHistorySchema,
@@ -101,6 +102,14 @@ export const ForecastSettingsSearchSchema = z
         ...sharedHistorySearchFields.shape,
     })
     .superRefine((value, ctx) => {
+        if (value.section === "groups" && value.search !== undefined) {
+            const groupSearchResult = QueryForecastGroupSchema.shape.search.safeParse(value.search);
+            if (!groupSearchResult.success) {
+                for (const issue of groupSearchResult.error.issues) {
+                    ctx.addIssue({ ...issue, path: ["search"] });
+                }
+            }
+        }
         if (!value.start_date || !value.end_date) return;
         const result = QueryForecastHistorySchema.safeParse({
             start_date: value.start_date,

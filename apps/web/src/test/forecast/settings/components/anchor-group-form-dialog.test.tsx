@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
@@ -154,19 +154,27 @@ describe("AnchorGroupFormDialog", () => {
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
-    test("maps 409 conflict error with details to the member row", async () => {
-        const error = new ApiClientError(409, "Conflict", {
-            details: [
-                { path: ["members", 0, "rm_slug"], message: "RM anggota sudah terdaftar dalam grup lain" },
-            ],
-        });
+    test("maps 409 conflict error with details to the member row 1 RM field (B1)", async () => {
+        const error = new ApiClientError(
+            409,
+            "Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain",
+            {
+                success: false,
+                error: "ConflictError",
+                message: "Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain",
+                code: "CONFLICT",
+                details: [
+                    { path: ["members", 1, "rm_slug"], message: "RM sudah terdaftar di grup anchor lain" },
+                ],
+            },
+        );
         createMutateMock.mockRejectedValueOnce(error);
 
         renderWithProviders(
             <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
         );
 
-        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Konflik" } });
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Konflik Member 1" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
         fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
@@ -174,15 +182,86 @@ describe("AnchorGroupFormDialog", () => {
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
 
+        // Add member row 0
         fireEvent.click(screen.getByText("+ Tambah member"));
-        const updatedPickers = screen.getAllByTestId("rm-picker");
-        fireEvent.change(updatedPickers[1], { target: { value: "rm-member" } });
-        fireEvent.change(screen.getByLabelText(/Yield/i), { target: { value: "2.5" } });
+        let updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member-0" } });
+        let yieldInputs = screen.getAllByLabelText(/Yield/i);
+        fireEvent.change(yieldInputs[0], { target: { value: "2.5" } });
+
+        // Add member row 1
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[2], { target: { value: "rm-member-1" } });
+        yieldInputs = screen.getAllByLabelText(/Yield/i);
+        fireEvent.change(yieldInputs[1], { target: { value: "3.0" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => {
-            expect(screen.getByText("RM anggota sudah terdaftar dalam grup lain")).toBeTruthy();
+            const currentPickers = screen.getAllByTestId("rm-picker");
+            const anchorField = currentPickers[0].parentElement!;
+            const member0Field = currentPickers[1].parentElement!;
+            const member1Field = currentPickers[2].parentElement!;
+
+            // Member row 1 RM field shows the conflict error
+            expect(within(member1Field).getByText("RM sudah terdaftar di grup anchor lain")).toBeTruthy();
+
+            // Anchor and member row 0 RM fields do not show the error
+            expect(within(member0Field).queryByText("RM sudah terdaftar di grup anchor lain")).toBeNull();
+            expect(within(anchorField).queryByText("RM sudah terdaftar di grup anchor lain")).toBeNull();
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+    });
+
+    test("maps 409 conflict error with details to the anchor RM field (B1)", async () => {
+        const error = new ApiClientError(
+            409,
+            "Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain",
+            {
+                success: false,
+                error: "ConflictError",
+                message: "Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain",
+                code: "CONFLICT",
+                details: [
+                    { path: ["anchor_rm_slug"], message: "RM sudah terdaftar di grup anchor lain" },
+                ],
+            },
+        );
+        createMutateMock.mockRejectedValueOnce(error);
+
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+
+        fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Konflik Anchor" } });
+        fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
+        fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
+        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+
+        const pickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
+
+        // Add member row 0
+        fireEvent.click(screen.getByText("+ Tambah member"));
+        const updatedPickers = screen.getAllByTestId("rm-picker");
+        fireEvent.change(updatedPickers[1], { target: { value: "rm-member-0" } });
+        const yieldInputs = screen.getAllByLabelText(/Yield/i);
+        fireEvent.change(yieldInputs[0], { target: { value: "2.5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            const currentPickers = screen.getAllByTestId("rm-picker");
+            const anchorField = currentPickers[0].parentElement!;
+            const member0Field = currentPickers[1].parentElement!;
+
+            // Anchor RM field shows the conflict error
+            expect(within(anchorField).getByText("RM sudah terdaftar di grup anchor lain")).toBeTruthy();
+
+            // Member row 0 RM field does not show the error
+            expect(within(member0Field).queryByText("RM sudah terdaftar di grup anchor lain")).toBeNull();
+            expect(screen.queryByRole("alert")).toBeNull();
         });
     });
 
