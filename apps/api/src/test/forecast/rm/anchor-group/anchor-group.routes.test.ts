@@ -88,6 +88,15 @@ describe("anchor groups: authentication and authorization", () => {
         expect((await app.request(BASE, { headers: auth(noPermToken) })).status).toBe(403);
     });
 
+    test("C11: GET detail answers 403 without a read key (is_system: false)", async () => {
+        const { anchor, member } = await fixture();
+        const created = ItemEnvelopeSchema.parse(
+            await (await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) })).json(),
+        );
+
+        expect((await app.request(`${BASE}/${created.data.id}`, { headers: auth(noPermToken) })).status).toBe(403);
+    });
+
     test("POST, PUT, and DELETE answer 403 without forecast:rm:anchor-groups", async () => {
         const { anchor, member } = await fixture();
         const body = JSON.stringify(validBody(anchor.slug, member.slug));
