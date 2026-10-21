@@ -89,7 +89,7 @@ two tiers, choose the higher one and say why.
 | Tier | Use when | Artifacts | Mode question | Gates |
 |---|---|---|---|---|
 | **Fast** | Small, reversible change in one module or feature folder, with none of the triggers in `AGENTS.md` → Fast path | None | No | Fast security check when production source changes (§2.1); `backend-verify` / `frontend-verify` |
-| **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | Plan with a short design note; module docs updated by the last task | Yes | Security and code review of the track, then verify |
+| **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | Plan with a short design note; module docs updated by the last task | Yes | Security review of the track, one whole-branch CODE review (cap 2), then verify |
 | **Full** | Both tracks, a new module, a new or changed `@erp/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | Module docs + plan | Yes | Contract lock, then security and code review per track, then verify |
 | **Bug** | Unexpected behavior | Failing test or written repro | No | Escalate to Standard or Full when the fix hits their triggers |
 
@@ -296,7 +296,8 @@ reply does not mean that a worker failed: check its status before you launch it 
 - The gates run once per track. They show findings and wait for the user. Under the
   `orchestrator`, a passing review loop replaces the user's go-ahead (§5).
 - **Standard tier:** one CODE review of `git diff <base>..HEAD` after the tracks merge, cap 2
-  rounds, then the fix-only round of `review-loop.md` step 7 if needed. No DESIGN review (the
+  rounds **in total**: round 2 checks the fixes. No fix-only round after the cap; open high or
+  medium findings after round 2 go to the user. Full keeps the cap of 5 and the fix-only round. No DESIGN review (the
   plan's design note is reviewed with the PLAN) and no CODE review per track. A change of a
   plan addendum is reviewed once, together with its plan section (cap 2).
 - The code review gate of a track **is** the CODE review by another model family

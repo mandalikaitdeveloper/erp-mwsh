@@ -196,8 +196,8 @@ in the approved commit (flow §7). Then run the whole-branch CODE review loop on
   launch a duplicate, or take over its work.
 - **Heartbeat.** While a worker runs, check it every 15 minutes: a new commit, a changed file in
   its worktree, or new output in `$OUT`. After 15 minutes with none of these, inspect it at once
-  (`references/transports.md` §2 → Heartbeat). A worker that waits on its own background task, or
-  whose child process is gone, is stalled: stop it and relaunch it with a continuation spec.
+  (`references/transports.md` §2 → Heartbeat). Stop and relaunch it only when the inspection proves
+  a stall (no live child process for two checks); a running test or `tsc` child is progress.
 - Before you stop a runner, stop its child processes and confirm that they exited.
 - Never infer a model or a transport from the last run.
 

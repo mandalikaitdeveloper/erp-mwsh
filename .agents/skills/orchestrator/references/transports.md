@@ -69,19 +69,23 @@ or the PID in the ledger. Timeout: 60 minutes per launch unless the plan says ot
 timeout, read `$OUT` before you decide anything.
 
 **Heartbeat (every launch).** Watch each worker with one bounded loop (Claude Code: `Monitor`)
-that prints a line on a new commit, on a worktree change, or on the process exit, and a
-`no-progress` line after 15 minutes without any of them. On `no-progress`:
-1. List the worker's child processes (`pgrep -P <pid>`). No live child and no CPU use means it is
-   waiting on itself: an AGY or Codex agent that started a background task and lost it shows
-   `waiting … for 1 background task(s)` in `$OUT`.
-2. A stalled worker: stop it (children first), keep its uncommitted edits, and relaunch with a
-   continuation spec that says "run every test in the foreground".
-3. A busy worker (a live test or `tsc` child with CPU): leave it and check again in 15 minutes.
+that prints a line on a new commit, on a worktree change, on new output in `$OUT`, or on the
+process exit, and a `no-progress` line after 15 minutes without any of these. On `no-progress`:
+1. List the worker's child processes (`pgrep -P <pid>`, then their children) and their CPU use.
+2. **Busy:** a live test, `tsc`, or build child that uses CPU. Leave it; check again in 15 minutes.
+3. **Stalled:** no live child process (or only idle shells) for two checks in a row, often with
+   `waiting … for 1 background task(s)` in `$OUT` while the task's process is gone. Stop it
+   (children first), keep its uncommitted edits, and relaunch with a continuation spec that says
+   "run every test in the foreground".
+A background task with a live process is not a stall.
 Record a stall and its relaunch as a ledger row.
 
 **Typecheck in workers.** `tsc` for `apps/api` and `apps/web` needs a large heap and dies with
 `JavaScript heap out of memory` at the default. Workers run `bun run --cwd apps/api typecheck:heap`
-and `bun run --cwd apps/web typecheck:heap`. The plain `typecheck` script stays for CI. Add
+and `bun run --cwd apps/web typecheck:heap`; `backend-verify` and `frontend-verify` use them too.
+A gate that wraps the plain `typecheck` (`apps/api gate`, `apps/web check`, Turbo) runs with
+`NODE_OPTIONS=--max-old-space-size=8192` in front, set by the orchestrator. The plain `typecheck`
+script stays for CI (`.github/workflows/sop-gate.yml` sets 4096). Add
 `"Bash(bun run --cwd apps/api typecheck:heap)"` and `"Bash(bun run --cwd apps/web typecheck:heap)"`
 to `CLAUDE_WORKER_TOOLS` (they also match `Bash(bun run *)`).
 

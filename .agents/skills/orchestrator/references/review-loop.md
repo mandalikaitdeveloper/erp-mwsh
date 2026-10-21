@@ -45,7 +45,8 @@ A track worktree that merged another track for module parity (an `fe` branch tha
    - any open high or medium finding → stop and list them for the user;
    - only low findings open → leave the loop and record them under "Accepted risks".
 
-   **Scope-limited final verification.** When the last round at the cap returned `REVISE` and
+   **Scope-limited final verification (Full tier only).** On Standard, round 2 is the last
+   round, so this step does not apply. When the last round at the cap returned `REVISE` and
    the author fixed every accepted finding, run one more round on the fix only:
    - Target: `git diff <last reviewed SHA>..<fix SHA>`, saved to
      `/tmp/<topic>/review-<sha>.diff`, plus the previous review file.

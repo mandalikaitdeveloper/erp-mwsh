@@ -32,8 +32,7 @@
       "Bash(codegraph impact *)",
       "Bash(codegraph affected *)",
       "Bash(bun run --cwd apps/api typecheck:heap)",
-      "Bash(bun run --cwd apps/web typecheck:heap)",
-      "Bash(NODE_OPTIONS=--max-old-space-size=8192 *)"
+      "Bash(bun run --cwd apps/web typecheck:heap)"
     ],
     "ask": [
       "Bash(git push *)",
