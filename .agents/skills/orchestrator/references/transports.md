@@ -78,9 +78,11 @@ on the process exit, and a `no-progress` line after 15 minutes without any of th
    healthy. Read the tail of its live stream and check again in 15 minutes.
 4. **Stalled (proven):** the live stream shows the agent waiting on its own background task
    (for example `waiting … for 1 background task(s)`) while that task's process is gone, or the
-   stream and the worktree are unchanged for 45 minutes in a row. Stop it (children first), keep
-   its uncommitted edits, and relaunch with a continuation spec that says "run every test in the
+   worker process itself has exited or failed. Only then stop it (children first), keep its
+   uncommitted edits, and relaunch with a continuation spec that says "run every test in the
    foreground".
+5. **45 minutes without progress** and no proof from step 4: do not stop the worker. Report it to
+   the user with the stream tail and the process list, and let the user decide.
 A missing child process alone is not a stall; a background task with a live process is not one.
 Record a stall and its relaunch as a ledger row.
 
