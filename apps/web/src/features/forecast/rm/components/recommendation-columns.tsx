@@ -78,20 +78,30 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     group?: string;
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const isTester = options.group === "TESTER";
+    const anchorLeadingColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
+        { id: "anchor_group", header: "Grup", cell: ({ row }) => <span className="text-xs font-semibold">{row.original.planning?.anchor?.group_name ?? "—"}</span> },
+        { id: "anchor_role", header: "Peran", cell: ({ row }) => {
+            const anchor = row.original.planning?.anchor;
+            if (!anchor) return <span className="text-xs">—</span>;
+            return <div className="flex flex-col gap-1">
+                <span className="text-xs">{RM_ANCHOR_ROLE_LABELS[anchor.role]}</span>
+                {anchor.role === "ANCHOR" && anchor.anchor_overridden && (
+                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-[9px] text-warning">Anchor di-override</Badge>
+                )}
+            </div>;
+        } },
+    ] : [];
+    const anchorMetricColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
+        { id: "anchor_sheets", header: "Lembar", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.sheets ?? null} /> },
+        { id: "anchor_packs", header: "Pack", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.packs ?? null} /> },
+        { id: "anchor_paired_fg_stock", header: "Stok FG pasangan", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.paired_fg_stock ?? null} /> },
+    ] : [];
+    const anchorCoverageColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
+        { id: "anchor_coverage_months", header: "Coverage (bln)", cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{row.original.planning?.anchor?.coverage_months != null ? `${formatQuantity(row.original.planning.anchor.coverage_months)} bln` : "—"}</span> },
+    ] : [];
+
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
-        ...(isTester ? [
-            { id: "anchor_group", header: "Grup", cell: ({ row }) => <span className="text-xs font-semibold">{row.original.planning?.anchor?.group_name ?? "—"}</span> },
-            { id: "anchor_role", header: "Peran", cell: ({ row }) => {
-                const anchor = row.original.planning?.anchor;
-                if (!anchor) return <span className="text-xs">—</span>;
-                return <div className="flex flex-col gap-1">
-                    <span className="text-xs">{RM_ANCHOR_ROLE_LABELS[anchor.role]}</span>
-                    {anchor.role === "ANCHOR" && anchor.anchor_overridden && (
-                        <Badge variant="outline" className="border-warning/40 bg-warning/10 text-[9px] text-warning">Anchor di-override</Badge>
-                    )}
-                </div>;
-            } },
-        ] : []),
+        ...anchorLeadingColumns,
         { id: "rm_name", enableHiding: false, header: "Material", size: 220, cell: ({ row }) => <div className="w-52 max-w-52 whitespace-normal [overflow-wrap:anywhere]">
             <Can perm={PERMISSIONS.forecastRecipe.read} fallback={<p className="text-sm font-bold text-foreground">{row.original.rm_name}</p>}>
                 <Link to="/forecast/recipe/materials/$rm_slug" params={{ rm_slug: row.original.rm_slug }}
@@ -117,11 +127,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         })}</div> },
         { id: "lead_time", header: "LT", cell: ({ row }) => <div><Quantity value={row.original.lead_time} /><p className="text-[9px] text-muted-foreground">Hari</p></div> },
         { id: "forecast-values", header: () => <div><span className="text-[9px] font-bold uppercase">Needs Buy</span><p className="text-[9px] font-normal text-muted-foreground">{options.periods.length} bulan{!options.readOnly && <Can perm={PERMISSIONS.forecastRm.adjust}> · klik untuk ubah</Can>}</p><MonthLabels periods={options.periods} /></div>, size: options.periods.length * 88, cell: ({ row }) => <NeedCells row={row.original} periods={options.periods} readOnly={options.readOnly} onEdit={options.readOnly ? undefined : options.onEditNeed} /> },
-        ...(isTester ? [
-            { id: "anchor_sheets", header: "Lembar", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.sheets ?? null} /> },
-            { id: "anchor_packs", header: "Pack", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.packs ?? null} /> },
-            { id: "anchor_paired_fg_stock", header: "Stok FG pasangan", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.paired_fg_stock ?? null} /> },
-        ] : []),
+        ...anchorMetricColumns,
         { id: "total_need", enableHiding: false, header: () => <FormulaHeader title="Total Need" formula="Total Need = Σ kebutuhan efektif dalam horizon RM" description="Menjumlahkan kebutuhan dari periode mulai sesuai horizon yang dipilih per RM. Override manual, termasuk nol, menggantikan kebutuhan sumber." />, cell: ({ row }) => {
             const planning = row.original.planning;
             if (!planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
@@ -150,9 +156,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             return <Button variant="ghost" key={`${period.year}-${period.month}`} type="button" disabled={!options.onOpenPoCell} aria-label={`Open PO ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}: ${formatRmQuantity(quantity)}`} onClick={() => options.onOpenPoCell?.(row.original, period)} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-card px-2 py-1.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="text-sm font-bold tabular-nums">{formatRmQuantity(quantity)}</span></Button>;
         })}</div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
-        ...(isTester ? [
-            { id: "anchor_coverage_months", header: "Coverage (bln)", cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{row.original.planning?.anchor?.coverage_months != null ? `${formatQuantity(row.original.planning.anchor.coverage_months)} bln` : "—"}</span> },
-        ] : []),
+        ...anchorCoverageColumns,
         { id: "workorder", header: "Work Order", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity } = row.original;
             const label = status && quantity !== null ? `${status}: ${formatRmQuantity(quantity)}` : "Buat WO";
