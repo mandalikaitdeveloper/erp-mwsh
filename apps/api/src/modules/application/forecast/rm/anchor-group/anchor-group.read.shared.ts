@@ -86,6 +86,22 @@ export const evaluateStoredGroups = async (
     return new Map(checks.map((group) => [group.id, evaluateGroupItems(group.items, lines)]));
 };
 
+/** Anchor group figures of one RM of a valid group, for the planning row `anchor` object. */
+export type RmPlanningSourceAnchor = {
+    role: "ANCHOR" | "MEMBER";
+    groupId: number;
+    groupName: string;
+    /** Anchor sheets per read month (anchor row: from the uncovered member need; member row: the member's own share). */
+    sheets: number[];
+    packs: number[];
+    /** Member: its FG opening stock. Anchor: Σ member FG stock in sheets (AC9). */
+    pairedFgStock: number;
+    /** Anchor only: anchor stock in sheets ÷ mean monthly anchor sheets; null when the mean is 0. */
+    coverageMonths: number | null;
+    /** Member only: the member RM need per month that its stock and open PO do not cover (BR8). */
+    uncovered: number[];
+};
+
 export type AnchorPreviewSourceEntry = {
     monthly: Prisma.Decimal[];
     anchor?: { sheets: number[]; packs: number[]; uncovered: number[] };

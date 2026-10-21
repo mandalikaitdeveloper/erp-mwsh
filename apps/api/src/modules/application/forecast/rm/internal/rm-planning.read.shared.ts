@@ -1,6 +1,6 @@
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ResponseRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import type { RmPlanningSourceAnchor } from "./rm-planning.source.shared.js";
+import type { RmPlanningSourceAnchor } from "../anchor-group/anchor-group.read.shared.js";
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { calculatePlanning } from "./rm-planning.utils.js";
