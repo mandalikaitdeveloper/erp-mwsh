@@ -176,7 +176,7 @@ export function AnchorGroupFormDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+            <DialogContent className="max-h-[90vh] max-w-2xl overflow-x-hidden overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">
                         {isEdit ? "Edit Grup Anchor" : "Tambah Grup Anchor"}
@@ -188,7 +188,7 @@ export function AnchorGroupFormDialog({
 
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
 
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
                         <InputForm
                             name="name"
                             label="Nama Grup"
@@ -196,7 +196,7 @@ export function AnchorGroupFormDialog({
                             required
                         />
 
-                        <div className="flex flex-col gap-1.5">
+                        <div className="flex min-w-0 flex-col gap-1.5">
                             <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
                                 Anchor RM <span className="text-destructive">*</span>
                             </Label>
@@ -291,9 +291,9 @@ export function AnchorGroupFormDialog({
                                     return (
                                         <div
                                             key={field.id}
-                                            className="flex flex-col gap-2 rounded-md border border-border bg-card p-2 md:flex-row md:items-center"
+                                            className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-card p-2 md:flex-row md:items-start"
                                         >
-                                            <div className="flex-1">
+                                            <div className="min-w-0 flex-1">
                                                 <Controller
                                                     control={form.control}
                                                     name={`members.${idx}.rm_slug`}
@@ -319,7 +319,7 @@ export function AnchorGroupFormDialog({
                                                 />
                                             </div>
 
-                                            <div className="w-full md:w-44">
+                                            <div className="w-full shrink-0 md:w-36">
                                                 <Controller
                                                     control={form.control}
                                                     name={`members.${idx}.yield_per_anchor_unit`}
@@ -346,7 +346,7 @@ export function AnchorGroupFormDialog({
                                                 size="icon"
                                                 aria-label="Hapus member"
                                                 onClick={() => remove(idx)}
-                                                className="size-8 text-destructive hover:bg-destructive/10"
+                                                className="size-9 shrink-0 self-end text-destructive hover:bg-destructive/10 md:self-start"
                                             >
                                                 <Trash2 className="size-4" />
                                             </Button>

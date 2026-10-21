@@ -43,7 +43,7 @@ export function AnchorGroupPreviewDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl">
+            <DialogContent className="max-h-[90vh] max-w-2xl overflow-x-hidden overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-bold text-foreground">
                         Preview {preview?.group_name || groupName || "Grup Anchor"} — {titleMonth} {year}
@@ -120,7 +120,7 @@ export function AnchorGroupPreviewDialog({
                             <Table>
                                 <TableHeader className="bg-muted">
                                     <TableRow>
-                                        <TableHead className="text-[9px] uppercase">Member</TableHead>
+                                        <TableHead className="w-1/2 text-[9px] uppercase">Member</TableHead>
                                         <TableHead className="text-right text-[9px] uppercase">Demand FG (pcs)</TableHead>
                                         <TableHead className="text-right text-[9px] uppercase">Kebutuhan RM (pcs)</TableHead>
                                         <TableHead className="text-right text-[9px] uppercase">Lembar</TableHead>
@@ -136,7 +136,7 @@ export function AnchorGroupPreviewDialog({
                                     ) : (
                                         preview.members.map((member) => (
                                             <TableRow key={member.rm_slug}>
-                                                <TableCell className="text-xs font-medium text-foreground">
+                                                <TableCell className="whitespace-normal break-words text-xs font-medium text-foreground">
                                                     <div>{member.rm_name}</div>
                                                     {member.rm_barcode && (
                                                         <div className="font-mono text-[10px] text-muted-foreground">
