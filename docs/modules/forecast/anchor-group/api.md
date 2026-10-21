@@ -19,6 +19,7 @@ Changed endpoints (additive, H06):
 | Method | Path | Change | Status |
 |---|---|---|---|
 | GET | `/api/app/forecast/rm`, `/planning/report`, `/export`; POST `/report/print`, `/report/csv` | `group=TESTER` accepted in both modes. Group RM use the FG forecast path (README BR7). Planning rows get an optional `anchor` object: role, group id and name, sheets, packs, paired FG stock, coverage months, `anchor_overridden` | planned |
+| GET | `/api/app/forecast/rm/:rm_slug` | A group RM uses the group projection in both modes and needs no RM run (flow → Detail read) | planned |
 | GET | `/api/app/forecast/rm/settings` | Returns the `TESTER` row | planned |
 
 No change to the override routes, the recipe routes, the RM routes, or the RM engine run.

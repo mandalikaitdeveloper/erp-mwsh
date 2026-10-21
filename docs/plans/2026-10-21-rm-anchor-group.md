@@ -6,78 +6,91 @@ Modules: [forecast / anchor-group](../modules/forecast/anchor-group/README.md)
 ## Change brief
 
 Add anchor groups to Forecast Settings and a `TESTER` tab to Recommendation. An anchor group
-holds a base RM (Kertas Absorb), its sheet conversion, and member RM (Kertas Tester) with a
-yield per sheet. In `FG_BOM` mode the anchor need comes from the uncovered member need, not from
-the recipe anchor line. This replaces the legacy barcode prefixes and literal factors.
+holds a base RM (Kertas Absorb) with its sheet conversion, and member RM (Kertas Tester) with a
+yield per sheet. The RM of a valid group always use the FG forecast path, in both modes, as in
+legacy. The anchor need comes from the uncovered member need, not from the recipe anchor line.
+This replaces the legacy barcode prefixes and literal factors.
 
-Design: [README](../modules/forecast/anchor-group/README.md) (BR1–BR13, AC1–AC11, AB1–AB6),
-[data](../modules/forecast/anchor-group/data.md), [flow](../modules/forecast/anchor-group/flow.md),
-[api](../modules/forecast/anchor-group/api.md), [ui](../modules/forecast/anchor-group/ui.md).
-DESIGN review approved at `3487c841` (r5).
+Design: [README](../modules/forecast/anchor-group/README.md) (BR1–BR13 with BR5b and BR6a,
+AC1–AC11 with AC5a, AB1–AB6), [data](../modules/forecast/anchor-group/data.md),
+[flow](../modules/forecast/anchor-group/flow.md), [api](../modules/forecast/anchor-group/api.md),
+[ui](../modules/forecast/anchor-group/ui.md). DESIGN reviews in `docs/reviews/2026-10-21-rm-anchor-group-design-r*.md`.
 
-Non-goals: `RM_ENGINE` mode and the RM run, recipe edits, an override cascade, a formula
-engine, an endpoint for `paired_fg_id`, a change of the committed seed fixtures (local trial
-data stays in `erp_v1` only).
+Non-goals: a change to the RM engine run or the RM history, recipe edits, an override cascade, a
+new demand source (no outlet usage mode), a formula engine, an endpoint for `paired_fg_id`, a
+change of the committed seed fixtures (local trial data stays in `erp_v1`).
 
 ## Tasks
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | contract | migration | `apps/api/prisma/schema.prisma` (`RmAnchorGroup`, `RmAnchorGroupItem`, enums `RmAnchorRole`, `RmAnchorDemandMode`, `RmPlanningGroup` + `TESTER`), `apps/api/prisma/migrations/<ts>_rm_anchor_groups/migration.sql` (CHECKs, partial unique index, see N1) | `backend-database` | D01, D11, D13, L014 | Two phases (`orchestrator` O4). From `apps/api`: `migrate deploy` and `migrate status` on the track dev db; `bunx prisma generate`; `migrate deploy` on the track test db; `bun run test:migration` | – |
-| T2 | contract | shared contract | `packages/shared/src/forecast/rm/anchor-group.schema.ts`, `anchor-group.schema.test.ts`, `packages/shared/src/forecast/rm/rm-planning.schema.ts` (+`TESTER`, optional `anchor` row object), `rm-planning.schema.test.ts`, `packages/shared/src/forecast/rm/index.ts`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` (`forecast:rm:anchor-groups`) | `backend-module`, `backend-auth` | H01, H03, H06, S01, S10, BR1–BR4 | `cd packages/shared && bun test src/forecast/rm` (bounds, strict body, one anchor, 1–200 members, usage fields per mode fail first); `bun run --cwd packages/shared gate`; `bun run check:parity` | T1 |
-| T3 | be | service | `apps/api/src/modules/application/forecast/rm/anchor-group/anchor-group.{schema,service}.ts`, `apps/api/src/test/forecast/rm/anchor-group/anchor-group.service.test.ts` | `backend-module`, `backend-database`, `backend-testing` | A04, A05, D03, D12, D13, E01, BR5, BR5b, BR6 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/anchor-group.service.test.ts` (AC5 cases, AB2 and AB3 parallel tests fail first) | T2 |
-| T4 | be | endpoint | `anchor-group.{controller,route}.ts`, `forecast/rm/rm-forecast.route.ts` (mount `/anchor-groups`), `apps/api/prisma/seed-data/rbac.ts` (grant), `apps/api/src/test/forecast/rm/anchor-group/anchor-group.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02 (activity log), H05, AC10 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/` (401, 403, AC10 read keys, AB1 fail first); `bun run --cwd apps/web typecheck` | T3 |
-| T5 | be | service | `forecast/rm/anchor-group/anchor-group.calc.utils.ts` (pure: usage product, coverage allocation, sheets, packs, stock unit, guard), `apps/api/src/test/forecast/rm/anchor-group/anchor-group.calc.utils.test.ts` | `backend-testing`, `backend-database` | S12, BR7, BR8, BR12 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/anchor-group.calc.utils.test.ts` (AC1, AC2, AC4 both cases, AC9, AC11 fail first) | T2 |
-| T6 | be | service | `forecast/rm/internal/rm-planning.source.shared.ts`, `forecast/rm/anchor-group/anchor-group.read.shared.ts` (validity BR6a, member source, anchor source), `apps/api/src/test/forecast/rm/rm-planning.source.test.ts`, `apps/api/src/test/forecast/rm/anchor-group/anchor-group.read.test.ts` | `backend-database`, `backend-testing` | D09, N1–N3, BR5b, BR6a, BR9, BR10, BR13 | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.source.test.ts src/test/forecast/rm/anchor-group/anchor-group.read.test.ts` (AC3, AC5a, AC7 fail first); existing `rm-planning.source.test.ts` cases stay green | T5, T3 |
-| T7 | be | service | `forecast/rm/internal/rm-planning.scope.shared.ts`, `rm-planning.read.shared.ts`, `rm-planning.report.shared.ts`, `rm-forecast.read.shared.ts` (anchor row object, `TESTER` only in `FG_BOM`), `forecast/rm/internal/rm-recommendation-settings.shared.ts`, `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `rm-planning.read.test.ts`, `rm-planning.report.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing`, `export-csv`, `print-report` | D05, D09, D10, H06, BR11, see N2 | `bun run --cwd apps/api test src/test/forecast/rm/` (AC6 list, count, search, sort, report, export; AC8 equality in `RM_ENGINE` fail first) | T6 |
-| T8 | be | endpoint | `anchor-group.{controller,route}.ts` (preview), `anchor-group.read.shared.ts`, `anchor-group.routes.test.ts` | `backend-endpoint`, `backend-testing` | H05, D09, flow → Preview | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/` (preview 400, 404, 409 `RM_ENGINE`, 409 invalid group fail first) | T7 |
-| T9 | be | jobs | `apps/api/scripts/backfill-paired-rm.ts`, `apps/api/src/test/scripts/backfill-paired-rm.test.ts`, `apps/api/package.json` (script `backfill:paired-rm`) | `backend-database`, `backend-testing` | D12, D14, flow → One-off script | `bun run --cwd apps/api test src/test/scripts/backfill-paired-rm.test.ts` (dry run writes 0 rows; ambiguous case, deleted case, Others case skipped; apply guard `paired_fg_id IS NULL` fail first) | T1 |
-| T10 | fe | api-client | `apps/web/src/features/forecast/settings/anchor-group.{service,queries}.ts`, `use.anchor-group.ts`, `apps/web/src/test/forecast/settings/anchor-group.service.test.ts`, `use.anchor-group.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FT02, FQ01, FQ07 | `bun run --cwd apps/web test:logic src/test/forecast/settings/anchor-group` (exact `apiFetch` calls, invalidation on create, update, delete fail first) | T2 |
-| T11 | fe | form | `apps/web/src/features/forecast/settings/components/anchor-group-section.tsx`, `anchor-group-form-dialog.tsx`, `anchor-group-preview-dialog.tsx`, `anchor-group-form.schema.ts`, `settings-sidebar.tsx`, `use.settings.ts` (section `anchor`), `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/forecast/settings/components/anchor-group-*.test.tsx`, `apps/web/src/test/rbac/permission-scopes.test.ts` | `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FF01–FF05, FS01, FU01, DS-N01–N04, FD04 | `bun run --cwd apps/web test:ui src/test/forecast/settings/components/anchor-group` (409 mapped to member row, usage fields only for `OUTLET_USAGE`, no create control without the key fail first); `bun run --cwd apps/web test:logic src/test/rbac/permission-scopes.test.ts`; `visual: /forecast/settings?section=anchor` | T10 |
-| T12 | fe | ui | `apps/web/src/features/forecast/rm/components/planning-columns.tsx`, `recommendation-columns.tsx`, `need-override-dialog.tsx`, `index.tsx`, `planning-navigation.ts`, `apps/web/src/components/layout/sidebar.config.ts` (menu "Kertas Tester"), `apps/web/src/test/forecast/rm/components/*.test.tsx`, `apps/web/src/test/forecast/rm/planning-navigation.test.ts` | `frontend-ui`, `frontend-route`, `frontend-testing` | FD04, FU06, DS-xxx, H06 | `bun run --cwd apps/web test:ui src/test/forecast/rm/components` (group and role columns, "Anchor di-override" badge, tab hidden in `RM_ENGINE` fail first); `bun run --cwd apps/web test:logic src/test/forecast/rm/planning-navigation.test.ts`; `visual: /forecast/rm?group=TESTER` | T2 |
-| T13 | docs | docs | `docs/modules/forecast/anchor-group/` (status `implemented`), `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (folder Forecast → Anchor groups), `docs/testing/forecast-anchor-group-fe-uit.md` | `module-documentation` | – | links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T8, T9, T11, T12 |
+| T1 | contract | migration | `apps/api/prisma/schema.prisma` (`RmAnchorGroup`, `RmAnchorGroupItem`, enum `RmAnchorRole`, `RmPlanningGroup` + `TESTER`), `apps/api/prisma/migrations/<ts>_rm_anchor_groups/migration.sql` (see N1) | `backend-database` | D01, D11, D13 | Two phases (`orchestrator` O4). From `apps/api`: `migrate deploy` and `migrate status` on the contract dev db; `bunx prisma generate`; `migrate deploy` on the contract test db; `bun run test:migration` | – |
+| T2 | contract | tests | `apps/api/src/test/migration/rm-anchor-groups.migration.test.ts` | `backend-database`, `backend-testing` | D13, T01 | `bun run --cwd apps/api test:migration` — raw SQL inserts prove: CHECK on yield per role and bounds, unique `rm_id`, partial unique anchor per group, group delete cascades items, RM delete restricted (fail first on an empty migration) | T1 |
+| T3 | contract | shared contract | `packages/shared/src/forecast/rm/anchor-group.schema.ts`, `anchor-group.schema.test.ts`, `rm-planning.schema.ts` (+`TESTER`, optional `anchor` row object), `rm-planning.schema.test.ts`, `packages/shared/src/forecast/rm/index.ts`, `packages/shared/src/enums.ts` (`RM_ANCHOR_ROLES`), `packages/shared/src/rbac/permissions.ts` (`forecast:rm:anchor-groups`) | `backend-module`, `backend-auth` | H01, H03, H06, S01, S10 | `cd packages/shared && bun test src/forecast/rm` (bounds, strict body, one anchor, 1–200 unique members, yield per role fail first); `bun run --cwd packages/shared gate`; `bun run check:parity` | T1 |
+| T4 | contract | compat | `apps/web/src/features/forecast/rm/use.recommendation-settings.ts` (label `TESTER` → "Kertas Tester"), `apps/web/src/features/forecast/rm/planning-report.ts` and `apps/web/src/features/forecast/rm/components/index.tsx` (title), `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts:545` (report title), `apps/api/src/modules/application/forecast/rm/recommendation-settings/recommendation-settings.service.ts` (comment) | `frontend-api-client`, `backend-endpoint` | H06, H07 | `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web test:logic src/test/forecast/rm/use.recommendation-settings.test.tsx src/test/forecast/rm/planning-report.test.ts`. Contract SHA is recorded after this task | T3 |
+| T5 | be | tests | `apps/api/src/test/setup.ts` (delete `rmAnchorGroupItem` and `rmAnchorGroup` before `rawMaterial`) | `backend-testing` | T04 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/anchor-group.service.test.ts` passes twice in a row with a group left over from the first run | T4 |
+| T6 | be | service | `apps/api/src/modules/application/forecast/rm/anchor-group/anchor-group.{schema,service}.ts`, `apps/api/src/test/forecast/rm/anchor-group/anchor-group.service.test.ts` | `backend-module`, `backend-database`, `backend-testing` | A04, A05, D03, D12, D13, E01 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/anchor-group.service.test.ts` (AC5 cases, 404 before 409, AB2 and AB3 parallel tests fail first) | T5 |
+| T7 | be | endpoint | `anchor-group.{controller,route}.ts`, `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts` (mount `/anchor-groups`), `apps/api/prisma/seed-data/rbac.ts` (grant), `apps/api/src/test/forecast/rm/anchor-group/anchor-group.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, H05 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/` (401, 403, AC10 read keys, AB1, AB5 fail first) | T6 |
+| T8 | be | service | `apps/api/src/modules/application/forecast/rm/anchor-group/anchor-group.calc.utils.ts` (pure: coverage allocation, sheets, packs, stock unit, FG stock equivalent, guard), `apps/api/src/test/forecast/rm/anchor-group/anchor-group.calc.utils.test.ts` | `backend-testing` | S12, BR8, BR12 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/anchor-group.calc.utils.test.ts` (AC1, AC4 both cases, AC9, AC11 fail first) | T5 |
+| T9 | be | service | `apps/api/src/modules/application/forecast/rm/anchor-group/anchor-group.read.shared.ts` (validity BR6a, dependency expansion, member and anchor source), `apps/api/src/modules/application/forecast/rm/internal/rm-planning.source.shared.ts`, `apps/api/src/test/forecast/rm/anchor-group/anchor-group.read.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.source.test.ts` | `backend-database`, `backend-testing` | D09, S12, BR5b, BR6a, BR7, BR9, BR10, BR13 (see N2, N3) | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/anchor-group.read.test.ts src/test/forecast/rm/rm-planning.source.test.ts`. Fail first: AC2 (manual FG forecast minus FG stock), AC3, AC5a, AC7; BR9 member plus non-member need on one anchor; BR13 config edit changes the next read while saved overrides and Work Orders keep their values; anchor-only `rmIds` read equals the whole-group read. Existing source cases stay green | T6, T8 |
+| T10 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.scope.shared.ts`, `rm-planning.read.shared.ts`, `rm-planning.report.shared.ts`, `rm-forecast.read.shared.ts` (group RM use the FG path in both modes, `anchor` row object), `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `rm-planning.read.test.ts`, `rm-planning.report.test.ts`, `rm-forecast.read.shared.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing`, `export-csv`, `print-report` | D05, D09, D10, H06, BR7, BR11 (see N2) | `bun run --cwd apps/api test src/test/forecast/rm/` — fail first: AC6 (list, count, search by RM and group name, sort, detail, report, export, pagination with an anchor-only page); AC6 in both modes; AC6a open PO outside the horizon; AC6b detail without an RM run; AC8 in `RM_ENGINE` (group RM equal `FG_BOM`, other RM equal engine values, run output and history unchanged) | T9 |
+| T11 | be | endpoint | `anchor-group.{controller,route}.ts` (preview), `anchor-group.read.shared.ts`, `anchor-group.routes.test.ts` | `backend-endpoint`, `backend-testing` | H05, D09 | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/` (preview 200 in both modes, 400, 404, 409 invalid group fail first) | T10 |
+| T12 | be | jobs | `apps/api/scripts/backfill-paired-rm.ts`, `apps/api/src/test/scripts/backfill-paired-rm.test.ts`, `apps/api/package.json` (script `backfill:paired-rm`) | `backend-database`, `backend-testing` | D12, D14 | `bun run --cwd apps/api test src/test/scripts/backfill-paired-rm.test.ts` (dry run writes 0 rows; ambiguous, deleted, Others, and grouped candidates skipped; apply update guarded by `paired_fg_id IS NULL` fail first) | T5 |
+| T13 | fe | api-client | `apps/web/src/features/forecast/settings/anchor-group.{service,queries}.ts`, `use.anchor-group.ts`, `apps/web/src/test/forecast/settings/anchor-group.service.test.ts`, `anchor-group.queries.test.ts`, `use.anchor-group.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FT02, FQ01, FQ07 | `bun run --cwd apps/web test:logic src/test/forecast/settings/anchor-group.service.test.ts src/test/forecast/settings/anchor-group.queries.test.ts src/test/forecast/settings/use.anchor-group.test.tsx` (exact `apiFetch` calls, query keys, invalidation on create, update, delete fail first) | T4 |
+| T14 | fe | form | `apps/web/src/features/forecast/settings/anchor-group-form.schema.ts`, `apps/web/src/features/forecast/settings/components/anchor-group-section.tsx`, `anchor-group-form-dialog.tsx`, `anchor-group-preview-dialog.tsx`, `settings-sidebar.tsx`, `settings-page.tsx` (panel in engine MODEL and PERCENTAGE), `apps/web/src/features/forecast/settings/use.settings.ts` (section `anchor`), `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/forecast/settings/anchor-group-form.schema.test.ts`, `apps/web/src/test/forecast/settings/components/anchor-group-section.test.tsx`, `anchor-group-form-dialog.test.tsx`, `apps/web/src/test/rbac/permission-scopes.test.ts` | `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FF01, FF05, FS01, FU01, DS-N01, DS-N02, DS-N03, DS-N04, FD04 | `bun run --cwd apps/web test:logic src/test/forecast/settings/anchor-group-form.schema.test.ts src/test/rbac/permission-scopes.test.ts` (form-to-DTO conversion, bounds); `bun run --cwd apps/web test:ui src/test/forecast/settings/components/anchor-group-section.test.tsx src/test/forecast/settings/components/anchor-group-form-dialog.test.tsx` (409 mapped to the member row, no create control without the key, panel shown for both engines and for the deep link `?section=anchor` fail first); `visual: /forecast/settings?section=anchor` | T13 |
+| T15 | fe | ui | `apps/web/src/features/forecast/rm/components/planning-columns.tsx`, `recommendation-columns.tsx`, `need-override-dialog.tsx`, `index.tsx`, `apps/web/src/features/forecast/rm/planning-navigation.ts`, `apps/web/src/components/layout/sidebar.config.ts` (menu "Kertas Tester"), `apps/web/src/test/forecast/rm/components/planning-columns.test.tsx`, `need-override-dialog.test.tsx`, `apps/web/src/test/forecast/rm/planning-navigation.test.ts` | `frontend-ui`, `frontend-route`, `frontend-testing` | FD04, FU06, DS-N01, H06 | `bun run --cwd apps/web test:ui src/test/forecast/rm/components/planning-columns.test.tsx src/test/forecast/rm/components/need-override-dialog.test.tsx` (group and role columns, sheets and packs, "Anchor di-override" badge, anchor override text fail first); `bun run --cwd apps/web test:logic src/test/forecast/rm/planning-navigation.test.ts` (tab `TESTER` in both modes); `visual: /forecast/rm?group=TESTER` | T4 |
+| T16 | docs | docs | `docs/modules/forecast/anchor-group/` (status `implemented`), `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (Forecast → Anchor groups), `docs/testing/forecast-anchor-group-fe-uit.md` | `module-documentation` | – | links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T11, T12, T14, T15 |
+
+Business rule → verification map (L007): BR1–BR4 → T2, T3; BR5, BR5b, BR6 → T6 (AC5); BR6a →
+T9 (AC5a); BR7 → T9 (AC2), T10 (AC8); BR8 → T8 (AC4); BR9 → T9; BR10 → T9 (AC7); BR11 → T10
+(AC6, AC6a, AC6b); BR12 → T8 (AC11); BR13 → T9. AB1, AB5 → T7; AB2, AB3 → T6; AB6 → T8.
 
 Notes (only decisions a skill template cannot show):
-- N1: `prisma migrate dev` does not write CHECK constraints or the partial unique index. Phase A
-  creates the migration with `--create-only`. Phase B appends the CHECKs from data.md and the
-  index `rm_anchor_group_items_one_anchor` on `group_id` where `role = 'ANCHOR'`. Declare the
-  index in `schema.prisma` too (L014), so a later `migrate dev` proposes no drop.
-- N2: one batched query loads every group and item with validity per request. The scope SQL
-  joins that set once. No query per row or per group (D09).
-- N3: `loadRmPlanningSource` keeps its signature. A new step after `loadBomProjection` removes
-  the anchor lines of member FG of valid groups and adds the group anchor need. `RM_ENGINE` code
-  paths do not call it (AC8).
-- N4: the FE tab and the settings section type against the `@erp/shared` DTOs from T2. Run
-  `bun run check:parity` without `--strict` in the `fe` worktree; O7 runs `--strict`.
+- N1: `prisma migrate dev` does not write CHECK constraints. Phase A creates the migration with
+  `--create-only`. Phase B appends the CHECKs from data.md. Declare the partial unique index in
+  `schema.prisma` (`@@unique([group_id], where: raw("role = 'ANCHOR'"), map: "rm_anchor_group_items_one_anchor")`)
+  so a later `migrate dev` proposes no drop (lesson L014).
+- N2: one batched query per request loads every group, its items, and the validity inputs. The
+  scope SQL and the source join that set once. No query per row or per group (D09).
+- N3: `loadRmPlanningSource` gets a step before the recipe query: expand `rmIds` with every RM
+  of each valid group that one of them belongs to. Then it calls `loadBomProjection` as today,
+  removes the anchor lines of member FG, and adds the group anchor need. The read calls this
+  path for group RM in both modes. The RM engine run and `fetchBomSalesMap` are not changed.
+- N4: the `fe` track types against the `@erp/shared` DTOs from T3. Run `bun run check:parity`
+  without `--strict` in the `fe` worktree; O7 runs `--strict`.
 
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | claude:claude-opus-5-5 (main executor) | `feature/rm-paper-tester` (this checkout) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/forecast/rm/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
-| be | claude:claude-opus-5-5 (main executor) | `../ERP-FLAMBOYAN-rm-paper-tester-be` · `feature/rm-paper-tester-be` | `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/test/forecast/rm/`, `apps/api/src/test/scripts/backfill-paired-rm.test.ts`, `apps/api/scripts/backfill-paired-rm.ts`, `apps/api/package.json`, `apps/api/prisma/seed-data/rbac.ts`; after the contract SHA also the contract paths | `apps/web/` |
-| fe | claude:claude-opus-5-5 (parallel executor) | `../ERP-FLAMBOYAN-rm-paper-tester-fe` · `feature/rm-paper-tester-fe` | `apps/web/src/features/forecast/settings/`, `apps/web/src/features/forecast/rm/`, `apps/web/src/test/forecast/settings/`, `apps/web/src/test/forecast/rm/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/rbac/permission-scopes.test.ts` | `apps/api/`, `packages/` |
+| contract | claude:sonnet (main executor) | `feature/rm-paper-tester` (this checkout) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/rm-anchor-groups.migration.test.ts`, `packages/shared/src/forecast/rm/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts`, the T4 compat lines only (`use.recommendation-settings.ts`, `planning-report.ts`, `components/index.tsx` title, `rm-forecast.service.ts:545`, `recommendation-settings.service.ts` comment). No route (flow §6.2) | other `apps/web/` and `apps/api/src/` paths |
+| be | claude:sonnet (main executor) | `../ERP-FLAMBOYAN-rm-paper-tester-be` · `feature/rm-paper-tester-be` | `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/test/forecast/rm/`, `apps/api/src/test/setup.ts`, `apps/api/src/test/scripts/backfill-paired-rm.test.ts`, `apps/api/scripts/backfill-paired-rm.ts`, `apps/api/package.json`, `apps/api/prisma/seed-data/rbac.ts`; after the contract SHA also the contract paths | `apps/web/` |
+| fe | agy:gemini-3.8-flash-high (parallel executor) | `../ERP-FLAMBOYAN-rm-paper-tester-fe` · `feature/rm-paper-tester-fe` | `apps/web/src/features/forecast/settings/`, `apps/web/src/features/forecast/rm/`, `apps/web/src/test/forecast/settings/`, `apps/web/src/test/forecast/rm/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/rbac/permission-scopes.test.ts` | `apps/api/`, `packages/` |
 | docs | orchestrator (this session) | `feature/rm-paper-tester`, after the tracks merge | `docs/modules/forecast/`, `docs/prd/README.md`, Postman collection, `docs/testing/forecast-anchor-group-fe-uit.md`, the plan's ledger | `apps/*/src/`, `packages/` |
+
+The contract track writes the T4 compat lines before the contract SHA. After the SHA, `fe` owns
+those web files and `be` owns those api files.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, 2026-10-21 11:26 WIB)
 - Transport: `cli`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6.1-sol`, effort medium (user choice 2026-10-21)
-- Main executor (contract + be): `claude:claude-opus-5-5`
-- Parallel executors (fe, be-<module>, or `none`): fe = `claude:claude-opus-5-5`
+- Main executor (contract + be): `claude:sonnet` (user choice 2026-10-21)
+- Parallel executors: fe = `agy:gemini-3.8-flash-high` with `--dangerously-skip-permissions`, only in the fe worktree (user approval 2026-10-21 11:38 WIB)
 - Code reviewer: `codex:gpt-6.1-sol`, effort medium (user choice 2026-10-21)
 - Review cap: 5
 - Cost cap per Claude worker launch: USD 15
 - Finish: stop before push
 - GitHub tracking: no
 - Team mode: solo
+- Unattended commands approved for this session (user, 2026-10-21 11:38 WIB): `git worktree add`/`remove`, `git merge`, `bunx prisma migrate dev --create-only`, `bunx prisma migrate deploy`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (proposal: contract and be `flamboyan_rm_tester_be` / `flamboyan_rm_tester_be_test`, `REDIS_DB` 3; fe Vitest only, no database)
+- Environment per track: contract and be — dev db `flamboyan_rm_tester_be`, test db `flamboyan_rm_tester_be_test`, `REDIS_DB` 3, API port 3000 (be only); fe — Vitest only, no database, Vite port 3002 for visual checks (user approval of the databases 2026-10-21 11:38 WIB)
 
 ## Ledger
 
@@ -85,8 +98,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| DESIGN r1 | – | codex:gpt-6.1-sol (medium) | `04bcaf46` | `codex exec -s read-only` | 0 | REVISE, `docs/reviews/2026-10-21-rm-anchor-group-design-r1.md` |
-| DESIGN r2 | – | codex:gpt-6.1-sol (medium) | `9828d308` | `codex exec -s read-only` | 0 | REVISE, `…-design-r2.md` |
-| DESIGN r3 | – | codex:gpt-6.1-sol (medium) | `8fb39f1d` | `codex exec -s read-only` | 0 | REVISE, `…-design-r3.md` |
-| DESIGN r4 | – | codex:gpt-6.1-sol (medium) | `dd89f465` | `codex exec -s read-only` | 0 | REVISE, `…-design-r4.md` |
-| DESIGN r5 | – | codex:gpt-6.1-sol (medium) | `3487c841` | `codex exec -s read-only` | 0 | APPROVED, `…-design-r5.md` |
+| DESIGN r1–r5 | – | codex:gpt-6.1-sol (medium) | `04bcaf46` … `3487c841` | `codex exec -s read-only` | 0 | r5 APPROVED, `docs/reviews/2026-10-21-rm-anchor-group-design-r1..r5.md` |
+| PLAN r1 | – | codex:gpt-6.1-sol (medium) | `11578701` | `codex exec -s read-only` | 0 | REVISE P1–P9, superseded by the scope change, `…-plan-r1.md` |

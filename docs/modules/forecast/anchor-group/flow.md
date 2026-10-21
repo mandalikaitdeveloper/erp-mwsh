@@ -27,9 +27,10 @@ flowchart TD
 - The source for the anchor RM skips the recipe anchor line of every member FG (BR9). The recipe
   rows do not change. A member FG recipe holds no other line (README BR5b), so no old base
   material of a member FG is counted beside the group need.
-- Step F uses the member RM stock and open PO of the same read. They cover the months of the
-  member effective horizon first, then the member safety, then the later months (README BR8).
-  The open PO total covers the `open_po_months` of `TESTER`.
+- Step F uses the member RM stock and the total outstanding open PO of the member RM, the same
+  value that its recommendation subtracts (`fetchOpenPoQuantityMap`,
+  `rm-forecast.read.shared.ts:52`). They cover the months of the member effective horizon first,
+  then the member safety, then the later months (README BR8, AC6a).
 - A member RM is used only by its paired FG (README BR5), so the member need has one source and
   the anchor need of that FG has one path.
 - Every computed value passes the BOM magnitude guard (BR12).
@@ -41,11 +42,18 @@ flowchart TD
   = 562,500 pcs per month by hand. With no FG or RM stock: 2,197.27 sheets → 21.97 packs →
   784.74 KG.
 
+## Detail read
+
+`GET /forecast/rm/:rm_slug` uses the group projection for a group RM in both modes. In
+`RM_ENGINE` it does not require an RM run for that RM (README AC6b). The engine history block of
+the detail stays as today.
+
 ## Scope, grouping, and list order
 
 The scope SQL (`rm-planning.scope.shared.ts`) joins `rm_anchor_group_items`. Then:
 - `group = TESTER` when the RM has an item, else `preferred_group` (BR11).
-- The existing filters stay: `is_others = false` and not deleted. Active mode keeps an RM with a
+- The existing filters stay: `is_others = false` and not deleted. Where the recipe filter applies
+  (active mode, or any `group` filter; `rm-planning.scope.shared.ts:144`), it keeps an RM with a
   recipe line in an ACTIVE FG, **or** the anchor of a valid group with one ACTIVE member FG
   (README BR11, AC6).
 - Only valid groups join (README BR6a). The read computes validity once per request for all
