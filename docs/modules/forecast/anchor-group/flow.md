@@ -21,8 +21,9 @@ flowchart TD
     H2 --> J[calculatePlanning: need + safety - stock - open PO]
 ```
 
-- Step E uses the gross FG forecast of `loadBomProjection` for member FG (no FG stock
-  allocation), then `convertFgAllocation`. The paired FG stock moves to the member Stok RM
+- Step E: `loadBomProjection` gains an option to return the gross forecast (no FG stock
+  allocation) for the member FG ids; non-member FG keep the net forecast. Then
+  `convertFgAllocation`. The paired FG stock moves to the member Stok RM
   (README BR8), so it counts once. Non-member FG keep the net path.
 - Member safety: README BR14 (group `safety_percentage`, default 25).
 - The source for the anchor RM skips the recipe anchor line of every member FG (BR9). The recipe
@@ -59,9 +60,10 @@ The scope SQL (`rm-planning.scope.shared.ts`) joins `rm_anchor_group_items`. The
   (README BR11, AC6).
 - Only valid groups join (README BR6a). The read computes validity once per request for all
   groups, in one batched query.
-- The `TESTER` list is flat, one row per RM, with group name and role columns. The default order
-  is group name, role (anchor first), barcode, id. Search matches the RM and the group name.
-  Count, pagination, sort, report, and export use the same base query.
+- The `TESTER` list is flat, one row per RM, with group name and role columns. The order is
+  role (anchor first), group name, barcode, id: every anchor comes first (README BR15). A sort the
+  user picks applies inside each role block, so the anchors stay on top. Search matches the RM
+  and the group name. Count, pagination, sort, report, and export use the same base query.
 
 ## Override
 
