@@ -1,8 +1,59 @@
 import { describe, expect, test } from "bun:test";
 import {
+  calculateGroupPlanning,
   calculatePlanning,
   resolvePlanningGroup,
 } from "../../../modules/application/forecast/rm/internal/rm-planning.utils.js";
+import { applyRmPlanning, toAnchorRow } from "../../../modules/application/forecast/rm/internal/rm-planning.read.shared.js";
+
+describe("BR12 aggregate magnitude guard (C4)", () => {
+  test("a group RM sums two months of 5e15 past the BOM magnitude and answers 400", () => {
+    expect(() => calculateGroupPlanning([5e15, 5e15], [null, null], 2, 0, 0, 0)).toThrow(
+      expect.objectContaining({ statusCode: 400 }),
+    );
+  });
+
+  test("an RM outside a group keeps the unguarded sum (C17)", () => {
+    expect(calculatePlanning([5e15, 5e15], [null, null], 2, 0, 0, 0).totalNeed).toBe(1e16);
+  });
+
+  test("the anchor row sums sheets over the horizon and answers 400 past the limit", () => {
+    const anchor = {
+      role: "ANCHOR" as const, groupId: 1, groupName: "G", sheets: [5e15, 5e15], packs: [1, 1],
+      pairedFgStock: 0, coverageMonths: null, uncovered: [],
+    };
+    const ctx = { overrides: new Map(), readMonths: [], rm: { id: "x" } } as unknown as Parameters<typeof toAnchorRow>[1];
+    expect(() => toAnchorRow(anchor, ctx, 2)).toThrow(expect.objectContaining({ statusCode: 400 }));
+  });
+});
+
+describe("BR12 combined safety guard (r4 C4)", () => {
+  // Stock covers the combined safety, so the recommendation is 0 and the sums alone do not overflow.
+  const run = (mode: "FG_BOM" | "RM_ENGINE", anchor: boolean) => {
+    const response = {
+      current_stock: 1e16, open_po_quantity: 0, total_need_horizon_effective: 2, total_forecast: 0,
+      effective_safety_stock: 0, monthly_data: [], safety_stock: 0,
+    } as unknown as Parameters<typeof applyRmPlanning>[0];
+    const ctx = {
+      rm: { id: "x" }, monthsWindow: [], readMonths: [], sourceMonthly: [0, 0], sourceSafety: 5e15,
+      sourceOutletSafety: 5e15, overrides: new Map(), locked: new Set(), workOrder: null, hiddenAt: null,
+      mode, group: "TESTER", supplierPriorityValid: true,
+      anchor: anchor
+        ? { role: "ANCHOR", groupId: 1, groupName: "G", sheets: [0, 0], packs: [0, 0], pairedFgStock: 0, coverageMonths: null, uncovered: [] }
+        : undefined,
+    } as unknown as Parameters<typeof applyRmPlanning>[1];
+    applyRmPlanning(response, ctx);
+    return response;
+  };
+
+  test.each(["FG_BOM", "RM_ENGINE"] as const)("a group RM answers 400 when BOM and outlet safety sum past the limit (%s)", (mode) => {
+    expect(() => run(mode, true)).toThrow(expect.objectContaining({ statusCode: 400 }));
+  });
+
+  test.each(["FG_BOM", "RM_ENGINE"] as const)("an RM outside a group keeps the unguarded combined safety (C17, %s)", (mode) => {
+    expect(run(mode, false).total_safety_stock).toBe(1e16);
+  });
+});
 
 describe("calculatePlanning", () => {
   test("override 0 is applied, horizon 1 uses only the first month, comparison stays two months", () => {

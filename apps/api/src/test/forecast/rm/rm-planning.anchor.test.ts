@@ -1,0 +1,406 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import { runRmForecast } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
+import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
+import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+
+const ACTOR = "rm-planning-anchor@test.local";
+const RM_PREFIX = "RMAN-";
+const FG_PREFIX = "RMANFG-";
+const GROUP_NAME = "RMAN Kertas Tester";
+const SUP_CODE = "RMAN-SUP";
+const PERIOD = { start_month: 10, start_year: 2026 };
+const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
+
+const FORECAST_SETTING_ID = 1;
+let previousFgForecastActive: boolean | null = null;
+const setMode = (active: boolean) =>
+    prisma.forecastSetting.upsert({
+        where: { id: FORECAST_SETTING_ID },
+        create: { id: FORECAST_SETTING_ID, fg_forecast_active: active },
+        update: { fg_forecast_active: active },
+    });
+
+beforeAll(async () => {
+    const setting = await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } });
+    previousFgForecastActive = setting?.fg_forecast_active ?? null;
+});
+afterAll(async () => {
+    if (previousFgForecastActive === null) await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
+    else await setMode(previousFgForecastActive);
+});
+
+async function cleanup(): Promise<void> {
+    await prisma.purchaseOrderItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.purchaseOrder.deleteMany({ where: { supplier: { code: SUP_CODE } } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.supplier.deleteMany({ where: { code: SUP_CODE } });
+    await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_NAME } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: RM_PREFIX } } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.rmRecommendationSetting.deleteMany({ where: { group: "TESTER" } });
+}
+beforeEach(cleanup);
+afterEach(cleanup);
+
+let counter = 0;
+const next = () => (counter += 1);
+
+async function createRm(suffix: string, pairedFgId?: string) {
+    return prisma.rawMaterial.create({
+        data: { barcode: `${RM_PREFIX}${suffix}`, slug: `${RM_PREFIX}${suffix}`.toLowerCase(), name: `RMAN ${suffix}`, is_others: false, paired_fg_id: pairedFgId ?? null },
+    });
+}
+
+async function setForecast(fgId: string, month: number, year: number, value: number) {
+    await prisma.forecast.create({
+        data: {
+            fg_id: fgId, month, year,
+            base_forecast: new Prisma.Decimal(value), final_forecast: new Prisma.Decimal(value),
+            model_used: "LINEAR_REGRESSION", status: "DRAFT",
+            forecast_for: monthDate(month, year), generated_in: monthDate(month, year),
+        },
+    });
+}
+
+/** Anchor with no recipe line, one ACTIVE member FG (paired RM, recipe line of the member RM only). */
+async function createTesterGroup(options: { yieldPerUnit?: number; forecast?: number } = {}) {
+    const n = next();
+    const fg = await prisma.finishGood.create({
+        data: { code: `${FG_PREFIX}${n}`, slug: `${FG_PREFIX}${n}`.toLowerCase(), name: `RMAN FG ${n}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
+    });
+    const anchor = await createRm(`A${n}`);
+    const member = await createRm(`M${n}`, fg.id);
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+    await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });
+    await prisma.rmAnchorGroup.create({
+        data: {
+            name: `${GROUP_NAME} ${n}`,
+            anchor_unit_label: "lembar",
+            units_per_pack: 100,
+            stock_per_anchor_unit: new Prisma.Decimal(2),
+            items: {
+                create: [
+                    { rm_id: anchor.id, role: "ANCHOR" },
+                    { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(options.yieldPerUnit ?? 250) },
+                ],
+            },
+        },
+    });
+    await setForecast(fg.id, 10, 2026, options.forecast ?? 500);
+    await setForecast(fg.id, 11, 2026, options.forecast ?? 500);
+    return { fg, anchor, member, groupName: `${GROUP_NAME} ${n}` };
+}
+
+const testerQuery = (overrides: Partial<QueryForecastRmDTO> = {}): QueryForecastRmDTO => ({
+    group: "TESTER", visibility: "ALL", ...PERIOD, horizon: 2, ...overrides,
+} as QueryForecastRmDTO);
+
+const BOTH_MODES = [
+    { label: "FG_BOM", active: true },
+    { label: "RM_ENGINE", active: false },
+];
+
+describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
+    beforeEach(async () => { await setMode(active); });
+
+    test("AC6: lists the anchor without a recipe line and its member, counted, with the member need on the anchor", async () => {
+        const { anchor, member } = await createTesterGroup();
+
+        const result = await rmForecastService.get(testerQuery());
+
+        expect(result.total).toBe(2);
+        expect(result.items.map((row) => row.rm_slug)).toEqual([anchor.slug, member.slug]);
+        const [anchorRow, memberRow] = result.items;
+        expect(anchorRow!.planning).toMatchObject({ group: "TESTER", anchor: { role: "ANCHOR", sheets: 4, packs: 0.04 } });
+        expect(anchorRow!.planning!.monthly[0]).toMatchObject({ source_need: 4 });
+        expect(memberRow!.planning).toMatchObject({ group: "TESTER", source: "FG_BOM", anchor: { role: "MEMBER" } });
+        expect(memberRow!.planning!.monthly[0]).toMatchObject({ source_need: 500 });
+    });
+
+    test("AC6: search finds the group by its name and by an RM name; sort and pagination use one base query", async () => {
+        const first = await createTesterGroup();
+        await createTesterGroup();
+
+        const byGroup = await rmForecastService.get(testerQuery({ search: first.groupName }));
+        expect(byGroup.items.map((row) => row.rm_slug)).toEqual([first.anchor.slug, first.member.slug]);
+        const byRm = await rmForecastService.get(testerQuery({ search: first.member.name }));
+        expect(byRm.items.map((row) => row.rm_slug)).toEqual([first.member.slug]);
+
+        const sorted = await rmForecastService.get(testerQuery({ sortBy: "code", sortOrder: "desc" }));
+        expect(sorted.items.map((row) => row.rm_code)).toEqual([...sorted.items.map((row) => row.rm_code)].sort().reverse());
+
+        const pageOne = await rmForecastService.get(testerQuery({ page: 1, take: 1 }));
+        expect(pageOne.total).toBe(4);
+        expect(pageOne.items).toHaveLength(1);
+        expect(pageOne.items[0]!.planning!.anchor).toMatchObject({ role: "ANCHOR" });
+        // an anchor-only page carries the whole-group need (anchor-only read)
+        expect(pageOne.items[0]!.planning!.monthly[0]).toMatchObject({ source_need: 4 });
+    });
+
+    test("AC6: the report and the table CSV carry the anchor with its member need", async () => {
+        const { anchor } = await createTesterGroup();
+
+        const rows = await rmForecastService.planningReport(testerQuery());
+        expect(rows.map((row) => row.rm_slug)).toContain(anchor.slug);
+        expect(rows.find((row) => row.rm_slug === anchor.slug)!.planning!.total_need).toBe(8);
+
+        const csv = (await rmForecastService.exportCsv({ ...testerQuery(), export_mode: "table" } as QueryForecastRmDTO)).toString("utf8");
+        expect(csv).toContain(anchor.barcode!);
+    });
+
+    test("a saved TESTER horizon and open PO months win over the query", async () => {
+        await createTesterGroup();
+        await prisma.rmRecommendationSetting.upsert({
+            where: { group: "TESTER" },
+            create: { group: "TESTER", need_horizon: 1, open_po_months: 2 },
+            update: { need_horizon: 1, open_po_months: 2 },
+        });
+
+        const list = await rmForecastService.get(testerQuery({ horizon: 3 }));
+        expect(list.items[0]!.planning!.monthly).toHaveLength(1);
+        const report = await rmForecastService.planningReport(testerQuery({ horizon: 3 }));
+        expect(report[0]!.planning!.monthly).toHaveLength(1);
+    });
+
+    test("AC6b: the detail of a group RM answers 200 without an RM run", async () => {
+        const { anchor, member } = await createTesterGroup();
+
+        const detail = await rmForecastService.detail(anchor.slug, 10, 2026, 2);
+        expect(detail.planning).toMatchObject({ group: "TESTER", source: "FG_BOM", anchor: { role: "ANCHOR" } });
+        expect((await rmForecastService.detail(member.slug, 10, 2026, 2)).planning!.monthly[0]).toMatchObject({ source_need: 500 });
+    });
+});
+
+describe("C4/C17 magnitude guard scope", () => {
+    test("C4: a member source need above the BOM magnitude answers 400 in list and detail, even with an override of 0", async () => {
+        await setMode(true);
+        const { fg, member } = await createTesterGroup({ yieldPerUnit: 1_000_000, forecast: 10_000_000_000 });
+        await prisma.fGRecipeItem.updateMany({ where: { fg_id: fg.id, rm_id: member.id }, data: { quantity: new Prisma.Decimal(1_000_000) } });
+        await prisma.rMNeedOverride.createMany({ data: [10, 11].map((month) => ({
+            rm_id: member.id, month, year: 2026, quantity: new Prisma.Decimal(0), created_by: ACTOR,
+        })) });
+
+        await expect(rmForecastService.get(testerQuery())).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rmForecastService.detail(member.slug, 10, 2026, 2)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("C17: an RM_ENGINE RM outside any group keeps the unguarded aggregate (1e16)", async () => {
+        await setMode(false);
+        const rm = await createRm("OUTSIDE");
+        await Promise.all([10, 11].map((month) => prisma.rMForecast.create({
+            data: {
+                rm_id: rm.id, month, year: 2026, status: "DRAFT", need_produce: new Prisma.Decimal(0),
+                base_forecast: new Prisma.Decimal(5e15), final_forecast: new Prisma.Decimal(5e15),
+                forecast_for: monthDate(month, 2026), generated_in: monthDate(10, 2026),
+            },
+        })));
+
+        const list = await rmForecastService.get({ visibility: "ALL", ...PERIOD, horizon: 2, search: rm.name } as QueryForecastRmDTO);
+        expect(list.items.find((row) => row.rm_slug === rm.slug)!.planning!.total_need).toBe(1e16);
+        const detail = await rmForecastService.detail(rm.slug, 10, 2026, 2);
+        expect(detail.planning!.total_need).toBe(1e16);
+    });
+});
+
+describe("TESTER in RM_ENGINE mode", () => {
+    beforeEach(async () => { await setMode(false); });
+
+    test("AC6b: the detail of an RM outside a group still needs an RM run (404)", async () => {
+        const plain = await createRm("PLAIN");
+
+        await expect(rmForecastService.detail(plain.slug, 10, 2026, 2)).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("C2: grouped RM sort by their FG-path need, not the persisted need; plain RM keep the persisted need", async () => {
+        const high = await createTesterGroup({ forecast: 500 });
+        const low = await createTesterGroup({ forecast: 1 });
+        const plain = await createRm("PLAINSORT");
+        const persist = (rmId: string, needProduce: number) => prisma.rMForecast.create({
+            data: {
+                rm_id: rmId, month: 10, year: 2026, status: "DRAFT", need_produce: new Prisma.Decimal(needProduce),
+                base_forecast: new Prisma.Decimal(0), final_forecast: new Prisma.Decimal(0),
+                forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+            },
+        });
+        // The low group member carries a large persisted need; the high one carries none.
+        await persist(low.member.id, 50);
+        await persist(plain.id, 7);
+
+        const desc = await rmForecastService.get(testerQuery({ sortBy: "need_produce", sortOrder: "desc" }));
+        expect(desc.items.map((row) => row.rm_slug)).toEqual([high.member.slug, high.anchor.slug, low.member.slug, low.anchor.slug]);
+        const asc = await rmForecastService.get(testerQuery({ sortBy: "need_produce", sortOrder: "asc" }));
+        expect(asc.items.map((row) => row.rm_slug)).toEqual([low.anchor.slug, low.member.slug, high.anchor.slug, high.member.slug]);
+    });
+
+    test("C14: a member whose FG is DISCONTINUE uses the FG path (0) in the unfiltered list, the detail, and the sort", async () => {
+        const stale = await createTesterGroup({ forecast: 500 });
+        const live = await createTesterGroup({ forecast: 100 });
+        await prisma.finishGood.update({ where: { id: stale.fg.id }, data: { status: "DISCONTINUE" } });
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: stale.member.id, month: 10, year: 2026, status: "DRAFT", need_produce: new Prisma.Decimal(321),
+                base_forecast: new Prisma.Decimal(321), final_forecast: new Prisma.Decimal(321),
+                forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+            },
+        });
+        const unfiltered = (overrides: Partial<QueryForecastRmDTO> = {}) =>
+            testerQuery({ group: undefined, search: "RMAN M", ...overrides });
+
+        const list = await rmForecastService.get(unfiltered());
+        const row = list.items.find((item) => item.rm_slug === stale.member.slug)!;
+        expect(row.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "MEMBER" } });
+        expect(row.planning!.monthly[0]).toMatchObject({ source_need: 0 });
+
+        const detail = await rmForecastService.detail(stale.member.slug, 10, 2026, 2);
+        expect(detail.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "MEMBER" } });
+        expect(detail.planning!.monthly[0]).toMatchObject({ source_need: 0 });
+
+        const desc = await rmForecastService.get(unfiltered({ sortBy: "need_produce", sortOrder: "desc" }));
+        expect(desc.items.map((item) => item.rm_slug)).toEqual([live.member.slug, stale.member.slug]);
+    });
+
+    test("AC8: the RM engine run writes the same output and history for group RM before and after the group exists", async () => {
+        const n = next();
+        const fg = await prisma.finishGood.create({
+            data: { code: `${FG_PREFIX}RUN${n}`, slug: `${FG_PREFIX}run${n}`.toLowerCase(), name: `RMAN FG run ${n}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
+        });
+        const anchor = await createRm(`RA${n}`);
+        const member = await createRm(`RM${n}`, fg.id);
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.createMany({ data: [
+            { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) },
+            { fg_id: fg.id, rm_id: anchor.id, quantity: new Prisma.Decimal(2) },
+        ] });
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${RM_PREFIX}CH${n}`, name: `RMAN channel ${n}`, created_by: ACTOR } });
+        await prisma.fGIssuance.createMany({
+            data: Array.from({ length: 14 }, (_, index) => {
+                const date = new Date(Date.UTC(2026, 8 - index, 1));
+                return { fg_id: fg.id, channel_id: channel.id, year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, qty: 100, created_by: ACTOR };
+            }),
+        });
+        const output = async () => {
+            const rmIds = [anchor.id, member.id];
+            const forecasts = await prisma.rMForecast.findMany({ where: { rm_id: { in: rmIds } }, orderBy: [{ rm_id: "asc" }, { year: "asc" }, { month: "asc" }] });
+            const safety = await prisma.rMSafetyStock.findMany({ where: { rm_id: { in: rmIds } }, orderBy: [{ rm_id: "asc" }, { year: "asc" }, { month: "asc" }] });
+            const strip = <T extends { id: number | string; created_at: Date; updated_at: Date }>(row: T) => {
+                const { id: _id, created_at: _created, updated_at: _updated, ...rest } = row;
+                return rest;
+            };
+            return { forecasts: forecasts.map(strip), safety: safety.map(strip) };
+        };
+        const runBoth = async () => {
+            for (const rm of [anchor, member]) {
+                await runRmForecast(prisma, { rm_slug: rm.slug, start_month: 10, start_year: 2026, horizon: 2, model_used: "AUTO" }, ACTOR);
+            }
+        };
+        const supplier = await prisma.supplier.create({
+            data: { code: SUP_CODE, slug: SUP_CODE.toLowerCase(), name: "RMAN supplier", currency: "IDR", updated_by: ACTOR },
+        });
+        await prisma.supplierMaterial.createMany({
+            data: [anchor, member].map((rm) => ({ supplier_id: supplier.id, raw_material_id: rm.id, unit_price: new Prisma.Decimal(1), is_preferred: true, lead_time: 30 })),
+        });
+
+        await runBoth();
+        const before = await output();
+        expect(before.forecasts.length).toBeGreaterThan(0);
+
+        await prisma.rmAnchorGroup.create({
+            data: {
+                name: `${GROUP_NAME} run ${n}`, anchor_unit_label: "lembar", units_per_pack: 100, stock_per_anchor_unit: new Prisma.Decimal(2),
+                items: { create: [
+                    { rm_id: anchor.id, role: "ANCHOR" },
+                    { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(250) },
+                ] },
+            },
+        });
+        await runBoth();
+
+        expect(await output()).toEqual(before);
+    });
+
+    test("AC8: group RM equal the FG_BOM values, other RM keep the engine value, and the read writes no RM run row", async () => {
+        const { anchor, member } = await createTesterGroup();
+        const plain = await createRm("ENGINE");
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: plain.id, month: 10, year: 2026, status: "DRAFT",
+                base_forecast: new Prisma.Decimal(321), final_forecast: new Prisma.Decimal(321),
+                forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+            },
+        });
+        const runRowsBefore = await prisma.rMForecast.count({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+
+        const engine = await rmForecastService.get({ visibility: "ALL", search: RM_PREFIX, ...PERIOD, horizon: 2 } as QueryForecastRmDTO);
+        const engineRows = new Map(engine.items.map((row) => [row.rm_slug, row]));
+        await setMode(true);
+        const bom = await rmForecastService.get(testerQuery());
+        const bomRows = new Map(bom.items.map((row) => [row.rm_slug, row]));
+
+        // The TESTER view applies the saved horizon, so compare the months both reads share.
+        const firstMonth = (row: { planning?: { monthly: Array<{ source_need: number }> } | undefined } | undefined) =>
+            row?.planning?.monthly.slice(0, 2).map((m) => m.source_need);
+        expect(firstMonth(engineRows.get(anchor.slug))).toEqual(firstMonth(bomRows.get(anchor.slug)));
+        expect(firstMonth(engineRows.get(member.slug))).toEqual(firstMonth(bomRows.get(member.slug)));
+        expect(engineRows.get(plain.slug)?.planning).toMatchObject({ source: "RM_ENGINE" });
+        expect(engineRows.get(plain.slug)?.planning?.monthly[0]).toMatchObject({ source_need: 321 });
+        expect(await prisma.rMForecast.count({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } })).toBe(runRowsBefore);
+    });
+});
+
+describe("AC6a open PO outside the horizon", () => {
+    test("member need 232, yield 232, no stock, open PO 232 due after the horizon: member and anchor are both 0", async () => {
+        await setMode(true);
+        const { member, anchor } = await createTesterGroup({ yieldPerUnit: 232, forecast: 232 });
+        await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } }, month: 11 } });
+        const supplier = await prisma.supplier.create({
+            data: { code: SUP_CODE, slug: SUP_CODE.toLowerCase(), name: "RMAN supplier", currency: "IDR", updated_by: ACTOR },
+        });
+        await prisma.purchaseOrder.create({
+            data: {
+                slug: "rman-po-1", po_number: "PO-RMAN1", supplier_id: supplier.id, source: "MANUAL", status: "ORDERED",
+                currency: "IDR", exchange_rate: new Prisma.Decimal(1), version: 1, po_date: monthDate(3, 2027),
+                total_amount: new Prisma.Decimal(232000), total_amount_idr: new Prisma.Decimal(232000),
+                supplier_payable_amount: new Prisma.Decimal(232000), supplier_payable_amount_idr: new Prisma.Decimal(232000),
+                created_by: ACTOR, updated_by: ACTOR,
+                items: { create: [{
+                    slug: "rman-po-1-item", rm_id: member.id, rm_name_snapshot: "RMAN", rm_uom_snapshot: "PCS",
+                    ordered_qty: new Prisma.Decimal(232), cancelled_qty: new Prisma.Decimal(0), manual_qty: new Prisma.Decimal(232),
+                    unit_price: new Prisma.Decimal(1000),
+                }] },
+            },
+        });
+
+        const result = await rmForecastService.get(testerQuery({ horizon: 1 }));
+        const rows = new Map(result.items.map((row) => [row.rm_slug, row]));
+
+        expect(rows.get(member.slug)!.planning!.recommendation_quantity).toBe(0);
+        expect(rows.get(anchor.slug)!.planning!.monthly[0]).toMatchObject({ source_need: 0 });
+        expect(rows.get(anchor.slug)!.planning!.recommendation_quantity).toBe(0);
+    });
+});
+
+describe("anchor override on the row", () => {
+    test("BR10: an anchor override shows anchor_overridden and changes no member row", async () => {
+        await setMode(true);
+        const { anchor, member } = await createTesterGroup();
+        const before = await rmForecastService.get(testerQuery());
+        await prisma.rMNeedOverride.create({ data: { rm_id: anchor.id, month: 10, year: 2026, quantity: new Prisma.Decimal(99), created_by: ACTOR } });
+
+        const after = await rmForecastService.get(testerQuery());
+        const rows = new Map(after.items.map((row) => [row.rm_slug, row]));
+
+        expect(rows.get(anchor.slug)!.planning!.anchor).toMatchObject({ anchor_overridden: true });
+        expect(rows.get(anchor.slug)!.planning!.monthly[0]).toMatchObject({ source_need: 4, override_need: 99, effective_need: 99 });
+        expect(rows.get(member.slug)!.planning!.monthly).toEqual(before.items.find((row) => row.rm_slug === member.slug)!.planning!.monthly);
+    });
+});

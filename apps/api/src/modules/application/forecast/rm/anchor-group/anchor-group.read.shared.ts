@@ -1,0 +1,237 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
+
+export type AnchorGroupReadDb = Pick<PrismaClient, "rmAnchorGroup" | "fGRecipeItem">;
+
+export type AnchorGroupCheckItem = {
+    rm_id: string;
+    rm_name: string;
+    role: "ANCHOR" | "MEMBER";
+    is_others: boolean;
+    rm_deleted: boolean;
+    paired_fg_id: string | null;
+    paired_fg_deleted: boolean;
+};
+
+export type RecipeLine = { fg_id: string; rm_id: string };
+
+/**
+ * BR5, BR5b, and BR6 for one group, as reason texts. An empty list means the
+ * group is valid. The same rules run on save (the reasons become a 409) and on
+ * read (BR6a: an invalid group is inactive).
+ */
+export const evaluateGroupItems = (items: AnchorGroupCheckItem[], recipeLines: RecipeLine[]): string[] => {
+    const reasons: string[] = [];
+    const anchor = items.find((item) => item.role === "ANCHOR");
+
+    for (const item of items) {
+        if (item.rm_deleted) reasons.push(`RM ${item.rm_name} sudah dihapus`);
+        if (item.is_others) reasons.push(`RM ${item.rm_name} bertipe Others`);
+    }
+
+    // Index the lines once: by FG (the RM it holds) and by RM (the FG that use it), so each member costs O(its own lines).
+    const rmIdsByFg = new Map<string, Set<string>>();
+    const fgIdsByRm = new Map<string, Set<string>>();
+    const memberFgIds = new Set(items.flatMap((item) => (item.role === "MEMBER" && item.paired_fg_id ? [item.paired_fg_id] : [])));
+    const memberRmIds = new Set(items.filter((item) => item.role === "MEMBER").map((item) => item.rm_id));
+    for (const line of recipeLines) {
+        if (!memberFgIds.has(line.fg_id) && !memberRmIds.has(line.rm_id)) continue;
+        (rmIdsByFg.get(line.fg_id) ?? rmIdsByFg.set(line.fg_id, new Set()).get(line.fg_id)!).add(line.rm_id);
+        (fgIdsByRm.get(line.rm_id) ?? fgIdsByRm.set(line.rm_id, new Set()).get(line.rm_id)!).add(line.fg_id);
+    }
+
+    for (const member of items.filter((item) => item.role === "MEMBER")) {
+        if (!member.paired_fg_id) {
+            reasons.push(`RM ${member.rm_name} belum terhubung ke FG (paired_fg_id kosong)`);
+            continue;
+        }
+        if (member.paired_fg_deleted) reasons.push(`FG pasangan RM ${member.rm_name} sudah dihapus`);
+
+        const ownRmIds = rmIdsByFg.get(member.paired_fg_id) ?? new Set<string>();
+        if (!ownRmIds.has(member.rm_id)) {
+            reasons.push(`Resep FG pasangan tidak memuat RM ${member.rm_name}`);
+        }
+        if ([...ownRmIds].some((rmId) => rmId !== member.rm_id && rmId !== anchor?.rm_id)) {
+            reasons.push(`Resep FG pasangan RM ${member.rm_name} memuat RM selain RM anggota dan anchor grup`);
+        }
+        if ([...(fgIdsByRm.get(member.rm_id) ?? [])].some((fgId) => fgId !== member.paired_fg_id)) {
+            reasons.push(`RM ${member.rm_name} dipakai di resep FG lain`);
+        }
+    }
+    return reasons;
+};
+
+/** Recipe lines that touch the member RM or the member FG of the given items, in one query. */
+export const loadGroupRecipeLines = async (db: AnchorGroupReadDb, items: AnchorGroupCheckItem[]): Promise<RecipeLine[]> => {
+    const memberRmIds = items.filter((item) => item.role === "MEMBER").map((item) => item.rm_id);
+    const memberFgIds = items.flatMap((item) => (item.role === "MEMBER" && item.paired_fg_id ? [item.paired_fg_id] : []));
+    if (memberRmIds.length === 0) return [];
+    return db.fGRecipeItem.findMany({
+        where: { OR: [{ rm_id: { in: memberRmIds } }, { fg_id: { in: memberFgIds } }] },
+        select: { fg_id: true, rm_id: true },
+    });
+};
+
+type StoredItem = {
+    rm_id: string;
+    role: "ANCHOR" | "MEMBER";
+    rm: { name: string; is_others: boolean; deleted_at: Date | null; paired_fg_id: string | null; paired_fg: { deleted_at: Date | null } | null };
+};
+
+export const toCheckItem = (item: StoredItem): AnchorGroupCheckItem => ({
+    rm_id: item.rm_id,
+    rm_name: item.rm.name,
+    role: item.role,
+    is_others: item.rm.is_others,
+    rm_deleted: item.rm.deleted_at !== null,
+    paired_fg_id: item.rm.paired_fg_id,
+    paired_fg_deleted: item.rm.paired_fg?.deleted_at != null,
+});
+
+/** Validity of several stored groups with one batched recipe query (no query per group). */
+export const evaluateStoredGroups = async (
+    db: AnchorGroupReadDb,
+    groups: Array<{ id: number; items: StoredItem[] }>,
+): Promise<Map<number, string[]>> => {
+    const checks = groups.map((group) => ({ id: group.id, items: group.items.map(toCheckItem) }));
+    const lines = await loadGroupRecipeLines(db, checks.flatMap((group) => group.items));
+    return new Map(checks.map((group) => [group.id, evaluateGroupItems(group.items, lines)]));
+};
+
+/** Anchor group figures of one RM of a valid group, for the planning row `anchor` object. */
+export type RmPlanningSourceAnchor = {
+    role: "ANCHOR" | "MEMBER";
+    groupId: number;
+    groupName: string;
+    /** Anchor sheets per read month (anchor row: from the uncovered member need; member row: the member's own share). */
+    sheets: number[];
+    packs: number[];
+    /** Member: its FG opening stock. Anchor: Σ member FG stock in sheets (AC9). */
+    pairedFgStock: number;
+    /** Anchor only: anchor stock in sheets ÷ mean monthly anchor sheets; null when the mean is 0. */
+    coverageMonths: number | null;
+    /** Member only: the member RM need per month that its stock and open PO do not cover (BR8). */
+    uncovered: number[];
+};
+
+export type AnchorPreviewSourceEntry = {
+    monthly: Prisma.Decimal[];
+    anchor?: { sheets: number[]; packs: number[]; uncovered: number[] };
+};
+
+export type AnchorPreviewInput = {
+    group: { id: number; name: string; anchor_unit_label: string; units_per_pack: number };
+    anchor: { slug: string; barcode: string | null; name: string; id: string };
+    members: Array<{ id: string; slug: string; barcode: string | null; name: string; yield_per_anchor_unit: number }>;
+    month: number;
+    year: number;
+    source: Map<string, AnchorPreviewSourceEntry>;
+    fgNetDemand: Map<string, number>;
+};
+
+/** Shapes the preview response from the planning source of the saved group (no override applied). */
+export const buildAnchorPreview = (input: AnchorPreviewInput) => {
+    const anchorEntry = input.source.get(input.anchor.id);
+    return {
+        group_id: input.group.id,
+        group_name: input.group.name,
+        month: input.month,
+        year: input.year,
+        anchor_unit_label: input.group.anchor_unit_label,
+        members: input.members.map((member) => {
+            const entry = input.source.get(member.id);
+            return {
+                rm_slug: member.slug,
+                rm_barcode: member.barcode,
+                rm_name: member.name,
+                fg_net_demand: input.fgNetDemand.get(member.id) ?? 0,
+                rm_uncovered_need: entry?.anchor?.uncovered[0] ?? 0,
+                yield_per_anchor_unit: member.yield_per_anchor_unit,
+                sheets: entry?.anchor?.sheets[0] ?? 0,
+            };
+        }),
+        anchor: {
+            rm_slug: input.anchor.slug,
+            rm_barcode: input.anchor.barcode,
+            rm_name: input.anchor.name,
+            sheets: anchorEntry?.anchor?.sheets[0] ?? 0,
+            packs: anchorEntry?.anchor?.packs[0] ?? 0,
+            stock_unit_need: anchorEntry?.monthly[0]?.toDecimalPlaces(2).toNumber() ?? 0,
+        },
+    };
+};
+
+export type AnchorGroupContextMember = {
+    rm_id: string;
+    fg_id: string;
+    yieldPerUnit: Prisma.Decimal;
+    /** Saved `total_need_horizon` of the member RM; null when unset. */
+    horizon: number | null;
+    /** The paired FG is ACTIVE (BR11: the anchor is eligible when one member FG is ACTIVE). */
+    fgActive: boolean;
+};
+
+export type AnchorGroupContext = {
+    id: number;
+    name: string;
+    unitsPerPack: number;
+    stockPerAnchorUnit: Prisma.Decimal;
+    anchorRmId: string;
+    members: AnchorGroupContextMember[];
+};
+
+/**
+ * Valid groups that hold one of `rmIds`, with their items: one query for the groups and one
+ * batched recipe query for the validity of all of them. An invalid group is inactive on read
+ * (BR6a): it is left out, so its RM follow the plain recipe path.
+ */
+export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string[] | null): Promise<AnchorGroupContext[]> => {
+    if (rmIds !== null && rmIds.length === 0) return [];
+    const groups = await db.rmAnchorGroup.findMany({
+        where: rmIds === null ? {} : { items: { some: { rm_id: { in: rmIds } } } },
+        orderBy: { id: "asc" },
+        include: {
+            items: {
+                orderBy: [{ role: "asc" }, { id: "asc" }],
+                include: {
+                    rm: {
+                        select: {
+                            name: true,
+                            is_others: true,
+                            deleted_at: true,
+                            paired_fg_id: true,
+                            paired_fg: { select: { deleted_at: true, status: true } },
+                            forecast_param: { select: { total_need_horizon: true } },
+                        },
+                    },
+                },
+            },
+        },
+    });
+    if (groups.length === 0) return [];
+    const reasons = await evaluateStoredGroups(db, groups);
+
+    return groups.flatMap((group) => {
+        if ((reasons.get(group.id) ?? []).length > 0) return [];
+        const anchor = group.items.find((item) => item.role === "ANCHOR");
+        if (!anchor) return [];
+        const members = group.items.flatMap((item) =>
+            item.role === "MEMBER" && item.rm.paired_fg_id && item.yield_per_anchor_unit
+                ? [{
+                    rm_id: item.rm_id,
+                    fg_id: item.rm.paired_fg_id,
+                    yieldPerUnit: item.yield_per_anchor_unit,
+                    horizon: item.rm.forecast_param?.total_need_horizon ?? null,
+                    fgActive: item.rm.paired_fg?.status === "ACTIVE",
+                }]
+                : [],
+        );
+        return [{
+            id: group.id,
+            name: group.name,
+            unitsPerPack: group.units_per_pack,
+            stockPerAnchorUnit: group.stock_per_anchor_unit,
+            anchorRmId: anchor.rm_id,
+            members,
+        }];
+    });
+};

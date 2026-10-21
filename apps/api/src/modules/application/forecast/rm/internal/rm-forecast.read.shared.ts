@@ -1,5 +1,4 @@
 import { loadForecastOutletSafetyStock } from "../../internal/forecast.outlet-safety-stock.shared.js";
-import { supplierCoverageCtes } from "../../../purchase/internal/purchase.coverage.shared.js";
 import { Prisma } from "@prisma/client";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
@@ -16,6 +15,8 @@ import {
     type RMSafetyStockRow,
 } from "./rm-forecast.mapper.utils.js";
 import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
+import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
+import { OPEN_PO_COVERAGE, OPEN_PO_STATUS, fetchOpenPoQuantityMap } from "./rm-open-po.shared.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
 import type { RmPlanningSourceEntry } from "./rm-planning.source.shared.js";
 import {
@@ -38,44 +39,6 @@ import {
 } from "./rm-forecast.types.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
-
-type OpenPoAggregateRow = {
-    rm_id: string;
-    open_po_quantity: Prisma.Decimal;
-};
-
-const OPEN_PO_STATUS = Prisma.sql`po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')`;
-
-// Open PO uses the Purchase supplier coverage (receipts, count corrections, legacy missing) on scoped_items.
-const OPEN_PO_COVERAGE = supplierCoverageCtes(Prisma.raw("scoped_items"));
-
-const fetchOpenPoQuantityMap = async (
-    db: ForecastRmReadDb,
-    rmIds: string[],
-): Promise<Map<string, number>> => {
-    if (rmIds.length === 0) return new Map();
-
-    const rows = await db.$queryRaw<OpenPoAggregateRow[]>(Prisma.sql`
-        WITH scoped_items AS (
-            SELECT poi.id, poi.rm_id, poi.ordered_qty, poi.cancelled_qty
-            FROM purchase_order_items poi
-            JOIN purchase_orders po ON po.id = poi.po_id
-            WHERE poi.rm_id = ANY(${rmIds}::text[])
-              AND ${OPEN_PO_STATUS}
-        ),
-        ${OPEN_PO_COVERAGE}
-        SELECT
-            si.rm_id,
-            COALESCE(SUM(sc.open_qty), 0) AS open_po_quantity
-        FROM scoped_items si
-        JOIN supplier_coverage sc ON sc.po_item_id = si.id
-        GROUP BY si.rm_id
-    `);
-
-    return new Map(
-        rows.map((row) => [row.rm_id, Number(row.open_po_quantity)]),
-    );
-};
 
 const OPEN_PO_HISTORY_MONTHS = 24;
 const OPEN_PO_HORIZON_MONTHS = 12;
@@ -577,8 +540,9 @@ export const getForecastRm = async (
         orderedRms.forEach((rm, index) => {
             const response = batchItems[index];
             if (!response) return;
-            const mode = fgForecastActive ? "FG_BOM" : "RM_ENGINE";
             const sourceEntry = planningSource.get(rm.id);
+            // BR7: the RM of a valid anchor group use the FG forecast path in both modes.
+            const mode = fgForecastActive || sourceEntry?.anchor ? "FG_BOM" : "RM_ENGINE";
             const sourceMonthly =
                 mode === "FG_BOM"
                     ? readMonths.map((_, i) => sourceEntry?.monthly[i]?.toNumber() ?? 0)
@@ -606,6 +570,7 @@ export const getForecastRm = async (
                 mode,
                 group: groupInfo?.group ?? null,
                 supplierPriorityValid: groupInfo?.supplierPriorityValid ?? false,
+                anchor: sourceEntry?.anchor,
             });
         });
     }
@@ -637,7 +602,9 @@ export const getForecastRmDetail = async (
 
     // Active mode projects from the FG BOM and does not require an RMForecast
     // row; nonactive keeps the existing "must be run first" behavior.
-    if (!fgForecastActive) {
+    // A group RM follows the FG path in both modes and needs no RM run (AC6b).
+    const inValidGroup = fgForecastActive ? false : (await loadValidAnchorGroups(db, [rm_id])).length > 0;
+    if (!fgForecastActive && !inValidGroup) {
         const anchorForecast = await db.rMForecast.findFirst({
             where: { rm_id, month, year },
         });
@@ -721,7 +688,7 @@ export const getForecastRmDetail = async (
         } : null,
     );
 
-    const mode = fgForecastActive ? "FG_BOM" : "RM_ENGINE";
+    const mode = fgForecastActive || inValidGroup ? "FG_BOM" : "RM_ENGINE";
     const [overrideMap, lockedKeys, planningSource, groupMap] = await Promise.all([
         fetchPlanningOverrideMap(db, [rm_id], readPeriods),
         fetchPlanningFinalizedKeys(db, [rm_id], readPeriods),
@@ -755,6 +722,7 @@ export const getForecastRmDetail = async (
         mode,
         group: groupMap.get(rm_id)?.group ?? null,
         supplierPriorityValid: groupMap.get(rm_id)?.supplierPriorityValid ?? false,
+        anchor: sourceEntry?.anchor,
     });
     return response;
 };
