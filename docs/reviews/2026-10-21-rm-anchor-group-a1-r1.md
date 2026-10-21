@@ -63,3 +63,7 @@ A1–A6 accepted. A1: loader gross option for member FG ids, ownership added. A2
 ## Round 2
 
 Reviewed `dd08762b`: REVISE A3, A6 (medium). Dispositions: A3 accepted (data.md states the BOM rounding exceptions; AC4a multiplier 0.5); A6 accepted (AC4e).
+
+## Round 3
+
+Reviewed `84ec748c`: APPROVED.
