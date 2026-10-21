@@ -57,8 +57,10 @@ set and in bounds.
 
 Legal inputs can still multiply past safe numbers. Every computed value (sheets,
 stock-unit need, safety, coverage) passes the BOM magnitude guard before it becomes a wire
-number (`recipe-bom.utils.ts:22`, BR12). Calculations use `Prisma.Decimal` and do not round
-between steps. The read rounds sheets and packs to 2 decimals for display. It rounds the anchor
+number (`recipe-bom.utils.ts:22`, BR12). Calculations use
+`Prisma.Decimal` and do not round between steps, with two exceptions that follow the existing
+BOM path: an FG amount (forecast or safety in pcs) is rounded before the recipe conversion, and
+each recipe line is floored (`recipe-bom.utils.ts` `sumLines`). The read rounds sheets and packs to 2 decimals for display. It rounds the anchor
 need in stock unit to 2 decimals, the scale of `RMNeedOverride.quantity` (`schema.prisma:1638`).
 
 ## Enums

@@ -59,3 +59,7 @@ Limitations: Tanpa tes atau gates sesuai instruksi. Kode legacy yang dirujuk tid
 ## Dispositions
 
 A1–A6 accepted. A1: loader gross option for member FG ids, ownership added. A2: user wording "taruh di stock RM juga stock FG" means a sum; AC4c added. A3: round once after the percentage, then the recipe conversion; AC4a multiplier 2. A4: order role → group → barcode → id. A5: member coverage formula + AC4d. A6: AC4c for anchor stock, outlet safety for members fixed at 0 (BR14), FE logic tests.
+
+## Round 2
+
+Reviewed `dd08762b`: REVISE A3, A6 (medium). Dispositions: A3 accepted (data.md states the BOM rounding exceptions; AC4a multiplier 0.5); A6 accepted (AC4e).
