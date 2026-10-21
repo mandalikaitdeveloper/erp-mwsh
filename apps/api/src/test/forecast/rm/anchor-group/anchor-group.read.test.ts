@@ -13,6 +13,7 @@ const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month
 async function cleanup(): Promise<void> {
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
     await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: FG_PREFIX } } } } });
     await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -195,6 +196,32 @@ describe("loadRmPlanningSource with an anchor group", () => {
         await prisma.rmAnchorGroup.update({ where: { id: group.id }, data: { stock_per_anchor_unit: new Prisma.Decimal(2) } });
 
         expect(values((await loadRmPlanningSource(prisma, [anchor.id], PERIOD)).get(anchor.id))![0]).toBe(10);
+    });
+
+    test("BR13: a config edit leaves persisted overrides and Work Order rows unchanged", async () => {
+        const { anchor, member, fg, group } = await createGroup({ yieldPerUnit: 250 });
+        await setForecast(fg.id, 10, 2026, 500);
+        await prisma.rMNeedOverride.createMany({ data: [
+            { rm_id: member.id, month: 10, year: 2026, quantity: new Prisma.Decimal(1000), created_by: ACTOR },
+            { rm_id: anchor.id, month: 10, year: 2026, quantity: new Prisma.Decimal(99), created_by: ACTOR },
+        ] });
+        await prisma.rMWorkOrder.create({
+            data: { rm_id: anchor.id, month: 10, year: 2026, quantity: new Prisma.Decimal(1250), status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+        });
+        const snapshot = async () => ({
+            overrides: await prisma.rMNeedOverride.findMany({ where: { rm_id: { in: [anchor.id, member.id] } }, orderBy: { rm_id: "asc" } }),
+            workOrders: await prisma.rMWorkOrder.findMany({ where: { rm_id: { in: [anchor.id, member.id] } }, orderBy: { rm_id: "asc" } }),
+        });
+        const before = await snapshot();
+
+        await prisma.rmAnchorGroupItem.update({ where: { rm_id: member.id }, data: { yield_per_anchor_unit: new Prisma.Decimal(100) } });
+        await prisma.rmAnchorGroup.update({ where: { id: group.id }, data: { stock_per_anchor_unit: new Prisma.Decimal(2) } });
+        await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
+
+        const after = await snapshot();
+        expect(after).toEqual(before);
+        expect(after.overrides.map((row) => row.quantity.toNumber()).sort((a, b) => a - b)).toEqual([99, 1000]);
+        expect(after.workOrders.map((row) => [row.quantity.toNumber(), row.status])).toEqual([[1250, "APPROVED"]]);
     });
 
     test("C4: coverage months above the BOM magnitude answer 400 and name the group", async () => {
