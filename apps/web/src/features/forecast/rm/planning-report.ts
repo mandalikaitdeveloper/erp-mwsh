@@ -93,7 +93,7 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
     });
     const modes = [...new Set(rows.map((row) => row.planning?.source ?? "Tidak tersedia"))];
     const modeLabel = modes.length ? modes.map(mode => mode === "FG_BOM" ? "Forecast FG / BOM" : mode === "RM_ENGINE" ? "Forecast RM" : mode).join(", ") : "Tidak tersedia";
-    const title = query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : "Master RM";
+    const title = query.group === "FFO" ? "Rekomendasi FFO" : query.group === "FP_IMPORT" ? "Rekomendasi FP Import" : query.group === "FP_LOCAL" ? "Rekomendasi FP Local" : query.group === "TESTER" ? "Rekomendasi Kertas Tester" : "Master RM";
     const tones: Partial<Record<RmPlanningColumnDTO, string>> = {
         rm_name: "name", rm_code: "code", "sales-history": "sales", "forecast-values": "forecast",
         total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_safety_stock: "safety", recipe_safety_stock_avg: "safety",
