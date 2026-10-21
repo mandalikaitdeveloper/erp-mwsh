@@ -2,10 +2,24 @@
 
 Skill: backend-security-review
 Scope: apps/api (modules/application/forecast/rm/anchor-group, forecast/rm/internal planning source, scope, read and open-po files, forecast/rm/rm-forecast.route.ts, scripts/backfill-paired-rm.ts, test setup), diff 84363344..fcf1212b
-Findings: no high finding. Four medium (M1–M4) and three low (L1–L3), all open. Details and proposed fixes below.
-Remediation: none applied in this launch (the brief forbids fixes here). Each finding has a proposed fix.
-Re-review: not done. Run again after the fixes, on the new head commit.
-Status: PASS
+Findings: no high finding. Four medium (M1–M4) and three low (L1–L3). Details and proposed fixes below (unchanged from the first review).
+Remediation:
+- M1 fixed in `249e0468`: create answers 409 "Jumlah grup anchor sudah mencapai batas 200" at 200 groups; an advisory transaction lock stops parallel creates from passing the cap. Test seeds 200 groups; RED before the fix (create resolved).
+- M2 fixed in `49d60092`: reads skip a group that overflows (its RM follow the plain path); the settings list shows it invalid with "Hasil konversi melebihi batas angka"; preview still answers 400. Route test AC11 in both modes; RED before the fix (list answered 400).
+- M3 fixed in `b4dcc589`: data migration `20261021090000_rm_anchor_group_permission` plus a migration test (grant and idempotence).
+- M4 fixed in `b55b6031`: `SELECT ... FOR UPDATE` on the group row in update and delete (404 when no row). Parallel update test (4 requests) was RED before the lock: 2 of 4 answered 409.
+- L1 fixed in `084c510b`: `isPrismaUniqueErrorOn(error, "name")` replaces the message text check; route test asserts both 409 messages.
+- L2, L3: accepted risks, unchanged.
+Re-review: on head `b4dcc589`, run from the repo root.
+- `bun run --cwd apps/api check:conventions` → exit 0, 0 error, 0 warn
+- `bun run --cwd apps/api test src/test/forecast/rm/` → exit 0, 320 pass, 0 fail
+- `bun run --cwd apps/api test src/test/setup.reset.test.ts src/test/scripts/backfill-paired-rm.test.ts` → exit 0, 6 pass
+- `bun test --serial src/test/migration/rm-anchor-group-permission.migration.test.ts` (in `apps/api`) → exit 0, 2 pass
+- `bun run --cwd apps/api test:migration` → exit 1: 125 pass, 1 fail in `purchase-index-plans.test.ts` (60 s hook timeout, a file this track did not touch; it fails alone too)
+- `bun run check:parity` → exit 0, 0 error, 0 warn
+- T10 mutation (not committed): the anchor eligibility branch `COALESCE(gi.eligible, false)` in the TESTER scope SQL was replaced with `false`. `rm-planning.anchor.test.ts` went 9 fail, 5 pass (for example AC6a: `rows.get(anchor.slug)` undefined). After the restore: 14 pass.
+Not run: `tsc` (the orchestrator runs it), `check:security`. Not done: `prisma migrate deploy` on the development and test databases (the sandbox asked for approval and the run was not approved); the orchestrator applies it.
+Status: PASS (all four medium findings are fixed in code and tests; the migration deploy and the `tsc` run remain with the orchestrator)
 
 Routes reviewed: 7 (GET `/`, GET `/:id`, GET `/:id/preview`, POST `/`, PUT `/:id`, DELETE `/:id` under `/api/app/forecast/rm/anchor-groups`) plus the changed list, report, export, and detail reads of `/api/app/forecast/rm` (no route change, read logic change).
 
