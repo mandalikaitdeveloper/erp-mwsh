@@ -6,7 +6,7 @@ Findings: no high finding. Four medium (M1–M4) and three low (L1–L3). Detail
 Remediation:
 - M1 fixed in `249e0468`: create answers 409 "Jumlah grup anchor sudah mencapai batas 200" at 200 groups; an advisory transaction lock stops parallel creates from passing the cap. Test seeds 200 groups; RED before the fix (create resolved).
 - M2 fixed in `49d60092`: reads skip a group that overflows (its RM follow the plain path); the settings list shows it invalid with "Hasil konversi melebihi batas angka"; preview still answers 400. Route test AC11 in both modes; RED before the fix (list answered 400).
-- M3 fixed in `b4dcc589`: data migration `20261021090000_rm_anchor_group_permission` plus a migration test (grant and idempotence).
+- M3 fixed in `ebf5acf3`: data migration `20261021090000_rm_anchor_group_permission` grants the key on `roles.permissions`. The migration test runs against the real schema and checks the grant and idempotence. (`b4dcc589` updated `positions`, which has no `permissions` column, and failed on a real database.)
 - M4 fixed in `b55b6031`: `SELECT ... FOR UPDATE` on the group row in update and delete (404 when no row). Parallel update test (4 requests) was RED before the lock: 2 of 4 answered 409.
 - L1 fixed in `084c510b`: `isPrismaUniqueErrorOn(error, "name")` replaces the message text check; route test asserts both 409 messages.
 - L2, L3: accepted risks, unchanged.
