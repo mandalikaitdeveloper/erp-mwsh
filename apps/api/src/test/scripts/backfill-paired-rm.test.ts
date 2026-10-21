@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../config/prisma.js";
+import { applyBackfill, planBackfill } from "../../../scripts/backfill-paired-rm.js";
+
+const RM_PREFIX = "BFPR-";
+const FG_PREFIX = "BFPR-";
+
+async function cleanup(): Promise<void> {
+    await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "BFPR group" } } });
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+}
+beforeEach(cleanup);
+afterEach(cleanup);
+
+let counter = 0;
+async function createFg(code: string, options: { deleted?: boolean } = {}) {
+    counter += 1;
+    return prisma.finishGood.create({
+        data: { code, slug: `bfpr-fg-${counter}`, name: `BFPR FG ${counter}`, is_others: false, status: "ACTIVE", deleted_at: options.deleted ? new Date() : null },
+    });
+}
+async function createRm(barcode: string, options: { others?: boolean; deleted?: boolean; pairedFgId?: string } = {}) {
+    counter += 1;
+    return prisma.rawMaterial.create({
+        data: {
+            barcode, slug: `bfpr-rm-${counter}`, name: `BFPR RM ${counter}`,
+            is_others: options.others ?? false, deleted_at: options.deleted ? new Date() : null, paired_fg_id: options.pairedFgId ?? null,
+        },
+    });
+}
+const pairedOf = async (rmId: string) => (await prisma.rawMaterial.findUniqueOrThrow({ where: { id: rmId } })).paired_fg_id;
+const mine = (plan: Awaited<ReturnType<typeof planBackfill>>) => ({
+    pairs: plan.pairs.filter((pair) => pair.code.startsWith(RM_PREFIX)),
+    skipped: plan.skipped.filter((entry) => entry.code.startsWith(RM_PREFIX)),
+});
+
+describe("planBackfill", () => {
+    test("matches an RM and an FG with the same code, ignoring case and spaces", async () => {
+        const fg = await createFg("BFPR-KTL-1");
+        const rm = await createRm(" bfpr-ktl-1 ");
+
+        const plan = mine(await planBackfill(prisma));
+
+        expect(plan.pairs).toEqual([expect.objectContaining({ rm_id: rm.id, fg_id: fg.id })]);
+    });
+
+    test("skips deleted, Others, already paired, grouped, and ambiguous candidates and says why", async () => {
+        const deletedFg = await createFg("BFPR-DELFG", { deleted: true });
+        await createRm("BFPR-DELFG");
+        await createFg("BFPR-OTH");
+        await createRm("BFPR-OTH", { others: true });
+        await createFg("BFPR-DELRM");
+        await createRm("BFPR-DELRM", { deleted: true });
+        const takenFg = await createFg("BFPR-TAKEN");
+        await createRm("BFPR-TAKEN");
+        await createRm("BFPR-OWNER", { pairedFgId: takenFg.id });
+        const pairedFg = await createFg("BFPR-PAIRED");
+        await createRm("BFPR-PAIRED", { pairedFgId: pairedFg.id });
+        await createFg("BFPR-GRP");
+        const grouped = await createRm("BFPR-GRP");
+        const anchor = await createRm("BFPR-ANCHOR");
+        await prisma.rmAnchorGroup.create({
+            data: {
+                name: "BFPR group", anchor_unit_label: "lembar", units_per_pack: 1, stock_per_anchor_unit: 1,
+                items: { create: [{ rm_id: anchor.id, role: "ANCHOR" }, { rm_id: grouped.id, role: "MEMBER", yield_per_anchor_unit: 1 }] },
+            },
+        });
+        await createFg("BFPR-AMB");
+        await createFg("bfpr-amb");
+        await createRm("BFPR-AMB");
+
+        const plan = mine(await planBackfill(prisma));
+
+        expect(plan.pairs).toEqual([]);
+        const reasons = new Map(plan.skipped.map((entry) => [entry.code, entry.reason]));
+        expect(reasons.get("BFPR-DELFG")).toBeDefined();
+        expect(reasons.get("BFPR-OTH")).toBeDefined();
+        expect(reasons.get("BFPR-DELRM")).toBeDefined();
+        expect(reasons.get("BFPR-TAKEN")).toBeDefined();
+        expect(reasons.get("BFPR-PAIRED")).toBeDefined();
+        expect(reasons.get("BFPR-GRP")).toBeDefined();
+        expect(reasons.get("BFPR-AMB")).toMatch(/lebih dari satu|ambiguous/i);
+        expect(deletedFg.deleted_at).not.toBeNull();
+    });
+});
+
+describe("applyBackfill", () => {
+    test("a dry run writes 0 rows", async () => {
+        await createFg("BFPR-DRY");
+        const rm = await createRm("BFPR-DRY");
+
+        const result = await applyBackfill(prisma, await planBackfill(prisma), { apply: false });
+
+        expect(result.updated).toBe(0);
+        expect(await pairedOf(rm.id)).toBeNull();
+    });
+
+    test("apply pairs the RM and the FG", async () => {
+        const fg = await createFg("BFPR-APPLY");
+        const rm = await createRm("BFPR-APPLY");
+
+        const result = await applyBackfill(prisma, await planBackfill(prisma), { apply: true });
+
+        expect(result.updated).toBeGreaterThanOrEqual(1);
+        expect(await pairedOf(rm.id)).toBe(fg.id);
+    });
+
+    test("apply recheck: an RM paired after the plan is not overwritten (paired_fg_id IS NULL guard)", async () => {
+        await createFg("BFPR-RACE");
+        const rm = await createRm("BFPR-RACE");
+        const other = await createFg("BFPR-OTHERFG");
+        const plan = await planBackfill(prisma);
+        await prisma.rawMaterial.update({ where: { id: rm.id }, data: { paired_fg_id: other.id } });
+
+        const result = await applyBackfill(prisma, plan, { apply: true });
+
+        expect(await pairedOf(rm.id)).toBe(other.id);
+        expect(result.guarded).toBeGreaterThanOrEqual(1);
+    });
+});
