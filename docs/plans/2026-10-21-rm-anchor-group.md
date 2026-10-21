@@ -151,3 +151,15 @@ in the TESTER tab; member coverage computed.
 Data (scratch, not in the repo): import legacy Work Orders and need overrides for the tester RM
 into `erp_v1` for a side-by-side check. Roster unchanged; whole-branch CODE review by
 `codex:gpt-6.1-sol` effort low.
+
+## Addendum A2 — conversion as on the paper note (2026-10-21, user decision 23:03 WIB)
+
+Change brief: the planner should not compute 5000 ÷ 14000 by hand. The form takes "140 pack = 5000 KG" and "minim 20 pack per tipe" as written; the server derives `stock_per_anchor_unit` (BR16). `minimum_order_packs` is information on the anchor row (BR17). The FG `KA-0.4MM` stays as is (user). The forecast is out of scope: tester demand is the FG forecast that PPIC maintains (user).
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| A2.1 | contract | migration | `apps/api/prisma/schema.prisma` (`reference_packs Int`, `reference_stock_quantity Decimal(18,4)`, `minimum_order_packs Int?`), `apps/api/prisma/migrations/<ts>_rm_anchor_group_reference/migration.sql` (backfill: `reference_packs` = 1, `reference_stock_quantity` = `stock_per_anchor_unit` × `units_per_pack`; CHECKs), `apps/api/src/test/migration/rm-anchor-groups.migration.test.ts` | `backend-database` | D01, D13 | `migrate deploy` dev + test; `bun run --cwd apps/api test:migration` (backfill + CHECK cases fail first) | – |
+| A2.2 | contract | shared contract | `packages/shared/src/forecast/rm/anchor-group.schema.ts` (+ test): request `reference_packs`, `reference_stock_quantity`, optional `minimum_order_packs`, no `stock_per_anchor_unit`; response adds the three; `packages/shared/src/forecast/rm/rm-planning.schema.ts` anchor object adds `minimum_order_packs`, `minimum_order_stock_quantity` (nullable) | `backend-module` | H01, H06 | `cd packages/shared && bun test src/forecast/rm` (fails first) | A2.1 |
+| A2.3 | be | service | `apps/api/src/modules/application/forecast/rm/anchor-group/` (derive and store `stock_per_anchor_unit`; return the new fields), `apps/api/src/modules/application/forecast/rm/internal/rm-planning.source.shared.ts` (anchor minimum order), tests | `backend-module`, `backend-testing` | BR16, BR17, S10 | `bun run --cwd apps/api test src/test/forecast/rm/` (AC13 fails first) | A2.2 |
+| A2.4 | fe | form + ui | `apps/web/src/features/forecast/settings/` (form fields, derived preview text), `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx` (minimum order on the anchor row), tests | `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FU01 | `bun run --cwd apps/web test:logic src/test/forecast/settings`; `bun run --cwd apps/web test:ui src/test/forecast` (AC13 fails first) | A2.2 |
+| A2.5 | docs | docs | `docs/modules/forecast/anchor-group/`, Postman body, UIT | `module-documentation` | – | `postman:validate` | A2.3, A2.4 |

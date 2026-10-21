@@ -26,7 +26,8 @@ Grup | Anchor RM | Satuan | Konversi | Member | Status | Aksi @table
 ```wireframe
 Grup Anchor: Kertas Absorb 0.6MM @primary
 Nama grup | Anchor RM (combobox)
-Satuan anchor: lembar | Isi per pack: 100 | Stok per lembar: 5000 / 14000 KG | % Safety: 25
+Satuan anchor: lembar | Isi per pack: 100 | Konversi: [140] pack = [5000] KG | Minimum beli: [20] pack per tipe | % Safety: 25
+Dihitung: 1 lembar = 0,3571 KG · 1 pack = 35,71 KG @muted
 Member RM (FG pasangan) | Yield (pcs/lembar) | Aksi @table
 + Tambah member @muted
 Batal @muted | Simpan @primary
@@ -79,7 +80,7 @@ anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `safety_percentage`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | implemented |
+| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `reference_packs`, `reference_stock_quantity`, `minimum_order_packs`, `safety_percentage`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | implemented |
 
 ## States
 
