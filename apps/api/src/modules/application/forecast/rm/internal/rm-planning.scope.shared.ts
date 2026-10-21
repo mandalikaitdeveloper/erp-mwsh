@@ -204,10 +204,9 @@ export const fetchRmPlanningScope = async (
         if (candidates.length === 0) return { rmIds: [], total: 0 };
         const source = new Map<string, import("./rm-planning.source.shared.js").RmPlanningSourceEntry>();
         const overrideByRm = new Map<string, number>();
-        const overflowGroupIds = new Set<number>();
         for (let offset = 0; offset < candidates.length; offset += 1000) {
             const ids = candidates.slice(offset, offset + 1000).map(row => row.id);
-            const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 }, undefined, { overflowGroupIds });
+            const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 });
             batchSource.forEach((value,key) => source.set(key,value));
             const overrides = await db.rMNeedOverride.findMany({ where: { rm_id: { in: ids }, month: anchor.month, year: anchor.year }, select: { rm_id: true, quantity: true } });
             overrides.forEach(row => overrideByRm.set(row.rm_id, row.quantity.toNumber()));

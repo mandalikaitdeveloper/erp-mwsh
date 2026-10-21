@@ -30,7 +30,9 @@ import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import { fetchOpenPoQuantityMap } from "./rm-open-po.shared.js";
 import { fetchPlanningOverrideMap, planningKey } from "./rm-planning.read.shared.js";
 
-export type RmPlanningSourcePeriod = { month: number; year: number; horizon: number };
+export type PlanningSourceOptions = { ignoreOverrides?: boolean };
+
+export type RmPlanningSourcePeriod ={ month: number; year: number; horizon: number };
 
 export type RmPlanningSourceEntry = {
     /** Per-month material demand (Decimal, floored per recipe line, then summed). */
@@ -63,43 +65,10 @@ export const loadRmPlanningSource = async (
     outletSafetyStock?: ReadonlyMap<string, number>,
     options: PlanningSourceOptions = {},
 ): Promise<Map<string, RmPlanningSourceEntry>> => {
-    // BR12: a group that overflows answers 400 by default. A caller that passes `overflowGroupIds`
-    // reads on without that group: its RM follow the plain path and its id lands in the set.
-    for (;;) {
-        try {
-            return await readRmPlanningSource(db, rmIds, period, outletSafetyStock, options);
-        } catch (error) {
-            const overflow = options.overflowGroupIds;
-            if (!(error instanceof AnchorGroupOverflowError) || !overflow || overflow.has(error.groupId)) throw error;
-            overflow.add(error.groupId);
-        }
-    }
-};
-
-export type PlanningSourceOptions = {
-    ignoreOverrides?: boolean;
-    /** Opt in to skipping overflowing groups; filled with the skipped group ids. */
-    overflowGroupIds?: Set<number>;
-};
-
-/** Overflow of the BOM magnitude guard inside one anchor group (BR12). Still a 400. */
-export class AnchorGroupOverflowError extends BadRequestError {
-    constructor(public readonly groupId: number, cause: BadRequestError) {
-        super(cause.message);
-    }
-}
-
-const readRmPlanningSource = async (
-    db: ForecastRmReadDb,
-    rmIds: string[],
-    period: RmPlanningSourcePeriod,
-    outletSafetyStock: ReadonlyMap<string, number> | undefined,
-    options: PlanningSourceOptions,
-): Promise<Map<string, RmPlanningSourceEntry>> => {
     const result = new Map<string, RmPlanningSourceEntry>();
     if (rmIds.length === 0) return result;
 
-    const anchorGroups = await loadValidAnchorGroups(db, rmIds, options.overflowGroupIds);
+    const anchorGroups = await loadValidAnchorGroups(db, rmIds);
     const memberAnchorLines = new Set(
         anchorGroups.flatMap((group) => group.members.map((member) => `${member.fg_id}|${group.anchorRmId}`)),
     );
@@ -175,12 +144,12 @@ const readRmPlanningSource = async (
     return result;
 };
 
-/** `convertSheets` with the group id attached to an overflow, so a read can skip that group. */
+/** `convertSheets` with the group name in an overflow message, so a planning admin can find the group (BR12). */
 const convertGroupSheets = (sheets: Prisma.Decimal, group: AnchorGroupContext) => {
     try {
         return convertSheets(sheets, group);
     } catch (error) {
-        if (error instanceof BadRequestError) throw new AnchorGroupOverflowError(group.id, error);
+        if (error instanceof BadRequestError) throw new BadRequestError(`Grup anchor ${group.name}: ${error.message}`);
         throw error;
     }
 };

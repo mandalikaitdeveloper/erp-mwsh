@@ -282,7 +282,7 @@ describe("anchor groups: preview", () => {
         expect(res.status).toBe(409);
     });
 
-    test.each([true, false])("AC11: one overflowing group does not fail the list (FG_BOM %p); preview answers 400", async (active) => {
+    test.each([true, false])("AC11/BR12: an overflowing group answers 400 on the planning list (FG_BOM %p) and on preview; the settings list answers 200", async (active) => {
         await setMode(active);
         const { anchor, member, fg } = await fixture();
         // The settings list reads the current month, the planning list reads October 2026.
@@ -314,11 +314,11 @@ describe("anchor groups: preview", () => {
         });
 
         const list = await app.request("/api/app/forecast/rm?group=TESTER&visibility=ALL&start_month=10&start_year=2026&horizon=2", { headers: auth(rmReadToken) });
-        expect(list.status).toBe(200);
+        expect(list.status).toBe(400);
+        expect(((await list.json()) as { message: string }).message).toContain(group.name);
 
         const settings = ListEnvelopeSchema.parse(await (await app.request(`${BASE}?search=${encodeURIComponent(group.name)}`, { headers: auth(rmReadToken) })).json());
-        expect(settings.data.items[0]).toMatchObject({ is_valid: false });
-        expect(settings.data.items[0]!.invalid_reasons).toContain("Hasil konversi melebihi batas angka");
+        expect(settings.data.items[0]).toMatchObject({ is_valid: true });
 
         expect((await app.request(`${BASE}/${group.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) })).status).toBe(400);
     });
