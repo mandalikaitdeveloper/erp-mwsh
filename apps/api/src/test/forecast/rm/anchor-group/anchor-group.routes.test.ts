@@ -1,5 +1,7 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { Pool, type PoolClient } from "pg";
 import { z } from "zod";
+import { env } from "../../../../config/env.js";
 import { Prisma } from "@prisma/client";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
@@ -15,6 +17,18 @@ const FG_PREFIX = "AGRFG-";
 const GROUP_PREFIX = "AGR group";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const json = (token: string) => ({ ...auth(token), "content-type": "application/json" });
+
+/** Polls pg_stat_activity until another backend waits on a lock, so the test never depends on a fixed delay. */
+async function waitForLockWait(connection: PoolClient): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+        const { rows } = await connection.query(
+            "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()",
+        );
+        if (rows.length > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error("the preview never waited on the recipe lock");
+}
 
 const ItemEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmAnchorGroupSchema });
 const ListEnvelopeSchema = z.object({
@@ -328,18 +342,24 @@ describe("anchor groups: preview", () => {
     test("C9: preview reads one snapshot, so a config edit between its reads shows in neither", async () => {
         await setMode(true);
         const { member, created } = await createGroupWithForecast(512);
-        const readShared = await import("../../../../modules/application/forecast/rm/anchor-group/anchor-group.read.shared.js");
-        const original = readShared.evaluateStoredGroups;
-        // Runs after the preview read the group and before it reads the planning source.
-        const spy = spyOn(readShared, "evaluateStoredGroups").mockImplementation(async (...args) => {
-            const result = await original(...args);
-            spy.mockRestore();
-            await prisma.rmAnchorGroupItem.update({ where: { rm_id: member.id }, data: { yield_per_anchor_unit: new Prisma.Decimal(128) } });
-            return result;
-        });
-
-        const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
-        spy.mockRestore();
+        // A second real connection holds an exclusive lock on the recipe table. The preview reads the
+        // group first (its snapshot starts), then blocks on the recipe read. While it waits, this
+        // connection commits the yield edit and releases the lock. No production function is replaced.
+        const editor = new Pool({ connectionString: env.DATABASE_URL, max: 1 });
+        const connection = await editor.connect();
+        let res: Response;
+        try {
+            await connection.query("BEGIN");
+            await connection.query("LOCK TABLE fg_recipe_items IN ACCESS EXCLUSIVE MODE");
+            const pending = app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
+            await waitForLockWait(connection);
+            await connection.query("UPDATE rm_anchor_group_items SET yield_per_anchor_unit = 128 WHERE rm_id = $1", [member.id]);
+            await connection.query("COMMIT");
+            res = await pending;
+        } finally {
+            connection.release();
+            await editor.end();
+        }
 
         expect(res.status).toBe(200);
         const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
