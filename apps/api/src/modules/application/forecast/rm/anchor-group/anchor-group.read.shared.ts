@@ -92,6 +92,8 @@ export type AnchorGroupContextMember = {
     yieldPerUnit: Prisma.Decimal;
     /** Saved `total_need_horizon` of the member RM; null when unset. */
     horizon: number | null;
+    /** The paired FG is ACTIVE (BR11: the anchor is eligible when one member FG is ACTIVE). */
+    fgActive: boolean;
 };
 
 export type AnchorGroupContext = {
@@ -108,10 +110,10 @@ export type AnchorGroupContext = {
  * batched recipe query for the validity of all of them. An invalid group is inactive on read
  * (BR6a): it is left out, so its RM follow the plain recipe path.
  */
-export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string[]): Promise<AnchorGroupContext[]> => {
-    if (rmIds.length === 0) return [];
+export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string[] | null): Promise<AnchorGroupContext[]> => {
+    if (rmIds !== null && rmIds.length === 0) return [];
     const groups = await db.rmAnchorGroup.findMany({
-        where: { items: { some: { rm_id: { in: rmIds } } } },
+        where: rmIds === null ? {} : { items: { some: { rm_id: { in: rmIds } } } },
         orderBy: { id: "asc" },
         include: {
             items: {
@@ -123,7 +125,7 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
                             is_others: true,
                             deleted_at: true,
                             paired_fg_id: true,
-                            paired_fg: { select: { deleted_at: true } },
+                            paired_fg: { select: { deleted_at: true, status: true } },
                             forecast_param: { select: { total_need_horizon: true } },
                         },
                     },
@@ -145,6 +147,7 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
                     fg_id: item.rm.paired_fg_id,
                     yieldPerUnit: item.yield_per_anchor_unit,
                     horizon: item.rm.forecast_param?.total_need_horizon ?? null,
+                    fgActive: item.rm.paired_fg?.status === "ACTIVE",
                 }]
                 : [],
         );

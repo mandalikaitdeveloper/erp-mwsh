@@ -15,6 +15,7 @@ import {
     type RMSafetyStockRow,
 } from "./rm-forecast.mapper.utils.js";
 import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
+import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import { OPEN_PO_COVERAGE, OPEN_PO_STATUS, fetchOpenPoQuantityMap } from "./rm-open-po.shared.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
 import type { RmPlanningSourceEntry } from "./rm-planning.source.shared.js";
@@ -539,8 +540,9 @@ export const getForecastRm = async (
         orderedRms.forEach((rm, index) => {
             const response = batchItems[index];
             if (!response) return;
-            const mode = fgForecastActive ? "FG_BOM" : "RM_ENGINE";
             const sourceEntry = planningSource.get(rm.id);
+            // BR7: the RM of a valid anchor group use the FG forecast path in both modes.
+            const mode = fgForecastActive || sourceEntry?.anchor ? "FG_BOM" : "RM_ENGINE";
             const sourceMonthly =
                 mode === "FG_BOM"
                     ? readMonths.map((_, i) => sourceEntry?.monthly[i]?.toNumber() ?? 0)
@@ -568,6 +570,7 @@ export const getForecastRm = async (
                 mode,
                 group: groupInfo?.group ?? null,
                 supplierPriorityValid: groupInfo?.supplierPriorityValid ?? false,
+                anchor: sourceEntry?.anchor,
             });
         });
     }
@@ -599,7 +602,9 @@ export const getForecastRmDetail = async (
 
     // Active mode projects from the FG BOM and does not require an RMForecast
     // row; nonactive keeps the existing "must be run first" behavior.
-    if (!fgForecastActive) {
+    // A group RM follows the FG path in both modes and needs no RM run (AC6b).
+    const inValidGroup = fgForecastActive ? false : (await loadValidAnchorGroups(db, [rm_id])).length > 0;
+    if (!fgForecastActive && !inValidGroup) {
         const anchorForecast = await db.rMForecast.findFirst({
             where: { rm_id, month, year },
         });
@@ -683,7 +688,7 @@ export const getForecastRmDetail = async (
         } : null,
     );
 
-    const mode = fgForecastActive ? "FG_BOM" : "RM_ENGINE";
+    const mode = fgForecastActive || inValidGroup ? "FG_BOM" : "RM_ENGINE";
     const [overrideMap, lockedKeys, planningSource, groupMap] = await Promise.all([
         fetchPlanningOverrideMap(db, [rm_id], readPeriods),
         fetchPlanningFinalizedKeys(db, [rm_id], readPeriods),
@@ -717,6 +722,7 @@ export const getForecastRmDetail = async (
         mode,
         group: groupMap.get(rm_id)?.group ?? null,
         supplierPriorityValid: groupMap.get(rm_id)?.supplierPriorityValid ?? false,
+        anchor: sourceEntry?.anchor,
     });
     return response;
 };

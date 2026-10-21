@@ -14,6 +14,7 @@ import {
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOpeningFgStock, loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import {
+    anchorCoverageMonths,
     coverMemberNeed,
     convertSheets,
     fgStockEquivalentSheets,
@@ -36,6 +37,8 @@ export type RmPlanningSourceAnchor = {
     packs: number[];
     /** Member: its FG opening stock. Anchor: Σ member FG stock in sheets (AC9). */
     pairedFgStock: number;
+    /** Anchor only: anchor stock in sheets ÷ mean monthly anchor sheets; null when the mean is 0. */
+    coverageMonths: number | null;
 };
 
 export type RmPlanningSourceEntry = {
@@ -164,8 +167,9 @@ const applyAnchorGroups = async (
 ): Promise<void> => {
     const memberRmIds = anchorGroups.flatMap((group) => group.members.map((member) => member.rm_id));
     const memberFgIds = anchorGroups.flatMap((group) => group.members.map((member) => member.fg_id));
+    const anchorRmIds = anchorGroups.map((group) => group.anchorRmId);
     const [stockByRm, openPoByRm, fgStockByFg, overrideMap] = await Promise.all([
-        loadOperationalRmStock(db, memberRmIds, period.month, period.year),
+        loadOperationalRmStock(db, [...memberRmIds, ...anchorRmIds], period.month, period.year),
         fetchOpenPoQuantityMap(db, memberRmIds),
         loadOpeningFgStock(db, memberFgIds, period.month, period.year),
         fetchPlanningOverrideMap(db, memberRmIds, monthlyPeriods),
@@ -212,6 +216,7 @@ const applyAnchorGroups = async (
                     sheets: covered.sheetsMonthly.map((value) => convertSheets(value, group).sheets),
                     packs: covered.sheetsMonthly.map((value) => convertSheets(value, group).packs),
                     pairedFgStock: fgStock,
+                    coverageMonths: null,
                 };
             }
         }
@@ -230,6 +235,10 @@ const applyAnchorGroups = async (
                 sheets: converted.map((value) => value.sheets),
                 packs: converted.map((value) => value.packs),
                 pairedFgStock: fgStockEquivalentSheets(equivalents).toDecimalPlaces(2).toNumber(),
+                coverageMonths: anchorCoverageMonths(
+                    new Prisma.Decimal(stockByRm.get(group.anchorRmId) ?? 0).div(group.stockPerAnchorUnit),
+                    sheetsMonthly,
+                ),
             },
         });
     }

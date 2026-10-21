@@ -1,4 +1,6 @@
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { ResponseRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import type { RmPlanningSourceAnchor } from "./rm-planning.source.shared.js";
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { calculatePlanning } from "./rm-planning.utils.js";
@@ -64,6 +66,28 @@ export type ApplyRmPlanningContext = {
     mode: RmPlanningMode;
     group: RmPlanningGroupDTO | null;
     supplierPriorityValid: boolean;
+    /** Anchor group figures from the planning source; present only for an RM of a valid group. */
+    anchor?: RmPlanningSourceAnchor;
+};
+
+const toAnchorRow = (
+    anchor: RmPlanningSourceAnchor,
+    ctx: ApplyRmPlanningContext,
+    horizon: number,
+): NonNullable<ResponseRmPlanningDTO["anchor"]> => {
+    const sum = (values: number[]) => values.slice(0, horizon).reduce((total, value) => total + value, 0);
+    return {
+        role: anchor.role,
+        group_id: anchor.groupId,
+        group_name: anchor.groupName,
+        sheets: Number(sum(anchor.sheets).toFixed(2)),
+        packs: Number(sum(anchor.packs).toFixed(2)),
+        paired_fg_stock: anchor.pairedFgStock,
+        coverage_months: anchor.coverageMonths,
+        // BR10: an anchor override replaces the anchor need only.
+        anchor_overridden: anchor.role === "ANCHOR"
+            && ctx.readMonths.some((month) => ctx.overrides.has(planningKey(ctx.rm.id, month.year, month.month))),
+    };
 };
 
 /**
@@ -113,6 +137,7 @@ export const applyRmPlanning = (
         total_need: calc.totalNeed,
         total_need_two_months: calc.twoMonths,
         recommendation_quantity: calc.recommendation,
+        ...(ctx.anchor ? { anchor: toAnchorRow(ctx.anchor, ctx, effectiveHorizon) } : {}),
     };
 
     response.total_need = calc.totalNeed;
