@@ -10,4 +10,4 @@ write one subfolder here (`module-documentation` → split rule).
 | Feature | Status | Docs |
 |---|---|---|
 | FG and RM forecast runs, settings, recipes, percentages, Recommendation | implemented | legacy: `apps/api/docs/application/forecast/` |
-| Anchor groups (Kertas Tester and Kertas Absorb) | planned | [`anchor-group/`](anchor-group/README.md) |
+| Anchor groups (Kertas Tester and Kertas Absorb) | implemented | [`anchor-group/`](anchor-group/README.md) |

@@ -31,8 +31,8 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `RmAnchorGroup` (`rm_anchor_groups`) | One base material conversion. Example: "Kertas Absorb 0.6MM", "lembar", 100 sheets per pack, 5000/14000 KG per sheet | `name @unique`; CHECK bounds below | `@@index([updated_at])` | planned |
-| `RmAnchorGroupItem` (`rm_anchor_group_items`) | One RM in a group: the anchor, or a member with its yield | `rm_id @unique` (BR2), FK `RawMaterial` `onDelete: Restrict`; FK group `onDelete: Cascade`; partial unique index on `group_id` where `role = 'ANCHOR'` (BR1); CHECK role fields below (BR4) | `@@index([group_id, role])` | planned |
+| `RmAnchorGroup` (`rm_anchor_groups`) | One base material conversion. Example: "Kertas Absorb 0.6MM", "lembar", 100 sheets per pack, 5000/14000 KG per sheet | `name @unique`; CHECK bounds below | `@@index([updated_at])` | implemented |
+| `RmAnchorGroupItem` (`rm_anchor_group_items`) | One RM in a group: the anchor, or a member with its yield | `rm_id @unique` (BR2), FK `RawMaterial` `onDelete: Restrict`; FK group `onDelete: Cascade`; partial unique index on `group_id` where `role = 'ANCHOR'` (BR1); CHECK role fields below (BR4) | `@@index([group_id, role])` | implemented |
 
 A member item is the paired RM. Its FG comes from `RawMaterial.paired_fg_id` (implemented), so no
 FG column is stored. The partial unique index needs a raw SQL step in the migration
@@ -63,8 +63,8 @@ need in stock unit to 2 decimals, the scale of `RMNeedOverride.quantity` (`schem
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `RmPlanningGroup` | `RmPlanningGroupSchema` in `packages/shared/src/forecast/rm/rm-planning.schema.ts` | `FFO`, `FP_IMPORT`, `FP_LOCAL`, **`TESTER`** (added) | planned |
-| `RmAnchorRole` (new) | `RM_ANCHOR_ROLES` in `packages/shared/src/enums.ts` | `ANCHOR`, `MEMBER` | planned |
+| `RmPlanningGroup` | `RmPlanningGroupSchema` in `packages/shared/src/forecast/rm/rm-planning.schema.ts` | `FFO`, `FP_IMPORT`, `FP_LOCAL`, **`TESTER`** (added) | implemented |
+| `RmAnchorRole` (new) | `RM_ANCHOR_ROLES` in `packages/shared/src/enums.ts` | `ANCHOR`, `MEMBER` | implemented |
 
 `bun run check:parity` fails when the two lists differ.
 

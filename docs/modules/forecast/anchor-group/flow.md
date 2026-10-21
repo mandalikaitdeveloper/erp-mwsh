@@ -92,7 +92,7 @@ anchor it returns sheets, packs, and the stock unit. It ignores overrides and wr
 
 ## One-off script
 
-`apps/api/scripts/backfill-paired-rm.ts` (planned), run by hand per deployment. Default is a dry
+`apps/api/scripts/backfill-paired-rm.ts` , run by hand per deployment. Default is a dry
 run that prints its changes. It sets `paired_fg_id` where
 `UPPER(TRIM(fg.code)) = UPPER(TRIM(rm.barcode))` matches exactly one FG and one RM, both are
 not deleted, the RM is regular, both sides are free, and the RM has no group item. It prints the

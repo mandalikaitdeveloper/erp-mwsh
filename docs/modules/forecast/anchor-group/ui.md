@@ -1,14 +1,14 @@
 # Forecast — Anchor groups — UI
 
-Design rules: `docs/DESIGN.md`. UIT document: `docs/testing/forecast-anchor-group-fe-uit.md` (planned).
+Design rules: `docs/DESIGN.md`. UIT document: `docs/testing/forecast-anchor-group-fe-uit.md` .
 
 ## Screens
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/settings?section=anchor` | New section "Grup Anchor" in Forecast Settings. The route guard stays `forecast:read` (`apps/web/src/app/(application)/forecast/settings.tsx:11`) | `forecast:read` | create, edit, delete (`forecast:rm:anchor-groups`); preview (`forecast:read`) | planned |
-| `/forecast/rm?group=TESTER` | New tab "Kertas Tester" in Recommendation, in both modes | `forecast:rm:read` | override (`forecast:rm:adjust`), Work Order (`forecast:rm:workorder-write`) | planned |
-| `/forecast/rm/settings` dialog | Horizon and open PO for `TESTER` | `forecast:rm:read` | save (`forecast:rm:horizon-settings`) | planned |
+| `/forecast/settings?section=anchor` | New section "Grup Anchor" in Forecast Settings. The route guard stays `forecast:read` (`apps/web/src/app/(application)/forecast/settings.tsx:11`) | `forecast:read` | create, edit, delete (`forecast:rm:anchor-groups`); preview (`forecast:read`) | implemented |
+| `/forecast/rm?group=TESTER` | New tab "Kertas Tester" in Recommendation, in both modes | `forecast:rm:read` | override (`forecast:rm:adjust`), Work Order (`forecast:rm:workorder-write`) | implemented |
+| `/forecast/rm/settings` dialog | Horizon and open PO for `TESTER` | `forecast:rm:read` | save (`forecast:rm:horizon-settings`) | implemented |
 
 ## Wireframes
 
@@ -77,7 +77,7 @@ anchor states: "Override hanya mengubah anchor; member tidak berubah".
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | planned |
+| anchor group | `name`, `anchor_rm_slug`, `anchor_unit_label`, `units_per_pack`, `stock_per_anchor_unit`, `members[]` (`rm_slug`, `yield_per_anchor_unit`) | 409 → member row or anchor field; 422 → fields | implemented |
 
 ## States
 

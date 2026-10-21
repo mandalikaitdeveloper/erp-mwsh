@@ -1,6 +1,6 @@
 # Forecast — Anchor groups
 
-Status: planned ([plan](../../../plans/2026-10-21-rm-anchor-group.md))
+Status: implemented ([plan](../../../plans/2026-10-21-rm-anchor-group.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/anchor-group/`, contract `packages/shared/src/forecast/rm/anchor-group.schema.ts`, frontend `apps/web/src/features/forecast/settings/` (settings section) and `apps/web/src/features/forecast/rm/` (Recommendation tab)
 Base path: `/api/app/forecast/rm/anchor-groups`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
@@ -32,10 +32,10 @@ paper in one Recommendation tab, from data that an admin can change.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Planning admin | Create, edit, delete anchor groups | `forecast:rm:anchor-groups` (new) | all | planned |
-| Forecast user | Open the settings section, read groups, preview | `forecast:read` (route guard); the API also accepts `forecast:rm:read` | all | planned |
-| PIC Recommendation | Plan the `TESTER` tab | `forecast:rm:read` | all | planned |
-| PIC Recommendation | Override need of an anchor or member RM | `forecast:rm:adjust` | all | planned |
+| Planning admin | Create, edit, delete anchor groups | `forecast:rm:anchor-groups` (new) | all | implemented |
+| Forecast user | Open the settings section, read groups, preview | `forecast:read` (route guard); the API also accepts `forecast:rm:read` | all | implemented |
+| PIC Recommendation | Plan the `TESTER` tab | `forecast:rm:read` | all | implemented |
+| PIC Recommendation | Override need of an anchor or member RM | `forecast:rm:adjust` | all | implemented |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -63,21 +63,21 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | A group has exactly one anchor RM and 1–200 member RM. | DB partial unique + shared schema | planned |
-| BR2 | An RM has at most one role in all groups: anchor or member. | DB unique on `rm_id` | planned |
-| BR3 | Numbers are in bounds: see data.md → Precision and bounds. | shared schema + DB CHECK | planned |
-| BR4 | A member item has a yield. An anchor item has none. | shared schema + DB CHECK | planned |
-| BR5 | A member RM has a `paired_fg_id`, its FG recipe has a line of that RM, and no other FG recipe uses that RM. The yield is member RM units per one anchor unit (for example 232 pcs per sheet). | service on save; validity on read | planned |
-| BR5b | A member FG recipe holds only the paired RM line and, optionally, lines of the group anchor RM. A change of the anchor RM therefore needs a recipe edit first (old anchor → new anchor). | service on save; validity on read | planned |
-| BR6 | Group save needs every RM regular (`is_others = false`) and not deleted, and every member FG not deleted. | service | planned |
-| BR6a | A group is valid on read only when BR5, BR5b, and BR6 hold for every item. An invalid group is inactive: its RM follow today's path (supplier group, every recipe line counted). The settings list shows "Tidak valid" with the reasons. | service + read | planned |
-| BR7 | The RM of a valid group use the FG forecast path in both modes: FG forecast → opening FG stock allocation → recipe line (today's `FG_BOM` path). Saved RM engine forecasts of these RM are not read. | service | planned |
-| BR8 | Member RM stock and open PO (the same total outstanding open PO that the member recommendation subtracts, no period filter) cover, in order: the months of the member effective horizon, the member safety, then the later months. Anchor sheets = uncovered need ÷ yield; anchor safety sheets = uncovered safety ÷ yield. | service | planned |
-| BR9 | The anchor need = anchor sheets × `stock_per_anchor_unit` + the recipe need of FG that are not members (FG forecast path). The recipe anchor line of a member FG is not counted. | service | planned |
-| BR10 | Overrides flow one way. A member override changes the member need and so the anchor need. An anchor override replaces the anchor need only. User decision, 2026-10-21. | service | planned |
-| BR11 | In a valid group, the anchor and every member RM belong to planning group `TESTER`, which wins over the supplier group. The anchor is eligible when one member FG is ACTIVE, also without an anchor recipe line, in both modes and with or without a group filter. | scope SQL | planned |
-| BR12 | Every converted value passes the BOM magnitude guard. Overflow returns 400. | service | planned |
-| BR13 | A group change applies to the next read. Saved overrides and Work Orders keep their values. | service | planned |
+| BR1 | A group has exactly one anchor RM and 1–200 member RM. At most 200 groups exist. | DB partial unique + shared schema | implemented |
+| BR2 | An RM has at most one role in all groups: anchor or member. | DB unique on `rm_id` | implemented |
+| BR3 | Numbers are in bounds: see data.md → Precision and bounds. | shared schema + DB CHECK | implemented |
+| BR4 | A member item has a yield. An anchor item has none. | shared schema + DB CHECK | implemented |
+| BR5 | A member RM has a `paired_fg_id`, its FG recipe has a line of that RM, and no other FG recipe uses that RM. The yield is member RM units per one anchor unit (for example 232 pcs per sheet). | service on save; validity on read | implemented |
+| BR5b | A member FG recipe holds only the paired RM line and, optionally, lines of the group anchor RM. A change of the anchor RM therefore needs a recipe edit first (old anchor → new anchor). | service on save; validity on read | implemented |
+| BR6 | Group save needs every RM regular (`is_others = false`) and not deleted, and every member FG not deleted. | service | implemented |
+| BR6a | A group is valid on read only when BR5, BR5b, and BR6 hold for every item. An invalid group is inactive: its RM follow today's path (supplier group, every recipe line counted). The settings list shows "Tidak valid" with the reasons. | service + read | implemented |
+| BR7 | The RM of a valid group use the FG forecast path in both modes: FG forecast → opening FG stock allocation → recipe line (today's `FG_BOM` path). Saved RM engine forecasts of these RM are not read. | service | implemented |
+| BR8 | Member RM stock and open PO (the same total outstanding open PO that the member recommendation subtracts, no period filter) cover, in order: the months of the member effective horizon, the member safety, then the later months. Anchor sheets = uncovered need ÷ yield; anchor safety sheets = uncovered safety ÷ yield. | service | implemented |
+| BR9 | The anchor need = anchor sheets × `stock_per_anchor_unit` + the recipe need of FG that are not members (FG forecast path). The recipe anchor line of a member FG is not counted. | service | implemented |
+| BR10 | Overrides flow one way. A member override changes the member need and so the anchor need. An anchor override replaces the anchor need only. User decision, 2026-10-21. | service | implemented |
+| BR11 | In a valid group, the anchor and every member RM belong to planning group `TESTER`, which wins over the supplier group. The anchor is eligible when one member FG is ACTIVE, also without an anchor recipe line, in both modes and with or without a group filter. | scope SQL | implemented |
+| BR12 | Every converted value passes the BOM magnitude guard. Overflow returns 400. | service | implemented |
+| BR13 | A group change applies to the next read. Saved overrides and Work Orders keep their values. | service | implemented |
 
 ## Acceptance criteria
 
@@ -102,12 +102,12 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Client-computed values | Body carries `need`, `sheets`, or `share` | 422 `VALIDATION_ERROR` (strict schema); the server computes them | S10 | route test | planned |
-| AB2 | Double create | Same group create sent twice in parallel | One 201; the other 409 (P2002) | D13 | parallel service test | planned |
-| AB3 | Role race | Two groups add the same RM, or one RM as anchor and as member, in parallel | One success; the other 409 (unique `rm_id`) | D13, BR2 | parallel service test | planned |
-| AB4 | Cross-scope read | Not applicable: anchor groups belong to no warehouse, outlet, or client scope | — | S09 | N/A | planned |
-| AB5 | Extreme numbers | Yield 0, negative, or above the bound; 201 members | 422 | BR1, BR3 | shared schema test | planned |
-| AB6 | Overflow by legal inputs | Bounds that are legal one by one give a result above the guard | 400; no partial response | BR12 | service test | planned |
+| AB1 | Client-computed values | Body carries `need`, `sheets`, or `share` | 422 `VALIDATION_ERROR` (strict schema); the server computes them | S10 | route test | implemented |
+| AB2 | Double create | Same group create sent twice in parallel | One 201; the other 409 (P2002) | D13 | parallel service test | implemented |
+| AB3 | Role race | Two groups add the same RM, or one RM as anchor and as member, in parallel | One success; the other 409 (unique `rm_id`) | D13, BR2 | parallel service test | implemented |
+| AB4 | Cross-scope read | Not applicable: anchor groups belong to no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
+| AB5 | Extreme numbers | Yield 0, negative, or above the bound; 201 members | 422 | BR1, BR3 | shared schema test | implemented |
+| AB6 | Overflow by legal inputs | Bounds that are legal one by one give a result above the guard | 400; no partial response | BR12 | service test | implemented |
 
 ## SOP decisions
 
@@ -125,4 +125,7 @@ Out of scope:
 - Decided 2026-10-21 (user): overrides flow one way (BR10); member RM stock and open PO lower the anchor need (BR8).
 - Decided 2026-10-21 (user): no `OUTLET_USAGE` demand mode (answer A); group RM use the FG forecast path in both modes, as in legacy (answer 1b, BR7). Answers 2 and 3 of that batch fall away: the RM engine output is not read for group RM, so a stale engine run cannot double count.
 - ASSUMPTION: KA stays in its RM unit KG for stock and PO. The group converts sheets to KG. — owner: user
+- Accepted risk (security M2, CODE be r1 C1): a planning admin can make the planning list answer 400 with a group whose legal numbers overflow (BR12), until the group is fixed. The 400 message names the group.
+- Existing roles with `forecast:rm:horizon-settings` get `forecast:rm:anchor-groups` through migration `20261021090000_rm_anchor_group_permission`.
+- Operations: run `bun run --cwd apps/api backfill:paired-rm` (dry run) per deployment before the first group save, then with `--apply`.
 - KTP-PEL yield 240 on KA-0.6MM (user note) replaces 580 (legacy recipe). KA-0.4MM conversion is entered per group. — owner: user, blocks: nothing in code
