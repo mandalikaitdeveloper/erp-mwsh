@@ -11,18 +11,20 @@ export const parseLocalizedNumber = (val: string): number => {
 
 const sharedMemberSchema = RequestRmAnchorGroupSchema.shape.members.element;
 
-export const MemberFormSchema = z.object({
-    rm_slug: sharedMemberSchema.shape.rm_slug,
-    yield_per_anchor_unit: z.string().trim().min(1, "Yield wajib diisi"),
-}).superRefine((val, ctx) => {
-    const num = parseLocalizedNumber(val.yield_per_anchor_unit);
-    const parsed = sharedMemberSchema.shape.yield_per_anchor_unit.safeParse(num);
-    if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-            ctx.addIssue({ code: "custom", path: ["yield_per_anchor_unit"], message: issue.message });
+const MemberFormSchema = sharedMemberSchema
+    .omit({ yield_per_anchor_unit: true })
+    .extend({
+        yield_per_anchor_unit: z.string().trim().min(1, "Yield wajib diisi"),
+    })
+    .superRefine((val, ctx) => {
+        const num = parseLocalizedNumber(val.yield_per_anchor_unit);
+        const parsed = sharedMemberSchema.shape.yield_per_anchor_unit.safeParse(num);
+        if (!parsed.success) {
+            for (const issue of parsed.error.issues) {
+                ctx.addIssue({ code: "custom", path: ["yield_per_anchor_unit"], message: issue.message });
+            }
         }
-    }
-});
+    });
 
 const AnchorGroupFormBase = z.object(RequestRmAnchorGroupSchema.shape).omit({
     units_per_pack: true,
