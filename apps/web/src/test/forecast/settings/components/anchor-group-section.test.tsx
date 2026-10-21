@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
@@ -73,6 +73,17 @@ interface HookState {
     removeMutate: ReturnType<typeof vi.fn>;
 }
 
+const tableStateMock = vi.hoisted(() => ({
+    search: "",
+    setSearch: vi.fn(),
+    queryParams: { page: 1, take: 20, search: undefined as string | undefined },
+    setPage: vi.fn(),
+    setPageSize: vi.fn(),
+    debouncedSearch: "",
+}));
+
+const useAnchorGroupsMock = vi.hoisted(() => vi.fn());
+
 const hookState = vi.hoisted((): HookState => ({
     data: {
         items: [
@@ -127,12 +138,16 @@ const hookState = vi.hoisted((): HookState => ({
 }));
 
 vi.mock("@/features/forecast/settings/use.anchor-group", () => ({
-    useAnchorGroups: () => ({
-        data: hookState.data,
-        isLoading: hookState.isLoading,
-        isError: hookState.isError,
-        refetch: vi.fn(),
-    }),
+    useAnchorGroups: (params: unknown) => {
+        useAnchorGroupsMock(params);
+        return {
+            data: hookState.data,
+            isLoading: hookState.isLoading,
+            isError: hookState.isError,
+            refetch: vi.fn(),
+        };
+    },
+    useAnchorGroupTableState: () => tableStateMock,
     useActionAnchorGroup: () => ({
         remove: {
             mutateAsync: hookState.removeMutate,
@@ -171,6 +186,8 @@ describe("AnchorGroupSection", () => {
         vi.clearAllMocks();
         permissionState.permissions.clear();
         permissionState.permissions.add(PERMISSIONS.forecast.read);
+        tableStateMock.search = "";
+        tableStateMock.queryParams = { page: 1, take: 20, search: undefined };
         hookState.data = { items: mockData, total: 2, page: 1, take: 20, query: {} };
         hookState.isLoading = false;
         hookState.isError = false;
@@ -186,6 +203,8 @@ describe("AnchorGroupSection", () => {
 
     test("shows invalid reasons when status is Tidak valid", () => {
         renderWithProviders(<AnchorGroupSection />);
+        const trigger = screen.getByRole("button", { name: /Lihat alasan tidak valid/i });
+        fireEvent.click(trigger);
         expect(screen.getByText(/RM anchor tidak memiliki stok/)).toBeTruthy();
     });
 
@@ -217,5 +236,58 @@ describe("AnchorGroupSection", () => {
         renderWithProviders(<AnchorGroupSection />);
         expect(screen.getByLabelText("Edit Kertas Absorb 0.6MM")).toBeTruthy();
         expect(screen.getByLabelText("Hapus Kertas Absorb 0.6MM")).toBeTruthy();
+    });
+
+    test("uses URL state for page, take, and search with accessible input (C1, C12)", () => {
+        tableStateMock.search = "kertas";
+        tableStateMock.queryParams = { page: 2, take: 20, search: "kertas" };
+
+        renderWithProviders(<AnchorGroupSection />);
+
+        expect(useAnchorGroupsMock).toHaveBeenCalledWith({
+            page: 2,
+            take: 20,
+            search: "kertas",
+        });
+
+        const searchInput = screen.getByRole("textbox", { name: "Cari grup anchor" });
+        expect(searchInput).toBeTruthy();
+        expect((searchInput as HTMLInputElement).value).toBe("kertas");
+    });
+
+    test("navigates to previous page when delete leaves page empty and page > 1 (C2)", () => {
+        tableStateMock.queryParams = { page: 2, take: 20, search: undefined };
+        hookState.data = { items: [], total: 20, page: 2, take: 20, query: {} };
+
+        renderWithProviders(<AnchorGroupSection />);
+
+        expect(tableStateMock.setPage).toHaveBeenCalledWith(1);
+    });
+
+    test("formats stock_per_anchor_unit with up to 9 decimals in section (C4)", () => {
+        hookState.data = {
+            items: [
+                {
+                    ...mockData[0],
+                    stock_per_anchor_unit: 0.357142857,
+                },
+            ],
+            total: 1,
+            page: 1,
+            take: 20,
+            query: {},
+        };
+
+        renderWithProviders(<AnchorGroupSection />);
+
+        expect(screen.getByText(/0,357142857/)).toBeTruthy();
+    });
+
+    test("renders invalid reasons in keyboard-focusable popover trigger (C11)", () => {
+        renderWithProviders(<AnchorGroupSection />);
+
+        const trigger = screen.getByRole("button", { name: /Lihat alasan tidak valid/i });
+        expect(trigger).toBeTruthy();
+        expect(trigger.getAttribute("type")).toBe("button");
     });
 });

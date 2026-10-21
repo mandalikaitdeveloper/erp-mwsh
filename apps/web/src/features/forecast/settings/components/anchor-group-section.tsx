@@ -1,17 +1,19 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Plus, Edit2, Trash2, Eye, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DataTable } from "@/components/ui/table/data";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { formatNumber } from "@/lib/utils";
-import { useDebounce } from "@/shared/hooks";
+import { formatQuantity } from "@/lib/utils";
 import {
     useAnchorGroups,
+    useAnchorGroupTableState,
     useActionAnchorGroup,
 } from "@/features/forecast/settings/use.anchor-group";
 import { AnchorGroupFormDialog } from "./anchor-group-form-dialog";
@@ -19,16 +21,10 @@ import { AnchorGroupPreviewDialog } from "./anchor-group-preview-dialog";
 import type { ResponseRmAnchorGroupDTO } from "@erp/shared/forecast/rm/anchor-group.schema";
 
 export function AnchorGroupSection() {
-    const [page, setPage] = useState<number>(1);
-    const [searchInput, setSearchInput] = useState<string>("");
-    const debouncedSearch = useDebounce(searchInput, 400);
+    const tableState = useAnchorGroupTableState();
+    const { search, setSearch, queryParams, setPage, setPageSize } = tableState;
 
-    const { data: response, isLoading, isError } = useAnchorGroups({
-        page,
-        take: 20,
-        search: debouncedSearch || undefined,
-    });
-
+    const { data: response, isLoading, isError } = useAnchorGroups(queryParams);
     const { remove } = useActionAnchorGroup();
 
     // Dialog states
@@ -41,23 +37,188 @@ export function AnchorGroupSection() {
 
     const groups = response?.items ?? [];
     const total = response?.total ?? 0;
-    const totalPages = Math.max(1, Math.ceil(total / 20));
+
+    // C2: Auto-correct page when total decreases after delete and current page is out of bounds
+    useEffect(() => {
+        if (!isLoading && response) {
+            const currentTotal = response.total;
+            const currentTake = queryParams.take ?? 20;
+            const totalPages = Math.max(1, Math.ceil(currentTotal / currentTake));
+            const currentPage = queryParams.page ?? 1;
+            if (currentPage > totalPages) {
+                setPage(totalPages);
+            }
+        }
+    }, [isLoading, response, queryParams.page, queryParams.take, setPage]);
 
     const handleOpenCreate = () => {
         setEditingGroup(null);
         setFormOpen(true);
     };
 
-    const handleOpenEdit = (group: ResponseRmAnchorGroupDTO) => {
+    const handleOpenEdit = useCallback((group: ResponseRmAnchorGroupDTO) => {
         setEditingGroup(group);
         setFormOpen(true);
-    };
+    }, []);
 
-    const handleOpenPreview = (group: ResponseRmAnchorGroupDTO) => {
+    const handleOpenPreview = useCallback((group: ResponseRmAnchorGroupDTO) => {
         setPreviewGroupId(group.id);
         setPreviewGroupName(group.name);
         setPreviewOpen(true);
-    };
+    }, []);
+
+    const columns = useMemo<ColumnDef<ResponseRmAnchorGroupDTO>[]>(() => [
+        {
+            id: "name",
+            accessorKey: "name",
+            header: "Grup",
+            cell: ({ row }) => (
+                <span className="font-bold text-foreground">
+                    {row.original.name}
+                </span>
+            ),
+        },
+        {
+            id: "anchor_rm",
+            header: "Anchor RM",
+            cell: ({ row }) => {
+                const anchorItem = row.original.items.find((i) => i.role === "ANCHOR");
+                return (
+                    <div>
+                        <div className="text-foreground">{anchorItem?.rm_name || "—"}</div>
+                        {anchorItem?.rm_barcode && (
+                            <div className="font-mono text-[10px] text-muted-foreground">
+                                {anchorItem.rm_barcode}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
+        },
+        {
+            id: "anchor_unit_label",
+            accessorKey: "anchor_unit_label",
+            header: "Satuan",
+            cell: ({ row }) => (
+                <span className="text-muted-foreground">
+                    {row.original.anchor_unit_label}
+                </span>
+            ),
+        },
+        {
+            id: "conversion",
+            header: () => <div className="text-right">Konversi</div>,
+            cell: ({ row }) => (
+                <div className="text-right font-mono tabular-nums text-foreground">
+                    <div>{row.original.units_per_pack} / pack</div>
+                    <div className="text-[10px] text-muted-foreground">
+                        {formatQuantity(row.original.stock_per_anchor_unit, 9)} / {row.original.anchor_unit_label}
+                    </div>
+                </div>
+            ),
+        },
+        {
+            id: "members",
+            header: () => <div className="text-right">Member</div>,
+            cell: ({ row }) => {
+                const memberCount = row.original.items.filter((i) => i.role === "MEMBER").length;
+                return (
+                    <div className="text-right font-medium text-foreground">
+                        {memberCount} RM
+                    </div>
+                );
+            },
+        },
+        {
+            id: "status",
+            header: "Status",
+            cell: ({ row }) => {
+                const group = row.original;
+                if (group.is_valid) {
+                    return (
+                        <span className="inline-flex rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-success">
+                            Valid
+                        </span>
+                    );
+                }
+                return (
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <button
+                                type="button"
+                                className="inline-flex w-fit items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-destructive hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                aria-label={`Lihat alasan tidak valid ${group.name}`}
+                            >
+                                Tidak valid
+                            </button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-64 p-3 text-xs" align="start">
+                            <p className="mb-1 font-semibold text-destructive">Alasan tidak valid:</p>
+                            {group.invalid_reasons.length > 0 ? (
+                                <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
+                                    {group.invalid_reasons.map((reason, idx) => (
+                                        <li key={idx}>{reason}</li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="text-muted-foreground">Konfigurasi tidak memenuhi syarat.</p>
+                            )}
+                        </PopoverContent>
+                    </Popover>
+                );
+            },
+        },
+        {
+            id: "actions",
+            header: () => <div className="text-right">Aksi</div>,
+            cell: ({ row }) => {
+                const group = row.original;
+                return (
+                    <div className="flex items-center justify-end gap-1">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleOpenPreview(group)}
+                            className="h-8 px-2 text-xs text-primary hover:bg-primary/10"
+                        >
+                            <Eye className="mr-1 size-3.5" />
+                            Lihat preview
+                        </Button>
+
+                        <Can perm={PERMISSIONS.forecastRm.anchorGroups}>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Edit ${group.name}`}
+                                onClick={() => handleOpenEdit(group)}
+                                className="size-8 text-info hover:bg-info/10"
+                            >
+                                <Edit2 className="size-3.5" />
+                            </Button>
+
+                            <ConfirmDialog
+                                trigger={
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={`Hapus ${group.name}`}
+                                        className="size-8 text-destructive hover:bg-destructive/10"
+                                    >
+                                        <Trash2 className="size-3.5" />
+                                    </Button>
+                                }
+                                title={`Hapus ${group.name}?`}
+                                description="Grup anchor akan dihapus secara permanen. Anggota RM akan kembali ke tab supplier masing-masing."
+                                confirmLabel="Hapus"
+                                variant="destructive"
+                                onConfirm={() => remove.mutateAsync(group.id)}
+                            />
+                        </Can>
+                    </div>
+                );
+            },
+        },
+    ], [handleOpenEdit, handleOpenPreview, remove]);
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -67,11 +228,9 @@ export function AnchorGroupSection() {
                     <Input
                         type="text"
                         placeholder="Cari grup anchor…"
-                        value={searchInput}
-                        onChange={(e) => {
-                            setSearchInput(e.target.value);
-                            setPage(1);
-                        }}
+                        aria-label="Cari grup anchor"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
                         className="h-9 bg-card pl-9 text-xs"
                     />
                 </div>
@@ -86,170 +245,33 @@ export function AnchorGroupSection() {
                 </div>
             </div>
 
-            <Card className="rounded-md border-border shadow-none">
-                <CardContent className="p-0">
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader className="bg-muted">
-                                <TableRow>
-                                    <TableHead className="text-[9px] uppercase">Grup</TableHead>
-                                    <TableHead className="text-[9px] uppercase">Anchor RM</TableHead>
-                                    <TableHead className="text-[9px] uppercase">Satuan</TableHead>
-                                    <TableHead className="text-[9px] uppercase">Konversi</TableHead>
-                                    <TableHead className="text-[9px] uppercase">Member</TableHead>
-                                    <TableHead className="text-[9px] uppercase">Status</TableHead>
-                                    <TableHead className="text-right text-[9px] uppercase">Aksi</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {isLoading ? (
-                                    Array.from({ length: 4 }).map((_, i) => (
-                                        <TableRow key={i}>
-                                            <TableCell colSpan={7} className="py-3">
-                                                <Skeleton className="h-6 w-full" />
-                                            </TableCell>
-                                        </TableRow>
-                                    ))
-                                ) : isError ? (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="py-6 text-center text-xs text-destructive">
-                                            Gagal memuat data grup anchor.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : groups.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
-                                            Belum ada grup anchor
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    groups.map((group) => {
-                                        const anchorItem = group.items.find((i) => i.role === "ANCHOR");
-                                        const memberCount = group.items.filter((i) => i.role === "MEMBER").length;
-
-                                        return (
-                                            <TableRow key={group.id}>
-                                                <TableCell className="text-xs font-bold text-foreground">
-                                                    {group.name}
-                                                </TableCell>
-                                                <TableCell className="text-xs text-foreground">
-                                                    <div>{anchorItem?.rm_name || "—"}</div>
-                                                    {anchorItem?.rm_barcode && (
-                                                        <div className="font-mono text-[10px] text-muted-foreground">
-                                                            {anchorItem.rm_barcode}
-                                                        </div>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">
-                                                    {group.anchor_unit_label}
-                                                </TableCell>
-                                                <TableCell className="font-mono text-xs tabular-nums text-foreground">
-                                                    <div>{group.units_per_pack} / pack</div>
-                                                    <div className="text-[10px] text-muted-foreground">
-                                                        {formatNumber(group.stock_per_anchor_unit)} / {group.anchor_unit_label}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="text-xs font-medium text-foreground">
-                                                    {memberCount} RM
-                                                </TableCell>
-                                                <TableCell className="text-xs">
-                                                    {group.is_valid ? (
-                                                        <span className="inline-flex rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-success">
-                                                            Valid
-                                                        </span>
-                                                    ) : (
-                                                        <div className="flex flex-col gap-1">
-                                                            <span className="inline-flex w-fit rounded-full border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-destructive">
-                                                                Tidak valid
-                                                            </span>
-                                                            {group.invalid_reasons.length > 0 && (
-                                                                <span className="text-[10px] leading-tight text-destructive">
-                                                                    {group.invalid_reasons.join(", ")}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            onClick={() => handleOpenPreview(group)}
-                                                            className="h-8 px-2 text-xs text-primary hover:bg-primary/10"
-                                                        >
-                                                            <Eye className="mr-1 size-3.5" />
-                                                            Lihat preview
-                                                        </Button>
-
-                                                        <Can perm={PERMISSIONS.forecastRm.anchorGroups}>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                aria-label={`Edit ${group.name}`}
-                                                                onClick={() => handleOpenEdit(group)}
-                                                                className="size-8 text-info hover:bg-info/10"
-                                                            >
-                                                                <Edit2 className="size-3.5" />
-                                                            </Button>
-
-                                                            <ConfirmDialog
-                                                                trigger={
-                                                                    <Button
-                                                                        variant="ghost"
-                                                                        size="icon"
-                                                                        aria-label={`Hapus ${group.name}`}
-                                                                        className="size-8 text-destructive hover:bg-destructive/10"
-                                                                    >
-                                                                        <Trash2 className="size-3.5" />
-                                                                    </Button>
-                                                                }
-                                                                title={`Hapus ${group.name}?`}
-                                                                description="Grup anchor akan dihapus secara permanen. Anggota RM akan kembali ke tab supplier masing-masing."
-                                                                confirmLabel="Hapus"
-                                                                variant="destructive"
-                                                                onConfirm={() => remove.mutateAsync(group.id)}
-                                                            />
-                                                        </Can>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
-
-                    {total > 20 && (
-                        <div className="flex items-center justify-between border-t border-border px-4 py-3">
-                            <span className="text-xs text-muted-foreground">
-                                Halaman {page} dari {totalPages} ({total} total grup)
-                            </span>
-                            <div className="flex items-center gap-2">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                                    disabled={page <= 1}
-                                    className="h-8 text-xs"
-                                >
-                                    Sebelumnya
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                                    disabled={page >= totalPages}
-                                    className="h-8 text-xs"
-                                >
-                                    Selanjutnya
-                                </Button>
-                            </div>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+            {isLoading ? (
+                <Card className="rounded-md border-border p-6 shadow-none">
+                    <Skeleton className="mb-2 h-8 w-full" />
+                    <Skeleton className="mb-2 h-8 w-full" />
+                    <Skeleton className="h-8 w-full" />
+                </Card>
+            ) : isError ? (
+                <Card className="rounded-md border-border p-6 text-center text-xs text-destructive shadow-none">
+                    Gagal memuat data grup anchor.
+                </Card>
+            ) : total === 0 ? (
+                <Card className="rounded-md border-border p-8 text-center text-xs text-muted-foreground shadow-none">
+                    Belum ada grup anchor
+                </Card>
+            ) : (
+                <DataTable
+                    tableId="forecast-settings-anchor-groups"
+                    columns={columns}
+                    data={groups}
+                    page={queryParams.page ?? 1}
+                    pageSize={queryParams.take ?? 20}
+                    total={total}
+                    onPageChange={setPage}
+                    onPageSizeChange={setPageSize}
+                    getRowId={(row) => String(row.id)}
+                />
+            )}
 
             <AnchorGroupFormDialog
                 open={formOpen}

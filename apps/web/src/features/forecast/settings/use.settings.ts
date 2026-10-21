@@ -32,6 +32,10 @@ import type {
 import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
 import type { RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import type { ResponseForecastCountDTO } from "@erp/shared/forecast/forecast.schema";
+import {
+    QueryRmAnchorGroupSchema,
+    type QueryRmAnchorGroupDTO,
+} from "@erp/shared/forecast/rm/anchor-group.schema";
 import { settingsQueries, settingsKeys } from "./settings.queries";
 import * as settingsService from "./settings.service";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -61,6 +65,14 @@ const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
 // URL search fields are picked from the shared query contracts (with URL-style
 // optionality) so frontend validation can never drift weaker than the shared
 // wire schema — including the history date-range rule delegated below.
+const sharedAnchorSearchFields = z
+    .object({
+        search: QueryRmAnchorGroupSchema.shape.search,
+        page: QueryRmAnchorGroupSchema.shape.page,
+        take: QueryRmAnchorGroupSchema.shape.take,
+    })
+    .partial();
+
 const sharedHistorySearchFields = z
     .object({
         entity_type: QueryForecastHistorySchema.shape.entity_type,
@@ -77,12 +89,13 @@ const sharedHistorySearchFields = z
 /**
  * Validated URL search for the single `/forecast/settings` workspace. `section`
  * holds the active panel; the remaining keys echo the shared table-state query
- * params used by the groups, FG-options, and history panels.
+ * params used by the groups, FG-options, history, and anchor panels.
  */
 export const ForecastSettingsSearchSchema = z
     .object({
         section: sectionSchema.catch("global").optional(),
-        search: QueryForecastGroupSchema.shape.search,
+        search: QueryRmAnchorGroupSchema.shape.search,
+        ...sharedAnchorSearchFields.shape,
         ...sharedHistorySearchFields.shape,
     })
     .superRefine((value, ctx) => {
@@ -332,6 +345,43 @@ export function useGroupTableState() {
             search: search.search ?? undefined,
         }),
         [search],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
+        debouncedSearch,
+    };
+}
+
+/* ─── TABLE STATE: ANCHOR GROUPS ────────────────────────────────────────────── */
+
+export function useAnchorGroupTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+
+    const patch = useCallback(
+        (next: Partial<ForecastSettingsRouteSearch>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value || undefined, page: 1 });
+    }, [patch]);
+    const { value: searchInput, setValue: setSearchInput, debounced: debouncedSearch } =
+        useDebouncedUrlInput(search.search ?? "", commitSearch);
+
+    const queryParams = useMemo<QueryRmAnchorGroupDTO>(
+        () => ({
+            page: search.page ?? 1,
+            take: search.take ?? 20,
+            search: search.search || undefined,
+        }),
+        [search.page, search.take, search.search],
     );
 
     return {

@@ -137,3 +137,7 @@ export function useActionAnchorGroup() {
     const remove = useActionAnchorGroupDelete();
     return { remove };
 }
+
+/* ─── TABLE STATE HOOK ─────────────────────────────────────────────────────── */
+
+export { useAnchorGroupTableState } from "./use.settings";
