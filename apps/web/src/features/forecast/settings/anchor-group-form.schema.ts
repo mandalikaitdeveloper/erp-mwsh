@@ -4,27 +4,23 @@ import {
     type RequestRmAnchorGroupDTO,
 } from "@erp/shared/forecast/rm/anchor-group.schema";
 
-const MAX_MEMBERS = 200;
-const MAX_BOUND = 1_000_000;
-
-const hasMaxDecimals = (value: number, decimals: number) => Number(value.toFixed(decimals)) === value;
-
-const parseLocalizedNumber = (val: string): number => {
+export const parseLocalizedNumber = (val: string): number => {
     const normalized = val.trim().replace(",", ".");
     return Number(normalized);
 };
 
-const MemberFormSchema = z.object({
-    rm_slug: z.string().trim().min(1, "RM wajib diisi").max(150, "Slug RM maksimal 150 karakter"),
+const sharedMemberSchema = RequestRmAnchorGroupSchema.shape.members.element;
+
+export const MemberFormSchema = z.object({
+    rm_slug: sharedMemberSchema.shape.rm_slug,
     yield_per_anchor_unit: z.string().trim().min(1, "Yield wajib diisi"),
 }).superRefine((val, ctx) => {
     const num = parseLocalizedNumber(val.yield_per_anchor_unit);
-    if (!Number.isFinite(num) || num <= 0) {
-        ctx.addIssue({ code: "custom", path: ["yield_per_anchor_unit"], message: "Yield harus lebih dari 0" });
-    } else if (num > MAX_BOUND) {
-        ctx.addIssue({ code: "custom", path: ["yield_per_anchor_unit"], message: "Yield maksimal 1.000.000" });
-    } else if (!hasMaxDecimals(num, 6)) {
-        ctx.addIssue({ code: "custom", path: ["yield_per_anchor_unit"], message: "Yield maksimal 6 angka desimal" });
+    const parsed = sharedMemberSchema.shape.yield_per_anchor_unit.safeParse(num);
+    if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+            ctx.addIssue({ code: "custom", path: ["yield_per_anchor_unit"], message: issue.message });
+        }
     }
 });
 
@@ -37,32 +33,46 @@ const AnchorGroupFormBase = z.object(RequestRmAnchorGroupSchema.shape).omit({
 export const AnchorGroupFormSchema = AnchorGroupFormBase.extend({
     units_per_pack: z.string().trim().min(1, "Isi per pack wajib diisi"),
     stock_per_anchor_unit: z.string().trim().min(1, "Stok per unit anchor wajib diisi"),
-    members: z.array(MemberFormSchema)
-        .min(1, "Minimal satu RM anggota")
-        .max(MAX_MEMBERS, "Maksimal 200 RM anggota"),
+    members: z.array(MemberFormSchema),
 }).superRefine((values, ctx) => {
-    const units = parseLocalizedNumber(values.units_per_pack);
-    if (!Number.isFinite(units) || !Number.isInteger(units) || units < 1) {
-        ctx.addIssue({ code: "custom", path: ["units_per_pack"], message: "Isi per pack minimal 1" });
-    } else if (units > 100_000) {
-        ctx.addIssue({ code: "custom", path: ["units_per_pack"], message: "Isi per pack maksimal 100.000" });
+    const unitsNum = parseLocalizedNumber(values.units_per_pack);
+    const unitsParsed = RequestRmAnchorGroupSchema.shape.units_per_pack.safeParse(unitsNum);
+    if (!unitsParsed.success) {
+        for (const issue of unitsParsed.error.issues) {
+            ctx.addIssue({ code: "custom", path: ["units_per_pack"], message: issue.message });
+        }
     }
 
-    const stock = parseLocalizedNumber(values.stock_per_anchor_unit);
-    if (!Number.isFinite(stock) || stock <= 0) {
-        ctx.addIssue({ code: "custom", path: ["stock_per_anchor_unit"], message: "Stok per unit anchor harus lebih dari 0" });
-    } else if (stock > MAX_BOUND) {
-        ctx.addIssue({ code: "custom", path: ["stock_per_anchor_unit"], message: "Stok per unit anchor maksimal 1.000.000" });
-    } else if (!hasMaxDecimals(stock, 9)) {
-        ctx.addIssue({ code: "custom", path: ["stock_per_anchor_unit"], message: "Stok per unit anchor maksimal 9 angka desimal" });
+    const stockNum = parseLocalizedNumber(values.stock_per_anchor_unit);
+    const stockParsed = RequestRmAnchorGroupSchema.shape.stock_per_anchor_unit.safeParse(stockNum);
+    if (!stockParsed.success) {
+        for (const issue of stockParsed.error.issues) {
+            ctx.addIssue({ code: "custom", path: ["stock_per_anchor_unit"], message: issue.message });
+        }
     }
 
-    const slugs = values.members.map((m) => m.rm_slug).filter(Boolean);
-    if (new Set(slugs).size !== slugs.length) {
-        ctx.addIssue({ code: "custom", path: ["members"], message: "RM anggota tidak boleh duplikat" });
-    }
-    if (slugs.includes(values.anchor_rm_slug)) {
-        ctx.addIssue({ code: "custom", path: ["members"], message: "RM anchor tidak boleh menjadi anggota" });
+    const candidateDTO: RequestRmAnchorGroupDTO = {
+        name: values.name,
+        anchor_rm_slug: values.anchor_rm_slug,
+        anchor_unit_label: values.anchor_unit_label,
+        units_per_pack: unitsParsed.success ? unitsNum : 1,
+        stock_per_anchor_unit: stockParsed.success ? stockNum : 1,
+        members: values.members.map((m) => {
+            const yieldNum = parseLocalizedNumber(m.yield_per_anchor_unit);
+            return {
+                rm_slug: m.rm_slug,
+                yield_per_anchor_unit: Number.isFinite(yieldNum) && yieldNum > 0 ? yieldNum : 1,
+            };
+        }),
+    };
+
+    const fullParsed = RequestRmAnchorGroupSchema.safeParse(candidateDTO);
+    if (!fullParsed.success) {
+        for (const issue of fullParsed.error.issues) {
+            if (issue.path[0] === "members" && issue.path.length === 1) {
+                ctx.addIssue({ code: "custom", path: ["members"], message: issue.message });
+            }
+        }
     }
 });
 

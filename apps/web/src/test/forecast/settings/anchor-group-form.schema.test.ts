@@ -108,4 +108,30 @@ describe("AnchorGroupFormSchema", () => {
         });
         expect(result.success).toBe(false);
     });
+
+    it("enforces shared schema bounds and decimal limits on numeric conversions", () => {
+        // yield decimals > 6
+        expect(AnchorGroupFormSchema.safeParse({
+            ...validForm,
+            members: [{ rm_slug: "rm-tester-1", yield_per_anchor_unit: "1.1234567" }],
+        }).success).toBe(false);
+
+        // stock decimals > 9
+        expect(AnchorGroupFormSchema.safeParse({
+            ...validForm,
+            stock_per_anchor_unit: "1.1234567891",
+        }).success).toBe(false);
+
+        // units_per_pack > 100_000
+        expect(AnchorGroupFormSchema.safeParse({
+            ...validForm,
+            units_per_pack: "100001",
+        }).success).toBe(false);
+
+        // yield > 1_000_000
+        expect(AnchorGroupFormSchema.safeParse({
+            ...validForm,
+            members: [{ rm_slug: "rm-tester-1", yield_per_anchor_unit: "1000001" }],
+        }).success).toBe(false);
+    });
 });
