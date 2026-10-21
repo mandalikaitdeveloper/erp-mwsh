@@ -43,6 +43,11 @@ async function createRm(pairedFgId?: string) {
     });
 }
 
+const setFgStock = (fgId: string, qty: number) =>
+    prisma.fGStock.create({ data: { fg_id: fgId, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty } });
+const setRmStock = (rmId: string, qty: number) =>
+    prisma.rMStock.create({ data: { rm_id: rmId, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty } });
+
 async function addRecipeLine(fgId: string, rmId: string, quantity: number) {
     await prisma.fGRecipe.upsert({ where: { fg_id: fgId }, create: { fg_id: fgId, updated_by: ACTOR }, update: {} });
     await prisma.fGRecipeItem.create({ data: { fg_id: fgId, rm_id: rmId, quantity: new Prisma.Decimal(quantity) } });
@@ -63,11 +68,11 @@ async function setForecast(fgId: string, month: number, year: number, value: num
 }
 
 /** One member (paired FG with a recipe line of the member RM and of the anchor) in one group. */
-async function createGroup(options: { yieldPerUnit: number; stockPerUnit?: number; anchorLine?: number }) {
+async function createGroup(options: { yieldPerUnit: number; stockPerUnit?: number; anchorLine?: number; safetyPercentage?: number; multiplier?: number }) {
     const anchor = await createRm();
     const fg = await createFg();
     const member = await createRm(fg.id);
-    await addRecipeLine(fg.id, member.id, 1);
+    await addRecipeLine(fg.id, member.id, options.multiplier ?? 1);
     if (options.anchorLine !== undefined) await addRecipeLine(fg.id, anchor.id, options.anchorLine);
     const group = await prisma.rmAnchorGroup.create({
         data: {
@@ -75,6 +80,8 @@ async function createGroup(options: { yieldPerUnit: number; stockPerUnit?: numbe
             anchor_unit_label: "lembar",
             units_per_pack: 100,
             stock_per_anchor_unit: new Prisma.Decimal(options.stockPerUnit ?? 1),
+            // 0 by default so the older cases keep their numbers; the BR14 cases pass a percentage.
+            safety_percentage: new Prisma.Decimal(options.safetyPercentage ?? 0),
             items: {
                 create: [
                     { rm_id: anchor.id, role: "ANCHOR" },
@@ -89,14 +96,15 @@ async function createGroup(options: { yieldPerUnit: number; stockPerUnit?: numbe
 const values = (entry: { monthly: Prisma.Decimal[] } | undefined) => entry?.monthly.map((value) => value.toNumber());
 
 describe("loadRmPlanningSource with an anchor group", () => {
-    test("AC2: the member need is the FG forecast minus FG stock and the anchor need is sheets", async () => {
+    test("AC2: the member need is the gross FG forecast, FG stock is in Stok RM, and the anchor need is sheets", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 256 });
         await setForecast(fg.id, 10, 2026, 562_500);
         await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 62_500 } });
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
-        expect(values(source.get(member.id))).toEqual([500_000, 0]);
+        expect(values(source.get(member.id))).toEqual([562_500, 0]);
+        expect(source.get(member.id)!.anchor).toMatchObject({ stock: 62_500, uncovered: [500_000, 0] });
         expect(values(source.get(anchor.id))).toEqual([1953.13, 0]);
     });
 
@@ -117,7 +125,8 @@ describe("loadRmPlanningSource with an anchor group", () => {
 
         const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
 
-        expect(values(source.get(member.id))).toEqual([0, 0]);
+        expect(values(source.get(member.id))).toEqual([1000, 0]);
+        expect(source.get(member.id)!.anchor).toMatchObject({ stock: 5000, uncovered: [0, 0] });
         expect(values(source.get(anchor.id))).toEqual([0, 0]);
         expect(source.get(anchor.id)!.safety.toNumber()).toBe(0);
     });
@@ -276,5 +285,132 @@ describe("loadRmPlanningSource with an anchor group", () => {
 
         expect(values(source.get(rm.id))).toEqual([200, 0]);
         expect(source.get(rm.id)!.anchor).toBeUndefined();
+    });
+
+    test("non-member FG keep the net forecast: an anchor line of a non-member FG is cut by its FG stock", async () => {
+        const { anchor, member } = await createGroup({ yieldPerUnit: 250 });
+        const other = await createFg();
+        await addRecipeLine(other.id, anchor.id, 2);
+        await setForecast(other.id, 10, 2026, 100);
+        await setFgStock(other.id, 30);
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
+
+        // (100 - 30) x 2 from the non-member FG; the member FG has no forecast.
+        expect(values(source.get(anchor.id))).toEqual([140, 0]);
+    });
+});
+
+describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => {
+    const FOUR = { month: 10, year: 2026, horizon: 4 };
+    const forecastFourMonths = async (fgId: string, values: number[]) => {
+        const periods = [[10, 2026], [11, 2026], [12, 2026], [1, 2027]] as const;
+        for (const [index, [month, year]] of periods.entries()) await setForecast(fgId, month, year, values[index] ?? 0);
+    };
+    const flat = (value: number) => [value, value, value, value];
+
+    test.each([
+        { multiplier: 1, expected: 5938 },
+        { multiplier: 2, expected: 11_876 },
+        { multiplier: 0.5, expected: 2969 },
+    ])("AC4a: member safety is round(mean gross forecast x 25%) pcs, then the recipe conversion (multiplier $multiplier)", async ({ multiplier, expected }) => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, safetyPercentage: 25, multiplier });
+        await forecastFourMonths(fg.id, flat(23_750));
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR);
+
+        expect(source.get(member.id)!.safety.toNumber()).toBe(expected);
+        expect(source.get(member.id)!.outletSafety.toNumber()).toBe(0);
+    });
+
+    test("AC4a: group percentage 0 gives no member safety", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, safetyPercentage: 0 });
+        await forecastFourMonths(fg.id, flat(23_750));
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR);
+
+        expect(source.get(member.id)!.safety.toNumber()).toBe(0);
+    });
+
+    test("AC4a: the mean runs over the member effective horizon", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, safetyPercentage: 25 });
+        await forecastFourMonths(fg.id, [23_750, 23_750, 0, 0]);
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: member.id, total_need_horizon: 2 } });
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR);
+
+        // horizon 2: mean 23,750 x 25% = 5,938. A horizon of 4 would give 2,969.
+        expect(source.get(member.id)!.safety.toNumber()).toBe(5938);
+    });
+
+    test("AC4e: positive outlet safety is ignored for a member FG and kept for a non-member FG", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, safetyPercentage: 25 });
+        await forecastFourMonths(fg.id, flat(23_750));
+        const other = await createFg();
+        await addRecipeLine(other.id, anchor.id, 1);
+        await setForecast(other.id, 10, 2026, 10);
+
+        const plain = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR, new Map());
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR, new Map([[fg.code, 1000], [other.code, 700]]));
+
+        expect(source.get(member.id)!.outletSafety.toNumber()).toBe(0);
+        expect(source.get(member.id)!.safety.toNumber()).toBe(5938);
+        expect(source.get(anchor.id)!.safety.toNumber()).toBe(plain.get(anchor.id)!.safety.toNumber());
+        expect(plain.get(anchor.id)!.outletSafety.toNumber()).toBe(0);
+        expect(source.get(anchor.id)!.outletSafety.toNumber()).toBe(700);
+    });
+
+    test("AC4c: member Stok RM is RM stock plus FG stock, counted once; anchor stock excludes the FG stock", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250 });
+        await setForecast(fg.id, 10, 2026, 500);
+        await setRmStock(member.id, 100);
+        await setFgStock(fg.id, 50);
+        await setRmStock(anchor.id, 10);
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
+
+        expect(source.get(member.id)!.anchor).toMatchObject({ stock: 150, uncovered: [350, 0] });
+        // 350 / 250 sheets: the FG stock lowered the uncovered need once.
+        expect(source.get(anchor.id)!.anchor!.sheets[0]).toBe(1.4);
+        expect(source.get(anchor.id)!.anchor).toMatchObject({ stock: 10 });
+    });
+
+    test("AC4c: the member line multiplier scales the FG stock in Stok RM", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, multiplier: 2 });
+        await setForecast(fg.id, 10, 2026, 500);
+        await setRmStock(member.id, 100);
+        await setFgStock(fg.id, 50);
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
+
+        expect(source.get(member.id)!.anchor!.stock).toBe(200);
+    });
+
+    test("AC4b: no RM stock, FG stock 14,373, four months of 23,750, safety 5,938 gives 86,565", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, safetyPercentage: 25 });
+        await forecastFourMonths(fg.id, flat(23_750));
+        await setFgStock(fg.id, 14_373);
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR);
+        const entry = source.get(member.id)!;
+
+        const need = entry.monthly.reduce((total, value) => total.add(value), new Prisma.Decimal(0));
+        expect(entry.anchor!.stock).toBe(14_373);
+        expect(need.add(entry.safety).sub(entry.anchor!.stock).toNumber()).toBe(86_565);
+    });
+
+    test("AC4d: member coverage is Stok RM / mean effective need over the horizon; null when the mean is 0", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250 });
+        await forecastFourMonths(fg.id, flat(23_750));
+        await setRmStock(member.id, 47_500);
+
+        const covered = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR);
+        expect(covered.get(member.id)!.anchor!.coverageMonths).toBe(2);
+
+        await prisma.rMNeedOverride.createMany({ data: [[10, 2026], [11, 2026], [12, 2026], [1, 2027]].map(([month, year]) => ({
+            rm_id: member.id, month: month!, year: year!, quantity: new Prisma.Decimal(0), created_by: ACTOR,
+        })) });
+        const empty = await loadRmPlanningSource(prisma, [anchor.id, member.id], FOUR);
+        expect(empty.get(member.id)!.anchor!.coverageMonths).toBeNull();
     });
 });

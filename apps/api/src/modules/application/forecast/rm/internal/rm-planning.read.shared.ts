@@ -107,7 +107,9 @@ export const applyRmPlanning = (
     const overrideArray = ctx.readMonths.map(
         (month) => ctx.overrides.get(planningKey(ctx.rm.id, month.year, month.month)) ?? null,
     );
-    const stock = response.current_stock;
+    // BR8: a member row shows and uses Stok RM (RM stock + paired FG stock × multiplier); the anchor row keeps its RM stock (BR9).
+    const stock = ctx.anchor?.stock ?? response.current_stock;
+    if (ctx.anchor) response.current_stock = stock;
     const openPo = response.open_po_quantity;
     const outletSafety = ctx.sourceOutletSafety ?? 0;
     const totalSafetyDecimal = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety);

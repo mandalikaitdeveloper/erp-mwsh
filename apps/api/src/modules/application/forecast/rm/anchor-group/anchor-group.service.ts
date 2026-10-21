@@ -70,6 +70,7 @@ const toResponse = (group: StoredGroup, reasons: string[]): ResponseRmAnchorGrou
         anchor_unit_label: group.anchor_unit_label,
         units_per_pack: group.units_per_pack,
         stock_per_anchor_unit: group.stock_per_anchor_unit.toNumber(),
+        safety_percentage: group.safety_percentage.toNumber(),
         is_valid: reasons.length === 0,
         invalid_reasons: reasons,
         items: group.items.map((item) => ({
@@ -268,11 +269,15 @@ const lockGroup = async (tx: Prisma.TransactionClient, id: number): Promise<void
     if (rows.length === 0) throw new NotFoundError("Grup anchor tidak ditemukan");
 };
 
+/** Same value as the contract default of `safety_percentage` in `@erp/shared`. */
+const DEFAULT_SAFETY_PERCENTAGE = 25;
+
 const groupData = (body: RequestRmAnchorGroupDTO, actorEmail: string) => ({
     name: body.name,
     anchor_unit_label: body.anchor_unit_label,
     units_per_pack: body.units_per_pack,
     stock_per_anchor_unit: new Prisma.Decimal(body.stock_per_anchor_unit),
+    safety_percentage: new Prisma.Decimal(body.safety_percentage ?? DEFAULT_SAFETY_PERCENTAGE),
     updated_by: actorEmail,
 });
 

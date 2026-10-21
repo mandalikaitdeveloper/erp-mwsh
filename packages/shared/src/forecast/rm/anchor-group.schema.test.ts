@@ -106,6 +106,19 @@ describe("anchor group request contract", () => {
     expect(issues).toContain("RM anchor tidak boleh menjadi anggota");
   });
 
+  test("safety_percentage defaults to 25 when omitted", () => {
+    expect(RequestRmAnchorGroupSchema.parse(validBody).safety_percentage).toBe(25);
+  });
+
+  test("safety_percentage accepts 0 to 200 and rejects values outside or non-numbers", () => {
+    for (const safety_percentage of [0, 25, 12.5, 200]) {
+      expect(RequestRmAnchorGroupSchema.parse({ ...validBody, safety_percentage }).safety_percentage).toBe(safety_percentage);
+    }
+    for (const safety_percentage of [-1, 201, Infinity, Number.NaN, "25", null]) {
+      expect(RequestRmAnchorGroupSchema.safeParse({ ...validBody, safety_percentage }).success).toBe(false);
+    }
+  });
+
   test("rejects an empty RM slug and a missing anchor", () => {
     expect(RequestRmAnchorGroupSchema.safeParse({ ...validBody, anchor_rm_slug: "" }).success).toBe(false);
     const { anchor_rm_slug: _omit, ...withoutAnchor } = validBody;
@@ -142,7 +155,7 @@ const item = (overrides: Record<string, unknown> = {}) => ({
 
 const group = (overrides: Record<string, unknown> = {}) => ({
   id: 1, name: "Kertas Absorb 0.6MM", anchor_unit_label: "lembar", units_per_pack: 100,
-  stock_per_anchor_unit: 0.357142857, is_valid: true, invalid_reasons: [],
+  stock_per_anchor_unit: 0.357142857, safety_percentage: 25, is_valid: true, invalid_reasons: [],
   items: [item(), item({ rm_slug: "ktp-pel", rm_barcode: "KTP-PEL", rm_name: "Kertas Tester Pel", role: "MEMBER", yield_per_anchor_unit: 240 })],
   updated_by: "admin@example.com", updated_at: "2026-10-21T05:00:00.000Z", ...overrides,
 });
@@ -161,6 +174,13 @@ describe("anchor group response contract", () => {
     }));
     expect(parsed.invalid_reasons).toEqual(["RM KTP-PEL tidak punya paired FG"]);
     expect(parsed.items[0]!.rm_barcode).toBeNull();
+  });
+
+  test("parses safety_percentage and rejects a missing or non-numeric value", () => {
+    expect(ResponseRmAnchorGroupSchema.parse(group({ safety_percentage: 12.5 })).safety_percentage).toBe(12.5);
+    const { safety_percentage: _omit, ...withoutSafety } = group();
+    expect(ResponseRmAnchorGroupSchema.safeParse(withoutSafety).success).toBe(false);
+    expect(ResponseRmAnchorGroupSchema.safeParse(group({ safety_percentage: "25" })).success).toBe(false);
   });
 
   test("rejects an unknown role", () => {

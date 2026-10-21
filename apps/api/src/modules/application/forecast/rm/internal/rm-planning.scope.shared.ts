@@ -52,14 +52,16 @@ const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
 
 const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
     const direction = input.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    // BR15: in the TESTER list every anchor comes first; a user sort applies inside each role block.
+    const roleFirst = input.group === "TESTER" ? Prisma.sql`base.group_role ASC, ` : Prisma.empty;
     if (input.sortBy === "code") {
-        return Prisma.sql`ORDER BY base.barcode ${direction} NULLS LAST, base.id ASC`;
+        return Prisma.sql`ORDER BY ${roleFirst}base.barcode ${direction} NULLS LAST, base.id ASC`;
     }
     if (input.sortBy === "need_produce") {
-        return Prisma.sql`ORDER BY base.persisted_need ${direction}, base.id ASC`;
+        return Prisma.sql`ORDER BY ${roleFirst}base.persisted_need ${direction}, base.id ASC`;
     }
     if (input.group === "TESTER") {
-        return Prisma.sql`ORDER BY LOWER(base.group_name) ASC NULLS LAST, base.group_role ASC, base.barcode ASC NULLS LAST, base.id ASC`;
+        return Prisma.sql`ORDER BY base.group_role ASC, LOWER(base.group_name) ASC NULLS LAST, base.barcode ASC NULLS LAST, base.id ASC`;
     }
     if (input.group === "FP_IMPORT" || input.group === "FP_LOCAL") {
         return Prisma.sql`ORDER BY LOWER(base.name) ASC, base.name ASC, base.id ASC`;
@@ -199,8 +201,8 @@ export const fetchRmPlanningScope = async (
     if (input.sortBy === "need_produce" && (input.activeMode || groupItems.length > 0)) {
         const preflight = await db.$queryRaw<Array<{ total: number }>>`${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}`;
         validateCount(preflight[0]?.total ?? 0);
-        const candidates = await db.$queryRaw<Array<{ id: string; persisted_need: Prisma.Decimal | number | string }>>(Prisma.sql`
-            ${baseCte} SELECT base.id, base.persisted_need FROM base ${filters}
+        const candidates = await db.$queryRaw<Array<{ id: string; persisted_need: Prisma.Decimal | number | string; group_role: number }>>(Prisma.sql`
+            ${baseCte} SELECT base.id, base.persisted_need, base.group_role FROM base ${filters}
         `);
         if (candidates.length === 0) return { rmIds: [], total: 0 };
         const groupedIds = new Set(groupItems.map((item) => item.rm_id));
@@ -224,6 +226,8 @@ export const fetchRmPlanningScope = async (
         );
         const direction = input.sortOrder === "asc" ? 1 : -1;
         const sorted = [...candidates].sort((left, right) => {
+            // BR15: the anchors of the TESTER list stay on top of the user sort.
+            if (input.group === "TESTER" && left.group_role !== right.group_role) return left.group_role - right.group_role;
             const delta = (keyByRm.get(left.id) ?? 0) - (keyByRm.get(right.id) ?? 0);
             if (delta !== 0) return delta * direction;
             return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;

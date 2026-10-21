@@ -73,7 +73,7 @@ async function setForecast(fgId: string, month: number, year: number, value: num
 }
 
 /** Anchor with no recipe line, one ACTIVE member FG (paired RM, recipe line of the member RM only). */
-async function createTesterGroup(options: { yieldPerUnit?: number; forecast?: number } = {}) {
+async function createTesterGroup(options: { yieldPerUnit?: number; forecast?: number; safetyPercentage?: number } = {}) {
     const n = next();
     const fg = await prisma.finishGood.create({
         data: { code: `${FG_PREFIX}${n}`, slug: `${FG_PREFIX}${n}`.toLowerCase(), name: `RMAN FG ${n}`, is_others: false, status: "ACTIVE", updated_by: ACTOR },
@@ -88,6 +88,8 @@ async function createTesterGroup(options: { yieldPerUnit?: number; forecast?: nu
             anchor_unit_label: "lembar",
             units_per_pack: 100,
             stock_per_anchor_unit: new Prisma.Decimal(2),
+            // 0 by default so the older cases keep their numbers; the BR14 cases pass a percentage.
+            safety_percentage: new Prisma.Decimal(options.safetyPercentage ?? 0),
             items: {
                 create: [
                     { rm_id: anchor.id, role: "ANCHOR" },
@@ -137,7 +139,11 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         expect(byRm.items.map((row) => row.rm_slug)).toEqual([first.member.slug]);
 
         const sorted = await rmForecastService.get(testerQuery({ sortBy: "code", sortOrder: "desc" }));
-        expect(sorted.items.map((row) => row.rm_code)).toEqual([...sorted.items.map((row) => row.rm_code)].sort().reverse());
+        // BR15: the code sort runs inside each role block; the anchors stay on top.
+        const codesOf = (role: "ANCHOR" | "MEMBER") => sorted.items.filter((row) => row.planning!.anchor!.role === role).map((row) => row.rm_code);
+        expect(sorted.items.map((row) => row.planning!.anchor!.role)).toEqual(["ANCHOR", "ANCHOR", "MEMBER", "MEMBER"]);
+        expect(codesOf("ANCHOR")).toEqual([...codesOf("ANCHOR")].sort().reverse());
+        expect(codesOf("MEMBER")).toEqual([...codesOf("MEMBER")].sort().reverse());
 
         const pageOne = await rmForecastService.get(testerQuery({ page: 1, take: 1 }));
         expect(pageOne.total).toBe(4);
@@ -145,6 +151,56 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         expect(pageOne.items[0]!.planning!.anchor).toMatchObject({ role: "ANCHOR" });
         // an anchor-only page carries the whole-group need (anchor-only read)
         expect(pageOne.items[0]!.planning!.monthly[0]).toMatchObject({ source_need: 4 });
+    });
+
+    test("AC4b/AC4c/AC4d: the member row shows Stok RM in current_stock, its coverage, and the recommendation; the anchor row keeps its RM stock", async () => {
+        const { fg, anchor, member } = await createTesterGroup({ forecast: 23_750, safetyPercentage: 25 });
+        for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 23_750);
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
+        await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 10 } });
+
+        const list = await rmForecastService.get(testerQuery({ horizon: 4 }));
+        const rows = new Map(list.items.map((row) => [row.rm_slug, row]));
+        const detail = await rmForecastService.detail(member.slug, 10, 2026, 4);
+
+        for (const row of [rows.get(member.slug)!, detail]) {
+            expect(row.current_stock).toBe(14_373);
+            expect(row.planning!.safety_stock_outlet).toBe(0);
+            expect(row.planning!.safety_stock).toBe(5938);
+            expect(row.planning!.recommendation_quantity).toBe(86_565);
+            // 14,373 / mean need 23,750
+            expect(row.planning!.anchor!.coverage_months).toBe(0.61);
+        }
+        expect(rows.get(anchor.slug)!.current_stock).toBe(10);
+    });
+
+    test("AC12: with two groups, every anchor comes first, then the members, before pagination and in the report", async () => {
+        const a = await createTesterGroup();
+        const b = await createTesterGroup();
+        const expected = [a.anchor.slug, b.anchor.slug, a.member.slug, b.member.slug];
+
+        const list = await rmForecastService.get(testerQuery());
+        expect(list.items.map((row) => row.rm_slug)).toEqual(expected);
+
+        const paged = await Promise.all([1, 2, 3, 4].map((page) => rmForecastService.get(testerQuery({ page, take: 1 }))));
+        expect(paged.flatMap((result) => result.items.map((row) => row.rm_slug))).toEqual(expected);
+        expect(paged.every((result) => result.total === 4)).toBe(true);
+
+        const report = await rmForecastService.planningReport(testerQuery());
+        expect(report.map((row) => row.rm_slug)).toEqual(expected);
+    });
+
+    test("AC12: a user sort applies inside each role block, so the anchors stay on top", async () => {
+        const a = await createTesterGroup();
+        const b = await createTesterGroup();
+
+        const list = await rmForecastService.get(testerQuery({ sortBy: "code", sortOrder: "desc" }));
+        const slugs = list.items.map((row) => row.rm_slug);
+        expect(slugs).toEqual([b.anchor.slug, a.anchor.slug, b.member.slug, a.member.slug]);
+
+        const byNeed = await rmForecastService.get(testerQuery({ sortBy: "need_produce", sortOrder: "asc" }));
+        expect(byNeed.items.slice(0, 2).map((row) => row.planning!.anchor!.role)).toEqual(["ANCHOR", "ANCHOR"]);
+        expect(byNeed.items.slice(2).map((row) => row.planning!.anchor!.role)).toEqual(["MEMBER", "MEMBER"]);
     });
 
     test("AC6: the report and the table CSV carry the anchor with its member need", async () => {
@@ -237,9 +293,10 @@ describe("TESTER in RM_ENGINE mode", () => {
         await persist(plain.id, 7);
 
         const desc = await rmForecastService.get(testerQuery({ sortBy: "need_produce", sortOrder: "desc" }));
-        expect(desc.items.map((row) => row.rm_slug)).toEqual([high.member.slug, high.anchor.slug, low.member.slug, low.anchor.slug]);
+        // BR15: anchors first, the need sort inside each role block.
+        expect(desc.items.map((row) => row.rm_slug)).toEqual([high.anchor.slug, low.anchor.slug, high.member.slug, low.member.slug]);
         const asc = await rmForecastService.get(testerQuery({ sortBy: "need_produce", sortOrder: "asc" }));
-        expect(asc.items.map((row) => row.rm_slug)).toEqual([low.anchor.slug, low.member.slug, high.anchor.slug, high.member.slug]);
+        expect(asc.items.map((row) => row.rm_slug)).toEqual([low.anchor.slug, high.anchor.slug, low.member.slug, high.member.slug]);
     });
 
     test("C14: a member whose FG is DISCONTINUE uses the FG path (0) in the unfiltered list, the detail, and the sort", async () => {

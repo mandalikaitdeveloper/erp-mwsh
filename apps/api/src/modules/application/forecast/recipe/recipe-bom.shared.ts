@@ -30,6 +30,8 @@ export const loadBomProjection = async (
   fgIds: string[],
   period: BomPeriod,
   outletSafetyStock?: ReadonlyMap<string, number>,
+  /** FG that return the gross forecast (no opening FG stock allocation); every other FG returns the net forecast. */
+  grossFgIds?: ReadonlySet<string>,
 ): Promise<Map<string, BomFgProjectionEntry>> => {
   if (fgIds.length === 0) return new Map();
 
@@ -89,7 +91,8 @@ export const loadBomProjection = async (
       history,
       openingStockByFg.get(fg.id) ?? 0,
     );
-    const net = allocateBomForecast(projected.monthly_data.map(month => month.gross_forecast ?? 0), openingStockByFg.get(fg.id) ?? 0);
+    const grossForecast = projected.monthly_data.map(month => month.gross_forecast ?? 0);
+    const net = grossFgIds?.has(fg.id) ? grossForecast : allocateBomForecast(grossForecast, openingStockByFg.get(fg.id) ?? 0);
     const forecast: BomProjectionMonth[] = projected.monthly_data.map((month, index) => ({
       month: month.month,
       year: month.year,
