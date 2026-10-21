@@ -185,6 +185,27 @@ describe("TESTER in RM_ENGINE mode", () => {
         await expect(rmForecastService.detail(plain.slug, 10, 2026, 2)).rejects.toMatchObject({ statusCode: 404 });
     });
 
+    test("C2: grouped RM sort by their FG-path need, not the persisted need; plain RM keep the persisted need", async () => {
+        const high = await createTesterGroup({ forecast: 500 });
+        const low = await createTesterGroup({ forecast: 1 });
+        const plain = await createRm("PLAINSORT");
+        const persist = (rmId: string, needProduce: number) => prisma.rMForecast.create({
+            data: {
+                rm_id: rmId, month: 10, year: 2026, status: "DRAFT", need_produce: new Prisma.Decimal(needProduce),
+                base_forecast: new Prisma.Decimal(0), final_forecast: new Prisma.Decimal(0),
+                forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+            },
+        });
+        // The low group member carries a large persisted need; the high one carries none.
+        await persist(low.member.id, 50);
+        await persist(plain.id, 7);
+
+        const desc = await rmForecastService.get(testerQuery({ sortBy: "need_produce", sortOrder: "desc" }));
+        expect(desc.items.map((row) => row.rm_slug)).toEqual([high.member.slug, high.anchor.slug, low.member.slug, low.anchor.slug]);
+        const asc = await rmForecastService.get(testerQuery({ sortBy: "need_produce", sortOrder: "asc" }));
+        expect(asc.items.map((row) => row.rm_slug)).toEqual([low.anchor.slug, low.member.slug, high.anchor.slug, high.member.slug]);
+    });
+
     test("AC8: group RM equal the FG_BOM values, other RM keep the engine value, and the read writes no RM run row", async () => {
         const { anchor, member } = await createTesterGroup();
         const plain = await createRm("ENGINE");

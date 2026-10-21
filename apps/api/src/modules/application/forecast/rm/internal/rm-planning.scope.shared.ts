@@ -195,24 +195,32 @@ export const fetchRmPlanningScope = async (
         return { rmIds: pageRows.map((row) => row.id), total };
     }
 
-    if (input.sortBy === "need_produce" && input.activeMode) {
+    // BR7: grouped RM sort by their FG-path need in both modes; RM outside groups keep the persisted need in RM_ENGINE.
+    if (input.sortBy === "need_produce" && (input.activeMode || groupItems.length > 0)) {
         const preflight = await db.$queryRaw<Array<{ total: number }>>`${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}`;
         validateCount(preflight[0]?.total ?? 0);
-        const candidates = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-            ${baseCte} SELECT base.id FROM base ${filters}
+        const candidates = await db.$queryRaw<Array<{ id: string; persisted_need: Prisma.Decimal | number | string }>>(Prisma.sql`
+            ${baseCte} SELECT base.id, base.persisted_need FROM base ${filters}
         `);
         if (candidates.length === 0) return { rmIds: [], total: 0 };
+        const groupedIds = new Set(groupItems.map((item) => item.rm_id));
+        const sourced = input.activeMode ? candidates : candidates.filter((row) => groupedIds.has(row.id));
         const source = new Map<string, import("./rm-planning.source.shared.js").RmPlanningSourceEntry>();
         const overrideByRm = new Map<string, number>();
-        for (let offset = 0; offset < candidates.length; offset += 1000) {
-            const ids = candidates.slice(offset, offset + 1000).map(row => row.id);
+        for (let offset = 0; offset < sourced.length; offset += 1000) {
+            const ids = sourced.slice(offset, offset + 1000).map(row => row.id);
             const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 });
             batchSource.forEach((value,key) => source.set(key,value));
             const overrides = await db.rMNeedOverride.findMany({ where: { rm_id: { in: ids }, month: anchor.month, year: anchor.year }, select: { rm_id: true, quantity: true } });
             overrides.forEach(row => overrideByRm.set(row.rm_id, row.quantity.toNumber()));
         }
         const keyByRm = new Map(
-            candidates.map((row) => [row.id, overrideByRm.get(row.id) ?? source.get(row.id)?.monthly[0]?.toNumber() ?? 0]),
+            candidates.map((row) => [
+                row.id,
+                input.activeMode || groupedIds.has(row.id)
+                    ? overrideByRm.get(row.id) ?? source.get(row.id)?.monthly[0]?.toNumber() ?? 0
+                    : Number(row.persisted_need),
+            ]),
         );
         const direction = input.sortOrder === "asc" ? 1 : -1;
         const sorted = [...candidates].sort((left, right) => {
