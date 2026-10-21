@@ -211,6 +211,33 @@ describe("TESTER in RM_ENGINE mode", () => {
         expect(asc.items.map((row) => row.rm_slug)).toEqual([low.anchor.slug, low.member.slug, high.anchor.slug, high.member.slug]);
     });
 
+    test("C14: a member whose FG is DISCONTINUE uses the FG path (0) in the unfiltered list, the detail, and the sort", async () => {
+        const stale = await createTesterGroup({ forecast: 500 });
+        const live = await createTesterGroup({ forecast: 100 });
+        await prisma.finishGood.update({ where: { id: stale.fg.id }, data: { status: "DISCONTINUE" } });
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: stale.member.id, month: 10, year: 2026, status: "DRAFT", need_produce: new Prisma.Decimal(321),
+                base_forecast: new Prisma.Decimal(321), final_forecast: new Prisma.Decimal(321),
+                forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+            },
+        });
+        const unfiltered = (overrides: Partial<QueryForecastRmDTO> = {}) =>
+            testerQuery({ group: undefined, search: "RMAN M", ...overrides });
+
+        const list = await rmForecastService.get(unfiltered());
+        const row = list.items.find((item) => item.rm_slug === stale.member.slug)!;
+        expect(row.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "MEMBER" } });
+        expect(row.planning!.monthly[0]).toMatchObject({ source_need: 0 });
+
+        const detail = await rmForecastService.detail(stale.member.slug, 10, 2026, 2);
+        expect(detail.planning).toMatchObject({ source: "FG_BOM", anchor: { role: "MEMBER" } });
+        expect(detail.planning!.monthly[0]).toMatchObject({ source_need: 0 });
+
+        const desc = await rmForecastService.get(unfiltered({ sortBy: "need_produce", sortOrder: "desc" }));
+        expect(desc.items.map((item) => item.rm_slug)).toEqual([live.member.slug, stale.member.slug]);
+    });
+
     test("AC8: the RM engine run writes the same output and history for group RM before and after the group exists", async () => {
         const n = next();
         const fg = await prisma.finishGood.create({

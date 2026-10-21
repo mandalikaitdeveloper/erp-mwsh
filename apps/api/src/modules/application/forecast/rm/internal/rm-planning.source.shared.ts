@@ -221,19 +221,20 @@ const applyAnchorGroups = async (
             );
             equivalents.push({ fgStock: new Prisma.Decimal(fgStock), lineMultiplier, yieldPerUnit: member.yieldPerUnit });
 
-            const memberEntry = result.get(member.rm_id);
-            if (memberEntry) {
-                memberEntry.anchor = {
-                    role: "MEMBER",
-                    groupId: group.id,
-                    groupName: group.name,
-                    sheets: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).sheets),
-                    packs: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).packs),
-                    pairedFgStock: fgStock,
-                    coverageMonths: null,
-                    uncovered: covered.uncoveredMonthly.map((value) => guardGroup(group, () => bomDecimalToNumber(value))),
-                };
-            }
+            // C14: a member whose FG is not eligible has no demand entry; it still belongs to the group, so it gets a zero entry.
+            const memberEntry = result.get(member.rm_id)
+                ?? { monthly: monthlyPeriods.map(() => ZERO), safety: ZERO, outletSafety: ZERO };
+            result.set(member.rm_id, memberEntry);
+            memberEntry.anchor = {
+                role: "MEMBER",
+                groupId: group.id,
+                groupName: group.name,
+                sheets: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).sheets),
+                packs: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).packs),
+                pairedFgStock: fgStock,
+                coverageMonths: null,
+                uncovered: covered.uncoveredMonthly.map((value) => guardGroup(group, () => bomDecimalToNumber(value))),
+            };
         }
 
         const own = result.get(group.anchorRmId);
