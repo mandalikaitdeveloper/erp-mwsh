@@ -110,7 +110,12 @@ export const applyRmPlanning = (
     const stock = response.current_stock;
     const openPo = response.open_po_quantity;
     const outletSafety = ctx.sourceOutletSafety ?? 0;
-    const totalSafety = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety).toNumber();
+    const totalSafetyDecimal = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety);
+    // BR12: an RM of a valid group answers 400 when any safety field of the response is above the BOM
+    // magnitude. The combined safety can overflow while each part fits. An RM outside a group is unchanged.
+    if (ctx.anchor) [new Prisma.Decimal(ctx.sourceSafety), new Prisma.Decimal(outletSafety), totalSafetyDecimal]
+        .forEach((value) => bomDecimalToNumber(value));
+    const totalSafety = totalSafetyDecimal.toNumber();
     const calc = (ctx.anchor ? calculateGroupPlanning : calculatePlanning)(
         ctx.sourceMonthly,
         overrideArray,
