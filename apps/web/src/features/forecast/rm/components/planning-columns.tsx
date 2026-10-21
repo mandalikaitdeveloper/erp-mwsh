@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
 import { cn, formatQuantity } from "@/lib/utils";
+import { RM_ANCHOR_ROLE_LABELS } from "../anchor-role.labels";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { FormulaHint } from "./column-cells";
@@ -42,7 +43,7 @@ export function getPlanningColumns({
           if (!anchor) return <span className="text-xs">—</span>;
           return (
             <div className="flex flex-col gap-1">
-              <span className="text-xs">{anchor.role === "ANCHOR" ? "Anchor" : "Member"}</span>
+              <span className="text-xs">{RM_ANCHOR_ROLE_LABELS[anchor.role]}</span>
               {anchor.role === "ANCHOR" && anchor.anchor_overridden && (
                 <Badge variant="outline" className="border-warning/40 bg-warning/10 text-[9px] text-warning">
                   Anchor di-override

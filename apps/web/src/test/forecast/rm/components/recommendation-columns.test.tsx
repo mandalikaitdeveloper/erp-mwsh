@@ -118,3 +118,88 @@ test("flags a Purchasing correction read-only in the pinned Material cell", () =
     expect(badge.getAttribute("title")).toBe("Buffer");
     expect(within(cell).queryByRole("button", { name: /koreksi/i })).toBeNull();
 });
+
+test("renders anchor and member role labels via RM_ANCHOR_ROLE_LABELS", () => {
+    const anchorRow: ResponseForecastRmDTO = {
+        ...rowData,
+        planning: {
+            source: "FG_BOM",
+            group: "TESTER",
+            supplier_priority_valid: true,
+            work_order_id: null,
+            hidden_at: null,
+            effective_horizon: 1,
+            monthly: [],
+            safety_stock: 0,
+            safety_stock_outlet: 0,
+            total_safety_stock: 0,
+            total_need: 0,
+            total_need_two_months: 0,
+            recommendation_quantity: 0,
+            anchor: {
+                group_id: 1,
+                group_name: "Grup Kertas",
+                role: "ANCHOR",
+                anchor_rm_slug: "kain-katun",
+                anchor_rm_name: "Kain Katun",
+                anchor_unit_label: "lembar",
+                units_per_pack: 100,
+                stock_per_anchor_unit: 10,
+                yield_per_anchor_unit: null,
+                sheets: 100,
+                packs: 1,
+                paired_fg_stock: 0,
+                coverage_months: 0,
+                anchor_overridden: true,
+            },
+        },
+    };
+    const memberRow: ResponseForecastRmDTO = {
+        ...anchorRow,
+        planning: {
+            ...anchorRow.planning!,
+            anchor: {
+                ...anchorRow.planning!.anchor!,
+                role: "MEMBER",
+                anchor_overridden: false,
+            },
+        },
+    };
+    const columns = getRmRecommendationColumns({
+        periods: [{ month: 1, year: 2026 }],
+        fgForecastActive: true,
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+        onWorkOrder: vi.fn(),
+        onEditHorizon: vi.fn(),
+        onEditNeed,
+    });
+    const { rerender } = render(
+        <table>
+            <tbody>
+                <tr>
+                    {columns.find((c) => c.id === "anchor_role")?.cell?.({
+                        row: { original: anchorRow },
+                    } as never)}
+                </tr>
+            </tbody>
+        </table>
+    );
+    expect(screen.getByText("Anchor")).toBeTruthy();
+    expect(screen.getByText("Anchor di-override")).toBeTruthy();
+
+    rerender(
+        <table>
+            <tbody>
+                <tr>
+                    {columns.find((c) => c.id === "anchor_role")?.cell?.({
+                        row: { original: memberRow },
+                    } as never)}
+                </tr>
+            </tbody>
+        </table>
+    );
+    expect(screen.getByText("Member")).toBeTruthy();
+    expect(screen.queryByText("Anchor di-override")).toBeNull();
+});
