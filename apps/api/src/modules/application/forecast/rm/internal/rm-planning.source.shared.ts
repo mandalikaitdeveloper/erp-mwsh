@@ -266,6 +266,8 @@ const applyAnchorGroups = async (
                 stock,
                 coverageMonths,
                 uncovered: covered.uncoveredMonthly.map((value) => guardGroup(group, () => bomDecimalToNumber(value))),
+                minimumOrderPacks: null,
+                minimumOrderStockQuantity: null,
             };
         }
 
@@ -302,6 +304,13 @@ const applyAnchorGroups = async (
                 stock: stockByRm.get(group.anchorRmId) ?? 0,
                 coverageMonths,
                 uncovered: [],
+                minimumOrderPacks: group.minimumOrderPacks,
+                // BR17: packs × units per pack × stock per sheet, in the stock unit, rounded to 2.
+                minimumOrderStockQuantity: group.minimumOrderPacks === null
+                    ? null
+                    : guardGroup(group, () => bomDecimalToNumber(
+                        new Prisma.Decimal(group.minimumOrderPacks!).mul(group.unitsPerPack).mul(group.stockPerAnchorUnit).toDecimalPlaces(2),
+                    )),
             },
         });
     }

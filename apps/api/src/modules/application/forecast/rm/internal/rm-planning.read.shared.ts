@@ -91,6 +91,8 @@ export const toAnchorRow = (
         // BR10: an anchor override replaces the anchor need only.
         anchor_overridden: anchor.role === "ANCHOR"
             && ctx.readMonths.some((month) => ctx.overrides.has(planningKey(ctx.rm.id, month.year, month.month))),
+        minimum_order_packs: anchor.minimumOrderPacks,
+        minimum_order_stock_quantity: anchor.minimumOrderStockQuantity,
     };
 };
 

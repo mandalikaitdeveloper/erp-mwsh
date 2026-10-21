@@ -20,7 +20,7 @@ describe("BR12 aggregate magnitude guard (C4)", () => {
   test("the anchor row sums sheets over the horizon and answers 400 past the limit", () => {
     const anchor = {
       role: "ANCHOR" as const, groupId: 1, groupName: "G", sheets: [5e15, 5e15], packs: [1, 1],
-      pairedFgStock: 0, stock: 0, coverageMonths: null, uncovered: [],
+      pairedFgStock: 0, stock: 0, coverageMonths: null, uncovered: [], minimumOrderPacks: null, minimumOrderStockQuantity: null,
     };
     const ctx = { overrides: new Map(), readMonths: [], rm: { id: "x" } } as unknown as Parameters<typeof toAnchorRow>[1];
     expect(() => toAnchorRow(anchor, ctx, 2)).toThrow(expect.objectContaining({ statusCode: 400 }));
@@ -39,7 +39,7 @@ describe("BR12 combined safety guard (r4 C4)", () => {
       sourceOutletSafety: 5e15, overrides: new Map(), locked: new Set(), workOrder: null, hiddenAt: null,
       mode, group: "TESTER", supplierPriorityValid: true,
       anchor: anchor
-        ? { role: "ANCHOR", groupId: 1, groupName: "G", sheets: [0, 0], packs: [0, 0], pairedFgStock: 0, coverageMonths: null, uncovered: [] }
+        ? { role: "ANCHOR", groupId: 1, groupName: "G", sheets: [0, 0], packs: [0, 0], pairedFgStock: 0, coverageMonths: null, uncovered: [], minimumOrderPacks: null, minimumOrderStockQuantity: null }
         : undefined,
     } as unknown as Parameters<typeof applyRmPlanning>[1];
     applyRmPlanning(response, ctx);

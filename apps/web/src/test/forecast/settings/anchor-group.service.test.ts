@@ -46,7 +46,9 @@ describe("anchorGroupService", () => {
             anchor_rm_slug: "rm-anchor",
             anchor_unit_label: "lembar",
             units_per_pack: 100,
-            stock_per_anchor_unit: 1000,
+            reference_packs: 10,
+            reference_stock_quantity: 1000,
+            minimum_order_packs: null,
             members: [{ rm_slug: "rm-member-1", yield_per_anchor_unit: 2 }],
         };
         const mockResponse = { id: 1, ...body, is_valid: true, items: [] };
@@ -65,7 +67,9 @@ describe("anchorGroupService", () => {
             anchor_rm_slug: "rm-anchor",
             anchor_unit_label: "lembar",
             units_per_pack: 100,
-            stock_per_anchor_unit: 1000,
+            reference_packs: 10,
+            reference_stock_quantity: 1000,
+            minimum_order_packs: 20,
             members: [{ rm_slug: "rm-member-1", yield_per_anchor_unit: 2 }],
         };
         const mockResponse = { id: 5, ...body, is_valid: true, items: [] };

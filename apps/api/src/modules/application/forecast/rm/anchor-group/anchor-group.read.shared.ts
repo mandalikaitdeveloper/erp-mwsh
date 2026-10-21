@@ -119,6 +119,9 @@ export type RmPlanningSourceAnchor = {
     coverageMonths: number | null;
     /** Member only: the member RM need per month that its stock and open PO do not cover (BR8). */
     uncovered: number[];
+    /** Anchor row only (BR17, information): minimum order in packs per type and in the stock unit. Null on a member row or when unset. */
+    minimumOrderPacks: number | null;
+    minimumOrderStockQuantity: number | null;
 };
 
 export type AnchorPreviewSourceEntry = {
@@ -183,6 +186,8 @@ export type AnchorGroupContext = {
     name: string;
     unitsPerPack: number;
     stockPerAnchorUnit: Prisma.Decimal;
+    /** BR17: information only; null when unset. */
+    minimumOrderPacks: number | null;
     /** Member safety as a percentage of the mean gross FG forecast (BR14). */
     safetyPercentage: Prisma.Decimal;
     anchorRmId: string;
@@ -240,6 +245,7 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
             name: group.name,
             unitsPerPack: group.units_per_pack,
             stockPerAnchorUnit: group.stock_per_anchor_unit,
+            minimumOrderPacks: group.minimum_order_packs,
             safetyPercentage: group.safety_percentage,
             anchorRmId: anchor.rm_id,
             members,

@@ -87,7 +87,9 @@ function validBody(anchorSlug: string, memberSlug: string, name = `${GROUP_PREFI
         anchor_rm_slug: anchorSlug,
         anchor_unit_label: "lembar",
         units_per_pack: 100,
-        stock_per_anchor_unit: 0.357,
+        reference_packs: 140,
+        reference_stock_quantity: 5000,
+        minimum_order_packs: 20,
         members: [{ rm_slug: memberSlug, yield_per_anchor_unit: 256 }],
     };
 }
@@ -510,7 +512,10 @@ describe("anchor groups: abuse cases", () => {
         expect((await send({ members: [{ rm_slug: member.slug, yield_per_anchor_unit: 0 }] })).status).toBe(422);
         expect((await send({ members: [{ rm_slug: member.slug, yield_per_anchor_unit: -1 }] })).status).toBe(422);
         expect((await send({ members: [{ rm_slug: member.slug, yield_per_anchor_unit: 1_000_001 }] })).status).toBe(422);
-        expect((await send({ stock_per_anchor_unit: 0 })).status).toBe(422);
+        expect((await send({ reference_stock_quantity: 0 })).status).toBe(422);
+        expect((await send({ reference_packs: 0 })).status).toBe(422);
+        expect((await send({ minimum_order_packs: 100_001 })).status).toBe(422);
+        expect((await send({ stock_per_anchor_unit: 0.357 })).status).toBe(422);
         expect((await send({ units_per_pack: 100_001 })).status).toBe(422);
         expect((await send({ members: [] })).status).toBe(422);
         const tooMany = Array.from({ length: 201 }, (_, index) => ({ rm_slug: `agr-many-${index}`, yield_per_anchor_unit: 1 }));

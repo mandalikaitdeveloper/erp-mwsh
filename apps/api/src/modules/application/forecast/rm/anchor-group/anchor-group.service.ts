@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
-import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
@@ -70,6 +70,9 @@ const toResponse = (group: StoredGroup, reasons: string[]): ResponseRmAnchorGrou
         anchor_unit_label: group.anchor_unit_label,
         units_per_pack: group.units_per_pack,
         stock_per_anchor_unit: group.stock_per_anchor_unit.toNumber(),
+        reference_packs: group.reference_packs,
+        reference_stock_quantity: group.reference_stock_quantity.toNumber(),
+        minimum_order_packs: group.minimum_order_packs,
         safety_percentage: group.safety_percentage.toNumber(),
         is_valid: reasons.length === 0,
         invalid_reasons: reasons,
@@ -272,11 +275,33 @@ const lockGroup = async (tx: Prisma.TransactionClient, id: number): Promise<void
 /** Same value as the contract default of `safety_percentage` in `@erp/shared`. */
 const DEFAULT_SAFETY_PERCENTAGE = 25;
 
+/** Same bound as the CHECK on `stock_per_anchor_unit` (migration 20261021050812_rm_anchor_groups). */
+const MAX_STOCK_PER_ANCHOR_UNIT = 1_000_000;
+
+/**
+ * BR16: stock per sheet = reference weight ÷ (reference packs × sheets per pack), rounded half-up to 9
+ * decimals. The bound check runs after rounding, so a value that rounds to 0 is rejected too.
+ */
+const deriveStockPerAnchorUnit = (body: RequestRmAnchorGroupDTO): Prisma.Decimal => {
+    const derived = new Prisma.Decimal(body.reference_stock_quantity)
+        .div(new Prisma.Decimal(body.reference_packs).mul(body.units_per_pack))
+        .toDecimalPlaces(9, Prisma.Decimal.ROUND_HALF_UP);
+    if (derived.lte(0) || derived.gt(MAX_STOCK_PER_ANCHOR_UNIT)) {
+        throw new ValidationError("Konversi stok per lembar di luar batas", [
+            { path: ["reference_stock_quantity"], message: "Berat terlalu kecil atau terlalu besar untuk jumlah pack dan isi per pack ini" },
+        ]);
+    }
+    return derived;
+};
+
 const groupData = (body: RequestRmAnchorGroupDTO, actorEmail: string) => ({
     name: body.name,
     anchor_unit_label: body.anchor_unit_label,
     units_per_pack: body.units_per_pack,
-    stock_per_anchor_unit: new Prisma.Decimal(body.stock_per_anchor_unit),
+    stock_per_anchor_unit: deriveStockPerAnchorUnit(body),
+    reference_packs: body.reference_packs,
+    reference_stock_quantity: new Prisma.Decimal(body.reference_stock_quantity),
+    minimum_order_packs: body.minimum_order_packs ?? null,
     safety_percentage: new Prisma.Decimal(body.safety_percentage ?? DEFAULT_SAFETY_PERCENTAGE),
     updated_by: actorEmail,
 });

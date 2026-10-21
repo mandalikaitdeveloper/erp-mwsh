@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     AnchorGroupFormSchema,
+    formatConversionPreview,
     toAnchorGroupRequest,
 } from "@/features/forecast/settings/anchor-group-form.schema";
 
@@ -10,7 +11,9 @@ describe("AnchorGroupFormSchema", () => {
         anchor_rm_slug: "rm-absorb-06",
         anchor_unit_label: "lembar",
         units_per_pack: "100",
-        stock_per_anchor_unit: "5000",
+        reference_packs: "140",
+        reference_stock_quantity: "5000",
+        minimum_order_packs: "20",
         members: [
             { rm_slug: "rm-tester-1", yield_per_anchor_unit: "2.5" },
             { rm_slug: "rm-tester-2", yield_per_anchor_unit: "10" },
@@ -28,7 +31,9 @@ describe("AnchorGroupFormSchema", () => {
                 anchor_rm_slug: "rm-absorb-06",
                 anchor_unit_label: "lembar",
                 units_per_pack: 100,
-                stock_per_anchor_unit: 5000,
+                reference_packs: 140,
+                reference_stock_quantity: 5000,
+                minimum_order_packs: 20,
                 safety_percentage: 25,
                 members: [
                     { rm_slug: "rm-tester-1", yield_per_anchor_unit: 2.5 },
@@ -41,7 +46,7 @@ describe("AnchorGroupFormSchema", () => {
     it("handles decimal comma in numeric fields", () => {
         const formWithComma = {
             ...validForm,
-            stock_per_anchor_unit: "1234,56",
+            reference_stock_quantity: "1234,56",
             members: [
                 { rm_slug: "rm-tester-1", yield_per_anchor_unit: "1,75" },
             ],
@@ -50,7 +55,7 @@ describe("AnchorGroupFormSchema", () => {
         expect(parsed.success).toBe(true);
         if (parsed.success) {
             const dto = toAnchorGroupRequest(parsed.data);
-            expect(dto.stock_per_anchor_unit).toBe(1234.56);
+            expect(dto.reference_stock_quantity).toBe(1234.56);
             expect(dto.members[0].yield_per_anchor_unit).toBe(1.75);
         }
     });
@@ -71,9 +76,40 @@ describe("AnchorGroupFormSchema", () => {
         expect(AnchorGroupFormSchema.safeParse({ ...validForm, units_per_pack: "1.5" }).success).toBe(false);
     });
 
-    it("rejects non-positive stock_per_anchor_unit", () => {
-        expect(AnchorGroupFormSchema.safeParse({ ...validForm, stock_per_anchor_unit: "0" }).success).toBe(false);
-        expect(AnchorGroupFormSchema.safeParse({ ...validForm, stock_per_anchor_unit: "-10" }).success).toBe(false);
+    it("rejects non-positive reference_stock_quantity", () => {
+        expect(AnchorGroupFormSchema.safeParse({ ...validForm, reference_stock_quantity: "0" }).success).toBe(false);
+        expect(AnchorGroupFormSchema.safeParse({ ...validForm, reference_stock_quantity: "-10" }).success).toBe(false);
+    });
+
+    it("rejects reference_packs that is zero, negative, or not an integer", () => {
+        for (const reference_packs of ["0", "-1", "1.5", ""]) {
+            expect(AnchorGroupFormSchema.safeParse({ ...validForm, reference_packs }).success).toBe(false);
+        }
+    });
+
+    it("converts an empty minimum order to null and keeps a number otherwise", () => {
+        const empty = AnchorGroupFormSchema.safeParse({ ...validForm, minimum_order_packs: "" });
+        expect(empty.success).toBe(true);
+        if (empty.success) expect(toAnchorGroupRequest(empty.data).minimum_order_packs).toBeNull();
+
+        const spaces = AnchorGroupFormSchema.safeParse({ ...validForm, minimum_order_packs: "   " });
+        expect(spaces.success).toBe(true);
+        if (spaces.success) expect(toAnchorGroupRequest(spaces.data).minimum_order_packs).toBeNull();
+    });
+
+    it("rejects a minimum order that is zero, fractional, or above 100000", () => {
+        for (const minimum_order_packs of ["0", "1.5", "100001", "abc"]) {
+            expect(AnchorGroupFormSchema.safeParse({ ...validForm, minimum_order_packs }).success).toBe(false);
+        }
+    });
+
+    it("formats the read-only conversion line from the inputs", () => {
+        expect(formatConversionPreview({
+            anchor_unit_label: "lembar", units_per_pack: "100", reference_packs: "140", reference_stock_quantity: "5000",
+        })).toBe("1 lembar = 0,357142857 · 1 pack = 35,714285714");
+        expect(formatConversionPreview({
+            anchor_unit_label: "lembar", units_per_pack: "100", reference_packs: "", reference_stock_quantity: "5000",
+        })).toBeNull();
     });
 
     it("rejects empty members array", () => {
@@ -117,10 +153,10 @@ describe("AnchorGroupFormSchema", () => {
             members: [{ rm_slug: "rm-tester-1", yield_per_anchor_unit: "1.1234567" }],
         }).success).toBe(false);
 
-        // stock decimals > 9
+        // reference weight decimals > 9
         expect(AnchorGroupFormSchema.safeParse({
             ...validForm,
-            stock_per_anchor_unit: "1.1234567891",
+            reference_stock_quantity: "1.1234567891",
         }).success).toBe(false);
 
         // units_per_pack > 100_000
@@ -174,7 +210,10 @@ describe("AnchorGroupFormSchema", () => {
             name: "Kertas Absorb 0.6MM",
             anchor_unit_label: "lembar",
             units_per_pack: 100,
-            stock_per_anchor_unit: 5000,
+            stock_per_anchor_unit: 0.357142857,
+            reference_packs: 140,
+            reference_stock_quantity: 5000,
+            minimum_order_packs: null,
             safety_percentage: 15.5,
             is_valid: true,
             invalid_reasons: [],
@@ -191,7 +230,9 @@ describe("AnchorGroupFormSchema", () => {
             anchor_rm_slug: savedGroup.items[0].rm_slug,
             anchor_unit_label: savedGroup.anchor_unit_label,
             units_per_pack: String(savedGroup.units_per_pack),
-            stock_per_anchor_unit: String(savedGroup.stock_per_anchor_unit),
+            reference_packs: String(savedGroup.reference_packs),
+            reference_stock_quantity: String(savedGroup.reference_stock_quantity),
+            minimum_order_packs: "",
             safety_percentage: String(savedGroup.safety_percentage),
             members: [
                 { rm_slug: savedGroup.items[1].rm_slug, yield_per_anchor_unit: String(savedGroup.items[1].yield_per_anchor_unit) },

@@ -22,6 +22,7 @@ import { anchorGroupQueries } from "@/features/forecast/settings/anchor-group.qu
 import { useFormAnchorGroup } from "@/features/forecast/settings/use.anchor-group";
 import {
     AnchorGroupFormSchema,
+    formatConversionPreview,
     toAnchorGroupRequest,
     type AnchorGroupFormValues,
 } from "@/features/forecast/settings/anchor-group-form.schema";
@@ -68,7 +69,9 @@ const DEFAULT_VALUES: AnchorGroupFormValues = {
     anchor_rm_slug: "",
     anchor_unit_label: "lembar",
     units_per_pack: "100",
-    stock_per_anchor_unit: "",
+    reference_packs: "1",
+    reference_stock_quantity: "",
+    minimum_order_packs: "",
     safety_percentage: "25",
     members: [],
 };
@@ -103,7 +106,9 @@ export function AnchorGroupFormDialog({
                 anchor_rm_slug: anchorItem?.rm_slug ?? "",
                 anchor_unit_label: initialData.anchor_unit_label,
                 units_per_pack: String(initialData.units_per_pack),
-                stock_per_anchor_unit: String(initialData.stock_per_anchor_unit),
+                reference_packs: String(initialData.reference_packs),
+                reference_stock_quantity: String(initialData.reference_stock_quantity),
+                minimum_order_packs: initialData.minimum_order_packs === null ? "" : String(initialData.minimum_order_packs),
                 safety_percentage: String(initialData.safety_percentage ?? 25),
                 members: memberItems.map((m) => ({
                     rm_slug: m.rm_slug,
@@ -121,6 +126,18 @@ export function AnchorGroupFormDialog({
     }, [form.watch("members")]);
 
     const anchorRmSlug = form.watch("anchor_rm_slug");
+    const [anchorUnitLabel, unitsPerPack, referencePacks, referenceStockQuantity] = form.watch([
+        "anchor_unit_label",
+        "units_per_pack",
+        "reference_packs",
+        "reference_stock_quantity",
+    ]);
+    const conversionPreview = formatConversionPreview({
+        anchor_unit_label: anchorUnitLabel,
+        units_per_pack: unitsPerPack,
+        reference_packs: referencePacks,
+        reference_stock_quantity: referenceStockQuantity,
+    });
 
     const handleOpenChange = (nextOpen: boolean) => {
         if (isPending) return;
@@ -244,17 +261,37 @@ export function AnchorGroupFormDialog({
                             required
                         />
                         <InputForm
-                            name="stock_per_anchor_unit"
-                            label="Stok Per Unit Anchor"
-                            placeholder="Contoh: 5000"
-                            required
-                        />
-                        <InputForm
                             name="safety_percentage"
                             label="% Safety"
                             placeholder="Contoh: 25"
                             required
                         />
+                        <InputForm
+                            name="minimum_order_packs"
+                            label="Minimum beli (pack per tipe)"
+                            placeholder="Kosong = tanpa minimum"
+                        />
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <div className="grid grid-cols-1 items-start gap-2 md:grid-cols-[1fr_auto_1fr]">
+                            <InputForm
+                                name="reference_packs"
+                                label="Jumlah pack"
+                                placeholder="Contoh: 140"
+                                required
+                            />
+                            <span className="pt-7 text-xs font-semibold text-muted-foreground">pack =</span>
+                            <InputForm
+                                name="reference_stock_quantity"
+                                label="Berat (satuan stok RM)"
+                                placeholder="Contoh: 5000"
+                                required
+                            />
+                        </div>
+                        {conversionPreview && (
+                            <p className="text-[11px] text-muted-foreground">{conversionPreview}</p>
+                        )}
                     </div>
 
                     <div className="space-y-3 pt-2">

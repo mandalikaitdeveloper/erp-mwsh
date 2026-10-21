@@ -137,7 +137,8 @@ describe("useFormAnchorGroup (WRITE hook)", () => {
                 anchor_rm_slug: "rm-1",
                 anchor_unit_label: "lembar",
                 units_per_pack: 10,
-                stock_per_anchor_unit: 100,
+                reference_packs: 1,
+                reference_stock_quantity: 100,
                 members: [{ rm_slug: "rm-2", yield_per_anchor_unit: 1 }],
             });
         });
@@ -170,7 +171,8 @@ describe("useFormAnchorGroup (WRITE hook)", () => {
                     anchor_rm_slug: "rm-1",
                     anchor_unit_label: "lembar",
                     units_per_pack: 10,
-                    stock_per_anchor_unit: 100,
+                    reference_packs: 1,
+                    reference_stock_quantity: 100,
                     members: [{ rm_slug: "rm-2", yield_per_anchor_unit: 1 }],
                 },
             });
@@ -181,7 +183,8 @@ describe("useFormAnchorGroup (WRITE hook)", () => {
             anchor_rm_slug: "rm-1",
             anchor_unit_label: "lembar",
             units_per_pack: 10,
-            stock_per_anchor_unit: 100,
+            reference_packs: 1,
+            reference_stock_quantity: 100,
             members: [{ rm_slug: "rm-2", yield_per_anchor_unit: 1 }],
         });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [ANCHOR_GROUP_KEY], type: "all" });

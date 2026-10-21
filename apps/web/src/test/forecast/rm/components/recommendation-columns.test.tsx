@@ -177,6 +177,8 @@ test("renders anchor and member role labels via RM_ANCHOR_ROLE_LABELS", () => {
                 paired_fg_stock: 0,
                 coverage_months: 0,
                 anchor_overridden: true,
+                minimum_order_packs: null,
+                minimum_order_stock_quantity: null,
             },
         },
     };
@@ -227,6 +229,8 @@ test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, memb
                 paired_fg_stock: 1200,
                 coverage_months: 2.5,
                 anchor_overridden: false,
+                minimum_order_packs: null,
+                minimum_order_stock_quantity: null,
             },
         },
     };

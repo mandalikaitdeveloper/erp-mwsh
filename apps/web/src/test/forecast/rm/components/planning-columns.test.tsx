@@ -139,6 +139,8 @@ describe("getPlanningColumns anchor group columns", () => {
                 paired_fg_stock: null,
                 coverage_months: null,
                 anchor_overridden: true,
+                minimum_order_packs: null,
+                minimum_order_stock_quantity: null,
             },
         };
         render(
@@ -175,6 +177,8 @@ describe("getPlanningColumns anchor group columns", () => {
                 paired_fg_stock: 1200,
                 coverage_months: 2.5,
                 anchor_overridden: false,
+                minimum_order_packs: null,
+                minimum_order_stock_quantity: null,
             },
         };
         render(

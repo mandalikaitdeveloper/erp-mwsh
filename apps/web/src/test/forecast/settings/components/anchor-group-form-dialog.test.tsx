@@ -113,7 +113,19 @@ describe("AnchorGroupFormDialog", () => {
         expect(screen.getByLabelText(/Nama grup/i)).toBeTruthy();
         expect(screen.getByLabelText(/Satuan anchor/i)).toBeTruthy();
         expect(screen.getByLabelText(/Isi per pack/i)).toBeTruthy();
-        expect(screen.getByLabelText(/Stok per unit anchor/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Jumlah pack/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Berat/i)).toBeTruthy();
+        expect(screen.getByLabelText(/Minimum beli/i)).toBeTruthy();
+        expect(screen.queryByLabelText(/Stok per unit anchor/i)).toBeNull();
+    });
+
+    test("shows the read-only conversion line computed from the inputs", () => {
+        renderWithProviders(
+            <AnchorGroupFormDialog open={true} onOpenChange={vi.fn()} />,
+        );
+        fireEvent.change(screen.getByLabelText(/Jumlah pack/i), { target: { value: "140" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
+        expect(screen.getByText("1 lembar = 0,357142857 · 1 pack = 35,714285714")).toBeTruthy();
     });
 
     test("submits form data when valid", async () => {
@@ -127,7 +139,9 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Baru" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Jumlah pack/i), { target: { value: "140" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Minimum beli/i), { target: { value: "20" } });
 
         // Anchor RM picker
         const pickers = screen.getAllByTestId("rm-picker");
@@ -147,7 +161,9 @@ describe("AnchorGroupFormDialog", () => {
                 anchor_rm_slug: "rm-anchor",
                 anchor_unit_label: "lembar",
                 units_per_pack: 100,
-                stock_per_anchor_unit: 5000,
+                reference_packs: 140,
+                reference_stock_quantity: 5000,
+                minimum_order_packs: 20,
                 safety_percentage: 25,
                 members: [{ rm_slug: "rm-member", yield_per_anchor_unit: 2.5 }],
             });
@@ -178,7 +194,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Konflik Member 1" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
 
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
@@ -238,7 +254,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Konflik Anchor" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
 
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
@@ -281,7 +297,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Duplikat" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
 
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
@@ -309,7 +325,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Error 500" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
 
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
@@ -341,7 +357,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Root Issue" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
 
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
@@ -373,7 +389,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Malformed" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
 
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
@@ -405,7 +421,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Pending" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
 
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
@@ -458,7 +474,7 @@ describe("AnchorGroupFormDialog", () => {
         fireEvent.change(screen.getByLabelText(/Nama grup/i), { target: { value: "Grup Pending Selesai" } });
         fireEvent.change(screen.getByLabelText(/Satuan anchor/i), { target: { value: "lembar" } });
         fireEvent.change(screen.getByLabelText(/Isi per pack/i), { target: { value: "100" } });
-        fireEvent.change(screen.getByLabelText(/Stok per unit anchor/i), { target: { value: "5000" } });
+        fireEvent.change(screen.getByLabelText(/Berat/i), { target: { value: "5000" } });
 
         const pickers = screen.getAllByTestId("rm-picker");
         fireEvent.change(pickers[0], { target: { value: "rm-anchor" } });
@@ -529,6 +545,9 @@ describe("AnchorGroupFormDialog", () => {
             anchor_unit_label: "lembar",
             units_per_pack: 50,
             stock_per_anchor_unit: 2000,
+            reference_packs: 10,
+            reference_stock_quantity: 100000,
+            minimum_order_packs: 20,
             safety_percentage: 15,
             is_valid: true,
             invalid_reasons: [],
@@ -536,7 +555,7 @@ describe("AnchorGroupFormDialog", () => {
                 { rm_slug: "rm-anchor", rm_barcode: null, rm_name: "Anchor RM", role: "ANCHOR" as const, yield_per_anchor_unit: null },
             ],
             updated_by: null,
-            updated_at: new Date().toISOString(),
+            updated_at: new Date(),
         };
 
         renderWithProviders(
@@ -545,5 +564,8 @@ describe("AnchorGroupFormDialog", () => {
 
         const safetyInput = screen.getByLabelText(/% Safety/i) as HTMLInputElement;
         expect(safetyInput.value).toBe("15");
+        expect((screen.getByLabelText(/Jumlah pack/i) as HTMLInputElement).value).toBe("10");
+        expect((screen.getByLabelText(/Berat/i) as HTMLInputElement).value).toBe("100000");
+        expect((screen.getByLabelText(/Minimum beli/i) as HTMLInputElement).value).toBe("20");
     });
 });

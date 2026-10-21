@@ -9,7 +9,11 @@ export const parseLocalizedNumber = (val: string): number => {
     return Number(normalized);
 };
 
-const sharedMemberSchema = RequestRmAnchorGroupSchema.shape.members.element;
+/** Empty input clears the minimum order (null); any other text is validated by the shared schema. */
+const toMinimumOrderPacks = (value: string | undefined): number | null =>
+    value === undefined || value.trim() === "" ? null : parseLocalizedNumber(value);
+
+const sharedMemberSchema =RequestRmAnchorGroupSchema.shape.members.element;
 
 const MemberFormSchema = sharedMemberSchema
     .omit({ yield_per_anchor_unit: true })
@@ -28,14 +32,19 @@ const MemberFormSchema = sharedMemberSchema
 
 const AnchorGroupFormBase = z.object(RequestRmAnchorGroupSchema.shape).omit({
     units_per_pack: true,
-    stock_per_anchor_unit: true,
+    reference_packs: true,
+    reference_stock_quantity: true,
+    minimum_order_packs: true,
     safety_percentage: true,
     members: true,
 });
 
 export const AnchorGroupFormSchema = AnchorGroupFormBase.extend({
     units_per_pack: z.string().trim().min(1, "Isi per pack wajib diisi"),
-    stock_per_anchor_unit: z.string().trim().min(1, "Stok per unit anchor wajib diisi"),
+    reference_packs: z.string().trim().min(1, "Jumlah pack wajib diisi"),
+    reference_stock_quantity: z.string().trim().min(1, "Berat wajib diisi"),
+    // Empty means no minimum order (null).
+    minimum_order_packs: z.string().trim(),
     safety_percentage: z.string().trim().min(1, "% Safety wajib diisi").default("25"),
     members: z.array(MemberFormSchema),
 }).superRefine((values, ctx) => {
@@ -47,11 +56,27 @@ export const AnchorGroupFormSchema = AnchorGroupFormBase.extend({
         }
     }
 
-    const stockNum = parseLocalizedNumber(values.stock_per_anchor_unit);
-    const stockParsed = RequestRmAnchorGroupSchema.shape.stock_per_anchor_unit.safeParse(stockNum);
+    const packsNum = parseLocalizedNumber(values.reference_packs);
+    const packsParsed = RequestRmAnchorGroupSchema.shape.reference_packs.safeParse(packsNum);
+    if (!packsParsed.success) {
+        for (const issue of packsParsed.error.issues) {
+            ctx.addIssue({ code: "custom", path: ["reference_packs"], message: issue.message });
+        }
+    }
+
+    const stockNum = parseLocalizedNumber(values.reference_stock_quantity);
+    const stockParsed = RequestRmAnchorGroupSchema.shape.reference_stock_quantity.safeParse(stockNum);
     if (!stockParsed.success) {
         for (const issue of stockParsed.error.issues) {
-            ctx.addIssue({ code: "custom", path: ["stock_per_anchor_unit"], message: issue.message });
+            ctx.addIssue({ code: "custom", path: ["reference_stock_quantity"], message: issue.message });
+        }
+    }
+
+    const minimumNum = toMinimumOrderPacks(values.minimum_order_packs);
+    const minimumParsed = RequestRmAnchorGroupSchema.shape.minimum_order_packs.safeParse(minimumNum);
+    if (!minimumParsed.success) {
+        for (const issue of minimumParsed.error.issues) {
+            ctx.addIssue({ code: "custom", path: ["minimum_order_packs"], message: issue.message });
         }
     }
 
@@ -68,7 +93,9 @@ export const AnchorGroupFormSchema = AnchorGroupFormBase.extend({
         anchor_rm_slug: values.anchor_rm_slug,
         anchor_unit_label: values.anchor_unit_label,
         units_per_pack: unitsParsed.success ? unitsNum : 1,
-        stock_per_anchor_unit: stockParsed.success ? stockNum : 1,
+        reference_packs: packsParsed.success ? packsNum : 1,
+        reference_stock_quantity: stockParsed.success ? stockNum : 1,
+        minimum_order_packs: minimumParsed.success ? minimumNum : null,
         safety_percentage: safetyParsed.success ? safetyNum : 25,
         members: values.members.map((m) => {
             const yieldNum = parseLocalizedNumber(m.yield_per_anchor_unit);
@@ -91,14 +118,33 @@ export const AnchorGroupFormSchema = AnchorGroupFormBase.extend({
 
 export type AnchorGroupFormValues = z.input<typeof AnchorGroupFormSchema>;
 
+/**
+ * Read-only text under the conversion inputs: "1 lembar = x · 1 pack = y" (stock unit of the anchor RM).
+ * Display only; the server derives the stored value (BR16). Null while an input is not a valid number.
+ */
+export function formatConversionPreview(
+    values: Pick<AnchorGroupFormValues, "anchor_unit_label" | "units_per_pack" | "reference_packs" | "reference_stock_quantity">,
+): string | null {
+    const units = parseLocalizedNumber(values.units_per_pack);
+    const packs = parseLocalizedNumber(values.reference_packs);
+    const stock = parseLocalizedNumber(values.reference_stock_quantity);
+    if (![units, packs, stock].every((n) => Number.isFinite(n) && n > 0)) return null;
+    const perPack = stock / packs;
+    const perUnit = perPack / units;
+    const format = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 9 });
+    return `1 ${values.anchor_unit_label.trim() || "unit"} = ${format(perUnit)} · 1 pack = ${format(perPack)}`;
+}
+
 export function toAnchorGroupRequest(values: AnchorGroupFormValues): RequestRmAnchorGroupDTO {
     return {
         name: values.name.trim(),
         anchor_rm_slug: values.anchor_rm_slug.trim(),
         anchor_unit_label: values.anchor_unit_label.trim(),
         units_per_pack: Math.round(parseLocalizedNumber(values.units_per_pack)),
-        stock_per_anchor_unit: parseLocalizedNumber(values.stock_per_anchor_unit),
-        safety_percentage: parseLocalizedNumber(values.safety_percentage),
+        reference_packs: Math.round(parseLocalizedNumber(values.reference_packs)),
+        reference_stock_quantity: parseLocalizedNumber(values.reference_stock_quantity),
+        minimum_order_packs: toMinimumOrderPacks(values.minimum_order_packs),
+        safety_percentage: parseLocalizedNumber(values.safety_percentage ?? "25"),
         members: values.members.map((m) => ({
             rm_slug: m.rm_slug.trim(),
             yield_per_anchor_unit: parseLocalizedNumber(m.yield_per_anchor_unit),

@@ -75,7 +75,9 @@ function body(anchorSlug: string, memberSlugs: string[], overrides: Partial<Requ
         anchor_rm_slug: anchorSlug,
         anchor_unit_label: "lembar",
         units_per_pack: 100,
-        stock_per_anchor_unit: 0.35714286,
+        reference_packs: 140,
+        reference_stock_quantity: 5000,
+        minimum_order_packs: 20,
         safety_percentage: 25,
         members: memberSlugs.map((rm_slug) => ({ rm_slug, yield_per_anchor_unit: 256 })),
         ...overrides,
@@ -96,11 +98,25 @@ describe("anchor-group service: create", () => {
         expect(created.is_valid).toBe(true);
         expect(created.invalid_reasons).toEqual([]);
         expect(created.updated_by).toBe(ACTOR);
-        expect(created.stock_per_anchor_unit).toBeCloseTo(0.35714286, 8);
+        // BR16: 5000 ÷ (140 × 100) = 0.357142857 (9 decimals, half-up).
+        expect(created.stock_per_anchor_unit).toBe(0.357142857);
+        expect([created.reference_packs, created.reference_stock_quantity, created.minimum_order_packs]).toEqual([140, 5000, 20]);
         expect(created.items.map((item) => [item.rm_slug, item.role, item.yield_per_anchor_unit])).toEqual([
             [anchor.slug, "ANCHOR", null],
             [member.rm.slug, "MEMBER", 256],
         ]);
+    });
+
+    test("BR16: a derived value that rounds to 0 answers 422 on reference_stock_quantity and stores nothing", async () => {
+        const anchor = await createRm();
+        const member = await createMember();
+        const before = await groupCount();
+
+        await expect(anchorGroupService.create(
+            body(anchor.slug, [member.rm.slug], { reference_packs: 100_000, units_per_pack: 100_000, reference_stock_quantity: 0.000000001 }),
+            ACTOR,
+        )).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["reference_stock_quantity"] }] });
+        expect(await groupCount()).toBe(before);
     });
 
     test("BR14: safety_percentage is stored, returned by create, detail, and list, and changed by update", async () => {
