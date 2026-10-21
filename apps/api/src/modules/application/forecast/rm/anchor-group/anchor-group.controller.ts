@@ -6,6 +6,7 @@ import type { RequestUser } from "../../../../../types/index.js";
 import type {
     ParamRmAnchorGroupDTO,
     QueryRmAnchorGroupDTO,
+    QueryRmAnchorGroupPreviewDTO,
     RequestRmAnchorGroupDTO,
 } from "./anchor-group.schema.js";
 import * as anchorGroupService from "./anchor-group.service.js";
@@ -18,6 +19,12 @@ export const listHandler = async (c: Context) => {
 export const detailHandler = async (c: Context) => {
     const { id } = getValidated<ParamRmAnchorGroupDTO>(c, "param");
     return sendSuccess(c, await anchorGroupService.detail(id), 200);
+};
+
+export const previewHandler = async (c: Context) => {
+    const { id } = getValidated<ParamRmAnchorGroupDTO>(c, "param");
+    const query = getValidated<QueryRmAnchorGroupPreviewDTO>(c, "query");
+    return sendSuccess(c, await anchorGroupService.preview(id, query), 200);
 };
 
 export const createHandler = async (c: Context) => {

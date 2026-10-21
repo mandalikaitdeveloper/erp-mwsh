@@ -3,12 +3,17 @@ import prisma from "../../../../../config/prisma.js";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import {
+    ResponseRmAnchorGroupPreviewSchema,
     ResponseRmAnchorGroupSchema,
     type QueryRmAnchorGroupDTO,
+    type QueryRmAnchorGroupPreviewDTO,
     type RequestRmAnchorGroupDTO,
     type ResponseRmAnchorGroupDTO,
+    type ResponseRmAnchorGroupPreviewDTO,
 } from "./anchor-group.schema.js";
+import { loadRmPlanningSource } from "../internal/rm-planning.source.shared.js";
 import {
+    buildAnchorPreview,
     evaluateGroupItems,
     evaluateStoredGroups,
     loadGroupRecipeLines,
@@ -96,6 +101,43 @@ export const detail = async (id: number): Promise<ResponseRmAnchorGroupDTO> => {
     const group = await findGroup(prisma, id);
     const reasons = await evaluateStoredGroups(prisma, [group]);
     return toResponse(group, reasons.get(group.id) ?? []);
+};
+
+/**
+ * Saved-group demand for one month. It reads the same planning source as the list in either mode,
+ * ignores every saved override, and writes nothing (flow → Preview).
+ */
+export const preview = async (id: number, query: QueryRmAnchorGroupPreviewDTO): Promise<ResponseRmAnchorGroupPreviewDTO> => {
+    const group = await findGroup(prisma, id);
+    const reasons = (await evaluateStoredGroups(prisma, [group])).get(group.id) ?? [];
+    if (reasons.length > 0) throw new ConflictError(`Grup anchor tidak valid: ${reasons.join("; ")}`);
+
+    const anchorItem = group.items.find((item) => item.role === "ANCHOR")!;
+    const memberItems = group.items.filter((item) => item.role === "MEMBER");
+    const source = await loadRmPlanningSource(
+        prisma,
+        group.items.map((item) => item.rm_id),
+        { month: query.month, year: query.year, horizon: 2 },
+        undefined,
+        { ignoreOverrides: true },
+    );
+    const fgNetDemand = new Map(memberItems.map((item) => [item.rm_id, source.get(item.rm_id)?.monthly[0]?.toNumber() ?? 0]));
+
+    return ResponseRmAnchorGroupPreviewSchema.parse(buildAnchorPreview({
+        group,
+        anchor: { id: anchorItem.rm_id, slug: anchorItem.rm.slug, barcode: anchorItem.rm.barcode, name: anchorItem.rm.name },
+        members: memberItems.map((item) => ({
+            id: item.rm_id,
+            slug: item.rm.slug,
+            barcode: item.rm.barcode,
+            name: item.rm.name,
+            yield_per_anchor_unit: item.yield_per_anchor_unit?.toNumber() ?? 0,
+        })),
+        month: query.month,
+        year: query.year,
+        source,
+        fgNetDemand,
+    }));
 };
 
 type SaveItem = { rm_slug: string; role: "ANCHOR" | "MEMBER"; yield_per_anchor_unit: number | null };

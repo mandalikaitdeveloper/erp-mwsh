@@ -5,7 +5,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
-import { ResponseRmAnchorGroupSchema } from "@erp/shared/forecast/rm/anchor-group.schema";
+import { ResponseRmAnchorGroupPreviewSchema, ResponseRmAnchorGroupSchema } from "@erp/shared/forecast/rm/anchor-group.schema";
 
 const BASE = "/api/app/forecast/rm/anchor-groups";
 const ACTOR_EMAIL = "anchor-group-routes@test.local";
@@ -29,6 +29,8 @@ let anchorGroupsToken: string;
 
 async function cleanup(): Promise<void> {
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
+    await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
@@ -61,7 +63,7 @@ async function fixture() {
     });
     await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
     await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: member.id, quantity: new Prisma.Decimal(1) } });
-    return { anchor, member };
+    return { anchor, member, fg };
 }
 
 function validBody(anchorSlug: string, memberSlug: string, name = `${GROUP_PREFIX} ${counter}`) {
@@ -166,6 +168,93 @@ describe("anchor groups: CRUD", () => {
         const { anchor, member } = await fixture();
         const res = await app.request(BASE, { method: "POST", headers: json(superToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) });
         expect(res.status).toBe(201);
+    });
+});
+
+describe("anchor groups: preview", () => {
+    const FORECAST_SETTING_ID = 1;
+    const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
+    const setMode = (active: boolean) =>
+        prisma.forecastSetting.upsert({
+            where: { id: FORECAST_SETTING_ID },
+            create: { id: FORECAST_SETTING_ID, fg_forecast_active: active },
+            update: { fg_forecast_active: active },
+        });
+    let previousMode: boolean | null = null;
+    beforeAll(async () => {
+        previousMode = (await prisma.forecastSetting.findUnique({ where: { id: FORECAST_SETTING_ID } }))?.fg_forecast_active ?? null;
+    });
+    afterEach(async () => {
+        if (previousMode === null) await prisma.forecastSetting.deleteMany({ where: { id: FORECAST_SETTING_ID } });
+        else await setMode(previousMode);
+    });
+
+    async function createGroupWithForecast(demand: number) {
+        const { anchor, member, fg } = await fixture();
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 10, year: 2026,
+                base_forecast: new Prisma.Decimal(demand), final_forecast: new Prisma.Decimal(demand),
+                model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+            },
+        });
+        const created = ItemEnvelopeSchema.parse(
+            await (await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(validBody(anchor.slug, member.slug)) })).json(),
+        ).data;
+        return { anchor, member, created };
+    }
+
+    test.each([true, false])("200 in both modes (FG_BOM %p): the saved group demand for one month", async (active) => {
+        await setMode(active);
+        const { anchor, member, created } = await createGroupWithForecast(5120);
+
+        const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(forecastReadToken) });
+
+        expect(res.status).toBe(200);
+        const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
+        expect(body.members).toEqual([expect.objectContaining({ rm_slug: member.slug, fg_net_demand: 5120, rm_uncovered_need: 5120, yield_per_anchor_unit: 256, sheets: 20 })]);
+        expect(body.anchor).toMatchObject({ rm_slug: anchor.slug, sheets: 20, packs: 0.2, stock_unit_need: 7.14 });
+    });
+
+    test("ignores saved overrides and writes no row", async () => {
+        await setMode(true);
+        const { anchor, member, created } = await createGroupWithForecast(5120);
+        const url = `${BASE}/${created.id}/preview?month=10&year=2026`;
+        const plain = (await (await app.request(url, { headers: auth(rmReadToken) })).json()).data;
+        await prisma.rMNeedOverride.createMany({
+            data: [
+                { rm_id: member.id, month: 10, year: 2026, quantity: new Prisma.Decimal(99999), created_by: ACTOR_EMAIL },
+                { rm_id: anchor.id, month: 10, year: 2026, quantity: new Prisma.Decimal(77777), created_by: ACTOR_EMAIL },
+            ],
+        });
+        const rowsBefore = await prisma.rMNeedOverride.count();
+        const logsBefore = await prisma.loggingActivity.count({ where: { email: ACTOR_EMAIL } });
+
+        const withOverrides = (await (await app.request(url, { headers: auth(rmReadToken) })).json()).data;
+
+        expect(withOverrides).toEqual(plain);
+        expect(await prisma.rMNeedOverride.count()).toBe(rowsBefore);
+        expect(await prisma.loggingActivity.count({ where: { email: ACTOR_EMAIL } })).toBe(logsBefore);
+    });
+
+    test("400 without a valid month and year, 404 for an unknown group, 401 and 403 by key", async () => {
+        const { created } = await createGroupWithForecast(100);
+
+        expect((await app.request(`${BASE}/${created.id}/preview`, { headers: auth(rmReadToken) })).status).toBe(400);
+        expect((await app.request(`${BASE}/${created.id}/preview?month=13&year=2026`, { headers: auth(rmReadToken) })).status).toBe(400);
+        expect((await app.request(`${BASE}/999999999/preview?month=10&year=2026`, { headers: auth(rmReadToken) })).status).toBe(404);
+        expect((await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`)).status).toBe(401);
+        expect((await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(noPermToken) })).status).toBe(403);
+    });
+
+    test("409 for an invalid group", async () => {
+        const { member, created } = await createGroupWithForecast(100);
+        await prisma.fGRecipeItem.deleteMany({ where: { rm_id: member.id } });
+
+        const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
+
+        expect(res.status).toBe(409);
     });
 });
 

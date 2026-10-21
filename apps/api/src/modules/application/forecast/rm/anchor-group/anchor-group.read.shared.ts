@@ -86,6 +86,53 @@ export const evaluateStoredGroups = async (
     return new Map(checks.map((group) => [group.id, evaluateGroupItems(group.items, lines)]));
 };
 
+export type AnchorPreviewSourceEntry = {
+    monthly: Prisma.Decimal[];
+    anchor?: { sheets: number[]; packs: number[]; uncovered: number[] };
+};
+
+export type AnchorPreviewInput = {
+    group: { id: number; name: string; anchor_unit_label: string; units_per_pack: number };
+    anchor: { slug: string; barcode: string | null; name: string; id: string };
+    members: Array<{ id: string; slug: string; barcode: string | null; name: string; yield_per_anchor_unit: number }>;
+    month: number;
+    year: number;
+    source: Map<string, AnchorPreviewSourceEntry>;
+    fgNetDemand: Map<string, number>;
+};
+
+/** Shapes the preview response from the planning source of the saved group (no override applied). */
+export const buildAnchorPreview = (input: AnchorPreviewInput) => {
+    const anchorEntry = input.source.get(input.anchor.id);
+    return {
+        group_id: input.group.id,
+        group_name: input.group.name,
+        month: input.month,
+        year: input.year,
+        anchor_unit_label: input.group.anchor_unit_label,
+        members: input.members.map((member) => {
+            const entry = input.source.get(member.id);
+            return {
+                rm_slug: member.slug,
+                rm_barcode: member.barcode,
+                rm_name: member.name,
+                fg_net_demand: input.fgNetDemand.get(member.id) ?? 0,
+                rm_uncovered_need: entry?.anchor?.uncovered[0] ?? 0,
+                yield_per_anchor_unit: member.yield_per_anchor_unit,
+                sheets: entry?.anchor?.sheets[0] ?? 0,
+            };
+        }),
+        anchor: {
+            rm_slug: input.anchor.slug,
+            rm_barcode: input.anchor.barcode,
+            rm_name: input.anchor.name,
+            sheets: anchorEntry?.anchor?.sheets[0] ?? 0,
+            packs: anchorEntry?.anchor?.packs[0] ?? 0,
+            stock_unit_need: anchorEntry?.monthly[0]?.toDecimalPlaces(2).toNumber() ?? 0,
+        },
+    };
+};
+
 export type AnchorGroupContextMember = {
     rm_id: string;
     fg_id: string;

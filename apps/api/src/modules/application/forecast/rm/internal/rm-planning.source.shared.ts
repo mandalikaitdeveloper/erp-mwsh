@@ -39,6 +39,8 @@ export type RmPlanningSourceAnchor = {
     pairedFgStock: number;
     /** Anchor only: anchor stock in sheets ÷ mean monthly anchor sheets; null when the mean is 0. */
     coverageMonths: number | null;
+    /** Member only: the member RM need per month that its stock and open PO do not cover (BR8). */
+    uncovered: number[];
 };
 
 export type RmPlanningSourceEntry = {
@@ -70,6 +72,7 @@ export const loadRmPlanningSource = async (
     rmIds: string[],
     period: RmPlanningSourcePeriod,
     outletSafetyStock?: ReadonlyMap<string, number>,
+    options: { ignoreOverrides?: boolean } = {},
 ): Promise<Map<string, RmPlanningSourceEntry>> => {
     const result = new Map<string, RmPlanningSourceEntry>();
     if (rmIds.length === 0) return result;
@@ -141,7 +144,7 @@ export const loadRmPlanningSource = async (
     }
 
     if (anchorGroups.length > 0) {
-        await applyAnchorGroups(db, result, anchorGroups, groups, projection, period, monthlyPeriods);
+        await applyAnchorGroups(db, result, anchorGroups, groups, projection, period, monthlyPeriods, options.ignoreOverrides === true);
     }
 
     for (const rmId of [...result.keys()]) {
@@ -164,6 +167,7 @@ const applyAnchorGroups = async (
     projection: Map<string, BomFgProjectionEntry>,
     period: RmPlanningSourcePeriod,
     monthlyPeriods: Array<{ month: number; year: number }>,
+    ignoreOverrides: boolean,
 ): Promise<void> => {
     const memberRmIds = anchorGroups.flatMap((group) => group.members.map((member) => member.rm_id));
     const memberFgIds = anchorGroups.flatMap((group) => group.members.map((member) => member.fg_id));
@@ -172,7 +176,7 @@ const applyAnchorGroups = async (
         loadOperationalRmStock(db, [...memberRmIds, ...anchorRmIds], period.month, period.year),
         fetchOpenPoQuantityMap(db, memberRmIds),
         loadOpeningFgStock(db, memberFgIds, period.month, period.year),
-        fetchPlanningOverrideMap(db, memberRmIds, monthlyPeriods),
+        ignoreOverrides ? Promise.resolve(new Map<string, number>()) : fetchPlanningOverrideMap(db, memberRmIds, monthlyPeriods),
     ]);
 
     for (const group of anchorGroups) {
@@ -217,6 +221,7 @@ const applyAnchorGroups = async (
                     packs: covered.sheetsMonthly.map((value) => convertSheets(value, group).packs),
                     pairedFgStock: fgStock,
                     coverageMonths: null,
+                    uncovered: covered.uncoveredMonthly.map((value) => value.toNumber()),
                 };
             }
         }
@@ -239,6 +244,7 @@ const applyAnchorGroups = async (
                     new Prisma.Decimal(stockByRm.get(group.anchorRmId) ?? 0).div(group.stockPerAnchorUnit),
                     sheetsMonthly,
                 ),
+                uncovered: [],
             },
         });
     }

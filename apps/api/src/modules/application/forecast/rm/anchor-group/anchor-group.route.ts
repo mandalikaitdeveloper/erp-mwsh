@@ -4,15 +4,23 @@ import { validate } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
     ParamRmAnchorGroupSchema,
+    QueryRmAnchorGroupPreviewSchema,
     QueryRmAnchorGroupSchema,
     RequestRmAnchorGroupSchema,
 } from "./anchor-group.schema.js";
-import { createHandler, deleteHandler, detailHandler, listHandler, updateHandler } from "./anchor-group.controller.js";
+import { createHandler, deleteHandler, detailHandler, listHandler, previewHandler, updateHandler } from "./anchor-group.controller.js";
 
 const anchorGroupRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // The settings page opens with forecast:read; the Recommendation tab reads with forecast:rm:read.
 anchorGroupRoute.get("/", requireAnyPerm("forecast:read", "forecast:rm:read"), validate("query", QueryRmAnchorGroupSchema, 400), listHandler);
+anchorGroupRoute.get(
+    "/:id/preview",
+    requireAnyPerm("forecast:read", "forecast:rm:read"),
+    validate("param", ParamRmAnchorGroupSchema, 400),
+    validate("query", QueryRmAnchorGroupPreviewSchema, 400),
+    previewHandler,
+);
 anchorGroupRoute.get("/:id", requireAnyPerm("forecast:read", "forecast:rm:read"), validate("param", ParamRmAnchorGroupSchema, 400), detailHandler);
 anchorGroupRoute.post("/", requirePerm("forecast:rm:anchor-groups"), validate("json", RequestRmAnchorGroupSchema), createHandler);
 anchorGroupRoute.put(
