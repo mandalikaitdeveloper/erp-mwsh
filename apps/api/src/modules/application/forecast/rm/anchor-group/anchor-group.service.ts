@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
-import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 import {
     ResponseRmAnchorGroupPreviewSchema,
     ResponseRmAnchorGroupSchema,
@@ -259,6 +259,5 @@ export const remove = async (id: number): Promise<{ id: number; name: string }> 
 
 /** P2002 on the group name is a taken name; on `rm_id` or the anchor index it is a taken RM (BR1, BR2). */
 function conflictFor(error: unknown): ConflictError {
-    const text = JSON.stringify((error as { meta?: unknown }).meta ?? {}) + String((error as Error).message ?? "");
-    return text.includes("name") && !text.includes("rm_id") && !text.includes("rm_anchor_group_items") ? nameTaken() : rmTaken();
+    return isPrismaUniqueErrorOn(error, "name") ? nameTaken() : rmTaken();
 }

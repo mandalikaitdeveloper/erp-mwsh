@@ -151,6 +151,31 @@ describe("anchor groups: CRUD", () => {
         expect(await prisma.rmAnchorGroup.count({ where: { name: { startsWith: GROUP_PREFIX } } })).toBe(0);
     });
 
+    test("409 names the cause: taken group name, and RM already in another group", async () => {
+        const first = await fixture();
+        const firstBody = validBody(first.anchor.slug, first.member.slug);
+        expect((await app.request(BASE, { method: "POST", headers: json(anchorGroupsToken), body: JSON.stringify(firstBody) })).status).toBe(201);
+
+        const second = await fixture();
+        const nameTaken = await app.request(BASE, {
+            method: "POST",
+            headers: json(anchorGroupsToken),
+            body: JSON.stringify(validBody(second.anchor.slug, second.member.slug, firstBody.name)),
+        });
+        expect(nameTaken.status).toBe(409);
+        expect(((await nameTaken.json()) as { message: string }).message).toBe("Nama grup anchor sudah dipakai");
+
+        const rmTaken = await app.request(BASE, {
+            method: "POST",
+            headers: json(anchorGroupsToken),
+            body: JSON.stringify(validBody(second.anchor.slug, first.member.slug, `${GROUP_PREFIX} other`)),
+        });
+        expect(rmTaken.status).toBe(409);
+        expect(((await rmTaken.json()) as { message: string }).message).toBe(
+            "Salah satu RM sudah menjadi anchor atau anggota di grup anchor lain",
+        );
+    });
+
     test("404 for an unknown RM slug and for an unknown group id", async () => {
         const { member } = await fixture();
 
