@@ -24,7 +24,19 @@ vi.mock("@/features/forecast/settings/use.anchor-group", () => ({
 }));
 
 vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
-    RmPicker: ({ value, onChange, placeholder, "aria-label": ariaLabel }: any) => (
+    RmPicker: ({
+        value,
+        onChange,
+        placeholder,
+        "aria-label": ariaLabel,
+    }: {
+        value?: string;
+        onChange: (value: string) => void;
+        placeholder?: string;
+        "aria-label"?: string;
+        excludeSlugs?: string[];
+        selectedLabel?: string;
+    }) => (
         <input
             data-testid="rm-picker"
             aria-label={ariaLabel || placeholder || "Pilih RM"}
