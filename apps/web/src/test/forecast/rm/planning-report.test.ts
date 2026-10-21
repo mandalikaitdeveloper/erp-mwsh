@@ -28,7 +28,7 @@ describe("RM planning report", () => {
  it("rounds quantities, percentages and work-order values without decimal commas in all four PDFs", () => {
   const row = { rm_name: "Oil", current_stock: 1234.6, mape: 12.6, work_order_status: "DRAFT", work_order_quantity: 2.75,
    planning: { total_need: 2.75 }, total_need: 2.75, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
-  for (const group of [undefined, "FFO", "FP_IMPORT", "FP_LOCAL"] as const) {
+  for (const group of [undefined, "FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const) {
    const html = renderRmPlanningReport([row], { group }, ["current_stock", "mape", "workorder", "total_need"]);
    expect(html).toContain(">1.235</td>"); expect(html).toContain(">13%</td>");
    if (group) { expect(html).toContain("DRAFT: 3"); expect(html).toContain(">3</td>"); }
@@ -49,7 +49,7 @@ describe("RM planning report", () => {
   const master = renderRmPlanningReport([row], { start_month: 12, start_year: 2026, horizon: 1 }, ["rm_name", "forecast-values", "safety_stock"]);
   expect(master).toContain("<h1>Master RM</h1>");
   expect(master).toContain(">7</td>"); expect(master).toContain(">45</td>"); expect(master).not.toContain(">99</td>");
-  for (const [group, title] of [["FFO", "Rekomendasi FFO"], ["FP_IMPORT", "Rekomendasi FP Import"], ["FP_LOCAL", "Rekomendasi FP Local"]] as const) {
+  for (const [group, title] of [["FFO", "Rekomendasi FFO"], ["FP_IMPORT", "Rekomendasi FP Import"], ["FP_LOCAL", "Rekomendasi FP Local"], ["TESTER", "Rekomendasi Kertas Tester"]] as const) {
    const html = renderRmPlanningReport([row], { group, start_month: 12, start_year: 2026, horizon: 1 }, ["rm_name", "forecast-values"]);
    expect(html).toContain(`<h1>${title}</h1>`); expect(html).toContain(">99</td>");
    expect(html).toContain("<strong>RM-001</strong>");

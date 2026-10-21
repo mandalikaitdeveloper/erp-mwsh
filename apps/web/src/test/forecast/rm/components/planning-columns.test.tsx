@@ -40,13 +40,14 @@ const row: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function PlanningTable({ planningMode = false, planning, openPoQuantity, openPoMonthly = [], openPoPeriods = [], onOpenPoCell }: {
+function PlanningTable({ planningMode = false, planning, openPoQuantity, openPoMonthly = [], openPoPeriods = [], onOpenPoCell, group }: {
     planningMode?: boolean;
     planning?: ResponseForecastRmDTO["planning"];
     openPoQuantity: number;
     openPoMonthly?: ResponseForecastRmDTO["open_po_monthly"];
     openPoPeriods?: { month: number; year: number }[];
     onOpenPoCell?: (row: ResponseForecastRmDTO, period: { month: number; year: number }) => void;
+    group?: string;
 }) {
     const columns = getPlanningColumns({
         planningMode,
@@ -54,6 +55,7 @@ function PlanningTable({ planningMode = false, planning, openPoQuantity, openPoM
         onWorkOrder: vi.fn(),
         openPoPeriods,
         onOpenPoCell,
+        group,
     });
     const table = useReactTable({
         data: [{ ...row, planning, open_po_quantity: openPoQuantity, open_po_monthly: openPoMonthly, available_stock: 40 + openPoQuantity }],
@@ -97,6 +99,100 @@ describe("getPlanningColumns Open PO grid", () => {
         expect(screen.getByLabelText("Open PO RM Open Sep 2026: 0").tagName).not.toBe("BUTTON");
     });
 });
+
+describe("getPlanningColumns anchor group columns", () => {
+    test("hides anchor group columns in FFO tab even in planningMode (A1.4 step 3)", () => {
+        const columns = getPlanningColumns({
+            planningMode: true,
+            periodsLength: 1,
+            onWorkOrder: vi.fn(),
+            group: "FFO",
+        });
+        const columnIds = columns.map((c) => c.id);
+        expect(columnIds).not.toContain("anchor_group");
+        expect(columnIds).not.toContain("anchor_role");
+        expect(columnIds).not.toContain("anchor_sheets");
+        expect(columnIds).not.toContain("anchor_packs");
+        expect(columnIds).not.toContain("anchor_paired_fg_stock");
+        expect(columnIds).not.toContain("anchor_coverage_months");
+    });
+
+    test("renders group, role, sheets, packs, paired stock, coverage, and override badge for anchor RM", () => {
+        const anchorPlanning = {
+            source: "FG_BOM" as const,
+            group: "TESTER" as const,
+            supplier_priority_valid: true,
+            work_order_id: null,
+            hidden_at: null,
+            effective_horizon: 1,
+            monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: 120, locked: false }],
+            safety_stock: 10,
+            total_need: 120,
+            total_need_two_months: 120,
+            recommendation_quantity: 65,
+            anchor: {
+                role: "ANCHOR" as const,
+                group_id: 1,
+                group_name: "Kertas Absorb 0.6MM",
+                sheets: 2197.27,
+                packs: 21.97,
+                paired_fg_stock: null,
+                coverage_months: null,
+                anchor_overridden: true,
+                minimum_order_packs: null,
+                minimum_order_stock_quantity: null,
+            },
+        };
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <PlanningTable planningMode planning={anchorPlanning} openPoQuantity={0} group="TESTER" />
+            </QueryClientProvider>
+        );
+        expect(screen.getByText("Kertas Absorb 0.6MM")).toBeTruthy();
+        expect(screen.getByText("Anchor")).toBeTruthy();
+        expect(screen.getByText("Anchor di-override")).toBeTruthy();
+        expect(screen.getByText("2.197,27")).toBeTruthy();
+        expect(screen.getByText("21,97")).toBeTruthy();
+    });
+
+    test("renders member role, paired FG stock, and coverage months for member RM", () => {
+        const memberPlanning = {
+            source: "FG_BOM" as const,
+            group: "TESTER" as const,
+            supplier_priority_valid: true,
+            work_order_id: null,
+            hidden_at: null,
+            effective_horizon: 1,
+            monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }],
+            safety_stock: 10,
+            total_need: 100,
+            total_need_two_months: 100,
+            recommendation_quantity: 65,
+            anchor: {
+                role: "MEMBER" as const,
+                group_id: 1,
+                group_name: "Kertas Absorb 0.6MM",
+                sheets: 500,
+                packs: 5,
+                paired_fg_stock: 1200,
+                coverage_months: 2.5,
+                anchor_overridden: false,
+                minimum_order_packs: null,
+                minimum_order_stock_quantity: null,
+            },
+        };
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <PlanningTable planningMode planning={memberPlanning} openPoQuantity={0} group="TESTER" />
+            </QueryClientProvider>
+        );
+        expect(screen.getByText("Member")).toBeTruthy();
+        expect(screen.queryByText("Anchor di-override")).toBeNull();
+        expect(screen.getByText("1.200")).toBeTruthy();
+        expect(screen.getByText("2,5 bln")).toBeTruthy();
+    });
+});
+
 
  test("planning uses backend totals and marks absent planning unavailable", () => {
     const { rerender } = render(<PlanningTable planningMode openPoQuantity={0} />);

@@ -22,7 +22,7 @@ them in full.
 | `inventory` | implemented | FG, RM, stock, issuance, stock condition | legacy: `apps/api/docs/application/inventory/` |
 | `warehouse` | implemented | Warehouses | legacy: `apps/api/docs/application/warehouse/` |
 | `outlet` | implemented | Outlet sales upload, data view, stock, safety stock | legacy: `apps/api/docs/application/outlet/` |
-| `forecast` | implemented | FG and RM forecast runs, settings, recipes | legacy: `apps/api/docs/application/forecast/` |
+| `forecast` | implemented | FG and RM forecast runs, settings, recipes | legacy: `apps/api/docs/application/forecast/`; new features: [`forecast/`](forecast/README.md) |
 | `suppliers` | implemented | Suppliers, fragrance suppliers, import, sheet sync | legacy: `apps/api/docs/application/suppliers/` |
 | `purchase` | implemented | Purchase orders and discrepancies | legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/` |
 | `qc` | implemented | Quality control: incoming, issue, handover, attachments | legacy: `apps/api/docs/application/qc/` |

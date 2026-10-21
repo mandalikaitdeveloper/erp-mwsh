@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
 
 export type PlanningCalculation = {
   effective: number[];
@@ -37,6 +38,19 @@ export const calculatePlanning = (
     twoMonths: sum(effective.slice(0, 2)).toNumber(),
     recommendation: recommendation.toNumber(),
   };
+};
+
+/**
+ * BR12: the same calculation for an RM of a valid anchor group. The sums answer 400 above the BOM
+ * magnitude. An RM outside a group keeps `calculatePlanning` unchanged (AC8).
+ */
+export const calculateGroupPlanning = (
+  ...args: Parameters<typeof calculatePlanning>
+): PlanningCalculation => {
+  const result = calculatePlanning(...args);
+  [...result.effective, result.totalNeed, result.twoMonths, result.recommendation]
+    .forEach((value) => bomDecimalToNumber(new Prisma.Decimal(value)));
+  return result;
 };
 
 export type PreferredSupplierGroupRow = {

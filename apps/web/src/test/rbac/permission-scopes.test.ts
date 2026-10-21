@@ -28,6 +28,7 @@ describe("permission scope hierarchy", () => {
     test("places forecast configuration exact keys in configuration", () => {
         expect(classifyPermission(permission("forecast:settings")).id).toBe("forecast-configuration");
         expect(classifyPermission(permission("forecast:read")).id).toBe("forecast-operational");
+        expect(classifyPermission(permission("forecast:rm:anchor-groups")).id).toBe("forecast-rm-anchor-group");
     });
 
     test("classifies every catalog item once and keeps unknown keys visible", () => {

@@ -108,6 +108,21 @@ describe("loadBomProjection", () => {
     expect(entry!.projection.safety_stock).toEqual({ available: true, value: 0 });
   });
 
+  test("grossFgIds returns the gross forecast for those FG only; other FG keep the net forecast (BR7)", async () => {
+    const gross = await createFG("GROSS");
+    const net = await createFG("NET");
+    for (const fg of [gross, net]) {
+      await createForecast(fg.id, 10, 2026, { base: 100 });
+      await createForecast(fg.id, 11, 2026, { base: 200 });
+      await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "BOM-FC-LOC", period_month: anchorDate(10, 2026), qty: 130 } });
+    }
+
+    const projection = await loadBomProjection(prisma, [gross.id, net.id], ANCHOR, undefined, new Set([gross.id]));
+
+    expect(projection.get(gross.id)!.projection.forecast.map(row => row.amount)).toEqual([100, 200, 0, 0].map(value => ({ available: true, value })));
+    expect(projection.get(net.id)!.projection.forecast.map(row => row.amount)).toEqual([0, 170, 0, 0].map(value => ({ available: true, value })));
+  });
+
   test("projects Others FG and PERCENTAGE-model demand through the canonical mapper", async () => {
     const fg = await createFG("OTHERS", { isOthers: true, size: 2 });
     await createForecast(fg.id, 10, 2026, { base: 80, final: 5, model: "PERCENTAGE", status: "FINALIZED" });

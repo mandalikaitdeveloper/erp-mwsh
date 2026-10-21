@@ -1,7 +1,10 @@
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { ResponseRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import type { RmPlanningSourceAnchor } from "../anchor-group/anchor-group.read.shared.js";
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { calculatePlanning } from "./rm-planning.utils.js";
+import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
+import { calculateGroupPlanning, calculatePlanning } from "./rm-planning.utils.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import type { SelectedRM } from "./rm-forecast.types.shared.js";
 
@@ -64,6 +67,33 @@ export type ApplyRmPlanningContext = {
     mode: RmPlanningMode;
     group: RmPlanningGroupDTO | null;
     supplierPriorityValid: boolean;
+    /** Anchor group figures from the planning source; present only for an RM of a valid group. */
+    anchor?: RmPlanningSourceAnchor;
+};
+
+export const toAnchorRow = (
+    anchor: RmPlanningSourceAnchor,
+    ctx: ApplyRmPlanningContext,
+    horizon: number,
+): NonNullable<ResponseRmPlanningDTO["anchor"]> => {
+    // BR12: sum as Decimal and guard the magnitude at the response boundary.
+    const sum = (values: number[]) => bomDecimalToNumber(
+        values.slice(0, horizon).reduce((total, value) => total.add(value), new Prisma.Decimal(0)).toDecimalPlaces(2),
+    );
+    return {
+        role: anchor.role,
+        group_id: anchor.groupId,
+        group_name: anchor.groupName,
+        sheets: sum(anchor.sheets),
+        packs: sum(anchor.packs),
+        paired_fg_stock: anchor.pairedFgStock,
+        coverage_months: anchor.coverageMonths,
+        // BR10: an anchor override replaces the anchor need only.
+        anchor_overridden: anchor.role === "ANCHOR"
+            && ctx.readMonths.some((month) => ctx.overrides.has(planningKey(ctx.rm.id, month.year, month.month))),
+        minimum_order_packs: anchor.minimumOrderPacks,
+        minimum_order_stock_quantity: anchor.minimumOrderStockQuantity,
+    };
 };
 
 /**
@@ -79,11 +109,18 @@ export const applyRmPlanning = (
     const overrideArray = ctx.readMonths.map(
         (month) => ctx.overrides.get(planningKey(ctx.rm.id, month.year, month.month)) ?? null,
     );
-    const stock = response.current_stock;
+    // BR8: a member row shows and uses Stok RM (RM stock + paired FG stock × multiplier); the anchor row keeps its RM stock (BR9).
+    const stock = ctx.anchor?.stock ?? response.current_stock;
+    if (ctx.anchor) response.current_stock = stock;
     const openPo = response.open_po_quantity;
     const outletSafety = ctx.sourceOutletSafety ?? 0;
-    const totalSafety = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety).toNumber();
-    const calc = calculatePlanning(
+    const totalSafetyDecimal = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety);
+    // BR12: an RM of a valid group answers 400 when any safety field of the response is above the BOM
+    // magnitude. The combined safety can overflow while each part fits. An RM outside a group is unchanged.
+    if (ctx.anchor) [new Prisma.Decimal(ctx.sourceSafety), new Prisma.Decimal(outletSafety), totalSafetyDecimal]
+        .forEach((value) => bomDecimalToNumber(value));
+    const totalSafety = totalSafetyDecimal.toNumber();
+    const calc = (ctx.anchor ? calculateGroupPlanning : calculatePlanning)(
         ctx.sourceMonthly,
         overrideArray,
         effectiveHorizon,
@@ -113,6 +150,7 @@ export const applyRmPlanning = (
         total_need: calc.totalNeed,
         total_need_two_months: calc.twoMonths,
         recommendation_quantity: calc.recommendation,
+        ...(ctx.anchor ? { anchor: toAnchorRow(ctx.anchor, ctx, effectiveHorizon) } : {}),
     };
 
     response.total_need = calc.totalNeed;

@@ -12,7 +12,7 @@ import { RM_RECOMMENDATION_GROUPS } from "../internal/rm-recommendation-settings
 /**
  * Every planning group always has a row; missing ones are created with the
  * defaults without touching existing rows (so reads never move `updated_at`).
- * Enum order = declaration order (FFO, FP_IMPORT, FP_LOCAL).
+ * Enum order = declaration order (FFO, FP_IMPORT, FP_LOCAL, TESTER).
  */
 export const list = async (): Promise<ResponseRmRecommendationSettingDTO[]> => {
     await prisma.rmRecommendationSetting.createMany({

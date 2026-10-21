@@ -58,6 +58,8 @@ import {
     useGroups,
     useGroup,
     useGroupsQuery,
+    ForecastSettingsSearchSchema,
+    useAnchorGroupTableState,
 } from "@/features/forecast/settings/use.settings";
 import { settingsKeys } from "@/features/forecast/settings/settings.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -296,5 +298,84 @@ describe("useGroupsQuery wrapper", () => {
         const { result } = renderHook(() => useGroupsQuery({ page: 1, take: 25 }), { wrapper });
         await waitFor(() => expect(result.current.data).toHaveLength(1));
         expect(result.current.meta?.total).toBe(1);
+    });
+});
+
+describe("ForecastSettingsSearchSchema & useAnchorGroupTableState (C1)", () => {
+    it("parses deep link ?section=anchor&search=kertas&page=2 into typed search params", () => {
+        const parsed = ForecastSettingsSearchSchema.parse({
+            section: "anchor",
+            search: "kertas",
+            page: "2",
+        });
+        expect(parsed.section).toBe("anchor");
+        expect(parsed.search).toBe("kertas");
+        expect(parsed.page).toBe(2);
+    });
+
+    it("parses ?section=anchor and TableState consumes default take 20 (C1)", () => {
+        const parsed = ForecastSettingsSearchSchema.parse({
+            section: "anchor",
+        });
+        expect(parsed.take).toBeUndefined();
+
+        searchState = parsed;
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useAnchorGroupTableState(), { wrapper });
+
+        expect(result.current.queryParams.take).toBe(20);
+    });
+
+    it("useAnchorGroupTableState initializes from search state and updates URL on page change", () => {
+        searchState = { section: "anchor", search: "kertas", page: 2 };
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useAnchorGroupTableState(), { wrapper });
+
+        expect(result.current.search).toBe("kertas");
+        expect(result.current.queryParams).toEqual({
+            page: 2,
+            take: 20,
+            search: "kertas",
+        });
+
+        act(() => {
+            result.current.setPage(3);
+        });
+        expect(navigateMock).toHaveBeenCalled();
+    });
+
+    it("B2: validates search per section (rejects 101 chars for groups, accepts for anchor)", () => {
+        const query101 = "a".repeat(101);
+
+        // section=groups rejects 101 characters
+        const groupsResult = ForecastSettingsSearchSchema.safeParse({
+            section: "groups",
+            search: query101,
+        });
+        expect(groupsResult.success).toBe(false);
+
+        // section=anchor accepts 101 characters (up to 150)
+        const anchorResult = ForecastSettingsSearchSchema.safeParse({
+            section: "anchor",
+            search: query101,
+        });
+        expect(anchorResult.success).toBe(true);
+        if (anchorResult.success) {
+            expect(anchorResult.data.search).toBe(query101);
+        }
+
+        // section=groups accepts 100 characters
+        const groups100 = ForecastSettingsSearchSchema.safeParse({
+            section: "groups",
+            search: "a".repeat(100),
+        });
+        expect(groups100.success).toBe(true);
+
+        // section=groups accepts 101 characters if trimmed to <= 100
+        const groupsTrimmed = ForecastSettingsSearchSchema.safeParse({
+            section: "groups",
+            search: "   " + "a".repeat(98) + "   ",
+        });
+        expect(groupsTrimmed.success).toBe(true);
     });
 });

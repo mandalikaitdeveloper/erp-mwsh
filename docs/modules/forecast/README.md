@@ -1,0 +1,13 @@
+# Forecast
+
+Status: implemented (legacy docs), with new features designed here
+Owner modules: backend `apps/api/src/modules/application/forecast/`, contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/`
+
+The forecast module existed before this flow. Its legacy docs stay in
+`apps/api/docs/application/forecast/` and `docs/superpowers/specs/`. New features of the module
+write one subfolder here (`module-documentation` → split rule).
+
+| Feature | Status | Docs |
+|---|---|---|
+| FG and RM forecast runs, settings, recipes, percentages, Recommendation | implemented | legacy: `apps/api/docs/application/forecast/` |
+| Anchor groups (Kertas Tester and Kertas Absorb) | implemented | [`anchor-group/`](anchor-group/README.md) |

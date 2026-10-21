@@ -11,7 +11,7 @@ const ACTOR_EMAIL = "rm-recommendation-settings@test.local";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
 
-const ListEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmRecommendationSettingSchema.array().length(3) });
+const ListEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmRecommendationSettingSchema.array().length(4) });
 const ItemEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponseRmRecommendationSettingSchema });
 
 let superToken: string;
@@ -63,8 +63,14 @@ describe("GET /api/app/forecast/rm/settings", () => {
         expect(res.status).toBe(200);
         const parsed = ListEnvelopeSchema.parse(await res.json());
         expect(parsed.data.map((row) => [row.group, row.need_horizon, row.open_po_months, row.updated_by])).toEqual([
-            ["FFO", 4, 3, null], ["FP_IMPORT", 4, 3, null], ["FP_LOCAL", 4, 3, null],
+            ["FFO", 4, 3, null], ["FP_IMPORT", 4, 3, null], ["FP_LOCAL", 4, 3, null], ["TESTER", 4, 3, null],
         ]);
+    });
+
+    test("200 returns the TESTER row with its saved horizons", async () => {
+        await app.request(`${BASE}/TESTER`, { method: "PUT", headers: json(horizonToken), body: JSON.stringify({ need_horizon: 5, open_po_months: 2 }) });
+        const parsed = ListEnvelopeSchema.parse(await (await app.request(BASE, { headers: auth(readToken) })).json());
+        expect(parsed.data.find((row) => row.group === "TESTER")).toMatchObject({ need_horizon: 5, open_po_months: 2, updated_by: ACTOR_EMAIL });
     });
 
     test("reading is side-effect free: a second GET keeps updated_at of an edited row", async () => {
@@ -86,10 +92,24 @@ describe("PUT /api/app/forecast/rm/settings/:group", () => {
 
         const list = ListEnvelopeSchema.parse(await (await app.request(BASE, { headers: auth(readToken) })).json());
         expect(list.data.map((row) => [row.group, row.need_horizon, row.open_po_months])).toEqual([
-            ["FFO", 4, 3], ["FP_IMPORT", 6, 2], ["FP_LOCAL", 4, 3],
+            ["FFO", 4, 3], ["FP_IMPORT", 6, 2], ["FP_LOCAL", 4, 3], ["TESTER", 4, 3],
         ]);
         const log = await prisma.loggingActivity.findFirst({ where: { email: ACTOR_EMAIL }, orderBy: { created_at: "desc" } });
         expect(log?.description).toContain("FP_IMPORT");
+    });
+
+    test("200 persists horizons for TESTER only, stamps the actor and logs activity", async () => {
+        const res = await app.request(`${BASE}/TESTER`, { method: "PUT", headers: json(horizonToken), body: JSON.stringify({ need_horizon: 7, open_po_months: 1 }) });
+        expect(res.status).toBe(200);
+        const parsed = ItemEnvelopeSchema.parse(await res.json());
+        expect(parsed.data).toMatchObject({ group: "TESTER", need_horizon: 7, open_po_months: 1, updated_by: ACTOR_EMAIL });
+
+        const list = ListEnvelopeSchema.parse(await (await app.request(BASE, { headers: auth(readToken) })).json());
+        expect(list.data.map((row) => [row.group, row.need_horizon, row.open_po_months])).toEqual([
+            ["FFO", 4, 3], ["FP_IMPORT", 4, 3], ["FP_LOCAL", 4, 3], ["TESTER", 7, 1],
+        ]);
+        const log = await prisma.loggingActivity.findFirst({ where: { email: ACTOR_EMAIL }, orderBy: { created_at: "desc" } });
+        expect(log?.description).toContain("TESTER");
     });
 
     test("400 for an unknown group or an out-of-range horizon", async () => {
@@ -131,6 +151,19 @@ describe("saved horizons override the recommendation query", () => {
         const body = await res.json() as { data: { periods: unknown[]; po_periods: unknown[] } };
         expect(body.data.periods).toHaveLength(9);
         expect(body.data.po_periods).toHaveLength(4);
+    });
+
+    test("POST /forecast/rm/report/print with TESTER is titled Rekomendasi Kertas Tester and uses its stored horizons", async () => {
+        await app.request(`${BASE}/TESTER`, { method: "PUT", headers: json(horizonToken), body: JSON.stringify({ need_horizon: 5, open_po_months: 2 }) });
+        const res = await app.request("/api/app/forecast/rm/report/print", {
+            method: "POST", headers: json(readToken),
+            body: JSON.stringify({ scope: "ALL", query: { group: "TESTER", horizon: 1, po_months: 1, start_month: 1, start_year: 2026 } }),
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json() as { data: { title: string; periods: unknown[]; po_periods: unknown[] } };
+        expect(body.data.title).toBe("Rekomendasi Kertas Tester");
+        expect(body.data.periods).toHaveLength(5);
+        expect(body.data.po_periods).toHaveLength(2);
     });
 
     test("POST /forecast/rm/report/print without a group keeps the request horizons", async () => {

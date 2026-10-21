@@ -14,6 +14,7 @@ export const RM_PLANNING_GROUP_LABELS: Record<RmPlanningGroupDTO, string> = {
     FFO: "FFO",
     FP_IMPORT: "FP Import",
     FP_LOCAL: "FP Local",
+    TESTER: "Kertas Tester",
 };
 
 /* ─── ACTION ────────────────────────────────────────────────────────────── */

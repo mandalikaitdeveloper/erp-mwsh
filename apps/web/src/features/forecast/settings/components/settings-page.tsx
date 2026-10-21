@@ -12,6 +12,7 @@ import { GlobalSettingsPanel } from "./global-settings-panel";
 import { GroupWorkspace } from "./group-workspace";
 import { PercentageGrid } from "./percentage-grid";
 import { HistoryPanel } from "./history-panel";
+import { AnchorGroupSection } from "./anchor-group-section";
 
 export function ForecastSettingsPage() {
     usePageTitle("Pengaturan Forecast");
@@ -37,6 +38,7 @@ export function ForecastSettingsPage() {
             sidebar: SECTIONS.filter(s => s.key !== "groups" && s.key !== "growth"),
             content: (key: ForecastSettingsSection) =>
                 key === "global" ? <GlobalSettingsPanel onEngineChange={setEngineOverride} /> :
+                key === "anchor" ? <AnchorGroupSection /> :
                 key === "history" ? <HistoryPanel /> :
                 null,
           }
@@ -46,6 +48,7 @@ export function ForecastSettingsPage() {
                 key === "global" ? <GlobalSettingsPanel onEngineChange={setEngineOverride} /> :
                 key === "groups" ? <GroupWorkspace /> :
                 key === "growth" ? <PercentageGrid /> :
+                key === "anchor" ? <AnchorGroupSection /> :
                 key === "history" ? <HistoryPanel /> :
                 null,
           };

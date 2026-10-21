@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { RmAnchorRoleSchema } from "./anchor-group.schema.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 
-export const RmPlanningGroupSchema = z.enum(["FFO", "FP_IMPORT", "FP_LOCAL"]);
+export const RmPlanningGroupSchema = z.enum(["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"]);
 export type RmPlanningGroupDTO = z.infer<typeof RmPlanningGroupSchema>;
 
 export const RmPlanningVisibilitySchema = z.enum(["VISIBLE", "HIDDEN", "ALL"]);
@@ -81,5 +82,19 @@ export const ResponseRmPlanningSchema = z.object({
   total_need: z.number().finite(),
   total_need_two_months: z.number().finite(),
   recommendation_quantity: z.number().nonnegative(),
+  // Present only for an RM of a valid anchor group (Kertas Tester).
+  anchor: z.object({
+    role: RmAnchorRoleSchema,
+    group_id: z.number().int().positive(),
+    group_name: z.string(),
+    sheets: z.number().finite(),
+    packs: z.number().finite(),
+    paired_fg_stock: z.number().finite().nullable(),
+    coverage_months: z.number().finite().nullable(),
+    anchor_overridden: z.boolean(),
+    // Information only (BR17): set on the anchor row, null on member rows.
+    minimum_order_packs: z.number().int().positive().nullable(),
+    minimum_order_stock_quantity: z.number().finite().nullable(),
+  }).nullable().optional(),
 });
 export type ResponseRmPlanningDTO = z.infer<typeof ResponseRmPlanningSchema>;

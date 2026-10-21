@@ -6,6 +6,7 @@ import type {
 } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { resolvePlanningGroup, type PreferredSupplierGroupRow } from "./rm-planning.utils.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
+import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import { BOM_ELIGIBLE_FG_STATUSES } from "../../recipe/recipe-bom.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
@@ -51,11 +52,16 @@ const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
 
 const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
     const direction = input.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    // BR15: in the TESTER list every anchor comes first; a user sort applies inside each role block.
+    const roleFirst = input.group === "TESTER" ? Prisma.sql`base.group_role ASC, ` : Prisma.empty;
     if (input.sortBy === "code") {
-        return Prisma.sql`ORDER BY base.barcode ${direction} NULLS LAST, base.id ASC`;
+        return Prisma.sql`ORDER BY ${roleFirst}base.barcode ${direction} NULLS LAST, base.id ASC`;
     }
     if (input.sortBy === "need_produce") {
-        return Prisma.sql`ORDER BY base.persisted_need ${direction}, base.id ASC`;
+        return Prisma.sql`ORDER BY ${roleFirst}base.persisted_need ${direction}, base.id ASC`;
+    }
+    if (input.group === "TESTER") {
+        return Prisma.sql`ORDER BY base.group_role ASC, LOWER(base.group_name) ASC NULLS LAST, base.barcode ASC NULLS LAST, base.id ASC`;
     }
     if (input.group === "FP_IMPORT" || input.group === "FP_LOCAL") {
         return Prisma.sql`ORDER BY LOWER(base.name) ASC, base.name ASC, base.id ASC`;
@@ -104,11 +110,20 @@ export const fetchRmPlanningScope = async (
     input: RmPlanningScopeInput,
 ): Promise<{ rmIds: string[]; total: number }> => {
     const { anchor } = input;
+    // One batched read of the valid groups (BR6a). The SQL below joins only these items (BR11).
+    const validGroups = await loadValidAnchorGroups(db, null);
+    const groupItems = validGroups.flatMap((group) => [
+        { rm_id: group.anchorRmId, group_id: group.id, group_name: group.name, role: 0, eligible: group.members.some((member) => member.fgActive) },
+        ...group.members.map((member) => ({ rm_id: member.rm_id, group_id: group.id, group_name: group.name, role: 1, eligible: member.fgActive })),
+    ]);
+    const itemRows = groupItems.length > 0
+        ? Prisma.sql`SELECT * FROM unnest(${groupItems.map((item) => item.rm_id)}::text[], ${groupItems.map((item) => item.group_name)}::text[], ${groupItems.map((item) => item.role)}::int[], ${groupItems.map((item) => item.eligible)}::boolean[]) AS t(rm_id, group_name, role, eligible)`
+        : Prisma.sql`SELECT NULL::text AS rm_id, NULL::text AS group_name, NULL::int AS role, NULL::boolean AS eligible WHERE false`;
     const search = input.search
-        ? Prisma.sql`AND (rm.name ILIKE ${`%${input.search}%`} OR rm.barcode ILIKE ${`${input.search}%`})`
+        ? Prisma.sql`AND (rm.name ILIKE ${`%${input.search}%`} OR rm.barcode ILIKE ${`${input.search}%`} OR gi.group_name ILIKE ${`%${input.search}%`})`
         : Prisma.empty;
     const groupFilter = input.group
-        ? Prisma.sql`AND base.preferred_group = ${input.group}`
+        ? Prisma.sql`AND base.planning_group = ${input.group}`
         : Prisma.empty;
     const visibilityFilter =
         input.visibility === "VISIBLE"
@@ -127,26 +142,29 @@ export const fetchRmPlanningScope = async (
             FROM rm_planning_visibilities
             WHERE year = ${anchor.year} AND month = ${anchor.month}
         ),
+        group_items AS (${itemRows}),
         base AS (
             SELECT rm.id, rm.name, rm.barcode, rm.updated_at,
-                p.preferred_group,
+                CASE WHEN gi.rm_id IS NOT NULL THEN 'TESTER' ELSE p.preferred_group END AS planning_group,
+                gi.group_name, COALESCE(gi.role, 2) AS group_role,
                 COALESCE(v.hidden, false) AS hidden,
                 rmf.status AS rm_status,
                 COALESCE(rmf.need_produce, ss.need_produce, 0) AS persisted_need
             FROM raw_materials rm
             LEFT JOIN preferred p ON p.raw_material_id = rm.id
             LEFT JOIN visibility v ON v.rm_id = rm.id
+            LEFT JOIN group_items gi ON gi.rm_id = rm.id
             LEFT JOIN rm_forecasts rmf
                 ON rmf.rm_id = rm.id AND rmf.year = ${anchor.year} AND rmf.month = ${anchor.month}
             LEFT JOIN rm_safety_stocks ss
                 ON ss.rm_id = rm.id AND ss.year = ${anchor.year} AND ss.month = ${anchor.month}
             WHERE rm.deleted_at IS NULL AND rm.is_others = false
-            ${input.activeMode || input.group !== undefined ? Prisma.sql`AND EXISTS (
+            ${input.activeMode || input.group !== undefined ? Prisma.sql`AND (COALESCE(gi.eligible, false) OR EXISTS (
                 SELECT 1 FROM fg_recipe_items ri
                 JOIN finish_goods fg ON fg.id = ri.fg_id
                 WHERE ri.rm_id = rm.id AND fg.deleted_at IS NULL
                     AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
-            )` : Prisma.empty}
+            ))` : Prisma.empty}
             ${excludedBarcodeSql}
             ${search}
             ${input.report?.selected ? Prisma.sql`AND rm.slug = ANY(${[...input.report.selected]}::text[])` : Prisma.empty}
@@ -161,7 +179,7 @@ export const fetchRmPlanningScope = async (
 
     // Default ordering: greatest demand from the latest FG-issuance month first,
     // computed in SQL (LATEST_DEMAND_JOIN) so the page remains DB-paginated.
-    if (input.sortBy === undefined && input.group !== "FP_IMPORT" && input.group !== "FP_LOCAL") {
+    if (input.sortBy === undefined && input.group !== "FP_IMPORT" && input.group !== "FP_LOCAL" && input.group !== "TESTER") {
         const countRows = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
             ${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}
         `);
@@ -179,27 +197,37 @@ export const fetchRmPlanningScope = async (
         return { rmIds: pageRows.map((row) => row.id), total };
     }
 
-    if (input.sortBy === "need_produce" && input.activeMode) {
+    // BR7: grouped RM sort by their FG-path need in both modes; RM outside groups keep the persisted need in RM_ENGINE.
+    if (input.sortBy === "need_produce" && (input.activeMode || groupItems.length > 0)) {
         const preflight = await db.$queryRaw<Array<{ total: number }>>`${baseCte} SELECT COUNT(*)::int AS total FROM base ${filters}`;
         validateCount(preflight[0]?.total ?? 0);
-        const candidates = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-            ${baseCte} SELECT base.id FROM base ${filters}
+        const candidates = await db.$queryRaw<Array<{ id: string; persisted_need: Prisma.Decimal | number | string; group_role: number }>>(Prisma.sql`
+            ${baseCte} SELECT base.id, base.persisted_need, base.group_role FROM base ${filters}
         `);
         if (candidates.length === 0) return { rmIds: [], total: 0 };
+        const groupedIds = new Set(groupItems.map((item) => item.rm_id));
+        const sourced = input.activeMode ? candidates : candidates.filter((row) => groupedIds.has(row.id));
         const source = new Map<string, import("./rm-planning.source.shared.js").RmPlanningSourceEntry>();
         const overrideByRm = new Map<string, number>();
-        for (let offset = 0; offset < candidates.length; offset += 1000) {
-            const ids = candidates.slice(offset, offset + 1000).map(row => row.id);
+        for (let offset = 0; offset < sourced.length; offset += 1000) {
+            const ids = sourced.slice(offset, offset + 1000).map(row => row.id);
             const batchSource = await loadRmPlanningSource(db, ids, { month: anchor.month, year: anchor.year, horizon: 2 });
             batchSource.forEach((value,key) => source.set(key,value));
             const overrides = await db.rMNeedOverride.findMany({ where: { rm_id: { in: ids }, month: anchor.month, year: anchor.year }, select: { rm_id: true, quantity: true } });
             overrides.forEach(row => overrideByRm.set(row.rm_id, row.quantity.toNumber()));
         }
         const keyByRm = new Map(
-            candidates.map((row) => [row.id, overrideByRm.get(row.id) ?? source.get(row.id)?.monthly[0]?.toNumber() ?? 0]),
+            candidates.map((row) => [
+                row.id,
+                input.activeMode || groupedIds.has(row.id)
+                    ? overrideByRm.get(row.id) ?? source.get(row.id)?.monthly[0]?.toNumber() ?? 0
+                    : Number(row.persisted_need),
+            ]),
         );
         const direction = input.sortOrder === "asc" ? 1 : -1;
         const sorted = [...candidates].sort((left, right) => {
+            // BR15: the anchors of the TESTER list stay on top of the user sort.
+            if (input.group === "TESTER" && left.group_role !== right.group_role) return left.group_role - right.group_role;
             const delta = (keyByRm.get(left.id) ?? 0) - (keyByRm.get(right.id) ?? 0);
             if (delta !== 0) return delta * direction;
             return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
@@ -256,9 +284,13 @@ export const fetchPlanningGroupMap = async (
         list.push({ is_fragrance: row.supplier.is_fragrance, source: row.supplier.source });
         byRm.set(row.raw_material_id, list);
     }
+    const testerRmIds = new Set(
+        (await loadValidAnchorGroups(db, rmIds)).flatMap((group) => [group.anchorRmId, ...group.members.map((member) => member.rm_id)]),
+    );
     for (const rmId of rmIds) {
         const group = resolvePlanningGroup(byRm.get(rmId) ?? []);
-        result.set(rmId, { group, supplierPriorityValid: group !== null });
+        // BR11: TESTER wins over the supplier group; the supplier priority flag stays true to the supplier data.
+        result.set(rmId, { group: testerRmIds.has(rmId) ? "TESTER" : group, supplierPriorityValid: group !== null });
     }
     return result;
 };

@@ -30,6 +30,7 @@ export const errorHandler: ErrorHandler = (err, c) => {
         error: err.constructor.name,
         message: err.message,
         code: err.code,
+        ...('details' in err && err.details !== undefined ? { details: err.details } : {}),
         requestId,
       },
       err.statusCode as Parameters<typeof c.json>[1],

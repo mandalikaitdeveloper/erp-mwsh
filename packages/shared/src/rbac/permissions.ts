@@ -93,6 +93,7 @@ const CATALOG = {
     unfinalize: { key: "forecast:rm:unfinalize", description: "Unfinalize periode forecast RM agar bisa di-update / run ulang" },
     workOrderWrite: { key: "forecast:rm:workorder-write", description: "Buat, edit, dan reset Work Order RM" },
     horizonSettings: { key: "forecast:rm:horizon-settings", description: "Atur horizon kebutuhan & Open PO rekomendasi RM per kategori (berlaku untuk semua user)" },
+    anchorGroups: { key: "forecast:rm:anchor-groups", description: "Kelola grup anchor RM: kertas tester, konversi, yield" },
   },
   forecastRecipe: {
     read:  { key: "forecast:recipe:read",  description: "Lihat resep (BOM) FG→RM" },

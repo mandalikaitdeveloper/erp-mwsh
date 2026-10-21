@@ -1,4 +1,5 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { BadRequestError } from "../../../../../lib/errors.js";
 import {
     BOM_ELIGIBLE_FG_STATUSES,
     loadBomProjection,
@@ -6,15 +7,34 @@ import {
 } from "../../recipe/recipe-bom.shared.js";
 import {
     accumulateBomAllocation,
+    bomDecimalToNumber,
     convertFgAllocation,
     createBomTotals,
     type BomLine,
+    type BomProjectionMonth,
     type BomTotals,
 } from "../../recipe/recipe-bom.utils.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
+import { loadOpeningFgStock, loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
+import {
+    anchorCoverageMonths,
+    coverMemberNeed,
+    convertSheets,
+    fgStockEquivalentSheets,
+    type FgStockEquivalentInput,
+} from "../anchor-group/anchor-group.calc.utils.js";
+import {
+    loadValidAnchorGroups,
+    type AnchorGroupContext,
+    type RmPlanningSourceAnchor,
+} from "../anchor-group/anchor-group.read.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
+import { fetchOpenPoQuantityMap } from "./rm-open-po.shared.js";
+import { fetchPlanningOverrideMap, planningKey } from "./rm-planning.read.shared.js";
 
-export type RmPlanningSourcePeriod = { month: number; year: number; horizon: number };
+export type PlanningSourceOptions = { ignoreOverrides?: boolean };
+
+export type RmPlanningSourcePeriod ={ month: number; year: number; horizon: number };
 
 export type RmPlanningSourceEntry = {
     /** Per-month material demand (Decimal, floored per recipe line, then summed). */
@@ -22,28 +42,46 @@ export type RmPlanningSourceEntry = {
     /** Material safety stock derived from the FG actual-sales safety. */
     safety: Prisma.Decimal;
     outletSafety: Prisma.Decimal;
+    /** Present only for an RM of a valid anchor group. */
+    anchor?: RmPlanningSourceAnchor;
 };
 
 type GroupedRecipeLine = { fg_id: string; rm_id: string; lines: BomLine[] };
+
+const ZERO = new Prisma.Decimal(0);
 
 /**
  * Active-mode material demand: derive RM need from FG production requirements
  * using the same Recipes projection/allocation/conversion semantics. Never
  * recomputes FG allocation or Safety — reuses `loadBomProjection` and the
  * recipe conversion helpers.
+ *
+ * Anchor groups (BR7, BR9): `rmIds` expands with every RM of each valid group that one of
+ * them belongs to. The recipe anchor line of a member FG is dropped, and the anchor need
+ * comes from the uncovered member need instead (BR8). The result holds only the requested RM.
  */
 export const loadRmPlanningSource = async (
     db: ForecastRmReadDb,
     rmIds: string[],
     period: RmPlanningSourcePeriod,
     outletSafetyStock?: ReadonlyMap<string, number>,
+    options: PlanningSourceOptions = {},
 ): Promise<Map<string, RmPlanningSourceEntry>> => {
     const result = new Map<string, RmPlanningSourceEntry>();
     if (rmIds.length === 0) return result;
 
-    const recipeItems = await db.fGRecipeItem.findMany({
+    const anchorGroups = await loadValidAnchorGroups(db, rmIds);
+    const memberAnchorLines = new Set(
+        anchorGroups.flatMap((group) => group.members.map((member) => `${member.fg_id}|${group.anchorRmId}`)),
+    );
+    const loadIds = [...new Set([
+        ...rmIds,
+        ...anchorGroups.flatMap((group) => [group.anchorRmId, ...group.members.map((member) => member.rm_id)]),
+    ])];
+
+    const storedItems = await db.fGRecipeItem.findMany({
         where: {
-            rm_id: { in: rmIds },
+            rm_id: { in: loadIds },
             recipe: {
                 fg: {
                     deleted_at: null,
@@ -53,7 +91,8 @@ export const loadRmPlanningSource = async (
         },
         select: { fg_id: true, rm_id: true, quantity: true, use_size_calc: true },
     });
-    if (recipeItems.length === 0) return result;
+    const recipeItems = storedItems.filter((item) => !memberAnchorLines.has(`${item.fg_id}|${item.rm_id}`));
+    if (recipeItems.length === 0 && anchorGroups.length === 0) return result;
 
     const groups = new Map<string, GroupedRecipeLine>();
     for (const item of recipeItems) {
@@ -69,11 +108,24 @@ export const loadRmPlanningSource = async (
 
     const readHorizon = Math.max(period.horizon, 2);
     const fgIds = [...new Set(recipeItems.map((item) => item.fg_id))];
+    // BR7: member FG use the gross forecast; their FG stock moves to the member Stok RM (BR8), so it counts once.
+    const memberByFg = new Map(anchorGroups.flatMap((group) => group.members.map((member) => [member.fg_id, { group, member }] as const)));
     const projection = await loadBomProjection(db, fgIds, {
         start_month: period.month,
         start_year: period.year,
         horizon: readHorizon,
-    }, outletSafetyStock);
+    }, outletSafetyStock, new Set(memberByFg.keys()));
+    // BR14: member safety comes from the group percentage; the member outlet safety is 0.
+    for (const [fgId, entry] of projection) {
+        const owner = memberByFg.get(fgId);
+        if (!owner) continue;
+        const horizon = Math.min(owner.member.horizon ?? period.horizon, Math.max(period.horizon, 1));
+        const safety = guardGroup(owner.group, () => memberFgSafety(entry.projection.forecast, horizon, owner.group.safetyPercentage));
+        projection.set(fgId, {
+            ...entry,
+            projection: { ...entry.projection, safety_stock: { available: true, value: safety }, safety_stock_outlet: { available: true, value: 0 } },
+        });
+    }
 
     const monthlyPeriods = Array.from({ length: readHorizon }, (_, index) =>
         shiftMonth(period.year, period.month, index),
@@ -96,5 +148,170 @@ export const loadRmPlanningSource = async (
             outletSafety: totals.safety_stock_outlet.known,
         });
     }
+
+    if (anchorGroups.length > 0) {
+        await applyAnchorGroups(db, result, anchorGroups, groups, projection, period, monthlyPeriods, options.ignoreOverrides === true);
+    }
+
+    for (const rmId of [...result.keys()]) {
+        if (!rmIds.includes(rmId)) result.delete(rmId);
+    }
     return result;
+};
+
+/** Runs a guarded computation and names the group in an overflow message, so a planning admin can find it (BR12). */
+const guardGroup = <T>(group: AnchorGroupContext, compute: () => T): T => {
+    try {
+        return compute();
+    } catch (error) {
+        if (error instanceof BadRequestError) throw new BadRequestError(`Grup anchor ${group.name}: ${error.message}`);
+        throw error;
+    }
+};
+
+/** BR14: round(mean gross FG forecast over the horizon × percentage ÷ 100), in FG pcs. */
+const memberFgSafety = (forecast: BomProjectionMonth[], horizon: number, percentage: Prisma.Decimal): number => {
+    const months = forecast.slice(0, horizon);
+    if (months.length === 0) return 0;
+    const total = months.reduce((sum, month) => sum.add(month.amount.available ? month.amount.value : 0), ZERO);
+    return bomDecimalToNumber(total.div(months.length).mul(percentage).div(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP));
+};
+
+const convertGroupSheets =(sheets: Prisma.Decimal, group: AnchorGroupContext) =>
+    guardGroup(group, () => convertSheets(sheets, group));
+
+/**
+ * One batched read for every group: member stock, total open PO, FG opening stock, and member
+ * overrides. The anchor entry is rebuilt from the uncovered member need plus the recipe need
+ * of the FG that are not members (BR8, BR9). A member override changes the anchor need; an anchor
+ * override is applied later, on the anchor only (BR10).
+ */
+const applyAnchorGroups = async (
+    db: ForecastRmReadDb,
+    result: Map<string, RmPlanningSourceEntry>,
+    anchorGroups: AnchorGroupContext[],
+    recipeGroups: Map<string, GroupedRecipeLine>,
+    projection: Map<string, BomFgProjectionEntry>,
+    period: RmPlanningSourcePeriod,
+    monthlyPeriods: Array<{ month: number; year: number }>,
+    ignoreOverrides: boolean,
+): Promise<void> => {
+    const memberRmIds = anchorGroups.flatMap((group) => group.members.map((member) => member.rm_id));
+    const memberFgIds = anchorGroups.flatMap((group) => group.members.map((member) => member.fg_id));
+    const anchorRmIds = anchorGroups.map((group) => group.anchorRmId);
+    const [stockByRm, openPoByRm, fgStockByFg, overrideMap] = await Promise.all([
+        loadOperationalRmStock(db, [...memberRmIds, ...anchorRmIds], period.month, period.year),
+        fetchOpenPoQuantityMap(db, memberRmIds),
+        loadOpeningFgStock(db, memberFgIds, period.month, period.year),
+        ignoreOverrides ? Promise.resolve(new Map<string, number>()) : fetchPlanningOverrideMap(db, memberRmIds, monthlyPeriods),
+    ]);
+
+    for (const group of anchorGroups) {
+        const sheetsMonthly = monthlyPeriods.map(() => ZERO);
+        let safetySheets = ZERO;
+        const equivalents: FgStockEquivalentInput[] = [];
+
+        for (const member of group.members) {
+            const own = result.get(member.rm_id);
+            // BR12: the source need is sent as `source_need` even when an override replaces it, so guard it first.
+            guardGroup(group, () => own?.monthly.forEach((value) => bomDecimalToNumber(value)));
+            const monthly = monthlyPeriods.map((month, index) => {
+                const override = overrideMap.get(planningKey(member.rm_id, month.year, month.month));
+                return override !== undefined ? new Prisma.Decimal(override) : own?.monthly[index] ?? ZERO;
+            });
+            const safety = (own?.safety ?? ZERO).add(own?.outletSafety ?? ZERO);
+            // BR12: the member need is converted to a number later, so it needs its own magnitude guard.
+            guardGroup(group, () => {
+                monthly.forEach((value) => bomDecimalToNumber(value));
+                bomDecimalToNumber(safety);
+            });
+            const horizon = Math.min(member.horizon ?? period.horizon, Math.max(period.horizon, 1));
+            const fgStock = fgStockByFg.get(member.fg_id) ?? 0;
+            const size = projection.get(member.fg_id)?.size ?? null;
+            const lines = recipeGroups.get(`${member.fg_id}|${member.rm_id}`)?.lines ?? [];
+            const lineMultiplier = lines.reduce(
+                (total, line) => total.add(new Prisma.Decimal(line.quantity).mul(line.use_size_calc ? size ?? 0 : 1)),
+                ZERO,
+            );
+            // BR8: Stok RM = member RM stock + paired FG stock × recipe multiplier. It counts once everywhere.
+            const memberStock = new Prisma.Decimal(stockByRm.get(member.rm_id) ?? 0).add(new Prisma.Decimal(fgStock).mul(lineMultiplier));
+            const stock = guardGroup(group, () => bomDecimalToNumber(memberStock));
+            const covered = coverMemberNeed({
+                monthlyNeed: monthly,
+                safety,
+                available: memberStock.add(openPoByRm.get(member.rm_id) ?? 0),
+                horizon,
+                yieldPerUnit: member.yieldPerUnit,
+            });
+            covered.sheetsMonthly.forEach((sheets, index) => { sheetsMonthly[index] = sheetsMonthly[index]!.add(sheets); });
+            safetySheets = safetySheets.add(covered.safetySheets);
+            // BR8: member coverage = Stok RM ÷ mean member effective need over the horizon; null when the mean is 0.
+            const horizonNeed = monthly.slice(0, horizon);
+            const meanNeed = horizonNeed.length === 0 ? ZERO : horizonNeed.reduce((total, value) => total.add(value), ZERO).div(horizonNeed.length);
+            const coverageMonths = meanNeed.lte(0) ? null : guardGroup(group, () => bomDecimalToNumber(memberStock.div(meanNeed).toDecimalPlaces(2)));
+
+            equivalents.push({ fgStock: new Prisma.Decimal(fgStock), lineMultiplier, yieldPerUnit: member.yieldPerUnit });
+
+            // C14: a member whose FG is not eligible has no demand entry; it still belongs to the group, so it gets a zero entry.
+            const memberEntry = result.get(member.rm_id)
+                ?? { monthly: monthlyPeriods.map(() => ZERO), safety: ZERO, outletSafety: ZERO };
+            result.set(member.rm_id, memberEntry);
+            memberEntry.anchor = {
+                role: "MEMBER",
+                groupId: group.id,
+                groupName: group.name,
+                sheets: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).sheets),
+                packs: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).packs),
+                pairedFgStock: fgStock,
+                stock,
+                coverageMonths,
+                uncovered: covered.uncoveredMonthly.map((value) => guardGroup(group, () => bomDecimalToNumber(value))),
+                minimumOrderPacks: null,
+                minimumOrderStockQuantity: null,
+            };
+        }
+
+        const own = result.get(group.anchorRmId);
+        const converted = sheetsMonthly.map((sheets) => convertGroupSheets(sheets, group));
+        const convertedSafety = convertGroupSheets(safetySheets, group);
+        const monthly = converted.map((value, index) => new Prisma.Decimal(value.stockUnit).add(own?.monthly[index] ?? ZERO));
+        const safety = new Prisma.Decimal(convertedSafety.stockUnit).add(own?.safety ?? ZERO);
+        // The sums with the non-member need, the FG stock equivalent, and the coverage are not converted above.
+        guardGroup(group, () => {
+            monthly.forEach((value) => bomDecimalToNumber(value));
+            bomDecimalToNumber(safety);
+        });
+        const pairedFgStock = guardGroup(group, () => bomDecimalToNumber(fgStockEquivalentSheets(equivalents)));
+        const coverageMonths = guardGroup(group, () => {
+            const months = anchorCoverageMonths(
+                new Prisma.Decimal(stockByRm.get(group.anchorRmId) ?? 0).div(group.stockPerAnchorUnit),
+                sheetsMonthly,
+            );
+            return months === null ? null : bomDecimalToNumber(new Prisma.Decimal(months));
+        });
+        result.set(group.anchorRmId, {
+            monthly,
+            safety,
+            outletSafety: own?.outletSafety ?? ZERO,
+            anchor: {
+                role: "ANCHOR",
+                groupId: group.id,
+                groupName: group.name,
+                sheets: converted.map((value) => value.sheets),
+                packs: converted.map((value) => value.packs),
+                pairedFgStock: new Prisma.Decimal(pairedFgStock).toDecimalPlaces(2).toNumber(),
+                // BR9: anchor stock is the anchor RM stock only; the member FG stock reached it through the uncovered need.
+                stock: stockByRm.get(group.anchorRmId) ?? 0,
+                coverageMonths,
+                uncovered: [],
+                minimumOrderPacks: group.minimumOrderPacks,
+                // BR17: packs × units per pack × stock per sheet, in the stock unit, rounded to 2.
+                minimumOrderStockQuantity: group.minimumOrderPacks === null
+                    ? null
+                    : guardGroup(group, () => bomDecimalToNumber(
+                        new Prisma.Decimal(group.minimumOrderPacks!).mul(group.unitsPerPack).mul(group.stockPerAnchorUnit).toDecimalPlaces(2),
+                    )),
+            },
+        });
+    }
 };

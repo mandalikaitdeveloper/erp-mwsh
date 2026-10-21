@@ -63,6 +63,9 @@ export async function resetDatabase(): Promise<void> {
   await prisma.forecast.deleteMany();
   await prisma.fGRecipeItem.deleteMany();
   await prisma.fGRecipe.deleteMany();
+  // Anchor group items restrict their raw materials: delete them (and their groups) first.
+  await prisma.rmAnchorGroupItem.deleteMany();
+  await prisma.rmAnchorGroup.deleteMany();
   await prisma.rawMaterial.deleteMany();
   await prisma.rawMatCategories.deleteMany();
   await prisma.finishGood.deleteMany();

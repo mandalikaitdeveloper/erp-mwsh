@@ -27,6 +27,7 @@ import {
   type LucideIcon,
   Logs,
   Receipt,
+  FileText,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
@@ -409,6 +410,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/forecast/rm",
             rmPlanningGroup: "FP_LOCAL",
             icon: Store,
+            perm: PERMISSIONS.forecastRm.read,
+          },
+          {
+            title: "Kertas Tester",
+            url: "/forecast/rm",
+            rmPlanningGroup: "TESTER",
+            icon: FileText,
             perm: PERMISSIONS.forecastRm.read,
           },
         ],
