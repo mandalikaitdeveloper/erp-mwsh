@@ -51,6 +51,7 @@ async function cleanup(): Promise<void> {
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
     await prisma.rmRecommendationSetting.deleteMany({ where: { group: "TESTER" } });
     await prisma.unit.deleteMany({ where: { slug: "rman-kg" } });
+    await prisma.warehouse.deleteMany({ where: { slug: "rman-qc-wh" } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -452,6 +453,30 @@ describe("AC6a open PO outside the horizon", () => {
 });
 
 describe("anchor override on the row", () => {
+    test("README handover-to-fg AC6: RM in QC (HOLD + GOOD, REJECT out) shows as in_qc_quantity and lowers the recommendation; stock is unchanged", async () => {
+        const { anchor } = await createTesterGroup({ forecast: 0 });
+        const other = await prisma.finishGood.create({
+            data: { code: `${FG_PREFIX}Q${next()}`, slug: `${FG_PREFIX}q${next()}`, name: "RMAN in QC", is_others: false, status: "ACTIVE", updated_by: ACTOR },
+        });
+        await prisma.fGRecipe.create({ data: { fg_id: other.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: other.id, rm_id: anchor.id, quantity: new Prisma.Decimal(1) } });
+        await setForecast(other.id, 10, 2026, 200);
+        const qc = await prisma.warehouse.create({ data: { slug: "rman-qc-wh", name: "RMAN QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
+        await prisma.rMStock.createMany({ data: [
+            { rm_id: anchor.id, location_id: qc.id, stock_condition: "HOLD", period_month: monthDate(10, 2026), qty: 60 },
+            { rm_id: anchor.id, location_id: qc.id, stock_condition: "GOOD", period_month: monthDate(10, 2026), qty: 30.25 },
+            { rm_id: anchor.id, location_id: qc.id, stock_condition: "REJECT", period_month: monthDate(10, 2026), qty: 10 },
+        ] });
+
+        const list = await rmForecastService.get(testerQuery());
+        const row = list.items.find((item) => item.rm_slug === anchor.slug)!;
+
+        expect(row.in_qc_quantity).toBe(90.25);
+        expect(row.current_stock).toBe(0);
+        // need 200 − in QC 90.25.
+        expect(row.planning!.recommendation_quantity).toBe(109.75);
+    });
+
     test("audit #5: the anchor row carries the stock units per pack; a member row carries none", async () => {
         const { anchor, member } = await createTesterGroup();
         const list = await rmForecastService.get(testerQuery());

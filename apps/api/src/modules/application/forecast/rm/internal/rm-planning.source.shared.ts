@@ -15,7 +15,7 @@ import {
     type BomTotals,
 } from "../../recipe/recipe-bom.utils.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadOpeningFgStock, loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
+import { loadOpeningFgStock, loadOperationalRmStock, loadQcFgLotStock } from "../../internal/forecast.stock.shared.js";
 import {
     coverMemberNeed,
     convertSheets,
@@ -209,11 +209,13 @@ const applyAnchorGroups = async (
     const memberRmIds = anchorGroups.flatMap((group) => group.members.map((member) => member.rm_id));
     const memberFgIds = anchorGroups.flatMap((group) => group.members.map((member) => member.fg_id));
     const anchorRmIds = anchorGroups.map((group) => group.anchorRmId);
-    const [stockByRm, openPoByRm, fgStockByFg, overrideMap] = await Promise.all([
+    const [stockByRm, openPoByRm, fgStockByFg, overrideMap, qcFgByRm] = await Promise.all([
         loadOperationalRmStock(db, anchorRmIds, period.month, period.year),
         fetchOpenPoQuantityMap(db, memberRmIds),
         loadOpeningFgStock(db, memberFgIds, period.month, period.year),
         ignoreOverrides ? Promise.resolve(new Map<string, number>()) : fetchPlanningOverrideMap(db, memberRmIds, monthlyPeriods),
+        // README handover-to-fg BR11: member RM in QC that becomes FG (kind FG) counts like the FG.
+        loadQcFgLotStock(db, memberRmIds),
     ]);
 
     for (const group of anchorGroups) {
@@ -246,11 +248,14 @@ const applyAnchorGroups = async (
             // BR8: member stock = paired FG stock × recipe multiplier only. Cut pieces arrive as FG stock,
             // so the member RM stock is not counted. It counts once everywhere.
             const memberStock = new Prisma.Decimal(fgStock).mul(lineMultiplier);
+            // README handover-to-fg BR11: member RM in QC of kind FG is FG-to-be, so a handover does not
+            // change the cover. It joins the cover order and the coverage, shown apart as "Di QC".
+            const memberInQc = new Prisma.Decimal(qcFgByRm.get(member.rm_id) ?? 0).mul(lineMultiplier);
             const stock = guardGroup(group, () => bomDecimalToNumber(memberStock));
             const covered = coverMemberNeed({
                 monthlyNeed: monthly,
                 safety,
-                available: memberStock.add(openPoByRm.get(member.rm_id) ?? 0),
+                available: memberStock.add(memberInQc).add(openPoByRm.get(member.rm_id) ?? 0),
                 horizon,
                 yieldPerUnit: member.yieldPerUnit,
             });
@@ -261,7 +266,7 @@ const applyAnchorGroups = async (
             // above applies to the cover order only (audit review F4).
             const horizonNeed = monthly.slice(0, memberOwnHorizon(member, period.horizon));
             const meanNeed = horizonNeed.length === 0 ? ZERO : horizonNeed.reduce((total, value) => total.add(value), ZERO).div(horizonNeed.length);
-            const coverageMonths = meanNeed.lte(0) ? null : guardGroup(group, () => bomDecimalToNumber(memberStock.div(meanNeed).toDecimalPlaces(2)));
+            const coverageMonths = meanNeed.lte(0) ? null : guardGroup(group, () => bomDecimalToNumber(memberStock.add(memberInQc).div(meanNeed).toDecimalPlaces(2)));
 
             equivalents.push({ fgStock: new Prisma.Decimal(fgStock), lineMultiplier, yieldPerUnit: member.yieldPerUnit });
 
@@ -279,6 +284,7 @@ const applyAnchorGroups = async (
                 packsExact: covered.sheetsMonthly.map((value) => value.div(group.unitsPerPack).toNumber()),
                 pairedFgStock: fgStock,
                 stock,
+                inQc: guardGroup(group, () => bomDecimalToNumber(memberInQc.toDecimalPlaces(2))),
                 coverageMonths,
                 uncovered: covered.uncoveredMonthly.map((value) => guardGroup(group, () => bomDecimalToNumber(value))),
                 minimumOrderPacks: null,

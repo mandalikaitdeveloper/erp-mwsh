@@ -60,3 +60,46 @@ export const loadOperationalRmStock = async (
     `;
     return new Map(rows.map((row) => [row.rm_id, Number(row.qty)]));
 };
+
+/**
+ * RM still in QC for one month ("Di QC", README handover-to-fg BR9): HOLD + GOOD on QC_INCOMING
+ * warehouses, the exact month like the operational stock. REJECT is not counted.
+ */
+export const loadQcRmStock = async (
+    db: Pick<PrismaClient, "$queryRaw">,
+    rmIds: string[],
+    month: number,
+    year: number,
+): Promise<Map<string, number>> => {
+    if (rmIds.length === 0) return new Map();
+    const rows = await db.$queryRaw<Array<{ rm_id: string; qty: number }>>`
+        SELECT s.rm_id, SUM(s.qty)::float8 AS qty
+        FROM "rm_stocks" AS s
+        JOIN "warehouses" AS w ON w.id = s.location_id AND w.stock_role = 'QC_INCOMING'
+        WHERE s.rm_id IN (${Prisma.join(rmIds)})
+          AND s.period_month = ${monthDate(year, month)}
+          AND s.stock_condition IN ('HOLD', 'GOOD')
+        GROUP BY s.rm_id
+    `;
+    return new Map(rows.map((row) => [row.rm_id, Number(row.qty)]));
+};
+
+/**
+ * Kertas Tester member RM in QC that becomes FG (README handover-to-fg BR11): HOLD + GOOD of lots
+ * whose incoming kind is FG, the current QC lot balance. A lot of kind RM is not counted, so a
+ * handover to an RM warehouse does not change the member cover.
+ */
+export const loadQcFgLotStock = async (
+    db: Pick<PrismaClient, "$queryRaw">,
+    rmIds: string[],
+): Promise<Map<string, number>> => {
+    if (rmIds.length === 0) return new Map();
+    const rows = await db.$queryRaw<Array<{ rm_id: string; qty: number }>>`
+        SELECT lot.rm_id, SUM(lot.hold_qty + lot.good_qty)::float8 AS qty
+        FROM "qc_lots" AS lot
+        JOIN "qc_incomings" AS incoming ON incoming.id = lot.incoming_id AND incoming.destination_kind = 'FG'
+        WHERE lot.rm_id IN (${Prisma.join(rmIds)})
+        GROUP BY lot.rm_id
+    `;
+    return new Map(rows.map((row) => [row.rm_id, Number(row.qty)]));
+};

@@ -117,6 +117,8 @@ export type RmPlanningSourceAnchor = {
      * Anchor: anchor RM stock only (BR9).
      */
     stock: number;
+    /** Member only: member RM in QC of kind FG × multiplier ("Di QC", README handover-to-fg BR11). */
+    inQc?: number;
     /**
      * Anchor: null here; the read computes it from the anchor effective need in the stock unit, overrides
      * included, over the anchor effective horizon. Member: member stock ÷ mean member effective need over

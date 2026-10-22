@@ -32,7 +32,7 @@ import {
     fetchRmPlanningScope,
 } from "./rm-planning.scope.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
-import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
+import { loadOperationalRmStock, loadQcRmStock } from "../../internal/forecast.stock.shared.js";
 import {
     RM_SELECT,
     makeZeroSalesHistory,
@@ -516,7 +516,7 @@ export const getForecastRm = async (
     // Others consumers keep the existing engine mapper untouched. Regular RM
     // gets the planning overlay derived from the selected source mode.
     if (!useDirectIssuance) {
-        const [overrideMap, lockedKeys, planningSource, groupMap] = await Promise.all([
+        const [overrideMap, lockedKeys, planningSource, groupMap, qcByRm] = await Promise.all([
             fetchPlanningOverrideMap(db, rmIds, readPeriods),
             fetchPlanningFinalizedKeys(db, rmIds, readPeriods),
             loadRmPlanningSource(db, rmIds, {
@@ -525,6 +525,7 @@ export const getForecastRm = async (
                 horizon,
             }, outletSafetyStock),
             fetchPlanningGroupMap(db, rmIds),
+            loadQcRmStock(db, rmIds, anchorMonth, anchorYear),
         ]);
         orderedRms.forEach((rm, index) => {
             const response = batchItems[index];
@@ -561,6 +562,7 @@ export const getForecastRm = async (
                 group: groupInfo?.group ?? null,
                 supplierPriorityValid: groupInfo?.supplierPriorityValid ?? false,
                 anchor: sourceEntry?.anchor,
+                inQc: qcByRm.get(rm.id) ?? 0,
             });
         });
     }
@@ -681,11 +683,12 @@ export const getForecastRmDetail = async (
     );
 
     const mode = usesFgBom ? "FG_BOM" : "RM_ENGINE";
-    const [overrideMap, lockedKeys, planningSource, groupMap] = await Promise.all([
+    const [overrideMap, lockedKeys, planningSource, groupMap, qcByRm] = await Promise.all([
         fetchPlanningOverrideMap(db, [rm_id], readPeriods),
         fetchPlanningFinalizedKeys(db, [rm_id], readPeriods),
         loadRmPlanningSource(db, [rm_id], { month, year, horizon }),
         fetchPlanningGroupMap(db, [rm_id]),
+        loadQcRmStock(db, [rm_id], month, year),
     ]);
     const sourceEntry = planningSource.get(rm_id);
     const sourceMonthly =
@@ -715,6 +718,7 @@ export const getForecastRmDetail = async (
         group: groupMap.get(rm_id)?.group ?? null,
         supplierPriorityValid: groupMap.get(rm_id)?.supplierPriorityValid ?? false,
         anchor: sourceEntry?.anchor,
+        inQc: qcByRm.get(rm_id) ?? 0,
     });
     return response;
 };

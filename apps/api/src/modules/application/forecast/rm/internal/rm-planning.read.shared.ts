@@ -71,6 +71,8 @@ export type ApplyRmPlanningContext = {
     supplierPriorityValid: boolean;
     /** Anchor group figures from the planning source; present only for an RM of a valid group. */
     anchor?: RmPlanningSourceAnchor;
+    /** RM in QC warehouses for the read month (README handover-to-fg BR9). */
+    inQc?: number;
 };
 
 /**
@@ -140,7 +142,12 @@ export const applyRmPlanning = (
     // BR8: a member row shows and uses the paired FG stock × multiplier; the anchor row keeps its RM stock (BR9).
     const stock = ctx.anchor?.stock ?? response.current_stock;
     if (ctx.anchor) response.current_stock = stock;
+    // README handover-to-fg BR9–BR11: "Di QC" lowers the recommendation like open PO. A member counts
+    // its RM in QC of kind FG (FG units); every other row its RM in QC warehouses.
+    const inQc = ctx.anchor?.role === "MEMBER" ? ctx.anchor.inQc ?? 0 : ctx.inQc ?? 0;
+    response.in_qc_quantity = inQc;
     const openPo = response.open_po_quantity;
+    const covering = new Prisma.Decimal(openPo).add(inQc).toNumber();
     const outletSafety = ctx.sourceOutletSafety ?? 0;
     const totalSafetyDecimal = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety);
     // BR12: an RM of a valid group answers 400 when any safety field of the response is above the BOM
@@ -149,8 +156,8 @@ export const applyRmPlanning = (
         .forEach((value) => bomDecimalToNumber(value));
     const totalSafety = totalSafetyDecimal.toNumber();
     const calc = ctx.anchor
-        ? calculateGroupPlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, openPo, ctx.anchor.monthlyExact)
-        : calculatePlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, openPo);
+        ? calculateGroupPlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering, ctx.anchor.monthlyExact)
+        : calculatePlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering);
 
     response.planning = {
         source: ctx.mode,
