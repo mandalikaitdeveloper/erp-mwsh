@@ -9,6 +9,12 @@ export const getTrend = (forecast: number, input: number): ForecastTrend => {
     return "STABLE";
 };
 
+/** Engine outputs below half a cent are floating-point leftovers (for example 1.8e-15): store them as 0. */
+const ENGINE_FORECAST_EPSILON = 0.005;
+
+export const normalizeEngineForecast = (value: number): number =>
+    Number.isFinite(value) && value >= ENGINE_FORECAST_EPSILON ? value : 0;
+
 export const resolveMae = (
     engineMae: number,
     firstForecast: number,
@@ -32,7 +38,10 @@ export const safetyStockQty = (
 export const safetyStockRatio = (
     ssQty: number,
     firstForecast: number,
-): number => (firstForecast > 0 ? (ssQty / firstForecast) * 100 : 0);
+): number => {
+    const forecast = normalizeEngineForecast(firstForecast);
+    return forecast > 0 ? (ssQty / forecast) * 100 : 0;
+};
 
 export const systemRatio = (
     firstForecast: number,
@@ -60,10 +69,14 @@ export const resolveFinalForecast = (
     addSafetyRatio: number,
     manualRatio: number,
 ): number =>
-    baseForecast *
-    (1 +
-        effectiveRatio(isActionable, safetyRatio, addSafetyRatio, manualRatio) /
-            100);
+    // Each ratio is bounded at -100, but their sum is not: never store a negative forecast.
+    Math.max(
+        0,
+        baseForecast *
+            (1 +
+                effectiveRatio(isActionable, safetyRatio, addSafetyRatio, manualRatio) /
+                    100),
+    );
 
 export const calculateNeedProduce = (
     isActionable: boolean,

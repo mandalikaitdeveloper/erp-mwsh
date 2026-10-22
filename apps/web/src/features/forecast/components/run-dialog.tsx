@@ -32,6 +32,7 @@ const SKIP_REASON_LABELS: Record<ForecastSkipReasonEnumDTO, string> = {
     NO_SALES_HISTORY: "Histori penjualan sumber perhitungan belum tersedia.",
     NO_FORECAST_ROLE: "Peran FG dalam grup belum ditentukan.",
     NO_POOL_SOURCE: "Grup Atomizer belum memiliki Main Bottle yang memenuhi syarat.",
+    FG_NOT_ELIGIBLE: "FG dihapus atau tidak aktif saat run berjalan.",
 };
 
 type Props = {

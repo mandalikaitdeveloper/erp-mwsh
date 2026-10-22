@@ -17,6 +17,7 @@ const WO_ACTOR = "rm-work-order-coverage@test.local";
 const WO_PREFIX = "PO-WO-";
 
 async function cleanup() {
+    await prisma.rMForecast.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: RM_ID } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
@@ -54,6 +55,36 @@ describe("saveWorkOrder concurrency", () => {
         expect(row.quantity.toNumber()).toBe(20);
         expect(row.status).toBe("DRAFT");
         expect(updated.approved_by).toBeNull();
+    });
+});
+
+describe("Work Order on a finalized period", () => {
+    const finalize = (month: number, year: number) => prisma.rMForecast.create({
+        data: {
+            rm_id: RM_ID, month, year, status: "FINALIZED",
+            base_forecast: 0, final_forecast: 0,
+            forecast_for: new Date(Date.UTC(year, month - 1, 1)),
+            generated_in: new Date(Date.UTC(year, month - 1, 1)),
+        },
+    });
+
+    test("save, approve, and reset are rejected while the RM period is finalized", async () => {
+        const draft = await saveWorkOrder({ rm_slug: RM_SLUG, month: 2, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR);
+        await finalize(2, 2026);
+
+        await expect(saveWorkOrder({ rm_slug: RM_SLUG, month: 2, year: 2026, work_order_quantity: 20, expected_work_order_id: draft.id!, expected_version: draft.version! }, ACTOR)).rejects.toThrow("sudah di-finalize");
+        await expect(prisma.$transaction((tx) => approveWorkOrderWithClient(tx, { id: RM_ID }, { month: 2, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR))).rejects.toThrow("sudah di-finalize");
+        await expect(resetWorkOrder(RM_SLUG, 2, 2026, draft.id!, draft.version!, ACTOR)).rejects.toThrow("sudah di-finalize");
+
+        const row = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: draft.id! } });
+        expect(row.quantity.toNumber()).toBe(10);
+        expect(row.status).toBe("DRAFT");
+    });
+
+    test("a finalized other month does not block the Work Order", async () => {
+        await finalize(3, 2026);
+        const draft = await saveWorkOrder({ rm_slug: RM_SLUG, month: 2, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR);
+        expect(draft.quantity).toBe(10);
     });
 });
 

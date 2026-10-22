@@ -6,6 +6,8 @@ Findings: no high, no medium, no low finding.
 - No route, permission, input, SQL, or response field changed. The read loads RM stock for anchor RM only; the query stays a tagged `loadOperationalRmStock` call with the same bound ids.
 - Integrity: the change removes a double count of the same paper (RM stock plus FG stock). The member stock is server-computed from `fg_stocks` GOOD rows; no client value reaches it.
 - BR12 magnitude guard still wraps the member stock (`guardGroup`).
+Remediation: none needed (no finding).
+Re-review: not needed (no finding); the verification below ran on the final working tree.
 Verification on the working tree, run in this session:
 - `bun run check:bun` → exit 0
 - `bun run --cwd apps/api gate` → exit 0 (conventions 0 error, 0 warn; arch; tsc)

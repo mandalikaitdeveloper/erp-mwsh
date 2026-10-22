@@ -92,7 +92,8 @@ export const loadBomProjection = async (
       openingStockByFg.get(fg.id) ?? 0,
     );
     const grossForecast = projected.monthly_data.map(month => month.gross_forecast ?? 0);
-    const net = grossFgIds?.has(fg.id) ? grossForecast : allocateBomForecast(grossForecast, openingStockByFg.get(fg.id) ?? 0);
+    // A stored forecast can be negative (legacy rows); clamp it like allocateStock does on the net path.
+    const net = grossFgIds?.has(fg.id) ? grossForecast.map((value) => Math.max(0, value)) : allocateBomForecast(grossForecast, openingStockByFg.get(fg.id) ?? 0);
     const forecast: BomProjectionMonth[] = projected.monthly_data.map((month, index) => ({
       month: month.month,
       year: month.year,

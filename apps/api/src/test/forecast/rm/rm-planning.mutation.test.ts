@@ -13,6 +13,7 @@ const RM_PREFIX = "RMMT-";
 const PERIOD = { month: 12, year: 2026 };
 
 async function cleanup(): Promise<void> {
+    await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "RMMT group" } } });
     await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMPlanningVisibility.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -98,6 +99,31 @@ describe("savePlanningOverride / resetPlanningOverride", () => {
         await expect(
             resetPlanningOverride(prisma, { rm_slug: rm.slug, month: PERIOD.month, year: PERIOD.year }, ACTOR),
         ).rejects.toThrow();
+    });
+
+    test("a member override is rejected while the anchor period is finalized, and the anchor lock does not block another group", async () => {
+        const anchor = await createRm("G-ANCHOR");
+        const member = await createRm("G-MEMBER");
+        const outsider = await createRm("G-OUT");
+        await prisma.rmAnchorGroup.create({
+            data: {
+                name: "RMMT group A", anchor_unit_label: "lembar", units_per_pack: 100,
+                stock_per_anchor_unit: new Prisma.Decimal(1),
+                items: { create: [
+                    { rm_id: anchor.id, role: "ANCHOR" },
+                    { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(10) },
+                ] },
+            },
+        });
+        await finalize(anchor.id);
+
+        const body = { rm_slug: member.slug, month: PERIOD.month, year: PERIOD.year };
+        await expect(savePlanningOverride(prisma, { ...body, quantity: 5 }, ACTOR)).rejects.toThrow("sudah di-finalize");
+        await expect(resetPlanningOverride(prisma, body, ACTOR)).rejects.toThrow("sudah di-finalize");
+        expect(await prisma.rMNeedOverride.count({ where: { rm_id: member.id } })).toBe(0);
+
+        await savePlanningOverride(prisma, { rm_slug: outsider.slug, month: PERIOD.month, year: PERIOD.year, quantity: 5 }, ACTOR);
+        expect(await prisma.rMNeedOverride.count({ where: { rm_id: outsider.id } })).toBe(1);
     });
 
     test("unknown RM is a not-found error", async () => {

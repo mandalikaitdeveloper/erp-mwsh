@@ -71,6 +71,25 @@ const lockForecastStatus = async (
     }
 };
 
+/**
+ * BR10: a member override changes the anchor need, so a finalized anchor period blocks it too.
+ * Locks the RM and, for a group member, its anchor, in id order.
+ */
+const lockOverridePeriod = async (
+    tx: Prisma.TransactionClient,
+    rmId: string,
+    month: number,
+    year: number,
+): Promise<void> => {
+    const anchors = await tx.$queryRaw<Array<{ rm_id: string }>>(Prisma.sql`
+        SELECT anchor.rm_id FROM rm_anchor_group_items member
+        JOIN rm_anchor_group_items anchor ON anchor.group_id = member.group_id AND anchor.role = 'ANCHOR'
+        WHERE member.rm_id = ${rmId} AND member.role = 'MEMBER'
+    `);
+    const rmIds = [...new Set([rmId, ...anchors.map((row) => row.rm_id)])].sort();
+    for (const id of rmIds) await lockForecastStatus(tx, id, month, year);
+};
+
 const mapOverrideError = (err: unknown): never => {
     if (
         err instanceof ConflictError ||
@@ -120,7 +139,7 @@ export const savePlanningOverride = async (
             async (tx) => {
                 const rmIds = await lockRegularRms(tx, [body.rm_slug]);
                 const rmId = rmIds[0]!;
-                await lockForecastStatus(tx, rmId, month, year);
+                await lockOverridePeriod(tx, rmId, month, year);
                 await tx.rMNeedOverride.upsert({
                     where: { rm_id_month_year: { rm_id: rmId, month, year } },
                     create: { rm_id: rmId, month, year, quantity, created_by: actorEmail },
@@ -147,7 +166,7 @@ export const resetPlanningOverride = async (
             async (tx) => {
                 const rmIds = await lockRegularRms(tx, [body.rm_slug]);
                 const rmId = rmIds[0]!;
-                await lockForecastStatus(tx, rmId, month, year);
+                await lockOverridePeriod(tx, rmId, month, year);
                 await tx.rMNeedOverride.deleteMany({ where: { rm_id: rmId, month, year } });
                 return { message: "Need override berhasil direset." };
             },

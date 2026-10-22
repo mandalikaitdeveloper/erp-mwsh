@@ -159,6 +159,7 @@ export const ForecastSkipReasonEnumSchema = z.enum([
   "NO_SALES_HISTORY",
   "NO_FORECAST_ROLE",
   "NO_POOL_SOURCE",
+  "FG_NOT_ELIGIBLE",
 ]);
 export type ForecastSkipReasonEnumDTO = z.infer<typeof ForecastSkipReasonEnumSchema>;
 

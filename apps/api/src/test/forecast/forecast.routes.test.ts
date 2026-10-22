@@ -853,6 +853,19 @@ describe("PATCH /api/app/forecast/safety-ratio", () => {
         expect(res.status).toBe(404);
     });
 
+    test("404 for an FG outside ACTIVE/FAVOURITE, like the manual edit", async () => {
+        const fg = await seedFgWithHistory("SRD");
+        await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "PENDING" } });
+        const res = await app.request("/api/app/forecast/safety-ratio", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ fg_slug: fg.slug, month: 1, year: 2026, add_ss_ratio: 7 }),
+        });
+        expect(res.status).toBe(404);
+        const ss = await prisma.fGSafetyStock.findFirst({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        expect(Number(ss?.additional_ratio ?? 0)).toBe(0);
+    });
+
     test("409 when period is already FINALIZED", async () => {
         const fg = await seedFgWithHistory("SRF");
         await runForecast({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1 }, ROUTE_ACTOR_EMAIL);
