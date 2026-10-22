@@ -11,6 +11,7 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     override_reason: null,
     sync_master_price: false,
     allocations: [],
+    paired_fg: null,
 });
 export const defaultCharge = () => ({ label: "", charge_type: "PERCENT" as const, percent_value: "", fixed_amount: "", category_slug: "" });
 export const defaultPaymentTerm = () => ({ percent_of_total: "", due_date: "" });
@@ -35,6 +36,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
             items: (initial.items ?? []).map((item) => ({
                 item_slug: item.slug,
                 rm_slug: item.rm.slug,
+                paired_fg: item.rm.paired_fg ?? null,
                 ordered_qty: String(item.ordered_qty),
                 manual_qty: String(item.manual_qty),
                 manual_reason: item.manual_reason ?? null,

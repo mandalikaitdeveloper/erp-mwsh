@@ -25,7 +25,7 @@ them in full.
 | `forecast` | implemented | FG and RM forecast runs, settings, recipes | legacy: `apps/api/docs/application/forecast/`; new features: [`forecast/`](forecast/README.md) |
 | `suppliers` | implemented | Suppliers, fragrance suppliers, import, sheet sync | legacy: `apps/api/docs/application/suppliers/` |
 | `purchase` | implemented | Purchase orders and discrepancies | legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/` |
-| `qc` | implemented | Quality control: incoming, issue, handover, attachments | legacy: `apps/api/docs/application/qc/`; new features: [`qc/handover-to-fg/`](qc/handover-to-fg/README.md) (designed) |
+| `qc` | implemented | Quality control: incoming, issue, handover, attachments | legacy: `apps/api/docs/application/qc/`; new features: [`qc/handover-to-fg/`](qc/handover-to-fg/README.md) (implemented) |
 
 Cross-module docs in this folder:
 

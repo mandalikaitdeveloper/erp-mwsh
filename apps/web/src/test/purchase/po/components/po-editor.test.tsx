@@ -451,7 +451,7 @@ describe("PurchaseOrderEditor", () => {
 
     async function chooseDestinationWarehouse() {
         await waitFor(() => expect(listWarehousesMock).toHaveBeenCalled());
-        fireEvent.click(await screen.findByRole("combobox", { name: /^gudang tujuan raw material$/i }));
+        fireEvent.click(await screen.findByRole("combobox", { name: /^gudang tujuan$/i }));
         fireEvent.click(await screen.findByRole("option", { name: /Gudang RM/i }));
     }
 

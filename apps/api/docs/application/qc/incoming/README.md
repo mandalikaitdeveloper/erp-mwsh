@@ -565,7 +565,7 @@ Rules:
 - The list returns only Incoming documents of the categories that the actor can read. Without a category read key, the list is empty.
 - `search` is a prefix match on `incoming_number` (upper case) or `sj_number`. `date_from` and `date_to` filter `sj_date`.
 - Create: the PO status must be `ORDERED` or `PARTIALLY_RECEIVED`. The supplier must be active. The PO must have a destination warehouse.
-- Create: the QC warehouse must have `stock_role = QC_INCOMING`, the type `RAW_MATERIAL`, and no `deleted_at`. The PO destination must be `STANDARD` and `RAW_MATERIAL`.
+- Create: the QC warehouse must have `stock_role = QC_INCOMING`, the type `RAW_MATERIAL`, and no `deleted_at`. The PO destination must be `STANDARD` and `RAW_MATERIAL`, or an FG-only warehouse for Kertas Tester; `destination_kind` (`RM`/`FG`) is stored once. An FG lot accepts whole quantities only (422 `QC_FG_QTY_NOT_WHOLE`).
 - Create: if `destination_warehouse_slug` is set, it must be the PO destination.
 - Allocation per PO item: remaining = supplier open − allocations of other `AWAITING_RECEIPT` Incoming documents. `allocated_qty = min(sj_qty, remaining)`. If remaining is 0 or less, the API returns `QC_QUANTITY_MISMATCH`.
 - Edit and cancel: only `AWAITING_RECEIPT`. Edit with `items` replaces the item set and allocates again. Cancel sets every `allocated_qty` to 0.
@@ -671,7 +671,8 @@ Models: see `apps/api/docs/DATABASE.md` §QC Incoming. Migrations: `202610190900
 | 400 | `STOCK_DATE_INVALID` | `Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)` | `received_on` outside the correction window |
 | 400 | `STOCK_DATE_INVALID` | `Tanggal terima tidak boleh sebelum tanggal SJ` | `received_on` before `sj_date` |
 | 400 | `WAREHOUSE_STOCK_ROLE_INVALID` | `Gudang penerimaan wajib gudang QC_INCOMING bertipe RAW_MATERIAL` | QC warehouse with another role or type |
-| 400 | `QC_DESTINATION_MISMATCH` | `Gudang tujuan PO wajib gudang STANDARD bertipe RAW_MATERIAL`, `Gudang tujuan harus sama dengan gudang tujuan PO` | PO destination not valid, or another destination in the request |
+| 400 | `QC_DESTINATION_MISMATCH` | `Gudang tujuan PO wajib gudang STANDARD bertipe RAW_MATERIAL atau FG`, `Gudang tujuan harus sama dengan gudang tujuan PO` | PO destination not valid, or another destination in the request |
+| 422 | `QC_FG_QTY_NOT_WHOLE` | `Lot Kertas Tester ke gudang FG wajib berjumlah bulat` | Fractional receive, count, decision, Goods Issue, return, settlement, or handover qty on an FG lot |
 | 401 | `UNAUTHORIZED` | `Bearer token required`, `Invalid or expired access token`, `Account not found` | Authentication failure |
 | 403 | `FORBIDDEN` | `Permission required: <key>` | Missing QC route key or Purchase category key |
 | 404 | `QC_DOCUMENT_NOT_FOUND` | `Incoming QC tidak ditemukan`, `PO tidak ditemukan`, `Gudang QC tidak ditemukan`, `Item PO tidak ditemukan pada PO ini`, `Lot tidak ditemukan pada Incoming ini` | Unknown reference |

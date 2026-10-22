@@ -68,7 +68,7 @@ function HandoverDetailView({ handover }: { handover: ResponseQCHandoverDTO }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <QCField label="Gudang QC → Gudang RM">{handover.source_warehouse.name} → {handover.destination_warehouse.name}</QCField>
+            <QCField label={handover.destination_kind === "FG" ? "Gudang QC → Gudang FG" : "Gudang QC → Gudang RM"}>{handover.source_warehouse.name} → {handover.destination_warehouse.name}</QCField>
             <QCField label="Tanggal">{formatBusinessDate(handover.occurred_on)}</QCField>
             <QCField label="Total">{qty(handover.summary.total_qty)} · {handover.summary.item_count} lot</QCField>
             <QCField label="Diterima">
@@ -158,7 +158,10 @@ function HandoverDetailView({ handover }: { handover: ResponseQCHandoverDTO }) {
             <TableBody>
               {(handover.items ?? []).map((item) => (
                 <TableRow key={item.slug}>
-                  <TableCell className={`${cell} font-bold`}>{item.lot.rm.name}</TableCell>
+                  <TableCell className={`${cell} font-bold`}>
+                    {item.lot.rm.name}
+                    {item.fg && <span className="block text-[10px] font-semibold text-info">→ FG {item.fg.code} · {item.fg.name}</span>}
+                  </TableCell>
                   <TableCell className={`${cell} font-mono`}>{item.lot.lot_code}{item.lot.supplier_batch && <span className="block text-[10px] text-muted-foreground">batch {item.lot.supplier_batch}</span>}</TableCell>
                   <TableCell className={cell}>{item.lot.incoming_number} · {item.lot.po_number ?? "—"} · SJ {item.lot.sj_number}</TableCell>
                   <TableCell className={`${cell} text-right font-mono font-bold tabular-nums`}>{qty(item.qty, item.lot.rm.uom)}</TableCell>

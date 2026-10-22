@@ -52,3 +52,12 @@ Notes:
 |---|---|---|---|---|---|
 | DESIGN r1 | – | `7024e9e4` | codex read-only | 0 | REVISE F1–F8, dispositions in `docs/reviews/2026-10-22-kt-receive-to-fg-design-r1.md` |
 | DESIGN r2 | – | `6b878bfb` | codex read-only | 0 | REVISE F1–F5, applied; cap reached |
+| BUILD | T1 | `da2265d3` | migration test, test:migration | 0 | 2 pass; suite 151 pass + 3 skip |
+| BUILD | T2 | `e101635d` | shared gate, parity | 0 | 893 pass |
+| BUILD | T3, T4 | `6d3f5d18` | inventory/rm + purchase tests | 0 | 825 pass |
+| BUILD | T5 | `ab1db1dc` | qc + inventory tests | 0 | 1167 pass |
+| BUILD | T6 | `7d483774` | qc + inventory + purchase tests | 0 | 1683 pass |
+| MERGE | main #159 | `63dc3154` | merge origin/main | 0 | one conflict in rm-forecast.read.shared.ts resolved |
+| BUILD | T7 | `0bba7a73` | forecast tests, api gate | 0 | in-QC loaders, report column |
+| FIX | #159 tests | `572f9331` | forecast tests | 0 | 1112 pass (four tests aligned to PR #159 rules, user request) |
+

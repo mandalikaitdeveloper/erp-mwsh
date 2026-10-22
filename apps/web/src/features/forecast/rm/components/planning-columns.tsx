@@ -213,6 +213,24 @@ export function getPlanningColumns({
       },
     },
     {
+      id: "in_qc",
+      header: () => (
+        <span className="flex items-center gap-1 text-[9px] uppercase">
+          Di QC
+          <FormulaHint
+            title="Di QC"
+            formula="Di QC = HOLD + GOOD di gudang QC (bulan ini)"
+            description="Sudah diterima tetapi belum diserahkan dari QC; REJECT tidak dihitung. Mengurangi rekomendasi, bukan Stok fisik."
+          />
+        </span>
+      ),
+      cell: ({ row }) => (
+        <span className="font-mono text-sm font-bold tabular-nums text-foreground">
+          {formatQty(row.original.in_qc_quantity ?? 0)}
+        </span>
+      ),
+    },
+    {
       id: "current_stock_open_po",
       header: () => (
         <span className="flex items-center gap-1 text-[9px] uppercase">

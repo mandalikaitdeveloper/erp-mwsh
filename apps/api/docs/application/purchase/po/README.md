@@ -341,7 +341,7 @@ Receipt routes:
 
 - `POST /purchase/po/:slug/receipts` checks the category receive key of the PO. An exact retry of a receipt posted before the cutover returns that receipt (201). Any other request returns 400 `QC_RECEIPT_REQUIRED`.
 - `POST /purchase/po/receipts/:receipt_slug/reverse` refuses a receipt item of a QC lot with 400 `QC_RECEIPT_REQUIRED`. Use the QC Incoming `RECEIVE` correction. A legacy receipt item keeps the old reversal.
-- A receipt that QC posts has `warehouse` = the QC warehouse. The PO destination stays the RM warehouse.
+- A receipt that QC posts has `warehouse` = the QC warehouse. The PO destination stays the RM warehouse, or the FG warehouse of a Kertas Tester PO (items expose `rm.paired_fg`; [handover to FG](../../../../../../docs/modules/qc/handover-to-fg/README.md)).
 
 Supplier coverage per PO item (`purchase/internal/purchase.coverage.shared.ts`, one reader for Purchase, QC, discrepancy, and the Forecast open PO):
 
@@ -453,6 +453,7 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 | 404 | PO / item / supplier / Work Order not found |
 | 409 | Stale `expected_version`, allocation overflow, sequence exhaustion |
 | 422 | Domain transition, inactive source, invalid cancellation distribution, total overflow |
+| 422 | `PO_FG_DESTINATION_ITEM`: the destination is an FG-only warehouse but an item RM has no active paired FG (Kertas Tester only; create, replace, add-to-draft, submit) |
 | 422 | `charges.<i>.category_slug` "Jenis biaya tidak ditemukan" / "Jenis biaya sudah nonaktif" (message "Jenis biaya tidak valid") |
 | 400 | `AMEND_PAYMENT_TERMS_REQUIRED` "Tagihan supplier berubah; susunan termin pembayaran wajib dikirim" |
 | 400 | `PAYMENT_TERMS_TOTAL_MISMATCH` / `PAYMENT_TERMS_EXCEED_TOTAL` / `AMEND_TOTAL_BELOW_PAID` — messages refer to "tagihan supplier" |

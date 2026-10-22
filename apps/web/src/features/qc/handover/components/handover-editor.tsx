@@ -32,6 +32,8 @@ type Row = HandoverItemRow & {
   destination_name: string;
   // Free GOOD of the lot when it was added; null for a row of the saved document (the API rechecks it).
   free_good_qty: number | null;
+  // README handover-to-fg: the paired FG the lot becomes at receive (Kertas Tester); null for an RM lot.
+  fg: { code: string; name: string } | null;
 };
 type Values = { occurred_on: string; notes: string; rows: Row[] };
 
@@ -62,6 +64,7 @@ const savedRows = (handover: ResponseQCHandoverDTO | undefined): Row[] =>
     destination_warehouse_slug: item.lot.destination_warehouse.slug,
     destination_name: item.lot.destination_warehouse.name,
     free_good_qty: null,
+    fg: item.fg ?? item.lot.fg ?? null,
   }));
 
 // Draft or revision of a handover. Only free GOOD can be allocated; the stock moves only on the RM receipt.
@@ -189,6 +192,7 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
                       destination_warehouse_slug: incoming.data.destination_warehouse.slug,
                       destination_name: incoming.data.destination_warehouse.name,
                       free_good_qty: lot.free_good_qty,
+                      fg: lot.fg ?? null,
                     })}>
                     <Plus className="mr-1 size-3.5" aria-hidden /> Tambah
                   </Button>
@@ -209,8 +213,9 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
                     {field.incoming_number} · {field.source_name} → {field.destination_name}
                     {field.free_good_qty !== null && <> · GOOD bebas {qty(field.free_good_qty, field.uom)}</>}
                   </p>
+                  {field.fg && <p className="font-semibold text-info">→ FG {field.fg.code} · {field.fg.name} (masuk stok FG, jumlah bulat)</p>}
                 </div>
-                <InputForm name={`rows.${index}.qty`} control={form.control} type="number" step="0.01" min="0" blankNumberValue={null} label="Jumlah GOOD" />
+                <InputForm name={`rows.${index}.qty`} control={form.control} type="number" step={field.fg ? "1" : "0.01"} min="0" blankNumberValue={null} label="Jumlah GOOD" />
                 <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Hapus lot ${field.lot_code}`} onClick={() => rows.remove(index)}>
                   <Trash2 className="size-4" aria-hidden />
                 </Button>
