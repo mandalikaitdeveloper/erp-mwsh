@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
-import { cleanupQcIncoming, seedKtContext, seedQcContext } from "../../../qc/incoming/incoming.fixture.js";
+import { cleanupQcIncoming, jakartaPeriod, seedKtContext, seedQcContext } from "../../../qc/incoming/incoming.fixture.js";
 import { receiveAndCount } from "../../../qc/qc-flow.fixture.js";
 
 // README handover-to-fg BR11, AC7: Kertas Tester member RM still in QC counts like the FG it becomes.
@@ -62,6 +62,19 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
 
         expect(source.get(memberRmId)!.anchor!.inQc).toBe(inQc);
         expect(source.get(memberRmId)!.anchor!.sheets[0]).toBe(sheets);
+    });
+
+    test("BR11: a month before the receipt does not count the lot received later", async () => {
+        const ctx = await seedKtContext({ ordered: [100] });
+        await receiveAndCount(ctx, 100);
+        const memberRmId = ctx.po.rm_ids[0]!;
+        const anchor = await groupOf(memberRmId, ctx.fgIds[0]!, 1, 400);
+        const receivedMonth = jakartaPeriod();
+        const before = { month: receivedMonth.getUTCMonth() === 0 ? 12 : receivedMonth.getUTCMonth(), year: receivedMonth.getUTCMonth() === 0 ? receivedMonth.getUTCFullYear() - 1 : receivedMonth.getUTCFullYear(), horizon: 2 };
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, memberRmId], before);
+
+        expect(source.get(memberRmId)!.anchor!.inQc).toBe(0);
     });
 
     test("BR11: member RM in QC of kind RM is not counted", async () => {

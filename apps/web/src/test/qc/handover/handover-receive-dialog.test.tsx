@@ -32,6 +32,21 @@ afterEach(() => {
 });
 
 describe("HandoverReceiveDialog", () => {
+    it("README handover-to-fg AC9: an FG handover names the FG warehouse and the paired FG of each lot", () => {
+        const base = ResponseQCHandoverSchema.parse({ ...wireHandover, status: "APPROVED", pending_stage: null });
+        const handover = {
+            ...base,
+            destination_kind: "FG" as const,
+            items: (base.items ?? []).map((item) => ({ ...item, fg: { code: "KTL-GOR", name: "Kertas Tester Landscape Gorgeous" } })),
+        };
+        const { wrapper } = setupQueryClient();
+        render(<HandoverReceiveDialog open onOpenChange={vi.fn()} handover={handover} />, { wrapper });
+
+        expect(screen.getByText("Terima di Gudang FG")).toBeTruthy();
+        expect(screen.getByText(/menjadi stok FG pasangannya 1:1/)).toBeTruthy();
+        expect(screen.getByText("→ FG KTL-GOR · Kertas Tester Landscape Gorgeous")).toBeTruthy();
+    });
+
     it("drops the confirmation error once the officer ticks the box", async () => {
         const handover = ResponseQCHandoverSchema.parse({ ...wireHandover, status: "APPROVED", pending_stage: null });
         const { wrapper } = setupQueryClient();

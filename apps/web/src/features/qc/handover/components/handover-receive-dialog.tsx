@@ -58,6 +58,9 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
     setSearch("");
   }, [open, form]);
 
+  // README handover-to-fg: a handover of kind FG posts the paired FG stock 1:1.
+  const toFg = handover.destination_kind === "FG";
+
   const submit = form.handleSubmit(async (values) => {
     if (values.matches !== check) {
       form.setError("matches", { type: "validate", message: "Konfirmasi jumlah dan identitas barang fisik sesuai dokumen" });
@@ -88,14 +91,18 @@ export function HandoverReceiveDialog({ open, onOpenChange, handover }: {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <QCDialogHeader
           icon={Warehouse}
-          title="Terima di Gudang RM"
-          description={`${handover.handover_number} revisi ${handover.revision} ke ${handover.destination_warehouse.name}. Penerimaan memindahkan GOOD dari QC ke RM sekali.`}
+          title={toFg ? "Terima di Gudang FG" : "Terima di Gudang RM"}
+          description={toFg
+            ? `${handover.handover_number} revisi ${handover.revision} ke ${handover.destination_warehouse.name}. Penerimaan memindahkan GOOD dari QC menjadi stok FG pasangannya 1:1, sekali.`
+            : `${handover.handover_number} revisi ${handover.revision} ke ${handover.destination_warehouse.name}. Penerimaan memindahkan GOOD dari QC ke RM sekali.`}
         />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
           <ul className="flex flex-col gap-1 rounded-md border border-border p-3 text-xs">
             {(handover.items ?? []).map((item) => (
               <li key={item.slug} className="flex justify-between gap-2">
-                <span>{item.lot.rm.name} · <span className="font-mono">{item.lot.lot_code}</span>{item.lot.supplier_batch && <> · batch {item.lot.supplier_batch}</>}</span>
+                <span>{item.lot.rm.name} · <span className="font-mono">{item.lot.lot_code}</span>{item.lot.supplier_batch && <> · batch {item.lot.supplier_batch}</>}
+                  {item.fg && <span className="block text-[10px] font-semibold text-info">→ FG {item.fg.code} · {item.fg.name}</span>}
+                </span>
                 <span className="font-mono font-bold tabular-nums">{qty(item.qty, item.lot.rm.uom)}</span>
               </li>
             ))}

@@ -64,6 +64,10 @@ export const buildHandoverItems = (rows: readonly HandoverItemRow[]) =>
     qty: row.qty ?? 0,
   }));
 
+// README handover-to-fg BR6: a lot that becomes FG takes whole quantities; returns the row indexes that break it.
+export const fractionalFgRows = (rows: ReadonlyArray<{ qty: number | null; fg: unknown }>): number[] =>
+  rows.flatMap((row, index) => (row.fg && row.qty !== null && !Number.isInteger(row.qty) ? [index] : []));
+
 // What the RM officer checks against the physical goods (QC-18): the revision, the destination, and each lot
 // with its quantity. A physical confirmation applies only to this value. The document version and the lot
 // versions are not part of it: they change without a change to the goods.

@@ -967,7 +967,6 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
-        assertFgWholeQuantities(incoming.destination_kind, data.count_items.flatMap((row) => row.actual_qty === undefined ? [] : [row.actual_qty]));
         // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
         // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
         const sjItems = await tx.qCIncomingItem.findMany({
@@ -986,6 +985,8 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             }
             const expected = sjQty ?? lot.received_qty;
             const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
+            // README BR6: check the resolved actual, so matches_sj cannot post a fractional SJ quantity to an FG lot.
+            assertFgWholeQuantities(incoming.destination_kind, [actual]);
             const delta = actual.minus(lot.accepted_qty);
             if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
             return { row, lot, expected, actual, delta };

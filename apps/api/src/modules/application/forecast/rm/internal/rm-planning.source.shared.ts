@@ -215,7 +215,7 @@ const applyAnchorGroups = async (
         loadOpeningFgStock(db, memberFgIds, period.month, period.year),
         ignoreOverrides ? Promise.resolve(new Map<string, number>()) : fetchPlanningOverrideMap(db, memberRmIds, monthlyPeriods),
         // README handover-to-fg BR11: member RM in QC that becomes FG (kind FG) counts like the FG.
-        loadQcFgLotStock(db, memberRmIds),
+        loadQcFgLotStock(db, memberRmIds, period.month, period.year),
     ]);
 
     for (const group of anchorGroups) {

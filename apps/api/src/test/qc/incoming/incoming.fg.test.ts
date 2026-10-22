@@ -59,6 +59,19 @@ describe("QC Incoming to an FG warehouse (Kertas Tester)", () => {
 });
 
 describe("QC whole quantities for an FG lot (README BR6, AB7)", () => {
+    test("AC5: a count with matches_sj on a fractional SJ answers 422 and keeps the HOLD", async () => {
+        const ctx = await seedKtContext({ ordered: [100] });
+        const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 10.5 }] }), SYSTEM_ACTOR);
+        const { incoming: received } = await incomingService.receive(incoming.slug, receiveInput(ctx, 10), SYSTEM_ACTOR);
+        const lot = received.items![0]!.lots[0]!;
+
+        await expect(incomingService.recordCounts(received.slug, {
+            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: true }],
+        }, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 422, code: "QC_FG_QTY_NOT_WHOLE" });
+        expect(await balanceOf(ctx.po.rm_ids[0]!, ctx.qcWarehouse.id, "HOLD", jakartaPeriod())).toBe(10);
+    });
+
     test("AC5: count with a fractional actual, a fractional decision, and a fractional Goods Issue answer 422", async () => {
         const { receiveAndCount } = await import("../qc-flow.fixture.js");
         const issueService = await import("../../../modules/application/qc/issue/issue.service.js");

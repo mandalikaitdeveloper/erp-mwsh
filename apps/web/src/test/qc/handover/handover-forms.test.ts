@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ResponseQCHandoverSchema, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
-import { buildHandoverItems, handoverActions, handoverReceiptCheck, handoverRoute } from "@/features/qc/handover/handover-forms";
+import { buildHandoverItems, fractionalFgRows, handoverActions, handoverReceiptCheck, handoverRoute } from "@/features/qc/handover/handover-forms";
 import { wireHandover } from "../qc.fixtures";
 
 const handover = (overrides: Record<string, unknown> = {}): ResponseQCHandoverDTO =>
@@ -94,6 +94,18 @@ describe("buildHandoverItems", () => {
     ]);
     expect(result.items).toEqual([{ lot_slug: "lot-1", expected_lot_version: 2, qty: 40 }]);
     expect(result.wireRows).toEqual([0]);
+  });
+});
+
+describe("fractionalFgRows", () => {
+  test("README handover-to-fg BR6: flags a fractional quantity only on a lot that becomes FG", () => {
+    const fg = { code: "KTL", name: "Kertas Tester" };
+    expect(fractionalFgRows([
+      { qty: 10.5, fg },
+      { qty: 10.5, fg: null },
+      { qty: 10, fg },
+      { qty: null, fg },
+    ])).toEqual([0]);
   });
 });
 

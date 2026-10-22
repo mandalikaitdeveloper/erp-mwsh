@@ -13,7 +13,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
 import { useHandoverCreate, useHandoverEdit, useHandoverLotVersions } from "../use.handover";
-import { buildHandoverItems, handoverRoute, type HandoverItemRow } from "../handover-forms";
+import { buildHandoverItems, fractionalFgRows, handoverRoute, type HandoverItemRow } from "../handover-forms";
 import { applyQCIssues, optionalText, showQCApiError, todayInJakarta } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
@@ -104,6 +104,11 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
   const route = handoverRoute(watched);
 
   const submit = form.handleSubmit(async (values) => {
+    const fractional = fractionalFgRows(values.rows);
+    if (fractional.length > 0) {
+      fractional.forEach((index) => form.setError(`rows.${index}.qty`, { type: "validate", message: "Lot yang menjadi FG harus berjumlah bulat" }));
+      return;
+    }
     const { items, wireRows } = buildHandoverItems(values.rows);
     const mapPath = pathMapper(wireRows);
     const lotRoute = handoverRoute(values.rows);
