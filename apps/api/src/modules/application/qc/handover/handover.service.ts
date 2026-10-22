@@ -1,11 +1,13 @@
-import { Prisma, type QCHandoverStatus } from "@prisma/client";
+import { Prisma, type QCDestinationKind, type QCHandoverStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
+    assertFgWholeQuantities,
     approvalActorInvalid,
     assertLotCategories,
     quantityMismatch,
@@ -95,7 +97,7 @@ const REVISABLE: readonly QCHandoverStatus[] = [...ALLOCATING, "REJECTED"];
 const handoverInclude = {
     source_warehouse: { select: { slug: true, name: true } },
     destination_warehouse: { select: { slug: true, name: true } },
-    items: { orderBy: [{ created_at: "asc" }, { id: "asc" }], include: { lot: { select: lotReferenceSelect } } },
+    items: { orderBy: [{ created_at: "asc" }, { id: "asc" }], include: { lot: { select: lotReferenceSelect }, fg: { select: { code: true, name: true } } } },
     approvals: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
     audit_events: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
@@ -116,6 +118,7 @@ function mapHandover(row: HandoverRow, detail: boolean): ResponseQCHandoverDTO {
         revision: row.revision,
         source_warehouse: row.source_warehouse,
         destination_warehouse: row.destination_warehouse,
+        destination_kind: row.destination_kind,
         occurred_on: dateOnly(row.occurred_on),
         notes: row.notes,
         created_by: row.created_by,
@@ -136,7 +139,11 @@ function mapHandover(row: HandoverRow, detail: boolean): ResponseQCHandoverDTO {
         pending_stage: pendingStage(row.status),
         summary: { item_count: row.items.length, total_qty: toQty(sumDecimal(row.items, (item) => item.qty)) },
         ...(detail && {
-            items: row.items.map((item) => ({ slug: item.slug, lot: toLotReference(item.lot), qty: toQty(item.qty) })),
+            // README BR5: after receive, the FG the item posted; before receive, the FG the lot becomes.
+            items: row.items.map((item) => {
+                const lot = toLotReference(item.lot);
+                return { slug: item.slug, lot, qty: toQty(item.qty), fg: item.fg ?? lot.fg ?? null };
+            }),
             approvals: row.approvals.map((approval) => ({
                 slug: approval.slug,
                 revision: approval.revision,
@@ -215,12 +222,12 @@ async function storedReplay(idempotency: QCIdempotency, actor: QCActor): Promise
 
 type LockedHandover = {
     id: string; status: QCHandoverStatus; version: number; revision: number; created_by_id: string;
-    source_warehouse_id: string; destination_warehouse_id: string;
+    source_warehouse_id: string; destination_warehouse_id: string; destination_kind: QCDestinationKind;
 };
 
 async function lockHandoverRow(tx: QCClient, id: string): Promise<LockedHandover> {
     const [row] = await tx.$queryRaw<LockedHandover[]>`
-        SELECT id, status, version, revision, created_by_id, source_warehouse_id, destination_warehouse_id
+        SELECT id, status, version, revision, created_by_id, source_warehouse_id, destination_warehouse_id, destination_kind
         FROM qc_handovers WHERE id = ${id}::uuid FOR UPDATE
     `;
     if (!row) throw qcNotFound("Dokumen penyerahan tidak ditemukan");
@@ -262,13 +269,35 @@ async function resolveHandoverWarehouses(tx: QCClient, sourceSlug: string, desti
     if (!sourceRow || sourceRow.deleted_at !== null || sourceRow.stock_role !== "QC_INCOMING" || !sourceRow.type.includes("RAW_MATERIAL")) {
         throw new BadRequestError("Gudang asal wajib gudang QC_INCOMING bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
     }
-    if (!destinationRow || destinationRow.deleted_at !== null || destinationRow.stock_role !== "STANDARD" || !destinationRow.type.includes("RAW_MATERIAL")) {
-        throw destinationMismatch("Gudang tujuan wajib gudang RM STANDARD bertipe RAW_MATERIAL");
+    // README handover-to-fg BR4: an RM warehouse, or an FG-only warehouse for Kertas Tester lots.
+    if (!destinationRow || warehouseDestinationKind(destinationRow) === null) {
+        throw destinationMismatch("Gudang tujuan wajib gudang STANDARD bertipe RAW_MATERIAL atau FG");
     }
     return { sourceId: source.id, destinationId: destination.id };
 }
 
 type PlannedItem = { lot: LockedLot; qty: Prisma.Decimal };
+
+/** README BR4: every lot of one handover shares one destination, so one kind; a mix is refused. */
+function handoverKind(planned: readonly PlannedItem[]): QCDestinationKind {
+    const kinds = new Set(planned.map(({ lot }) => lot.incoming.destination_kind));
+    if (kinds.size !== 1) throw destinationMismatch("Satu penyerahan hanya memuat lot dengan jenis tujuan yang sama");
+    return [...kinds][0]!;
+}
+
+/** README BR7: the paired, not deleted FG of each RM, in one query; a missing pair answers 409. */
+async function resolvePairedFgs(tx: QCClient, rmIds: readonly string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(rmIds)];
+    const rms = await tx.rawMaterial.findMany({
+        where: { id: { in: unique } },
+        select: { id: true, paired_fg_id: true, paired_fg: { select: { deleted_at: true } } },
+    });
+    const byRm = new Map(rms.flatMap((rm) => rm.paired_fg_id && rm.paired_fg?.deleted_at === null ? [[rm.id, rm.paired_fg_id] as const] : []));
+    if (byRm.size !== unique.length) {
+        throw new ConflictError("RM Kertas Tester tidak lagi punya FG pasangan yang aktif; perbaiki pasangannya dulu", "HANDOVER_FG_PAIR_INVALID");
+    }
+    return byRm;
+}
 
 /**
  * Validates the planned items against one QC source and one RM destination. Only free GOOD can be
@@ -289,6 +318,7 @@ function planItems(
         if (lot.destination_warehouse_id !== warehouses.destinationId) throw destinationMismatch(`Tujuan lot ${lot.lot_code} tidak sesuai gudang tujuan PO`);
         if (checkVersion(lot, item) && lot.version !== item.expected_lot_version) throw staleVersion();
         const qty = new Prisma.Decimal(item.qty);
+        assertFgWholeQuantities(lot.incoming.destination_kind, [qty]);
         const free = lot.good_qty.minus(lot.allocated_good_qty).plus(ownAllocation.get(lot.id) ?? 0);
         if (qty.gt(free)) throw insufficientBalance(`GOOD bebas lot ${lot.lot_code} tidak mencukupi`);
         return { lot, qty };
@@ -378,6 +408,8 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
                 handover_number: handoverNumber!,
                 source_warehouse_id: warehouses.sourceId,
                 destination_warehouse_id: warehouses.destinationId,
+                // README BR4: the kind of the lots' incoming, stored once; receive and reverse use it.
+                destination_kind: handoverKind(planned),
                 occurred_on: documentDate.date,
                 notes: data.notes?.trim() || null,
                 created_by: actor.email,
@@ -460,6 +492,7 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
                     version: { increment: 1 },
                     source_warehouse_id: warehouses.sourceId,
                     destination_warehouse_id: warehouses.destinationId,
+                    destination_kind: handoverKind(planned),
                     ...(documentDate && { occurred_on: documentDate.date }),
                     ...(data.notes !== undefined && { notes: data.notes.trim() || null }),
                 },
@@ -680,15 +713,25 @@ export const receive = async (slug: string, data: ReceiveHandoverInput, actor: Q
             if (lot.allocated_good_qty.lt(item.qty) || lot.good_qty.lt(item.qty)) throw insufficientBalance(`Alokasi GOOD lot ${lot.lot_code} tidak mencukupi`);
         }
         const surrenderer = await resolveSurrenderer(tx, data.surrendered_by_user_slug);
+        // README BR5, BR7: an FG handover posts the paired FG of each lot RM, read once under the lot locks.
+        const fgByRm = handover.destination_kind === "FG" ? await resolvePairedFgs(tx, items.map((item) => lots.get(item.lot_id)!.rm_id)) : new Map<string, string>();
         for (const id of [handover.source_warehouse_id, handover.destination_warehouse_id].sort()) await lockStockWarehouse(tx, id);
         const postingGroupId = crypto.randomUUID();
         await postStockEntries(tx, items.flatMap((item) => {
             const lot = lots.get(item.lot_id)!;
+            const inbound = handover.destination_kind === "FG"
+                ? { entity_type: "FG" as const, entity_id: fgByRm.get(lot.rm_id)! }
+                : { entity_type: "RM" as const, entity_id: lot.rm_id };
             return [
                 { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.source_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty.negated() },
-                { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.destination_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty },
+                { ...inbound, location_id: handover.destination_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty },
             ];
         }), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC handover receive" });
+        if (handover.destination_kind === "FG") {
+            for (const item of items) {
+                await tx.qCHandoverItem.update({ where: { id: item.id }, data: { fg_id: fgByRm.get(lots.get(item.lot_id)!.rm_id)! } });
+            }
+        }
         const changes = items.map((item) => Prisma.sql`(${item.lot_id}::uuid, ${item.qty.toFixed(2)}::numeric)`);
         await tx.$executeRaw`
             UPDATE qc_lots AS lot
@@ -750,8 +793,13 @@ export const reverse = async (slug: string, data: ReverseHandoverInput, actor: Q
         const postingGroupId = crypto.randomUUID();
         await postStockEntries(tx, items.flatMap((item) => {
             const lot = lots.get(item.lot_id)!;
+            // README BR8: an FG handover takes back the FG it posted (stored), never the current pair.
+            if (handover.destination_kind === "FG" && !item.fg_id) throw stateInvalid("Penyerahan FG tanpa FG tercatat tidak dapat dibalik");
+            const outbound = handover.destination_kind === "FG"
+                ? { entity_type: "FG" as const, entity_id: item.fg_id! }
+                : { entity_type: "RM" as const, entity_id: lot.rm_id };
             return [
-                { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.destination_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty.negated() },
+                { ...outbound, location_id: handover.destination_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty.negated() },
                 { entity_type: "RM" as const, entity_id: lot.rm_id, location_id: handover.source_warehouse_id, stock_condition: "GOOD" as const, period_month: posting.period, delta: item.qty },
             ];
         }), { posting_group_id: postingGroupId, actor: actor.email, reason: "QC handover reversal" });
