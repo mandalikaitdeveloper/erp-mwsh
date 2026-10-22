@@ -177,6 +177,49 @@ describe("purchase PO candidate service", () => {
   },
   );
 
+  test("audit review F1: 500 fully allocated Work Orders do not push an open one past the candidate limit", async () => {
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
+    const ids = Array.from({ length: 500 }, (_, index) => `${prefix}aa-full-${String(index).padStart(3, "0")}`);
+    await prisma.rawMaterial.createMany({ data: ids.map((id) => ({ id, slug: id, name: `aa ${id}`, is_others: false, updated_by: actorEmail })) });
+    await prisma.supplierMaterial.createMany({ data: ids.map((id) => ({ raw_material_id: id, supplier_id: supplier.id, unit_price: 1, is_preferred: true })) });
+    await prisma.rMWorkOrder.createMany({ data: ids.map((id) => ({ rm_id: id, month: 8, year: 2026, quantity: 1, status: "APPROVED" as const, created_by: actorEmail })) });
+    const po = await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}full-po`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER", status: "ORDERED",
+        currency: "USD", exchange_rate: 1, exchange_rate_date: new Date("2026-08-05"),
+        po_date: new Date("2026-08-05"), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
+        created_by: actorEmail, updated_by: actorEmail,
+      },
+    });
+    await prisma.purchaseOrderItem.createMany({ data: ids.map((id) => ({ slug: `${id}-item`, po_id: po.id, rm_id: id, rm_name_snapshot: id, ordered_qty: 1, manual_qty: 0, unit_price: 1 })) });
+    const items = await prisma.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { id: true, rm_id: true } });
+    const workOrders = await prisma.rMWorkOrder.findMany({ where: { rm_id: { in: ids } }, select: { id: true, rm_id: true } });
+    const woByRm = new Map(workOrders.map((wo) => [wo.rm_id, wo.id]));
+    await prisma.pOWorkOrderAllocation.createMany({ data: items.map((item) => ({ work_order_id: woByRm.get(item.rm_id)!, po_item_id: item.id, allocated_qty: 1, created_by: actorEmail })) });
+
+    const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
+
+    expect(rows.map((row) => row.rm_slug)).toContain(`${prefix}fragrance-import`);
+    expect(rows.some((row) => row.rm_slug.startsWith(`${prefix}aa-full-`))).toBe(false);
+  });
+
+  test("audit review F3: a candidate names the active PO of this month that holds its RM (BR-1)", async () => {
+    await prisma.rMWorkOrder.update({ where: { id: (await fragranceWorkOrder()).id }, data: { quantity: 10 } });
+    const workOrder = await fragranceWorkOrder();
+    const rm = await createWoPo("active-this-month", "ORDERED", { workOrderId: workOrder.id, qty: 4 }, new Date().toISOString().slice(0, 10));
+
+    const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
+    const row = rows.find((candidate) => candidate.rm_slug === rm.slug)!;
+
+    expect(row.remaining_qty).toBe(6);
+    expect(row.active_po).toMatchObject({ slug: `${prefix}active-this-month`, status: "ORDERED", supplier_slug: `${prefix}supplier-fragrance-import` });
+  });
+
+  test("a candidate without an active PO this month has active_po null", async () => {
+    const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
+    expect(rows.find((candidate) => candidate.rm_slug === `${prefix}fragrance-import`)?.active_po).toBeNull();
+  });
+
   test("a CANCELLED PO allocation does not count against the Work Order", async () => {
     const workOrder = await fragranceWorkOrder();
     const rm = await createWoPo("cancelled-po", "CANCELLED", { workOrderId: workOrder.id, qty: 1 });

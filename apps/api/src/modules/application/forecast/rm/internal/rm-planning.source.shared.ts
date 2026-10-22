@@ -173,12 +173,11 @@ const guardGroup = <T>(group: AnchorGroupContext, compute: () => T): T => {
  * Effective horizon of a member, as the mapper computes it, capped by the anchor horizon: the anchor
  * sums its need and safety over its own horizon, so a longer member horizon must not inflate it.
  */
-const memberCoverHorizon = (member: AnchorGroupContextMember, group: AnchorGroupContext, viewHorizon: number): number => {
-    const window = Math.max(viewHorizon, 1);
-    const own = Math.min(member.horizon ?? viewHorizon, window);
-    const anchor = Math.min(group.anchorHorizon ?? viewHorizon, window);
-    return Math.min(own, anchor);
-};
+const memberOwnHorizon = (member: AnchorGroupContextMember, viewHorizon: number): number =>
+    Math.min(member.horizon ?? viewHorizon, Math.max(viewHorizon, 1));
+
+const memberCoverHorizon = (member: AnchorGroupContextMember, group: AnchorGroupContext, viewHorizon: number): number =>
+    Math.min(memberOwnHorizon(member, viewHorizon), Math.min(group.anchorHorizon ?? viewHorizon, Math.max(viewHorizon, 1)));
 
 /** BR14: round(mean gross FG forecast over the horizon × percentage ÷ 100), in FG pcs. */
 const memberFgSafety = (forecast: BomProjectionMonth[], horizon: number, percentage: Prisma.Decimal): number => {
@@ -257,8 +256,10 @@ const applyAnchorGroups = async (
             });
             covered.sheetsMonthly.forEach((sheets, index) => { sheetsMonthly[index] = sheetsMonthly[index]!.add(sheets); });
             safetySheets = safetySheets.add(covered.safetySheets);
-            // BR8: member coverage = Stok RM ÷ mean member effective need over the horizon; null when the mean is 0.
-            const horizonNeed = monthly.slice(0, horizon);
+            // BR8: member coverage = member stock ÷ mean member effective need over the member's own
+            // effective horizon (the row shows that horizon); null when the mean is 0. The anchor cap
+            // above applies to the cover order only (audit review F4).
+            const horizonNeed = monthly.slice(0, memberOwnHorizon(member, period.horizon));
             const meanNeed = horizonNeed.length === 0 ? ZERO : horizonNeed.reduce((total, value) => total.add(value), ZERO).div(horizonNeed.length);
             const coverageMonths = meanNeed.lte(0) ? null : guardGroup(group, () => bomDecimalToNumber(memberStock.div(meanNeed).toDecimalPlaces(2)));
 
@@ -289,9 +290,10 @@ const applyAnchorGroups = async (
         const converted = sheetsMonthly.map((sheets) => convertGroupSheets(sheets, group));
         // BR12: guard the safety sheets, packs, and stock unit like every month.
         convertGroupSheets(safetySheets, group);
-        // Audit #14: the stock-unit need comes from the unrounded sheets and rounds once, at the sum.
-        const monthly = sheetsMonthly.map((sheets, index) =>
-            sheets.mul(group.stockPerAnchorUnit).add(own?.monthly[index] ?? ZERO).toDecimalPlaces(2));
+        // Audit #14, review F5: the stock-unit need comes from the unrounded sheets. Months round to 2
+        // for display; totals sum `monthlyExact` and round once.
+        const monthlyExact = sheetsMonthly.map((sheets, index) => sheets.mul(group.stockPerAnchorUnit).add(own?.monthly[index] ?? ZERO));
+        const monthly = monthlyExact.map((value) => value.toDecimalPlaces(2));
         const safety = safetySheets.mul(group.stockPerAnchorUnit).add(own?.safety ?? ZERO).toDecimalPlaces(2);
         // The sums with the non-member need, the FG stock equivalent, and the coverage are not converted above.
         guardGroup(group, () => {
@@ -311,6 +313,7 @@ const applyAnchorGroups = async (
                 packs: converted.map((value) => value.packs),
                 sheetsExact: sheetsMonthly.map((value) => value.toNumber()),
                 packsExact: sheetsMonthly.map((value) => value.div(group.unitsPerPack).toNumber()),
+                monthlyExact: monthlyExact.map((value) => value.toNumber()),
                 pairedFgStock: new Prisma.Decimal(pairedFgStock).toDecimalPlaces(2).toNumber(),
                 // BR9: anchor stock is the anchor RM stock only; the member FG stock reached it through the uncovered need.
                 stock: stockByRm.get(group.anchorRmId) ?? 0,

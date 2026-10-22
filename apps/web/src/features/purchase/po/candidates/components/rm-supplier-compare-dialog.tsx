@@ -36,6 +36,7 @@ import {
 } from "../use.candidates";
 import type {
     RequestPurchaseRmCandidateDraftActionDTO,
+    ResponsePurchaseRmCandidateBucketDTO,
     ResponsePurchaseRmCandidateCorrectionDTO,
     ResponsePurchaseRmCandidateLockedRateDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
@@ -53,6 +54,8 @@ export type RmSupplierCompareDialogProps = {
     workOrderQuantity?: number;
     /** Work Order quantity not yet on a non-cancelled PO; the most add-to-draft accepts (audit #5). */
     remainingQty?: number;
+    /** Active PO of this month that already holds the RM (BR-1); the rest must go into it. */
+    activePo?: ResponsePurchaseRmCandidateBucketDTO["active_po"];
     correction?: ResponsePurchaseRmCandidateCorrectionDTO;
     uom?: string | null;
     month?: number;
@@ -73,6 +76,7 @@ export function RmSupplierCompareDialog({
     workOrderStatus = "APPROVED",
     workOrderQuantity = defaultQty,
     remainingQty,
+    activePo = null,
     correction = null,
     uom = null,
     month = 8,
@@ -117,10 +121,13 @@ export function RmSupplierCompareDialog({
         sortedSuppliers.every((s) => s.currency === "IDR" || resolveRate(rateSnapshot, s.currency) != null);
 
     const overRemaining = remainingQty !== undefined && qty > remainingQty;
+    // BR-1: only the supplier of this month's active draft can take more of this RM.
+    const blockedByActivePo = (supplierSlug: string) =>
+        activePo != null && (activePo.status !== "DRAFT" || activePo.supplier_slug !== supplierSlug);
     const unitSuffix = uom ? ` ${uom}` : "";
 
     const handleAddToPo = async (supplier: (typeof sortedSuppliers)[number], rate: number | null) => {
-        if (!rmSlug || qty <= 0 || overRemaining || !workOrderId || !workOrderVersion || !month || !year) return;
+        if (!rmSlug || qty <= 0 || overRemaining || blockedByActivePo(supplier.supplier_slug) || !workOrderId || !workOrderVersion || !month || !year) return;
         if (workOrderStatus === "DRAFT") return;
 
         let body: RequestPurchaseRmCandidateDraftActionDTO;
@@ -168,7 +175,7 @@ export function RmSupplierCompareDialog({
                 message:
                     error instanceof ApiClientError
                         ? apiErrorCode(error) === "WORK_ORDER_ALLOCATION_OVERFLOW"
-                            ? "Qty melebihi sisa Work Order yang belum masuk PO. Kurangi qty, atau minta PPIC menaikkan Work Order."
+                            ? "Qty melebihi sisa Work Order yang belum masuk PO. Kurangi qty sampai sisa Work Order."
                             : error.status === 409
                                 ? "Draft PO berubah oleh proses lain, coba lagi"
                                 : error.message
@@ -263,10 +270,18 @@ export function RmSupplierCompareDialog({
                                     />
                                     <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
                                 </div>
+                                {activePo && (
+                                    <p className="text-xs text-warning">
+                                        RM ini sudah ada di PO {activePo.po_number ?? activePo.slug} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
+                                        {activePo.status === "DRAFT"
+                                            ? "Add to PO hanya ke supplier draft tersebut."
+                                            : "Ubah PO tersebut, atau buat PO MANUAL untuk pembelian tambahan."}
+                                    </p>
+                                )}
                                 {remainingQty !== undefined && (
                                     <p className={overRemaining ? "text-xs text-destructive" : "text-[10px] text-muted-foreground"}>
                                         {overRemaining
-                                            ? `Qty melebihi sisa Work Order ${formatQuantity(remainingQty)}${unitSuffix}. Kurangi qty, atau minta PPIC menaikkan Work Order.`
+                                            ? `Qty melebihi sisa Work Order ${formatQuantity(remainingQty)}${unitSuffix}. Kurangi qty sampai sisa Work Order.`
                                             : `Maksimal ${formatQuantity(remainingQty)}${unitSuffix}: sisa Work Order yang belum masuk PO.`}
                                     </p>
                                 )}
@@ -353,6 +368,7 @@ export function RmSupplierCompareDialog({
                                                                     pendingSupplier === supplier.supplier_slug ||
                                                                     qty <= 0 ||
                                                                     overRemaining ||
+                                                                    blockedByActivePo(supplier.supplier_slug) ||
                                                                     (supplier.currency !== "IDR" && (isRateLoading || rate == null))
                                                                 }
                                                                 onClick={() => void handleAddToPo(supplier, rate)}

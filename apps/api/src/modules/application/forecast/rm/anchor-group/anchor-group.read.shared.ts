@@ -105,6 +105,8 @@ export type RmPlanningSourceAnchor = {
     /** Anchor sheets per read month (anchor row: from the uncovered member need; member row: the member's own share). */
     sheets: number[];
     packs: number[];
+    /** Anchor row: unrounded stock-unit need per read month; totals sum these and round once (review F5). */
+    monthlyExact?: number[];
     /** Unrounded sheets and packs per read month; the row totals sum these and round once (audit #14). */
     sheetsExact?: number[];
     packsExact?: number[];

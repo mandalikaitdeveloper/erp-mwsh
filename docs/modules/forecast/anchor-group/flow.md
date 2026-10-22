@@ -42,8 +42,9 @@ flowchart TD
 - Display values on read: sheets, packs (`sheets ÷ units_per_pack`), paired FG stock, coverage.
   Anchor coverage = anchor stock ÷ mean effective anchor need, both in the stock unit, over the
   anchor effective horizon. The effective need holds the non-member need and any anchor override.
-  It is empty when the mean is 0. Totals of sheets, packs, and the stock-unit need sum the
-  unrounded months and round once to 2 decimals. A member row shows its FG opening stock (pcs). The anchor row shows Σ (member FG stock × recipe multiplier of the
+  It is empty when the mean is 0. Months show 2 decimals. Totals of sheets, packs, and the
+  stock-unit need (Total Need, recommendation) sum the unrounded months and round once to 2 decimals.
+  Member coverage uses the member's own effective horizon; the anchor cap applies to the cover order only. A member row shows its FG opening stock (pcs). The anchor row shows Σ (member FG stock × recipe multiplier of the
   member RM line) ÷ yield, in sheets (README AC9).
 - Example (KA-0.6MM, user note 2026-01-20): the PIC enters the KTL FG forecast 30 × 150 × 25 × 5
   = 562,500 pcs per month by hand. With no FG or RM stock: 2,197.27 sheets → 21.97 packs →

@@ -194,7 +194,8 @@ Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@
 | `month` | `integer` | Approved RM Work Order month |
 | `year` | `integer` | Approved RM Work Order year |
 | `approved_qty` | `number` | Approved quantity to order |
-| `remaining_qty` | `number`, optional, ≥ 0 | Work Order quantity minus Σ (allocated − cancelled) over PO that are not CANCELLED. A row appears only while it is > 0, whatever other PO or months exist (audit 2026-10-22 #6). Add to draft above it answers 409 `WORK_ORDER_ALLOCATION_OVERFLOW` |
+| `remaining_qty` | `number`, optional, ≥ 0 | Work Order quantity minus Σ (allocated − cancelled) over every PO except CANCELLED (RECEIVED included). The Work Order cap of every PO write uses the same sum (`fetchReservedByWorkOrder`), so an allocation above it answers 409 `WORK_ORDER_ALLOCATION_OVERFLOW`. A row appears only while it is > 0, filtered before the 500-row limit (audit 2026-10-22 #6, review F1, F2) |
+| `active_po` | `{ slug, po_number, status, supplier_slug } \| null`, optional | Active PO of this calendar month that already holds the RM (BR-1, one Work Order PO per RM per month). The compare dialog allows Add to PO only into that supplier's DRAFT; otherwise it explains the rule (review F3) |
 | `supplier_slug` | `string` | Preferred supplier identifier |
 | `supplier_name` | `string` | Preferred supplier name |
 | `source` | `"LOCAL" \| "IMPORT"` | Preferred supplier source; fragrance accepts either source |

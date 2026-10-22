@@ -45,9 +45,23 @@ export const calculatePlanning = (
  * magnitude. An RM outside a group keeps `calculatePlanning` unchanged (AC8).
  */
 export const calculateGroupPlanning = (
-  ...args: Parameters<typeof calculatePlanning>
+  ...[source, overrides, horizon, safety, stock, openPo, exactSource]: [
+    ...Parameters<typeof calculatePlanning>,
+    /** Unrounded per-month source (anchor stock-unit need); totals sum these and round once (review F5). */
+    exactSource?: number[],
+  ]
 ): PlanningCalculation => {
-  const result = calculatePlanning(...args);
+  const display = calculatePlanning(source, overrides, horizon, safety, stock, openPo);
+  const totals = exactSource
+    ? calculatePlanning(exactSource, overrides, horizon, safety, stock, openPo)
+    : display;
+  const round = (value: number) => new Prisma.Decimal(value).toDecimalPlaces(2).toNumber();
+  const result: PlanningCalculation = {
+    effective: display.effective,
+    totalNeed: exactSource ? round(totals.totalNeed) : totals.totalNeed,
+    twoMonths: exactSource ? round(totals.twoMonths) : totals.twoMonths,
+    recommendation: exactSource ? round(totals.recommendation) : totals.recommendation,
+  };
   [...result.effective, result.totalNeed, result.twoMonths, result.recommendation]
     .forEach((value) => bomDecimalToNumber(new Prisma.Decimal(value)));
   return result;

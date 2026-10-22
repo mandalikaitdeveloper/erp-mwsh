@@ -148,14 +148,9 @@ export const applyRmPlanning = (
     if (ctx.anchor) [new Prisma.Decimal(ctx.sourceSafety), new Prisma.Decimal(outletSafety), totalSafetyDecimal]
         .forEach((value) => bomDecimalToNumber(value));
     const totalSafety = totalSafetyDecimal.toNumber();
-    const calc = (ctx.anchor ? calculateGroupPlanning : calculatePlanning)(
-        ctx.sourceMonthly,
-        overrideArray,
-        effectiveHorizon,
-        totalSafety,
-        stock,
-        openPo,
-    );
+    const calc = ctx.anchor
+        ? calculateGroupPlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, openPo, ctx.anchor.monthlyExact)
+        : calculatePlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, openPo);
 
     response.planning = {
         source: ctx.mode,

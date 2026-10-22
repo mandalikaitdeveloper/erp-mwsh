@@ -36,12 +36,15 @@ export type AnchorPackSuggestion = { packs: number; wholePacks: number; quantity
  */
 export function anchorPackSuggestion(quantity: number, stockPerPack: number | null | undefined): AnchorPackSuggestion | null {
     if (!(quantity > 0) || stockPerPack == null || !(stockPerPack > 0)) return null;
+    const toWorkOrderScale = (value: number) => Math.round(value * 100) / 100;
     const packs = quantity / stockPerPack;
-    // A float leftover (2.0000000001) must not add a pack.
-    const wholePacks = Math.ceil(Number(packs.toFixed(6)));
+    const below = Math.floor(packs);
+    // A quantity already rounded to N packs at the Work Order scale (2 decimals) is N packs, even when
+    // 71.43 / 35.714285714 = 2.00004; otherwise round up to the next whole pack (review F1).
+    const wholePacks = below > 0 && toWorkOrderScale(below * stockPerPack) >= toWorkOrderScale(quantity) ? below : Math.ceil(packs);
     return {
-        packs: Math.round(packs * 100) / 100,
+        packs: toWorkOrderScale(packs),
         wholePacks,
-        quantity: Math.round(wholePacks * stockPerPack * 100) / 100,
+        quantity: toWorkOrderScale(wholePacks * stockPerPack),
     };
 }

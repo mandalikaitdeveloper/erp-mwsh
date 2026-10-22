@@ -524,6 +524,39 @@ describe("anchor override on the row", () => {
         // Anchor horizon 2: stock 300 covers M1, M2 (200) and the safety (100); the anchor needs nothing.
         expect(anchorRow.planning!.safety_stock).toBe(0);
         expect(anchorRow.planning!.recommendation_quantity).toBe(0);
+        // Review F4: the member coverage still uses the member's own 4-month horizon: 300 ÷ mean 100 = 3.
+        const memberRow = list.items.find((row) => row.rm_slug === member.slug)!;
+        expect(memberRow.planning!.effective_horizon).toBe(4);
+        expect(memberRow.planning!.anchor!.coverage_months).toBe(3);
+    });
+
+    test("review F5: the anchor total need sums unrounded months and rounds once", async () => {
+        // yield 250, 2 stock units per sheet: 251 pcs → 1.004 sheets → 2.008 per month, 3 months.
+        const { anchor, fg } = await createTesterGroup({ forecast: 251 });
+        await setForecast(fg.id, 12, 2026, 251);
+        await prisma.rmRecommendationSetting.create({ data: { group: "TESTER", need_horizon: 3, open_po_months: 3 } });
+
+        const list = await rmForecastService.get(testerQuery({ horizon: 3 }));
+        const anchorRow = list.items.find((row) => row.rm_slug === anchor.slug)!;
+
+        expect(anchorRow.planning!.monthly.slice(0, 3).map((month) => month.effective_need)).toEqual([2.01, 2.01, 2.01]);
+        // 3 × 2.008 = 6.024 → 6.02, not 3 × 2.01 = 6.03.
+        expect(anchorRow.planning!.total_need).toBe(6.02);
+        expect(anchorRow.planning!.recommendation_quantity).toBe(6.02);
+    });
+
+    test("review F4: member coverage uses the member horizon even when the anchor horizon is shorter", async () => {
+        const { anchor, member, fg } = await createTesterGroup({ forecast: 100, yieldPerUnit: 1 });
+        for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 1000);
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: member.id, total_need_horizon: 4 } });
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: anchor.id, total_need_horizon: 2 } });
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 200 } });
+
+        const list = await rmForecastService.get(testerQuery({ horizon: 4 }));
+        const memberRow = list.items.find((row) => row.rm_slug === member.slug)!;
+
+        // 200 ÷ mean(100, 100, 1000, 1000) = 0.36 months, not 200 ÷ mean(100, 100) = 2.
+        expect(memberRow.planning!.anchor!.coverage_months).toBe(0.36);
     });
 
     test("BR10: an anchor override shows anchor_overridden and changes no member row", async () => {

@@ -152,6 +152,24 @@ describe("RmSupplierCompareDialog", () => {
         expect(button.hasAttribute("disabled")).toBe(true);
     });
 
+    test("audit review F3: an ordered PO of this month blocks Add to PO and names it (BR-1)", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: "PO/2026/10/001", status: "ORDERED", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
+
+        const button = await screen.findByRole("button", { name: /add to po/i });
+        expect(screen.getByText(/sudah ada di PO PO\/2026\/10\/001 \(ORDERED\)/)).toBeTruthy();
+        expect(screen.getByText(/buat PO MANUAL/)).toBeTruthy();
+        expect(button.hasAttribute("disabled")).toBe(true);
+    });
+
+    test("audit review F3: an active draft of the same supplier still accepts the rest", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: null, status: "DRAFT", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
+
+        const button = await screen.findByRole("button", { name: /add to po/i });
+        expect(button.hasAttribute("disabled")).toBe(false);
+    });
+
     test("audit #5: a 409 allocation overflow shows the server reason, not the generic stale message", async () => {
         const { ApiClientError } = await import("@/lib/api");
         apiFetchMock.mockImplementation((path) => {

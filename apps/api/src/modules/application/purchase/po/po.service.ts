@@ -2005,25 +2005,23 @@ type SupplierMaterialPrice = {
     unitPrice: Prisma.Decimal;
 };
 
-async function fetchReservedByWorkOrder(
-    tx: Prisma.TransactionClient,
+/** Σ (allocated − cancelled) per Work Order over every PO except CANCELLED; the Work Order cap and the candidate remainder. */
+export async function fetchReservedByWorkOrder(
+    tx: Pick<Prisma.TransactionClient, "$queryRaw">,
     workOrderIds: readonly number[],
     excludePoId?: string,
 ): Promise<Map<number, Prisma.Decimal>> {
     if (workOrderIds.length === 0) return new Map();
     const ids = [...new Set(workOrderIds)];
-    const reservingStatuses = Prisma.join(
-        RESERVING_PO_STATUSES.map(
-            (status) => Prisma.sql`${status}::"PurchaseOrderStatus"`,
-        ),
-    );
+    // A RECEIVED PO already bought its allocation, so every PO except CANCELLED counts against the
+    // Work Order (audit review F2: RECEIVED was left out and let the same need be bought twice).
     const rows = await tx.$queryRaw<ReservedRow[]>(Prisma.sql`
         SELECT a.work_order_id, COALESCE(SUM(a.allocated_qty - a.cancelled_qty), 0) AS total
         FROM "po_work_order_allocations" a
         JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
         JOIN "purchase_orders" po ON po.id = poi.po_id
         WHERE a.work_order_id IN (${Prisma.join(ids)})
-          AND po.status IN (${reservingStatuses})
+          AND po.status <> 'CANCELLED'
           ${excludePoId ? Prisma.sql`AND poi.po_id <> ${excludePoId}` : Prisma.sql``}
         GROUP BY a.work_order_id
     `);
@@ -2362,6 +2360,42 @@ async function assertCommitmentPreconditions(
 
 type ValidatedDraftItem = ReturnType<typeof validateDraftItems>[number];
 
+/** BR-1 predicate: PO lines of these RM in a reserving PO dated in the calendar month of `poDate`. */
+const activePoLineWhere = (
+    rmIds: readonly string[],
+    poDate: Date,
+    excludePoId?: string,
+): Prisma.PurchaseOrderItemWhereInput => ({
+    rm_id: { in: [...rmIds] },
+    po: {
+        status: { in: [...RESERVING_PO_STATUSES] },
+        po_date: {
+            gte: new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth(), 1)),
+            lt: new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth() + 1, 1)),
+        },
+        ...(excludePoId ? { id: { not: excludePoId } } : {}),
+    },
+});
+
+/** Read-only BR-1 lookup for display: the active PO that holds each RM this month (one batched query). */
+export async function findActivePoByRm(
+    db: Pick<Prisma.TransactionClient, "purchaseOrderItem">,
+    rmIds: readonly string[],
+    poDate: Date,
+): Promise<Map<string, { slug: string; po_number: string | null; status: string; supplier_slug: string }>> {
+    if (rmIds.length === 0) return new Map();
+    const lines = await db.purchaseOrderItem.findMany({
+        where: activePoLineWhere([...new Set(rmIds)], poDate),
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        select: { rm_id: true, po: { select: { slug: true, po_number: true, status: true, supplier: { select: { slug: true } } } } },
+    });
+    const result = new Map<string, { slug: string; po_number: string | null; status: string; supplier_slug: string }>();
+    for (const line of lines) {
+        if (!result.has(line.rm_id)) result.set(line.rm_id, { slug: line.po.slug, po_number: line.po.po_number, status: line.po.status, supplier_slug: line.po.supplier.slug });
+    }
+    return result;
+}
+
 async function assertNoActivePoLineForRm(
     tx: Prisma.TransactionClient,
     rmIds: readonly string[],
@@ -2370,12 +2404,6 @@ async function assertNoActivePoLineForRm(
 ): Promise<void> {
     const ids = [...new Set(rmIds)];
     if (ids.length === 0) return;
-    const periodStart = new Date(
-        Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth(), 1),
-    );
-    const periodEnd = new Date(
-        Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth() + 1, 1),
-    );
 
     await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id
@@ -2385,14 +2413,7 @@ async function assertNoActivePoLineForRm(
     `);
 
     const existing = await tx.purchaseOrderItem.findFirst({
-        where: {
-            rm_id: { in: ids },
-            po: {
-                status: { in: [...RESERVING_PO_STATUSES] },
-                po_date: { gte: periodStart, lt: periodEnd },
-                ...(excludePoId ? { id: { not: excludePoId } } : {}),
-            },
-        },
+        where: activePoLineWhere(ids, poDate, excludePoId),
         select: { rm_name_snapshot: true, po: { select: { slug: true } } },
     });
     if (existing) {

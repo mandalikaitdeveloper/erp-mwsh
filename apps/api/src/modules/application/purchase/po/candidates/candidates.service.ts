@@ -145,11 +145,21 @@ const listCandidatesForSupplierWhere = async (
   const month = query.month ?? now.getMonth() + 1;
   const year = query.year ?? now.getFullYear();
 
-  const rows = await prisma.rMWorkOrder.findMany({
+  // Audit review F1: drop fully allocated Work Orders in SQL, before the candidate limit applies.
+  const openWorkOrders = await prisma.$queryRaw<Array<{ id: number }>>(Prisma.sql`
+    SELECT wo.id FROM "rm_work_orders" wo
+    WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
+      AND wo.quantity > COALESCE((
+        SELECT SUM(a.allocated_qty - a.cancelled_qty)
+        FROM "po_work_order_allocations" a
+        JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
+        JOIN "purchase_orders" po ON po.id = poi.po_id
+        WHERE a.work_order_id = wo.id AND po.status <> 'CANCELLED'
+      ), 0)
+  `);
+  const rows = openWorkOrders.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
-      status: { in: ["DRAFT", "APPROVED"] },
-      month,
-      year,
+      id: { in: openWorkOrders.map((row) => row.id) },
       rm: {
         deleted_at: null,
         supplier_materials: {
@@ -176,20 +186,14 @@ const listCandidatesForSupplierWhere = async (
     take: MAX_CANDIDATES,
   });
   // Audit #6: a Work Order stays a candidate while it has quantity left, whatever other PO exist.
-  // One batched query: allocated − cancelled per Work Order, over every PO that is not CANCELLED.
-  const allocatedRows = rows.length === 0 ? [] : await prisma.$queryRaw<Array<{ work_order_id: number; allocated: Prisma.Decimal }>>(Prisma.sql`
-    SELECT a.work_order_id, COALESCE(SUM(a.allocated_qty - a.cancelled_qty), 0) AS allocated
-    FROM "po_work_order_allocations" a
-    JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
-    JOIN "purchase_orders" po ON po.id = poi.po_id
-    WHERE a.work_order_id IN (${Prisma.join(rows.map((row) => row.id))})
-      AND po.status <> 'CANCELLED'
-    GROUP BY a.work_order_id
-  `);
-  const allocatedByWorkOrder = new Map(allocatedRows.map((row) => [row.work_order_id, new Prisma.Decimal(row.allocated)]));
+  // Same batched sum as the server cap, so the remainder is what add-to-draft accepts.
+  const allocatedByWorkOrder = rows.length === 0 ? new Map<number, Prisma.Decimal>() : await poService.fetchReservedByWorkOrder(prisma, rows.map((row) => row.id));
   const remainingOf = (row: (typeof rows)[number]): Prisma.Decimal =>
     Prisma.Decimal.max(0, row.quantity.sub(allocatedByWorkOrder.get(row.id) ?? 0));
   const open = rows.filter((row) => remainingOf(row).gt(0));
+  // Audit review F3: BR-1 keeps one Work Order PO per RM per month. Add to draft dates the PO today,
+  // so show which active PO of this month holds the RM; the rest goes into that PO.
+  const activePoByRm = await poService.findActivePoByRm(prisma, open.map((row) => row.rm_id), now);
 
   const corrections = open.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
     where: { month, year, rm_id: { in: open.map((row) => row.rm_id) } },
@@ -215,6 +219,7 @@ const listCandidatesForSupplierWhere = async (
       work_order_status: row.status,
       work_order_quantity: row.quantity.toNumber(),
       remaining_qty: remainingOf(row).toNumber(),
+      active_po: activePoByRm.get(row.rm_id) ?? null,
       correction: correctionByRm.get(row.rm_id) ?? null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,

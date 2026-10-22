@@ -138,3 +138,17 @@ describe("audit #14: anchor totals round once", () => {
   });
 });
 
+describe("review F5: group planning sums exact months and rounds once", () => {
+  test("three months of 1.004 KG give total 3.01, not 3 × 1.00", () => {
+    const result = calculateGroupPlanning([1, 1, 1], [null, null, null], 3, 0, 0, 0, [1.004, 1.004, 1.004]);
+    expect(result.totalNeed).toBe(3.01);
+    expect(result.recommendation).toBe(3.01);
+    expect(result.effective).toEqual([1, 1, 1]);
+  });
+
+  test("an override month uses the override, other months the exact source", () => {
+    const result = calculateGroupPlanning([1, 1], [5, null], 2, 0, 0, 0, [1.004, 1.004]);
+    expect(result.totalNeed).toBe(6);
+  });
+});
+

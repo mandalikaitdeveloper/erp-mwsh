@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
+import { Pool, type PoolClient } from "pg";
 import prisma from "../../../config/prisma.js";
+import { env } from "../../../config/env.js";
 import {
     resetPlanningOverride,
     savePlanningOverride,
@@ -33,6 +35,17 @@ async function createRm(suffix: string, options: { isOthers?: boolean } = {}) {
             is_others: options.isOthers ?? false,
         },
     });
+}
+
+async function waitForLockWait(connection: PoolClient): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+        const { rows } = await connection.query(
+            "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()",
+        );
+        if (rows.length > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error("the override never waited on the anchor lock");
 }
 
 async function finalize(rmId: string) {
@@ -124,6 +137,47 @@ describe("savePlanningOverride / resetPlanningOverride", () => {
 
         await savePlanningOverride(prisma, { rm_slug: outsider.slug, month: PERIOD.month, year: PERIOD.year, quantity: 5 }, ACTOR);
         expect(await prisma.rMNeedOverride.count({ where: { rm_id: outsider.id } })).toBe(1);
+    });
+
+    test("review F6: a member override waits for an in-flight finalize of its anchor and then rejects", async () => {
+        const anchor = await createRm("G2-ANCHOR");
+        const member = await createRm("G2-MEMBER");
+        await prisma.rmAnchorGroup.create({
+            data: {
+                name: "RMMT group B", anchor_unit_label: "lembar", units_per_pack: 100,
+                stock_per_anchor_unit: new Prisma.Decimal(1),
+                items: { create: [
+                    { rm_id: anchor.id, role: "ANCHOR" },
+                    { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(10) },
+                ] },
+            },
+        });
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: anchor.id, month: PERIOD.month, year: PERIOD.year, status: "DRAFT",
+                base_forecast: new Prisma.Decimal(0), final_forecast: new Prisma.Decimal(0),
+                forecast_for: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
+                generated_in: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 1)),
+            },
+        });
+        // A second real connection plays the finalize: it holds the anchor row lock, then commits FINALIZED.
+        const finalizer = new Pool({ connectionString: env.DATABASE_URL, max: 1 });
+        const connection = await finalizer.connect();
+        let outcome: PromiseSettledResult<unknown>;
+        try {
+            await connection.query("BEGIN");
+            await connection.query("SELECT id FROM rm_forecasts WHERE rm_id = $1 AND month = $2 AND year = $3 FOR UPDATE", [anchor.id, PERIOD.month, PERIOD.year]);
+            const pending = Promise.allSettled([savePlanningOverride(prisma, { rm_slug: member.slug, month: PERIOD.month, year: PERIOD.year, quantity: 5 }, ACTOR)]);
+            await waitForLockWait(connection);
+            await connection.query("UPDATE rm_forecasts SET status = 'FINALIZED' WHERE rm_id = $1 AND month = $2 AND year = $3", [anchor.id, PERIOD.month, PERIOD.year]);
+            await connection.query("COMMIT");
+            [outcome] = await pending;
+        } finally {
+            connection.release();
+            await finalizer.end();
+        }
+        expect(outcome.status).toBe("rejected");
+        expect(await prisma.rMNeedOverride.count({ where: { rm_id: member.id } })).toBe(0);
     });
 
     test("unknown RM is a not-found error", async () => {

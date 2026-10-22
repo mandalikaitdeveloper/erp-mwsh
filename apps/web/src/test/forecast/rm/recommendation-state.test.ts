@@ -40,6 +40,15 @@ describe("anchorPackSuggestion (audit #5)", () => {
         expect(anchorPackSuggestion(100, undefined)).toBeNull();
     });
 
+    test("review F1: a rounded pack quantity stays the same pack count when computed again", () => {
+        // 50 KG → 2 packs = 71.43 KG; 71.43 / 35.714285714 = 2.00004 must stay 2 packs, not 3.
+        const first = anchorPackSuggestion(50, 35.714285714)!;
+        expect(first).toEqual({ packs: 1.4, wholePacks: 2, quantity: 71.43 });
+        expect(anchorPackSuggestion(first.quantity, 35.714285714)).toEqual({ packs: 2, wholePacks: 2, quantity: 71.43 });
+        // 22 packs = 785.71 also stays 22 packs.
+        expect(anchorPackSuggestion(785.71, 35.714285714)?.wholePacks).toBe(22);
+    });
+
     test("an exact multiple stays the same", () => {
         expect(anchorPackSuggestion(200, 100)).toEqual({ packs: 2, wholePacks: 2, quantity: 200 });
     });

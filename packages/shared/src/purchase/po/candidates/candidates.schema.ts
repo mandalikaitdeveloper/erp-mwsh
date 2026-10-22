@@ -36,6 +36,9 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   work_order_status: z.enum(["DRAFT", "APPROVED"]), work_order_quantity: z.number().nonnegative(),
   // Additive: Work Order quantity not yet allocated to a non-cancelled PO; the most add-to-draft accepts.
   remaining_qty: z.number().nonnegative().optional(),
+  // Additive: an active PO of this month already holds this RM (BR-1, one Work Order PO per RM per month).
+  // Add the rest to that PO instead of a new draft. Null when none.
+  active_po: z.object({ slug: z.string(), po_number: z.string().nullable(), status: z.string(), supplier_slug: z.string() }).nullable().optional(),
   correction: ResponsePurchaseRmCandidateCorrectionSchema,
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
   // Preferred-supplier price so the bucket page can show estimated totals.

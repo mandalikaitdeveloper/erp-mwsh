@@ -42,6 +42,8 @@ describe("canonical purchase RM candidate contract", () => {
     };
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, remaining_qty: 6 }).remaining_qty).toBe(6);
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, remaining_qty: -1 }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, active_po: { slug: "po-a", po_number: null, status: "ORDERED", supplier_slug: "sup-a" } }).active_po?.slug).toBe("po-a");
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, active_po: null }).active_po).toBeNull();
   });
 
   test("candidate add-to-draft accepts a 4-decimal master price and rejects a fifth decimal", () => {

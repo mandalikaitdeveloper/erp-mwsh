@@ -19,7 +19,16 @@ Non-goals: a migration, a new endpoint, a new permission key, a change of the Ke
 | C2 | be | service | `purchase/po/candidates/candidates.service.ts`: candidate while `remaining_qty > 0` (one batched query); anchor `stock_per_pack` | `backend-testing` | D04, N1 | RED 5 fail → purchase 499 pass | done (#6) |
 | C3 | fe | ui | compare dialog: qty cap = remainder, reason text, 409 overflow message (`apiErrorCode` moved to `src/lib/api.ts`); WO dialog: pack conversion and "Bulatkan ke N pack"; rate estimate note in list, panel, print | `frontend-forms`, `frontend-ui` | FA02, FU01 | RED → purchase UI 269 pass, forecast UI | done (#5, #7) |
 | D | docs | docs | purchase PRD + business-flow (#17), PO API docs, forecast API docs, anchor-group README/flow/ui, lessons L021–L025 from `25882393` (#19) | `module-documentation` | – | review of the diff | done |
-| R | review | CODE | whole branch against `main` | `backend-code-review`, `frontend-code-review` | – | Codex read-only, cap 2 | pending |
+| E | be + fe | fix | review r1 findings: one reserved sum for list and cap (RECEIVED counts), filter before limit, `active_po` (BR-1), member coverage horizon, round-once totals, held-lock tests, repeat pack rounding, messages, docs | `bug-fix` | D12, T07, FQ01 | RED per finding, suites | done |
+| R | review | CODE | whole branch against `main` | `backend-code-review`, `frontend-code-review` | – | Codex read-only, cap 2 | r1 REVISE; r2 pending |
+
+### Audit items without a code change
+
+| # | Item | Disposition | Evidence |
+|---|---|---|---|
+| 8 | Recommendation cell `Math.round` vs WO default 2 decimals | Fixed together with #15 in `46d81473`: the cell shows 2 decimals | `recommendation-columns.test.tsx` "shows the recommendation with 2 decimals" |
+| 18 | WO approval needs all four rates; a missing JPY locks an older snapshot | No change. Dev has 14 IDR suppliers only and 1 snapshot, with JPY set; the BI worker writes all four rates together (`exchange-rate.worker.ts:73`). The rule is the approved rate-lock design | `docs/superpowers/specs/2026-10-11-rm-work-order-rate-lock-design.md` |
+| KT+KA "bought twice" | Not a bug: a KT Work Order is the cutting order to the local producer (user, 2026-10-22) | README decisions |
 
 ## Execution Context
 
@@ -32,4 +41,5 @@ Mode: 1 (full execution, user 2026-10-22). Roster: builder Claude (this session)
 | BUILD | A | `0e7ee622` | forecast + purchase tests | 0 | 1586 pass |
 | BUILD | B | `46d81473` | api test (full), web gate | 0 | 3911 pass; web ui 1128/1129 (`qc/handover/handover-receive-dialog` fails on `main` too) |
 | BUILD | D (#19) | `32b992fa` | lessons check | 0 | 26 entries |
-| BUILD | C1–C3, D | (this commit) | all gates; api test (full); web ui | 0 except web ui | api 3915 pass; web ui 1132/1133 (same `qc/handover` failure as `main`) |
+| BUILD | C1–C3, D | `3101f15e` | all gates; api test (full); web ui | 0 except web ui | api 3915 pass; web ui 1132/1133 (same `qc/handover` failure as `main`) |
+| FIX | E (review r1) | (this commit) | all gates; api test (full); web ui | 0 except web ui | api 3925 pass; web ui same `qc/handover` failure as `main` |

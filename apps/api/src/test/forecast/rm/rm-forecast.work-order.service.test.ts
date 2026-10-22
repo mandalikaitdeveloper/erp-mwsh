@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Pool } from "pg";
 import prisma from "../../../config/prisma.js";
+import { env } from "../../../config/env.js";
 import {
     listWorkOrders,
     resetWorkOrder,
@@ -79,6 +81,37 @@ describe("Work Order on a finalized period", () => {
         const row = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: draft.id! } });
         expect(row.quantity.toNumber()).toBe(10);
         expect(row.status).toBe("DRAFT");
+    });
+
+    test("review F6: a Work Order save waits for an in-flight finalize and then rejects", async () => {
+        await prisma.rMForecast.create({
+            data: {
+                rm_id: RM_ID, month: 4, year: 2026, status: "DRAFT", base_forecast: 0, final_forecast: 0,
+                forecast_for: new Date(Date.UTC(2026, 3, 1)), generated_in: new Date(Date.UTC(2026, 3, 1)),
+            },
+        });
+        const finalizer = new Pool({ connectionString: env.DATABASE_URL, max: 1 });
+        const connection = await finalizer.connect();
+        let outcome: PromiseSettledResult<unknown>;
+        try {
+            await connection.query("BEGIN");
+            await connection.query("SELECT id FROM rm_forecasts WHERE rm_id = $1 AND month = 4 AND year = 2026 FOR UPDATE", [RM_ID]);
+            const pending = Promise.allSettled([saveWorkOrder({ rm_slug: RM_SLUG, month: 4, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR)]);
+            for (let attempt = 0; attempt < 200; attempt += 1) {
+                const { rows } = await connection.query("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()");
+                if (rows.length > 0) break;
+                if (attempt === 199) throw new Error("the Work Order save never waited on the period lock");
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            }
+            await connection.query("UPDATE rm_forecasts SET status = 'FINALIZED' WHERE rm_id = $1 AND month = 4 AND year = 2026", [RM_ID]);
+            await connection.query("COMMIT");
+            [outcome] = await pending;
+        } finally {
+            connection.release();
+            await finalizer.end();
+        }
+        expect(outcome.status).toBe("rejected");
+        expect(await prisma.rMWorkOrder.count({ where: { rm_id: RM_ID, month: 4, year: 2026 } })).toBe(0);
     });
 
     test("a finalized other month does not block the Work Order", async () => {

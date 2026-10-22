@@ -207,6 +207,7 @@ export function RmCandidatesList({
                 workOrderStatus={selectedCandidate?.work_order_status}
                 workOrderQuantity={selectedCandidate?.work_order_quantity}
                 remainingQty={selectedCandidate?.remaining_qty}
+                activePo={selectedCandidate?.active_po ?? null}
                 correction={selectedCandidate?.correction ?? null}
                 uom={selectedCandidate?.uom}
                 month={selectedCandidate?.month}
