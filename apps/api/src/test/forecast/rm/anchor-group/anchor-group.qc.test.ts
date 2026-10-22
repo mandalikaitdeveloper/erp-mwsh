@@ -77,6 +77,20 @@ describe("Kertas Tester member RM in QC (README handover-to-fg BR11)", () => {
         expect(source.get(memberRmId)!.anchor!.inQc).toBe(0);
     });
 
+    test("BR11: a later outflow of the lot does not change the month snapshot", async () => {
+        const ctx = await seedKtContext({ ordered: [100] });
+        const { lotSlug } = await receiveAndCount(ctx, 100);
+        const memberRmId = ctx.po.rm_ids[0]!;
+        const anchor = await groupOf(memberRmId, ctx.fgIds[0]!, 1, 400);
+        // A handover in a later month empties the lot; the snapshot of the read month keeps 100.
+        await prisma.qCLot.update({ where: { slug: lotSlug }, data: { hold_qty: 0, handed_over_qty: 100 } });
+        const received = jakartaPeriod();
+
+        const source = await loadRmPlanningSource(prisma, [anchor.id, memberRmId], { month: received.getUTCMonth() + 1, year: received.getUTCFullYear(), horizon: 2 });
+
+        expect(source.get(memberRmId)!.anchor!.inQc).toBe(100);
+    });
+
     test("BR11: member RM in QC of kind RM is not counted", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
         await receiveAndCount(ctx, 100);

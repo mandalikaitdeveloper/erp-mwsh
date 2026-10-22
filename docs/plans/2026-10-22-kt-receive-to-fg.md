@@ -60,4 +60,5 @@ Notes:
 | MERGE | main #159 | `63dc3154` | merge origin/main | 0 | one conflict in rm-forecast.read.shared.ts resolved |
 | BUILD | T7 | `0bba7a73` | forecast tests, api gate | 0 | in-QC loaders, report column |
 | FIX | #159 tests | `572f9331` | forecast tests | 0 | 1112 pass (four tests aligned to PR #159 rules, user request) |
-
+| CODE r1 | – | `6e3914b9` | codex read-only | 0 | REVISE BE F1–F2, FE F1–F2; fixed in `dfc0e749`, `docs/reviews/2026-10-22-kt-receive-to-fg-code-r1.md` |
+| CODE r2 | – | `dfc0e749` | codex read-only | 0 | REVISE F1 (past-month snapshot); fixed after cap, `docs/reviews/2026-10-22-kt-receive-to-fg-code-r2.md` |
