@@ -19,6 +19,7 @@ import {
     leadTimeFactor,
     resolveFinalForecast,
     resolveMae,
+    roundForecastQuantity,
     safetyStockQty,
     safetyStockRatio,
     systemRatio,
@@ -33,6 +34,7 @@ import {
 } from "./rm-forecast.types.shared.js";
 import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
 import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
+import { fetchDirectIssuanceMap } from "./rm-forecast.issuance.shared.js";
 
 export type RunForecastRmRequest = Pick<
     RequestForecastRmDTO,
@@ -47,8 +49,7 @@ const FORECAST_HISTORY_MONTHS = 14;
 
 export type ForecastRmSkipReason =
     | "NO_ANCHOR_ISSUANCE"
-    | "SYSTEM_RATIO_OUT_OF_RANGE"
-    | "NO_PREFERRED_SUPPLIER";
+    | "SYSTEM_RATIO_OUT_OF_RANGE";
 
 export type BatchRmRow = {
     rm_id: string;
@@ -134,31 +135,28 @@ export const prepareRmRunCandidates = ({
             continue;
         }
 
+        // An RM without a preferred supplier lead time still runs; it gets no lead-time adjustment.
         const leadTimeDays = leadTimeMap.get(rm.id);
-        if (leadTimeDays === undefined) {
-            skippedRmIds.push(rm.barcode ?? rm.id);
-            skippedReasons.set(rm.barcode ?? rm.id, "NO_PREFERRED_SUPPLIER");
-            continue;
-        }
 
         const firstNonZero = rawHistory.findIndex((v) => v > 0);
         const engineHistory = firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
         const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
 
-        const { forecasted, modelActuallyUsed, mae: engineMae, mape: engineMape } = runForecastEngine(
+        const { forecasted: rawForecasted, modelActuallyUsed, mae: engineMae, mape: engineMape } = runForecastEngine(
             modelUsed,
             engineHistory.length >= 2 ? engineHistory : [0, 0],
             horizon,
             { selectionMetric, mapeThreshold, metricMode: "ROLLING" },
         );
 
+        const forecasted = rawForecasted.map(roundForecastQuantity);
         const firstForecastVal = forecasted[0] ?? 0;
         const mae = resolveMae(engineMae, firstForecastVal, lastActual);
         const mape = engineMape !== null && Number.isFinite(engineMape) ? engineMape : null;
 
         const zValue = zValueMap.get(rm.id)
             ?? Number(rm.forecast_param?.z_value ?? DEFAULT_RM_Z_VALUE);
-        const ltFactor = leadTimeFactor(useLeadTime, leadTimeDays);
+        const ltFactor = leadTimeDays === undefined ? 1 : leadTimeFactor(useLeadTime, leadTimeDays);
         const ssQty = fgForecastActive ? safetyStockQty(zValue, mae, ltFactor) : 0;
         const totalFc = forecasted.reduce((a, b) => a + b, 0);
         const ssRatio = fgForecastActive ? safetyStockRatio(ssQty, firstForecastVal) : 0;
@@ -198,7 +196,7 @@ export const prepareRmRunCandidates = ({
             ss_qty: Number.isFinite(ssQty) ? ssQty : 0,
             ss_ratio: Number.isFinite(ssRatio) ? ssRatio : 0,
             z_value: zValue,
-            lead_time_used: leadTimeDays,
+            lead_time_used: leadTimeDays ?? null,
             total_forecast: totalFc,
             avg_forecast: firstForecastVal,
         });
@@ -233,7 +231,7 @@ export const findEligibleRmsForRun = async (
     db: RmRunLookupDb,
     rmSlug: string | undefined,
 ): Promise<{ rms: SelectedRM[]; skippedRmIds: string[] }> => {
-    const activeWhere = { deleted_at: null, is_others: false };
+    const activeWhere = { deleted_at: null };
     if (rmSlug) {
         return {
             rms: await db.rawMaterial.findMany({
@@ -260,7 +258,6 @@ export const findEligibleRmsForRun = async (
         SELECT id
         FROM "raw_materials"
         WHERE deleted_at IS NULL
-          AND is_others = false
         ORDER BY id ASC
     `;
     const rms: SelectedRM[] = [];
@@ -292,17 +289,17 @@ export const resolveEmptyBatchOutcome = ({
     skippedReasons,
     anchor,
 }: ResolveEmptyBatchOutcomeArgs): ResponseForecastRmRunDTO => {
-    const allRatioOverflow = skippedRmIds.every(
+    const ratioOverflowCount = skippedRmIds.filter(
         (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
-    );
-    const allNoPreferredSupplier = skippedRmIds.every(
-        (code) => skippedReasons.get(code) === "NO_PREFERRED_SUPPLIER",
-    );
-    const message = allRatioOverflow
+    ).length;
+    const noUsageCount = skippedRmIds.filter(
+        (code) => skippedReasons.get(code) === "NO_ANCHOR_ISSUANCE",
+    ).length;
+    const message = ratioOverflowCount === skippedRmIds.length
         ? `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedRmIds.length} RM)`
-        : allNoPreferredSupplier
-          ? `Semua RM dilewati karena tidak ada supplier utama (preferred) dengan lead time (${skippedRmIds.length} RM)`
-          : `Tidak ada penjualan RM dari BOM (anchor ${anchor.month}/${anchor.year})`;
+        : noUsageCount === skippedRmIds.length
+          ? `Tidak ada pemakaian RM dari BOM atau RM issuance (anchor ${anchor.month}/${anchor.year})`
+          : `Tidak ada RM yang bisa di-run: ${noUsageCount} RM tanpa pemakaian di anchor ${anchor.month}/${anchor.year}, ${ratioOverflowCount} RM dengan system ratio di luar batas`;
 
     if (isTargetedRun) throw new BadRequestError(message);
 
@@ -361,9 +358,9 @@ export const processRmRunChunk = async ({
     fgForecastActive,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
     const lockedRms = await tx.$queryRaw<
-        Array<{ id: string; deleted_at: Date | null; is_others: boolean }>
+        Array<{ id: string; deleted_at: Date | null }>
     >`
-        SELECT id, deleted_at, is_others
+        SELECT id, deleted_at
         FROM "raw_materials"
         WHERE id IN (${Prisma.join(chunkRmIds)})
         ORDER BY id ASC
@@ -371,7 +368,7 @@ export const processRmRunChunk = async ({
     `;
     const eligibleRmIds = new Set(
         lockedRms
-            .filter((rm) => rm.deleted_at === null && !rm.is_others)
+            .filter((rm) => rm.deleted_at === null)
             .map((rm) => rm.id),
     );
     const concurrentlySkippedRmIds = chunkRmIds.filter((id) => !eligibleRmIds.has(id));
@@ -431,8 +428,8 @@ export const processRmRunChunk = async ({
         const seed = safetyStockSeeds.get(r.rm_id)!;
         const baseSsRatio = fgForecastActive ? Math.round(seed.ss_ratio * 100) / 100 : 0;
         const addSsRatio = fgForecastActive ? (addSsRatioByRm.get(r.rm_id) ?? 0) : 0;
-        const finalForecast = resolveFinalForecast(r.is_actionable, base, baseSsRatio, addSsRatio, addRatio);
-        const needProduce = calculateNeedProduce(r.is_actionable, finalForecast, r.current_stock);
+        const finalForecast = roundForecastQuantity(resolveFinalForecast(r.is_actionable, base, baseSsRatio, addSsRatio, addRatio));
+        const needProduce = roundForecastQuantity(calculateNeedProduce(r.is_actionable, finalForecast, r.current_stock));
         needProduceByPeriod.set(`${r.rm_id}|${r.year}|${r.month}`, needProduce);
         return {
             rm_id: r.rm_id,
@@ -572,6 +569,20 @@ const getRunSetting = async (
         : { use_lead_time: false, fg_forecast_active: true, auto_mape_threshold: null };
 };
 
+// Regular RM read their usage from FG issuance through the BOM; Others RM have
+// no recipe and read their own RM issuance.
+const fetchRmUsageMap = async (
+    db: ForecastRmRunDb,
+    rms: SelectedRM[],
+    periods: ForecastRmPeriod[],
+): Promise<Map<string, number>> => {
+    const [bomMap, issuanceMap] = await Promise.all([
+        fetchBomSalesMap(db, rms.filter((rm) => !rm.is_others).map((rm) => rm.id), periods),
+        fetchDirectIssuanceMap(db, rms.filter((rm) => rm.is_others).map((rm) => rm.id), periods),
+    ]);
+    return new Map([...bomMap, ...issuanceMap]);
+};
+
 export const runRmForecast = async (
     db: ForecastRmRunDb,
     body: RunForecastRmRequest,
@@ -609,7 +620,7 @@ export const runRmForecast = async (
 
     const [issuanceRows, currentStockRows, existingForecasts, setting, preferredSuppliers, forecastParams] =
         await Promise.all([
-            fetchBomSalesMap(db, rmIds, histPeriods),
+            fetchRmUsageMap(db, rms, histPeriods),
             loadOperationalRmStock(db, rmIds, start_month, start_year),
             db.rMForecast.findMany({
                 where: {

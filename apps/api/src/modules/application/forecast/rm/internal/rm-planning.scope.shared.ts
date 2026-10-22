@@ -4,7 +4,12 @@ import type {
     RmPlanningGroupDTO,
     RmPlanningVisibilityDTO,
 } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { resolvePlanningGroup, type PreferredSupplierGroupRow } from "./rm-planning.utils.js";
+import {
+    FRAGRANCE_OIL_CATEGORY_SLUG,
+    resolveFallbackPlanningGroup,
+    resolvePlanningGroup,
+    type PreferredSupplierGroupRow,
+} from "./rm-planning.utils.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
 import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import { BOM_ELIGIBLE_FG_STATUSES } from "../../recipe/recipe-bom.shared.js";
@@ -72,7 +77,8 @@ const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
 /**
  * Default-order join: per-RM demand derived from the latest FG-issuance month,
  * exploded through the recipe exactly like `fetchBomSalesMap` (ACTIVE, non-deleted
- * FG; `use_size_calc` applies the FG size). Expressed as SQL so the page stays
+ * FG; `use_size_calc` applies the FG size). Others RM add their latest-month RM
+ * issuance instead (they have no recipe). Expressed as SQL so the page stays
  * database-paginated. Empty/missing issuance ⇒ every demand is NULL (order falls
  * back to base.id); the latest month is resolved by self-subquery.
  */
@@ -92,14 +98,23 @@ const LATEST_DEMAND_JOIN = Prisma.sql`
             GROUP BY fi.fg_id
         ) iss ON iss.fg_id = ri.fg_id
         GROUP BY ri.rm_id
+        UNION ALL
+        SELECT ris.rm_id, SUM(ris.qty) AS demand_qty
+        FROM rm_issuances ris
+        JOIN raw_materials orm ON orm.id = ris.rm_id AND orm.is_others = true
+        WHERE (ris.year, ris.month) = (
+            SELECT year, month FROM rm_issuances ORDER BY year DESC, month DESC LIMIT 1
+        )
+        GROUP BY ris.rm_id
     ) demand ON demand.rm_id = base.id
 `;
 
 /**
- * Resolve the regular-RM page scope. Supplier grouping, visibility, search and
+ * Resolve the RM page scope (regular and Others RM). Supplier grouping, visibility, search and
  * status filters are applied before ordering/pagination. The supplier
- * classification only assigns a group when exactly one valid preferred supplier
- * exists — otherwise the RM stays in All and out of every group.
+ * classification assigns a group when exactly one valid preferred supplier
+ * exists. An RM with no preferred supplier gets the category default
+ * (`resolveFallbackPlanningGroup`); several preferred suppliers keep the RM in All only.
  *
  * Database-side pagination is used for every sort mode except active
  * `need_produce`, whose FG-BOM anchor source is not SQL-expressible and is
@@ -145,21 +160,25 @@ export const fetchRmPlanningScope = async (
         group_items AS (${itemRows}),
         base AS (
             SELECT rm.id, rm.name, rm.barcode, rm.updated_at,
-                CASE WHEN gi.rm_id IS NOT NULL THEN 'TESTER' ELSE p.preferred_group END AS planning_group,
+                CASE WHEN gi.rm_id IS NOT NULL THEN 'TESTER'
+                     WHEN p.raw_material_id IS NOT NULL THEN p.preferred_group
+                     WHEN cat.slug = ${FRAGRANCE_OIL_CATEGORY_SLUG} THEN 'FFO'
+                     ELSE 'FP_IMPORT' END AS planning_group,
                 gi.group_name, COALESCE(gi.role, 2) AS group_role,
                 COALESCE(v.hidden, false) AS hidden,
                 rmf.status AS rm_status,
                 COALESCE(rmf.need_produce, ss.need_produce, 0) AS persisted_need
             FROM raw_materials rm
             LEFT JOIN preferred p ON p.raw_material_id = rm.id
+            LEFT JOIN raw_mat_categories cat ON cat.id = rm.raw_mat_categories_id
             LEFT JOIN visibility v ON v.rm_id = rm.id
             LEFT JOIN group_items gi ON gi.rm_id = rm.id
             LEFT JOIN rm_forecasts rmf
                 ON rmf.rm_id = rm.id AND rmf.year = ${anchor.year} AND rmf.month = ${anchor.month}
             LEFT JOIN rm_safety_stocks ss
                 ON ss.rm_id = rm.id AND ss.year = ${anchor.year} AND ss.month = ${anchor.month}
-            WHERE rm.deleted_at IS NULL AND rm.is_others = false
-            ${input.activeMode || input.group !== undefined ? Prisma.sql`AND (COALESCE(gi.eligible, false) OR EXISTS (
+            WHERE rm.deleted_at IS NULL
+            ${input.activeMode || input.group !== undefined ? Prisma.sql`AND (rm.is_others OR COALESCE(gi.eligible, false) OR EXISTS (
                 SELECT 1 FROM fg_recipe_items ri
                 JOIN finish_goods fg ON fg.id = ri.fg_id
                 WHERE ri.rm_id = rm.id AND fg.deleted_at IS NULL
@@ -278,6 +297,12 @@ export const fetchPlanningGroupMap = async (
         orderBy: { id: "asc" },
     });
 
+    const categories = await db.rawMaterial.findMany({
+        where: { id: { in: rmIds } },
+        select: { id: true, raw_mat_category: { select: { slug: true } } },
+    });
+    const categorySlugByRm = new Map(categories.map((row) => [row.id, row.raw_mat_category?.slug ?? null]));
+
     const byRm = new Map<string, PreferredSupplierGroupRow[]>();
     for (const row of rows) {
         const list = byRm.get(row.raw_material_id) ?? [];
@@ -288,9 +313,11 @@ export const fetchPlanningGroupMap = async (
         (await loadValidAnchorGroups(db, rmIds)).flatMap((group) => [group.anchorRmId, ...group.members.map((member) => member.rm_id)]),
     );
     for (const rmId of rmIds) {
-        const group = resolvePlanningGroup(byRm.get(rmId) ?? []);
+        const preferred = byRm.get(rmId) ?? [];
+        const group = resolvePlanningGroup(preferred);
+        const plannedGroup = preferred.length === 0 ? resolveFallbackPlanningGroup(categorySlugByRm.get(rmId)) : group;
         // BR11: TESTER wins over the supplier group; the supplier priority flag stays true to the supplier data.
-        result.set(rmId, { group: testerRmIds.has(rmId) ? "TESTER" : group, supplierPriorityValid: group !== null });
+        result.set(rmId, { group: testerRmIds.has(rmId) ? "TESTER" : plannedGroup, supplierPriorityValid: group !== null });
     }
     return result;
 };

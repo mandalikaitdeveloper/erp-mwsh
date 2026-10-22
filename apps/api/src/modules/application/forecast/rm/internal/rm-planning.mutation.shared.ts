@@ -28,28 +28,25 @@ export type PlanningVisibilityRequest = Required<
     Pick<RequestRmPlanningDTO, "rm_slugs" | "month" | "year" | "hidden">
 >;
 
-type LockedRmRow = { id: string; is_others: boolean };
+type LockedRmRow = { id: string };
 
 /**
- * Lock the selected regular RMs in deterministic id order. Missing/deleted RMs
- * and Others RMs fail the whole request — no partial write reaches the DB.
+ * Lock the selected RMs (regular and Others) in deterministic id order. Missing
+ * or deleted RMs fail the whole request — no partial write reaches the DB.
  */
-const lockRegularRms = async (
+const lockPlanningRms = async (
     tx: Prisma.TransactionClient,
     slugs: string[],
 ): Promise<string[]> => {
     const unique = [...new Set(slugs)];
     const rows = await tx.$queryRaw<LockedRmRow[]>(Prisma.sql`
-        SELECT id, is_others FROM raw_materials
+        SELECT id FROM raw_materials
         WHERE slug IN (${Prisma.join(unique)}) AND deleted_at IS NULL
         ORDER BY id
         FOR UPDATE
     `);
     if (rows.length !== unique.length) {
         throw new NotFoundError("Satu atau lebih RM tidak ditemukan / sudah dihapus");
-    }
-    if (rows.some((row) => row.is_others)) {
-        throw new BadRequestError("Aksi perencanaan hanya berlaku untuk RM reguler");
     }
     return rows.map((row) => row.id);
 };
@@ -92,7 +89,7 @@ export const setPlanningHorizon = async (
 ): Promise<ResponseForecastRmCountDTO> => {
     const horizon = Number(body.total_need_horizon);
     return db.$transaction(async (tx) => {
-        const rmIds = await lockRegularRms(tx, body.rm_slugs);
+        const rmIds = await lockPlanningRms(tx, body.rm_slugs);
         // Insert missing params first, then normalize every selected RM to the
         // requested horizon in one statement — no awaited upsert loop.
         await tx.rawMaterialForecastParam.createMany({
@@ -118,7 +115,7 @@ export const savePlanningOverride = async (
     try {
         return await db.$transaction(
             async (tx) => {
-                const rmIds = await lockRegularRms(tx, [body.rm_slug]);
+                const rmIds = await lockPlanningRms(tx, [body.rm_slug]);
                 const rmId = rmIds[0]!;
                 await lockForecastStatus(tx, rmId, month, year);
                 await tx.rMNeedOverride.upsert({
@@ -145,7 +142,7 @@ export const resetPlanningOverride = async (
     try {
         return await db.$transaction(
             async (tx) => {
-                const rmIds = await lockRegularRms(tx, [body.rm_slug]);
+                const rmIds = await lockPlanningRms(tx, [body.rm_slug]);
                 const rmId = rmIds[0]!;
                 await lockForecastStatus(tx, rmId, month, year);
                 await tx.rMNeedOverride.deleteMany({ where: { rm_id: rmId, month, year } });
@@ -167,7 +164,7 @@ export const setPlanningVisibility = async (
     const year = Number(body.year);
     return db.$transaction(async (tx) => {
         // RM row locks serialise concurrent hide/show of the same RMs.
-        const rmIds = await lockRegularRms(tx, body.rm_slugs);
+        const rmIds = await lockPlanningRms(tx, body.rm_slugs);
         // Visibility is independent of Work Orders: an RM without one can be hidden too.
         if (body.hidden) {
             await tx.rMPlanningVisibility.createMany({
