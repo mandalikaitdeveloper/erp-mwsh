@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn, formatQuantity } from "@/lib/utils";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
-import { RM_ANCHOR_ROLE_LABELS } from "../anchor-role.labels";
+import { RM_ANCHOR_ROLE_LABELS, anchorFgStockUnit, anchorStockLabel, stockUnitLabel } from "../anchor-role.labels";
 import { formatRmQuantity, planningNeedCells } from "../recommendation-state";
 import type { getForecastRmColumns } from "./columns";
 import { FormulaHint } from "./column-cells";
@@ -94,11 +94,15 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     const anchorMetricColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
         { id: "anchor_sheets", header: "Lembar", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.sheets ?? null} /> },
         { id: "anchor_packs", header: "Pack", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.packs ?? null} /> },
-        { id: "anchor_paired_fg_stock", header: "Stok FG pasangan", cell: ({ row }) => <Quantity value={row.original.planning?.anchor?.paired_fg_stock ?? null} /> },
+        { id: "anchor_paired_fg_stock", header: "Stok FG pasangan", cell: ({ row }) => {
+            const anchor = row.original.planning?.anchor;
+            if (!anchor) return <Quantity value={null} />;
+            return <span className="inline-flex items-baseline gap-1"><Quantity value={anchor.paired_fg_stock} /><span className="text-[9px] text-muted-foreground">{anchorFgStockUnit(anchor.role, "lembar")}</span></span>;
+        } },
         { id: "anchor_minimum_order", header: "Minimum beli", cell: ({ row }) => {
             const anchor = row.original.planning?.anchor;
             if (anchor?.role !== "ANCHOR" || anchor.minimum_order_packs == null || anchor.minimum_order_stock_quantity == null) return null;
-            return <span className="text-xs tabular-nums">{formatQuantity(anchor.minimum_order_packs)} pack · {formatQuantity(anchor.minimum_order_stock_quantity)} satuan stok RM</span>;
+            return <span className="text-xs tabular-nums">{formatQuantity(anchor.minimum_order_packs)} pack · {formatQuantity(anchor.minimum_order_stock_quantity)} {stockUnitLabel(row.original.uom)}</span>;
         } },
     ] : [];
     const anchorCoverageColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
@@ -124,7 +128,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "recipe_safety_stock_avg", header: () => <span className="flex items-center text-[9px] uppercase">Safety Stock<FormulaHint title="Safety Stock" formula="Safety Stock dasar dari planning aktif" description="Nilai sesuai sumber Forecast aktif; tidak menghitung ulang engine atau BOM di frontend." /></span>, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.planning?.safety_stock ?? row.original.effective_safety_stock)}</span> },
         { id: "safety_stock_outlet", header: () => <FormulaHeader title="SS Outlet" formula="SS Outlet = Σ(SS Outlet FG × konversi BOM)" description="Safety Stock Outlet dikonversi menjadi satuan bahan melalui resep. Nilai berasal dari backend." />, cell: ({ row }) => <Quantity value={row.original.planning?.safety_stock_outlet ?? row.original.safety_stock_outlet ?? null} /> },
         { id: "total_safety_stock", header: () => <FormulaHeader title="Total Safety Stock" formula="Total Safety Stock = Safety Stock dasar + SS Outlet" description="Total stok pengaman yang disisihkan satu kali dalam Net Stock dan rekomendasi." />, cell: ({ row }) => <Quantity value={row.original.planning?.total_safety_stock ?? row.original.total_safety_stock ?? null} /> },
-        { id: "net_stock", header: () => <FormulaHeader title="Net Stock" formula="Net Stock = Stok fisik − Total Safety Stock" description="Stok yang tersedia setelah menyisihkan Total Safety Stock. Nilainya dapat negatif." />, cell: ({ row }) => <div><Quantity value={row.original.net_stock} danger={row.original.net_stock < 0} /><p className="text-[9px] text-muted-foreground">Stok fisik: {formatRmQuantity(row.original.current_stock)}</p></div> },
+        { id: "net_stock", header: () => <FormulaHeader title="Net Stock" formula="Net Stock = Stok fisik − Total Safety Stock" description="Stok yang tersedia setelah menyisihkan Total Safety Stock. Nilainya dapat negatif." />, cell: ({ row }) => <div><Quantity value={row.original.net_stock} danger={row.original.net_stock < 0} /><p className="text-[9px] text-muted-foreground">{anchorStockLabel(row.original.planning?.anchor?.role)}: {formatRmQuantity(row.original.current_stock)}</p></div> },
         { id: "current_stock_open_po", header: () => <FormulaHeader title="Stok + Open PO" formula="Stok + Open PO = Net Stock + Total Open PO" description="Menggunakan stok setelah dikurangi Total Safety Stock, ditambah kuantitas Open PO yang masih terbuka." />, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.available_stock)}</span> },
         { id: "sales-history", header: ({ table }) => <div><span className="text-[9px] font-bold uppercase">Sales History</span><p className="text-[9px] font-normal text-muted-foreground">{options.salesHistoryMonths ?? 3} bulan terakhir</p><MonthLabels periods={table.options.data[0]?.sales_history ?? []} /></div>, cell: ({ row, table }) => <div className="flex gap-2">{(table.options.data[0]?.sales_history ?? []).map(period => {
             const actual = row.original.sales_history.find(item => item.month === period.month && item.year === period.year)?.actual_sales;
@@ -154,7 +158,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "recommendation", header: () => <FormulaHeader title="Rekomendasi" formula="Rekomendasi = maks(0, Total Need + Total Safety Stock − Stok fisik − Total Open PO)" description="Setara dengan maks(0, Total Need − (Net Stock + Total Open PO)). Total Safety Stock diperhitungkan sekali; hasil positif berarti perlu beli." />, cell: ({ row }) => {
             if (!row.original.planning) return <span className="text-xs text-muted-foreground">Tidak tersedia</span>;
             const quantity = row.original.planning.recommendation_quantity;
-            return <div className="flex flex-wrap items-center gap-2"><Quantity value={Math.round(quantity)} /><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></div>;
+            return <div className="flex flex-wrap items-center gap-2"><Quantity value={quantity} /><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></div>;
         } },
         { id: "open_po_monthly", header: () => <div><span>Open PO</span><MonthLabels periods={options.openPoPeriods ?? []} /></div>, cell: ({ row }) => <div className="flex gap-2">{(options.openPoPeriods ?? []).map(period => {
             const quantity = row.original.open_po_monthly.find(item => item.month === period.month && item.year === period.year)?.quantity ?? 0;

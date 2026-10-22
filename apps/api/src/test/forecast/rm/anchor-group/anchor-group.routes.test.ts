@@ -46,6 +46,7 @@ async function cleanup(): Promise<void> {
     await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: GROUP_PREFIX } } });
     await prisma.rMNeedOverride.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.fGRecipeItem.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
@@ -373,6 +374,18 @@ describe("anchor groups: preview", () => {
         expect(res.status).toBe(200);
         const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
         expect(body.members[0]).toMatchObject({ fg_net_demand: 512, rm_uncovered_need: 512 * multiplier });
+    });
+
+    test("audit #13: the preview FG demand is the gross forecast, so the FG stock is subtracted once (BR7, BR8)", async () => {
+        await setMode(true);
+        const { fg, created } = await createGroupWithForecast(562_500);
+        await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "AGPV-LOC", period_month: new Date(Date.UTC(2026, 9, 1)), qty: 62_500 } });
+
+        const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
+
+        expect(res.status).toBe(200);
+        const body = ResponseRmAnchorGroupPreviewSchema.parse((await res.json()).data);
+        expect(body.members[0]).toMatchObject({ fg_net_demand: 562_500, rm_uncovered_need: 500_000 });
     });
 
     test("C9: preview reads one snapshot, so a config edit between its reads shows in neither", async () => {

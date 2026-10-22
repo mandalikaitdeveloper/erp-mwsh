@@ -73,12 +73,11 @@ test("month labels live in headers while body quantities keep period-specific ac
     expect(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" })).toBeTruthy();
 });
 
-test("rounds displayed recommendation while retaining its source status and selected need period", () => {
+test("shows the recommendation with 2 decimals, like the Work Order default, and keeps its status and need period", () => {
     permission.adjust = true;
     onEditNeed.mockClear();
     render(<Table />);
-    expect(screen.getByTestId("recommendation").textContent).toBe("0Perlu beli");
-    expect(screen.getByTestId("recommendation").textContent).not.toContain(",");
+    expect(screen.getByTestId("recommendation").textContent).toBe("0,25Perlu beli");
     expect(screen.getByTestId("recommendation").textContent).toContain("Perlu beli");
     fireEvent.click(screen.getByRole("button", { name: "Ubah kebutuhan Kain Katun Jan 2026" }));
     expect(onEditNeed).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }), expect.objectContaining({ month: 1, year: 2026 }));
@@ -99,7 +98,7 @@ test("keeps base outlet and total safety stock separate without recomputing reco
     expect(screen.getByTestId("recipe_safety_stock_avg").textContent).toBe("10");
     expect(screen.getByTestId("safety_stock_outlet").textContent).toBe("7");
     expect(screen.getByTestId("total_safety_stock").textContent).toBe("17");
-    expect(screen.getByTestId("recommendation").textContent).toBe("0Perlu beli");
+    expect(screen.getByTestId("recommendation").textContent).toBe("0,25Perlu beli");
 });
 
 test("no longer renders a correction column in the recommendation table", () => {
@@ -219,7 +218,7 @@ test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, memb
             total_safety_stock: 10,
             total_need: 100,
             total_need_two_months: 100,
-            recommendation_quantity: 45,
+            recommendation_quantity: 784.74,
             anchor: {
                 role: "MEMBER",
                 group_id: 1,
@@ -291,6 +290,11 @@ test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, memb
 
     const coverageCell = screen.getByTestId("anchor_coverage_months");
     expect(coverageCell.textContent).toContain("2,5 bln");
+    // Audit #15: the recommendation shows 2 decimals, the same value the Work Order dialog proposes.
+    expect(screen.getByTestId("recommendation").textContent).toContain("784,74");
+    // Audit #12/#15: a member shows its FG stock in pieces and labels its stock as FG stock.
+    expect(screen.getByTestId("anchor_paired_fg_stock").textContent).toContain("pcs");
+    expect(screen.getByTestId("net_stock").textContent).toContain("Stok FG");
 });
 
 type AnchorInfo = NonNullable<NonNullable<ResponseForecastRmDTO["planning"]>["anchor"]>;
@@ -352,6 +356,9 @@ test("TESTER tab shows 'Minimum beli' on ANCHOR rows only, empty on MEMBER rows 
     const { rerender } = render(<MinimumTable row={withAnchor({})} />);
     expect(screen.getByRole("columnheader", { name: "Minimum beli" })).toBeTruthy();
     expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("20 pack · 714,29 satuan stok RM");
+
+    rerender(<MinimumTable row={{ ...withAnchor({}), uom: "KG" }} />);
+    expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("20 pack · 714,29 KG");
 
     rerender(<MinimumTable row={withAnchor({ role: "MEMBER" })} />);
     expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("");

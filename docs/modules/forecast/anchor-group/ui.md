@@ -57,7 +57,8 @@ Grup | Peran | RM | Kebutuhan | Lembar | Pack | Stok FG pasangan | Stok RM | Ope
 The list is flat, one row per RM. Every anchor row comes first, then the members by group and
 barcode, on the server ([flow](flow.md#scope-grouping-and-list-order), README BR15). Anchor rows
 show sheets and packs next to the stock unit. The columns Grup, Peran, Lembar, Pack, Stok FG
-pasangan, and Coverage show only in the `TESTER` tab. The Stok RM column of a member shows the
+pasangan, and Coverage show only in the `TESTER` tab. "Stok FG pasangan" shows "pcs" on a member row and "lembar" on an anchor row.
+"Minimum beli" uses the RM unit (`uom`, for example KG). The stock caption of a member row is "Stok FG"; other rows keep "Stok fisik". The Stok RM column of a member shows the
 paired FG stock × multiplier only; the member RM stock is not counted (README BR8). An anchor with an override shows the badge "Anchor di-override". The override dialog of an
 anchor states: "Override hanya mengubah anchor; member tidak berubah".
 

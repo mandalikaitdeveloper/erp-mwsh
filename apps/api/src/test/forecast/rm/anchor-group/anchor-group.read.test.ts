@@ -245,17 +245,6 @@ describe("loadRmPlanningSource with an anchor group", () => {
         expect(after.workOrders.map((row) => [row.quantity.toNumber(), row.status])).toEqual([[1250, "APPROVED"]]);
     });
 
-    test("C4: coverage months above the BOM magnitude answer 400 and name the group", async () => {
-        const { anchor, member, fg, group } = await createGroup({ yieldPerUnit: 1, stockPerUnit: 0.000000001 });
-        await setForecast(fg.id, 10, 2026, 1);
-        await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "AGRD-LOC", period_month: monthDate(10, 2026), qty: 1_000_000_000 } });
-
-        await expect(loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD)).rejects.toMatchObject({
-            statusCode: 400,
-            message: expect.stringContaining(group.name),
-        });
-    });
-
     test("C4: the paired FG stock equivalent above the BOM magnitude answers 400", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 0.000001 });
         await setForecast(fg.id, 10, 2026, 0);

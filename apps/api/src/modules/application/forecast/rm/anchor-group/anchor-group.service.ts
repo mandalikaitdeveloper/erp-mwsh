@@ -175,11 +175,15 @@ const previewInSnapshot = async (
         undefined,
         { ignoreOverrides: true },
     );
-    // Net FG demand before the recipe conversion (BR7): the FG projection of the first month.
+    // FG demand before the recipe conversion: the gross forecast of the first month (BR7). The FG
+    // stock is subtracted once, as member stock (BR8), so the net forecast would subtract it twice.
+    const memberFgIds = memberItems.flatMap((item) => (item.rm.paired_fg_id ? [item.rm.paired_fg_id] : []));
     const projection = await loadBomProjection(
         db,
-        memberItems.flatMap((item) => (item.rm.paired_fg_id ? [item.rm.paired_fg_id] : [])),
+        memberFgIds,
         { start_month: query.month, start_year: query.year, horizon: 2 },
+        undefined,
+        new Set(memberFgIds),
     );
     const fgNetDemand = new Map(memberItems.map((item) => {
         const amount = item.rm.paired_fg_id ? projection.get(item.rm.paired_fg_id)?.projection.forecast[0]?.amount : undefined;

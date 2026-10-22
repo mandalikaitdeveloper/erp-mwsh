@@ -4,6 +4,8 @@ import type { RmPlanningSourceAnchor } from "../anchor-group/anchor-group.read.s
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
+import { anchorCoverageMonths } from "../anchor-group/anchor-group.calc.utils.js";
+import { BadRequestError } from "../../../../../lib/errors.js";
 import { calculateGroupPlanning, calculatePlanning } from "./rm-planning.utils.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import type { SelectedRM } from "./rm-forecast.types.shared.js";
@@ -71,6 +73,31 @@ export type ApplyRmPlanningContext = {
     anchor?: RmPlanningSourceAnchor;
 };
 
+/**
+ * Anchor coverage on read (audit #4): anchor stock ÷ mean effective need over the effective horizon,
+ * in the stock unit. The effective need already holds the non-member need and any anchor override.
+ */
+const withAnchorCoverage = (
+    anchor: RmPlanningSourceAnchor,
+    effective: number[],
+    horizon: number,
+    stock: number,
+): RmPlanningSourceAnchor => {
+    if (anchor.role !== "ANCHOR") return anchor;
+    const months = anchorCoverageMonths(
+        new Prisma.Decimal(stock),
+        effective.slice(0, Math.max(horizon, 1)).map((value) => new Prisma.Decimal(value)),
+    );
+    if (months === null) return { ...anchor, coverageMonths: null };
+    try {
+        return { ...anchor, coverageMonths: bomDecimalToNumber(new Prisma.Decimal(months)) };
+    } catch (error) {
+        // BR12: name the group, so a planning admin can find it.
+        if (error instanceof BadRequestError) throw new BadRequestError(`Grup anchor ${anchor.groupName}: ${error.message}`);
+        throw error;
+    }
+};
+
 export const toAnchorRow = (
     anchor: RmPlanningSourceAnchor,
     ctx: ApplyRmPlanningContext,
@@ -84,8 +111,8 @@ export const toAnchorRow = (
         role: anchor.role,
         group_id: anchor.groupId,
         group_name: anchor.groupName,
-        sheets: sum(anchor.sheets),
-        packs: sum(anchor.packs),
+        sheets: sum(anchor.sheetsExact ?? anchor.sheets),
+        packs: sum(anchor.packsExact ?? anchor.packs),
         paired_fg_stock: anchor.pairedFgStock,
         coverage_months: anchor.coverageMonths,
         // BR10: an anchor override replaces the anchor need only.
@@ -150,7 +177,7 @@ export const applyRmPlanning = (
         total_need: calc.totalNeed,
         total_need_two_months: calc.twoMonths,
         recommendation_quantity: calc.recommendation,
-        ...(ctx.anchor ? { anchor: toAnchorRow(ctx.anchor, ctx, effectiveHorizon) } : {}),
+        ...(ctx.anchor ? { anchor: toAnchorRow(withAnchorCoverage(ctx.anchor, calc.effective, effectiveHorizon, stock), ctx, effectiveHorizon) } : {}),
     };
 
     response.total_need = calc.totalNeed;

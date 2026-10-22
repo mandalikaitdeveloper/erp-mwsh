@@ -176,6 +176,7 @@ model Forecast {
 | 400 | Domain range/eligibility violations or over-cap CSV; never expose database constraint stacks |
 | 404 | `Job forecast tidak ditemukan` for absent or other-actor job |
 | 409 | `Global forecast run sedang berjalan` |
+| 404 | PATCH `/safety-ratio` on an FG outside ACTIVE/FAVOURITE (`FG tidak ditemukan / sudah dihapus`), like `/manual-update` |
 | 409 | `Forecast mode Percentage tidak mendukung penyesuaian manual. Ubah growth atau EDAR lalu jalankan ulang.` |
 
 Polling transport failure and worker-reported failure are distinct. UI permits status retry/dismissal after transport failure without claiming that closing cancels the job.

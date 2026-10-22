@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatRmQuantity } from "../recommendation-state";
+import { anchorStockLabel } from "../anchor-role.labels";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useActionForecastRmWorkOrder } from "../use.rm";
@@ -112,7 +113,7 @@ export function WorkOrderDialog({
                     <div className="rounded-md border border-border bg-muted/50 p-3">
                         <p className="text-[9px] font-black uppercase text-muted-foreground">Net Stock</p>
                         <p className="font-mono text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.net_stock)}</p>
-                        <p className="mt-0.5 text-[9px] font-semibold uppercase text-muted-foreground">Phys: {formatRmQuantity(row.current_stock)}</p>
+                        <p className="mt-0.5 text-[9px] font-semibold uppercase text-muted-foreground">{anchorStockLabel(row.planning?.anchor?.role)}: {formatRmQuantity(row.current_stock)}</p>
                     </div>
                     <div className="rounded-md border border-border bg-muted/50 p-3">
                         <p className="text-[9px] font-black uppercase text-muted-foreground">MOQ / Lead Time</p>

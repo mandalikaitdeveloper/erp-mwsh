@@ -142,4 +142,5 @@ Out of scope:
 - Existing roles with `forecast:rm:horizon-settings` get `forecast:rm:anchor-groups` through migration `20261021090000_rm_anchor_group_permission`.
 - Operations: run `bun run --cwd apps/api backfill:paired-rm` (dry run) per deployment before the first group save, then with `--apply`.
 - Decided 2026-10-21 (user): KTP-PEL yield 240 on KA-0.6MM (paper note), not 580 (legacy recipe). Tester demand is the FG forecast that PPIC maintains (1:1); the outlet formula of the paper note is out of scope. FG `KA-0.4MM` stays. KA keeps KG as its stock unit; the minimum order is display only.
-- Follow-up: a `uom` field on the planning row and the group items, so the screens show "KG" instead of "satuan stok RM" (CODE review A1+A2 r2, D3 low).
+- Done 2026-10-22 (audit #15): the RM row has an optional `uom` (RM unit name), so "Minimum beli" shows "KG". The group items have no `uom` yet.
+- Decided 2026-10-22 (audit): a member override and a Work Order are blocked while the anchor or RM period is finalized; the Recommendation shows 2 decimals, the same value the Work Order dialog proposes; a member row labels its stock "Stok FG".

@@ -122,6 +122,7 @@ export function buildForecastRmResponse(
         rm_slug: rm.slug,
         rm_code: rm.barcode,
         rm_name: rm.name,
+        uom: rm.unit?.name ?? null,
         z_value: Number(rm.forecast_param?.z_value ?? DEFAULT_RM_Z_VALUE),
         lead_time: leadTime,
         moq,

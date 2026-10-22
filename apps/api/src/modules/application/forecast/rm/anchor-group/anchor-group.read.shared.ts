@@ -105,6 +105,9 @@ export type RmPlanningSourceAnchor = {
     /** Anchor sheets per read month (anchor row: from the uncovered member need; member row: the member's own share). */
     sheets: number[];
     packs: number[];
+    /** Unrounded sheets and packs per read month; the row totals sum these and round once (audit #14). */
+    sheetsExact?: number[];
+    packsExact?: number[];
     /** Member: its FG opening stock. Anchor: Σ member FG stock in sheets (AC9). */
     pairedFgStock: number;
     /**
@@ -113,8 +116,9 @@ export type RmPlanningSourceAnchor = {
      */
     stock: number;
     /**
-     * Anchor: anchor stock in sheets ÷ mean monthly anchor sheets. Member: Stok RM ÷ mean member effective
-     * need over its horizon (BR8). Null when the mean is 0.
+     * Anchor: null here; the read computes it from the anchor effective need in the stock unit, overrides
+     * included, over the anchor effective horizon. Member: member stock ÷ mean member effective need over
+     * its horizon (BR8). Null when the mean is 0.
      */
     coverageMonths: number | null;
     /** Member only: the member RM need per month that its stock and open PO do not cover (BR8). */
@@ -191,6 +195,8 @@ export type AnchorGroupContext = {
     /** Member safety as a percentage of the mean gross FG forecast (BR14). */
     safetyPercentage: Prisma.Decimal;
     anchorRmId: string;
+    /** Saved `total_need_horizon` of the anchor RM; null when unset. */
+    anchorHorizon: number | null;
     members: AnchorGroupContextMember[];
 };
 
@@ -248,6 +254,7 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
             minimumOrderPacks: group.minimum_order_packs,
             safetyPercentage: group.safety_percentage,
             anchorRmId: anchor.rm_id,
+            anchorHorizon: anchor.rm.forecast_param?.total_need_horizon ?? null,
             members,
         }];
     });

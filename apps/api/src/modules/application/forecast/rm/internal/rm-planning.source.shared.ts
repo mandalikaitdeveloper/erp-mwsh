@@ -17,7 +17,6 @@ import {
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOpeningFgStock, loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import {
-    anchorCoverageMonths,
     coverMemberNeed,
     convertSheets,
     fgStockEquivalentSheets,
@@ -26,6 +25,7 @@ import {
 import {
     loadValidAnchorGroups,
     type AnchorGroupContext,
+    type AnchorGroupContextMember,
     type RmPlanningSourceAnchor,
 } from "../anchor-group/anchor-group.read.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
@@ -119,7 +119,7 @@ export const loadRmPlanningSource = async (
     for (const [fgId, entry] of projection) {
         const owner = memberByFg.get(fgId);
         if (!owner) continue;
-        const horizon = Math.min(owner.member.horizon ?? period.horizon, Math.max(period.horizon, 1));
+        const horizon = memberCoverHorizon(owner.member, owner.group, period.horizon);
         const safety = guardGroup(owner.group, () => memberFgSafety(entry.projection.forecast, horizon, owner.group.safetyPercentage));
         projection.set(fgId, {
             ...entry,
@@ -167,6 +167,17 @@ const guardGroup = <T>(group: AnchorGroupContext, compute: () => T): T => {
         if (error instanceof BadRequestError) throw new BadRequestError(`Grup anchor ${group.name}: ${error.message}`);
         throw error;
     }
+};
+
+/**
+ * Effective horizon of a member, as the mapper computes it, capped by the anchor horizon: the anchor
+ * sums its need and safety over its own horizon, so a longer member horizon must not inflate it.
+ */
+const memberCoverHorizon = (member: AnchorGroupContextMember, group: AnchorGroupContext, viewHorizon: number): number => {
+    const window = Math.max(viewHorizon, 1);
+    const own = Math.min(member.horizon ?? viewHorizon, window);
+    const anchor = Math.min(group.anchorHorizon ?? viewHorizon, window);
+    return Math.min(own, anchor);
 };
 
 /** BR14: round(mean gross FG forecast over the horizon × percentage ÷ 100), in FG pcs. */
@@ -225,7 +236,7 @@ const applyAnchorGroups = async (
                 monthly.forEach((value) => bomDecimalToNumber(value));
                 bomDecimalToNumber(safety);
             });
-            const horizon = Math.min(member.horizon ?? period.horizon, Math.max(period.horizon, 1));
+            const horizon = memberCoverHorizon(member, group, period.horizon);
             const fgStock = fgStockByFg.get(member.fg_id) ?? 0;
             const size = projection.get(member.fg_id)?.size ?? null;
             const lines = recipeGroups.get(`${member.fg_id}|${member.rm_id}`)?.lines ?? [];
@@ -263,6 +274,8 @@ const applyAnchorGroups = async (
                 groupName: group.name,
                 sheets: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).sheets),
                 packs: covered.sheetsMonthly.map((value) => convertGroupSheets(value, group).packs),
+                sheetsExact: covered.sheetsMonthly.map((value) => value.toNumber()),
+                packsExact: covered.sheetsMonthly.map((value) => value.div(group.unitsPerPack).toNumber()),
                 pairedFgStock: fgStock,
                 stock,
                 coverageMonths,
@@ -274,22 +287,18 @@ const applyAnchorGroups = async (
 
         const own = result.get(group.anchorRmId);
         const converted = sheetsMonthly.map((sheets) => convertGroupSheets(sheets, group));
-        const convertedSafety = convertGroupSheets(safetySheets, group);
-        const monthly = converted.map((value, index) => new Prisma.Decimal(value.stockUnit).add(own?.monthly[index] ?? ZERO));
-        const safety = new Prisma.Decimal(convertedSafety.stockUnit).add(own?.safety ?? ZERO);
+        // BR12: guard the safety sheets, packs, and stock unit like every month.
+        convertGroupSheets(safetySheets, group);
+        // Audit #14: the stock-unit need comes from the unrounded sheets and rounds once, at the sum.
+        const monthly = sheetsMonthly.map((sheets, index) =>
+            sheets.mul(group.stockPerAnchorUnit).add(own?.monthly[index] ?? ZERO).toDecimalPlaces(2));
+        const safety = safetySheets.mul(group.stockPerAnchorUnit).add(own?.safety ?? ZERO).toDecimalPlaces(2);
         // The sums with the non-member need, the FG stock equivalent, and the coverage are not converted above.
         guardGroup(group, () => {
             monthly.forEach((value) => bomDecimalToNumber(value));
             bomDecimalToNumber(safety);
         });
         const pairedFgStock = guardGroup(group, () => bomDecimalToNumber(fgStockEquivalentSheets(equivalents)));
-        const coverageMonths = guardGroup(group, () => {
-            const months = anchorCoverageMonths(
-                new Prisma.Decimal(stockByRm.get(group.anchorRmId) ?? 0).div(group.stockPerAnchorUnit),
-                sheetsMonthly,
-            );
-            return months === null ? null : bomDecimalToNumber(new Prisma.Decimal(months));
-        });
         result.set(group.anchorRmId, {
             monthly,
             safety,
@@ -300,10 +309,13 @@ const applyAnchorGroups = async (
                 groupName: group.name,
                 sheets: converted.map((value) => value.sheets),
                 packs: converted.map((value) => value.packs),
+                sheetsExact: sheetsMonthly.map((value) => value.toNumber()),
+                packsExact: sheetsMonthly.map((value) => value.div(group.unitsPerPack).toNumber()),
                 pairedFgStock: new Prisma.Decimal(pairedFgStock).toDecimalPlaces(2).toNumber(),
                 // BR9: anchor stock is the anchor RM stock only; the member FG stock reached it through the uncovered need.
                 stock: stockByRm.get(group.anchorRmId) ?? 0,
-                coverageMonths,
+                // Computed on read from the anchor effective need (overrides, non-member need, horizon).
+                coverageMonths: null,
                 uncovered: [],
                 minimumOrderPacks: group.minimumOrderPacks,
                 // BR17: packs × units per pack × stock per sheet, in the stock unit, rounded to 2.

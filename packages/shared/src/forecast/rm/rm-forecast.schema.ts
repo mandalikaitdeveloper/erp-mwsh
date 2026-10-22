@@ -105,6 +105,8 @@ export const ResponseForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150),
   rm_code: z.string().nullable(),
   rm_name: z.string(),
+  // Additive: RM stock unit name (for example KG). Optional so existing responses still parse.
+  uom: z.string().nullable().optional(),
   z_value: z.number(),
   lead_time: z.number().nullable(),
   moq: z.number(),

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
 import { cn, formatQuantity } from "@/lib/utils";
-import { RM_ANCHOR_ROLE_LABELS } from "../anchor-role.labels";
+import { RM_ANCHOR_ROLE_LABELS, anchorFgStockUnit, anchorStockLabel } from "../anchor-role.labels";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { FormulaHint } from "./column-cells";
@@ -69,7 +69,11 @@ export function getPlanningColumns({
         {
           id: "anchor_paired_fg_stock",
           header: "Stok FG pasangan",
-          cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.planning?.anchor?.paired_fg_stock != null ? formatQuantity(row.original.planning.anchor.paired_fg_stock) : "—"}</span>,
+          cell: ({ row }) => {
+            const anchor = row.original.planning?.anchor;
+            if (anchor?.paired_fg_stock == null) return <span className="font-mono text-sm tabular-nums">—</span>;
+            return <span className="font-mono text-sm tabular-nums">{formatQuantity(anchor.paired_fg_stock)} <span className="text-[9px] text-muted-foreground">{anchorFgStockUnit(anchor.role, "lembar")}</span></span>;
+          },
         },
         {
           id: "anchor_coverage_months",
@@ -199,7 +203,7 @@ export function getPlanningColumns({
               {formatQty(netStock)}
             </span>
             <span className="border-t border-border/70 pt-0.5 text-[9px] font-semibold uppercase tracking-tight text-muted-foreground">
-              Phys:{" "}
+              {anchorStockLabel(row.original.planning?.anchor?.role)}:{" "}
               <span className="font-mono text-[10px] normal-case tabular-nums">
                 {formatQty(physicalStock)}
               </span>

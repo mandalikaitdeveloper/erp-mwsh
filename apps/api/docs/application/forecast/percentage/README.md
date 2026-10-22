@@ -50,7 +50,7 @@ Canonical contracts: `packages/shared/src/forecast/forecast.schema.ts`, `forecas
 | Returned `monthly_data.final_forecast` | Operational quantity after the approved legacy stock projection |
 | M1 `need_produce` | `max(0, gross M1 - opening stock)`; surplus is then allocated chronologically starting at M1 again; do not deduct stock a second time from returned need |
 | `absolute_error`, `mape` | Null for Percentage; mandatory safety MAE storage remains 0 |
-| `skipped_details` | Optional `{ fg, reason }[]`; existing responses remain compatible |
+| `skipped_details` | Optional `{ fg, reason }[]`; existing responses remain compatible. The MODEL run also returns it (reasons `NO_ANCHOR_ISSUANCE`, `SYSTEM_RATIO_OUT_OF_RANGE`, `FG_NOT_ELIGIBLE`), and its message says a skipped FG keeps its earlier forecast |
 
 Main Bottle and Vial eligible EDAR totals are each 100%; Atomizer/Single do not contribute to EDAR totals. ACUAN retains its whole-group diagnostic. Missing M1 growth produces a zero-write result; missing later growth truncates the produced horizon without deleting existing later rows. All produced rows are DRAFT; finalized rows are preserved. Growth accepts at most two decimals and records persisted values in transactional history; the entire generated range must remain within 2000–2100.
 
