@@ -97,6 +97,29 @@ describe("fragrance candidate scoped workflow", () => {
     expect(await prisma.loggingActivity.count({ where: { email: actor, activity: "CREATE", description: { contains: fragranceRm } } })).toBe(2);
   });
 
+  test("review r2 F2: add to draft goes into the supplier draft that already holds the RM, not a newer empty draft", async () => {
+    expect((await add(fragranceRm, body(fragranceSupplier, 2))).status).toBe(201);
+    const holder = await prisma.purchaseOrder.findFirstOrThrow({ where: { supplier: { slug: fragranceSupplier }, status: "DRAFT" } });
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    // A newer draft of the same supplier without this RM.
+    await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}newer-empty-draft`, supplier_id: supplier.id, status: "DRAFT", source: "MANUAL", currency: holder.currency,
+        exchange_rate: holder.exchange_rate, exchange_rate_date: holder.exchange_rate_date, po_date: holder.po_date,
+        total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+        created_by: actor, updated_by: actor, created_at: new Date(Date.now() + 60_000),
+      },
+    });
+
+    const second = await add(fragranceRm, body(fragranceSupplier, 3));
+
+    expect(second.status).toBe(201);
+    const items = await prisma.purchaseOrderItem.findMany({ where: { rm: { slug: fragranceRm }, po: { status: "DRAFT" } }, select: { po_id: true, ordered_qty: true } });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.po_id).toBe(holder.id);
+    expect(items[0]!.ordered_qty.toNumber()).toBe(5);
+  });
+
   test("concurrent additions create one supplier draft containing both fragrance RMs", async () => {
     const secondRmSlug = `${prefix}fragrance-second`;
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });

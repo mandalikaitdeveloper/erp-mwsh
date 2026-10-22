@@ -272,7 +272,7 @@ export function RmSupplierCompareDialog({
                                 </div>
                                 {activePo && (
                                     <p className="text-xs text-warning">
-                                        RM ini sudah ada di PO {activePo.po_number ?? activePo.slug} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
+                                        RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
                                         {activePo.status === "DRAFT"
                                             ? "Add to PO hanya ke supplier draft tersebut."
                                             : "Ubah PO tersebut, atau buat PO MANUAL untuk pembelian tambahan."}

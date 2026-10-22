@@ -2377,21 +2377,28 @@ const activePoLineWhere = (
     },
 });
 
+export type ActivePoForRm = { slug: string; po_number: string | null; status: PurchaseOrderStatus; supplier_slug: string; category: PurchaseOrderCategoryDTO };
+
 /** Read-only BR-1 lookup for display: the active PO that holds each RM this month (one batched query). */
 export async function findActivePoByRm(
     db: Pick<Prisma.TransactionClient, "purchaseOrderItem">,
     rmIds: readonly string[],
     poDate: Date,
-): Promise<Map<string, { slug: string; po_number: string | null; status: string; supplier_slug: string }>> {
+): Promise<Map<string, ActivePoForRm>> {
     if (rmIds.length === 0) return new Map();
     const lines = await db.purchaseOrderItem.findMany({
         where: activePoLineWhere([...new Set(rmIds)], poDate),
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
-        select: { rm_id: true, po: { select: { slug: true, po_number: true, status: true, supplier: { select: { slug: true } } } } },
+        select: { rm_id: true, po: { select: { slug: true, po_number: true, status: true, supplier: { select: { slug: true, is_fragrance: true, source: true } } } } },
     });
-    const result = new Map<string, { slug: string; po_number: string | null; status: string; supplier_slug: string }>();
+    const result = new Map<string, ActivePoForRm>();
     for (const line of lines) {
-        if (!result.has(line.rm_id)) result.set(line.rm_id, { slug: line.po.slug, po_number: line.po.po_number, status: line.po.status, supplier_slug: line.po.supplier.slug });
+        if (result.has(line.rm_id)) continue;
+        const { supplier } = line.po;
+        result.set(line.rm_id, {
+            slug: line.po.slug, po_number: line.po.po_number, status: line.po.status, supplier_slug: supplier.slug,
+            category: derivePurchaseOrderCategory({ is_fragrance: supplier.is_fragrance, source: supplier.source }),
+        });
     }
     return result;
 }

@@ -41,3 +41,4 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L024 | 2026-10-22 | tooling | Run the API build in a new worktree before the web typecheck; missing dist gives false errors. | typecheck, worktree, dist, rpc, baseline | active |
 | L025 | 2026-10-22 | process | Inspect a worker after 15 minutes without commit, file change, or output; relaunch only a proven stall. | worker, stall, heartbeat, agy, background | active |
 | L026 | 2026-10-22 | process | Before you add two stock sources into one number, ask where a received item is booked and how it moves between them. | stock, paired, FG, RM, tester, anchor, BR8, double count | active |
+| L027 | 2026-10-22 | frontend | In a jsdom test with a long option list, wait on the option count before a role query by name. | jsdom, findByRole, timeout, vitest, option, slow | active |

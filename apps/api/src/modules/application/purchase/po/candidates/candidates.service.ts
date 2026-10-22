@@ -56,7 +56,7 @@ export const listCandidates = async (
   actor: RequestUser,
 ): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
   assertCategoryPermission(category, "read", actor);
-  return listCandidatesForSupplierWhere(query, supplierWhereFor(category));
+  return listCandidatesForSupplierWhere(query, supplierWhereFor(category), actor);
 };
 
 export const listSuppliers = async (
@@ -137,18 +137,33 @@ export const deleteCorrection = async (
   return { message: "Usulan koreksi dihapus" };
 };
 
+/** The bucket of `supplierWhereFor` as SQL values (fragrance flag and optional source). */
+const supplierSqlFor = (supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" }): { isFragrance: boolean; source: "LOCAL" | "IMPORT" | null } => ({
+  isFragrance: supplierWhere.is_fragrance,
+  source: supplierWhere.source ?? null,
+});
+
 const listCandidatesForSupplierWhere = async (
   query: QueryPurchaseRmCandidateDTO,
-  supplierWhere: Prisma.SupplierWhereInput,
+  supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+  actor: RequestUser,
 ): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
   const now = new Date();
   const month = query.month ?? now.getMonth() + 1;
   const year = query.year ?? now.getFullYear();
 
-  // Audit review F1: drop fully allocated Work Orders in SQL, before the candidate limit applies.
+  // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
+  // so the 500-row cap bounds the ids the database returns.
+  const bucket = supplierSqlFor(supplierWhere);
   const openWorkOrders = await prisma.$queryRaw<Array<{ id: number }>>(Prisma.sql`
     SELECT wo.id FROM "rm_work_orders" wo
+    JOIN "raw_materials" rm ON rm.id = wo.rm_id AND rm.deleted_at IS NULL
     WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
+      AND EXISTS (
+        SELECT 1 FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
+        WHERE sm.raw_material_id = wo.rm_id AND sm.is_preferred = true AND s.deleted_at IS NULL
+          AND s.is_fragrance = ${bucket.isFragrance} ${bucket.source === null ? Prisma.empty : Prisma.sql`AND s.source = ${bucket.source}::"SupplierSource"`}
+      )
       AND wo.quantity > COALESCE((
         SELECT SUM(a.allocated_qty - a.cancelled_qty)
         FROM "po_work_order_allocations" a
@@ -156,6 +171,8 @@ const listCandidatesForSupplierWhere = async (
         JOIN "purchase_orders" po ON po.id = poi.po_id
         WHERE a.work_order_id = wo.id AND po.status <> 'CANCELLED'
       ), 0)
+    ORDER BY rm.name ASC, rm.slug ASC, wo.id ASC
+    LIMIT ${MAX_CANDIDATES}
   `);
   const rows = openWorkOrders.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
@@ -219,7 +236,7 @@ const listCandidatesForSupplierWhere = async (
       work_order_status: row.status,
       work_order_quantity: row.quantity.toNumber(),
       remaining_qty: remainingOf(row).toNumber(),
-      active_po: activePoByRm.get(row.rm_id) ?? null,
+      active_po: visibleActivePo(activePoByRm.get(row.rm_id), actor),
       correction: correctionByRm.get(row.rm_id) ?? null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
@@ -240,6 +257,21 @@ const listCandidatesForSupplierWhere = async (
         : null,
     }];
   }));
+};
+
+/**
+ * The active PO can belong to another purchase category. Show its slug, number, and supplier only
+ * when the actor can read that category; otherwise only the status, so the rule is still explained.
+ */
+const visibleActivePo = (
+  activePo: poService.ActivePoForRm | undefined,
+  actor: RequestUser,
+): ResponsePurchaseRmCandidateBucketDTO["active_po"] => {
+  if (!activePo) return null;
+  const readable = poService.purchaseOrderCategoriesForAction(actor, "read").includes(activePo.category);
+  return readable
+    ? { slug: activePo.slug, po_number: activePo.po_number, status: activePo.status, supplier_slug: activePo.supplier_slug }
+    : { slug: null, po_number: null, status: activePo.status, supplier_slug: null };
 };
 
 const mapCandidateAdvisoryLockError = (error: unknown): never => {
@@ -338,8 +370,20 @@ const addCandidateToDraft = async (
     // Only merge into a draft priced in the supplier's currency: replaceDraft re-denominates to the supplier
     // currency, so merging into a draft saved in another currency would silently corrupt its prices.
     const supplierCurrency = (await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { currency: true } }))?.currency;
-    const draft = supplierCurrency === undefined ? null : await prisma.purchaseOrder.findFirst({
-      where: { status: "DRAFT", supplier: { slug: body.supplier_slug }, currency: supplierCurrency },
+    // Review r2 F2: a draft of this supplier that already holds the RM this month wins (BR-1 allows only
+    // that PO); otherwise the newest draft of the supplier.
+    const draftWhere = { status: "DRAFT" as const, supplier: { slug: body.supplier_slug }, currency: supplierCurrency };
+    const now = new Date();
+    const draft = supplierCurrency === undefined ? null : (await prisma.purchaseOrder.findFirst({
+      where: {
+        ...draftWhere,
+        po_date: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), lt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)) },
+        items: { some: { rm: { slug: rmSlug } } },
+      },
+      orderBy: [{ created_at: "desc" }, { id: "asc" }],
+      select: { slug: true },
+    })) ?? await prisma.purchaseOrder.findFirst({
+      where: draftWhere,
       orderBy: [{ created_at: "desc" }, { id: "asc" }],
       select: { slug: true },
     });

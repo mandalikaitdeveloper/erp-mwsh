@@ -100,7 +100,10 @@ describe("HandoverReceiveDialog", () => {
         await screen.findByRole("option", { name: /Akun 100/ });
         expect(screen.queryByRole("option", { name: /Zed/ })).toBeNull();
         fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "zed" } });
-        fireEvent.click(await screen.findByRole("option", { name: /Zed/ }, { timeout: 2000 }));
+        // A role query by name costs about 1 s over 100 options in jsdom, so a findByRole retry loop
+        // timed out while the previous page was still shown. Wait on the cheap option count first.
+        await waitFor(() => expect(screen.queryAllByRole("option")).toHaveLength(1), { timeout: 3000 });
+        fireEvent.click(screen.getByRole("option", { name: /Zed/ }));
         expect(userService.list).toHaveBeenLastCalledWith({ status: "ACTIVE", search: "zed", take: 100 });
         // The search is cleared when the list closes; the chosen officer stays on the trigger.
         await waitFor(() => expect(userService.list).toHaveBeenLastCalledWith({ status: "ACTIVE", take: 100 }), { timeout: 2000 });

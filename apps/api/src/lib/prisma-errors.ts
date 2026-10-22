@@ -48,6 +48,17 @@ export function isPrismaTransactionStartTimeout(err: unknown): boolean {
     return typeof err.message === "string" && err.message.includes("Unable to start a transaction");
 }
 
+// adapter-pg wraps a raw-query conflict as P2010 and keeps the PostgreSQL SQLSTATE in driverAdapterError.cause.
+const rawQuerySqlState = (err: Prisma.PrismaClientKnownRequestError): unknown => {
+    const adapterError: unknown = err.meta?.["driverAdapterError"];
+    const cause = typeof adapterError === "object" && adapterError !== null && "cause" in adapterError ? adapterError.cause : null;
+    return typeof cause === "object" && cause !== null && "originalCode" in cause ? cause.originalCode : null;
+};
+
 export function isPrismaSerializationError(err: unknown): boolean {
-    return isPrismaError(err) && (err.code === "P2034" || err.code === "P2028");
+    if (!isPrismaError(err)) return false;
+    if (err.code === "P2034" || err.code === "P2028") return true;
+    if (err.code !== "P2010") return false;
+    const sqlState = rawQuerySqlState(err);
+    return sqlState === "40001" || sqlState === "40P01";
 }

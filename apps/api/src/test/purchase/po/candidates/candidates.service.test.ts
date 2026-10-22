@@ -215,6 +215,26 @@ describe("purchase PO candidate service", () => {
     expect(row.active_po).toMatchObject({ slug: `${prefix}active-this-month`, status: "ORDERED", supplier_slug: `${prefix}supplier-fragrance-import` });
   });
 
+  test("security: an active PO of a category the actor cannot read is shown without its slug, number, or supplier", async () => {
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
+    const localSupplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-general-local` } });
+    await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}local-active`, supplier_id: localSupplier.id, source: "FORECAST_WORK_ORDER", status: "ORDERED",
+        currency: "IDR", exchange_rate: 1, exchange_rate_date: new Date(), po_date: new Date(),
+        total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
+        created_by: actorEmail, updated_by: actorEmail,
+        items: { create: { slug: `${prefix}local-active-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+      },
+    });
+
+    const fragranceOnly = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceRead));
+    expect(fragranceOnly.find((row) => row.rm_slug === rm.slug)?.active_po).toEqual({ slug: null, po_number: null, status: "ORDERED", supplier_slug: null });
+
+    const both = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.localRead));
+    expect(both.find((row) => row.rm_slug === rm.slug)?.active_po).toMatchObject({ slug: `${prefix}local-active`, supplier_slug: `${prefix}supplier-general-local` });
+  });
+
   test("a candidate without an active PO this month has active_po null", async () => {
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
     expect(rows.find((candidate) => candidate.rm_slug === `${prefix}fragrance-import`)?.active_po).toBeNull();
