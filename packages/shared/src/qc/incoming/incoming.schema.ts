@@ -4,6 +4,7 @@ import {
   PurchaseOrderCategory,
   PurchaseOrderStatus,
   QCAuditEventTypeEnumSchema,
+  QCDestinationKindEnumSchema,
   QCIncomingCorrectionKindEnumSchema,
   QCIncomingStatusEnumSchema,
 } from "../../enums.js";
@@ -46,6 +47,10 @@ export const QCRawMaterialReferenceSchema = z.object({
 });
 export type QCRawMaterialReferenceDTO = z.infer<typeof QCRawMaterialReferenceSchema>;
 
+// Paired FG of a Kertas Tester RM (handover to an FG warehouse).
+export const QCFinishedGoodReferenceSchema = z.object({ code: z.string(), name: z.string() });
+export type QCFinishedGoodReferenceDTO = z.infer<typeof QCFinishedGoodReferenceSchema>;
+
 // Lot identity with its Incoming, PO, SJ, and warehouse snapshots (issue and handover items).
 export const QCLotReferenceSchema = z.object({
   slug: z.string(),
@@ -60,6 +65,9 @@ export const QCLotReferenceSchema = z.object({
   rm: QCRawMaterialReferenceSchema,
   qc_warehouse: QCWarehouseReferenceSchema,
   destination_warehouse: QCWarehouseReferenceSchema,
+  // Additive: the stock kind the lot becomes at the handover receive, and the paired FG of an FG lot.
+  destination_kind: QCDestinationKindEnumSchema.optional(),
+  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
 });
 export type QCLotReferenceDTO = z.infer<typeof QCLotReferenceSchema>;
 
@@ -247,6 +255,8 @@ const QCIncomingLotResponseSchema = z.object({
   counts: z.array(QCIncomingCountResponseSchema),
   decisions: z.array(QCIncomingDecisionResponseSchema),
   corrections: z.array(QCIncomingCorrectionResponseSchema),
+  // Additive: the paired FG of the lot RM when the incoming goes to an FG warehouse.
+  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
 });
 
 const QCIncomingItemResponseSchema = z.object({
@@ -299,6 +309,8 @@ export const ResponseQCIncomingSchema = z.object({
   received_on: StockBusinessDateSchema.nullable(),
   qc_warehouse: QCWarehouseReferenceSchema,
   destination_warehouse: QCWarehouseReferenceSchema,
+  // Additive: RM or FG (Kertas Tester to an FG warehouse); stored at create, never changes.
+  destination_kind: QCDestinationKindEnumSchema.optional(),
   receipt: z.object({ slug: z.string(), receipt_number: z.string() }).nullable(),
   notes: z.string().nullable(),
   cancel_reason: z.string().nullable(),

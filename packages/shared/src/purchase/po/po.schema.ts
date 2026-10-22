@@ -293,6 +293,8 @@ const PurchaseOrderItemResponseSchema = z.object({
     code: z.string().nullable(),
     name: z.string(),
     uom: z.string().nullable(),
+    // Additive: the paired FG (Kertas Tester); the editor offers FG warehouses when every item has one.
+    paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
   }),
   ordered_qty: z.number().positive(),
   net_received_qty: z.number().nonnegative(),

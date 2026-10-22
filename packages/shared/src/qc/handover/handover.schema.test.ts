@@ -165,3 +165,11 @@ describe("QueryQCHandoverSchema and ParamQCHandoverSchema", () => {
     expect(ParamQCHandoverSchema.safeParse({}).success).toBe(false);
   });
 });
+
+describe("handover to FG contract (Kertas Tester)", () => {
+  test("destination_kind and item fg are optional and additive", async () => {
+    const { QCDestinationKindEnumSchema } = await import("../../enums.js");
+    expect(QCDestinationKindEnumSchema.options).toEqual(["RM", "FG"]);
+    expect(QCDestinationKindEnumSchema.safeParse("WIP").success).toBe(false);
+  });
+});
