@@ -387,16 +387,17 @@ model FinishGood {
   updated_at  DateTime  @updatedAt
   deleted_at  DateTime?
 
-  category         FinishGoodCategory?      @relation(fields: [category_id], references: [id])
-  size             FinishGoodSize?          @relation(fields: [size_id], references: [id])
-  unit             Unit?                    @relation(fields: [unit_id], references: [id])
-  forecast_param   FinishGoodForecastParam?
-  recipe           FGRecipe?
-  paired_rm        RawMaterial?             @relation("FGPairedRM")
-  forecasts        Forecast[]
-  fg_safety_stocks FGSafetyStock[]
-  fg_stocks        FGStock[]
-  fg_issuances     FGIssuance[]
+  category          FinishGoodCategory?      @relation(fields: [category_id], references: [id])
+  size              FinishGoodSize?          @relation(fields: [size_id], references: [id])
+  unit              Unit?                    @relation(fields: [unit_id], references: [id])
+  forecast_param    FinishGoodForecastParam?
+  recipe            FGRecipe?
+  paired_rm         RawMaterial?             @relation("FGPairedRM")
+  forecasts         Forecast[]
+  fg_safety_stocks  FGSafetyStock[]
+  fg_stocks         FGStock[]
+  fg_issuances      FGIssuance[]
+  qc_handover_items QCHandoverItem[]
 
   @@index([category_id])
   @@index([size_id])
@@ -1862,6 +1863,13 @@ enum QCIssueCorrectionKind {
   SETTLEMENT
 }
 
+// Stock kind a QC lot becomes at the handover receive: RM stock, or the paired FG stock (Kertas Tester).
+// Stored once, so a later warehouse type or RM pair change cannot alter it.
+enum QCDestinationKind {
+  RM
+  FG
+}
+
 enum QCHandoverStatus {
   DRAFT
   PENDING_QC_APPROVAL
@@ -1918,27 +1926,28 @@ enum QCAuditEventType {
 
 // One arrival of one PO and one SJ. Creation allocates PO remaining quantity; receive links one receipt.
 model QCIncoming {
-  id                       String           @id @default(uuid()) @db.Uuid
-  slug                     String           @unique @db.VarChar(255)
-  incoming_number          String           @unique @db.VarChar(30)
+  id                       String            @id @default(uuid()) @db.Uuid
+  slug                     String            @unique @db.VarChar(255)
+  incoming_number          String            @unique @db.VarChar(30)
   po_id                    String
-  qc_warehouse_id          String           @db.VarChar(255)
-  destination_warehouse_id String           @db.VarChar(255)
-  sj_number                String           @db.VarChar(100)
-  sj_date                  DateTime         @db.Date
-  status                   QCIncomingStatus @default(AWAITING_RECEIPT)
-  version                  Int              @default(1)
+  qc_warehouse_id          String            @db.VarChar(255)
+  destination_warehouse_id String            @db.VarChar(255)
+  destination_kind         QCDestinationKind @default(RM)
+  sj_number                String            @db.VarChar(100)
+  sj_date                  DateTime          @db.Date
+  status                   QCIncomingStatus  @default(AWAITING_RECEIPT)
+  version                  Int               @default(1)
   // Business date of the physical receipt; sets receipt_date and the stock period.
-  received_on              DateTime?        @db.Date
-  receipt_id               String?          @unique
-  notes                    String?          @db.VarChar(2000)
-  cancel_reason            String?          @db.VarChar(500)
-  cancelled_by             String?          @db.VarChar(100)
+  received_on              DateTime?         @db.Date
+  receipt_id               String?           @unique
+  notes                    String?           @db.VarChar(2000)
+  cancel_reason            String?           @db.VarChar(500)
+  cancelled_by             String?           @db.VarChar(100)
   cancelled_at             DateTime?
-  created_by               String           @db.VarChar(100)
-  created_by_id            String           @db.VarChar(36)
-  created_at               DateTime         @default(now())
-  updated_at               DateTime         @updatedAt
+  created_by               String            @db.VarChar(100)
+  created_by_id            String            @db.VarChar(36)
+  created_at               DateTime          @default(now())
+  updated_at               DateTime          @updatedAt
 
   po                    PurchaseOrder    @relation(fields: [po_id], references: [id], onDelete: Restrict)
   qc_warehouse          Warehouse        @relation("QCIncomingQCWarehouse", fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
@@ -2293,36 +2302,37 @@ model QCIssueCorrection {
 
 // Handover of GOOD lots from one QC warehouse to one RM warehouse; direct handover (no IN_TRANSIT).
 model QCHandover {
-  id                       String           @id @default(uuid()) @db.Uuid
-  slug                     String           @unique @db.VarChar(255)
-  handover_number          String           @unique @db.VarChar(30)
-  status                   QCHandoverStatus @default(DRAFT)
-  version                  Int              @default(1)
+  id                       String            @id @default(uuid()) @db.Uuid
+  slug                     String            @unique @db.VarChar(255)
+  handover_number          String            @unique @db.VarChar(30)
+  status                   QCHandoverStatus  @default(DRAFT)
+  version                  Int               @default(1)
   // A change of quantity, lot, or warehouse increments revision; approvals of older revisions stop counting.
-  revision                 Int              @default(1)
-  source_warehouse_id      String           @db.VarChar(255)
-  destination_warehouse_id String           @db.VarChar(255)
-  occurred_on              DateTime         @db.Date
-  notes                    String?          @db.VarChar(2000)
-  cancel_reason            String?          @db.VarChar(500)
-  cancelled_by             String?          @db.VarChar(100)
+  revision                 Int               @default(1)
+  source_warehouse_id      String            @db.VarChar(255)
+  destination_warehouse_id String            @db.VarChar(255)
+  destination_kind         QCDestinationKind @default(RM)
+  occurred_on              DateTime          @db.Date
+  notes                    String?           @db.VarChar(2000)
+  cancel_reason            String?           @db.VarChar(500)
+  cancelled_by             String?           @db.VarChar(100)
   cancelled_at             DateTime?
-  surrendered_by_id        String?          @db.VarChar(36)
-  surrendered_by_name      String?          @db.VarChar(255)
-  received_by              String?          @db.VarChar(100)
-  received_by_id           String?          @db.VarChar(36)
-  received_by_name         String?          @db.VarChar(255)
+  surrendered_by_id        String?           @db.VarChar(36)
+  surrendered_by_name      String?           @db.VarChar(255)
+  received_by              String?           @db.VarChar(100)
+  received_by_id           String?           @db.VarChar(36)
+  received_by_name         String?           @db.VarChar(255)
   received_at              DateTime?
-  receive_posting_group_id String?          @unique @db.Uuid
-  reversed_by              String?          @db.VarChar(100)
-  reversed_by_id           String?          @db.VarChar(36)
+  receive_posting_group_id String?           @unique @db.Uuid
+  reversed_by              String?           @db.VarChar(100)
+  reversed_by_id           String?           @db.VarChar(36)
   reversed_at              DateTime?
-  reverse_reason           String?          @db.VarChar(500)
-  reverse_posting_group_id String?          @unique @db.Uuid
-  created_by               String           @db.VarChar(100)
-  created_by_id            String           @db.VarChar(36)
-  created_at               DateTime         @default(now())
-  updated_at               DateTime         @updatedAt
+  reverse_reason           String?           @db.VarChar(500)
+  reverse_posting_group_id String?           @unique @db.Uuid
+  created_by               String            @db.VarChar(100)
+  created_by_id            String            @db.VarChar(36)
+  created_at               DateTime          @default(now())
+  updated_at               DateTime          @updatedAt
 
   source_warehouse      Warehouse        @relation("QCHandoverSourceWarehouse", fields: [source_warehouse_id], references: [id], onDelete: Restrict)
   destination_warehouse Warehouse        @relation("QCHandoverDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
@@ -2350,14 +2360,18 @@ model QCHandoverItem {
   source_warehouse_id      String   @db.VarChar(255)
   destination_warehouse_id String   @db.VarChar(255)
   qty                      Decimal  @db.Decimal(18, 2)
+  // Paired FG posted at an FG receive; the reverse posts this FG back. Null for an RM handover.
+  fg_id                    String?
   created_at               DateTime @default(now())
   updated_at               DateTime @updatedAt
 
-  handover QCHandover @relation(fields: [handover_id, source_warehouse_id, destination_warehouse_id], references: [id, source_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_handover_warehouses_fkey")
-  lot      QCLot      @relation(fields: [lot_id, source_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
+  handover QCHandover  @relation(fields: [handover_id, source_warehouse_id, destination_warehouse_id], references: [id, source_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_handover_warehouses_fkey")
+  fg       FinishGood? @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+  lot      QCLot       @relation(fields: [lot_id, source_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
 
   @@unique([handover_id, lot_id])
   @@index([lot_id])
+  @@index([fg_id])
   @@map("qc_handover_items")
 }
 
