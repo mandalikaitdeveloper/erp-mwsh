@@ -12,6 +12,7 @@ import {
     calculateNeedProduce,
     getTrend,
     resolveFinalForecast,
+    roundForecastQuantity,
     type ForecastTrend,
 } from "../../internal/forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
@@ -209,10 +210,10 @@ export const updateManualRmForecast = async (
             if (isOthers) {
                 const resolvedBase = final_forecast ?? Number(existing?.base_forecast ?? 0);
                 const resolvedRatio = additional_ratio ?? Number(existing?.additional_ratio ?? 0);
-                const resolvedFinal = resolveFinalForecast(
+                const resolvedFinal = roundForecastQuantity(resolveFinalForecast(
                     true, resolvedBase, ssRatio, addSsRatio, resolvedRatio,
-                );
-                const needProduce = calculateNeedProduce(true, resolvedFinal, currentStock);
+                ));
+                const needProduce = roundForecastQuantity(calculateNeedProduce(true, resolvedFinal, currentStock));
                 const written = await upsertOthersForecastRow(tx, {
                     rm_id,
                     month,
@@ -247,18 +248,18 @@ export const updateManualRmForecast = async (
             const resolvedFinal =
                 final_forecast !== undefined
                     ? final_forecast
-                    : resolveFinalForecast(
+                    : roundForecastQuantity(resolveFinalForecast(
                           existing!.is_actionable,
                           resolvedBase,
                           ssRatio,
                           addSsRatio,
                           resolvedRatio,
-                      );
-            const needProduce = calculateNeedProduce(
+                      ));
+            const needProduce = roundForecastQuantity(calculateNeedProduce(
                 existing!.is_actionable,
                 resolvedFinal,
                 currentStock,
-            );
+            ));
             const adjustedAt = new Date();
             const updateData: Prisma.RMForecastUpdateManyMutationInput =
                 final_forecast !== undefined
@@ -337,19 +338,19 @@ export const updateSafetyRatioRm = async (
                 ? Number(existingSs.safety_stock_ratio)
                 : 0;
             const manualRatio = Number(existing?.additional_ratio ?? 0);
-            const resolvedFinal = resolveFinalForecast(
+            const resolvedFinal = roundForecastQuantity(resolveFinalForecast(
                 existing?.is_actionable ?? true,
                 resolvedBase,
                 ssRatio,
                 add_ss_ratio,
                 manualRatio,
-            );
+            ));
             const currentStock = (await loadOperationalRmStock(tx, [rm_id], month, year)).get(rm_id) ?? 0;
-            const needProduce = calculateNeedProduce(
+            const needProduce = roundForecastQuantity(calculateNeedProduce(
                 existing?.is_actionable ?? true,
                 resolvedFinal,
                 currentStock,
-            );
+            ));
             let written: boolean;
             if (isOthers && !existing) {
                 written = await upsertOthersForecastRow(tx, {

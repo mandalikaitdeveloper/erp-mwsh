@@ -65,6 +65,10 @@ export const resolveFinalForecast = (
         effectiveRatio(isActionable, safetyRatio, addSafetyRatio, manualRatio) /
             100);
 
+/** RM forecast quantities are whole units: half rounds up, below half rounds down. */
+export const roundForecastQuantity = (value: number): number =>
+    Number.isFinite(value) ? Math.round(value) : 0;
+
 export const calculateNeedProduce = (
     isActionable: boolean,
     finalForecast: number,

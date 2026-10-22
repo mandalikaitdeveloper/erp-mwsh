@@ -15,6 +15,9 @@ import {
     type RMSafetyStockRow,
 } from "./rm-forecast.mapper.utils.js";
 import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
+import { fetchDirectIssuanceMap } from "./rm-forecast.issuance.shared.js";
+
+export { fetchDirectIssuanceMap };
 import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
 import { OPEN_PO_COVERAGE, OPEN_PO_STATUS, fetchOpenPoQuantityMap } from "./rm-open-po.shared.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
@@ -168,29 +171,18 @@ const fetchFgForecastActive = async (db: ForecastRmReadDb): Promise<boolean> => 
     return setting?.fg_forecast_active ?? true;
 };
 
-export const fetchDirectIssuanceMap = async (
+// Mixed page: Others RM read RM issuance, regular RM read FG issuance through the BOM.
+const fetchRmUsageSourceMap = async (
     db: ForecastRmReadDb,
     rmIds: string[],
     periods: ForecastRmPeriod[],
+    directIssuanceRmIds: ReadonlySet<string>,
 ): Promise<Map<string, number>> => {
-    const map = new Map<string, number>();
-    if (rmIds.length === 0 || periods.length === 0) return map;
-
-    const rows = await db.rMIssuance.groupBy({
-        by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
-        _sum: { qty: true },
-        where: {
-            rm_id: { in: rmIds },
-            OR: periods.map((period) => ({
-                year: period.year,
-                month: period.month,
-            })),
-        },
-    });
-    for (const row of rows) {
-        map.set(`${row.rm_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
-    }
-    return map;
+    const [issuanceMap, bomMap] = await Promise.all([
+        fetchDirectIssuanceMap(db, rmIds.filter((id) => directIssuanceRmIds.has(id)), periods),
+        fetchBomSalesMap(db, rmIds.filter((id) => !directIssuanceRmIds.has(id)), periods),
+    ]);
+    return new Map([...bomMap, ...issuanceMap]);
 };
 
 /** Latest calendar month that has any RM issuance; drives the Others default ordering. */
@@ -210,13 +202,11 @@ const fetchRmAvgSales = async (
     anchorYear: number,
     anchorMonth: number,
     months: number,
-    useDirectIssuance: boolean,
+    directIssuanceRmIds: ReadonlySet<string>,
 ): Promise<Map<string, number>> => {
     if (rmIds.length === 0) return new Map();
     const periods = Array.from({ length: months }, (_, i) => shiftMonth(anchorYear, anchorMonth, -(i + 1)));
-    const sourceMap = useDirectIssuance
-        ? await fetchDirectIssuanceMap(db, rmIds, periods)
-        : await fetchBomSalesMap(db, rmIds, periods);
+    const sourceMap = await fetchRmUsageSourceMap(db, rmIds, periods, directIssuanceRmIds);
     const result = new Map<string, number>();
     for (const rmId of rmIds) {
         const total = periods.reduce(
@@ -234,16 +224,14 @@ const fetchSalesHistory = async (
     startYear: number,
     startMonth: number,
     months: number,
-    useDirectIssuance: boolean,
+    directIssuanceRmIds: ReadonlySet<string>,
 ): Promise<Map<string, SalesHistory>> => {
     const periods: ForecastRmPeriod[] = Array.from(
         { length: months },
         (_, i) => shiftMonth(startYear, startMonth, -(months - i)),
     );
     if (rmIds.length === 0) return new Map();
-    const sourceMap = useDirectIssuance
-        ? await fetchDirectIssuanceMap(db, rmIds, periods)
-        : await fetchBomSalesMap(db, rmIds, periods);
+    const sourceMap = await fetchRmUsageSourceMap(db, rmIds, periods, directIssuanceRmIds);
     const result = new Map<string, SalesHistory>();
     for (const rmId of rmIds) {
         result.set(
@@ -439,6 +427,7 @@ export const getForecastRm = async (
         year: m.year,
         month: m.month,
     }));
+    const directIssuanceRmIds = new Set(orderedRms.filter((rm) => rm.is_others).map((rm) => rm.id));
 
     const [safetyWindowMonths, salesHistoryMonths] = await Promise.all([
         fetchSafetyWindowMonths(db),
@@ -466,9 +455,9 @@ export const getForecastRm = async (
                 },
             }),
             loadOperationalRmStock(db, rmIds, anchorMonth, anchorYear),
-            fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths, useDirectIssuance),
+            fetchSalesHistory(db, rmIds, anchorYear, anchorMonth, salesHistoryMonths, directIssuanceRmIds),
             fetchPreferredSupplierMap(db, rmIds),
-            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, useDirectIssuance),
+            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, directIssuanceRmIds),
             db.rMWorkOrder.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
                 select: { id: true, rm_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
@@ -542,7 +531,8 @@ export const getForecastRm = async (
             if (!response) return;
             const sourceEntry = planningSource.get(rm.id);
             // BR7: the RM of a valid anchor group use the FG forecast path in both modes.
-            const mode = fgForecastActive || sourceEntry?.anchor ? "FG_BOM" : "RM_ENGINE";
+            // Others RM have no BOM, so they always plan from their own RM forecast.
+            const mode = !rm.is_others && (fgForecastActive || sourceEntry?.anchor) ? "FG_BOM" : "RM_ENGINE";
             const sourceMonthly =
                 mode === "FG_BOM"
                     ? readMonths.map((_, i) => sourceEntry?.monthly[i]?.toNumber() ?? 0)
@@ -588,7 +578,7 @@ export const getForecastRmDetail = async (
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastRmDTO> => {
     const rm = await db.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null, is_others: false },
+        where: { slug: rmSlug, deleted_at: null },
         select: { ...RM_SELECT },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
@@ -604,7 +594,8 @@ export const getForecastRmDetail = async (
     // row; nonactive keeps the existing "must be run first" behavior.
     // A group RM follows the FG path in both modes and needs no RM run (AC6b).
     const inValidGroup = fgForecastActive ? false : (await loadValidAnchorGroups(db, [rm_id])).length > 0;
-    if (!fgForecastActive && !inValidGroup) {
+    const usesFgBom = !rm.is_others && (fgForecastActive || inValidGroup);
+    if (!usesFgBom) {
         const anchorForecast = await db.rMForecast.findFirst({
             where: { rm_id, month, year },
         });
@@ -622,6 +613,7 @@ export const getForecastRmDetail = async (
         year: m.year,
         month: m.month,
     }));
+    const directIssuanceRmIds = new Set(rm.is_others ? [rm_id] : []);
 
     const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, correction, openPoByRm, openPoMonthlyByRm, visibility] =
         await Promise.all([
@@ -644,9 +636,9 @@ export const getForecastRmDetail = async (
                 },
             }),
             loadOperationalRmStock(db, [rm_id], month, year),
-            fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, false),
+            fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, directIssuanceRmIds),
             fetchPreferredSupplierMap(db, [rm_id]),
-            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, false),
+            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, directIssuanceRmIds),
             db.rMWorkOrder.findUnique({
                 where: { rm_id_month_year: { rm_id, month, year } },
                 select: { id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
@@ -688,7 +680,7 @@ export const getForecastRmDetail = async (
         } : null,
     );
 
-    const mode = fgForecastActive || inValidGroup ? "FG_BOM" : "RM_ENGINE";
+    const mode = usesFgBom ? "FG_BOM" : "RM_ENGINE";
     const [overrideMap, lockedKeys, planningSource, groupMap] = await Promise.all([
         fetchPlanningOverrideMap(db, [rm_id], readPeriods),
         fetchPlanningFinalizedKeys(db, [rm_id], readPeriods),
@@ -747,7 +739,7 @@ export const getForecastRmOpenPo = async (
     query: QueryForecastRmOpenPoDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmOpenPoDTO, QueryForecastRmOpenPoDTO>> => {
     const rm = await db.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null, is_others: false },
+        where: { slug: rmSlug, deleted_at: null },
         select: { id: true },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
