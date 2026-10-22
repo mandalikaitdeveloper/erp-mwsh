@@ -18,7 +18,10 @@ Kertas Tester (KT) are paper pieces cut by a local producer from imported Kertas
 - Exists: Recommendation CSV and print use the column enum `RmPlanningColumnSchema` (`packages/shared/src/forecast/rm/rm-planning.schema.ts:16`), the API mapper (`rm-planning.report.shared.ts`), and the web print (`apps/web/src/features/forecast/rm/planning-report.ts`).
 - Exists: the FG opening stock of the forecast sums every GOOD `fg_stocks` row with no location filter (`forecast.stock.shared.ts:12-34`), so FG received to an FG warehouse counts at once.
 - Not found: any flow that turns RM stock into FG stock.
-- Recommendation: keep the RAW_MATERIAL path untouched. Add an FG destination only for a PO whose every item is a paired RM, keep the lot and FK chain as is (they hold any warehouse id), and branch the handover receive and reverse postings on the destination warehouse type.
+- Affected: QC Incoming create and the QC-warehouse update require a RAW_MATERIAL destination (`incoming.service.ts:396-417`, called at `:570`, `:641`). The handover editor takes its lots from the Incoming list and detail (`apps/web/src/features/qc/handover/components/handover-editor.tsx:106-113,181`). The PO and RM responses carry no pair (`rm.schema.ts:67-82`, `po.schema.ts:289-296`).
+- Affected: a warehouse `type` can change after use (`warehouse.service.ts:196-214` locks only `stock_role`), so the posting kind of a reverse cannot be read from the warehouse.
+- Exists: Recommendation print rounds to whole numbers (`apps/web/src/features/forecast/rm/planning-report.ts:12-13`).
+- Recommendation: keep the RAW_MATERIAL path untouched. Add an FG destination only for a PO whose every item is a paired RM, keep the lot and FK chain as is (they hold any warehouse id), decide the kind once per lot at QC Incoming, and store the FG of each handover item at receive so the reverse posts exactly what the receive posted.
 
 ## Actors and permissions
 
@@ -49,29 +52,29 @@ Out of scope:
 |---|---|---|---|
 | BR1 | A PO destination is a STANDARD warehouse that is RAW_MATERIAL, or FINISH_GOODS without RAW_MATERIAL ("FG warehouse"). A QC_INCOMING warehouse is never a destination. | service (create, update, submit) | planned |
 | BR2 | A PO with an FG warehouse destination holds only items whose RM has `paired_fg_id` and whose paired FG is not deleted. Adding another item, or choosing an FG warehouse for a PO with another item, answers 422 `PO_FG_DESTINATION_ITEM`. | service (create, update, submit, add to draft) | planned |
-| BR3 | QC Incoming and every lot keep the PO destination, as today. The handover destination still equals the lot destination (FK). | existing service + FK | implemented |
-| BR4 | A handover destination is a STANDARD warehouse that is RAW_MATERIAL or an FG warehouse. Its type decides the posting kind of the whole handover (one destination per handover). | service | planned |
-| BR5 | Receive to an FG warehouse posts, per item, RM GOOD −qty at the QC warehouse and FG GOOD +qty of the paired FG at the FG warehouse, 1:1 (user decision), in one transaction and one posting group. | service + `postStockEntries` | planned |
-| BR6 | FG stock is whole. A handover item to an FG warehouse with a fractional qty answers 422 `HANDOVER_FG_QTY_NOT_WHOLE` at create, revise, and receive. | shared schema refine + service | planned |
-| BR7 | The paired FG is read at receive. A lot whose RM lost its pair, or whose FG is deleted, answers 409 `HANDOVER_FG_PAIR_INVALID`; nothing is posted. | service | planned |
-| BR8 | Reverse of a handover received to an FG warehouse posts FG GOOD −qty at the FG warehouse and RM GOOD +qty at the QC warehouse. Not enough FG GOOD answers 409 `STOCK_INSUFFICIENT` (existing). | service | planned |
-| BR9 | "Di QC" of an RM = HOLD + GOOD of that RM in QC_INCOMING warehouses for the read month. REJECT is not counted. It is shown apart from the stock column; the stock column keeps ST-08. | forecast read | planned |
+| BR3 | QC Incoming create and the QC-warehouse update accept a PO destination that is RAW_MATERIAL or an FG warehouse (BR1); the incoming and every lot keep it, as today. The handover destination still equals the lot destination (FK). A lot whose destination is an FG warehouse is an "FG lot". | service (`resolveWarehouses`) + FK | planned |
+| BR4 | A handover destination is a STANDARD warehouse that is RAW_MATERIAL or an FG warehouse. The kind (`RM` or `FG`) is decided at create and revise from the warehouse and must match every lot (an FG lot only with an FG destination). Receive and reverse do not read the warehouse type again. | service | planned |
+| BR5 | Receive of an FG handover posts, per item, RM GOOD −qty at the QC warehouse and FG GOOD +qty of the paired FG at the FG warehouse, 1:1 (user decision), in one transaction and one posting group. The item stores the FG id it posted (`fg_id`, set once at receive). | service + `postStockEntries` + column `qc_handover_items.fg_id` | planned |
+| BR6 | An FG lot holds whole quantities only: QC Incoming receive, count, correction, and decision, and the handover qty, answer 422 `QC_FG_QTY_NOT_WHOLE` for a fraction. No silent rounding. | shared schema refine (when known) + service | planned |
+| BR7 | The paired FG is read at receive under the lot locks. An RM without a pair, or a deleted FG, answers 409 `HANDOVER_FG_PAIR_INVALID`; nothing is posted. | service | planned |
+| BR8 | Reverse of an FG handover posts, per item, FG GOOD −qty of the stored `fg_id` at the destination and RM GOOD +qty at the QC warehouse. It never re-reads the pair or the warehouse type. Not enough FG GOOD answers 400 `STOCK_INSUFFICIENT` (existing ledger error). | service | planned |
+| BR9 | "Di QC" of an RM = HOLD + GOOD of that RM in QC_INCOMING warehouses, the exact read month (the same month rule as the stock, `forecast.stock.shared.ts:54`). REJECT is not counted. It is shown apart from the stock column; the stock column keeps ST-08. | forecast read | planned |
 | BR10 | Recommendation = max(0, total need + total safety − stock − total open PO − Di QC). Net stock and "Stok + Open PO" do not change. | forecast read | planned |
-| BR11 | Kertas Tester member: "Di QC" is the member RM in QC (RM units). The member cover order uses member FG stock × multiplier + open PO + Di QC (anchor-group BR8). The anchor uses its own RM Di QC. | forecast read (anchor-group) | planned |
-| BR12 | CSV export and print of Recommendation have a column "Di QC" (`in_qc`); the default column set includes it after "Stok". | shared enum + report | planned |
+| BR11 | Kertas Tester member: member RM in QC counts in the member unit like the FG it becomes, so a handover does not change the cover: member available = (FG stock + member RM in QC) × multiplier + open PO. The member row shows "Di QC" = member RM in QC × multiplier. The anchor uses its own RM in QC. | forecast read (anchor-group) | planned |
+| BR12 | CSV export and print of Recommendation have a column "Di QC" (`in_qc`); the default column set includes it after "Stok". It uses the same precision as the stock column (2 decimals in list and CSV; the print keeps its whole-number rule for every quantity column). | shared enum + report | planned |
 
 ## Acceptance criteria
 
 | ID | Given / when / then | Covered by |
 |---|---|---|
 | AC1 | Given a PO with KT items only, when the destination is an FG warehouse, then the draft saves and submits. Given one item without a pair, then 422 `PO_FG_DESTINATION_ITEM`. | service + route test |
-| AC2 | Given a KT PO to an FG warehouse, when QC Incoming receives 100, then a lot of RM HOLD 100 is in the QC warehouse with the FG warehouse as destination. | service test |
-| AC3 | Given that lot decided GOOD 90 / REJECT 10, when a handover of 90 is received, then RM GOOD in QC falls by 90 and FG GOOD of the paired FG rises by 90 at the FG warehouse; no RM stock is posted at the FG warehouse. | service test |
-| AC4 | Given AC3, when the handover is reversed, then FG −90 at the FG warehouse and RM GOOD +90 in QC. | service test |
-| AC5 | Given a handover item qty 10.5 to an FG warehouse, then 422 `HANDOVER_FG_QTY_NOT_WHOLE`. | shared + service test |
-| AC6 | Given RM HOLD 60 and GOOD 30 and REJECT 10 in QC, then "Di QC" = 90 and the recommendation falls by 90; the stock column is unchanged. | route test |
-| AC7 | Given a KT member with FG stock 0 and 100 in QC, then its uncovered need and the anchor sheets fall by 100. After the handover to FG, the totals stay the same. | service test |
-| AC8 | Given the Recommendation table CSV and print, then the column "Di QC" appears with the same values as the list. | API report test + web print test |
+| AC2 | Given a KT PO to an FG warehouse, when QC Incoming is created and receives 100, then a lot of RM HOLD 100 is in the QC warehouse with the FG warehouse as destination. Changing the QC warehouse of that incoming keeps the FG destination. | service test |
+| AC3 | Given that lot decided GOOD 90 / REJECT 10, when a handover of 90 is received, then RM GOOD in QC falls by 90, FG GOOD of the paired FG rises by 90 at the FG warehouse, the item stores that `fg_id`, and no RM stock is posted at the FG warehouse. | service test |
+| AC4 | Given AC3, when the RM pair changes and the warehouse type gains RAW_MATERIAL, then reverse still posts FG −90 of the stored FG and RM GOOD +90 in QC. | service test |
+| AC5 | Given an FG lot, when QC Incoming receives 10.5, or counts or decides 10.5, or a handover asks 10.5, then 422 `QC_FG_QTY_NOT_WHOLE`. An RM lot still accepts 10.5. | shared + service test |
+| AC6 | Given RM HOLD 60 and GOOD 30.25 and REJECT 10 in QC in October, then October "Di QC" = 90.25 and the recommendation falls by 90.25; the stock column is unchanged; November without a QC row shows 0 (exact month). | route test |
+| AC7 | Given a KT member, yield 10, FG stock 0, need 400, and 100 member RM in QC: multiplier 1 → uncovered 300, anchor sheets 30; multiplier 2 → member available 200, uncovered 200, sheets 20; multiplier 0.5 → available 50, uncovered 350, sheets 35. After a handover of the 100 to FG 1:1, each case gives the same numbers. | service test |
+| AC8 | Given Di QC 10.25, then the list and the CSV show 10.25 and the print shows 10, like the other quantity columns. | API report test + web print test |
 | AC9 | Given a handover to an FG warehouse, then detail and print show the FG code and name next to the RM lot. | web UI test |
 
 ## Abuse cases
@@ -83,13 +86,15 @@ Out of scope:
 | AB3 | Double receive | Receive the same handover twice in parallel | One posting; the other 409 (existing version lock) | D12 | existing handover race test | implemented |
 | AB4 | Reverse after FG issued | Reverse when the FG stock was already issued | 409 `STOCK_INSUFFICIENT`; nothing posted | BR8 | handover reverse test | planned |
 | AB5 | Pair changed after PO | Remove `paired_fg_id` before the receive | 409 `HANDOVER_FG_PAIR_INVALID` | BR7 | handover receive test | planned |
+| AB6 | Warehouse type changed after receive | Add RAW_MATERIAL to the FG warehouse, then reverse | Reverse posts the stored FG; no RM is created at the destination | BR8 | handover reverse test | planned |
+| AB7 | Fraction into FG | Count 10.5 on an FG lot to leave a remainder that never leaves QC | 422 at the count | BR6 | incoming count test | planned |
 
 ## SOP decisions
 
 | Rule | Decision | Reason |
 |---|---|---|
 | H06 | Additive contract: a new optional response field, a new error code, a new report column enum value | Old clients keep working |
-| D13 | No new table or column: the destination type comes from the warehouse; the FK chain is unchanged | The lot and handover already store any warehouse id |
+| D13 | One nullable column `qc_handover_items.fg_id` (FK to `finish_goods`, set at FG receive); no other schema change; the FK chain is unchanged | Reverse must post what receive posted, even after a pair or warehouse change (S13) |
 | D12 | Receive and reverse keep the existing locks; FG rows join the same `postStockEntries` lock order | No new race window |
 | S05 | Same permission keys as the RM handover | User decision; the FG warehouse is a destination, not a new scope |
 

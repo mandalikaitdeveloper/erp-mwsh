@@ -25,7 +25,7 @@ The destination warehouse of the handover decides one posting kind for all items
 | RAW_MATERIAL (STANDARD) | RM GOOD −qty @QC, RM GOOD +qty @destination | mirror |
 | FG warehouse (FINISH_GOODS, not RAW_MATERIAL, STANDARD) | RM GOOD −qty @QC, FG GOOD +qty (paired FG) @destination | FG GOOD −qty @destination, RM GOOD +qty @QC |
 
-The paired FG is resolved once per receive or reverse for all lots, in one query, inside the transaction that holds the lot locks. Reverse resolves it again; a pair changed between receive and reverse answers 409 (BR7).
+The kind is decided at handover create and revise from the destination warehouse and stored on the handover through its destination; every lot must match (README BR4). At receive the paired FG of every lot is resolved in one query under the lot locks and stored on each item (`fg_id`). Reverse uses the stored kind and `fg_id` only; it never reads the pair or the warehouse type again (README BR8).
 
 ## Stock in QC on the Recommendation
 
@@ -42,6 +42,6 @@ sequenceDiagram
 
 Total that covers the need: 100 → 100 → 90 → 90. Recommendation = max(0, need + safety − stock − open PO − Di QC) (BR10).
 
-"Di QC" is read for the month of the view with the same rule as the operational stock: the latest balance of each QC location for the month (`rm_stocks`, conditions HOLD and GOOD, warehouses with stock role QC_INCOMING). One batched query per page.
+"Di QC" is read for the exact month of the view, the same month rule as the operational stock (`rm_stocks.period_month` = read month, conditions HOLD and GOOD summed, warehouses with stock role QC_INCOMING). One batched query per page.
 
-Kertas Tester (anchor-group BR8): member available = FG stock × multiplier + open PO + Di QC of the member RM. The anchor adds its own RM Di QC.
+Kertas Tester (README BR11): member available = (FG stock + member RM in QC) × multiplier + open PO. A handover moves the quantity from "member RM in QC" to "FG stock" 1:1, so the cover does not change. The anchor adds its own RM in QC.
