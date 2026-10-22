@@ -108,7 +108,7 @@ export type RmPlanningSourceAnchor = {
     /** Member: its FG opening stock. Anchor: Σ member FG stock in sheets (AC9). */
     pairedFgStock: number;
     /**
-     * Stok RM of the row, in the RM stock unit. Member: RM stock + paired FG stock × recipe multiplier (BR8).
+     * Stock of the row, in the RM stock unit. Member: paired FG stock × recipe multiplier only (BR8).
      * Anchor: anchor RM stock only (BR9).
      */
     stock: number;

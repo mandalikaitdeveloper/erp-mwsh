@@ -153,10 +153,12 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         expect(pageOne.items[0]!.planning!.monthly[0]).toMatchObject({ source_need: 4 });
     });
 
-    test("AC4b/AC4c/AC4d: the member row shows Stok RM in current_stock, its coverage, and the recommendation; the anchor row keeps its RM stock", async () => {
+    test("AC4b/AC4c/AC4d: the member row shows the paired FG stock in current_stock, its coverage, and the recommendation; the anchor row keeps its RM stock", async () => {
         const { fg, anchor, member } = await createTesterGroup({ forecast: 23_750, safetyPercentage: 25 });
         for (const [month, year] of [[12, 2026], [1, 2027]] as const) await setForecast(fg.id, month, year, 23_750);
         await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 14_373 } });
+        // BR8: the member RM stock is ignored (cut KT arrives as FG stock).
+        await prisma.rMStock.create({ data: { rm_id: member.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 82_100 } });
         await prisma.rMStock.create({ data: { rm_id: anchor.id, location_id: "RMAN-LOC", period_month: monthDate(10, 2026), qty: 10 } });
 
         const list = await rmForecastService.get(testerQuery({ horizon: 4 }));

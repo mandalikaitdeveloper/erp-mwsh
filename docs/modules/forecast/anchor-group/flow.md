@@ -12,8 +12,8 @@ flowchart TD
     A[Member FG of member RM via paired_fg_id] --> B[FG forecast gross per month - engine or manual]
     B --> E[Member RM need = gross forecast x recipe line - no FG stock allocation]
     E -->|member override wins per month| E2[Member effective need + safety]
-    E2 --> M[Recommendation of member RM = need + safety - Stok RM - open PO]
-    E2 --> F[Stok RM = member RM stock + paired FG stock x recipe multiplier; with open PO cover horizon need, then safety - allocateStock]
+    E2 --> M[Recommendation of member RM = need + safety - member stock - open PO]
+    E2 --> F[Member stock = paired FG stock x recipe multiplier, RM stock not counted; with open PO cover horizon need, then safety - allocateStock]
     F --> G[Anchor sheets = uncovered need / yield; safety sheets = uncovered safety / yield]
     G --> H[Anchor need = sheets x stock_per_anchor_unit]
     I[Recipe lines of the anchor RM in FG that are not members] --> H
@@ -23,13 +23,13 @@ flowchart TD
 
 - Step E: `loadBomProjection` gains an option to return the gross forecast (no FG stock
   allocation) for the member FG ids; non-member FG keep the net forecast. Then
-  `convertFgAllocation`. The paired FG stock moves to the member Stok RM
+  `convertFgAllocation`. The paired FG stock becomes the member stock
   (README BR8), so it counts once. Non-member FG keep the net path.
 - Member safety: README BR14 (group `safety_percentage`, default 25).
 - The source for the anchor RM skips the recipe anchor line of every member FG (BR9). The recipe
   rows do not change. A member FG recipe holds no other line (README BR5b), so no old base
   material of a member FG is counted beside the group need.
-- Step F uses the member RM stock and the total outstanding open PO of the member RM, the same
+- Step F uses the member stock (paired FG stock only) and the total outstanding open PO of the member RM, the same
   value that its recommendation subtracts (`fetchOpenPoQuantityMap`,
   `rm-forecast.read.shared.ts:52`). They cover the months of the member effective horizon first,
   then the member safety, then the later months (README BR8, AC6a).

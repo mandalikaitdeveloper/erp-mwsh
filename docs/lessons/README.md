@@ -35,3 +35,4 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L018 | 2026-10-20 | frontend | Before you report a UI change, compare the screenshot with the mockup the user chose, cell by cell. | screenshot, mockup, header | active |
 | L019 | 2026-10-20 | shell | Run plain git commit; never pass -c core.hooksPath. The repo has no Git hooks. | git, commit, hooksPath, permission, denied, hooks | active |
 | L020 | 2026-10-21 | review | Before you launch a reviewer, ask the user for its CLI, model, and effort; propose defaults. | reviewer, model, effort, provider, codex, ask | active |
+| L026 | 2026-10-22 | process | Before you add two stock sources into one number, ask where a received item is booked and how it moves between them. | stock, paired, FG, RM, tester, anchor, BR8, double count | active |

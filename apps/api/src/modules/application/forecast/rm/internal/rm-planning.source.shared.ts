@@ -200,7 +200,7 @@ const applyAnchorGroups = async (
     const memberFgIds = anchorGroups.flatMap((group) => group.members.map((member) => member.fg_id));
     const anchorRmIds = anchorGroups.map((group) => group.anchorRmId);
     const [stockByRm, openPoByRm, fgStockByFg, overrideMap] = await Promise.all([
-        loadOperationalRmStock(db, [...memberRmIds, ...anchorRmIds], period.month, period.year),
+        loadOperationalRmStock(db, anchorRmIds, period.month, period.year),
         fetchOpenPoQuantityMap(db, memberRmIds),
         loadOpeningFgStock(db, memberFgIds, period.month, period.year),
         ignoreOverrides ? Promise.resolve(new Map<string, number>()) : fetchPlanningOverrideMap(db, memberRmIds, monthlyPeriods),
@@ -233,8 +233,9 @@ const applyAnchorGroups = async (
                 (total, line) => total.add(new Prisma.Decimal(line.quantity).mul(line.use_size_calc ? size ?? 0 : 1)),
                 ZERO,
             );
-            // BR8: Stok RM = member RM stock + paired FG stock × recipe multiplier. It counts once everywhere.
-            const memberStock = new Prisma.Decimal(stockByRm.get(member.rm_id) ?? 0).add(new Prisma.Decimal(fgStock).mul(lineMultiplier));
+            // BR8: member stock = paired FG stock × recipe multiplier only. Cut pieces arrive as FG stock,
+            // so the member RM stock is not counted. It counts once everywhere.
+            const memberStock = new Prisma.Decimal(fgStock).mul(lineMultiplier);
             const stock = guardGroup(group, () => bomDecimalToNumber(memberStock));
             const covered = coverMemberNeed({
                 monthlyNeed: monthly,

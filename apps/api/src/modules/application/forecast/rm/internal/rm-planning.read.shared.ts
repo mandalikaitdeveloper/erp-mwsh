@@ -109,7 +109,7 @@ export const applyRmPlanning = (
     const overrideArray = ctx.readMonths.map(
         (month) => ctx.overrides.get(planningKey(ctx.rm.id, month.year, month.month)) ?? null,
     );
-    // BR8: a member row shows and uses Stok RM (RM stock + paired FG stock × multiplier); the anchor row keeps its RM stock (BR9).
+    // BR8: a member row shows and uses the paired FG stock × multiplier; the anchor row keeps its RM stock (BR9).
     const stock = ctx.anchor?.stock ?? response.current_stock;
     if (ctx.anchor) response.current_stock = stock;
     const openPo = response.open_po_quantity;
