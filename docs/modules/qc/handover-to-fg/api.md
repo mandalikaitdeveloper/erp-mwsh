@@ -8,6 +8,8 @@ No new endpoint. Changed behavior of existing routes (paths from `qc.route.ts:12
 | POST | `/api/app/purchase/po/:slug/submit` | BR2 is checked again | 422 `PO_FG_DESTINATION_ITEM` | planned |
 | POST | `/api/app/purchase/po/candidates/*/:rm_slug/add-to-draft` | Merging into a draft with an FG destination checks BR2 | 422 `PO_FG_DESTINATION_ITEM` | planned |
 | GET | `/api/app/purchase/po/:slug` | Each item has optional `rm.paired_fg { code, name } \| null`, so the editor knows the FG eligibility | – | planned |
+| GET | `/api/app/inventory/rm`, `/api/app/inventory/rm/:slug` | Row has optional `paired_fg { code, name } \| null` (the PO line picker uses the list) | – | planned |
+| POST | `/api/app/qc/issue/*` (issue, return, settlement, reverse) | Whole quantities for an FG lot (README BR6) | 422 `QC_FG_QTY_NOT_WHOLE` | planned |
 | POST, PATCH | `/api/app/qc/incoming`, `/api/app/qc/incoming/:slug` | Accept a PO whose destination is an FG warehouse (README BR3) | existing destination errors | planned |
 | POST | `/api/app/qc/incoming/:slug/receive`, `/counts`, `/corrections`, `/decisions` | Whole quantities for an FG lot (README BR6) | 422 `QC_FG_QTY_NOT_WHOLE` | planned |
 | GET | `/api/app/qc/incoming`, `/api/app/qc/incoming/:slug` | Incoming has optional `destination_kind` (`RM` or `FG`); each lot has optional `fg { code, name } \| null` | – | planned |

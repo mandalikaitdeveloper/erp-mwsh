@@ -25,7 +25,7 @@ The destination warehouse of the handover decides one posting kind for all items
 | RAW_MATERIAL (STANDARD) | RM GOOD −qty @QC, RM GOOD +qty @destination | mirror |
 | FG warehouse (FINISH_GOODS, not RAW_MATERIAL, STANDARD) | RM GOOD −qty @QC, FG GOOD +qty (paired FG) @destination | FG GOOD −qty @destination, RM GOOD +qty @QC |
 
-The kind is decided at handover create and revise from the destination warehouse and stored on the handover through its destination; every lot must match (README BR4). At receive the paired FG of every lot is resolved in one query under the lot locks and stored on each item (`fg_id`). Reverse uses the stored kind and `fg_id` only; it never reads the pair or the warehouse type again (README BR8).
+The kind is stored once on the incoming (`qc_incomings.destination_kind`, at create from the warehouse type) and copied to the handover at create (`qc_handovers.destination_kind`); every lot of a handover shares it (README BR3, BR4). At receive the paired FG of every lot is resolved in one query under the lot locks and stored on each item (`fg_id`). Reverse uses the stored kind and `fg_id` only; it never reads the pair or the warehouse type again (README BR8).
 
 ## Stock in QC on the Recommendation
 
@@ -44,4 +44,4 @@ Total that covers the need: 100 → 100 → 90 → 90. Recommendation = max(0, n
 
 "Di QC" is read for the exact month of the view, the same month rule as the operational stock (`rm_stocks.period_month` = read month, conditions HOLD and GOOD summed, warehouses with stock role QC_INCOMING). One batched query per page.
 
-Kertas Tester (README BR11): member available = (FG stock + member RM in QC) × multiplier + open PO. A handover moves the quantity from "member RM in QC" to "FG stock" 1:1, so the cover does not change. The anchor adds its own RM in QC.
+Kertas Tester (README BR11): member available = (FG stock + member RM in QC of kind FG) × multiplier + open PO. A handover of kind FG moves the quantity from "member RM in QC" to "FG stock" 1:1, so the cover does not change. The anchor adds its own RM in QC. "Di QC" needs the incoming kind, so the query joins `qc_lots` → `qc_incomings` for the member RM only.
