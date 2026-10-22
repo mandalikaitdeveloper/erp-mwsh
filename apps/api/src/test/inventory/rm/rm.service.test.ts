@@ -60,6 +60,22 @@ beforeEach(cleanupRM);
 afterEach(cleanupRM);
 
 describe("rmService.list", () => {
+    test("maps the paired FG of a Kertas Tester RM, and null when the FG is deleted", async () => {
+        const rm = await createTestRM({ name: "RM-TEST-Paired" });
+        const fg = await prisma.finishGood.create({ data: { code: "RM-TEST-PAIRFG", slug: "rm-test-pairfg", name: "RM-TEST Pair FG", updated_by: "rm-test" } });
+        try {
+            await prisma.rawMaterial.update({ where: { id: rm.id }, data: { paired_fg_id: fg.id } });
+            const first = await rmService.list({ search: "RM-TEST-Paired" });
+            expect(first.items.find((item) => item.slug === rm.slug)?.paired_fg).toEqual({ code: "RM-TEST-PAIRFG", name: "RM-TEST Pair FG" });
+            await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+            const second = await rmService.list({ search: "RM-TEST-Paired" });
+            expect(second.items.find((item) => item.slug === rm.slug)?.paired_fg).toBeNull();
+        } finally {
+            await prisma.rawMaterial.update({ where: { id: rm.id }, data: { paired_fg_id: null } });
+            await prisma.finishGood.delete({ where: { id: fg.id } });
+        }
+    });
+
     test("filters and maps forecast eligibility", async () => {
         const enabled = await createTestRM({ is_others: true });
         const result = await rmService.list({ is_others: true });

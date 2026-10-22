@@ -1,5 +1,6 @@
 import { prisma } from "../../../../config/prisma.js";
-import { Prisma, type POWorkOrderAllocation, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } from "@prisma/client";
+import { Prisma, type POWorkOrderAllocation, type PurchaseChargeBilledBy, type PurchaseChargeTreatment, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
+import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import {
     PurchaseOrderChangeType,
     PurchaseOrderSource,
@@ -698,6 +699,7 @@ export type PurchaseOrderItemPayload = {
     rm_code: string | null;
     rm_name: string;
     rm_uom: string | null;
+    rm_paired_fg: { code: string; name: string } | null;
     ordered_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     manual_qty: Prisma.Decimal;
@@ -886,6 +888,7 @@ export function mapPurchaseOrderDetail(
                 code: item.rm_code,
                 name: item.rm_name,
                 uom: item.rm_uom,
+                paired_fg: item.rm_paired_fg,
             },
             ordered_qty: toNumber(item.ordered_qty),
             net_received_qty: toNumber(item.net_received_qty),
@@ -1306,6 +1309,7 @@ export async function resolveDetail(
                             barcode: true,
                             name: true,
                             unit: { select: { name: true } },
+                            paired_fg: { select: { code: true, name: true, deleted_at: true } },
                         },
                     },
                     allocations: {
@@ -1394,6 +1398,9 @@ export async function resolveDetail(
             rm_code: item.rm.barcode,
             rm_name: item.rm.name,
             rm_uom: item.rm.unit?.name ?? null,
+            rm_paired_fg: item.rm.paired_fg && item.rm.paired_fg.deleted_at === null
+                ? { code: item.rm.paired_fg.code, name: item.rm.paired_fg.name }
+                : null,
             ordered_qty: orderedQty,
             cancelled_qty: item.cancelled_qty,
             manual_qty: item.manual_qty,
@@ -2524,19 +2531,48 @@ const resolveDestinationWarehouseId = async (
     slug: string | null | undefined,
 ): Promise<string | null> => {
     if (!slug) return null;
-    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id
+    const rows = await tx.$queryRaw<Array<{ id: string; type: WarehouseType[]; stock_role: WarehouseStockRole; deleted_at: Date | null }>>(Prisma.sql`
+        SELECT id, type, stock_role, deleted_at
         FROM "warehouses"
         WHERE slug = ${slug}
-          AND deleted_at IS NULL
-          AND 'RAW_MATERIAL'::"WarehouseType" = ANY(type)
-          AND stock_role = 'STANDARD'
         FOR UPDATE
     `);
     const warehouse = rows[0];
-    // A QC_INCOMING warehouse is never a PO destination (contract §3).
-    if (!warehouse) throw new ValidationError("Gudang tujuan Raw Material STANDARD tidak ditemukan atau tidak aktif");
+    // A QC_INCOMING warehouse is never a PO destination (contract §3). An FG-only warehouse is a
+    // destination for Kertas Tester (README handover-to-fg BR1); assertFgDestinationItems checks the items.
+    if (!warehouse || warehouseDestinationKind(warehouse) === null) {
+        throw new ValidationError("Gudang tujuan STANDARD (Raw Material atau FG) tidak ditemukan atau tidak aktif");
+    }
     return warehouse.id;
+};
+
+/**
+ * README handover-to-fg BR2: a PO whose destination is an FG warehouse holds only RM with a paired,
+ * not deleted FG. Called on create, replace, submit, and candidate add-to-draft.
+ */
+const assertFgDestinationItems = async (
+    tx: Prisma.TransactionClient,
+    destinationWarehouseId: string | null,
+    rmIds: readonly string[],
+): Promise<void> => {
+    if (!destinationWarehouseId) return;
+    const warehouse = await tx.warehouse.findUnique({
+        where: { id: destinationWarehouseId },
+        select: { type: true, stock_role: true, deleted_at: true },
+    });
+    if (!warehouse || warehouseDestinationKind(warehouse) !== "FG") return;
+    const ids = [...new Set(rmIds)];
+    const paired = await tx.rawMaterial.count({
+        where: { id: { in: ids }, paired_fg_id: { not: null }, paired_fg: { deleted_at: null } },
+    });
+    if (paired !== ids.length) {
+        throw new ValidationError(
+            "Gudang tujuan FG hanya untuk RM yang punya FG pasangan (Kertas Tester); pisahkan RM lain ke PO bergudang RM",
+            [{ path: ["destination_warehouse_slug"], message: "Semua item harus punya FG pasangan" }],
+            422,
+            "PO_FG_DESTINATION_ITEM",
+        );
+    }
 };
 
 export const createDraft = async (
@@ -2557,6 +2593,7 @@ export const createDraft = async (
         await candidateScopeAssertion?.(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
+        await assertFgDestinationItems(tx, destinationWarehouseId, [...rmsBySlug.values()].map((rm) => rm.id));
         const poCurrency = body.currency ?? lockedSupplier.currency;
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
             currency: poCurrency,
@@ -2680,6 +2717,7 @@ const transitionDraftPurchaseOrder = async (
         if (!po.destination_warehouse_id) {
             throw new ValidationError("Gudang tujuan wajib dipilih sebelum submit");
         }
+        await assertFgDestinationItems(tx, po.destination_warehouse_id, items.map((item) => item.rm_id));
         const allocations = await assertCommitmentPreconditions(tx, po, items);
 
         const allocatedByItem = new Map<string, Prisma.Decimal>();
@@ -3427,6 +3465,14 @@ export const replaceDraft = async (
             const destinationWarehouseId = body.destination_warehouse_slug === undefined
                 ? po.destination_warehouse_id
                 : await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
+            await assertFgDestinationItems(
+                tx,
+                destinationWarehouseId,
+                body.items.flatMap((item) => {
+                    const rm = rmsBySlug.get(item.rm_slug);
+                    return rm ? [rm.id] : [];
+                }),
+            );
             if (body.supplier_slug !== lockedSupplier.slug) {
                 throw new ValidationError(
                     "Supplier pada draft tidak dapat diubah",

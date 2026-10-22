@@ -30,6 +30,7 @@ export const RM_INCLUDE = {
     raw_mat_category: true,
     supplier_materials: { include: { supplier: true } },
     forecast_param: true,
+    paired_fg: { select: { code: true, name: true, deleted_at: true } },
 } as const;
 
 export type RMWithRelations = Prisma.RawMaterialGetPayload<{ include: typeof RM_INCLUDE }>;
@@ -69,6 +70,7 @@ export const mapResponse = (row: RMWithRelations, access: SupplierReadAccess = u
     })),
     is_others: row.is_others,
     z_value: row.forecast_param?.z_value != null ? Number(row.forecast_param.z_value) : DEFAULT_RM_Z_VALUE,
+    paired_fg: row.paired_fg && row.paired_fg.deleted_at === null ? { code: row.paired_fg.code, name: row.paired_fg.name } : null,
     updated_by: row.updated_by,
     created_at: row.created_at,
     updated_at: row.updated_at,
