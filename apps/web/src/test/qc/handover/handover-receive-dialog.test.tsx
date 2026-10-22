@@ -32,6 +32,21 @@ afterEach(() => {
 });
 
 describe("HandoverReceiveDialog", () => {
+    it("README handover-to-fg AC9: an FG handover names the FG warehouse and the paired FG of each lot", () => {
+        const base = ResponseQCHandoverSchema.parse({ ...wireHandover, status: "APPROVED", pending_stage: null });
+        const handover = {
+            ...base,
+            destination_kind: "FG" as const,
+            items: (base.items ?? []).map((item) => ({ ...item, fg: { code: "KTL-GOR", name: "Kertas Tester Landscape Gorgeous" } })),
+        };
+        const { wrapper } = setupQueryClient();
+        render(<HandoverReceiveDialog open onOpenChange={vi.fn()} handover={handover} />, { wrapper });
+
+        expect(screen.getByText("Terima di Gudang FG")).toBeTruthy();
+        expect(screen.getByText(/menjadi stok FG pasangannya 1:1/)).toBeTruthy();
+        expect(screen.getByText("→ FG KTL-GOR · Kertas Tester Landscape Gorgeous")).toBeTruthy();
+    });
+
     it("drops the confirmation error once the officer ticks the box", async () => {
         const handover = ResponseQCHandoverSchema.parse({ ...wireHandover, status: "APPROVED", pending_stage: null });
         const { wrapper } = setupQueryClient();
@@ -100,7 +115,10 @@ describe("HandoverReceiveDialog", () => {
         await screen.findByRole("option", { name: /Akun 100/ });
         expect(screen.queryByRole("option", { name: /Zed/ })).toBeNull();
         fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "zed" } });
-        fireEvent.click(await screen.findByRole("option", { name: /Zed/ }, { timeout: 2000 }));
+        // A role query by name costs about 1 s over 100 options in jsdom, so a findByRole retry loop
+        // timed out while the previous page was still shown. Wait on the cheap option count first.
+        await waitFor(() => expect(screen.queryAllByRole("option")).toHaveLength(1), { timeout: 3000 });
+        fireEvent.click(screen.getByRole("option", { name: /Zed/ }));
         expect(userService.list).toHaveBeenLastCalledWith({ status: "ACTIVE", search: "zed", take: 100 });
         // The search is cleared when the list closes; the chosen officer stays on the trigger.
         await waitFor(() => expect(userService.list).toHaveBeenLastCalledWith({ status: "ACTIVE", take: 100 }), { timeout: 2000 });

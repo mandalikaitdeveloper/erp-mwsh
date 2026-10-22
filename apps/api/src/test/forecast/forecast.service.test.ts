@@ -2702,6 +2702,9 @@ describe("forecast.service — system_ratio percentage point", () => {
 
         expect(result.processed_fg_count).toBeGreaterThanOrEqual(1);
         expect(result.skipped_fgs).toContain(overflowFg.code);
+        expect(result.skipped_details).toContainEqual({ fg: overflowFg.code, reason: "SYSTEM_RATIO_OUT_OF_RANGE" });
+        // L2: a skipped FG keeps its earlier forecast rows; the message says so.
+        expect(result.message).toContain("forecast sebelumnya tetap dipakai");
         expect(await prisma.forecast.count({ where: { fg_id: validFg.id } })).toBe(1);
         expect(await prisma.forecast.count({ where: { fg_id: overflowFg.id } })).toBe(0);
     });

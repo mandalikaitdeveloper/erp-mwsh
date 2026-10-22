@@ -6,6 +6,7 @@ export const RM_SELECT = {
     barcode: true,
     name: true,
     is_others: true,
+    unit: { select: { name: true } },
     forecast_param: {
         select: {
             z_value: true,

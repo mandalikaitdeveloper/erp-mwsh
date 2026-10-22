@@ -126,6 +126,14 @@ describe("buildRmPlanningTableCsv", () => {
         expect(csv.split("\r\n")[1]).toBe("90,30");
     });
 
+    test("README handover-to-fg AC8: the CSV column IN_QC carries the stock in QC with 2 decimals", async () => {
+        await seedRm("INQC");
+        const rows = await getRmPlanningReport(prisma, { search: RM_PREFIX, start_month: 10, start_year: 2026 });
+        const row = { ...rows[0]!, current_stock: 100, in_qc_quantity: 10.25 };
+        const csv = buildRmPlanningTableCsv([row], ["current_stock", "in_qc"]).toString("utf8");
+        expect(csv.split("\r\n").slice(0, 2)).toEqual(["\uFEFFCURRENT_STOCK,IN_QC", "100,10.25"]);
+    });
+
     test("expands historical PO union and requested horizon even with an empty first row", async () => {
         await seedRm("PO");
         const rows = await getRmPlanningReport(prisma, { search: RM_PREFIX, start_month: 12, start_year: 2026 });

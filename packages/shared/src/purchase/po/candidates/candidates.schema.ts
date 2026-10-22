@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
-import { SupplierCurrency, SupplierSource } from "../../../enums.js";
+import { PurchaseOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
 import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
 
 export const QueryPurchaseRmCandidateSchema = z.object({
@@ -34,6 +34,12 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
   work_order_id: z.number().int().positive(), work_order_version: z.number().int().positive(),
   work_order_status: z.enum(["DRAFT", "APPROVED"]), work_order_quantity: z.number().nonnegative(),
+  // Additive: Work Order quantity not yet allocated to a non-cancelled PO; the most add-to-draft accepts.
+  remaining_qty: z.number().nonnegative().optional(),
+  // Additive: an active PO of this month already holds this RM (BR-1, one Work Order PO per RM per month).
+  // Add the rest to that PO instead of a new draft. Null when none.
+  // slug and supplier_slug are null when the actor cannot read that PO's purchase category.
+  active_po: z.object({ slug: z.string().nullable(), po_number: z.string().nullable(), status: z.enum(PurchaseOrderStatus), supplier_slug: z.string().nullable() }).nullable().optional(),
   correction: ResponsePurchaseRmCandidateCorrectionSchema,
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
   // Preferred-supplier price so the bucket page can show estimated totals.

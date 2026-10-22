@@ -123,3 +123,30 @@ describe("prepareRunCandidates metric selection", () => {
         expect(result.batch[0]?.mape).toBeNull();
     });
 });
+
+describe("prepareRunCandidates tiny engine output", () => {
+    const fg: SelectedFG = {
+        id: "fg-2", slug: "fg-2", code: "FG-2", name: "FG 2",
+        category: null, size: null, unit: null, forecast_param: null,
+    };
+
+    test("THETA history [33, 3] stores a 0 forecast and a 0 safety ratio, not an overflowing ratio", () => {
+        const result = prepareRunCandidates({
+            fgs: [fg],
+            isTargetedRun: true,
+            anchor: { month: 12, year: 2025 },
+            histPeriods: [{ month: 11, year: 2025 }, { month: 12, year: 2025 }],
+            monthsRange: [{ month: 1, year: 2026 }],
+            horizon: 1,
+            modelUsed: "THETA",
+            useLeadTime: false,
+            selectionMetric: "MAE",
+            mapeThreshold: null,
+            issuanceMap: new Map([["fg-2|2025|11", 33], ["fg-2|2025|12", 3]]),
+            stockMap: new Map([["fg-2", 0]]),
+        });
+        expect(result.batch[0]?.base_forecast).toBe(0);
+        expect(result.ssSeed.get("fg-2")?.ss_ratio).toBe(0);
+        expect(result.ssSeed.get("fg-2")?.avg_forecast).toBe(0);
+    });
+});

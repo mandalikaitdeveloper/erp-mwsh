@@ -12,8 +12,8 @@ flowchart TD
     A[Member FG of member RM via paired_fg_id] --> B[FG forecast gross per month - engine or manual]
     B --> E[Member RM need = gross forecast x recipe line - no FG stock allocation]
     E -->|member override wins per month| E2[Member effective need + safety]
-    E2 --> M[Recommendation of member RM = need + safety - Stok RM - open PO]
-    E2 --> F[Stok RM = member RM stock + paired FG stock x recipe multiplier; with open PO cover horizon need, then safety - allocateStock]
+    E2 --> M[Recommendation of member RM = need + safety - member stock - open PO]
+    E2 --> F[Member stock = paired FG stock x recipe multiplier, RM stock not counted; with open PO cover horizon need, then safety - allocateStock]
     F --> G[Anchor sheets = uncovered need / yield; safety sheets = uncovered safety / yield]
     G --> H[Anchor need = sheets x stock_per_anchor_unit]
     I[Recipe lines of the anchor RM in FG that are not members] --> H
@@ -23,22 +23,28 @@ flowchart TD
 
 - Step E: `loadBomProjection` gains an option to return the gross forecast (no FG stock
   allocation) for the member FG ids; non-member FG keep the net forecast. Then
-  `convertFgAllocation`. The paired FG stock moves to the member Stok RM
+  `convertFgAllocation`. The paired FG stock becomes the member stock
   (README BR8), so it counts once. Non-member FG keep the net path.
 - Member safety: README BR14 (group `safety_percentage`, default 25).
 - The source for the anchor RM skips the recipe anchor line of every member FG (BR9). The recipe
   rows do not change. A member FG recipe holds no other line (README BR5b), so no old base
   material of a member FG is counted beside the group need.
-- Step F uses the member RM stock and the total outstanding open PO of the member RM, the same
+- The member horizon in the cover order and in the member safety is
+  `min(member effective horizon, anchor effective horizon)`. The anchor sums its need and safety over
+  its own horizon, so a longer member horizon does not inflate the anchor.
+- Step F uses the member stock (paired FG stock only) and the total outstanding open PO of the member RM, the same
   value that its recommendation subtracts (`fetchOpenPoQuantityMap`,
   `rm-forecast.read.shared.ts:52`). They cover the months of the member effective horizon first,
   then the member safety, then the later months (README BR8, AC6a).
 - A member RM is used only by its paired FG (README BR5), so the member need has one source and
   the anchor need of that FG has one path.
 - Every computed value passes the BOM magnitude guard (BR12).
-- Display values on read: sheets, packs (`sheets ÷ units_per_pack`), paired FG stock, coverage
-  (`anchor stock in sheets ÷ mean monthly anchor sheets`; empty when the mean is 0). A member row
-  shows its FG opening stock. The anchor row shows Σ (member FG stock × recipe multiplier of the
+- Display values on read: sheets, packs (`sheets ÷ units_per_pack`), paired FG stock, coverage.
+  Anchor coverage = anchor stock ÷ mean effective anchor need, both in the stock unit, over the
+  anchor effective horizon. The effective need holds the non-member need and any anchor override.
+  It is empty when the mean is 0. Months show 2 decimals. Totals of sheets, packs, and the
+  stock-unit need (Total Need, recommendation) sum the unrounded months and round once to 2 decimals.
+  Member coverage uses the member's own effective horizon; the anchor cap applies to the cover order only. A member row shows its FG opening stock (pcs). The anchor row shows Σ (member FG stock × recipe multiplier of the
   member RM line) ÷ yield, in sheets (README AC9).
 - Example (KA-0.6MM, user note 2026-01-20): the PIC enters the KTL FG forecast 30 × 150 × 25 × 5
   = 562,500 pcs per month by hand. With no FG or RM stock: 2,197.27 sheets → 21.97 packs →
@@ -90,7 +96,8 @@ reasons. No lock on other writers is needed.
 ## Preview
 
 `GET /anchor-groups/:id/preview?month&year` reads the saved group for one month, in either mode.
-It returns per member the FG net demand, the member RM uncovered need, and the sheets. For the
+It returns per member the FG demand (the gross forecast, field `fg_net_demand`; README BR7), the
+member RM uncovered need, and the sheets. For the
 anchor it returns sheets, packs, and the stock unit. It ignores overrides and writes nothing.
 
 ## One-off script

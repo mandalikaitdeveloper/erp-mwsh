@@ -9,7 +9,7 @@
 - Prisma models: `QCHandover`, `QCHandoverItem`, `QCApproval`, `QCLot`, `QCAuditEvent`.
 - Related scopes: [Incoming](../incoming/README.md), [attachment](../attachment/README.md).
 
-A handover moves GOOD lots from one QC warehouse to one RM warehouse. It is a direct handover with no `IN_TRANSIT` state.
+A handover moves GOOD lots from one QC warehouse to one RM warehouse, or, for Kertas Tester, to one FG warehouse where the receive posts the paired FG stock 1:1 ([handover to FG](../../../../../../docs/modules/qc/handover-to-fg/README.md)). It is a direct handover with no `IN_TRANSIT` state.
 The draft reserves GOOD on the lots. The Kepala QC approves first, then the Kepala Gudang RM. The RM officer confirms the physical receipt, and the stock moves in one posting group.
 
 ## 1. Scope and features
@@ -337,7 +337,9 @@ All request objects are strict. An unknown field returns 422. `validateQCHandove
 | `slug`, `handover_number` | `qch-<uuid>`. `QCH-YYYYMM-NNNNN`. |
 | `status`, `version` | `QCHandoverStatus`. Each write and each attachment change adds 1 to `version`. |
 | `revision` | Starts at 1. A material revision adds 1. Approve, reject, and receive act on one revision. |
-| `source_warehouse`, `destination_warehouse` | `{ slug, name }` of the QC warehouse and the RM warehouse |
+| `source_warehouse`, `destination_warehouse` | `{ slug, name }` of the QC warehouse and the RM or FG warehouse |
+| `destination_kind` | Optional `RM` or `FG`; stored at create from the lots' incoming. Receive and reverse use it |
+| `items[].fg` | Optional `{ code, name } \| null`: the paired FG the lot becomes; after receive, the FG it posted (`qc_handover_items.fg_id`) |
 | `occurred_on` | Document date. The ledger posts on the server date. |
 | `cancel_reason`, `cancelled_by`, `cancelled_at` | Set by cancel |
 | `surrendered_by` | `{ id, name }` snapshot of the surrendering officer |
@@ -449,9 +451,11 @@ Models: see `apps/api/docs/DATABASE.md` §QC Incoming.
 | 400 | `QC_APPROVAL_ACTOR_INVALID` | `Penyusun revisi tidak dapat memutuskan revisinya sendiri` | Author of the current revision approves or rejects |
 | 400 | `QC_APPROVAL_ACTOR_INVALID` | `Actor tahap QC dan RM harus berbeda` | RM approver is the QC approver |
 | 400 | `QC_QUANTITY_MISMATCH` | `Jumlah fisik berbeda dari dokumen; revisi dokumen dan ajukan approval ulang` | Receive `items` differ from the document |
-| 400 | `QC_DESTINATION_MISMATCH` | `Gudang tujuan wajib gudang RM STANDARD bertipe RAW_MATERIAL`, `Tujuan lot <code> tidak sesuai gudang tujuan PO` | Destination not valid, or a lot of another PO destination |
+| 400 | `QC_DESTINATION_MISMATCH` | `Gudang tujuan wajib gudang STANDARD bertipe RAW_MATERIAL atau FG`, `Tujuan lot <code> tidak sesuai gudang tujuan PO`, `Satu penyerahan hanya memuat lot dengan jenis tujuan yang sama` | Destination not valid, a lot of another PO destination, or RM and FG lots mixed |
 | 400 | `WAREHOUSE_STOCK_ROLE_INVALID` | `Gudang asal wajib gudang QC_INCOMING bertipe RAW_MATERIAL` | Source warehouse not valid or in the trash |
-| 400 | `STOCK_INSUFFICIENT` | `GOOD bebas lot <code> tidak mencukupi`, `Alokasi GOOD lot <code> tidak mencukupi`, `Saldo kondisi stok tidak mencukupi` | Free GOOD too low, allocation too low at receive, or RM balance already used at reverse |
+| 400 | `STOCK_INSUFFICIENT` | `GOOD bebas lot <code> tidak mencukupi`, `Alokasi GOOD lot <code> tidak mencukupi`, `Saldo kondisi stok tidak mencukupi` | Free GOOD too low, allocation too low at receive, or RM or FG balance already used at reverse |
+| 409 | `HANDOVER_FG_PAIR_INVALID` | `RM Kertas Tester tidak lagi punya FG pasangan yang aktif; perbaiki pasangannya dulu` | FG receive of a lot whose RM lost its pair, or whose FG is deleted |
+| 422 | `QC_FG_QTY_NOT_WHOLE` | `Lot Kertas Tester ke gudang FG wajib berjumlah bulat` | Fractional handover qty on an FG lot |
 | 400 | `STOCK_DATE_INVALID` | `Tanggal tidak boleh melewati hari ini`, `Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)` | `occurred_on` not valid |
 | 401 | `UNAUTHORIZED` | `Bearer token required`, `Invalid or expired access token`, `Account not found` | Authentication failure |
 | 403 | `FORBIDDEN` | `Permission required: <key>`, `One permission required: <keys>` | Missing route key, stage key on reject, or category read key |

@@ -86,6 +86,9 @@ export const lockStatusLabel = (row: CandidateRateInput): string | null => {
     return locked ? `kurs terkunci ${locked.fetched_at.toLocaleDateString("id-ID")}` : "belum terkunci";
 };
 
+/** Audit #7: a locked or live rate only estimates; the PO takes the master rate when the PO is approved. */
+export const CANDIDATE_RATE_ESTIMATE_NOTE = "Estimasi saja; PO memakai kurs saat PO di-approve.";
+
 /** "kurs terkunci 9/10/2026", "kurs live 11/10/2026" or "kurs live (belum terkunci) 11/10/2026" for UI and print labels. */
 export const formatRateSourceLabel = (rate: CandidateRowRate): string => {
     const label = rate.source === "locked" ? "kurs terkunci" : rate.source === "live-unlocked" ? "kurs live (belum terkunci)" : "kurs live";

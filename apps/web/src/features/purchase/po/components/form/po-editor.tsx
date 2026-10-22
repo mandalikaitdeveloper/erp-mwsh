@@ -21,6 +21,7 @@ import { useWarehouseQuery } from "@/features/warehouse/use.warehouse";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useDebounce } from "@/shared/hooks";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
+import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
@@ -153,7 +154,15 @@ export function PurchaseOrderEditor({
     });
     const { onSupplierRmTransitionChange, blockSubmitWhileTransitioning } = useSupplierRmSubmitGuard(form, fields);
     const warehouseQuery = useWarehouseQuery({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" });
-    const warehouseOptions = warehouseQuery.data.map((warehouse) => ({ value: warehouse.slug, label: warehouse.name }));
+    const fgWarehouseQuery = useWarehouseQuery({ type: "FINISH_GOODS", stock_role: "STANDARD", take: 100, sortBy: "name", sortOrder: "asc" });
+    // README handover-to-fg BR1: FG warehouses only when every line is a paired RM. A primitive flag keeps the
+    // options stable while a user types in a line (the items array changes on every keystroke).
+    const allPaired = linesAllPaired((form.watch("items") ?? []).map((line) => ({ rm_slug: line.rm_slug, paired_fg: line.paired_fg ?? null })));
+    const warehouseOptions = useMemo(() => destinationWarehouseOptions(
+        warehouseQuery.data.filter((warehouse) => warehouse.stock_role !== "QC_INCOMING"),
+        fgWarehouseQuery.data.filter((warehouse) => !warehouse.type.includes("RAW_MATERIAL")),
+        allPaired,
+    ), [warehouseQuery.data, fgWarehouseQuery.data, allPaired]);
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
@@ -323,7 +332,7 @@ export function PurchaseOrderEditor({
                             <div>
                                 <EnhancedCreatableCombobox
                                     name="destination_warehouse_slug"
-                                    label="Gudang Tujuan Raw Material"
+                                    label="Gudang Tujuan"
                                     placeholder="Pilih gudang tujuan"
                                     options={warehouseOptions}
                                     isLoading={warehouseQuery.isLoading}
@@ -333,7 +342,7 @@ export function PurchaseOrderEditor({
                                     required
                                 />
                                 <p className="mt-1 text-[10px] text-muted-foreground">
-                                    Wajib diisi untuk menyimpan Draft PO.
+                                    Wajib diisi untuk menyimpan Draft PO. Gudang FG hanya tersedia bila semua item Kertas Tester (punya FG pasangan).
                                 </p>
                             </div>
                         </div>

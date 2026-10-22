@@ -11,8 +11,15 @@ describe("RM planning report", () => {
   expect(html).toContain(">321</td>");
  });
 
+ it("README handover-to-fg AC8: prints Di QC with the whole-number rule of every quantity column", () => {
+  const row = { rm_name: "Oil", current_stock: 100, in_qc_quantity: 10.25, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
+  const html = renderRmPlanningReport([row], { group: "FFO" }, ["current_stock", "in_qc"]);
+  expect(html).toContain("Di QC");
+  expect(html).toContain(">10</td>");
+  expect(html).not.toContain("10,25");
+ });
  it("omits planning and all Open PO columns from Master table exports despite stale preferences", () => {
-  const ids = ["rm_code", "current_stock", "total_need", "total_need_two_months", "recommendation", "workorder", "net_stock", "current_stock_open_po", "open_po_monthly", "total_po"];
+  const ids = ["rm_code", "current_stock", "total_need", "total_need_two_months", "recommendation", "workorder", "net_stock", "in_qc", "current_stock_open_po", "open_po_monthly", "total_po"];
   expect(buildRmPlanningReportQuery({}, ids, []).export_columns).toBe("rm_code,current_stock");
   expect(buildRmPlanningReportQuery({ group: "FFO" }, ids, []).export_columns).toBe(ids.join(","));
  });

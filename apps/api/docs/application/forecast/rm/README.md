@@ -95,6 +95,7 @@ flowchart LR
 - `GET /forecast/rm/workorders` is Forecast-owned. It returns Work Orders with coverage semantics for Purchase allocation UI.
 - Forecast read helpers fetch one page-wide Purchase Open PO aggregate for list responses and one aggregate for detail, then pass numbers into pure mapper utilities. No Prisma call is allowed inside an RM row loop.
 - `open_po_quantity`, `available_stock`, and `recommendation_quantity` are server-owned. FE renders them; it does not recalculate recommendation formulas.
+- The list and detail row carry an optional `uom` (RM unit name, for example `KG`); null when the RM has no unit.
 
 ## DTO / Schema (SSOT)
 
@@ -190,6 +191,7 @@ See `apps/api/docs/DATABASE.md` Purchase Order section for Purchase tables and r
 | 400  | Invalid Work Order query / invalid RM param                                            |
 | 403  | Missing `forecast:rm:read`, `forecast:rm:adjust`, or `purchase:po:read` for drill-down |
 | 404  | RM not found/inactive or Forecast period not run for detail                            |
+| 409  | `Periode M/YYYY sudah di-finalize, reopen dulu`: need override on a finalized RM period, or on a member whose anchor period is finalized; Work Order save, approve (also from Purchase candidates, code `RM_PERIOD_FINALIZED`), or reset on a finalized RM period |
 | 422  | Forecast adjustment/reset domain rule failure                                          |
 
 ## Testing

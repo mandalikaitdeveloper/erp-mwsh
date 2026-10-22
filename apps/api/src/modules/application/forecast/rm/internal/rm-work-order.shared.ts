@@ -22,6 +22,26 @@ export const VALID_SNAPSHOT_WHERE = {
     usd_sell: { gt: 0 }, cny_sell: { gt: 0 }, eur_sell: { gt: 0 }, jpy_sell: { gt: 0 },
 } satisfies Prisma.ExchangeRateHistoryWhereInput;
 
+/**
+ * A finalized RM period is frozen: its Work Order cannot be created, changed, approved, or reset.
+ * `FOR SHARE` keeps the period from being finalized while the Work Order write runs.
+ */
+export const assertWorkOrderPeriodOpen = async (
+    tx: Prisma.TransactionClient,
+    rmId: string,
+    month: number,
+    year: number,
+): Promise<void> => {
+    const [forecast] = await tx.$queryRaw<Array<{ status: string }>>(Prisma.sql`
+        SELECT status FROM rm_forecasts
+        WHERE rm_id = ${rmId} AND month = ${month} AND year = ${year}
+        FOR SHARE
+    `);
+    if (forecast?.status === "FINALIZED") {
+        throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`, "RM_PERIOD_FINALIZED");
+    }
+};
+
 export type WorkOrderApproveInput = { month: number; year: number; work_order_id: number; expected_version: number };
 
 export const approveWorkOrderWithClient = async (
@@ -31,6 +51,7 @@ export const approveWorkOrderWithClient = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     {
+        await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
         const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
           SELECT id, version, quantity, status, approved_by, approved_at FROM "rm_work_orders"
           WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE

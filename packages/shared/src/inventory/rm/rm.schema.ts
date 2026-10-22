@@ -79,6 +79,8 @@ export const ResponseRMSchema = z.object({
   deleted_at: zDate.nullable(),
   is_others: z.boolean(),
   z_value: z.number().nullable(),
+  // Additive: the paired FG (Kertas Tester); a PO of paired RM only may go to an FG warehouse.
+  paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
 });
 export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
 

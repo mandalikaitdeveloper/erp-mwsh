@@ -35,6 +35,7 @@ describe("buildForecastRmResponse", () => {
             barcode: null,
             name: "Kain Katun",
             is_others: false,
+            unit: null,
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -68,6 +69,7 @@ describe("buildForecastRmResponse", () => {
             barcode: null,
             name: "Kain Linen",
             is_others: false,
+            unit: null,
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -97,6 +99,7 @@ describe("buildForecastRmResponse", () => {
             barcode: "RM-MAPE",
             name: "Kain MAPE",
             is_others: false,
+            unit: null,
             forecast_param: null,
         };
         const response = buildForecastRmResponse(
@@ -144,6 +147,7 @@ describe("buildForecastRmResponse", () => {
             barcode: "RM-REC",
             name: "Kain Recommendation",
             is_others: false,
+            unit: null,
             forecast_param: { z_value: null, total_need_horizon: 2, safety_percentage: new Prisma.Decimal(0) },
         };
         const forecast = (month: number, finalForecast: number) => ({
@@ -197,6 +201,7 @@ describe("buildForecastRmResponse", () => {
             barcode: null,
             name: "RM Zero Open",
             is_others: false,
+            unit: null,
             forecast_param: null,
         };
         const base = buildForecastRmResponse(
@@ -246,6 +251,7 @@ describe("buildForecastRmResponse", () => {
             barcode: null,
             name: "RM Monthly",
             is_others: false,
+            unit: null,
             forecast_param: null,
         };
         const build = (

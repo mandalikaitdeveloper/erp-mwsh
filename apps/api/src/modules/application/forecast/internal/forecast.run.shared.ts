@@ -21,6 +21,7 @@ import {
     getTrend,
     isSystemRatioOutOfRange,
     leadTimeFactor,
+    normalizeEngineForecast,
     resolveFinalForecast,
     resolveMae,
     safetyStockQty,
@@ -56,7 +57,8 @@ const DEFAULT_SAFETY_WINDOW_MONTHS = 4;
 
 export type ForecastSkipReason =
     | "NO_ANCHOR_ISSUANCE"
-    | "SYSTEM_RATIO_OUT_OF_RANGE";
+    | "SYSTEM_RATIO_OUT_OF_RANGE"
+    | "FG_NOT_ELIGIBLE";
 
 export type BatchRow = {
     fg_id: string;
@@ -163,7 +165,7 @@ export const prepareRunCandidates = ({
         const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
 
         const {
-            forecasted,
+            forecasted: engineForecasted,
             modelActuallyUsed,
             mae: engineMae,
             mape,
@@ -174,6 +176,7 @@ export const prepareRunCandidates = ({
             { selectionMetric, mapeThreshold, metricMode: "ROLLING" },
         );
 
+        const forecasted = engineForecasted.map(normalizeEngineForecast);
         const firstForecastVal = forecasted[0] ?? 0;
         const mae = resolveMae(engineMae, firstForecastVal, lastActual);
 
@@ -1127,6 +1130,7 @@ export const runForecast = async (
             for (const skippedId of chunkResult.skippedFgIds) {
                 const skippedFg = fgs.find((fg) => fg.id === skippedId);
                 skippedFgIds.push(skippedFg?.code ?? skippedId);
+                skippedReasons.set(skippedFg?.code ?? skippedId, "FG_NOT_ELIGIBLE");
             }
         } catch (err) {
             if (fg_slug && err instanceof NotFoundError) throw err;
@@ -1147,11 +1151,16 @@ export const runForecast = async (
         );
     }
 
+    // L2: a skipped FG keeps the rows of its earlier run; say so, so the planner does not read them as new.
+    const skippedNote = skippedFgIds.length > 0
+        ? ` ${skippedFgIds.length} FG dilewati; forecast sebelumnya tetap dipakai untuk FG tersebut.`
+        : "";
     return withFallbackMessage({
-        message: `Forecast berhasil disimpan: ${processedRecordCount} record.`,
+        message: `Forecast berhasil disimpan: ${processedRecordCount} record.${skippedNote}`,
         processed_fg_count: processedFgCount,
         processed_record_count: processedRecordCount,
         skipped_fg_count: skippedFgIds.length,
         skipped_fgs: skippedFgIds,
+        skipped_details: skippedFgIds.map((fg) => ({ fg, reason: skippedReasons.get(fg) ?? "FG_NOT_ELIGIBLE" })),
     });
 };

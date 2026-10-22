@@ -17,7 +17,7 @@ export const RmPlanningColumnSchema = z.enum([
   "rm_code", "rm_name", "lead_time", "moq", "sales-history", "forecast-values",
   "mape", "total_forecast", "safety_stock", "safety_stock_outlet", "total_safety_stock", "total_demand", "need_produce",
   "recipe_safety_stock_avg", "add_ss_ratio", "total_need", "recommendation", "recommendation_correction",
-  "workorder", "current_stock", "net_stock", "current_stock_open_po",
+  "workorder", "current_stock", "in_qc", "net_stock", "current_stock_open_po",
   "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
 ]);
 export type RmPlanningColumnDTO = z.infer<typeof RmPlanningColumnSchema>;
@@ -95,6 +95,8 @@ export const ResponseRmPlanningSchema = z.object({
     // Information only (BR17): set on the anchor row, null on member rows.
     minimum_order_packs: z.number().int().positive().nullable(),
     minimum_order_stock_quantity: z.number().finite().nullable(),
+    // Additive (audit #5): stock units per pack on the anchor row (for example KG), so a Work Order can round to whole packs.
+    stock_per_pack: z.number().finite().positive().nullable().optional(),
   }).nullable().optional(),
 });
 export type ResponseRmPlanningDTO = z.infer<typeof ResponseRmPlanningSchema>;

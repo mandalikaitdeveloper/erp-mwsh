@@ -31,7 +31,7 @@ const labels: Record<RmPlanningColumnDTO, string> = {
     "sales-history": "Riwayat Penjualan", "forecast-values": "Kebutuhan / Bulan", mape: "MAPE",
     total_forecast: "Total Forecast", safety_stock: "Safety Stock", safety_stock_outlet: "SS Outlet", total_safety_stock: "Total Safety Stock", total_demand: "Total Demand", need_produce: "Need Produce",
     recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi",
-    workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
+    workorder: "Workorder", current_stock: "Stok", in_qc: "Di QC", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
     open_po_monthly: "Open PO / Bulan", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan",
 };
 
@@ -58,6 +58,8 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
         case "safety_stock_outlet": return row.planning?.safety_stock_outlet ?? (recommendation ? undefined : row.safety_stock_outlet);
         case "total_safety_stock": return row.planning?.total_safety_stock ?? (recommendation ? undefined : row.total_safety_stock);
         case "total_po": return row.open_po_quantity;
+        // README handover-to-fg BR12: HOLD + GOOD in QC warehouses, apart from the stock column.
+        case "in_qc": return row.in_qc_quantity ?? 0;
         case "sales-history": case "forecast-values": case "open_po_monthly": return undefined;
         default: return row[id];
     }
@@ -98,7 +100,7 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
         rm_name: "name", rm_code: "code", "sales-history": "sales", "forecast-values": "forecast",
         total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_safety_stock: "safety", recipe_safety_stock_avg: "safety",
         total_demand: "demand", total_need: "reference", recommendation: "quantity",
-        net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", open_po_monthly: "openpo", total_po: "openpo",
+        net_stock: "stock", current_stock: "stock", in_qc: "stock", current_stock_open_po: "stock", open_po_monthly: "openpo", total_po: "openpo",
     };
     const headers = columns.map(column => ({ value: column.label, className: tones[column.id] ?? "" }));
     const cells = reportRows.map(({ row, values }) => columns.map(column => {
@@ -132,7 +134,7 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
 /** Render server-projected cells without rebuilding planning calculations. */
 export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity): string {
     const report = ResponseForecastRmReportSchema.parse(input);
-    const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
+    const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", safety_stock_outlet: "safety", total_safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", in_qc: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
     const legacyLabels: Record<string, string> = { rm_name: "Material / Barcode", recipe_safety_stock_avg: "Safety", net_stock: "Net Stock", current_stock_open_po: "Current Stock + Open PO", lead_time: "LT", total_need: "Total Need (Horizon)", recommendation: "Rekomendasi", total_po: "Total Open PO", workorder: "Work Order" };
     const headers = report.columns.map(column => ({ value: report.group ? legacyLabels[column.key] ?? (column.key === "current_stock" ? "Stok Fisik" : column.label) : column.label, className: tone(column.key) }));

@@ -123,3 +123,32 @@ describe("resolvePlanningGroup", () => {
     ])).toBeNull();
   });
 });
+
+describe("audit #14: anchor totals round once", () => {
+  test("total sheets and packs are the rounded sum of the exact months, not the sum of rounded months", () => {
+    const anchor = {
+      role: "ANCHOR" as const, groupId: 1, groupName: "G",
+      // Three months of 1.004 sheets: rounded months 1.00 × 3 = 3.00, exact sum 3.012 → 3.01.
+      sheets: [1, 1, 1], packs: [0.01, 0.01, 0.01],
+      sheetsExact: [1.004, 1.004, 1.004], packsExact: [0.01004, 0.01004, 0.01004],
+      pairedFgStock: 0, stock: 0, coverageMonths: null, uncovered: [], minimumOrderPacks: null, minimumOrderStockQuantity: null,
+    };
+    const ctx = { overrides: new Map(), readMonths: [], rm: { id: "x" } } as unknown as Parameters<typeof toAnchorRow>[1];
+    expect(toAnchorRow(anchor, ctx, 3)).toMatchObject({ sheets: 3.01, packs: 0.03 });
+  });
+});
+
+describe("review F5: group planning sums exact months and rounds once", () => {
+  test("three months of 1.004 KG give total 3.01, not 3 × 1.00", () => {
+    const result = calculateGroupPlanning([1, 1, 1], [null, null, null], 3, 0, 0, 0, [1.004, 1.004, 1.004]);
+    expect(result.totalNeed).toBe(3.01);
+    expect(result.recommendation).toBe(3.01);
+    expect(result.effective).toEqual([1, 1, 1]);
+  });
+
+  test("an override month uses the override, other months the exact source", () => {
+    const result = calculateGroupPlanning([1, 1], [5, null], 2, 0, 0, 0, [1.004, 1.004]);
+    expect(result.totalNeed).toBe(6);
+  });
+});
+

@@ -25,6 +25,16 @@ describe("buildHandoverPrintDocument", () => {
     ]);
   });
 
+  test("README handover-to-fg AC9: an FG handover prints the FG destination and the FG next to the lot", () => {
+    const base = printData();
+    const items = (base.handover.items ?? []).map((item) => ({ ...item, fg: { code: "KTL-GOR", name: "Kertas Tester Landscape Gorgeous" } }));
+    const doc = buildHandoverPrintDocument(printData({}, { destination_kind: "FG", items }));
+    expect(doc.title).toBe("Dokumen Penyerahan QC ke Gudang FG");
+    const fields = Object.fromEntries(doc.fields.map((field) => [field.label, field.value]));
+    expect(fields["Gudang asal → tujuan (FG)"]).toBe("Gudang QC → Gudang RM");
+    expect(doc.rows[0]?.rm).toBe("RM01 · Alkohol → FG KTL-GOR · Kertas Tester Landscape Gorgeous");
+  });
+
   test("keeps the five signature positions in server order, three then two", () => {
     const doc = buildHandoverPrintDocument(printData());
     expect(doc.signatures.map((signature) => signature.role)).toEqual([

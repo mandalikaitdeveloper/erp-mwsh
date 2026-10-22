@@ -54,6 +54,7 @@ describe("CandidateWorkOrderPanel", () => {
         renderPanel({ workOrder: { ...draft, status: "APPROVED", quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: { rate: 15000, source: "locked", fetched_at: new Date("2026-10-09T01:00:00.000Z") }, lockStatus: "kurs terkunci 9/10/2026" } });
         expect(screen.getByText("≈ Rp375.000")).toBeDefined();
         expect(screen.getByText(/kurs terkunci 9\/10\/2026 USD 1 = Rp15\.000/)).toBeDefined();
+        expect(screen.getByText(/PO memakai kurs saat PO di-approve/)).toBeDefined();
     });
 
     test("APPROVED estimate with no rate at all still shows belum terkunci", () => {

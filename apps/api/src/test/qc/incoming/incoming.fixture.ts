@@ -62,9 +62,40 @@ export const seedQcContext = async (input: {
     return { po, qcWarehouse, destination: { id: po.warehouse_id, slug: po.warehouse_slug } };
 };
 
+export const KT_FG_PREFIX = "QCKT-FG-";
+
+/**
+ * A Kertas Tester context: the receivable PO goes to an FG-only warehouse and every PO RM has a
+ * paired FG (README handover-to-fg BR1, BR2). Returns the paired FG id per RM.
+ */
+export const seedKtContext = async (input: { ordered?: number[] } = {}): Promise<QcContext & { fgIds: string[] }> => {
+    const ctx = await seedQcContext({ ordered: input.ordered ?? [100] });
+    const tag = crypto.randomUUID().slice(0, 8);
+    const fgWarehouse = await prisma.warehouse.create({
+        data: { slug: `${QC_WAREHOUSE_PREFIX}fg-${tag}`, name: `FG ${tag}`, type: ["FINISH_GOODS"], updated_by: "qc-fixture@test.local" },
+        select: { id: true, slug: true },
+    });
+    const fgIds: string[] = [];
+    for (const [index, rmId] of ctx.po.rm_ids.entries()) {
+        const fg = await prisma.finishGood.create({
+            data: { code: `${KT_FG_PREFIX}${tag}-${index}`, slug: `${KT_FG_PREFIX}${tag}-${index}`.toLowerCase(), name: `KT FG ${index}`, status: "ACTIVE", updated_by: "qc-fixture@test.local" },
+            select: { id: true },
+        });
+        await prisma.rawMaterial.update({ where: { id: rmId }, data: { paired_fg_id: fg.id } });
+        fgIds.push(fg.id);
+    }
+    await prisma.purchaseOrder.update({ where: { id: ctx.po.po_id }, data: { destination_warehouse_id: fgWarehouse.id } });
+    return { ...ctx, destination: fgWarehouse, fgIds };
+};
+
 /** Removes QC rows, the stock rows of the fixture RMs, the receipt fixtures, and the QC warehouses. */
 export const cleanupQcIncoming = async (): Promise<void> => {
     await cleanupQcRows();
+    const ktFgs = await prisma.finishGood.findMany({ where: { code: { startsWith: KT_FG_PREFIX } }, select: { id: true } });
+    const ktFgIds = ktFgs.map(({ id }) => id);
+    await prisma.stockMovement.deleteMany({ where: { entity_type: "FG", entity_id: { in: ktFgIds } } });
+    await prisma.fGStock.deleteMany({ where: { fg_id: { in: ktFgIds } } });
+    await prisma.rawMaterial.updateMany({ where: { paired_fg_id: { in: ktFgIds } }, data: { paired_fg_id: null } });
     const rms = await prisma.rawMaterial.findMany({ where: { barcode: { startsWith: RECEIPT_PREFIX } }, select: { id: true } });
     const rmIds = rms.map(({ id }) => id);
     // Receipt items link the QC HOLD movements; delete them before the movements.
@@ -74,6 +105,7 @@ export const cleanupQcIncoming = async (): Promise<void> => {
     await prisma.rMStock.deleteMany({ where: { rm_id: { in: rmIds } } });
     await cleanupReceiptFixtures();
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { id: { in: ktFgIds } } });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: ["qc-system@test.local", "qc-staff@test.local", "superadmin@test.local", "staff@test.local"] } } });
 };
 

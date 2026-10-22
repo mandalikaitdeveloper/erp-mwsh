@@ -208,7 +208,7 @@ Dua mekanisme berbeda, keduanya wajib dipertahankan:
 | Lihat daftar PO | `read` (difilter per kategori yang dimiliki) | Filter status, payment status, supplier, periode, pencarian nomor PO |
 | Lihat detail PO | `read` kategori PO | Item, alokasi WO, charge, termin, receipt, timeline audit |
 | Pilihan supplier | `write` kategori terpilih | Maks 50 supplier aktif per kategori, urut nama |
-| Candidates per bucket | `read` kategori | RM dari WO APPROVED periode tertentu yang belum masuk PO aktif `FORECAST_WORK_ORDER`/`MIXED` berstatus DRAFT, PENDING_APPROVAL, ORDERED, atau PARTIALLY_RECEIVED dan punya tepat satu preferred supplier di bucket itu; PO `MANUAL` tidak mereservasi kandidat |
+| Candidates per bucket | `read` kategori | RM dari WO DRAFT atau APPROVED periode tertentu (DRAFT di-approve di sini; Add to PO hanya untuk APPROVED) yang masih punya sisa qty (`remaining_qty` = qty WO − alokasi PO yang tidak CANCELLED) dan punya tepat satu preferred supplier di bucket itu. PO bulan lain dan PO `MANUAL` tidak menyembunyikan kandidat (audit 2026-10-22 #6, #17) |
 | Perbandingan supplier per RM | `read` kategori | Harga, min buy, lead time, preferred, currency — urut harga naik, maks 500 |
 | Tambah kandidat ke draft | `write` kategori | Menempel ke draft terbaru supplier tsb, atau membuat draft baru |
 | CRUD draft | `write` / `delete` | Create, replace penuh, hapus |

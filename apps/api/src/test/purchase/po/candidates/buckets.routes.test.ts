@@ -97,6 +97,29 @@ describe("fragrance candidate scoped workflow", () => {
     expect(await prisma.loggingActivity.count({ where: { email: actor, activity: "CREATE", description: { contains: fragranceRm } } })).toBe(2);
   });
 
+  test("review r2 F2: add to draft goes into the supplier draft that already holds the RM, not a newer empty draft", async () => {
+    expect((await add(fragranceRm, body(fragranceSupplier, 2))).status).toBe(201);
+    const holder = await prisma.purchaseOrder.findFirstOrThrow({ where: { supplier: { slug: fragranceSupplier }, status: "DRAFT" } });
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    // A newer draft of the same supplier without this RM.
+    await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}newer-empty-draft`, supplier_id: supplier.id, status: "DRAFT", source: "MANUAL", currency: holder.currency,
+        exchange_rate: holder.exchange_rate, exchange_rate_date: holder.exchange_rate_date, po_date: holder.po_date,
+        total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+        created_by: actor, updated_by: actor, created_at: new Date(Date.now() + 60_000),
+      },
+    });
+
+    const second = await add(fragranceRm, body(fragranceSupplier, 3));
+
+    expect(second.status).toBe(201);
+    const items = await prisma.purchaseOrderItem.findMany({ where: { rm: { slug: fragranceRm }, po: { status: "DRAFT" } }, select: { po_id: true, ordered_qty: true } });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.po_id).toBe(holder.id);
+    expect(items[0]!.ordered_qty.toNumber()).toBe(5);
+  });
+
   test("concurrent additions create one supplier draft containing both fragrance RMs", async () => {
     const secondRmSlug = `${prefix}fragrance-second`;
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
@@ -331,7 +354,7 @@ describe("candidate bucket permissions", () => {
     }]);
   });
 
-  test("manual PO does not hide an approved candidate, but a Work Order-backed PO does", async () => {
+  test("manual PO does not hide an approved candidate; a Work Order-backed PO hides it only once it covers the whole Work Order", async () => {
     const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance` } });
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance` } });
     const po = await prisma.purchaseOrder.create({
@@ -350,6 +373,13 @@ describe("candidate bucket permissions", () => {
     expect(BucketEnvelopeSchema.parse(await manualResponse.json()).data.map((row) => row.rm_slug)).toContain(rm.slug);
 
     await prisma.purchaseOrder.update({ where: { id: po.id }, data: { source: "FORECAST_WORK_ORDER" } });
+    const unallocated = await app.request(path, { headers: auth(fragranceToken) });
+    expect(BucketEnvelopeSchema.parse(await unallocated.json()).data.map((row) => row.rm_slug)).toContain(rm.slug);
+
+    const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } });
+    await prisma.pOWorkOrderAllocation.create({
+      data: { work_order_id: workOrder.id, po_item_id: `${prefix}candidate-visibility-item`, allocated_qty: workOrder.quantity, created_by: actor },
+    });
     const workOrderResponse = await app.request(path, { headers: auth(fragranceToken) });
     expect(workOrderResponse.status).toBe(200);
     expect(BucketEnvelopeSchema.parse(await workOrderResponse.json()).data.map((row) => row.rm_slug)).not.toContain(rm.slug);

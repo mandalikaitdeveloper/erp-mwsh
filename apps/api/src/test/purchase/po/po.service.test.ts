@@ -1454,6 +1454,21 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
 
+    test("audit review F2: a RECEIVED PO allocation still counts against the Work Order cap", async () => {
+        const first = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+        }, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { status: "RECEIVED" } });
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(1, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
+    });
+
     test("pending approval keeps its RM blocked for another same-month PO", async () => {
         const first = await createDraft({
             supplier_slug: "po-svc-supplier",

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WorkOrderDialog } from "@/features/forecast/rm/components/work-order-dialog";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -75,6 +75,46 @@ describe("WorkOrderDialog", () => {
         expect(screen.getByText("105,5")).toBeTruthy();
         expect(screen.getByText("-5,5")).toBeTruthy();
         expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("105.5");
+    });
+
+    test("audit #5: an anchor row shows its packs and rounds the quantity up to whole packs", () => {
+        renderDialog({
+            uom: "KG",
+            recommendation_quantity: 784.74,
+            planning: {
+                source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, work_order_id: null, hidden_at: null,
+                effective_horizon: 1, monthly: [], safety_stock: 0, safety_stock_outlet: 0, total_safety_stock: 0,
+                total_need: 784.74, total_need_two_months: 784.74, recommendation_quantity: 784.74,
+                anchor: {
+                    role: "ANCHOR", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 2197.27, packs: 21.97,
+                    paired_fg_stock: 0, coverage_months: null, anchor_overridden: false,
+                    minimum_order_packs: 20, minimum_order_stock_quantity: 714.29, stock_per_pack: 35.714285714,
+                },
+            },
+        });
+
+        expect(screen.getByText(/22 pack = 785,71 KG/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Bulatkan ke 22 pack" }));
+        expect((screen.getByLabelText("Quantity Workorder") as HTMLInputElement).value).toBe("785.71");
+        expect(screen.queryByRole("button", { name: "Bulatkan ke 22 pack" })).toBeNull();
+    });
+
+    test("a member row shows no pack suggestion and labels its stock as FG stock", () => {
+        renderDialog({
+            planning: {
+                source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, work_order_id: null, hidden_at: null,
+                effective_horizon: 1, monthly: [], safety_stock: 0, safety_stock_outlet: 0, total_safety_stock: 0,
+                total_need: 0, total_need_two_months: 0, recommendation_quantity: 0,
+                anchor: {
+                    role: "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0,
+                    paired_fg_stock: 50, coverage_months: null, anchor_overridden: false,
+                    minimum_order_packs: null, minimum_order_stock_quantity: null, stock_per_pack: null,
+                },
+            },
+        });
+
+        expect(screen.queryByText(/pack utuh/)).toBeNull();
+        expect(screen.getByText(/Stok FG: 50/)).toBeTruthy();
     });
 
     test("preserves persisted work-order quantity to its canonical two decimals", () => {

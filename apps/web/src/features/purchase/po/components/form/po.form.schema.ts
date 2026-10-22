@@ -24,6 +24,8 @@ export const PurchaseOrderFormItemSchema = sharedItem.extend({
     override_reason: z.string().trim().max(500).nullable().optional(),
     expected_delivery_date: z.string().nullable().optional(),
     allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),
+    // FE-only: the paired FG of the line RM (Kertas Tester); it decides whether FG warehouses are offered.
+    paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
 });
 
 // Zod refined objects cannot be extended, while these form fields intentionally

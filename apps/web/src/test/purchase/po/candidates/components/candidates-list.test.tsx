@@ -124,6 +124,8 @@ describe("RmCandidatesList", () => {
         render(<StaticPanel row={lockedRow} />, { wrapper: Wrapper });
         expect(screen.getByText(/≈ Rp375\.000 · kurs terkunci 9\/10\/2026/)).toBeDefined();
         expect(screen.getByText(/USD 1 = Rp15\.000 · kurs terkunci 9\/10\/2026/)).toBeDefined();
+        // Audit #7: the locked rate is an estimate; the PO uses the rate at PO approval.
+        expect(screen.getByText(/PO memakai kurs saat PO di-approve/)).toBeDefined();
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
     test("APPROVED foreign row without a snapshot falls back to the live rate labelled belum terkunci", async () => {

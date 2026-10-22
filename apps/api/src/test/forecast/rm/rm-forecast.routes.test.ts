@@ -634,14 +634,14 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
 });
 
 describe("Forecast Others RM", () => {
-    test("filters Others from the regular list and returns them with is_others=true", async () => {
+    test("PR #159: lists Others in the main list and in the is_others=true view", async () => {
         const rm = await seedOthersRm("LIST");
         const regular = await app.request(
             "/api/app/forecast/rm?start_month=3&start_year=2026",
             { headers: auth(readToken) },
         );
         const regularBody = await regular.json();
-        expect(findRow(regularBody.data.items, rm.slug)).toBeUndefined();
+        expect(findRow(regularBody.data.items, rm.slug)).toBeDefined();
 
         const others = await app.request(
             "/api/app/forecast/rm?is_others=true&start_month=3&start_year=2026",

@@ -194,13 +194,15 @@ Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@
 | `month` | `integer` | Approved RM Work Order month |
 | `year` | `integer` | Approved RM Work Order year |
 | `approved_qty` | `number` | Approved quantity to order |
+| `remaining_qty` | `number`, optional, ≥ 0 | Work Order quantity minus Σ (allocated − cancelled) over every PO except CANCELLED (RECEIVED included). The Work Order cap of every PO write uses the same sum (`fetchReservedByWorkOrder`), so an allocation above it answers 409 `WORK_ORDER_ALLOCATION_OVERFLOW`. A row appears only while it is > 0, filtered before the 500-row limit (audit 2026-10-22 #6, review F1, F2) |
+| `active_po` | `{ slug, po_number, status, supplier_slug } \| null`, optional | Active PO of this calendar month that already holds the RM (BR-1, one Work Order PO per RM per month). `slug`, `po_number`, and `supplier_slug` are null when the actor cannot read that PO's category. The compare dialog allows Add to PO only into that supplier's DRAFT; add to draft then targets that draft, not a newer one (review F3, r2 F1, F2) |
 | `supplier_slug` | `string` | Preferred supplier identifier |
 | `supplier_name` | `string` | Preferred supplier name |
 | `source` | `"LOCAL" \| "IMPORT"` | Preferred supplier source; fragrance accepts either source |
 | `unit_price` | `number` | Preferred supplier unit price (`SupplierMaterial.unit_price`), in `currency` |
 | `currency` | `"IDR" \| "USD" \| "CNY" \| "EUR" \| "JPY"` | Preferred supplier currency; the Draft page sums `work_order_quantity × unit_price` per currency and approximates IDR with the exchange-rate snapshot |
 | `min_buy` | `number \| null` | Preferred supplier MOQ (`SupplierMaterial.min_buy`); printed on the candidate report |
-| `locked_rate` | `{ rates: { USD, CNY, EUR, JPY }, fetched_at } \| null` | Exchange-rate snapshot locked when the Work Order was approved (newest `exchange_rate_history` row with all four rates > 0). `null` for DRAFT rows and for APPROVED rows without a valid snapshot. Candidate estimates use it instead of the live rate. |
+| `locked_rate` | `{ rates: { USD, CNY, EUR, JPY }, fetched_at } \| null` | Exchange-rate snapshot locked when the Work Order was approved (newest `exchange_rate_history` row with all four rates > 0). `null` for DRAFT rows and for APPROVED rows without a valid snapshot. Candidate estimates use it instead of the live rate. It is an estimate only: the PO takes the master rate at PO approval, and the UI says so. |
 
 The scoped fragrance add body is the strict discriminated union `RequestPurchaseRmCandidateDraftActionSchema` from `@erp/shared/purchase/po/candidates/action.schema`:
 
@@ -339,7 +341,7 @@ Receipt routes:
 
 - `POST /purchase/po/:slug/receipts` checks the category receive key of the PO. An exact retry of a receipt posted before the cutover returns that receipt (201). Any other request returns 400 `QC_RECEIPT_REQUIRED`.
 - `POST /purchase/po/receipts/:receipt_slug/reverse` refuses a receipt item of a QC lot with 400 `QC_RECEIPT_REQUIRED`. Use the QC Incoming `RECEIVE` correction. A legacy receipt item keeps the old reversal.
-- A receipt that QC posts has `warehouse` = the QC warehouse. The PO destination stays the RM warehouse.
+- A receipt that QC posts has `warehouse` = the QC warehouse. The PO destination stays the RM warehouse, or the FG warehouse of a Kertas Tester PO (items expose `rm.paired_fg`; [handover to FG](../../../../../../docs/modules/qc/handover-to-fg/README.md)).
 
 Supplier coverage per PO item (`purchase/internal/purchase.coverage.shared.ts`, one reader for Purchase, QC, discrepancy, and the Forecast open PO):
 
@@ -451,6 +453,7 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 | 404 | PO / item / supplier / Work Order not found |
 | 409 | Stale `expected_version`, allocation overflow, sequence exhaustion |
 | 422 | Domain transition, inactive source, invalid cancellation distribution, total overflow |
+| 422 | `PO_FG_DESTINATION_ITEM`: the destination is an FG-only warehouse but an item RM has no active paired FG (Kertas Tester only; create, replace, add-to-draft, submit) |
 | 422 | `charges.<i>.category_slug` "Jenis biaya tidak ditemukan" / "Jenis biaya sudah nonaktif" (message "Jenis biaya tidak valid") |
 | 400 | `AMEND_PAYMENT_TERMS_REQUIRED` "Tagihan supplier berubah; susunan termin pembayaran wajib dikirim" |
 | 400 | `PAYMENT_TERMS_TOTAL_MISMATCH` / `PAYMENT_TERMS_EXCEED_TOTAL` / `AMEND_TOTAL_BELOW_PAID` — messages refer to "tagihan supplier" |

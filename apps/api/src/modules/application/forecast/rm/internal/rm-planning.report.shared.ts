@@ -14,7 +14,7 @@ const REPORT_PAGE_SIZE = 500;
 export const DEFAULT_RM_PLANNING_COLUMNS: RmPlanningColumnDTO[] = [
     "rm_code", "rm_name", "supplier_group", "source", "forecast-values",
     "safety_stock", "safety_stock_outlet", "total_safety_stock", "total_need", "total_need_two_months", "recommendation", "recommendation_correction",
-    "current_stock", "net_stock", "current_stock_open_po", "total_po", "workorder",
+    "current_stock", "in_qc", "net_stock", "current_stock_open_po", "total_po", "workorder",
 ];
 
 type CsvValue = string | number;
@@ -69,6 +69,7 @@ const HEADERS: Record<string, string> = {
     recommendation_correction: "RECOMMENDATION_CORRECTION",
     workorder: "WORKORDER_QTY",
     current_stock: "CURRENT_STOCK",
+    in_qc: "IN_QC",
     net_stock: "NET_STOCK",
     current_stock_open_po: "CURRENT_STOCK_OPEN_PO",
     total_po: "TOTAL_PO",
@@ -97,6 +98,8 @@ export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue =>
         case "recommendation_correction": return row.recommendation_correction?.quantity ?? "—";
         case "workorder": return row.work_order_quantity ?? "";
         case "current_stock": return row.current_stock;
+        // README handover-to-fg BR12: HOLD + GOOD in QC warehouses, apart from the stock column.
+        case "in_qc": return row.in_qc_quantity ?? 0;
         case "net_stock": return row.net_stock;
         case "current_stock_open_po": return row.available_stock;
         case "total_po": return row.open_po_quantity;

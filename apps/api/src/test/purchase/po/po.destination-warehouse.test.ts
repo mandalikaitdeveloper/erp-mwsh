@@ -1,19 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { createDraft, detail, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { createDraft, detail, replaceDraft, submitPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 
 // S05 Langkah 4: a PO destination must be a STANDARD RAW_MATERIAL warehouse; QC_INCOMING is not a destination.
 const PREFIX = `PDW${Date.now().toString(36).slice(-6)}-`;
 const ACTOR_EMAIL = "po-destination@example.test";
 const systemActor: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR_EMAIL, is_system: true };
-const fixture = { supplier: "", rm: "", standard: "", qc: "" };
+const fixture = { supplier: "", rm: "", standard: "", qc: "", fg: "", both: "", kt: "", ktFg: "" };
 
 async function cleanup(): Promise<void> {
     const suppliers = await prisma.supplier.findMany({ where: { code: { startsWith: PREFIX } }, select: { id: true } });
     const supplierIds = suppliers.map((supplier) => supplier.id);
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier_id: { in: supplierIds } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
+    await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
+    await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
@@ -22,6 +24,7 @@ async function cleanup(): Promise<void> {
     await prisma.supplierMaterial.deleteMany({ where: { supplier_id: { in: supplierIds } } });
     await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.warehouse.deleteMany({ where: { name: { startsWith: PREFIX } } });
 }
 
@@ -32,7 +35,12 @@ beforeEach(async () => {
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     const standard = await prisma.warehouse.create({ data: { slug: `${PREFIX}std`.toLowerCase(), name: `${PREFIX}standard`, type: ["RAW_MATERIAL"] } });
     const qc = await prisma.warehouse.create({ data: { slug: `${PREFIX}qc`.toLowerCase(), name: `${PREFIX}qc`, type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
-    Object.assign(fixture, { supplier: supplier.slug, rm: rm.slug, standard: standard.slug, qc: qc.slug });
+    const fg = await prisma.warehouse.create({ data: { slug: `${PREFIX}fg`.toLowerCase(), name: `${PREFIX}fg`, type: ["FINISH_GOODS"] } });
+    const both = await prisma.warehouse.create({ data: { slug: `${PREFIX}both`.toLowerCase(), name: `${PREFIX}both`, type: ["RAW_MATERIAL", "FINISH_GOODS"] } });
+    const ktFg = await prisma.finishGood.create({ data: { code: `${PREFIX}KTFG`, slug: `${PREFIX}ktfg`.toLowerCase(), name: `${PREFIX}KT FG`, status: "ACTIVE", updated_by: ACTOR_EMAIL } });
+    const kt = await prisma.rawMaterial.create({ data: { slug: `${PREFIX}kt`.toLowerCase(), barcode: `${PREFIX}KT`, name: `${PREFIX}KT`, paired_fg_id: ktFg.id, updated_by: ACTOR_EMAIL } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: kt.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+    Object.assign(fixture, { supplier: supplier.slug, rm: rm.slug, standard: standard.slug, qc: qc.slug, fg: fg.slug, both: both.slug, kt: kt.slug, ktFg: ktFg.code });
 });
 
 afterEach(cleanup);
@@ -63,3 +71,41 @@ describe("PO destination warehouse role", () => {
         expect((await detail(draft.slug, systemActor)).destination_warehouse?.slug).toBe(fixture.standard);
     });
 });
+
+describe("PO destination FG warehouse for Kertas Tester (README BR1, BR2)", () => {
+    const ktBody = (destination: string, rmSlugs: string[] = [fixture.kt]) => ({
+        ...draftBody(destination),
+        items: rmSlugs.map((rm_slug) => ({ rm_slug, ordered_qty: 1, manual_qty: 1, manual_reason: "Destination fixture", unit_price: 1000, allocations: [] })),
+    });
+
+    test("AC1: a PO of paired RM only may go to an FG warehouse, saves, submits, and shows the pair", async () => {
+        const draft = await createDraft(ktBody(fixture.fg), systemActor, undefined, ACTOR_EMAIL);
+        expect(draft.destination_warehouse?.slug).toBe(fixture.fg);
+        expect(draft.items?.[0]?.rm.paired_fg).toMatchObject({ code: fixture.ktFg });
+        const po = await detail(draft.slug, systemActor);
+        await expect(submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL)).resolves.toBeDefined();
+    });
+
+    test("AB1: an FG warehouse with a non-paired item answers 422 PO_FG_DESTINATION_ITEM on create and replace", async () => {
+        await expect(createDraft(ktBody(fixture.fg, [fixture.kt, fixture.rm]), systemActor, undefined, ACTOR_EMAIL))
+            .rejects.toMatchObject({ statusCode: 422, code: "PO_FG_DESTINATION_ITEM" });
+        const draft = await createDraft(ktBody(fixture.fg), systemActor, undefined, ACTOR_EMAIL);
+        const po = await detail(draft.slug, systemActor);
+        await expect(replaceDraft(draft.slug, { ...ktBody(fixture.fg, [fixture.kt, fixture.rm]), expected_version: po.version }, systemActor, undefined, ACTOR_EMAIL))
+            .rejects.toMatchObject({ statusCode: 422, code: "PO_FG_DESTINATION_ITEM" });
+    });
+
+    test("BR2: submit rechecks the pair when it was removed after the draft", async () => {
+        const draft = await createDraft(ktBody(fixture.fg), systemActor, undefined, ACTOR_EMAIL);
+        await prisma.rawMaterial.update({ where: { slug: fixture.kt }, data: { paired_fg_id: null } });
+        const po = await detail(draft.slug, systemActor);
+        await expect(submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL))
+            .rejects.toMatchObject({ statusCode: 422, code: "PO_FG_DESTINATION_ITEM" });
+    });
+
+    test("a warehouse that is RM and FG stays an RM destination and accepts any item", async () => {
+        const draft = await createDraft(ktBody(fixture.both, [fixture.kt, fixture.rm]), systemActor, undefined, ACTOR_EMAIL);
+        expect(draft.destination_warehouse?.slug).toBe(fixture.both);
+    });
+});
+

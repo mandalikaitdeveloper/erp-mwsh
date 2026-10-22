@@ -5,6 +5,7 @@ import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "..
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
+    assertFgWholeQuantities,
     assertLotCategories,
     assertWarehouseNotArchived,
     dateOnly,
@@ -373,6 +374,8 @@ export const create = async (data: CreateIssueInput, actor: QCActor): Promise<Is
             if (lot.counted_at === null) throw stateInvalid(`Lot ${lot.lot_code} belum selesai dihitung`);
             if (lot.version !== item.expected_lot_version) throw staleVersion();
             const qty = new Prisma.Decimal(item.qty);
+            // README handover-to-fg BR6: an FG lot moves in whole units only.
+            assertFgWholeQuantities(lot.incoming.destination_kind, [qty]);
             if (qty.gt(freeOf(lot, item.source_condition))) throw insufficientBalance(`Saldo ${item.source_condition} bebas lot ${lot.lot_code} tidak mencukupi`);
             return { item, lot, qty };
         });
@@ -460,6 +463,7 @@ async function recordLoanEvents(kind: EventKind, slug: string, data: ReturnIssue
             const lot = lots.get(item.lot_id)!;
             if (lot.version !== row.expected_lot_version) throw staleVersion();
             const qty = new Prisma.Decimal(row.qty);
+            assertFgWholeQuantities(lot.incoming.destination_kind, [qty]);
             // returned + settled never exceeds issued (QC-12).
             if (qty.gt(outstandingOf(item, issue.type))) throw quantityMismatch("Jumlah melebihi sisa pinjaman yang belum kembali");
             return { item, lot, qty, id: crypto.randomUUID() };

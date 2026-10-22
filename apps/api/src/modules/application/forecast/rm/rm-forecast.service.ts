@@ -43,7 +43,7 @@ import {
 } from "./internal/rm-planning.mutation.shared.js";
 import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { RequestRmWorkOrderSaveDTO } from "@erp/shared/forecast/rm/work-order.schema";
-import { mapWorkOrder } from "./internal/rm-work-order.shared.js";
+import { assertWorkOrderPeriodOpen, mapWorkOrder } from "./internal/rm-work-order.shared.js";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import {
     buildRmPlanningTableCsv,
@@ -237,6 +237,7 @@ export const saveWorkOrder = async (
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     return prisma.$transaction(async (tx) => {
         const rm = await lockActiveWorkOrderRm(tx, body.rm_slug);
+        await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
         const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
           SELECT id, version, quantity, status, approved_by, approved_at FROM "rm_work_orders"
           WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
@@ -289,6 +290,7 @@ export const resetWorkOrder = async (
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     return prisma.$transaction(async (tx) => {
         const rm = await lockActiveWorkOrderRm(tx, rm_slug);
+        await assertWorkOrderPeriodOpen(tx, rm.id, month, year);
         const locked = await tx.$queryRaw<
             Array<{
                 id: number;

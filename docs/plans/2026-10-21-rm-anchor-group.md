@@ -167,6 +167,15 @@ Change brief: the planner should not compute 5000 ÷ 14000 by hand. The form tak
 | A2.4 | fe | form + ui | `apps/web/src/features/forecast/settings/` (minimum order field with clear, derived preview text "1 lembar = … KG · 1 pack = … KG"), `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx` (minimum order on the anchor row), tests | `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FU01 | `bun run --cwd apps/web test:logic src/test/forecast/settings` (converter: reference fields, clear minimum to null — fail first); `bun run --cwd apps/web test:ui src/test/forecast` (AC13 display — fail first) | A2.2b |
 | A2.5 | docs | docs | `docs/modules/forecast/anchor-group/`, Postman body, UIT | `module-documentation` | – | `postman:validate` | A2.3, A2.4 |
 
+## Addendum A3 — member stock is the paired FG stock only (2026-10-22, user decision 11:02 WIB)
+
+Change brief: KA is bought by import. The local producer cuts the KA sheets into KTP/KTL/KTB, and the cut pieces arrive directly as FG stock. So the member stock is the paired FG stock × the member line multiplier; the member RM stock is not counted (README BR8). No contract, schema, or UI change.
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| A3.1 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.source.shared.ts` (member stock), tests `anchor-group.read.test.ts`, `rm-planning.anchor.test.ts` | `backend-testing` | T01, T04 | RED 5 fail, then `test src/test/forecast/` green | – |
+| A3.2 | docs | docs | README BR8, AC4–AC4d, decisions; `flow.md`; `ui.md`; lesson L026 | `module-documentation` | – | review of the diff | A3.1 |
+
 ### Ledger A1–A2
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |

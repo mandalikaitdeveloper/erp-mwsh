@@ -587,7 +587,7 @@ export const updateSafetyRatio = async (
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> => {
     const fg = await db.finishGood.findFirst({
-        where: { slug: body.fg_slug, deleted_at: null },
+        where: { slug: body.fg_slug, deleted_at: null, status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] } },
         select: { id: true },
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");

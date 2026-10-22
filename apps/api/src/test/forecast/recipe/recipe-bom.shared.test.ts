@@ -123,6 +123,15 @@ describe("loadBomProjection", () => {
     expect(projection.get(net.id)!.projection.forecast.map(row => row.amount)).toEqual([0, 170, 0, 0].map(value => ({ available: true, value })));
   });
 
+  test("grossFgIds clamps a negative stored forecast to 0, like the net path", async () => {
+    const gross = await createFG("NEGGROSS");
+    await createForecast(gross.id, 10, 2026, { base: 100, final: -50 });
+
+    const projection = await loadBomProjection(prisma, [gross.id], ANCHOR, undefined, new Set([gross.id]));
+
+    expect(projection.get(gross.id)!.projection.forecast[0]?.amount).toEqual({ available: true, value: 0 });
+  });
+
   test("projects Others FG and PERCENTAGE-model demand through the canonical mapper", async () => {
     const fg = await createFG("OTHERS", { isOthers: true, size: 2 });
     await createForecast(fg.id, 10, 2026, { base: 80, final: 5, model: "PERCENTAGE", status: "FINALIZED" });

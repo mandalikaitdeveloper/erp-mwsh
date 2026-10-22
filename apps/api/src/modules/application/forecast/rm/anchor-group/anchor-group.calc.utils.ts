@@ -82,7 +82,11 @@ export type FgStockEquivalentInput = { fgStock: Prisma.Decimal; lineMultiplier: 
 export const fgStockEquivalentSheets = (members: FgStockEquivalentInput[]): Prisma.Decimal =>
     members.reduce((total, member) => total.add(member.fgStock.mul(member.lineMultiplier).div(member.yieldPerUnit)), ZERO);
 
-/** Anchor stock in sheets ÷ mean monthly anchor sheets; null when the mean is 0. */
+/**
+ * Anchor coverage in months: anchor stock ÷ mean monthly anchor need, both in the stock unit. The
+ * caller passes the effective need (overrides and non-member need included) over the effective
+ * horizon. Null when the mean is 0.
+ */
 export const anchorCoverageMonths = (stockSheets: Prisma.Decimal, monthlySheets: Prisma.Decimal[]): number | null => {
     if (monthlySheets.length === 0) return null;
     const mean = monthlySheets.reduce((total, value) => total.add(value), ZERO).div(monthlySheets.length);

@@ -105,16 +105,24 @@ export type RmPlanningSourceAnchor = {
     /** Anchor sheets per read month (anchor row: from the uncovered member need; member row: the member's own share). */
     sheets: number[];
     packs: number[];
+    /** Anchor row: unrounded stock-unit need per read month; totals sum these and round once (review F5). */
+    monthlyExact?: number[];
+    /** Unrounded sheets and packs per read month; the row totals sum these and round once (audit #14). */
+    sheetsExact?: number[];
+    packsExact?: number[];
     /** Member: its FG opening stock. Anchor: Σ member FG stock in sheets (AC9). */
     pairedFgStock: number;
     /**
-     * Stok RM of the row, in the RM stock unit. Member: RM stock + paired FG stock × recipe multiplier (BR8).
+     * Stock of the row, in the RM stock unit. Member: paired FG stock × recipe multiplier only (BR8).
      * Anchor: anchor RM stock only (BR9).
      */
     stock: number;
+    /** Member only: member RM in QC of kind FG × multiplier ("Di QC", README handover-to-fg BR11). */
+    inQc?: number;
     /**
-     * Anchor: anchor stock in sheets ÷ mean monthly anchor sheets. Member: Stok RM ÷ mean member effective
-     * need over its horizon (BR8). Null when the mean is 0.
+     * Anchor: null here; the read computes it from the anchor effective need in the stock unit, overrides
+     * included, over the anchor effective horizon. Member: member stock ÷ mean member effective need over
+     * its horizon (BR8). Null when the mean is 0.
      */
     coverageMonths: number | null;
     /** Member only: the member RM need per month that its stock and open PO do not cover (BR8). */
@@ -122,6 +130,8 @@ export type RmPlanningSourceAnchor = {
     /** Anchor row only (BR17, information): minimum order in packs per type and in the stock unit. Null on a member row or when unset. */
     minimumOrderPacks: number | null;
     minimumOrderStockQuantity: number | null;
+    /** Anchor row only: stock units per pack (units per pack × stock per anchor unit), 9 decimals. Null on a member row. */
+    stockPerPack?: number | null;
 };
 
 export type AnchorPreviewSourceEntry = {
@@ -191,6 +201,8 @@ export type AnchorGroupContext = {
     /** Member safety as a percentage of the mean gross FG forecast (BR14). */
     safetyPercentage: Prisma.Decimal;
     anchorRmId: string;
+    /** Saved `total_need_horizon` of the anchor RM; null when unset. */
+    anchorHorizon: number | null;
     members: AnchorGroupContextMember[];
 };
 
@@ -248,6 +260,7 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
             minimumOrderPacks: group.minimum_order_packs,
             safetyPercentage: group.safety_percentage,
             anchorRmId: anchor.rm_id,
+            anchorHorizon: anchor.rm.forecast_param?.total_need_horizon ?? null,
             members,
         }];
     });

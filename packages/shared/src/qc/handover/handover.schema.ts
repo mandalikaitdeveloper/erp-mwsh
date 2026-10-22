@@ -3,6 +3,7 @@ import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import {
   QCApprovalDecisionEnumSchema,
   QCApprovalStageEnumSchema,
+  QCDestinationKindEnumSchema,
   QCHandoverStatusEnumSchema,
 } from "../../enums.js";
 import {
@@ -15,6 +16,7 @@ import {
 } from "../../inventory/stock-condition/stock-condition.schema.js";
 import { ResponseQCAttachmentSchema } from "../attachment/attachment.schema.js";
 import {
+  QCFinishedGoodReferenceSchema,
   QCIdempotencyKeySchema,
   QCLotReferenceSchema,
   QCTimelineEventSchema,
@@ -94,6 +96,8 @@ const QCHandoverItemResponseSchema = z.object({
   slug: z.string(),
   lot: QCLotReferenceSchema,
   qty: RMStockBalanceQuantitySchema,
+  // Additive: the FG this item becomes (FG handover); after receive, the FG it posted.
+  fg: QCFinishedGoodReferenceSchema.nullable().optional(),
 });
 
 // One projection for list and detail. Detail adds items, approvals, timeline, and attachments.
@@ -105,6 +109,8 @@ export const ResponseQCHandoverSchema = z.object({
   revision: QCVersionSchema,
   source_warehouse: QCWarehouseReferenceSchema,
   destination_warehouse: QCWarehouseReferenceSchema,
+  // Additive: RM, or FG for Kertas Tester received as their paired FG; stored at create.
+  destination_kind: QCDestinationKindEnumSchema.optional(),
   occurred_on: StockBusinessDateSchema,
   notes: z.string().nullable(),
   created_by: z.string(),

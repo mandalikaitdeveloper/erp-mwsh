@@ -35,7 +35,8 @@ export function buildHandoverPrintDocument(data: ResponseQCHandoverPrintDataDTO)
     detail: join([signature.email, signature.signed_at ? formatWib(signature.signed_at) : null]) || null,
   }));
   return {
-    title: "Dokumen Penyerahan QC ke Gudang RM",
+    // README handover-to-fg: a Kertas Tester handover is received as the paired FG stock.
+    title: handover.destination_kind === "FG" ? "Dokumen Penyerahan QC ke Gudang FG" : "Dokumen Penyerahan QC ke Gudang RM",
     documentNumber: handover.handover_number,
     revision: handover.revision,
     status: HANDOVER_STATUS[handover.status].label,
@@ -46,7 +47,7 @@ export function buildHandoverPrintDocument(data: ResponseQCHandoverPrintDataDTO)
         label: "PO / Incoming / SJ",
         value: join(data.references.map((reference) => `${reference.po_number ?? "—"} / ${reference.incoming_number} / ${reference.sj_number}`)) || null,
       },
-      { label: "Gudang asal → tujuan", value: `${handover.source_warehouse.name} → ${handover.destination_warehouse.name}` },
+      { label: handover.destination_kind === "FG" ? "Gudang asal → tujuan (FG)" : "Gudang asal → tujuan", value: `${handover.source_warehouse.name} → ${handover.destination_warehouse.name}` },
       { label: "Catatan", value: handover.notes },
       { label: "Diterima", value: handover.received_at ? `${handover.received_by?.name ?? "—"} · ${formatWib(handover.received_at)}` : null },
     ],
@@ -61,7 +62,7 @@ export function buildHandoverPrintDocument(data: ResponseQCHandoverPrintDataDTO)
     ],
     rows: (handover.items ?? []).map((item, index) => ({
       no: index + 1,
-      rm: [item.lot.rm.code, item.lot.rm.name].filter(Boolean).join(" · "),
+      rm: [item.lot.rm.code, item.lot.rm.name].filter(Boolean).join(" · ") + (item.fg ? ` → FG ${item.fg.code} · ${item.fg.name}` : ""),
       lot: item.lot.lot_code,
       batch: item.lot.supplier_batch ?? "—",
       incoming: item.lot.incoming_number,

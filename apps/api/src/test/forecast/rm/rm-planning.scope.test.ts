@@ -90,8 +90,10 @@ describe("fetchPlanningGroupMap", () => {
         expect(map.get(ffo.id)).toEqual({ group: "FFO", supplierPriorityValid: true });
         expect(map.get(imp.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: true });
         expect(map.get(loc.id)).toEqual({ group: "FP_LOCAL", supplierPriorityValid: true });
-        expect(map.get(none.id)).toEqual({ group: null, supplierPriorityValid: false });
-        expect(map.get(deleted.id)).toEqual({ group: null, supplierPriorityValid: false });
+        // PR #159: an RM with no valid preferred supplier gets the category default (FP_IMPORT
+        // outside Fragrance Oil) and stays flagged as an invalid priority.
+        expect(map.get(none.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false });
+        expect(map.get(deleted.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false });
     });
 });
 
@@ -164,9 +166,11 @@ describe("fetchRmPlanningScope", () => {
 
         const all = await fetchRmPlanningScope(prisma, { ...base, search: RM_PREFIX });
         const allGroups = await fetchPlanningGroupMap(prisma, all.rmIds);
-        // Invalid rows are in All but in no group.
+        // PR #159: rows without a valid preferred supplier get the category default group and
+        // keep supplierPriorityValid false, so the FFO filter above still holds one RM.
         expect(all.total).toBe(5);
-        expect([...allGroups.values()].filter((info) => info.group === null)).toHaveLength(2);
+        expect([...allGroups.values()].filter((info) => !info.supplierPriorityValid)).toHaveLength(2);
+        expect([...allGroups.values()].filter((info) => info.group === null)).toHaveLength(0);
     });
 
     test("December hidden work order does not hide January", async () => {

@@ -141,6 +141,62 @@ describe("RmSupplierCompareDialog", () => {
 
         await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe(`Draft ${fullDraftPoFixture.po_number ?? fullDraftPoFixture.slug} berhasil dibuat`));
     });
+    test("audit #5: a quantity above the Work Order remainder blocks Add to PO and says why", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={784.74} remainingQty={784.74} uom="KG" open onOpenChange={() => {}} />, { wrapper });
+
+        const button = await screen.findByRole("button", { name: /add to po/i });
+        expect(screen.getByText(/Maksimal 784,74 KG/)).toBeTruthy();
+        fireEvent.change(screen.getByLabelText("Qty"), { target: { value: "785.71" } });
+        expect(screen.getByText(/melebihi sisa Work Order 784,74 KG/)).toBeTruthy();
+        expect(button.hasAttribute("disabled")).toBe(true);
+    });
+
+    test("audit review F3: an ordered PO of this month blocks Add to PO and names it (BR-1)", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: "PO/2026/10/001", status: "ORDERED", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
+
+        const button = await screen.findByRole("button", { name: /add to po/i });
+        expect(screen.getByText(/sudah ada di PO\/2026\/10\/001 \(ORDERED\)/)).toBeTruthy();
+        expect(screen.getByText(/buat PO MANUAL/)).toBeTruthy();
+        expect(button.hasAttribute("disabled")).toBe(true);
+    });
+
+    test("security: an active PO of an unreadable category shows no number and still blocks", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: null, po_number: null, status: "DRAFT", supplier_slug: null }} open onOpenChange={() => {}} />, { wrapper });
+
+        const button = await screen.findByRole("button", { name: /add to po/i });
+        expect(screen.getByText(/sudah ada di PO kategori lain \(DRAFT\)/)).toBeTruthy();
+        expect(button.hasAttribute("disabled")).toBe(true);
+    });
+
+    test("audit review F3: an active draft of the same supplier still accepts the rest", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: null, status: "DRAFT", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
+
+        const button = await screen.findByRole("button", { name: /add to po/i });
+        expect(button.hasAttribute("disabled")).toBe(false);
+    });
+
+    test("audit #5: a 409 allocation overflow shows the server reason, not the generic stale message", async () => {
+        const { ApiClientError } = await import("@/lib/api");
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") {
+                return Promise.reject(new ApiClientError(409, "Jumlah alokasi melebihi Work Order yang disetujui", { success: false, code: "WORK_ORDER_ALLOCATION_OVERFLOW", message: "Jumlah alokasi melebihi Work Order yang disetujui" }));
+            }
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        const { errorAtom } = await import("@/shared/store");
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+
+        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+
+        await waitFor(() => expect(getDefaultStore().get(errorAtom)?.message).toContain("melebihi sisa Work Order"));
+    });
+
     test("links the created draft when the user can read POs", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceRead]);
         apiFetchMock.mockImplementation((path) => {

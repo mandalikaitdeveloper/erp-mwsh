@@ -92,6 +92,7 @@ describe("renderCandidatesPrintHtml", () => {
         expect(html).toContain("kurs live 11/10/2026");
         expect(html).toContain("USD 1 = Rp15.000 · kurs terkunci 9/10/2026");
         expect(html).toContain("USD 1 = Rp16.000 · kurs live 11/10/2026");
+        expect(html).toContain("PO memakai kurs saat PO di-approve");
     });
 
     test("APPROVED row without a snapshot prints belum terkunci, with or without a live rate", () => {
