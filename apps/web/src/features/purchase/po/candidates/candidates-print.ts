@@ -4,6 +4,7 @@ import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { formatIdr } from "@/lib/utils";
 import {
+    CANDIDATE_RATE_ESTIMATE_NOTE,
     candidateLineTotal,
     formatCandidateAmount,
     formatCandidateUnitPrice,
@@ -92,6 +93,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
         ? (totals.idrTotal !== null
             ? `<div class="total-line"><span class="total-key">Setara IDR</span><span class="total-val">≈ ${escapeHtml(formatIdr(totals.idrTotal))}</span></div>`
             : `<div class="total-note">Kurs ${escapeHtml(totals.missingRates.join(", "))} belum tersedia</div>`) + rateSourcesHtml
+            + `<div class="total-note">${escapeHtml(CANDIDATE_RATE_ESTIMATE_NOTE)}</div>`
         : "";
 
     const tableHtml = rows.length === 0

@@ -13,8 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { formatRmQuantity } from "../recommendation-state";
-import { anchorStockLabel } from "../anchor-role.labels";
+import { anchorPackSuggestion, formatRmQuantity } from "../recommendation-state";
+import { anchorStockLabel, stockUnitLabel } from "../anchor-role.labels";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useActionForecastRmWorkOrder } from "../use.rm";
@@ -42,6 +42,8 @@ export function WorkOrderDialog({
     if (!row) return null;
     const parsedQuantity = Number(quantity);
     const validQuantity = Number.isFinite(parsedQuantity) && parsedQuantity >= 0;
+    const anchor = row.planning?.anchor;
+    const packSuggestion = anchor?.role === "ANCHOR" && validQuantity ? anchorPackSuggestion(parsedQuantity, anchor.stock_per_pack) : null;
     const key = { rm_slug: row.rm_slug, month, year };
 
     const workOrderId = row.work_order_id ?? null;
@@ -149,6 +151,18 @@ export function WorkOrderDialog({
                     {!validQuantity && <p className="text-xs text-destructive">Quantity harus berupa angka non-negatif.</p>}
                     {validQuantity && parsedQuantity > 0 && parsedQuantity < row.moq && (
                         <p className="text-xs text-warning">Quantity di bawah MOQ {formatRmQuantity(row.moq)}.</p>
+                    )}
+                    {packSuggestion && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 p-2 text-xs">
+                            <span className="text-muted-foreground">
+                                = {formatRmQuantity(packSuggestion.packs)} pack. Anchor dibeli per pack utuh: {packSuggestion.wholePacks} pack = {formatRmQuantity(packSuggestion.quantity)} {stockUnitLabel(row.uom)}.
+                            </span>
+                            {packSuggestion.quantity !== parsedQuantity && (
+                                <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setQuantity(String(packSuggestion.quantity))}>
+                                    Bulatkan ke {packSuggestion.wholePacks} pack
+                                </Button>
+                            )}
+                        </div>
                     )}
                     {isApproved && (
                         <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2 text-xs text-warning-foreground">

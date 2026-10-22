@@ -13,7 +13,7 @@ import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "../../po-permissions";
-import { formatCandidateAmount, formatCandidateUnitPrice, formatRateSourceLabel, type CandidateRowRate } from "../candidates.totals";
+import { CANDIDATE_RATE_ESTIMATE_NOTE, formatCandidateAmount, formatCandidateUnitPrice, formatRateSourceLabel, type CandidateRowRate } from "../candidates.totals";
 import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
@@ -147,6 +147,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                                         ? ` · ${estimate.lockStatus}`
                                     : ""}
                             </p>
+                            {estimate.currency !== "IDR" && <p className="text-[10px] text-muted-foreground">{CANDIDATE_RATE_ESTIMATE_NOTE}</p>}
                         </div>
                     )}
                 </div>

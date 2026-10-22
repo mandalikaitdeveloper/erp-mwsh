@@ -120,6 +120,7 @@ export const toAnchorRow = (
             && ctx.readMonths.some((month) => ctx.overrides.has(planningKey(ctx.rm.id, month.year, month.month))),
         minimum_order_packs: anchor.minimumOrderPacks,
         minimum_order_stock_quantity: anchor.minimumOrderStockQuantity,
+        stock_per_pack: anchor.stockPerPack ?? null,
     };
 };
 

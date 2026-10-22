@@ -31,6 +31,19 @@ describe("canonical purchase RM candidate contract", () => {
     }).success).toBe(true);
   });
 
+  test("bucket remaining_qty is optional and nonnegative (audit #5, #6)", () => {
+    const row = {
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      month: 9, year: 2026, approved_qty: 10,
+      work_order_id: 1, work_order_version: 1,
+      work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
+      supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+      unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
+    };
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, remaining_qty: 6 }).remaining_qty).toBe(6);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, remaining_qty: -1 }).success).toBe(false);
+  });
+
   test("candidate add-to-draft accepts a 4-decimal master price and rejects a fifth decimal", () => {
     const action = (unit_price: number) => RequestPurchaseRmCandidateDraftActionSchema.safeParse({
       supplier_slug: "sup-a", qty: 1, unit_price, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026,

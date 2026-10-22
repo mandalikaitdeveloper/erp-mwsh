@@ -21,6 +21,7 @@ const systemActor: RequestUser = { ...actorWith(), is_system: true };
 const clean = async (): Promise<void> => {
   await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: prefix } } });
   await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: { startsWith: prefix } } });
+  await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm: { slug: { startsWith: prefix } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { rm: { slug: { startsWith: prefix } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: prefix } } } });
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: prefix } } } });
@@ -127,25 +128,61 @@ describe("purchase PO candidate service", () => {
   },
   );
 
-  test.each(["DRAFT", "PENDING_APPROVAL"] as const)(
-  "excludes an RM reserved by a %s Work Order-backed PO",
-  async (status) => {
+  // Audit #6: a candidate stays while its own Work Order has quantity left, whatever other PO exist.
+  const createWoPo = async (key: string, status: "DRAFT" | "PENDING_APPROVAL" | "ORDERED" | "PARTIALLY_RECEIVED" | "CANCELLED", allocation: { workOrderId: number; qty: number } | null, poDate = "2026-08-05") => {
     const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
-    await prisma.purchaseOrder.create({
+    const po = await prisma.purchaseOrder.create({
       data: {
-        slug: `${prefix}active-wo-po`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER", status,
-        currency: "USD", exchange_rate: 1, exchange_rate_date: new Date("2026-09-01"),
-        po_date: new Date("2026-09-01"), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
+        slug: `${prefix}${key}`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER", status,
+        currency: "USD", exchange_rate: 1, exchange_rate_date: new Date(poDate),
+        po_date: new Date(poDate), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
         created_by: actorEmail, updated_by: actorEmail,
-        items: { create: { slug: `${prefix}active-wo-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 0, unit_price: 1 } },
+        items: { create: { slug: `${prefix}${key}-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: allocation?.qty ?? 1, manual_qty: allocation ? 0 : 1, unit_price: 1 } },
       },
+      include: { items: true },
     });
+    if (allocation) {
+      await prisma.pOWorkOrderAllocation.create({
+        data: { work_order_id: allocation.workOrderId, po_item_id: po.items[0]!.id, allocated_qty: allocation.qty, created_by: actorEmail },
+      });
+    }
+    return rm;
+  };
+  const fragranceWorkOrder = () => prisma.rMWorkOrder.findUniqueOrThrow({
+    where: { rm_id_month_year: { rm_id: `${prefix}fragrance-import`, month: 8, year: 2026 } },
+  });
 
+  test("a reserving PO of another month does not hide this month's Work Order", async () => {
+    const rm = await createWoPo("other-month-po", "PARTIALLY_RECEIVED", null, "2026-07-10");
     const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
-    expect(rows.map((row) => row.rm_slug)).not.toContain(rm.slug);
+    const row = rows.find((candidate) => candidate.rm_slug === rm.slug);
+    expect(row).toBeDefined();
+    expect(row!.remaining_qty).toBe(1);
+  });
+
+  test.each(["DRAFT", "PENDING_APPROVAL", "ORDERED"] as const)(
+  "a %s PO that covers the whole Work Order hides the candidate; a partial one leaves the rest",
+  async (status) => {
+    await prisma.rMWorkOrder.update({ where: { id: (await fragranceWorkOrder()).id }, data: { quantity: 10 } });
+    const workOrder = await fragranceWorkOrder();
+    const rm = await createWoPo(`partial-${status}`, status, { workOrderId: workOrder.id, qty: 4 });
+
+    const partial = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
+    expect(partial.find((candidate) => candidate.rm_slug === rm.slug)?.remaining_qty).toBe(6);
+
+    await prisma.pOWorkOrderAllocation.updateMany({ where: { work_order_id: workOrder.id }, data: { allocated_qty: 10 } });
+    const covered = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
+    expect(covered.map((candidate) => candidate.rm_slug)).not.toContain(rm.slug);
   },
   );
+
+  test("a CANCELLED PO allocation does not count against the Work Order", async () => {
+    const workOrder = await fragranceWorkOrder();
+    const rm = await createWoPo("cancelled-po", "CANCELLED", { workOrderId: workOrder.id, qty: 1 });
+    const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
+    expect(rows.find((candidate) => candidate.rm_slug === rm.slug)?.remaining_qty).toBe(1);
+  });
 
   test("listCandidates denies a non-system actor without the exact category read permission", async () => {
     await expect(listCandidates(

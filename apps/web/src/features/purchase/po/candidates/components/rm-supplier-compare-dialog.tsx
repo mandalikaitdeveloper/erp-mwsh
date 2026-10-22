@@ -24,12 +24,12 @@ import {
 } from "@/components/ui/table";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatPoNumberLabel } from "../../po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
-import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
+import { formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
@@ -51,6 +51,8 @@ export type RmSupplierCompareDialogProps = {
     workOrderVersion?: number;
     workOrderStatus?: "DRAFT" | "APPROVED";
     workOrderQuantity?: number;
+    /** Work Order quantity not yet on a non-cancelled PO; the most add-to-draft accepts (audit #5). */
+    remainingQty?: number;
     correction?: ResponsePurchaseRmCandidateCorrectionDTO;
     uom?: string | null;
     month?: number;
@@ -70,6 +72,7 @@ export function RmSupplierCompareDialog({
     workOrderVersion = 1,
     workOrderStatus = "APPROVED",
     workOrderQuantity = defaultQty,
+    remainingQty,
     correction = null,
     uom = null,
     month = 8,
@@ -113,8 +116,11 @@ export function RmSupplierCompareDialog({
         rateSnapshot != null &&
         sortedSuppliers.every((s) => s.currency === "IDR" || resolveRate(rateSnapshot, s.currency) != null);
 
+    const overRemaining = remainingQty !== undefined && qty > remainingQty;
+    const unitSuffix = uom ? ` ${uom}` : "";
+
     const handleAddToPo = async (supplier: (typeof sortedSuppliers)[number], rate: number | null) => {
-        if (!rmSlug || qty <= 0 || !workOrderId || !workOrderVersion || !month || !year) return;
+        if (!rmSlug || qty <= 0 || overRemaining || !workOrderId || !workOrderVersion || !month || !year) return;
         if (workOrderStatus === "DRAFT") return;
 
         let body: RequestPurchaseRmCandidateDraftActionDTO;
@@ -161,9 +167,11 @@ export function RmSupplierCompareDialog({
             setError({
                 message:
                     error instanceof ApiClientError
-                        ? error.status === 409
-                            ? "Draft PO berubah oleh proses lain, coba lagi"
-                            : error.message
+                        ? apiErrorCode(error) === "WORK_ORDER_ALLOCATION_OVERFLOW"
+                            ? "Qty melebihi sisa Work Order yang belum masuk PO. Kurangi qty, atau minta PPIC menaikkan Work Order."
+                            : error.status === 409
+                                ? "Draft PO berubah oleh proses lain, coba lagi"
+                                : error.message
                         : "Gagal menambahkan RM ke PO",
             });
         } finally {
@@ -255,6 +263,13 @@ export function RmSupplierCompareDialog({
                                     />
                                     <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
                                 </div>
+                                {remainingQty !== undefined && (
+                                    <p className={overRemaining ? "text-xs text-destructive" : "text-[10px] text-muted-foreground"}>
+                                        {overRemaining
+                                            ? `Qty melebihi sisa Work Order ${formatQuantity(remainingQty)}${unitSuffix}. Kurangi qty, atau minta PPIC menaikkan Work Order.`
+                                            : `Maksimal ${formatQuantity(remainingQty)}${unitSuffix}: sisa Work Order yang belum masuk PO.`}
+                                    </p>
+                                )}
                             </div>
                             {hasForeignSupplier &&
                                 (isRateLoading ? (
@@ -337,6 +352,7 @@ export function RmSupplierCompareDialog({
                                                                 disabled={
                                                                     pendingSupplier === supplier.supplier_slug ||
                                                                     qty <= 0 ||
+                                                                    overRemaining ||
                                                                     (supplier.currency !== "IDR" && (isRateLoading || rate == null))
                                                                 }
                                                                 onClick={() => void handleAddToPo(supplier, rate)}

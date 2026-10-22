@@ -38,6 +38,14 @@ export class ApiClientError extends Error {
   }
 }
 
+/** Read the `code` field of an API error body (`{ success: false, code, message }`). */
+export function apiErrorCode(error: unknown): string | undefined {
+  if (!(error instanceof ApiClientError)) return undefined
+  const body = error.body
+  if (typeof body !== 'object' || body === null || !('code' in body)) return undefined
+  return typeof body.code === 'string' ? body.code : undefined
+}
+
 /**
  * Jembatan ke fitur auth. Didaftarkan sekali via `setAuthBridge` di startup.
  * `lib/api` TIDAK meng-import `features/auth` — dependensi diinjeksi (approach A).

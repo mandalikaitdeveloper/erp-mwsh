@@ -13,7 +13,7 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
+import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 import { RmCandidateColumns } from "./table/columns";
 
@@ -189,6 +189,7 @@ export function RmCandidatesList({
                                                     {totals.rateSources.map((s) => `${s.currency} 1 = ${formatIdr(s.rate)} · ${formatRateSourceLabel(s)}`).join(" · ")}
                                                 </p>
                                             )}
+                                            <p className="text-[10px] text-muted-foreground">{CANDIDATE_RATE_ESTIMATE_NOTE}</p>
                                         </div>
                                     )}
                                 </dl>
@@ -200,11 +201,12 @@ export function RmCandidatesList({
             <RmSupplierCompareDialog
                 scope={scope}
                 rmSlug={selectedCandidate?.rm_slug ?? null}
-                defaultQty={selectedCandidate?.work_order_quantity ?? selectedCandidate?.approved_qty ?? 0}
+                defaultQty={selectedCandidate?.remaining_qty ?? selectedCandidate?.work_order_quantity ?? selectedCandidate?.approved_qty ?? 0}
                 workOrderId={selectedCandidate?.work_order_id}
                 workOrderVersion={selectedCandidate?.work_order_version}
                 workOrderStatus={selectedCandidate?.work_order_status}
                 workOrderQuantity={selectedCandidate?.work_order_quantity}
+                remainingQty={selectedCandidate?.remaining_qty}
                 correction={selectedCandidate?.correction ?? null}
                 uom={selectedCandidate?.uom}
                 month={selectedCandidate?.month}

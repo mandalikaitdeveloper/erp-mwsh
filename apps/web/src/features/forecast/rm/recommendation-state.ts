@@ -27,3 +27,21 @@ export function planningNeedCells(
             insufficient: need !== undefined && cumulative > stock };
     });
 }
+
+export type AnchorPackSuggestion = { packs: number; wholePacks: number; quantity: number };
+
+/**
+ * Audit #5: an anchor is bought in whole packs. Converts a stock quantity (for example KG) to packs,
+ * rounds up to whole packs, and returns that amount in the stock unit (2 decimals, the Work Order scale).
+ */
+export function anchorPackSuggestion(quantity: number, stockPerPack: number | null | undefined): AnchorPackSuggestion | null {
+    if (!(quantity > 0) || stockPerPack == null || !(stockPerPack > 0)) return null;
+    const packs = quantity / stockPerPack;
+    // A float leftover (2.0000000001) must not add a pack.
+    const wholePacks = Math.ceil(Number(packs.toFixed(6)));
+    return {
+        packs: Math.round(packs * 100) / 100,
+        wholePacks,
+        quantity: Math.round(wholePacks * stockPerPack * 100) / 100,
+    };
+}

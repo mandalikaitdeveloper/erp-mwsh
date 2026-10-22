@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { formatRmQuantity, planningNeedCells } from "@/features/forecast/rm/recommendation-state";
+import { describe, expect, it, test } from "vitest";
+import { anchorPackSuggestion, formatRmQuantity, planningNeedCells } from "@/features/forecast/rm/recommendation-state";
 
 describe("recommendation monthly presentation state", () => {
     it("preserves fractional material quantities on screen", () => {
@@ -25,5 +25,22 @@ describe("recommendation monthly presentation state", () => {
             { month: 2, year: 2027, source_need: 0.2, effective_need: 0.2, override_need: null, locked: false },
         ], [{ month: 1, year: 2027 }, { month: 2, year: 2027 }], 2, 0.3);
         expect(cells[1]?.insufficient).toBe(false);
+    });
+});
+
+describe("anchorPackSuggestion (audit #5)", () => {
+    test("rounds a stock quantity up to whole packs and back to the stock unit", () => {
+        // 784.74 KG at 35.714285714 KG per pack → 21.97 packs → 22 packs → 785.71 KG.
+        expect(anchorPackSuggestion(784.74, 35.714285714)).toEqual({ packs: 21.97, wholePacks: 22, quantity: 785.71 });
+    });
+
+    test("is null without a positive quantity or pack size", () => {
+        expect(anchorPackSuggestion(0, 35.71)).toBeNull();
+        expect(anchorPackSuggestion(100, null)).toBeNull();
+        expect(anchorPackSuggestion(100, undefined)).toBeNull();
+    });
+
+    test("an exact multiple stays the same", () => {
+        expect(anchorPackSuggestion(200, 100)).toEqual({ packs: 2, wholePacks: 2, quantity: 200 });
     });
 });

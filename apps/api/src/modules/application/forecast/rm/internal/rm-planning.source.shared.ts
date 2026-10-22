@@ -318,6 +318,9 @@ const applyAnchorGroups = async (
                 coverageMonths: null,
                 uncovered: [],
                 minimumOrderPacks: group.minimumOrderPacks,
+                stockPerPack: guardGroup(group, () => bomDecimalToNumber(
+                    group.stockPerAnchorUnit.mul(group.unitsPerPack).toDecimalPlaces(9),
+                )),
                 // BR17: packs × units per pack × stock per sheet, in the stock unit, rounded to 2.
                 minimumOrderStockQuantity: group.minimumOrderPacks === null
                     ? null

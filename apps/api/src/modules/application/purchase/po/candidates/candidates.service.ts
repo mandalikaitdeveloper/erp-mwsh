@@ -152,14 +152,6 @@ const listCandidatesForSupplierWhere = async (
       year,
       rm: {
         deleted_at: null,
-        purchase_order_items: {
-          none: {
-            po: {
-              status: { in: [...poService.RESERVING_PO_STATUSES] },
-              source: { in: ["FORECAST_WORK_ORDER", "MIXED"] },
-            },
-          },
-        },
         supplier_materials: {
           some: { is_preferred: true, supplier: { deleted_at: null, ...supplierWhere } },
         },
@@ -183,15 +175,31 @@ const listCandidatesForSupplierWhere = async (
     orderBy: [{ rm: { name: "asc" } }, { rm: { slug: "asc" } }, { id: "asc" }],
     take: MAX_CANDIDATES,
   });
-  const corrections = rows.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
-    where: { month, year, rm_id: { in: rows.map((row) => row.rm_id) } },
+  // Audit #6: a Work Order stays a candidate while it has quantity left, whatever other PO exist.
+  // One batched query: allocated − cancelled per Work Order, over every PO that is not CANCELLED.
+  const allocatedRows = rows.length === 0 ? [] : await prisma.$queryRaw<Array<{ work_order_id: number; allocated: Prisma.Decimal }>>(Prisma.sql`
+    SELECT a.work_order_id, COALESCE(SUM(a.allocated_qty - a.cancelled_qty), 0) AS allocated
+    FROM "po_work_order_allocations" a
+    JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
+    JOIN "purchase_orders" po ON po.id = poi.po_id
+    WHERE a.work_order_id IN (${Prisma.join(rows.map((row) => row.id))})
+      AND po.status <> 'CANCELLED'
+    GROUP BY a.work_order_id
+  `);
+  const allocatedByWorkOrder = new Map(allocatedRows.map((row) => [row.work_order_id, new Prisma.Decimal(row.allocated)]));
+  const remainingOf = (row: (typeof rows)[number]): Prisma.Decimal =>
+    Prisma.Decimal.max(0, row.quantity.sub(allocatedByWorkOrder.get(row.id) ?? 0));
+  const open = rows.filter((row) => remainingOf(row).gt(0));
+
+  const corrections = open.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
+    where: { month, year, rm_id: { in: open.map((row) => row.rm_id) } },
   });
   const correctionByRm = new Map(corrections.map((correction) => [correction.rm_id, {
     quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
     version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
   }]));
 
-  return ResponsePurchaseRmCandidateBucketSchema.array().parse(rows.flatMap((row) => {
+  return ResponsePurchaseRmCandidateBucketSchema.array().parse(open.flatMap((row) => {
     const preferred = row.rm.supplier_materials[0];
     if (!preferred) return [];
     return [{
@@ -206,6 +214,7 @@ const listCandidatesForSupplierWhere = async (
       work_order_version: row.version,
       work_order_status: row.status,
       work_order_quantity: row.quantity.toNumber(),
+      remaining_qty: remainingOf(row).toNumber(),
       correction: correctionByRm.get(row.rm_id) ?? null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,

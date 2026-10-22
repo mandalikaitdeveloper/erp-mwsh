@@ -126,6 +126,8 @@ export type RmPlanningSourceAnchor = {
     /** Anchor row only (BR17, information): minimum order in packs per type and in the stock unit. Null on a member row or when unset. */
     minimumOrderPacks: number | null;
     minimumOrderStockQuantity: number | null;
+    /** Anchor row only: stock units per pack (units per pack × stock per anchor unit), 9 decimals. Null on a member row. */
+    stockPerPack?: number | null;
 };
 
 export type AnchorPreviewSourceEntry = {

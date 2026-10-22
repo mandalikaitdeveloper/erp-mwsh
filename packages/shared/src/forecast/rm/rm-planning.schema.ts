@@ -95,6 +95,8 @@ export const ResponseRmPlanningSchema = z.object({
     // Information only (BR17): set on the anchor row, null on member rows.
     minimum_order_packs: z.number().int().positive().nullable(),
     minimum_order_stock_quantity: z.number().finite().nullable(),
+    // Additive (audit #5): stock units per pack on the anchor row (for example KG), so a Work Order can round to whole packs.
+    stock_per_pack: z.number().finite().positive().nullable().optional(),
   }).nullable().optional(),
 });
 export type ResponseRmPlanningDTO = z.infer<typeof ResponseRmPlanningSchema>;

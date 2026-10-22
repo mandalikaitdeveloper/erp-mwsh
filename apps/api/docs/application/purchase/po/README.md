@@ -194,13 +194,14 @@ Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@
 | `month` | `integer` | Approved RM Work Order month |
 | `year` | `integer` | Approved RM Work Order year |
 | `approved_qty` | `number` | Approved quantity to order |
+| `remaining_qty` | `number`, optional, ≥ 0 | Work Order quantity minus Σ (allocated − cancelled) over PO that are not CANCELLED. A row appears only while it is > 0, whatever other PO or months exist (audit 2026-10-22 #6). Add to draft above it answers 409 `WORK_ORDER_ALLOCATION_OVERFLOW` |
 | `supplier_slug` | `string` | Preferred supplier identifier |
 | `supplier_name` | `string` | Preferred supplier name |
 | `source` | `"LOCAL" \| "IMPORT"` | Preferred supplier source; fragrance accepts either source |
 | `unit_price` | `number` | Preferred supplier unit price (`SupplierMaterial.unit_price`), in `currency` |
 | `currency` | `"IDR" \| "USD" \| "CNY" \| "EUR" \| "JPY"` | Preferred supplier currency; the Draft page sums `work_order_quantity × unit_price` per currency and approximates IDR with the exchange-rate snapshot |
 | `min_buy` | `number \| null` | Preferred supplier MOQ (`SupplierMaterial.min_buy`); printed on the candidate report |
-| `locked_rate` | `{ rates: { USD, CNY, EUR, JPY }, fetched_at } \| null` | Exchange-rate snapshot locked when the Work Order was approved (newest `exchange_rate_history` row with all four rates > 0). `null` for DRAFT rows and for APPROVED rows without a valid snapshot. Candidate estimates use it instead of the live rate. |
+| `locked_rate` | `{ rates: { USD, CNY, EUR, JPY }, fetched_at } \| null` | Exchange-rate snapshot locked when the Work Order was approved (newest `exchange_rate_history` row with all four rates > 0). `null` for DRAFT rows and for APPROVED rows without a valid snapshot. Candidate estimates use it instead of the live rate. It is an estimate only: the PO takes the master rate at PO approval, and the UI says so. |
 
 The scoped fragrance add body is the strict discriminated union `RequestPurchaseRmCandidateDraftActionSchema` from `@erp/shared/purchase/po/candidates/action.schema`:
 

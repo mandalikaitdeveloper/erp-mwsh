@@ -331,7 +331,7 @@ describe("candidate bucket permissions", () => {
     }]);
   });
 
-  test("manual PO does not hide an approved candidate, but a Work Order-backed PO does", async () => {
+  test("manual PO does not hide an approved candidate; a Work Order-backed PO hides it only once it covers the whole Work Order", async () => {
     const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance` } });
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance` } });
     const po = await prisma.purchaseOrder.create({
@@ -350,6 +350,13 @@ describe("candidate bucket permissions", () => {
     expect(BucketEnvelopeSchema.parse(await manualResponse.json()).data.map((row) => row.rm_slug)).toContain(rm.slug);
 
     await prisma.purchaseOrder.update({ where: { id: po.id }, data: { source: "FORECAST_WORK_ORDER" } });
+    const unallocated = await app.request(path, { headers: auth(fragranceToken) });
+    expect(BucketEnvelopeSchema.parse(await unallocated.json()).data.map((row) => row.rm_slug)).toContain(rm.slug);
+
+    const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } });
+    await prisma.pOWorkOrderAllocation.create({
+      data: { work_order_id: workOrder.id, po_item_id: `${prefix}candidate-visibility-item`, allocated_qty: workOrder.quantity, created_by: actor },
+    });
     const workOrderResponse = await app.request(path, { headers: auth(fragranceToken) });
     expect(workOrderResponse.status).toBe(200);
     expect(BucketEnvelopeSchema.parse(await workOrderResponse.json()).data.map((row) => row.rm_slug)).not.toContain(rm.slug);

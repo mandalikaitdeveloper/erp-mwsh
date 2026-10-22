@@ -71,8 +71,8 @@ Tiga bucket terpisah dengan aturan identik, hanya beda filter supplier: **FRAGRA
 
 **Sebuah RM muncul sebagai kandidat bila semua terpenuhi:**
 
-1. ada Work Order berstatus **APPROVED** untuk bulan & tahun yang diminta;
-2. RM tsb **belum berada di PO aktif berbasis Work Order** (`FORECAST_WORK_ORDER`/`MIXED` dengan status DRAFT/PENDING_APPROVAL/ORDERED/PARTIALLY_RECEIVED); PO `MANUAL` tidak menyembunyikan kandidat;
+1. ada Work Order berstatus **DRAFT atau APPROVED** untuk bulan & tahun yang diminta (DRAFT di-approve di Candidates; Add to PO hanya untuk APPROVED);
+2. Work Order itu **masih punya sisa qty**: qty WO − Σ (alokasi − batal) dari PO yang tidak CANCELLED > 0. PO bulan lain dan PO `MANUAL` tidak menyembunyikan kandidat. Dialog Add to PO membatasi qty ke sisa itu dan menjelaskan 409 `WORK_ORDER_ALLOCATION_OVERFLOW` (audit 2026-10-22 #5, #6);
 3. RM punya **tepat satu** supplier preferred yang aktif dan masuk bucket tsb.
 
 Batas hasil: **500 kandidat**. Syarat "tepat satu preferred supplier" berarti RM dengan dua preferred supplier di bucket yang sama **hilang diam-diam** dari daftar — **[Kemungkinan Besar]** ini perlu jadi peringatan eksplisit di desain baru, bukan penyaringan senyap.
