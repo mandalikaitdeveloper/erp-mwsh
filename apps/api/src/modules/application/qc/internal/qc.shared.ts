@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { Prisma, type QCAuditEventType, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type QCAuditEventType, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { ResponseQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCLotReferenceDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -268,9 +268,25 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
     await tx.$queryRaw`SELECT id FROM qc_lots WHERE id = ANY(${unique}::uuid[]) ORDER BY id FOR UPDATE`;
     return tx.qCLot.findMany({
         where: { id: { in: unique } },
-        include: { receive_corrections: { select: { id: true } } },
+        include: { receive_corrections: { select: { id: true } }, incoming: { select: { destination_kind: true } } },
         orderBy: { id: "asc" },
     });
+}
+
+/**
+ * README handover-to-fg BR6: a lot of an FG incoming becomes FG stock, which is whole, so every
+ * quantity that moves it must be whole. No silent rounding.
+ */
+export function assertFgWholeQuantities(kind: QCDestinationKind, quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
+    if (kind !== "FG") return;
+    if (quantities.some((value) => !new Prisma.Decimal(value).isInteger())) {
+        throw new ValidationError(
+            "Lot Kertas Tester ke gudang FG wajib berjumlah bulat",
+            [{ path: ["qty"], message: "Jumlah harus bilangan bulat" }],
+            422,
+            "QC_FG_QTY_NOT_WHOLE",
+        );
+    }
 }
 export type LockedLot = Awaited<ReturnType<typeof lockLots>>[number];
 
@@ -338,7 +354,7 @@ export const lotReferenceSelect = {
     version: true,
     incoming: {
         select: {
-            slug: true, incoming_number: true, sj_number: true, sj_date: true,
+            slug: true, incoming_number: true, sj_number: true, sj_date: true, destination_kind: true,
             qc_warehouse: { select: { slug: true, name: true } },
             destination_warehouse: { select: { slug: true, name: true } },
             po: { select: { slug: true, po_number: true, supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } } } },
@@ -347,7 +363,7 @@ export const lotReferenceSelect = {
     incoming_item: {
         select: {
             uom_snapshot: true,
-            po_item: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } } } },
+            po_item: { select: { rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true } } } } } },
         },
     },
 } satisfies Prisma.QCLotSelect;
@@ -371,6 +387,10 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
     },
     qc_warehouse: lot.incoming.qc_warehouse,
     destination_warehouse: lot.incoming.destination_warehouse,
+    destination_kind: lot.incoming.destination_kind,
+    fg: lot.incoming.destination_kind === "FG" && lot.incoming_item.po_item.rm.paired_fg
+        ? { code: lot.incoming_item.po_item.rm.paired_fg.code, name: lot.incoming_item.po_item.rm.paired_fg.name }
+        : null,
 });
 
 /** Category read for every PO behind the given lots (QC access that shows PO references, contract §5). */

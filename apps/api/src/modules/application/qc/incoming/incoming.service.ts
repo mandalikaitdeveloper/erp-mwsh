@@ -1,6 +1,7 @@
-import { Prisma, type PurchaseOrderStatus, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError } from "../../../../lib/errors.js";
+import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
@@ -12,6 +13,7 @@ import {
 } from "../../purchase/internal/purchase.coverage.shared.js";
 import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.utils.js";
 import {
+    assertFgWholeQuantities,
     assertPurchaseCategory,
     dateOnly,
     downstreamExists,
@@ -149,7 +151,7 @@ const incomingInclude = {
             po_item: {
                 select: {
                     slug: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true,
-                    rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } },
+                    rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } }, paired_fg: { select: { code: true, name: true } } } },
                 },
             },
             lots: {
@@ -209,6 +211,7 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
         received_on: row.received_on ? dateOnly(row.received_on) : null,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,
+        destination_kind: row.destination_kind,
         receipt: row.receipt,
         notes: row.notes,
         cancel_reason: row.cancel_reason,
@@ -315,7 +318,13 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 received_qty: toQty(item.received_qty),
                 accepted_qty: toQty(accepted),
                 difference_qty: toQty(accepted.minus(item.sj_qty)),
-                lots: item.lots.map(mapLot),
+                // README handover-to-fg: an FG incoming shows the paired FG each lot becomes.
+                lots: item.lots.map((lot) => ({
+                    ...mapLot(lot),
+                    fg: row.destination_kind === "FG" && item.po_item.rm.paired_fg
+                        ? { code: item.po_item.rm.paired_fg.code, name: item.po_item.rm.paired_fg.name }
+                        : null,
+                })),
             };
         }),
         timeline: row.audit_events.map((event) => ({
@@ -369,11 +378,11 @@ async function lockPurchaseOrder(tx: QCClient, poId: string): Promise<LockedPo> 
     return row;
 }
 
-type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string; sj_date: Date };
+type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string; destination_kind: QCDestinationKind; sj_date: Date };
 
 async function lockIncoming(tx: QCClient, id: string): Promise<LockedIncoming> {
     const [row] = await tx.$queryRaw<LockedIncoming[]>`
-        SELECT id, po_id, status, version, qc_warehouse_id, destination_warehouse_id, sj_date
+        SELECT id, po_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, sj_date
         FROM qc_incomings WHERE id = ${id}::uuid FOR UPDATE
     `;
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
@@ -394,7 +403,7 @@ function assertReceivablePo(po: LockedPo): void {
 const invalidQcWarehouse = () => new BadRequestError("Gudang penerimaan wajib gudang QC_INCOMING bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
 
 /** QC warehouse from the request and RM destination from the PO, both under the share lock. */
-async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, destinationSlug: string | undefined): Promise<{ qcId: string; destinationId: string }> {
+async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, destinationSlug: string | undefined): Promise<{ qcId: string; destinationId: string; destinationKind: QCDestinationKind }> {
     const qc = await tx.warehouse.findUnique({ where: { slug: qcSlug }, select: { id: true } });
     if (!qc) throw qcNotFound("Gudang QC tidak ditemukan");
     if (!po.destination_warehouse_id) throw stateInvalid("PO belum memiliki gudang tujuan");
@@ -408,13 +417,15 @@ async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, des
     const destination = rows.find((row) => row.id === po.destination_warehouse_id);
     if (!qcRow || qcRow.deleted_at !== null) throw qcNotFound("Gudang QC tidak ditemukan");
     if (qcRow.stock_role !== "QC_INCOMING" || !qcRow.type.includes("RAW_MATERIAL")) throw invalidQcWarehouse();
-    if (!destination || destination.deleted_at !== null || destination.stock_role !== "STANDARD" || !destination.type.includes("RAW_MATERIAL")) {
-        throw destinationMismatch("Gudang tujuan PO wajib gudang STANDARD bertipe RAW_MATERIAL");
+    // README handover-to-fg BR3: an RM warehouse, or an FG-only warehouse for Kertas Tester (the PO checked its items).
+    const destinationKind = destination ? warehouseDestinationKind(destination) : null;
+    if (!destination || destinationKind === null) {
+        throw destinationMismatch("Gudang tujuan PO wajib gudang STANDARD bertipe RAW_MATERIAL atau FG");
     }
     if (destinationSlug !== undefined && destinationSlug !== destination.slug) {
         throw destinationMismatch("Gudang tujuan harus sama dengan gudang tujuan PO");
     }
-    return { qcId: qcRow.id, destinationId: destination.id };
+    return { qcId: qcRow.id, destinationId: destination.id, destinationKind };
 }
 
 type ResolvedPoItem = { id: string; slug: string; rm_id: string; rm_uom_snapshot: string | null };
@@ -578,6 +589,8 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
                 po_id: locked.id,
                 qc_warehouse_id: warehouses.qcId,
                 destination_warehouse_id: warehouses.destinationId,
+                // Stored once (README BR3): a later warehouse type change cannot alter it.
+                destination_kind: warehouses.destinationKind,
                 sj_number: data.sj_number.trim(),
                 sj_date: new Date(`${data.sj_date}T00:00:00.000Z`),
                 notes: data.notes?.trim() || null,
@@ -772,6 +785,7 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         if (data.items.some((row) => !itemBySlug.has(row.po_item_slug))) {
             throw quantityMismatch("Item penerimaan tidak terdapat pada Incoming ini");
         }
+        assertFgWholeQuantities(incoming.destination_kind, data.items.map((row) => row.received_qty));
 
         // Over-receipt guard per PO item: remaining = supplier open − allocations of other active Incoming.
         const coverage = new Map((await loadSupplierCoverageForItems(tx, incomingItems.map((item) => item.po_item_id))).map((row) => [row.po_item_id, row]));
@@ -953,6 +967,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
+        assertFgWholeQuantities(incoming.destination_kind, data.count_items.flatMap((row) => row.actual_qty === undefined ? [] : [row.actual_qty]));
         // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
         // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
         const sjItems = await tx.qCIncomingItem.findMany({
@@ -1380,6 +1395,7 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
         if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.decision_items);
+        assertFgWholeQuantities(incoming.destination_kind, data.decision_items.flatMap((row) => [row.good_qty, row.reject_qty]));
 
         const decisions = data.decision_items.map((row) => {
             const lot = lots.get(row.lot_slug)!;
