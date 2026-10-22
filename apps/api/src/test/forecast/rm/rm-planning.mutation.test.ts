@@ -69,11 +69,12 @@ describe("setPlanningHorizon", () => {
         expect(after.map((p) => p.total_need_horizon)).toEqual([6, 6]);
     });
 
-    test("rejects Others RM with a bad request and never creates a Work Order", async () => {
+    test("PR #159: accepts an Others RM horizon and never creates a Work Order", async () => {
         const others = await createRm("H-OTHERS", { isOthers: true });
-        await expect(
-            setPlanningHorizon(prisma, { rm_slugs: [others.slug], total_need_horizon: 4 }, ACTOR),
-        ).rejects.toThrow();
+        const result = await setPlanningHorizon(prisma, { rm_slugs: [others.slug], total_need_horizon: 4 }, ACTOR);
+        expect(result.count).toBe(1);
+        const param = await prisma.rawMaterialForecastParam.findUniqueOrThrow({ where: { rm_id: others.id } });
+        expect(param.total_need_horizon).toBe(4);
         expect(await prisma.rMWorkOrder.count({ where: { rm_id: others.id } })).toBe(0);
     });
 });
