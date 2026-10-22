@@ -318,7 +318,7 @@ const assertCandidateScope = async (
   // Work Order writers lock the RM row exclusively, matching Forecast RM.
   const rms = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
     SELECT id FROM "raw_materials"
-    WHERE slug = ${rmSlug} AND deleted_at IS NULL AND is_others = false
+    WHERE slug = ${rmSlug} AND deleted_at IS NULL
     ${lock === "UPDATE" ? Prisma.sql`FOR UPDATE` : Prisma.sql`FOR SHARE`}
   `);
   const rm = rms[0];

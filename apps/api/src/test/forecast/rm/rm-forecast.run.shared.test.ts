@@ -64,9 +64,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
         expect(skippedReasons.get("RM-001")).toBe("NO_ANCHOR_ISSUANCE");
     });
 
-    test("skips an RM with no preferred-supplier lead time (NO_PREFERRED_SUPPLIER)", () => {
+    test("runs an RM with no preferred-supplier lead time without a lead-time adjustment", () => {
         const issuanceMap = new Map([["rm-1|2026|1", 100]]);
-        const { batch, skippedRmIds, skippedReasons } = prepareRmRunCandidates({
+        const { batch, ssSeed, skippedRmIds } = prepareRmRunCandidates({
             isTargetedRun: false,
             anchor,
             histPeriods,
@@ -82,9 +82,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             zValueMap: new Map(),
             rms: [rm()],
         });
-        expect(batch).toHaveLength(0);
-        expect(skippedRmIds).toEqual(["RM-001"]);
-        expect(skippedReasons.get("RM-001")).toBe("NO_PREFERRED_SUPPLIER");
+        expect(batch).toHaveLength(1);
+        expect(skippedRmIds).toEqual([]);
+        expect(ssSeed.get("rm-1")?.lead_time_used).toBeNull();
     });
 
     test("includes an eligible RM with anchor issuance and a preferred-supplier lead time", () => {
@@ -309,14 +309,14 @@ describe("findEligibleRmsForRun", () => {
 });
 
 describe("processRmRunChunk", () => {
-    test("revalidates is_others while holding the RM row lock", async () => {
+    test("revalidates deleted_at while holding the RM row lock", async () => {
         await prisma.rawMaterial.create({
             data: {
                 id: PROCESS_RM_ID,
                 barcode: "RM-NON-UUID-MAPE",
                 slug: "rm-non-uuid-mape",
                 name: "RM Non UUID MAPE",
-                is_others: true,
+                deleted_at: new Date(),
                 updated_by: "rm-run-shared@test.local",
             },
         });
@@ -463,21 +463,21 @@ describe("resolveEmptyBatchOutcome", () => {
                 skippedReasons,
                 anchor,
             }),
-        ).toThrow("Tidak ada penjualan RM dari BOM (anchor 1/2026)");
+        ).toThrow("Tidak ada pemakaian RM dari BOM atau RM issuance (anchor 1/2026)");
     });
 
-    test("targeted run: throws with the supplier message when the single requested RM lacks a preferred supplier", () => {
+    test("bulk run: counts each skip reason when the reasons are mixed", () => {
         const skippedReasons = new Map<string, ForecastRmSkipReason>([
-            ["RM-001", "NO_PREFERRED_SUPPLIER"],
+            ["RM-001", "NO_ANCHOR_ISSUANCE"],
+            ["RM-002", "SYSTEM_RATIO_OUT_OF_RANGE"],
         ]);
-        expect(() =>
-            resolveEmptyBatchOutcome({
-                isTargetedRun: true,
-                skippedRmIds: ["RM-001"],
-                skippedReasons,
-                anchor,
-            }),
-        ).toThrow("tidak ada supplier utama (preferred) dengan lead time");
+        const result = resolveEmptyBatchOutcome({
+            isTargetedRun: false,
+            skippedRmIds: ["RM-001", "RM-002"],
+            skippedReasons,
+            anchor,
+        });
+        expect(result.message).toContain("1 RM tanpa pemakaian di anchor 1/2026, 1 RM dengan system ratio di luar batas");
     });
 
     test("targeted run: throws when the single requested RM has ratio out of range", () => {

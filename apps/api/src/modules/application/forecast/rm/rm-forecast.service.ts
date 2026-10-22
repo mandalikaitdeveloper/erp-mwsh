@@ -222,7 +222,7 @@ type WorkOrderSaveInput = RequestRmWorkOrderSaveDTO;
 const lockActiveWorkOrderRm = async (tx: Prisma.TransactionClient, rmSlug: string): Promise<{ id: string }> => {
     const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id FROM "raw_materials"
-        WHERE slug = ${rmSlug} AND deleted_at IS NULL AND is_others = false
+        WHERE slug = ${rmSlug} AND deleted_at IS NULL
         FOR UPDATE
     `);
     const rm = rows[0];

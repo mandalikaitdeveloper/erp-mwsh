@@ -72,6 +72,18 @@ export type PreferredSupplierGroupRow = {
   source: "LOCAL" | "IMPORT";
 };
 
+/** RM category whose RM plan in FFO when they have no preferred supplier. */
+export const FRAGRANCE_OIL_CATEGORY_SLUG = "fragrance-oil";
+
+/**
+ * Default group for an RM with no preferred supplier at all: Fragrance Oil
+ * RM go to FFO, every other RM to FP Import.
+ */
+export const resolveFallbackPlanningGroup = (
+  categorySlug: string | null | undefined,
+): RmPlanningGroupDTO =>
+  categorySlug === FRAGRANCE_OIL_CATEGORY_SLUG ? "FFO" : "FP_IMPORT";
+
 /**
  * FFO / FP Import / FP Local follow supplier priority: exactly one valid
  * preferred supplier must exist, otherwise the group is unresolved.

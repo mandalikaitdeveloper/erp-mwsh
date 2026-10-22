@@ -45,6 +45,7 @@ export type ForecastRmRunDb = Pick<
     | "rawMaterialForecastParam"
     | "fGRecipeItem"
     | "fGIssuance"
+    | "rMIssuance"
     | "$queryRaw"
     | "$transaction"
 >;
