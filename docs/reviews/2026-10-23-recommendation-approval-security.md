@@ -46,6 +46,18 @@ No route, validator, or permission key was added or changed.
 - **Client trust (FF05, FS09–FS11).** The request sends ids, versions, the period, and the correction quantity and reason. The category in the URL is checked by the backend. The row color and status are display only. No personal data in a URL.
 - **Uploads, downloads, dependencies.** None. No new package.
 
+## Follow-up re-check (2026-10-23, commits 5be06382..bffc7dbe)
+
+Changes: a correction is allowed for a period without a Work Order; `GET /forecast/rm` accepts
+`work_order_review`; the shared DataTable header assembly changed (no security surface).
+
+- **Access control (S01).** Unchanged routes and keys: `PUT|DELETE /purchase/po/candidates/<category>/:rm_slug/correction` keep `requirePerm(purchase:po:<category>:candidate-correction)` and `assertCandidateScope` (one preferred supplier in the URL bucket, RM row `FOR UPDATE`). The UI shows Review on a row without a Work Order only for the correction key.
+- **Business rule and integrity (A08).** A correction is a proposal only: it never changes a Work Order quantity or status. An APPROVED Work Order still rejects a correction (400). Add-to-draft still requires an APPROVED Work Order with the expected version (`assertCandidateSupplierScope`), so a correction without a Work Order opens no path to a PO. The correction keeps `expected_version` and its history rows.
+- **Race conditions (D12).** `lockCorrectableWorkOrder` reads the Work Order `FOR UPDATE` after the RM row lock that every Work Order writer takes (`lockActiveWorkOrderRm`, `assertCandidateScope`), so a Work Order cannot appear or be approved between the check and the correction write.
+- **Finalized period.** The correction path had no finalized-period guard before this change and has none now; only Work Order save and approve use `assertWorkOrderPeriodOpen`. Recorded in the plan; not widened.
+- **Injection and N+1 (D07, D09).** The filter is a fixed `Prisma.sql` fragment chosen from a Zod enum; the period values are bound parameters. Two `LEFT JOIN`s on tables unique on `(rm_id, month, year)`: one row per RM, no per-row query.
+- **Input validation.** `work_order_review` is `z.enum([...])`; an unknown value answers 400.
+
 ## Coverage (owasp.md)
 
 - Idempotency: not found — checked the three candidate actions; their schemas have no `idempotency_key`. Approve and save correction replays with the old version answer 409; a delete correction replay answers 404 because the row is gone. No replay repeats the effect. No new mutation endpoint.
