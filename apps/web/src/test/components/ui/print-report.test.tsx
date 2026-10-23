@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { PrintReport } from "@/components/ui/print-report";
+import { brand } from "@/lib/brand";
+
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
 
 describe("PrintReport Component (Canonical Print Design)", () => {
     const mockColumns = [
@@ -24,9 +27,9 @@ describe("PrintReport Component (Canonical Print Design)", () => {
         );
 
         expect(container.querySelector(".print-only")).not.toBeNull();
-        expect(screen.getByText("Daftar Supplier - ERP SYSTEM")).not.toBeNull();
+        expect(screen.getByText(`Daftar Supplier - ${brand.name}`)).not.toBeNull();
         expect(screen.getByText("Laporan Master Data")).not.toBeNull();
-        expect(screen.getByText("ERP SYSTEM - AUTO GENERATED")).not.toBeNull();
+        expect(screen.getByText(`${brand.name} - AUTO GENERATED`)).not.toBeNull();
         expect(screen.getByText("PT Flamboyan Abadi")).not.toBeNull();
         expect(screen.getByText("Dibuat Oleh:")).not.toBeNull();
         expect(screen.getByText("( PPIC )")).not.toBeNull();

@@ -3,6 +3,7 @@ import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/e
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { formatIdr } from "@/lib/utils";
+import { brand } from "@/lib/brand";
 import {
     CANDIDATE_RATE_ESTIMATE_NOTE,
     candidateLineTotal,
@@ -124,7 +125,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
 <html lang="id">
 <head>
     <meta charset="utf-8" />
-    <title>${escapeHtml(title)} - ERP SYSTEM</title>
+    <title>${escapeHtml(title)} - ${escapeHtml(brand.name)}</title>
     <style>
         * { box-sizing: border-box; }
         html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #fff; }
@@ -193,7 +194,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
         </div>
         <div class="header-right">
             <p class="print-date">Tanggal Cetak: ${escapeHtml(now)}</p>
-            <p class="stamp">ERP SYSTEM - AUTO GENERATED</p>
+            <p class="stamp">${escapeHtml(brand.name)} - AUTO GENERATED</p>
         </div>
     </div>
 

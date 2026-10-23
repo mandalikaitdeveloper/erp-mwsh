@@ -1,3 +1,4 @@
+import { brand } from "@/lib/brand";
 export interface PrintReportColumn {
     key: string;
     label: string;
@@ -65,7 +66,7 @@ export function renderCanonicalPrintHtml({
 <html lang="id">
 <head>
     <meta charset="utf-8" />
-    <title>${escapeHtml(title)} - ERP SYSTEM</title>
+    <title>${escapeHtml(title)} - ${escapeHtml(brand.name)}</title>
     <style>
         * { box-sizing: border-box; }
         html, body {
@@ -227,12 +228,12 @@ export function renderCanonicalPrintHtml({
 
     <div class="header flex justify-between items-start mb-6 border-b-2 border-slate-900 pb-4">
         <div class="header-left">
-            <h1 class="text-xl font-bold uppercase tracking-tight">${escapeHtml(title)} - ERP SYSTEM</h1>
+            <h1 class="text-xl font-bold uppercase tracking-tight">${escapeHtml(title)} - ${escapeHtml(brand.name)}</h1>
             <p class="subtitle text-[10px] text-slate-500 font-medium">${escapeHtml(subtitle)}</p>
         </div>
         <div class="header-right text-right">
             <p class="print-date font-bold">Tanggal Cetak: ${escapeHtml(now)}</p>
-            <p class="stamp text-[10px] text-slate-500 uppercase font-bold tracking-tighter">ERP SYSTEM - AUTO GENERATED</p>
+            <p class="stamp text-[10px] text-slate-500 uppercase font-bold tracking-tighter">${escapeHtml(brand.name)} - AUTO GENERATED</p>
         </div>
     </div>
 

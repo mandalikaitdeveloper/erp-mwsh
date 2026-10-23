@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 import { printFGList, rowsFromResponseFG } from "@/features/inventory/fg/components/fg-print";
 
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
+
 describe("fg-print (Finished Goods canonical print)", () => {
     const mockColumns = [
         { key: "code", label: "KODE" },
@@ -54,11 +57,11 @@ describe("fg-print (Finished Goods canonical print)", () => {
         expect(mockWin.document.write).toHaveBeenCalled();
         expect(mockWin.document.close).toHaveBeenCalled();
 
-        expect(writtenHtml).toContain("Daftar Finished Goods - ERP SYSTEM");
+        expect(writtenHtml).toContain(`Daftar Finished Goods - ${escapedBrand}`);
         expect(writtenHtml).toContain("Laporan Master Data Finished Goods");
         expect(writtenHtml).toContain("50 ml");
         expect(mockRows[0].size).toBe(50);
-        expect(writtenHtml).toContain("ERP SYSTEM - AUTO GENERATED");
+        expect(writtenHtml).toContain(`${escapedBrand} - AUTO GENERATED`);
         expect(writtenHtml).toContain("Dibuat Oleh:");
         expect(writtenHtml).toContain("( PPIC )");
         expect(writtenHtml).toContain("Disetujui Oleh:");

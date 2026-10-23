@@ -4,6 +4,8 @@ import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { downloadCsv, printForecast, printForecastOthers, printForecastRm } from "@/features/forecast/components/forecast-print";
 
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+
 function fixture(monthly_data: ResponseForecastDTO["monthly_data"] = []): ResponseForecastDTO {
     return {
         fg_slug: "print-test", fg_code: "FG-PRINT", fg_name: "Print <Test>",
@@ -47,6 +49,8 @@ describe("General flexible print", () => {
             "1", "FG-PRINT", "20%", "500", "18 (FC 12 + Toko 6)", "512", "0", "—",
         ]);
         expect(doc.body.textContent).toContain("Budi <PPIC>");
+        expect(doc.querySelector(".header")?.textContent).toContain("Brand <Uji> & Co - AUTO GENERATED");
+        expect(doc.querySelector(".header")?.querySelector("uji")).toBeNull();
         expect(doc.querySelector(".kpis")).toBeNull();
     });
 

@@ -1,4 +1,5 @@
 import type { PrintReportColumn } from "@/lib/utils/print-report";
+import { brand } from "@/lib/brand";
 
 export interface PrintReportProps {
     title: string;
@@ -29,14 +30,14 @@ export function PrintReport({
             <div className="flex justify-between items-start mb-6 border-b-2 border-slate-900 pb-4">
                 <div>
                     <h1 className="text-xl font-bold uppercase tracking-tight">
-                        {title} - ERP SYSTEM
+                        {title} - {brand.name}
                     </h1>
                     <p className="text-[10px] text-slate-500 font-medium">{subtitle}</p>
                 </div>
                 <div className="text-right">
                     <p className="font-bold">Tanggal Cetak: {now}</p>
                     <p className="text-[10px] text-slate-500 uppercase font-bold tracking-tighter">
-                        ERP SYSTEM - AUTO GENERATED
+                        {brand.name} - AUTO GENERATED
                     </p>
                 </div>
             </div>

@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 import { printSupplierList } from "@/features/suppliers/components/print-supplier-list";
 
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
+
 describe("printSupplierList (Supplier canonical print)", () => {
     const mockColumns = [
         { key: "code", label: "KODE" },
@@ -35,9 +38,9 @@ describe("printSupplierList (Supplier canonical print)", () => {
         expect(mockWin.document.write).toHaveBeenCalled();
         expect(mockWin.document.close).toHaveBeenCalled();
 
-        expect(writtenHtml).toContain("Daftar Supplier - ERP SYSTEM");
+        expect(writtenHtml).toContain(`Daftar Supplier - ${escapedBrand}`);
         expect(writtenHtml).toContain("Laporan Master Data Supplier");
-        expect(writtenHtml).toContain("ERP SYSTEM - AUTO GENERATED");
+        expect(writtenHtml).toContain(`${escapedBrand} - AUTO GENERATED`);
         expect(writtenHtml).toContain("Dibuat Oleh:");
         expect(writtenHtml).toContain("( PPIC )");
         expect(writtenHtml).toContain("Disetujui Oleh:");

@@ -53,8 +53,8 @@ Notes:
 - N1 (T1): `brand.ts` exports one frozen object read once from `import.meta.env`. It trims
   values. The initial is the first letter of the name, uppercased, when `VITE_BRAND_INITIAL`
   is empty. No React context: the value is static per build, and print helpers run outside React.
-- N2 (T3): the print header shows `<title> — <brand name>` and the stamp shows
-  `<brand name> · ERP - AUTO GENERATED`. Every brand string in HTML goes through the existing
+- N2 (T3): the print header replaces `ERP SYSTEM` with the brand name: `<title> - <brand name>`
+  and `<brand name> - AUTO GENERATED`. Every brand string in HTML goes through the existing
   `escapeHtml` / `escape` helper.
 
 ## Ownership

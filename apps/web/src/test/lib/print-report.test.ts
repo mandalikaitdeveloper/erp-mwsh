@@ -1,5 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { renderCanonicalPrintHtml, renderDocumentPrintHtml } from "@/lib/utils/print-report";
+
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
 
 describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
     const mockColumns = [
@@ -22,9 +25,9 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
         });
 
         expect(html).toContain("<!doctype html>");
-        expect(html).toContain("Daftar Raw Material - ERP SYSTEM");
+        expect(html).toContain(`Daftar Raw Material - ${escapedBrand}`);
         expect(html).toContain("Laporan Master / Inventory Data");
-        expect(html).toContain("ERP SYSTEM - AUTO GENERATED");
+        expect(html).toContain(`${escapedBrand} - AUTO GENERATED`);
         expect(html).toContain("Tanggal Cetak:");
         expect(html).toContain("border-b-2 border-slate-900");
     });

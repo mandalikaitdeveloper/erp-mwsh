@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 import { printRMList } from "@/features/inventory/rm/components/rm-print";
 
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
+
 describe("printRMList (Raw Material canonical print)", () => {
     const mockColumns = [
         { key: "code", label: "KODE" },
@@ -35,9 +38,9 @@ describe("printRMList (Raw Material canonical print)", () => {
         expect(mockWin.document.write).toHaveBeenCalled();
         expect(mockWin.document.close).toHaveBeenCalled();
 
-        expect(writtenHtml).toContain("Daftar Raw Material - ERP SYSTEM");
+        expect(writtenHtml).toContain(`Daftar Raw Material - ${escapedBrand}`);
         expect(writtenHtml).toContain("Laporan Master Data Raw Material");
-        expect(writtenHtml).toContain("ERP SYSTEM - AUTO GENERATED");
+        expect(writtenHtml).toContain(`${escapedBrand} - AUTO GENERATED`);
         expect(writtenHtml).toContain("Dibuat Oleh:");
         expect(writtenHtml).toContain("( PPIC )");
         expect(writtenHtml).toContain("Disetujui Oleh:");
