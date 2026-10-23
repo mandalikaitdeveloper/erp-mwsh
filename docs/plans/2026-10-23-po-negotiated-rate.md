@@ -178,3 +178,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix | r2 B-F1 | cc/claude-opus-5-5 | → 6e4cc939 | `test:ui src/test/purchase/po/candidates`; `test:logic src/test/purchase/po/candidates`; web tsc | 0 | 72 ui, 44 logic (red first) |
 | CODE r3 | – | codex:gpt-6.1-sol medium | 2119c81a | codex exec -s read-only | 0 | APPROVED; 1 low (race test barrier) (`…-code-branch-r3.md`) |
 | fix | r3 F1 | cc/claude-opus-5-5 | → 51a825f8 | `bun test --serial buckets.routes.test.ts -t A-F2` | 0 | pass; fails without key lock (mutation-checked) |
+| migrate | – | cc/claude-opus-5-5 | 7d2b40e7 | `prisma migrate deploy` on the remote dev DB (`postgres` @ db.prisma.io; user-approved) | 0 | `20261023200000_purchase_candidate_draft_idempotency` applied; production not migrated |
+| verify | – | cc/claude-opus-5-5 | 7d2b40e7 | `backend-verify` all steps | 0 | api 3982 pass, shared 901, parity 0 error, web typecheck, security PASS (65 files) |
+| verify | – | cc/claude-opus-5-5 | 7d2b40e7 | `bun run --cwd apps/api test:migration` (flamboyan_test) | 0 | 153 pass |
+| verify | – | cc/claude-opus-5-5 | 7d2b40e7 | `frontend-verify`: check, test:logic, test:ui, route tree, greps | 0 | conventions 0 error (1 warn, untouched file), logic 1776, ui 1172, route tree clean, greps no hit (739 lines); build skipped (no route/config/dependency change) |
