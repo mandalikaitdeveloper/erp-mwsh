@@ -6,6 +6,12 @@
     "test": { "dependsOn": ["^build"], "outputs": [] },
     "gate": { "dependsOn": ["^build"], "outputs": [] },
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".output/**"] },
+    "@erp/web#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "env": ["VITE_*"],
+      "outputs": ["dist/**", ".output/**"]
+    },
     "dev": { "cache": false, "persistent": true },
     "@erp/api#test": {
       "dependsOn": ["^build"],

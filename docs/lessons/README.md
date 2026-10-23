@@ -42,3 +42,4 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L025 | 2026-10-22 | process | Inspect a worker after 15 minutes without commit, file change, or output; relaunch only a proven stall. | worker, stall, heartbeat, agy, background | active |
 | L026 | 2026-10-22 | process | Before you add two stock sources into one number, ask where a received item is booked and how it moves between them. | stock, paired, FG, RM, tester, anchor, BR8, double count | active |
 | L027 | 2026-10-22 | frontend | In a jsdom test with a long option list, wait on the option count before a role query by name. | jsdom, findByRole, timeout, vitest, option, slow | active |
+| L028 | 2026-10-23 | tooling | When a build reads a gitignored env file, list it as a Turbo task input and its vars as env. | turbo, cache, env, vite, build, inputs | active |

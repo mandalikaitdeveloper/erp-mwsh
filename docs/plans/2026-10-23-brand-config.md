@@ -89,3 +89,12 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | – | claude:opus-5.5 | `5453b706` | `bun run --cwd apps/web gate` | 0 | conventions + arch 9 + tsc + logic 246 files / 1750 passed |
+| task | T1 | claude:opus-5.5 | `5453b706` → `ac5add42` | `vitest --config vitest.logic.config.ts src/test/lib/brand.test.ts`; `typecheck` | 1 (RED: module missing) → 0 | 5 passed; tsc exit 0 |
+| task | T2 | claude:opus-5.5 | `ac5add42` → `b0ff979f` | `typecheck`; logic + ui `src/test/layout src/test/auth src/test/outlet`; `check:arch`; `check:conventions`; brand grep | 0 | 31 files / 176 passed; ui 12 passed; arch 9; 0 error; grep: comments and storage key only. Visual check: not run (browser needs a go-ahead) |
+| task | T3 | claude:opus-5.5 | `b0ff979f` → `58abef2a` | logic print, purchase, forecast, reports, qc; ui `print-report.test.tsx` | 1 (RED: 8 tests) → 0 | logic 107 files / 915 passed; ui 1 passed. Two UI tests timed out in a wide parallel run, passed alone (26 passed) |
+| task | T4 | claude:opus-5.5 | `58abef2a` → `ed70c6f8` | `bun run check:workflow`; var name grep | 0 | 0 error; names match `env.d.ts`, `.env.example`, README, FS05 |
+| task | T5 | claude:opus-5.5 | `ed70c6f8` → `91589bd8` | link check | 0 | ADR 0004 + index row |
+| security | fe | claude:opus-5.5 | `91589bd8` → `93a4866f` | `frontend-security-review`; `bun run check:security` | 0 | `docs/reviews/2026-10-23-brand-config-fe-security.md`, no findings, PASS |
+| review | branch r1 | codex:gpt-6.1-sol (medium) | `93a4866f` | `codex exec -s read-only` | 0 | REVISE: F1 medium (Turbo cache ignores `.env`), F2 low (evidence file). `docs/reviews/2026-10-23-brand-config-code-branch-r1.md` |
+| fix | r1 F1, F2 | claude:opus-5.5 | `93a4866f` → next | `turbo run build --filter=@erp/web --dry=json` ×4; `check:security` | 0 | `turbo.json` (outside T-files, review fix); hash follows `.env` and `VITE_*`; evidence file completed; lesson L028 |
