@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { z } from "zod";
-import type { ApiClientError } from "@/lib/api";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useActionPurchaseOrder, usePurchaseOrderApprovalPreview } from "../../use.po";
@@ -9,16 +7,12 @@ import { getPreviousOutcomes } from "../../po-corrections";
 import { PoCorrectionOutcomes } from "../po-correction-outcomes";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
+import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 
-const ApiErrorCodeSchema = z.object({ code: z.string() });
-const apiErrorCode = (error: ApiClientError): string | null => {
-    const parsed = ApiErrorCodeSchema.safeParse(error.body);
-    return parsed.success ? parsed.data.code : null;
-};
 
 export function ApproveDialog({
     open,
@@ -40,6 +34,14 @@ export function ApproveDialog({
     // The server already moved past the version this tab holds (e.g. corrected and resubmitted):
     // offer the same reload as a version conflict so the dialog can catch up.
     const serverVersionAhead = preview.data !== undefined && !previewMatchesVersion && !preview.isFetching;
+    // Approve locks the negotiated draft rate; the master (BI) rate is shown only for comparison (2026-10-23).
+    const { rates } = useExchangeRates();
+    const foreign = preview.data !== undefined && preview.data.currency !== "IDR" ? preview.data : undefined;
+    const masterCandidate = foreign && foreign.currency !== "IDR" ? rates?.rates[foreign.currency] : undefined;
+    const masterRate = typeof masterCandidate === "number" && masterCandidate > 0 ? masterCandidate : undefined;
+    const masterDiffIdr = foreign && masterRate !== undefined
+        ? Math.round(foreign.total_amount * (foreign.exchange_rate - masterRate))
+        : undefined;
     
     useEffect(() => {
         if (open) setErrorMessage(null);
@@ -47,7 +49,7 @@ export function ApproveDialog({
 
     const submit = () => {
         approve.mutate(
-            { slug: po.slug, body: { expected_version: currentVersion, expected_exchange_rate_history_id: preview.data?.exchange_rate_history_id ?? null } },
+            { slug: po.slug, body: { expected_version: currentVersion } },
             {
                 onSuccess: (data) => {
                     onOpenChange(false);
@@ -58,9 +60,7 @@ export function ApproveDialog({
                 },
                 onError: (error) => {
                     setErrorMessage(error.message);
-                    // A moved rate is not a version conflict: the approve mutation already invalidates the
-                    // preview, so the dialog just waits for the new rate; only a real 409 marks the PO stale.
-                    if (error.status === 409 && apiErrorCode(error) !== "PURCHASE_EXCHANGE_RATE_CHANGED") markStale();
+                    if (error.status === 409) markStale();
                 },
             },
         );
@@ -100,7 +100,7 @@ export function ApproveDialog({
 
                 <div className="flex flex-col gap-1.5 rounded-md border border-primary/25 bg-primary/5 p-3 text-sm">
                     <p className="text-[10px] font-black uppercase tracking-widest text-primary">Kurs yang akan dikunci</p>
-                    {preview.isPending && <p className="text-xs text-muted-foreground">Memuat kurs master…</p>}
+                    {preview.isPending && <p className="text-xs text-muted-foreground">Memuat kurs…</p>}
                     {preview.isError && (
                         <div className="flex flex-wrap items-center gap-2">
                             <p role="alert" className="text-xs text-destructive">{preview.error.message}</p>
@@ -112,19 +112,30 @@ export function ApproveDialog({
                     )}
                     {preview.data && (
                         <>
-                            <p className="font-bold tabular-nums text-foreground">
-                                {preview.data.currency === "IDR"
-                                    ? "IDR · kurs 1"
-                                    : `${preview.data.currency} ${preview.data.exchange_rate.toLocaleString("id-ID")}${preview.data.fetched_at ? ` · per ${preview.data.fetched_at.toLocaleString("id-ID")}` : ""}`}
-                            </p>
+                            {preview.data.currency === "IDR" ? (
+                                <p className="font-bold tabular-nums text-foreground">IDR · kurs 1</p>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-x-2 gap-y-1 tabular-nums">
+                                    <span className="text-muted-foreground">Kurs kesepakatan:</span>
+                                    <span className="font-bold text-foreground">{`${preview.data.currency} ${preview.data.exchange_rate.toLocaleString("id-ID")}`}</span>
+                                    {masterRate !== undefined && <>
+                                        <span className="text-muted-foreground">Kurs master:</span>
+                                        <span className="text-foreground">{`${preview.data.currency} ${masterRate.toLocaleString("id-ID")}`}</span>
+                                    </>}
+                                    {masterDiffIdr !== undefined && masterDiffIdr !== 0 && <>
+                                        <span className="text-muted-foreground">Selisih vs master:</span>
+                                        <span className="font-semibold text-warning">{`${masterDiffIdr > 0 ? "+" : "-"}${formatIdr(Math.abs(masterDiffIdr))}`}</span>
+                                    </>}
+                                </div>
+                            )}
+                            {preview.data.currency !== "IDR" && masterRate === undefined && rates !== undefined && (
+                                <p className="text-xs text-muted-foreground">Kurs master {preview.data.currency} tidak tersedia untuk pembanding.</p>
+                            )}
                             {preview.data.stale && preview.data.fetched_at && (
-                                <p className="text-xs font-semibold text-warning">Kurs per {preview.data.fetched_at.toLocaleDateString("id-ID")}, belum diperbarui.</p>
+                                <p className="text-xs font-semibold text-warning">Kurs master per {preview.data.fetched_at.toLocaleDateString("id-ID")}, belum diperbarui.</p>
                             )}
                             <p className="tabular-nums text-foreground">
                                 Total IDR: <span className="font-bold">{formatIdr(preview.data.total_amount_idr)}</span>
-                                <span className="text-xs text-muted-foreground"> (estimasi draft {formatIdr(preview.data.draft_total_amount_idr)}{preview.data.draft_total_amount_idr > 0
-                                    ? `, ${preview.data.total_amount_idr >= preview.data.draft_total_amount_idr ? "+" : ""}${(((preview.data.total_amount_idr - preview.data.draft_total_amount_idr) / preview.data.draft_total_amount_idr) * 100).toFixed(2).replace(".", ",")}%`
-                                    : ""})</span>
                             </p>
                         </>
                     )}
