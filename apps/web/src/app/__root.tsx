@@ -9,6 +9,7 @@ import "@fontsource/poppins/600.css"
 import "@fontsource/poppins/700.css"
 
 import { RootProvider } from '@/components/providers'
+import { brand } from '@/lib/brand'
 import appCss from '../styles.css?url'
 
 export interface RouterContext {
@@ -27,7 +28,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         content: 'width=device-width, initial-scale=1',
       },
       {
-        title: 'Mandalika — Dashboard',
+        title: `${brand.name} — Dashboard`,
       },
     ],
     links: [

@@ -8,6 +8,7 @@ import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatNumber } from "@/lib/utils";
+import { brand } from "@/lib/brand";
 
 export const Route = createFileRoute("/(application)/")({
     component: Dashboard,
@@ -44,7 +45,7 @@ function Dashboard() {
                     Dashboard
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                    Ringkasan operasional Mandalika &middot; per {today}.
+                    Ringkasan operasional {brand.name} &middot; per {today}.
                 </p>
             </div>
 

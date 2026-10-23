@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { brand } from "@/lib/brand";
 
 interface PageTitleContextValue {
     title: string;
@@ -6,12 +7,12 @@ interface PageTitleContextValue {
 }
 
 const PageTitleContext = createContext<PageTitleContextValue>({
-    title: "Mandalika",
+    title: brand.name,
     setTitle: () => {},
 });
 
 export function PageTitleProvider({ children }: { children: ReactNode }) {
-    const [title, setTitle] = useState("Mandalika");
+    const [title, setTitle] = useState(brand.name);
     return (
         <PageTitleContext.Provider value={{ title, setTitle }}>
             {children}
