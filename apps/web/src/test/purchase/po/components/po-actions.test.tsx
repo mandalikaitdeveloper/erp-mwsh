@@ -288,6 +288,17 @@ describe("PO lifecycle dialogs", () => {
         expect(body).not.toHaveProperty("items");
     });
 
+    test("a server error on exchange_rate shows on the rate field (Codex r1 B-F7)", async () => {
+        getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: { USD: 16245, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false });
+        amendMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["exchange_rate"], message: "Kurs PO IDR selalu 1" }] }));
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={{ ...po, currency: "USD", exchange_rate: 15800, payment_terms: [] }} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Kurs" } });
+        fireEvent.change(screen.getByLabelText("Kurs kesepakatan"), { target: { value: "16000" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        expect(await screen.findByText("Kurs PO IDR selalu 1")).toBeDefined();
+        expect(screen.getByLabelText("Kurs kesepakatan").getAttribute("aria-invalid")).toBe("true");
+    });
+
     test("a PAID term locks the negotiated rate", async () => {
         getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: { USD: 16245, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false });
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={{ ...po, currency: "USD", exchange_rate: 15800, payment_status: "PARTIALLY_PAID", payment_terms: [

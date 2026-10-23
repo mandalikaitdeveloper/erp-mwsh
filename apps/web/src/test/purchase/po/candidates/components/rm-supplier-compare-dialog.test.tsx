@@ -63,6 +63,9 @@ function mockCompareData(suppliers: MockSupplier[], rates: typeof currentRates |
     });
 }
 
+// Add-to-draft calls only; the dialog refetches suppliers and rates after an add.
+const addCalls = () => apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"));
+
 function wrapper({ children }: { children: ReactNode }) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -300,15 +303,71 @@ describe("RmSupplierCompareDialog", () => {
         ));
     });
 
-    test("a supplier with a merge draft keeps that draft's rate and says so", async () => {
+    test("each merging supplier row names its draft and rate; the shared input stays for new drafts (Codex r1 B-F2)", async () => {
         mockCompareData([
-            { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false,
-                merge_draft: { slug: "po-draft-1", exchange_rate: 15500 } },
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true,
+                merge_draft: { slug: "po-draft-a", exchange_rate: 15500 } },
+            { supplier_slug: "sup-b", supplier_code: "SUP-B", supplier_name: "Supplier B", currency: "USD", unit_price: 6, min_buy: null, lead_time: null, is_preferred: false },
+            { supplier_slug: "sup-c", supplier_code: "SUP-C", supplier_name: "Supplier C", currency: "USD", unit_price: 7, min_buy: null, lead_time: null, is_preferred: false,
+                merge_draft: { slug: "po-draft-c", exchange_rate: 15900 } },
         ]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
-        expect(await screen.findByText("Masuk ke draft po-draft-1 · kurs draft 15.500 tetap dipakai")).toBeDefined();
+        expect(await screen.findByText("Masuk ke draft po-draft-a · kurs draft 15.500")).toBeDefined();
+        expect(screen.getByText("Masuk ke draft po-draft-c · kurs draft 15.900")).toBeDefined();
+        // A: 10 × 5 × 15.500; B (new draft) uses the shared input (master 16.000): 10 × 6 × 16.000.
         expect(screen.getByText("≈ Rp775.000")).toBeDefined();
-        expect((screen.getByRole("spinbutton", { name: "Kurs kesepakatan USD" }) as HTMLInputElement).disabled).toBe(true);
+        expect(screen.getByText("≈ Rp960.000")).toBeDefined();
+        const shared = screen.getByRole("spinbutton", { name: "Kurs kesepakatan USD" }) as HTMLInputElement;
+        expect([shared.disabled, shared.value]).toEqual([false, "16000"]);
+    });
+
+    test("Add to PO dates a default rate by its source and a typed one by today, with one key per dialog open (Codex r1 B-F3, A-F3)", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true },
+        ]);
+        const lockedRate = { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: new Date("2026-10-09T01:00:00.000Z") };
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}}
+            estimate={{ unit_price: 5, currency: "USD", supplier_name: "Supplier USD", lockedRate }} />, { wrapper });
+        const shared = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
+        await waitFor(() => expect((shared as HTMLInputElement).value).toBe("15000"));
+
+        apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
+        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/rm-a/add-to-draft", expect.anything()));
+        const firstBody = (addCalls().at(-1)?.[1] as { json: { exchange_rate: number; exchange_rate_date: Date | string; idempotency_key: string } }).json;
+        expect([firstBody.exchange_rate, new Date(firstBody.exchange_rate_date).toISOString()]).toEqual([15000, "2026-10-09T01:00:00.000Z"]);
+        expect(firstBody.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+
+        // A retry of the same payload keeps the key, so the server can replay it.
+        apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
+        await waitFor(() => expect(screen.getByRole("button", { name: /add to po/i })).toHaveProperty("disabled", false));
+        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        await waitFor(() => expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"))).toHaveLength(2));
+        const retryBody = (addCalls().at(-1)?.[1] as { json: { idempotency_key: string } }).json;
+        expect(retryBody.idempotency_key).toBe(firstBody.idempotency_key);
+    });
+
+    test("a typed rate is dated today and changes the key", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true },
+        ]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        const shared = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
+        await waitFor(() => expect((shared as HTMLInputElement).value).toBe("16000"));
+        apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
+        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        await waitFor(() => expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"))).toHaveLength(1));
+        const first = (addCalls().at(-1)?.[1] as { json: { exchange_rate_date: Date | string; idempotency_key: string } }).json;
+        expect(new Date(first.exchange_rate_date).toISOString()).toBe("2026-08-15T00:00:00.000Z");
+
+        fireEvent.change(shared, { target: { value: "15800" } });
+        apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
+        await waitFor(() => expect(screen.getByRole("button", { name: /add to po/i })).toHaveProperty("disabled", false));
+        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        await waitFor(() => expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"))).toHaveLength(2));
+        const second = (addCalls().at(-1)?.[1] as { json: { exchange_rate_date: Date | string; idempotency_key: string } }).json;
+        expect(new Date(second.exchange_rate_date).toDateString()).toBe(new Date().toDateString());
+        expect(second.idempotency_key).not.toBe(first.idempotency_key);
     });
 
     test("a typed rate enables foreign Add to PO when the master rate is unavailable", async () => {

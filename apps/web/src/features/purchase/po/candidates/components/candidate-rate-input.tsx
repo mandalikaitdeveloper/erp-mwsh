@@ -2,12 +2,17 @@ import { Input } from "@/components/ui/input";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@/features/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateLockedRateDTO, ResponsePurchaseRmSupplierCompareDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { formatExchangeRate } from "@/lib/utils";
 import { rateForRow } from "../candidates.totals";
 
 type CompareSupplier = ResponsePurchaseRmSupplierCompareDTO["suppliers"][number];
-type MergeDraft = CompareSupplier["merge_draft"];
+// Rate a row sends with Add To PO, dated by its real source (Codex r1 B-F3).
+export type CandidateRowRateChoice = { rate: number; date: Date };
 
-/** Rate per supplier row: a merge draft keeps its own rate (D4); a new draft takes the typed or default rate. */
+/**
+ * Rate per supplier row: a merge draft keeps its own rate (D4); a new draft takes the typed rate (dated today)
+ * or the default (Work Order locked rate, else master), dated by that snapshot.
+ */
 export function useCandidateRates({ suppliers, typedRates, rateSnapshot, workOrderStatus, lockedRate }: {
     suppliers: CompareSupplier[];
     typedRates: Partial<Record<SupplierCurrencyDTO, string>>;
@@ -16,57 +21,60 @@ export function useCandidateRates({ suppliers, typedRates, rateSnapshot, workOrd
     lockedRate: ResponsePurchaseRmCandidateLockedRateDTO;
 }) {
     const foreignCurrencies = [...new Set(suppliers.flatMap((s) => (s.currency === "IDR" ? [] : [s.currency] as const)))];
-    const rateTextFor = (currency: SupplierCurrencyDTO): string => typedRates[currency]
-        ?? (rateForRow({ currency, work_order_status: workOrderStatus, locked_rate: lockedRate }, rateSnapshot)?.rate.toString() ?? "");
-    const effectiveRate = (supplier: CompareSupplier): number | null => {
+    const defaultFor = (currency: SupplierCurrencyDTO) => rateForRow({ currency, work_order_status: workOrderStatus, locked_rate: lockedRate }, rateSnapshot);
+    const rateTextFor = (currency: SupplierCurrencyDTO): string => typedRates[currency] ?? (defaultFor(currency)?.rate.toString() ?? "");
+    const newDraftRate = (currency: SupplierCurrencyDTO): CandidateRowRateChoice | null => {
+        const typed = typedRates[currency];
+        if (typed === undefined) {
+            const fallback = defaultFor(currency);
+            return fallback ? { rate: fallback.rate, date: fallback.fetched_at } : null;
+        }
+        const value = Number(typed);
+        return typed.trim() !== "" && Number.isFinite(value) && value > 0 ? { rate: value, date: new Date() } : null;
+    };
+    const rowRate = (supplier: CompareSupplier): CandidateRowRateChoice | null => {
         if (supplier.currency === "IDR") return null;
-        if (supplier.merge_draft) return supplier.merge_draft.exchange_rate;
-        const text = rateTextFor(supplier.currency);
-        const typed = Number(text);
-        return text.trim() !== "" && Number.isFinite(typed) && typed > 0 ? typed : null;
+        // The backend ignores a merge's rate; the draft date is irrelevant here.
+        if (supplier.merge_draft) return { rate: supplier.merge_draft.exchange_rate, date: new Date() };
+        return newDraftRate(supplier.currency);
     };
-    // Lock a currency's input only when every supplier of that currency merges into a draft.
-    const mergeDraftFor = (currency: SupplierCurrencyDTO): MergeDraft => {
-        const rows = suppliers.filter((s) => s.currency === currency);
-        return rows.length > 0 && rows.every((s) => s.merge_draft !== null) ? rows[0]?.merge_draft ?? null : null;
-    };
-    return { foreignCurrencies, rateTextFor, effectiveRate, mergeDraftFor };
+    return { foreignCurrencies, rateTextFor, rowRate };
+}
+
+/** Where Add To PO goes for this supplier: the merge draft keeps its own rate (D4, 2026-10-23). */
+export function MergeDraftNote({ mergeDraft, currency }: { mergeDraft: CompareSupplier["merge_draft"]; currency: SupplierCurrencyDTO }) {
+    if (!mergeDraft) return null;
+    return <span className="text-[10px] text-muted-foreground">
+        {currency === "IDR" ? `Masuk ke draft ${mergeDraft.slug}` : `Masuk ke draft ${mergeDraft.slug} · kurs draft ${formatExchangeRate(mergeDraft.exchange_rate)}`}
+    </span>;
 }
 
 type Props = {
     currency: Exclude<SupplierCurrencyDTO, "IDR">;
     value: string;
     onChange: (value: string) => void;
-    // A merge into an existing draft keeps that draft's rate (D4, 2026-10-23).
-    mergeDraft: MergeDraft;
 };
 
-/** Negotiated rate per foreign currency for a new draft; defaults to the Work Order locked rate or master. */
-function CandidateRateInput({ currency, value, onChange, mergeDraft }: Props) {
+/** Negotiated rate per foreign currency for a new draft; suppliers that merge into a draft keep that draft's rate. */
+function CandidateRateInput({ currency, value, onChange }: Props) {
     const id = `candidate-rate-${currency}`;
-    return <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-            <label htmlFor={id} className="text-[10px] font-extrabold uppercase text-muted-foreground">{`Kurs ${currency}`}</label>
-            <Input id={id} aria-label={`Kurs kesepakatan ${currency}`} type="number" step="any" inputMode="decimal"
-                value={mergeDraft ? String(mergeDraft.exchange_rate) : value} disabled={mergeDraft !== null}
-                onChange={(event) => onChange(event.target.value)} className="h-8 w-32 text-xs" />
-        </div>
-        {mergeDraft && <p className="text-[10px] text-muted-foreground">{`Masuk ke draft ${mergeDraft.slug} · kurs draft ${mergeDraft.exchange_rate.toLocaleString("id-ID")} tetap dipakai`}</p>}
+    return <div className="flex items-center gap-2">
+        <label htmlFor={id} className="text-[10px] font-extrabold uppercase text-muted-foreground">{`Kurs ${currency} (draft baru)`}</label>
+        <Input id={id} aria-label={`Kurs kesepakatan ${currency}`} type="number" step="any" inputMode="decimal"
+            value={value} onChange={(event) => onChange(event.target.value)} className="h-8 w-32 text-xs" />
     </div>;
 }
 
 /** One rate input per foreign currency, above the supplier table. */
-export function CandidateRateInputs({ currencies, rateTextFor, mergeDraftFor, onChange }: {
+export function CandidateRateInputs({ currencies, rateTextFor, onChange }: {
     currencies: Array<Exclude<SupplierCurrencyDTO, "IDR">>;
     rateTextFor: (currency: SupplierCurrencyDTO) => string;
-    mergeDraftFor: (currency: SupplierCurrencyDTO) => MergeDraft;
     onChange: (currency: SupplierCurrencyDTO, value: string) => void;
 }) {
     if (currencies.length === 0) return null;
     return <div className="flex flex-wrap gap-4">
         {currencies.map((currency) => (
-            <CandidateRateInput key={currency} currency={currency} value={rateTextFor(currency)} mergeDraft={mergeDraftFor(currency)}
-                onChange={(value) => onChange(currency, value)} />
+            <CandidateRateInput key={currency} currency={currency} value={rateTextFor(currency)} onChange={(value) => onChange(currency, value)} />
         ))}
     </div>;
 }

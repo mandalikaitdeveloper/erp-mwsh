@@ -28,6 +28,8 @@ describe("amendFieldPath", () => {
         expect(amendFieldPath("items.0.sync_master_price")).toBe("items.0.sync_master_price");
         expect(amendFieldPath(["payment_terms", 1, "slug"])).toBeNull();
         expect(amendFieldPath(["charges", 0, "label"])).toBe("charges.0.label");
+        // The rate field renders its own error (Codex r1 B-F7).
+        expect(amendFieldPath(["exchange_rate"])).toBe("exchangeRate");
         expect(amendFieldPath(["charges", 1, "category_slug"])).toBe("charges.1.category_slug");
         expect(amendFieldPath(["charges", 1, "charge_type"])).toBeNull();
         expect(amendFieldPath([])).toBeNull();

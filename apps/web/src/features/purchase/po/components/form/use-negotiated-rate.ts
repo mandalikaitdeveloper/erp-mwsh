@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import type { ResponseExchangeRateDTO } from "@/features/master/exchange-rate/exchange-rate.schema";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
@@ -8,25 +8,22 @@ const localDay = (now: Date): string =>
 
 /**
  * The draft rate is negotiated with the supplier (2026-10-23). Master prefills an empty rate only, never a
- * saved draft rate or a typed one; a currency change clears the rate so master fills it again.
+ * saved draft rate or a typed one; a user currency change clears the rate so master fills it again.
  */
 export function useNegotiatedRate(
     form: UseFormReturn<PurchaseOrderFormValues>,
-    { currency, isForeignCurrency, masterRate, rates }: {
-        currency: PurchaseOrderFormValues["currency"];
+    { isForeignCurrency, masterRate, rates }: {
         isForeignCurrency: boolean;
         masterRate: number | undefined;
         rates: ResponseExchangeRateDTO | undefined;
     },
 ) {
-    const lastCurrency = useRef(form.getValues("currency"));
-    useEffect(() => {
-        if (lastCurrency.current !== undefined && lastCurrency.current !== currency) {
-            form.setValue("exchange_rate", undefined);
-            form.setValue("exchange_rate_date", null);
-        }
-        lastCurrency.current = currency;
-    }, [currency, form]);
+    // Only a user currency change (select or supplier pick) clears the rate. A form.reset from server data
+    // (409 reload) brings currency and rate together and must keep both (Codex r1 B-F1).
+    const clearRateForNewCurrency = useCallback(() => {
+        form.setValue("exchange_rate", undefined);
+        form.setValue("exchange_rate_date", null);
+    }, [form]);
 
     const applyMasterRate = useCallback(() => {
         if (masterRate === undefined || !rates) return;
@@ -39,5 +36,5 @@ export function useNegotiatedRate(
 
     // A typed rate is dated on the local day it was agreed (N5).
     const markRateTyped = useCallback(() => form.setValue("exchange_rate_date", localDay(new Date())), [form]);
-    return { applyMasterRate, markRateTyped };
+    return { applyMasterRate, markRateTyped, clearRateForNewCurrency };
 }

@@ -65,6 +65,7 @@ const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|sync_master_p
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.
 export function amendFieldPath(path: string | Array<string | number>, items?: { payload: readonly string[]; lines: readonly string[] }): string | null {
     const key = Array.isArray(path) ? path.join(".") : path;
+    if (key === "exchange_rate") return "exchangeRate";
     if (!RENDERED_FIELD.test(key)) return null;
     const match = /^items\.(\d+)\.(.+)$/.exec(key);
     if (!match || !items) return key;

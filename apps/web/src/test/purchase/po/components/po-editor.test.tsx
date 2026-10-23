@@ -1862,6 +1862,37 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByText(/berbeda dari kurs master/i)).toBeDefined();
     });
 
+    test("a 409 reload that switches the draft to USD keeps its saved rate (Codex r1 B-F1)", async () => {
+        const idr = buildPurchaseOrder({ currency: "IDR", items: [{ rmSlug: "rm-a", qty: 1, price: 1250 }] });
+        const initial: ResponsePurchaseOrderDTO = { ...idr, slug: "po-reload", version: 2, destination_warehouse: { slug: "warehouse-rm", name: "Gudang RM" } };
+        const fresh: ResponsePurchaseOrderDTO = { ...initial, version: 3, currency: "USD", exchange_rate: 15800, exchange_rate_date: new Date("2026-08-10T00:00:00.000Z") };
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        detailMock.mockResolvedValue(fresh);
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+        await waitFor(() => expect(getRatesMock).toHaveBeenCalled());
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
+        await screen.findByText((_, element) => element?.tagName === "P" && /^Kurs master: 1 USD/.test(element.textContent ?? ""));
+        expect((rateInput as HTMLInputElement).value).toBe("15800");
+    });
+
+    test("Pakai kurs master restores an emptied rate (Codex r1 B-F6)", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
+            total: 1, page: 1, take: 50, query: {},
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^supplier$/i, /Supplier USD/i);
+        const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
+        await waitFor(() => expect((rateInput as HTMLInputElement).value).toBe("16000"));
+        fireEvent.change(rateInput, { target: { value: "" } });
+        const reset = screen.getByRole("button", { name: "Pakai kurs master" });
+        expect(reset).toHaveProperty("disabled", false);
+        fireEvent.click(reset);
+        expect((rateInput as HTMLInputElement).value).toBe("16000");
+    });
+
     test("saves a foreign PO with a typed rate when the master rate is unavailable", async () => {
         listSuppliersMock.mockResolvedValue({
             items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],

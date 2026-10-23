@@ -9,7 +9,7 @@ import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCurrencyAmount, formatIdr, formatExchangeRate } from "@/lib/utils";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 
@@ -35,7 +35,7 @@ export function ApproveDialog({
     // offer the same reload as a version conflict so the dialog can catch up.
     const serverVersionAhead = preview.data !== undefined && !previewMatchesVersion && !preview.isFetching;
     // Approve locks the negotiated draft rate; the master (BI) rate is shown only for comparison (2026-10-23).
-    const { rates } = useExchangeRates();
+    const { rates, isLoading: ratesLoading } = useExchangeRates();
     const foreign = preview.data !== undefined && preview.data.currency !== "IDR" ? preview.data : undefined;
     const masterCandidate = foreign && foreign.currency !== "IDR" ? rates?.rates[foreign.currency] : undefined;
     const masterRate = typeof masterCandidate === "number" && masterCandidate > 0 ? masterCandidate : undefined;
@@ -117,10 +117,10 @@ export function ApproveDialog({
                             ) : (
                                 <div className="grid grid-cols-2 gap-x-2 gap-y-1 tabular-nums">
                                     <span className="text-muted-foreground">Kurs kesepakatan:</span>
-                                    <span className="font-bold text-foreground">{`${preview.data.currency} ${preview.data.exchange_rate.toLocaleString("id-ID")}`}</span>
+                                    <span className="font-bold text-foreground">{`${preview.data.currency} ${formatExchangeRate(preview.data.exchange_rate)}`}</span>
                                     {masterRate !== undefined && <>
                                         <span className="text-muted-foreground">Kurs master:</span>
-                                        <span className="text-foreground">{`${preview.data.currency} ${masterRate.toLocaleString("id-ID")}`}</span>
+                                        <span className="text-foreground">{`${preview.data.currency} ${formatExchangeRate(masterRate)}`}</span>
                                     </>}
                                     {masterDiffIdr !== undefined && masterDiffIdr !== 0 && <>
                                         <span className="text-muted-foreground">Selisih vs master:</span>
@@ -128,7 +128,7 @@ export function ApproveDialog({
                                     </>}
                                 </div>
                             )}
-                            {preview.data.currency !== "IDR" && masterRate === undefined && rates !== undefined && (
+                            {preview.data.currency !== "IDR" && masterRate === undefined && !ratesLoading && (
                                 <p className="text-xs text-muted-foreground">Kurs master {preview.data.currency} tidak tersedia untuk pembanding.</p>
                             )}
                             {preview.data.stale && preview.data.fetched_at && (

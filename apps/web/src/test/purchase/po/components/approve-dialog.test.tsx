@@ -60,6 +60,14 @@ describe("ApproveDialog", () => {
         await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2 }));
     });
 
+    test("a failed master query (503) is only a notice; approve stays available (Codex r1 B-F4)", async () => {
+        previewMock.mockResolvedValue({ ...preview, exchange_rate_history_id: null, fetched_at: null });
+        getRatesMock.mockRejectedValue(Object.assign(new Error("Kurs belum tersedia"), { status: 503 }));
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        expect(await screen.findByText("Kurs master USD tidak tersedia untuk pembanding.")).toBeDefined();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+    });
+
     test("a missing master rate is only a notice; approve stays available", async () => {
         previewMock.mockResolvedValue({ ...preview, exchange_rate_history_id: null, fetched_at: null });
         getRatesMock.mockResolvedValue({ ...masterRates, rates: { ...masterRates.rates, USD: 0 } });

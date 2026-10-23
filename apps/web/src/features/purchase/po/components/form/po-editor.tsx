@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
@@ -77,6 +77,11 @@ function useSupplierCurrencySync(
         if (supplier) setSelectedSupplierOption(supplier);
     }, [supplierSlug, suppliers]);
 
+    const { applyMasterRate, markRateTyped, clearRateForNewCurrency } = useNegotiatedRate(form, { isForeignCurrency, masterRate, rates });
+    const changeCurrency = useCallback((next: PurchaseOrderFormValues["currency"]) => {
+        if (next !== form.getValues("currency")) clearRateForNewCurrency();
+        form.setValue("currency", next);
+    }, [clearRateForNewCurrency, form]);
     // Reset to the supplier currency only when the supplier changes; a user-chosen currency survives re-renders.
     const lastSupplierSlug = useRef<string | undefined>(undefined);
     useEffect(() => {
@@ -84,9 +89,8 @@ function useSupplierCurrencySync(
         const isInitialEdit = lastSupplierSlug.current === undefined && form.getValues("supplier_currency") !== undefined;
         lastSupplierSlug.current = selectedSupplier.slug;
         form.setValue("supplier_currency", selectedSupplier.currency);
-        if (!isInitialEdit) form.setValue("currency", selectedSupplier.currency);
-    }, [form, selectedSupplier]);
-    const { applyMasterRate, markRateTyped } = useNegotiatedRate(form, { currency, isForeignCurrency, masterRate, rates });
+        if (!isInitialEdit) changeCurrency(selectedSupplier.currency);
+    }, [changeCurrency, form, selectedSupplier]);
 
     return {
         suppliers,
@@ -105,6 +109,7 @@ function useSupplierCurrencySync(
         hasMasterRate,
         applyMasterRate,
         markRateTyped,
+        clearRateForNewCurrency,
     };
 }
 
@@ -137,7 +142,7 @@ export function PurchaseOrderEditor({
     const {
         suppliers, selectedSupplier, suppliersLoading, suppliersError, refetchSuppliers, setSupplierSearch,
         supplierSlug, currency, rates, ratesLoading, ratesError, isForeignCurrency,
-        masterRate, hasMasterRate, applyMasterRate, markRateTyped,
+        masterRate, hasMasterRate, applyMasterRate, markRateTyped, clearRateForNewCurrency,
     } = useSupplierCurrencySync(form, category);
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -294,7 +299,7 @@ export function PurchaseOrderEditor({
                                     </p>
                                 )}
                             </div>
-                            <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} />
+                            <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
                             <div>
                                 <DatePickerForm
                                     name="po_date"

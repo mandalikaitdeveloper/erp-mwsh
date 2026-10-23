@@ -11,6 +11,8 @@ beforeEach(() => {
     apiFetchMock.mockReset();
 });
 
+const KEY = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+
 describe("candidates.service", () => {
     test("listCandidateByCategory calls the scoped endpoint and parses bucket rows", async () => {
         apiFetchMock.mockResolvedValueOnce([
@@ -56,7 +58,7 @@ describe("candidates.service", () => {
         await candidatesService.listCandidateSuppliers("FRAGRANCE", "rm-a");
         await candidatesService.addCandidateToDraft("FRAGRANCE", "rm-a", {
             supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR",
-            work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026,
+            work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
         });
 
         expect(apiFetchMock).toHaveBeenNthCalledWith(1, "/purchase/po/candidates/fragrance/rm-a/suppliers");
@@ -64,7 +66,7 @@ describe("candidates.service", () => {
             method: "POST",
             json: {
                 supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR",
-                work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026,
+                work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
             },
         });
         expect(apiFetchMock.mock.calls.map(([path]) => path)).not.toContain("/purchase/po");
@@ -83,6 +85,7 @@ describe("candidates.service", () => {
             expected_work_order_version: 1,
             month: 8,
             year: 2026,
+            idempotency_key: KEY,
         })).rejects.toThrow();
     });
 });
@@ -151,6 +154,7 @@ describe("bucket candidate services", () => {
             uom: null,
             month: 8,
             year: 2026,
+            idempotency_key: KEY,
             approved_qty: 10,
             work_order_id: 1,
             work_order_version: 1,

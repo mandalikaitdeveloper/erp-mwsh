@@ -148,7 +148,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                         </div>
                     </CardContent></Card>
                     {state.currency !== "IDR" && <AmendRateField currency={state.currency} value={state.exchangeRate} masterRate={masterRate} ratesLoading={ratesLoading}
-                        stale={rates?.stale ?? false} locked={hasPaid && !currencyChanged} onChange={(exchangeRate) => patch({ exchangeRate })} />}
+                        stale={rates?.stale ?? false} locked={hasPaid && !currencyChanged} error={fieldErrors.exchangeRate} onChange={(exchangeRate) => patch({ exchangeRate })} />}
                     {currencyChanged && <Alert className="rounded-md border-warning/25 bg-warning/10 text-warning">
                         <TriangleAlert aria-hidden="true" />
                         <AlertDescription className="text-xs font-bold text-warning">Semua harga wajib diisi ulang dalam mata uang baru. Periksa biaya nominal.</AlertDescription>
