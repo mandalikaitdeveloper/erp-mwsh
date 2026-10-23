@@ -219,6 +219,16 @@ function listFiles(path: string): string[] {
         .filter((f) => f.endsWith(".md") && statSync(f).isFile());
 }
 
+/** The `check` result line. It counts index rows, so a fold (entry file deleted) keeps the lesson count. */
+export function checkSummary(dir: string, errorCount = 0): string {
+    if (errorCount > 0) return `lessons: ${errorCount} error(s)`;
+    const rows = readIndexRows(dir);
+    const folded = rows.filter((r) => FOLDED_RE.test(r.status)).length;
+    const active = rows.filter((r) => r.status === "active").length;
+    const retired = rows.filter((r) => r.status === "retired").length;
+    return `lessons: ok (${rows.length} lessons: ${active} active, ${folded} folded, ${retired} retired)`;
+}
+
 export type AuditRow = { id: string; area: string; rule: string; guard: string; citedIn: string[] };
 
 /** One row per active lesson: its guard text and the skill or rule files that cite its id. */
@@ -277,7 +287,7 @@ if (import.meta.main) {
         const { errors, warnings } = checkLessons(dir);
         for (const w of warnings) console.log(`warning: ${w}`);
         for (const e of errors) console.error(`error: ${e}`);
-        console.log(errors.length === 0 ? `lessons: ok (${entryFiles(dir).length} entries)` : `lessons: ${errors.length} error(s)`);
+        console.log(checkSummary(dir, errors.length));
         process.exit(errors.length === 0 ? 0 : 1);
     } else if (command === "audit") {
         const rows = auditLessons(dir);

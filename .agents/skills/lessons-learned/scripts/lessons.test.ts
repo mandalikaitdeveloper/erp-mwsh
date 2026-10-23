@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
     auditLessons,
     checkLessons,
+    checkSummary,
     citesId,
     createLesson,
     FOLD_THRESHOLD,
@@ -148,6 +149,17 @@ test("a folded row needs no entry file and an existing destination", () => {
     foldL001("SKILL.md");
 
     expect(checkLessons(dir, dir).errors).toEqual([]);
+});
+
+test("the check summary counts index rows, so a fold keeps the lesson count (review r1 F1)", () => {
+    createLesson(dir, input);
+    completed();
+    createLesson(dir, { ...input, slug: "second", title: "Second" });
+    completed("L002", "second");
+    writeFileSync(join(dir, "SKILL.md"), "Quote the heredoc delimiter (L001).\n");
+    foldL001("SKILL.md");
+
+    expect(checkSummary(dir)).toBe("lessons: ok (2 lessons: 1 active, 1 folded, 0 retired)");
 });
 
 test("citesId accepts the id as a whole token only", () => {
