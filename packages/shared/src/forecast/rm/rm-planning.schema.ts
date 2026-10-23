@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { PurchaseOrderCategory } from "../../enums.js";
 import { RmAnchorRoleSchema } from "./anchor-group.schema.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 
@@ -65,6 +66,9 @@ export const ResponseRmPlanningSchema = z.object({
   source: z.enum(["FG_BOM", "RM_ENGINE"]),
   group: RmPlanningGroupSchema.nullable(),
   supplier_priority_valid: z.boolean(),
+  // Bucket of the single preferred supplier, ignoring the TESTER override and the category
+  // fallback: the Purchase candidate endpoints accept a Work Order action only for this bucket.
+  purchase_category: z.enum(PurchaseOrderCategory).nullable().optional(),
   work_order_id: z.number().int().positive().nullable(),
   hidden_at: zDate.nullable(),
   effective_horizon: z.number().int().min(1).max(12),

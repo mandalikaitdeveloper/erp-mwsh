@@ -139,6 +139,15 @@ describe("RM planning response contract", () => {
     expect(ResponseRmPlanningSchema.safeParse({ ...valid, monthly: [] }).success).toBe(false);
   });
 
+  test("carries the purchase category of the preferred supplier", () => {
+    expect(ResponseRmPlanningSchema.parse(valid).purchase_category).toBeUndefined();
+    expect(ResponseRmPlanningSchema.parse({ ...valid, purchase_category: null }).purchase_category).toBeNull();
+    for (const category of ["FRAGRANCE", "IMPORT", "LOCAL"] as const) {
+      expect(ResponseRmPlanningSchema.parse({ ...valid, purchase_category: category }).purchase_category).toBe(category);
+    }
+    expect(ResponseRmPlanningSchema.safeParse({ ...valid, purchase_category: "TESTER" }).success).toBe(false);
+  });
+
   test("accepts the TESTER group", () => {
     expect(RmPlanningGroupSchema.safeParse("TESTER").success).toBe(true);
     expect(QueryRmPlanningSchema.safeParse({ group: "TESTER" }).success).toBe(true);
