@@ -176,3 +176,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | CODE r2 | – | codex:gpt-6.1-sol medium | 79f02ec8 | codex exec -s read-only (slices A, B) | 0 | REVISE: A F1–F4, B F1 (`…-code-branch-r2.md`) |
 | fix | r2 A-F1..F4 | cc/claude-opus-5-5 | → f5e7be99 | `bun test --serial src/test/purchase/po/suppliers src/test/purchase/po/candidates`; shared candidates | 0 | 74 pass; 12 shared (red first; A-F3 mutation-checked) |
 | fix | r2 B-F1 | cc/claude-opus-5-5 | → 6e4cc939 | `test:ui src/test/purchase/po/candidates`; `test:logic src/test/purchase/po/candidates`; web tsc | 0 | 72 ui, 44 logic (red first) |
+| CODE r3 | – | codex:gpt-6.1-sol medium | 2119c81a | codex exec -s read-only | 0 | APPROVED; 1 low (race test barrier) (`…-code-branch-r3.md`) |
+| fix | r3 F1 | cc/claude-opus-5-5 | → 51a825f8 | `bun test --serial buckets.routes.test.ts -t A-F2` | 0 | pass; fails without key lock (mutation-checked) |
