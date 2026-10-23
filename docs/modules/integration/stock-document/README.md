@@ -96,7 +96,7 @@ Out of scope:
 | AC10 | Given a `refund` whose sale has not arrived, then it applies on its own. | service test |
 | AC11 | Given the client detail page, when the admin searches an outlet, adds it, and removes it, then the paged list updates. A user with only read permission sees no buttons. The scope label shows "Dokumen stok (tulis)". | web UI test + visual |
 | AC12 | Given FG-001 GOOD −1 at MKG, then it appears in the integration outlet stock list, in the outlet stock view by default, and in the FG stock list filtered by GOOD. | route tests |
-| AC13 | Given a trashed FG with an import movement, then FG clean keeps it. Given an import that holds the FG lock while clean starts, then clean waits, sees the new movement after the commit, and keeps the FG. Given a trashed outlet with an assignment row, then outlet clean keeps it and deletes the others. Moving MKG to trash while assigned answers 409. | service tests + deterministic race test |
+| AC13 | Given a trashed FG with an import movement, then FG clean keeps it. Given an import that holds the FG lock while clean starts, then clean waits, sees the new movement after the commit, and keeps the FG. The existing guard stays: a forecast finalized during clean still keeps its FG. Given a trashed outlet with an assignment row, then outlet clean keeps it and deletes the others. Moving MKG to trash while assigned answers 409. | service tests + deterministic race test |
 
 ## Abuse cases
 
