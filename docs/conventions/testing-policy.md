@@ -86,7 +86,8 @@ delivery gates.
 - Use the execution context that is known to reach Postgres and Redis. Do not retry first in a
   sandbox that is known to block them.
 - Run the affected tests first. Run the full gate (`backend-verify`, `frontend-verify`) once,
-  after the code and the reviews are stable. Never run it between review rounds (L033). Do not run root monorepo tests, checks, or builds
+  after the code and the reviews are stable. While fixing, run affected tests and tsc only; never run
+  the full gate between review rounds (L033). Do not run root monorepo tests, checks, or builds
   for a fix in one package without a reason.
 - A follow-up correction reruns the affected tests and the type, convention, and build steps that
   its inputs touch. Keep the passing evidence for unchanged scopes. Rerun a full suite only when
