@@ -48,3 +48,15 @@ export function anchorPackSuggestion(quantity: number, stockPerPack: number | nu
         quantity: toWorkOrderScale(wholePacks * stockPerPack),
     };
 }
+
+export type WorkOrderReviewState = "none" | "pending" | "correction" | "approved";
+
+/**
+ * Review state of the Work Order of one Recommendation row. A correction counts only on a DRAFT:
+ * once APPROVED the correction step is over, as in the Purchase Draft panel.
+ */
+export function workOrderReviewState(row: Pick<ResponseForecastRmDTO, "work_order_status" | "recommendation_correction">): WorkOrderReviewState {
+    if (row.work_order_status === "APPROVED") return "approved";
+    if (row.work_order_status !== "DRAFT") return "none";
+    return row.recommendation_correction?.quantity != null ? "correction" : "pending";
+}
