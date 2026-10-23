@@ -82,3 +82,19 @@ Automated results and outstanding quality gates are recorded in
 - [x] Remove RM list-count banner; expose bulk material picker without table selection, retain selected actions and verify exact-period Hide RM payload and preservation of table selection after bulk horizon.
 - [x] Place bulk controls inside the filter panel, right-aligned on desktop; keep visibility navigation left and selected actions above the table. Verify export actions remain in the page heading.
 - [x] Round the displayed recommendation quantity to whole numbers, matching RM PDF formatting; retain backend precision and raw-quantity purchase status.
+
+## WO approval in Recommendation (2026-10-23)
+
+Plan: [`2026-10-23-recommendation-approval`](../plans/2026-10-23-recommendation-approval.md).
+
+| Scenario | Expected | Result |
+|---|---|---|
+| Columns | Qty WO, Koreksi (quantity + reason), Status WO replace the single Work Order column; Material cell has no correction badge | Automated (`recommendation-columns.test.tsx`, `index.test.tsx`) |
+| Row color | Approved: green left strip + light tint; Koreksi: red strip + tint; Pending and Belum ada: no color | Automated (class names); visual not run |
+| Review action | DRAFT row with a purchase category shows Review for a user with the category approve or correction key | Automated |
+| Hidden action | No category key, no purchase category ("Supplier prioritas belum valid"), APPROVED, or read-only archive: no Review button | Automated |
+| Approve | Calls the candidate approve endpoint of the row category with the Work Order version and the start period | Automated (`recommendation-work-order-dialog.test.tsx`) |
+| Correction | Saves with the correction version; delete asks for confirmation (same panel as Purchase Draft) | Automated (save); delete covered by `candidate-work-order-panel.test.tsx` |
+| After approve | Dialog shows APPROVED without actions; row turns green after the list refetch | Automated (dialog); visual not run |
+| Purchase Draft | Panel unchanged | Existing tests |
+

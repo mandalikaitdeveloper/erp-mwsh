@@ -14,7 +14,7 @@ settings GET accepts `forecast:rm:read` for resolving this mode.
 
 Recommendation table follows Material → MOQ → Safety Stock → Net Stock →
 Stock + Open PO → Sales History → LT → Needs Buy → Total Need → Recommendation →
-Open PO → Total Open PO → Work Order. Identity combines material name and code.
+Open PO → Total Open PO → Qty WO → Koreksi → Status WO. Identity combines material name and code.
 Monthly Needs Buy cells open existing planning override controls; Total Need
 opens the existing horizon mutation for one material, initialized from its saved
 effective horizon. The two-month comparison is secondary information within
@@ -149,6 +149,22 @@ export const ResponseForecastRmWorkOrderListItemSchema = z.object({
 ```
 
 `ResponseForecastRmSchema` includes Plan 3 fields: `net_stock`, `open_po_quantity`, `available_stock`, `recommendation_quantity`, `work_order_status`, and `work_order_quantity`.
+
+### Work Order review from Recommendation (2026-10-23)
+
+`planning.purchase_category` (`FRAGRANCE` | `IMPORT` | `LOCAL` | `null`) is the bucket of the
+single preferred, non-deleted supplier. It ignores the `TESTER` group and the category fallback
+of `planning.group`. It is `null` when the RM has no valid preferred supplier.
+
+The Recommendation table uses it to call the Purchase candidate endpoints:
+`POST /purchase/po/candidates/<category>/:rm_slug/work-order/approve` and
+`PUT|DELETE /purchase/po/candidates/<category>/:rm_slug/correction`. The permissions stay
+`purchase:po:<category>:candidate-approve` and `purchase:po:<category>:candidate-correction`.
+No Forecast endpoint or permission was added. The Purchase Draft panel keeps the same actions.
+
+Status WO per row: `Belum ada` (no Work Order), `Pending` (DRAFT, no correction quantity),
+`Koreksi` (DRAFT with a correction quantity, red row strip), `Approved` (green row strip).
+Plan: `docs/plans/2026-10-23-recommendation-approval.md`.
 
 ## Routing
 
