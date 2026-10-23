@@ -654,7 +654,7 @@ describe("candidate Work Order approval and correction", () => {
         where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
         data: { status: "APPROVED", approved_by: actor, approved_at: new Date(), version: { increment: 1 } },
       });
-    }, () => post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT"));
+    }, async () => post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT"));
     expect(correction.status).toBe(400);
     expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(0);
     expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(historyBefore);
@@ -672,7 +672,7 @@ describe("candidate Work Order approval and correction", () => {
     try {
       const correction = await raceBehindRmLock(rm.id, async (tx) => {
         await tx.rMWorkOrder.create({ data: { rm_id: rm.id, month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
-      }, () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
+      }, async () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
       expect(correction.status).toBe(200);
       const kept = await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } });
       expect(kept.quantity?.toNumber()).toBe(70);
