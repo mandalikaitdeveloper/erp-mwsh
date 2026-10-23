@@ -1,3 +1,4 @@
+import { formatExchangeRate } from "@/lib/utils";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { TERM_DOCUMENT_TYPE_LABELS } from "../term-document-files";
@@ -55,7 +56,8 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
                     {entry.type === "AMENDED" && (
                         <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
                             {formatEta(entry.before.expected_delivery_date) !== formatEta(entry.after.expected_delivery_date) && <p>ETA: {formatEta(entry.before.expected_delivery_date)} → {formatEta(entry.after.expected_delivery_date)}</p>}
-                            {entry.after.currency !== undefined && entry.before.currency !== entry.after.currency && <p>Mata uang: {entry.before.currency} → {entry.after.currency} (kurs {entry.before.exchange_rate?.toLocaleString("id-ID")} → {entry.after.exchange_rate?.toLocaleString("id-ID")})</p>}
+                            {entry.after.currency !== undefined && entry.before.currency !== entry.after.currency && <p>Mata uang: {entry.before.currency} → {entry.after.currency} (kurs {entry.before.exchange_rate === undefined ? "—" : formatExchangeRate(entry.before.exchange_rate)} → {entry.after.exchange_rate === undefined ? "—" : formatExchangeRate(entry.after.exchange_rate)})</p>}
+                            {entry.after.exchange_rate !== undefined && entry.before.currency === entry.after.currency && entry.before.exchange_rate !== entry.after.exchange_rate && <p>{`Kurs: ${entry.before.exchange_rate === undefined ? "—" : formatExchangeRate(entry.before.exchange_rate)} → ${formatExchangeRate(entry.after.exchange_rate)}`}</p>}
                             {(entry.after.items ?? []).map((item) => {
                                 const old = entry.before.items?.find((row) => row.item_slug === item.item_slug);
                                 return <p key={item.item_slug}>{`${item.rm_name}: ${old ? formatUnitPrice(old.unit_price, entry.before.currency ?? currency) : "—"} → ${formatUnitPrice(item.unit_price, entry.after.currency ?? currency)}`}</p>;

@@ -39,8 +39,9 @@ const addToDraftHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async 
   const { rm_slug } = getValidated<ParamPurchaseRmCandidateDTO>(c, "param");
   const body = getValidated<RequestPurchaseRmCandidateDraftActionDTO>(c, "json");
   const actor = c.get("user");
-  const data = await candidatesService.addToDraft(category, rm_slug, body, actor, actor.email);
-  await logActivity(c, "CREATE", `RM ${category.toLowerCase()} ${rm_slug} ditambahkan ke draft PO ${data.slug}`);
+  const { data, replayed } = await candidatesService.addToDraft(category, rm_slug, body, actor, actor.email);
+  // A replay returns the first result and writes no second activity log (S11).
+  if (!replayed) await logActivity(c, "CREATE", `RM ${category.toLowerCase()} ${rm_slug} ditambahkan ke draft PO ${data.slug}`);
   return sendSuccess(c, data, 201);
 };
 

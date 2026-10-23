@@ -79,6 +79,8 @@ export const ResponsePurchaseRmSupplierCompareSchema = z.object({
   suppliers: z.array(z.object({
     supplier_slug: z.string(), supplier_code: z.string(), supplier_name: z.string(), currency: z.enum(SupplierCurrency),
     unit_price: z.number(), min_buy: z.number().nullable(), lead_time: z.number().nullable(), is_preferred: z.boolean(),
+    // Draft that "Add To PO" merges into; its rate is kept (null → a new draft takes the entered rate).
+    merge_draft: z.object({ slug: z.string(), exchange_rate: z.number().positive() }).nullable(),
   })),
 });
 export type ResponsePurchaseRmSupplierCompareDTO = z.infer<typeof ResponsePurchaseRmSupplierCompareSchema>;
@@ -87,6 +89,8 @@ const CandidateDraftBase = {
   work_order_id: z.number().int().positive(), expected_work_order_version: z.number().int().positive(),
   month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
   unit_price: UnitPriceSchema,
+  // One key per dialog open: a replay returns the same draft without adding the qty again.
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
 };
 export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion("currency", [
   z.object({ ...CandidateDraftBase, currency: z.literal("IDR") }).strict(),

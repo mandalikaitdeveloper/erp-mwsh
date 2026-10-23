@@ -134,8 +134,8 @@ selain itu                             → MIXED
 |---|---|
 | Presisi | Semua nominal Decimal, dibulatkan **2 desimal, ROUND_HALF_UP** di setiap langkah agregasi. Pengecualian (2026-10-15): **harga satuan** RM ↔ Supplier, harga satuan PO, dan harga satuan IDR menyimpan **maks 4 desimal** (`Decimal(20,4)` — 16 digit bilangan bulat lama tetap, `UnitPriceSchema`); total baris, subtotal, biaya, termin, dan total tetap 2 desimal |
 | Dual amount | Setiap nominal disimpan ganda: mata uang supplier + IDR |
-| Exchange rate | **Otoritatif di server.** Supplier IDR: rate dipaksa `1`, tanggal `null`, nilai dari klien diabaikan. Non-IDR: rate draft dari klien hanya **estimasi**; saat approve server mengunci snapshot `ExchangeRateHistory` terbaru yang punya kurs > 0 untuk mata uang PO (per mata uang) dan menghitung ulang semua nominal (lihat §15) |
-| Snapshot baris | Setiap item menyimpan `unit_price_idr = round2(unit_price × rate)`, `line_total = round2(qty × unit_price)`, `line_total_idr = round2(line_total × rate)`; diisi saat simpan draft (estimasi) dan dibekukan saat approve |
+| Exchange rate | **Kurs kesepakatan** (2026-10-23, §18). Supplier IDR: rate dipaksa `1`, tanggal `null`, nilai dari klien diabaikan. Non-IDR: rate draft adalah kurs yang disepakati dengan supplier; default dari kurs master (BI) dan bisa diubah. Saat approve server **mengunci kurs draft itu** dan menghitung ulang semua nominal. Snapshot master terbaru hanya disimpan sebagai pembanding |
+| Snapshot baris | Setiap item menyimpan `unit_price_idr = round2(unit_price × rate)`, `line_total = round2(qty × unit_price)`, `line_total_idr = round2(line_total × rate)`; diisi saat simpan draft dan dibekukan saat approve |
 | Batas rate | `0 < rate ≤ 1.000.000`, maks 6 desimal |
 | Subtotal | `Σ (ordered_qty × unit_price)` |
 | Charge PERCENT | `subtotal × percent / 100` — **selalu terhadap subtotal**, tidak pernah berantai atas charge lain |
@@ -278,8 +278,9 @@ Kode error yang harus tetap bermakna di desain baru:
 | `PURCHASE_CORRECTION_ANCHOR_NOT_FOUND` (400) | Baris item/termin/biaya yang dikoreksi tidak ada di PO |
 | `PURCHASE_CORRECTION_NO_CHANGE` (400) | Nilai usulan sama dengan nilai saat ini |
 | `PURCHASE_CORRECTION_FIELD_MISMATCH` (400) | Field tidak sesuai tipe biaya (mis. persen pada biaya nominal) |
-| `PURCHASE_EXCHANGE_RATE_CHANGED` (409) | Kurs master berubah sejak pratinjau approve; muat ulang pratinjau |
-| `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` (400) | Tidak ada kurs master > 0 untuk mata uang PO; approve tidak bisa dilakukan |
+| `PURCHASE_EXCHANGE_RATE_CHANGED` (409) | Amend ganti mata uang **tanpa** kurs kesepakatan: kurs master berubah sejak pratinjau. Approve tidak lagi memakai kode ini (2026-10-23) |
+| `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` (400) | Amend ganti mata uang tanpa kurs kesepakatan dan tidak ada kurs master > 0. Approve tidak lagi memakai kode ini (2026-10-23) |
+| `AMEND_RATE_PAID_TERM_EXISTS` (400) | Kurs tidak dapat diganti selama ada termin PAID |
 
 Selebihnya adalah `ValidationError` (400) berpesan bahasa Indonesia dan `ForbiddenError` (403) berformat `Permission required: <key>`.
 
@@ -402,7 +403,7 @@ Resubmit tidak pernah diblok. Koreksi format lama tetap terbaca dengan
 `outcome = null`. List draft menandai PO yang approval terakhirnya
 `CORRECTION_REQUESTED` (`correction_requested`).
 
-**Lock kurs dan harga saat approve.** `GET /:slug/approval-preview`
+**Lock kurs dan harga saat approve.** *Diganti oleh §18 (2026-10-23): approve mengunci kurs draft, bukan snapshot master.* `GET /:slug/approval-preview`
 (permission approve) mengembalikan snapshot kurs yang akan dikunci, flag
 `stale` (> 26 jam, hanya peringatan), dan total final. `POST /:slug/approve`
 wajib membawa `expected_exchange_rate_history_id` (null untuk IDR); jika snapshot
@@ -482,3 +483,18 @@ Status: perilaku ini sudah diimplementasikan di branch `feature/qc-incoming-po` 
 
 - Laporan selisih menghitung `missing_qty = max(ordered − cancelled − supplier_received, 0)` untuk baris yang sudah punya receipt.
 - Response PO memuat ringkasan `qc` (kedatangan aktif, diterima QC, koreksi hitung, dalam QC, supplier received, legacy missing, sisa supplier). Detail lihat [PO README](../../../apps/api/docs/application/purchase/po/README.md#qc-incoming-cutover-2026-10-19).
+
+## 18. Kurs kesepakatan (2026-10-23)
+
+Plan: `docs/plans/2026-10-23-po-negotiated-rate.md`. Menggantikan aturan kurs approve di §5 dan §15.
+
+Kurs PO non-IDR disepakati dengan supplier, tidak semata kurs master BI.
+
+| Aturan | Detail |
+|---|---|
+| Draft (create/edit) | Input "Kurs kesepakatan" default dari kurs master dan bisa diubah. Kurs draft yang sudah tersimpan tidak ditimpa master. Tombol "Pakai kurs master" mengembalikan default. Draft tetap bisa disimpan saat kurs master tidak tersedia, asal kurs diisi |
+| Add To PO | Satu input kurs per mata uang asing untuk draft baru (default: kurs terkunci Work Order, lalu kurs master; tanggal kurs mengikuti sumbernya). Bila Add To PO **menggabungkan** ke draft supplier yang ada, kurs draft itu tetap dipakai (D4); setiap baris supplier menampilkan draft tujuan (`merge_draft`) dan kursnya. Request wajib `idempotency_key` (satu per buka dialog): replay payload sama mengembalikan draft pertama tanpa menambah qty; payload lain dengan key sama → 409 `IDEMPOTENCY_CONFLICT` |
+| Approve | Mengunci kurs draft. Snapshot master terbaru disimpan di `exchange_rate_history_id` hanya sebagai pembanding (null bila tidak ada). Kurs master yang hilang tidak memblok approve. Dialog approve menampilkan kurs kesepakatan, kurs master, dan selisih IDR |
+| Amend ORDERED | `exchange_rate` bisa diubah tanpa ganti mata uang. Semua snapshot IDR baris, biaya, dan termin dihitung ulang (termin tersimpan dibagi ulang pada kurs baru walau tidak dikirim); termin wajib dikirim bila tagihan supplier IDR berubah. Ditolak selama ada termin PAID (`AMEND_RATE_PAID_TERM_EXISTS`). Ganti mata uang boleh membawa kurs kesepakatan; tanpa itu tetap memakai kurs master (dengan snapshot id) |
+| IDR | Kurs selalu `1` |
+| Kontrol | Tidak ada field alasan untuk kurs (keputusan pengguna). Kontrol tetap: pembuat/pengaju tidak boleh approve PO sendiri, amend wajib alasan, dan audit timeline `AMENDED` mencatat kurs sebelum/sesudah |

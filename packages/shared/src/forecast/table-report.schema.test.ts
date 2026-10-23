@@ -33,7 +33,7 @@ for (const entry of cases) describe(`${entry.name} table report`, () => {
 });
 
 test("RM report query carries the Status WO filter and rejects unknown values", () => {
-    for (const value of ["EMPTY", "PENDING", "CORRECTION", "APPROVED"]) {
+    for (const value of ["EMPTY", "PENDING", "CORRECTION", "APPROVED"] as const) {
         expect(RequestForecastRmReportSchema.parse({ scope: "ALL", query: { group: "FFO", work_order_review: value } }).query?.work_order_review).toBe(value);
     }
     expect(RequestForecastRmReportSchema.safeParse({ scope: "ALL", query: { work_order_review: "DRAFT" } }).success).toBe(false);

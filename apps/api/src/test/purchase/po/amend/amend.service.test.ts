@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import {
     approvePurchaseOrder, cancelPurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, submitPurchaseOrder,
@@ -326,6 +327,124 @@ describe("amendPurchaseOrder — currency", () => {
             expected_version: po.version, reason: "USD", currency: "USD", expected_exchange_rate_history_id: snapshotId,
             items: [{ item_slug: po.items[0]!.slug, unit_price: 1, sync_master_price: true }, { item_slug: po.items[1]!.slug, unit_price: 1 }], charges: [],
         })).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "sync_master_price"] }] });
+    });
+});
+
+describe("amendPurchaseOrder — negotiated rate", () => {
+    // An ORDERED USD PO at 15.800 (draft rate locked at approve): 10×0.07 + 5×0.13 = 1.35 USD.
+    async function orderedUsd(opts: { rate?: number; terms?: Array<{ percent_of_total: number; due_date: Date }> } = {}) {
+        await prisma.supplier.update({ where: { id: supplierId }, data: { currency: "USD" } });
+        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: RM_ID }, data: { unit_price: 0.07 } });
+        await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: RM2_ID }, data: { unit_price: 0.13 } });
+        const draft = await createDraft({
+            supplier_slug: "po-amend-supplier", po_date: poDate, exchange_rate: opts.rate ?? 15800, exchange_rate_date: poDate,
+            items: [
+                { rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 0.07, allocations: [] },
+                { rm_slug: RM2_ID, ordered_qty: 5, manual_qty: 5, unit_price: 0.13, allocations: [] },
+            ],
+            charges: [{ label: "Freight", charge_type: "FIXED", fixed_amount: 0.15, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
+            ...(opts.terms ? { payment_terms: opts.terms } : {}),
+        }, system, undefined, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
+        const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, `${ACTOR}.approver`);
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_id: "asc" } });
+        const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: draft.slug } }, orderBy: { sort_order: "asc" } });
+        return { slug: draft.slug, version: approved.version, items, terms, historyId: approved.exchange_rate_history_id };
+    }
+
+    test("a rate-only amend recomputes every IDR snapshot, keeps prices, and audits the rate", async () => {
+        const po = await orderedUsd({ terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const { data, activity } = await amend(po.slug, {
+            expected_version: po.version, reason: "Kurs kesepakatan baru", exchange_rate: 16000,
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 1.5, due_date: "2026-12-01" }],
+        });
+        // total 1.35 + 0.15 = 1.50 USD → IDR 24.000
+        expect(data).toMatchObject({ currency: "USD", exchange_rate: 16000, exchange_rate_history_id: po.historyId, total_amount: 1.5, total_amount_idr: 24000, supplier_payable_amount_idr: 24000 });
+        expect(activity).toBe(`Purchase Order di-amend ${po.slug}: kurs 15800→16000, biaya, termin`);
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: po.slug } }, orderBy: { rm_id: "asc" } });
+        expect(items.map((item) => [item.unit_price.toFixed(2), item.unit_price_idr?.toFixed(2), item.line_total_idr?.toFixed(2)])).toEqual([
+            ["0.07", "1120.00", "11200.00"], ["0.13", "2080.00", "10400.00"],
+        ]);
+        const charge = await prisma.purchaseOrderCharge.findFirstOrThrow({ where: { po: { slug: po.slug } } });
+        expect(charge.amount_idr.toFixed(2)).toBe("2400.00");
+        const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: po.slug } } });
+        expect(terms.map((term) => term.amount_idr.toFixed(2))).toEqual(["24000.00"]);
+        const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
+        expect(audit.before).toMatchObject({ currency: "USD", exchange_rate: 15800, total_amount_idr: 23700 });
+        expect(audit.after).toMatchObject({ currency: "USD", exchange_rate: 16000, total_amount_idr: 24000 });
+        expect(audit.after).not.toHaveProperty("items");
+    });
+
+    test("a rate change without payment_terms still rewrites every term IDR snapshot (Codex r1 A-F1)", async () => {
+        // Supplier payable IDR is rounded per part, so a tiny rate move can keep the total IDR while the
+        // per-term IDR split moves. The terms must follow the new rate even when the client omits them.
+        // Rates found by search: payable 1.50 USD → IDR 23.700,01 at both; the 60% term (0.90) splits 0.60 USD on
+        // the first term as 9.480,00 → 9.480,01.
+        const po = await orderedUsd({ rate: 15800.008315, terms: [{ percent_of_total: 40, due_date: due("2026-11-01") }, { percent_of_total: 60, due_date: due("2026-12-01") }] });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { supplier_payable_amount_idr: true } });
+        const nextRate = 15800.008334;
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Kurs", exchange_rate: nextRate });
+        expect(data.supplier_payable_amount_idr).toBe(before.supplier_payable_amount_idr.toNumber());
+        const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: po.slug } }, orderBy: { sort_order: "asc" } });
+        const rate = new Prisma.Decimal(nextRate);
+        expect(terms[0]!.amount_idr.toFixed(2)).toBe(terms[0]!.amount.mul(rate).toDecimalPlaces(2).toFixed(2));
+        expect(terms.reduce((sum, term) => sum.plus(term.amount_idr), new Prisma.Decimal(0)).toFixed(2)).toBe(before.supplier_payable_amount_idr.toFixed(2));
+        expect(terms.map((term) => term.slug)).toEqual(po.terms.map((term) => term.slug));
+    });
+
+    test("the same rate is a no-op", async () => {
+        const po = await orderedUsd();
+        await expect(amend(po.slug, { expected_version: po.version, reason: "Sama", exchange_rate: 15800 }))
+            .rejects.toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada amend PO" });
+    });
+
+    test("a rate change is refused while a term is PAID", async () => {
+        const po = await orderedUsd({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
+        const paid = await payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR);
+        await expect(amend(po.slug, { expected_version: paid.version, reason: "Kurs", exchange_rate: 16000 }))
+            .rejects.toMatchObject({ statusCode: 400, code: "AMEND_RATE_PAID_TERM_EXISTS" });
+    });
+
+    test("an IDR PO rejects a rate other than 1", async () => {
+        const po = await ordered();
+        await expect(amend(po.slug, { expected_version: po.version, reason: "Kurs", exchange_rate: 2 }))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["exchange_rate"] }] });
+    });
+
+    test("a currency change with a negotiated rate uses it instead of master", async () => {
+        const po = await ordered();
+        const master = await prisma.exchangeRateHistory.create({ data: { usd_sell: "16000", cny_sell: "2200", eur_sell: "17500", jpy_sell: "110", fetched_at: new Date() } });
+        snapshotIds.push(master.id);
+        const { data } = await amend(po.slug, {
+            expected_version: po.version, reason: "USD kesepakatan", currency: "USD", exchange_rate: 15500,
+            items: [{ item_slug: po.items[0]!.slug, unit_price: 0.07 }, { item_slug: po.items[1]!.slug, unit_price: 0.13 }], charges: [],
+        });
+        // 1.35 USD × 15.500 = 20.925
+        expect(data).toMatchObject({ currency: "USD", exchange_rate: 15500, exchange_rate_history_id: master.id, total_amount_idr: 20925 });
+    });
+
+    test("a rate-only amend and a pay racing on the same version: one wins and the rows stay consistent", async () => {
+        const po = await orderedUsd({ terms: [{ percent_of_total: 50, due_date: due("2026-11-01") }, { percent_of_total: 50, due_date: due("2026-12-01") }] });
+        const results = await Promise.allSettled([
+            amend(po.slug, { expected_version: po.version, reason: "Kurs", exchange_rate: 16000,
+                payment_terms: [{ slug: po.terms[0]!.slug, amount: 0.75, due_date: "2026-11-01" }, { slug: po.terms[1]!.slug, amount: 0.75, due_date: "2026-12-01" }] }),
+            payPurchaseOrderPaymentTerm(po.slug, po.terms[0]!.slug, { expected_version: po.version }, system, ACTOR),
+        ]);
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.find((result) => result.status === "rejected");
+        expect(rejected?.status === "rejected" && rejected.reason).toMatchObject({ statusCode: 409 });
+
+        const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { items: true, charges: true, payment_terms: true, changes: true } });
+        const rate = row.exchange_rate;
+        expect(row.version).toBe(po.version + 1);
+        for (const item of row.items) expect(item.unit_price_idr?.toFixed(4)).toBe(item.unit_price.mul(rate).toDecimalPlaces(4).toFixed(4));
+        for (const charge of row.charges) expect(charge.amount_idr.toFixed(2)).toBe(charge.amount.mul(rate).toDecimalPlaces(2).toFixed(2));
+        expect(row.payment_terms.reduce((sum, term) => sum.plus(term.amount_idr), new Prisma.Decimal(0)).toFixed(2)).toBe(row.supplier_payable_amount_idr.toFixed(2));
+        const amended = row.changes.filter((change) => change.type === "AMENDED").length;
+        const paidTerms = row.payment_terms.filter((term) => term.status === "PAID").length;
+        if (rate.equals(16000)) expect([amended, paidTerms]).toEqual([1, 0]);
+        else expect([rate.toNumber(), amended, paidTerms]).toEqual([15800, 0, 1]);
     });
 });
 

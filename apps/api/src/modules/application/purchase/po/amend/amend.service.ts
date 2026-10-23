@@ -8,7 +8,7 @@ import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
 import {
     assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals,
     chargeInputsFromRows, jakartaDay, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, makeSlug,
-    recalculatePaymentStatus, resolveApprovalRate, resolveChargeCategories, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
+    findMasterRate, recalculatePaymentStatus, resolveApprovalRate, resolveChargeCategories, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
     type ChargeInput,
 } from "../po.service.js";
 import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
@@ -40,6 +40,9 @@ export const amendPurchaseOrder = async (
         let rate = po.exchange_rate;
         let rateDate = po.exchange_rate_date;
         let historyId = po.exchange_rate_history_id;
+        if (nextCurrency === "IDR" && body.exchange_rate !== undefined && body.exchange_rate !== 1) {
+            throw new ValidationError("Kurs PO IDR selalu 1", [{ path: ["exchange_rate"], message: "Kurs PO IDR selalu 1" }]);
+        }
         if (currencyChanged) {
             if (existingTerms.some((term) => term.status === "PAID")) {
                 throw new BadRequestError("Mata uang tidak dapat diganti selama ada termin yang sudah dibayar", "AMEND_CURRENCY_PAID_TERM_EXISTS");
@@ -51,19 +54,34 @@ export const amendPurchaseOrder = async (
             if (body.charges === undefined) {
                 throw new BadRequestError("Ganti mata uang wajib menyertakan biaya tambahan", "AMEND_CURRENCY_REQUIRES_CHARGES");
             }
-            const resolved = await resolveApprovalRate(tx, nextCurrency).catch((error: unknown) => {
-                if (error instanceof BadRequestError && error.code === "PURCHASE_EXCHANGE_RATE_UNAVAILABLE") {
-                    throw new BadRequestError(`Kurs master ${nextCurrency} tidak tersedia, amend mata uang tidak bisa dilakukan`, error.code);
+            if (body.exchange_rate !== undefined && nextCurrency !== "IDR") {
+                // Negotiated rate (2026-10-23): the master snapshot is kept for comparison only.
+                const master = await findMasterRate(tx, nextCurrency);
+                rate = new Prisma.Decimal(body.exchange_rate);
+                rateDate = jakartaDay(new Date());
+                historyId = master?.snapshotId ?? null;
+            } else {
+                const resolved = await resolveApprovalRate(tx, nextCurrency).catch((error: unknown) => {
+                    if (error instanceof BadRequestError && error.code === "PURCHASE_EXCHANGE_RATE_UNAVAILABLE") {
+                        throw new BadRequestError(`Kurs master ${nextCurrency} tidak tersedia, amend mata uang tidak bisa dilakukan`, error.code);
+                    }
+                    throw error;
+                });
+                if (resolved.snapshotId !== (body.expected_exchange_rate_history_id ?? null)) {
+                    throw new ConflictError("Kurs master berubah sejak pratinjau. Muat ulang sebelum menyimpan amend", "PURCHASE_EXCHANGE_RATE_CHANGED");
                 }
-                throw error;
-            });
-            if (resolved.snapshotId !== (body.expected_exchange_rate_history_id ?? null)) {
-                throw new ConflictError("Kurs master berubah sejak pratinjau. Muat ulang sebelum menyimpan amend", "PURCHASE_EXCHANGE_RATE_CHANGED");
+                rate = resolved.rate;
+                rateDate = resolved.fetchedAt ? jakartaDay(resolved.fetchedAt) : null;
+                historyId = resolved.snapshotId;
             }
-            rate = resolved.rate;
-            rateDate = resolved.fetchedAt ? jakartaDay(resolved.fetchedAt) : null;
-            historyId = resolved.snapshotId;
+        } else if (body.exchange_rate !== undefined && !rate.equals(body.exchange_rate)) {
+            if (existingTerms.some((term) => term.status === "PAID")) {
+                throw new BadRequestError("Kurs tidak dapat diganti selama ada termin yang sudah dibayar", "AMEND_RATE_PAID_TERM_EXISTS");
+            }
+            rate = new Prisma.Decimal(body.exchange_rate);
+            rateDate = jakartaDay(new Date());
         }
+        const rateChanged = currencyChanged || !rate.equals(po.exchange_rate);
 
         const itemBySlug = new Map(items.map((item) => [item.slug, item]));
         const priceInputs = (body.items ?? []).map((input, index) => {
@@ -98,10 +116,12 @@ export const amendPurchaseOrder = async (
 
         const priceBySlug = new Map(priceInputs.map((input) => [input.item.slug, input.unitPrice]));
         const nextLines = items.map((item) => ({ item, unitPrice: priceBySlug.get(item.slug) ?? item.unit_price }));
-        const changedLines = currencyChanged ? nextLines : nextLines.filter((line) => !line.unitPrice.equals(line.item.unit_price));
+        const pricedLines = currencyChanged ? nextLines : nextLines.filter((line) => !line.unitPrice.equals(line.item.unit_price));
+        // A rate change moves every IDR line snapshot, but the audit lists only re-priced lines.
+        const snapshotLines = rateChanged ? nextLines : pricedLines;
 
         const chargeRows = await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
-        const financialsTouched = currencyChanged || body.items !== undefined || body.charges !== undefined;
+        const financialsTouched = rateChanged || body.items !== undefined || body.charges !== undefined;
         const chargeInputs: ChargeInput[] = body.charges === undefined
             ? chargeInputsFromRows(chargeRows)
             : await resolveChargeCategories(tx, body.charges, po.id);
@@ -130,12 +150,17 @@ export const amendPurchaseOrder = async (
         if (supplierPayableChanged && body.payment_terms === undefined && existingTerms.length > 0) {
             throw new BadRequestError("Tagihan supplier berubah; susunan termin pembayaran wajib dikirim", "AMEND_PAYMENT_TERMS_REQUIRED");
         }
+        // A rate change moves every term's IDR split even when the IDR payable rounds to the same value, so the
+        // stored terms are re-resolved at the new rate when the client does not resend them.
+        const termInputs = body.payment_terms?.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: new Date(term.due_date) }))
+            ?? (rateChanged && existingTerms.length > 0
+                ? existingTerms.map((term) => ({ slug: term.slug, amount: term.amount.toNumber(), due_date: term.due_date }))
+                : undefined);
         let resolvedTerms: ResolvedAmendTerm[] | null = null;
-        if (body.payment_terms !== undefined) {
+        if (termInputs !== undefined) {
             resolvedTerms = resolveAmendPaymentTerms({
                 totalAmount: amounts.supplierPayableAmount, totalAmountIdr: amounts.supplierPayableAmountIdr, exchangeRate: rate,
-                existing: existingTerms, newSlug: () => makeSlug("pot"),
-                incoming: body.payment_terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: new Date(term.due_date) })),
+                existing: existingTerms, newSlug: () => makeSlug("pot"), incoming: termInputs,
             });
         }
         const existingBySlug = new Map(existingTerms.map((term) => [term.slug, term]));
@@ -152,12 +177,12 @@ export const amendPurchaseOrder = async (
             : body.expected_delivery_date === null ? null : new Date(body.expected_delivery_date);
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
-        if (!etaChanged && !currencyChanged && changedLines.length === 0 && !chargesChanged && !termsChanged) {
+        if (!etaChanged && !rateChanged && pricedLines.length === 0 && !chargesChanged && !termsChanged) {
             throw new ValidationError("Tidak ada perubahan pada amend PO");
         }
 
-        if (changedLines.length > 0) {
-            const rows = changedLines.map((line) => {
+        if (snapshotLines.length > 0) {
+            const rows = snapshotLines.map((line) => {
                 const snap = lineSnapshot(line.item.ordered_qty, line.unitPrice, rate);
                 return Prisma.sql`(${line.item.id}, ${line.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.unit_price_idr.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.line_total.toFixed(2)}::numeric, ${snap.line_total_idr.toFixed(2)}::numeric)`;
             });
@@ -229,13 +254,13 @@ export const amendPurchaseOrder = async (
         });
         if (updated.count !== 1) stalePurchaseOrder();
 
-        const auditChanged = etaChanged || currencyChanged || changedLines.length > 0 || chargesChanged;
-        const hasMoney = changedLines.length > 0 || chargesChanged || totalChanged || supplierPayableChanged;
+        const auditChanged = etaChanged || rateChanged || pricedLines.length > 0 || chargesChanged;
+        const hasMoney = pricedLines.length > 0 || chargesChanged || totalChanged || supplierPayableChanged;
         if (auditChanged) {
             const categoryIds = [...new Set([...chargeRows.map((row) => row.category_id), ...amounts.resolvedCharges.map((charge) => charge.categoryId)])];
             const categoryNames = new Map((await tx.purchaseChargeCategory.findMany({ where: { id: { in: categoryIds } }, select: { id: true, name: true } }))
                 .map((row) => [row.id, row.name]));
-            const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: changedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
+            const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: pricedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
                 .map((row) => [row.id, row.rm_name_snapshot]));
             const side = (version: number, eta: Date | null, currency: string, exchangeRate: Prisma.Decimal, snapshot: string | null,
                 price: (line: (typeof nextLines)[number]) => Prisma.Decimal,
@@ -243,9 +268,9 @@ export const amendPurchaseOrder = async (
                 totals: { subtotal: Prisma.Decimal; total: Prisma.Decimal; totalIdr: Prisma.Decimal; supplierPayable: Prisma.Decimal; supplierPayableIdr: Prisma.Decimal }) => ({
                 version, expected_delivery_date: iso(eta),
                 // Money values are only meaningful with their currency, which may change in a later amend.
-                ...(currencyChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot }
+                ...(rateChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot }
                     : hasMoney ? { currency } : {}),
-                ...(changedLines.length > 0 ? { items: changedLines.map((line) => ({ item_slug: line.item.slug, rm_name: names.get(line.item.id) ?? "", unit_price: price(line).toNumber() })) } : {}),
+                ...(pricedLines.length > 0 ? { items: pricedLines.map((line) => ({ item_slug: line.item.slug, rm_name: names.get(line.item.id) ?? "", unit_price: price(line).toNumber() })) } : {}),
                 ...(chargesChanged ? { charges } : {}),
                 ...(totalChanged || supplierPayableChanged ? {
                     subtotal_amount: totals.subtotal.toNumber(), total_amount: totals.total.toNumber(), total_amount_idr: totals.totalIdr.toNumber(),
@@ -283,7 +308,8 @@ export const amendPurchaseOrder = async (
         const parts = [
             etaChanged ? "ETA" : null,
             currencyChanged ? `mata uang ${po.currency}→${nextCurrency}` : null,
-            changedLines.length > 0 ? `harga ${changedLines.length} item` : null,
+            !currencyChanged && rateChanged ? `kurs ${po.exchange_rate.toNumber()}→${rate.toNumber()}` : null,
+            pricedLines.length > 0 ? `harga ${pricedLines.length} item` : null,
             chargesChanged ? "biaya" : null,
             termsChanged ? "termin" : null,
         ].filter((part): part is string => part !== null);

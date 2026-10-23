@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -17,6 +17,8 @@ import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 const apiFetchMock = vi.mocked(apiFetch);
+// Each test queues its own responses; a leftover queued value must not leak into the next test.
+beforeEach(() => apiFetchMock.mockReset());
 const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         {children}
@@ -33,7 +35,7 @@ describe("category-scoped candidate hooks", () => {
 
     test("add-to-draft keeps existing PO and candidate cache roots", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
-        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE"), { wrapper });
+        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper });
         result.current.mutate({
             rmSlug: "rm-a",
             body: {
@@ -50,8 +52,20 @@ describe("category-scoped candidate hooks", () => {
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/candidates/fragrance/rm-a/add-to-draft",
-            expect.objectContaining({ method: "POST" }),
+            expect.objectContaining({ method: "POST", json: expect.objectContaining({ idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) }) }),
         );
+    });
+
+    test("add-to-draft reuses the key for a retried payload and renews it after success (FS10)", async () => {
+        const body = { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" as const, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 };
+        apiFetchMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" }).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
+        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper });
+        const keyOf = (call: number) => (apiFetchMock.mock.calls[call]?.[1] as { json: { idempotency_key: string } }).json.idempotency_key;
+        await result.current.mutateAsync({ rmSlug: "rm-a", body }).catch(() => undefined);
+        await result.current.mutateAsync({ rmSlug: "rm-a", body });
+        expect(keyOf(1)).toBe(keyOf(0));
+        await result.current.mutateAsync({ rmSlug: "rm-a", body });
+        expect(keyOf(2)).not.toBe(keyOf(1));
     });
 });
 

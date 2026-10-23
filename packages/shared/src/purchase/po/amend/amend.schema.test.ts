@@ -58,6 +58,17 @@ describe("RequestPurchaseOrderAmendSchema", () => {
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, currency: "IDR", expected_exchange_rate_history_id: null }).success).toBe(true);
   });
 
+  test("accepts a rate-only amend and checks the rate bounds", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, exchange_rate: 15800.5 }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, exchange_rate: 0 }).success).toBe(false);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, exchange_rate: 1.0000001 }).success).toBe(false);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, exchange_rate: "15800" }).success).toBe(false);
+  });
+
+  test("currency with a negotiated rate needs no master snapshot id", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, currency: "USD", exchange_rate: 15800 }).success).toBe(true);
+  });
+
   test("does not coerce numeric strings", () => {
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "a", unit_price: "12" }] }).success).toBe(false);
   });

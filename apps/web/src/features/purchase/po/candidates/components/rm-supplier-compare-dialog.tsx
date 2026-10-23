@@ -35,7 +35,6 @@ import {
     useRmCandidateSuppliers,
 } from "../use.candidates";
 import type {
-    RequestPurchaseRmCandidateDraftActionDTO,
     ResponsePurchaseRmCandidateBucketDTO,
     ResponsePurchaseRmCandidateCorrectionDTO,
     ResponsePurchaseRmCandidateLockedRateDTO,
@@ -43,6 +42,7 @@ import type {
 import { poPermission } from "../../po-permissions";
 import { candidatesNeedLiveRate, formatCandidateUnitPrice, lockStatusLabel, rateForRow, resolveRate } from "../candidates.totals";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
+import { CandidateRateInputs, MergeDraftNote, useCandidateRates, type CandidateRowRateChoice, type TypedCandidateRate } from "./candidate-rate-input";
 
 export type RmSupplierCompareDialogProps = {
     scope?: PurchaseOrderCategoryDTO;
@@ -93,11 +93,14 @@ export function RmSupplierCompareDialog({
         scope,
         workOrderStatus === "DRAFT" ? null : rmSlug,
     );
-    const addToPo = useActionAddRmCandidateToPo(scope);
+    const addToPo = useActionAddRmCandidateToPo(scope, open);
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(setNotificationAtom);
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
+    // Typed rate per foreign currency; absent = default (N6).
+    const [typedRates, setTypedRates] = useState<Partial<Record<SupplierCurrencyDTO, TypedCandidateRate>>>({});
+    const [openedAt, setOpenedAt] = useState(() => new Date());
 
     const rateQuery = useQuery({
         ...exchangeRateQueries.rates(),
@@ -109,7 +112,11 @@ export function RmSupplierCompareDialog({
 
     useEffect(() => {
         setQty(defaultQty);
+        setTypedRates({});
     }, [rmSlug, defaultQty]);
+    useEffect(() => {
+        if (open) setOpenedAt(new Date());
+    }, [open]);
 
     const sortedSuppliers = data ? [...data.suppliers].sort((a, b) => a.unit_price - b.unit_price) : [];
 
@@ -119,6 +126,9 @@ export function RmSupplierCompareDialog({
     const hasUsableRate =
         rateSnapshot != null &&
         sortedSuppliers.every((s) => s.currency === "IDR" || resolveRate(rateSnapshot, s.currency) != null);
+    const { foreignCurrencies, rateTextFor, rowRate } = useCandidateRates({
+        suppliers: sortedSuppliers, typedRates, rateSnapshot, workOrderStatus, lockedRate: estimate?.lockedRate ?? null, openedAt,
+    });
 
     const overRemaining = remainingQty !== undefined && qty > remainingQty;
     // BR-1: only the supplier of this month's active draft can take more of this RM.
@@ -126,37 +136,18 @@ export function RmSupplierCompareDialog({
         activePo != null && (activePo.status !== "DRAFT" || activePo.supplier_slug !== supplierSlug);
     const unitSuffix = uom ? ` ${uom}` : "";
 
-    const handleAddToPo = async (supplier: (typeof sortedSuppliers)[number], rate: number | null) => {
+    const handleAddToPo = async (supplier: (typeof sortedSuppliers)[number], choice: CandidateRowRateChoice | null) => {
         if (!rmSlug || qty <= 0 || overRemaining || blockedByActivePo(supplier.supplier_slug) || !workOrderId || !workOrderVersion || !month || !year) return;
         if (workOrderStatus === "DRAFT") return;
 
-        let body: RequestPurchaseRmCandidateDraftActionDTO;
-        if (supplier.currency === "IDR") {
-            body = {
-                supplier_slug: supplier.supplier_slug,
-                qty,
-                unit_price: supplier.unit_price,
-                currency: "IDR",
-                work_order_id: workOrderId,
-                expected_work_order_version: workOrderVersion,
-                month,
-                year,
-            };
-        } else {
-            if (rate == null || !rateSnapshot) return;
-            body = {
-                supplier_slug: supplier.supplier_slug,
-                qty,
-                unit_price: supplier.unit_price,
-                currency: supplier.currency,
-                exchange_rate: rate,
-                exchange_rate_date: rateSnapshot.fetched_at.toISOString(),
-                work_order_id: workOrderId,
-                expected_work_order_version: workOrderVersion,
-                month,
-                year,
-            };
-        }
+        const base = {
+            supplier_slug: supplier.supplier_slug, qty, unit_price: supplier.unit_price,
+            work_order_id: workOrderId, expected_work_order_version: workOrderVersion, month, year,
+        };
+        let body: Parameters<typeof addToPo.mutateAsync>[0]["body"];
+        if (supplier.currency === "IDR") body = { ...base, currency: "IDR" };
+        else if (choice == null) return;
+        else body = { ...base, currency: supplier.currency, exchange_rate: choice.rate, exchange_rate_date: choice.date.toISOString() };
 
         setPendingSupplier(supplier.supplier_slug);
         try {
@@ -290,12 +281,14 @@ export function RmSupplierCompareDialog({
                                 (isRateLoading ? (
                                     <p className="text-[10px] text-muted-foreground">Memuat kurs…</p>
                                 ) : !hasUsableRate ? (
-                                    <p className="text-[10px] text-destructive">Kurs tidak tersedia</p>
+                                    <p className="text-[10px] text-destructive">Kurs tidak tersedia. Isi kurs kesepakatan.</p>
                                 ) : rateSnapshot?.stale ? (
                                     <p className="text-[10px] text-warning">
                                         Kurs terakhir diperbarui {rateSnapshot.fetched_at.toLocaleString("id-ID")}
                                     </p>
                                 ) : null)}
+                            <CandidateRateInputs currencies={foreignCurrencies} rateTextFor={rateTextFor}
+                                onChange={(currency, value) => setTypedRates((current) => ({ ...current, [currency]: { text: value, at: new Date() } }))} />
                             <div className="overflow-hidden rounded-md border border-border">
                                 <Table>
                                     <TableHeader>
@@ -310,7 +303,8 @@ export function RmSupplierCompareDialog({
                                     </TableHeader>
                                     <TableBody>
                                         {sortedSuppliers.map((supplier) => {
-                                            const rate = resolveRate(rateSnapshot, supplier.currency);
+                                            const choice = rowRate(supplier);
+                                            const rate = choice?.rate ?? null;
                                             const unitLabel = formatCandidateUnitPrice(supplier.unit_price, supplier.currency);
                                             const totalLabel = formatCurrencyAmount(qty * supplier.unit_price, supplier.currency);
                                             return (
@@ -324,6 +318,7 @@ export function RmSupplierCompareDialog({
                                                                 <span className="text-[10px] text-muted-foreground">
                                                                     {supplier.supplier_code ?? "-"}
                                                                 </span>
+                                                                <MergeDraftNote mergeDraft={supplier.merge_draft} currency={supplier.currency} />
                                                             </div>
                                                             {supplier.is_preferred && (
                                                                 <Badge variant="secondary" className="ml-auto shrink-0 text-[9px] font-black uppercase tracking-widest">
@@ -369,9 +364,9 @@ export function RmSupplierCompareDialog({
                                                                     qty <= 0 ||
                                                                     overRemaining ||
                                                                     blockedByActivePo(supplier.supplier_slug) ||
-                                                                    (supplier.currency !== "IDR" && (isRateLoading || rate == null))
+                                                                    (supplier.currency !== "IDR" && rate == null)
                                                                 }
-                                                                onClick={() => void handleAddToPo(supplier, rate)}
+                                                                onClick={() => void handleAddToPo(supplier, choice)}
                                                             >
                                                                 {pendingSupplier === supplier.supplier_slug
                                                                     ? "Menambahkan..."

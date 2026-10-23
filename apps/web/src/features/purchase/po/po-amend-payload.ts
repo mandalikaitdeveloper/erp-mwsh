@@ -9,6 +9,8 @@ export type AmendCharge = AmendCalcCharge & { label: string; category_slug: stri
 export type AmendSnapshot = {
     expectedDeliveryDate: string;              // YYYY-MM-DD, "" = kosong
     currency: SupplierCurrencyDTO;
+    // Negotiated rate; undefined lets a currency change take the master rate by snapshot id.
+    exchangeRate?: number;
     exchangeRateHistoryId: string | null;
     items: Array<{ slug: string; unitPrice: number; syncMasterPrice: boolean }>;
     charges: AmendCharge[];
@@ -35,7 +37,10 @@ export function buildPurchaseOrderAmendPayload(input: {
     const currencyChanged = initial.currency !== current.currency;
     if (currencyChanged) {
         payload.currency = current.currency;
-        payload.expected_exchange_rate_history_id = current.exchangeRateHistoryId;
+        if (current.currency !== "IDR" && current.exchangeRate !== undefined) payload.exchange_rate = current.exchangeRate;
+        else payload.expected_exchange_rate_history_id = current.exchangeRateHistoryId;
+    } else if (current.currency !== "IDR" && current.exchangeRate !== undefined && current.exchangeRate !== initial.exchangeRate) {
+        payload.exchange_rate = current.exchangeRate;
     }
     const initialPrice = new Map(initial.items.map((item) => [item.slug, item.unitPrice]));
     // sync_master_price only travels with a real price change (amend changes the PO, not master data alone).
@@ -54,7 +59,7 @@ export function buildPurchaseOrderAmendPayload(input: {
             payload.payment_terms = current.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date }));
         }
     }
-    const touched = ["expected_delivery_date", "currency", "items", "charges", "payment_terms"].some((key) => key in payload);
+    const touched = ["expected_delivery_date", "currency", "exchange_rate", "items", "charges", "payment_terms"].some((key) => key in payload);
     if (!touched) throw new Error("Tidak ada perubahan pada amend PO");
     // Validate the wire body but return the input form so dates stay YYYY-MM-DD strings.
     RequestPurchaseOrderAmendSchema.parse(payload);

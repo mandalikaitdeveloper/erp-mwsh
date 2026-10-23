@@ -8,6 +8,8 @@ export type AmendLine = { slug: string; label: string; uom: string | null; effec
 export type AmendState = {
     expectedDeliveryDate: string;
     currency: SupplierCurrencyDTO;
+    // Negotiated rate as typed (IDR: "1"); defaults to the PO rate, or to master after a currency change.
+    exchangeRate: string;
     lines: AmendLine[];
     // billed_by drives the supplier-payable preview; category names for the picker come from the PO's charge rows.
     charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string; category_slug: string; billed_by?: PurchaseChargeBilledByDTO }>;
@@ -21,6 +23,7 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
     return {
         expectedDeliveryDate: day(po.expected_delivery_date),
         currency: po.currency,
+        exchangeRate: String(po.exchange_rate),
         lines: (po.items ?? []).map((item) => ({
             slug: item.slug, label: `${item.rm.code ?? ""} ${item.rm.name}`.trim(), uom: item.rm.uom,
             effectiveQty: item.ordered_qty - item.cancelled_qty, initialPrice: item.unit_price, price: String(item.unit_price), syncMasterPrice: false,
@@ -42,6 +45,7 @@ export function snapshotFromState(state: AmendState, exchangeRateHistoryId: stri
     return {
         expectedDeliveryDate: state.expectedDeliveryDate,
         currency: state.currency,
+        exchangeRate: state.currency === "IDR" ? 1 : Number(state.exchangeRate),
         exchangeRateHistoryId,
         items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), syncMasterPrice: line.syncMasterPrice })),
         charges: chargesFromState(state.charges),
@@ -61,6 +65,7 @@ const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|sync_master_p
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.
 export function amendFieldPath(path: string | Array<string | number>, items?: { payload: readonly string[]; lines: readonly string[] }): string | null {
     const key = Array.isArray(path) ? path.join(".") : path;
+    if (key === "exchange_rate") return "exchangeRate";
     if (!RENDERED_FIELD.test(key)) return null;
     const match = /^items\.(\d+)\.(.+)$/.exec(key);
     if (!match || !items) return key;

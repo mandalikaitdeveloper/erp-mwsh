@@ -46,3 +46,8 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L029 | 2026-10-23 | backend | Run targeted API tests with the package timeout: `bun test --serial --timeout 60000 <files>`. | bun test, timeout, hook, remote, test database, flaky | active |
 | L030 | 2026-10-23 | frontend | When a change removes or disables working behavior, ask the user first or keep the behavior. | regression, trade-off, drag, reorder, feature loss | active |
 | L031 | 2026-10-23 | backend | Never start a second test run on a database and Redis pair while a suite runs there. | bun test, parallel, test database, REDIS_DB, setup, flaky | active |
+| L032 | 2026-10-23 | process | Write the lesson in the same commit as its fix, never batched at branch-finish. | lesson, branch-finish, incident, review, finding | active |
+| L033 | 2026-10-23 | process | While fixing, run affected tests and tsc only; run the full gate once, after the last review round. | gate, frontend-verify, backend-verify, test:ui, bounded, slow | active |
+| L034 | 2026-10-23 | backend | Never add a key to a .strict() response schema that a deployed client parses; add a new field elsewhere. | strict, response, schema, H06, old-client, contract | active |
+| L035 | 2026-10-23 | frontend | Build an idempotent request body only from user input and fixed values, never from new Date() per render. | idempotency_key, retry, new-Date, payload, FS10, render | active |
+| L036 | 2026-10-23 | backend | Hold a lock until every racing request waits, then release; prove the test by removing the guard. | race, Promise.all, barrier, lock, T07, mutation | active |

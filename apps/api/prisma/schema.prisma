@@ -1158,17 +1158,18 @@ model PurchaseOrder {
   created_at                  DateTime                   @default(now())
   updated_at                  DateTime                   @updatedAt
 
-  supplier              Supplier                           @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
-  destination_warehouse Warehouse?                         @relation(fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
-  items                 PurchaseOrderItem[]
-  changes               PurchaseOrderChange[]
-  approvals             PurchaseApproval[]
-  receipts              PurchaseReceipt[]
-  charges               PurchaseOrderCharge[]
-  payment_terms         PurchaseOrderPaymentTerm[]
-  term_documents        PurchaseOrderPaymentTermDocument[]
-  exchange_rate_history ExchangeRateHistory?               @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
-  qc_incomings          QCIncoming[]
+  supplier                 Supplier                           @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  destination_warehouse    Warehouse?                         @relation(fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  items                    PurchaseOrderItem[]
+  changes                  PurchaseOrderChange[]
+  approvals                PurchaseApproval[]
+  receipts                 PurchaseReceipt[]
+  charges                  PurchaseOrderCharge[]
+  payment_terms            PurchaseOrderPaymentTerm[]
+  term_documents           PurchaseOrderPaymentTermDocument[]
+  exchange_rate_history    ExchangeRateHistory?               @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
+  qc_incomings             QCIncoming[]
+  candidate_draft_requests PurchaseCandidateDraftRequest[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -1184,6 +1185,23 @@ model PurchaseOrder {
   @@index([po_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_po_number_trgm_idx")
   @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_slug_trgm_idx")
   @@map("purchase_orders")
+}
+
+// Idempotency for "Add To PO" (candidate add-to-draft): one row per (actor scope, key), written in the
+// transaction that creates or extends the draft. A replay returns the same PO; another payload is 409.
+model PurchaseCandidateDraftRequest {
+  id                String   @id @default(uuid())
+  idempotency_scope String   @db.VarChar(64)
+  idempotency_key   String   @db.Uuid
+  request_hash      String   @db.VarChar(64)
+  po_id             String
+  created_at        DateTime @default(now())
+
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade)
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@index([po_id])
+  @@map("purchase_candidate_draft_requests")
 }
 
 model PurchaseOrderDeletionAudit {

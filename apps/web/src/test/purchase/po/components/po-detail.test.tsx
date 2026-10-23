@@ -334,6 +334,8 @@ describe("PurchaseOrderDetail", () => {
 
         expect(footerCells[7]).toBe("$1.000,00");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
+        // The draft rate is the negotiated rate that approve locks, not an estimate (2026-10-23).
+        expect(screen.getByText("Kurs kesepakatan · dikunci saat approve")).toBeDefined();
     });
 
     test("shows rate one for IDR without duplicating an IDR-equivalent total", () => {

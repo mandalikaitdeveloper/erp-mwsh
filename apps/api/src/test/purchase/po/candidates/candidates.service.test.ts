@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import {
@@ -62,6 +63,7 @@ const candidateDraftAction = async (rmSlug: string, supplierSlug: string) => {
   return {
     supplier_slug: supplierSlug, qty: 1, unit_price: 1, currency: "IDR" as const,
     work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026,
+    idempotency_key: randomUUID(),
   };
 };
 
@@ -301,7 +303,7 @@ describe("purchase PO candidate service", () => {
     await expect(addToDraft(
       "FRAGRANCE",
       `${prefix}missing`,
-      { supplier_slug: `${prefix}supplier-missing`, qty: 1, unit_price: 1, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 },
+      { supplier_slug: `${prefix}supplier-missing`, qty: 1, unit_price: 1, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: randomUUID() },
       actorWith(PERMISSIONS.purchase.localWrite),
       actorEmail,
     )).rejects.toMatchObject({

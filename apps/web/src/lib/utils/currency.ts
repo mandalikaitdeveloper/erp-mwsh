@@ -21,6 +21,10 @@ export const formatCurrencyAmount = (
         maximumFractionDigits: currency === "IDR" ? 0 : 2,
     })}`;
 
+// Exchange rates keep up to 6 decimals (Decimal(18,6)); the default 3-digit locale format would hide a valid change.
+export const formatExchangeRate = (rate: number): string =>
+    rate.toLocaleString("id-ID", { maximumFractionDigits: 6 });
+
 export const formatIdr = (amount: number): string =>
     `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
 
