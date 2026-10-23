@@ -102,6 +102,15 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 
 - Sales dan produksi: belum ada modul application/shared yang memverifikasi
   capability ini sebagai implemented pada saat dokumen ini ditulis.
+- Dokumen stok dari POS eksternal (planned,
+  `docs/modules/integration/stock-document/`): Integration API v1 menerima
+  dokumen stok FG (penjualan, refund, transfer, penerimaan, adjust, opname,
+  saldo awal, write-off) hanya di outlet yang ditugaskan ke client integrasi.
+  Di outlet itu stok FG berubah lewat dokumen client, saldo GOOD boleh negatif,
+  dan import, adjust, serta reject stok FG dari ERP ditolak. Capability ini
+  tidak mencakup dokumen gudang, modul transfer, transaksi uang, dan histori
+  penjualan forecast. Sampai implemented, stok outlet di Integration API tetap
+  tidak live.
 - Batas organisasi/deployment, kepemilikan data, dan isolasi lintas organisasi:
   harus dispesifikasikan dan diimplementasikan secara eksplisit bila diperlukan.
 - Capability lintas domain lain yang belum memiliki module, contract, spec, dan
