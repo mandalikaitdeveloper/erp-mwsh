@@ -74,8 +74,12 @@ Check these. The status edits were made before the last CODE review round (`feat
 - A change with UI scope has its UIT document in `docs/testing/<scope>-fe-uit.md`, or the plan
   records `N/A — no user-facing UI`.
 - The plan: every ledger row filled; the review records in `docs/reviews/` are linked.
-- `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a failed command, a retry, or an
-  accepted review finding names a lesson or says `no lesson`.
+- `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a
+  failed command, a retry, or an accepted review finding names a lesson or says `no lesson`.
+- Run the `lessons-learned` close-out, also for a docs job without a plan or a code track. The
+  finish report ends with its `Lessons:` line.
+- When `check` warns past the fold threshold, add `Fold due: N active lessons`. The fold runs on its
+  own `docs/lessons-fold-YYYY-MM-DD` branch (`lessons-learned` → Fold). Do not fold on this branch.
 
 After the approval, add only ledger rows and `docs/reviews/` files. Commit them with
 `docs(<module>): finish <topic>`. A missing status edit now is a change after the approval:

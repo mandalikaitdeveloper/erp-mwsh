@@ -9,7 +9,7 @@ Keywords: jsdom, findByRole, timeout, vitest, option, slow
 
 ## Cause
 
-One `getByRole` by name over the previous page of 100 options took about 1 s in jsdom (accessible-name computation per element). `findByRole` with a 2 s timeout ran only a few retries while the old page was still on screen, then timed out after the new single option had already arrived.
+One `getByRole` by name over the previous page of 100 options took about 1 s in jsdom (accessible-name computation per element). `findByRole` with a 2 s timeout ran only a few retries while the old page was still on screen. It then timed out after the new single option had already arrived.
 
 ## Rule
 

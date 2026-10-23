@@ -152,7 +152,11 @@ Frontend verification:
 - check:security ✅ PASS (evidence docs/reviews/2026-10-19-charge-category-fe-security.md)
 - bun audit ⏭️ skipped — no dependency change
 - browser ⏭️ skipped — not requested
+Lessons: L033 written (lessons.ts check ✅)
 ```
+
+The `Lessons:` line is the execution close-out (`lessons-learned` → Close-out). Run it after the
+gate, every time. Add `Fold due: N active lessons` when the check warns.
 
 Copy counts and messages from the real output. If any step failed or could not run
 (dependencies not installed, no `apps/web/.env`, contract not built), put that in the first

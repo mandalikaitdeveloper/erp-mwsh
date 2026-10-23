@@ -13,7 +13,7 @@ The design asked only where the FG stock should show ("taruh di stock RM juga st
 
 ## Rule
 
-Before you add two stock sources into one number, ask where a received item is booked and how it moves between them.
+Before you sum two stock sources, ask where a received item is booked and how it moves.
 
 ## Guard
 
