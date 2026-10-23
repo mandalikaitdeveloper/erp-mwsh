@@ -1,5 +1,5 @@
 import { Fragment, memo, useId, type ReactNode } from "react";
-import { flexRender, type Cell, type ColumnDef, type ColumnOrderState, type Row, type RowData, type Table, type Updater } from "@tanstack/react-table";
+import { flexRender, type Cell, type ColumnDef, type ColumnOrderState, type Header, type Row, type RowData, type Table, type Updater } from "@tanstack/react-table";
 import type { VirtualItem } from "@tanstack/react-virtual";
 import { ArrowUp, ArrowDown, Inbox } from "lucide-react";
 import { Reorder } from "framer-motion";
@@ -12,6 +12,19 @@ declare module "@tanstack/react-table" {
         /** Optional static class applied to this column's header cell, e.g. table-scoped vertical padding. */
         headerClassName?: string;
     }
+}
+
+/**
+ * Pin side of one header cell, from the leaves of its own segment. A group column's `getIsPinned()`
+ * reports the pin of any leaf, so a center segment of a split group would turn sticky without this.
+ * `anchor` is the leaf whose measured offset the cell uses: the first leaf on the left, the last on the right.
+ */
+function headerPin<TData>(header: Header<TData, unknown>): { side: false | "left" | "right"; anchor?: string } {
+    if (header.subHeaders.length === 0) return { side: header.column.getIsPinned() };
+    const leaves = header.getLeafHeaders().filter((leaf) => leaf.subHeaders.length === 0);
+    const side = leaves[0]?.column.getIsPinned() ?? false;
+    if (!side || leaves.some((leaf) => leaf.column.getIsPinned() !== side)) return { side: false };
+    return { side, anchor: (side === "left" ? leaves[0] : leaves.at(-1))?.column.id };
 }
 
 function pinClass(side: false | "left" | "right", header: boolean): string {
@@ -97,6 +110,7 @@ function ColumnHeader({ pinned, value, drag, children, ...props }: {
     "aria-labelledby"?: string;
     "data-column-id": string;
     "data-pin-side"?: string;
+    "data-pin-anchor"?: string;
     colSpan?: number;
     rowSpan?: number;
     children: ReactNode;
@@ -156,15 +170,17 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                             } else if (spanned.has(placed.column.id)) {
                                 return [];
                             }
+                            const pin = headerPin(header);
                             return [
                             <ColumnHeader
                                 key={header.id}
                                 value={header.column.id}
-                                pinned={!!header.column.getIsPinned()}
-                                drag={canDrag && !header.column.getIsPinned() ? "x" : false}
+                                pinned={!!pin.side}
+                                drag={canDrag && !pin.side ? "x" : false}
                                 aria-labelledby={header.isPlaceholder ? undefined : `${headerId}-${groupIndex}-${index}`}
                                 data-column-id={header.column.id}
-                                data-pin-side={header.column.getIsPinned() || undefined}
+                                data-pin-side={pin.side || undefined}
+                                data-pin-anchor={pin.anchor}
                                 colSpan={header.colSpan}
                                 rowSpan={rowSpan}
                                 className={cn(
@@ -172,7 +188,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                     headerDepth === 1 && "sticky top-0",
                                     "border-b border-r border-border bg-muted text-muted-foreground",
                                     "transition-colors duration-200",
-                                    canDrag && !header.column.getIsPinned() && "cursor-grab active:cursor-grabbing",
+                                    canDrag && !pin.side && "cursor-grab active:cursor-grabbing",
                                     header.column.id === "select" ?
                                         "w-10 px-2 text-center bg-muted" :
                                         "z-1",
@@ -181,7 +197,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                         "rounded-tr",
                                     header.colSpan > 1 && "py-1.5 text-center",
                                     header.column.columnDef.meta?.headerClassName,
-                                    pinClass(header.column.getIsPinned(), true),
+                                    pinClass(pin.side, true),
                                     stickyFirstColumn && ((index === 0 && groupIndex === 0) || header.column.id === firstLeafId) && "sticky left-0 z-20 bg-muted",
                                 )}
                             >

@@ -63,7 +63,8 @@ export function usePinnedColumnLayout<TData>(containerRef: RefObject<HTMLDivElem
             });
             const offsets = getPinOffsets({ left: left ? left.split("\u0000") : [], right: right ? right.split("\u0000") : [] }, [...widths.keys()], widths);
             grid.querySelectorAll<HTMLElement>(":scope > thead [data-column-id], :scope > tbody > tr > [data-column-id]").forEach((cell) => {
-                const offset = offsets.get(cell.dataset.columnId ?? "");
+                // A pinned group header cell takes the offset of the leaf it starts from (data-pin-anchor).
+                const offset = offsets.get(cell.dataset.pinAnchor ?? cell.dataset.columnId ?? "");
                 if (offset) {
                     cell.style.setProperty("--column-pin-offset", `${offset.offset}px`);
                     // The opaque card layer sits behind the existing semantic row tint.
