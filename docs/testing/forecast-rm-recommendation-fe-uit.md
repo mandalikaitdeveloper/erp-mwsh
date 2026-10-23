@@ -89,7 +89,7 @@ Plan: [`2026-10-23-recommendation-approval`](../plans/2026-10-23-recommendation-
 
 | Scenario | Expected | Result |
 |---|---|---|
-| Columns | Qty WO, Koreksi (quantity + reason), Status WO replace the single Work Order column; Material cell has no correction badge | Automated (`recommendation-columns.test.tsx`, `index.test.tsx`) |
+| Columns | Qty WO, Koreksi (quantity + reason), Status WO replace the single Work Order column, under one "Work Order" group header (colspan 3; other headers span both rows); export keeps the leaf ids; Material cell has no correction badge | Automated (`recommendation-columns.test.tsx`, `index.test.tsx`); visual not run |
 | Row color | Approved: green left strip + light tint; Koreksi: red strip + tint; Pending and Belum ada: no color | Automated (class names); visual not run |
 | Review action | DRAFT row with a purchase category shows Review for a user with the category approve or correction key | Automated |
 | Hidden action | No category key, no purchase category ("Supplier prioritas belum valid"), APPROVED, or read-only archive: no Review button | Automated |

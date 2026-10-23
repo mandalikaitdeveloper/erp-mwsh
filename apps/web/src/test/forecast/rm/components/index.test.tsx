@@ -183,6 +183,11 @@ describe("ForecastRmList", () => {
         const positions = ["Material", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
+        // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header.
+        const group = screen.getByRole("columnheader", { name: "Work Order" });
+        expect(group.getAttribute("colspan")).toBe("3");
+        for (const leaf of ["Qty WO", "Koreksi", "Status WO"]) expect(screen.getByRole("columnheader", { name: leaf }).getAttribute("rowspan")).toBe("1");
+        expect(screen.getByRole("columnheader", { name: /^Rekomendasi/ }).getAttribute("rowspan")).toBe("2");
         expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
         expect(headers.some(header => header?.includes("Total Fc"))).toBe(false);
         fireEvent.click(screen.getByRole("button", { name: "Ubah horizon Total Need Kain Katun" }));
@@ -213,6 +218,9 @@ describe("ForecastRmList", () => {
         expect(options.columnIds.slice(0, 5)).toEqual(["rm_name", "moq", "recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock"]);
         expect(options.columnIds).not.toContain("mape");
         expect(options.columnIds).not.toContain("total_forecast");
+        // The "Work Order" group header is not a report column; its leaf columns are.
+        expect(options.columnIds).toEqual(expect.arrayContaining(["workorder", "recommendation_correction"]));
+        expect(options.columnIds).not.toContain("work_order");
     });
 
     test("recommendation PDF always includes physical stock", async () => {

@@ -14,7 +14,7 @@ settings GET accepts `forecast:rm:read` for resolving this mode.
 
 Recommendation table follows Material → MOQ → Safety Stock → Net Stock →
 Stock + Open PO → Sales History → LT → Needs Buy → Total Need → Recommendation →
-Open PO → Total Open PO → Qty WO → Koreksi → Status WO. Identity combines material name and code.
+Open PO → Total Open PO → Work Order (group header over Qty WO, Koreksi, Status WO). Identity combines material name and code.
 Monthly Needs Buy cells open existing planning override controls; Total Need
 opens the existing horizon mutation for one material, initialized from its saved
 effective horizon. The two-month comparison is secondary information within

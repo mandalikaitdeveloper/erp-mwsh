@@ -80,7 +80,7 @@ function Table({ locked = false, readOnly = false, correction = null, workOrder 
     // DataTable prepends an unstyled "select" column; the row strip must skip it.
     const allColumns: ColumnDef<ResponseForecastRmDTO>[] = withSelect ? [{ id: "select", cell: () => null }, ...columns] : columns;
     const table = useReactTable({ data: [row], columns: allColumns, getCoreRowModel: getCoreRowModel(), state: { columnOrder, columnVisibility } });
-    return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id} className={cell.column.columnDef.meta?.getCellClassName?.(row.original, cell)}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+    return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id} className={cell.column.columnDef.meta?.getCellClassName?.(row.original, cell)}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
 }
 
 test("month labels live in headers while body quantities keep period-specific actions", () => {
@@ -127,6 +127,7 @@ describe("Work Order quantity, correction, and status columns", () => {
 
     test("splits the Work Order quantity, the correction, and the status into three columns", () => {
         render(<Table workOrder={{ status: "DRAFT", quantity: 1200 }} correction={correction} />);
+        expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("colspan")).toBe("3");
         expect(screen.getByRole("columnheader", { name: "Qty WO" })).toBeTruthy();
         expect(screen.getByRole("columnheader", { name: "Koreksi" })).toBeTruthy();
         expect(screen.getByRole("columnheader", { name: "Status WO" })).toBeTruthy();
@@ -352,7 +353,7 @@ test("TESTER-only columns: in FFO tab none exist, in TESTER tab they exist, memb
     // Render table with TESTER columns and check that member row shows coverage
     function TesterTable() {
         const table = useReactTable({ data: [testerRow], columns: testerColumns, getCoreRowModel: getCoreRowModel() });
-        return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+        return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} colSpan={header.colSpan}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
     }
 
     render(<TesterTable />);
@@ -425,7 +426,7 @@ test("TESTER tab shows 'Minimum beli' on ANCHOR rows only, empty on MEMBER rows 
     function MinimumTable({ row }: { row: ResponseForecastRmDTO }) {
         const columns = getRmRecommendationColumns({ ...options, group: "TESTER" });
         const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
-        return <table><thead>{table.getHeaderGroups().map(g => <tr key={g.id}>{g.headers.map(h => <th key={h.id}>{flexRender(h.column.columnDef.header, h.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+        return <table><thead>{table.getHeaderGroups().map(g => <tr key={g.id}>{g.headers.map(h => <th key={h.id} colSpan={h.colSpan}>{h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r => <tr key={r.id}>{r.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
     }
 
     const { rerender } = render(<MinimumTable row={withAnchor({})} />);
