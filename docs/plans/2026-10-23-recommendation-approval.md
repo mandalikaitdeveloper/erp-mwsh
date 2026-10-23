@@ -1,0 +1,103 @@
+# Plan: Recommendation Work Order approval and correction
+
+Date: 2026-10-23 · Branch: `feature/recommendation-approval` (flow §2.0) · Tier: Standard
+Modules: [forecast](../modules/forecast/README.md), purchase candidates (no module docs; legacy
+`apps/api/docs/application/forecast/rm/`)
+
+## Change brief
+
+- Today, only the Purchase Draft sheet (`CandidateWorkOrderPanel`) can approve a Work Order or
+  propose a correction. The Recommendation table shows one "Work Order" button and a correction
+  badge in the Material column.
+- Add the same Approve and Correction actions to the Recommendation table. The Purchase Draft
+  panel stays as it is (user decision 2026-10-23).
+- Split the Recommendation "Work Order" column into three columns: WO quantity, Correction
+  (quantity + reason), and WO status (`Belum ada`, `Pending`, `Koreksi`, `Approved`).
+- Color each row by WO status: left strip + light tint. Green = Approved, red (destructive) =
+  Koreksi, neutral = Pending or no WO (user decision 2026-10-23).
+- Non-goals: no PO approval status (PO `PurchaseApproval.decision`) in this table; no new
+  endpoint; no new permission key; no Prisma change; no change to the Purchase Draft panel.
+
+Design note:
+- **Approach.** Reuse the candidate endpoints
+  `POST|PUT|DELETE /purchase/po/candidates/<category>/:rm_slug/{work-order/approve,correction}`
+  and the hooks in `features/purchase/po/candidates/use.candidates.ts`. The Recommendation row
+  opens one dialog that renders the existing `CandidateWorkOrderPanel`, so the behavior is
+  identical (FA03 allows a cross-feature component and hook import).
+- **Permissions.** Unchanged. The backend checks `purchase:po:<category>:candidate-approve` and
+  `purchase:po:<category>:candidate-correction`. The UI gates with `poPermission(scope, ...)`.
+- **Data change.** None. Inspected models: `RMWorkOrder` (status `DRAFT|APPROVED`, `version`),
+  `RMRecommendationCorrection` (quantity, reason, version), `SupplierMaterial.is_preferred`.
+- **Contract change.** Add `purchase_category: "FRAGRANCE" | "IMPORT" | "LOCAL" | null` to
+  `ResponseRmPlanningSchema`. The frontend needs it to pick the candidate endpoint (see N1).
+- **Codebase findings.**
+  - `candidates.service.ts:312` `assertCandidateScope` accepts a row only when the RM has
+    exactly one preferred, non-deleted supplier whose bucket matches the URL category.
+  - `rm-planning.scope.shared.ts:280` `fetchPlanningGroupMap` already resolves that bucket
+    through `resolvePlanningGroup` (`rm-planning.utils.ts:92`). It then replaces it with
+    `TESTER` or a category fallback, so `planning.group` cannot select the endpoint.
+  - `candidate-work-order-panel.tsx` holds approve, save correction, and delete correction with
+    optimistic `expected_version` and the 409 message. Its hooks already invalidate
+    `forecastRmKeys.all`.
+  - `data-table-grid.tsx` styles only cells (`meta.getCellClassName(row)`); it has no row class.
+    The row color goes through `getCellClassName`, which the Recommendation columns already set.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | shared contract | `packages/shared/src/forecast/rm/rm-planning.schema.ts`, `packages/shared/src/forecast/rm/rm-planning.schema.test.ts` | `backend-dev-flow`, `backend-module` | H01 | `cd packages/shared && bun test src/forecast/rm` (new `purchase_category` case fails first); `bun run --cwd packages/shared gate` | – |
+| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.{scope,read,utils}.shared.ts` (only what N1 needs), `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.read.test.ts` | `backend-database`, `backend-testing` | A04, D03, N (no N+1) | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.scope.test.ts src/test/forecast/rm/rm-planning.read.test.ts` (FRAGRANCE/IMPORT/LOCAL, TESTER RM keeps its supplier bucket, 0 or 2 preferred → null; fails first) | T1 |
+| T3 | fe | logic | `apps/web/src/features/forecast/rm/recommendation-state.ts`, `apps/web/src/test/forecast/rm/recommendation-state.test.ts` | `frontend-api-client`, `frontend-testing` | FA04, FT02 | `bun run --cwd apps/web test:logic src/test/forecast/rm/recommendation-state.test.ts` (`workOrderReviewState`: none / pending / correction / approved; fails first) | T1 |
+| T4 | fe | ui | `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `apps/web/src/features/forecast/rm/components/recommendation-work-order-dialog.tsx` (new), `apps/web/src/features/forecast/rm/components/index.tsx`, `apps/web/src/test/forecast/rm/components/recommendation-columns.test.tsx`, `apps/web/src/test/forecast/rm/components/recommendation-work-order-dialog.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FA03, FU (DS tokens), DS-N01–N04, FS (permission gating) | `bun run --cwd apps/web test:ui src/test/forecast/rm/components` (3 split columns, row strip class per state, Approve/Koreksi button gated by `poPermission`, hidden when `purchase_category` is null or readOnly; fails first); `visual: /forecast/rm Rekomendasi` | T2, T3 |
+| T5 | docs | docs | `docs/modules/forecast/README.md`, `apps/api/docs/application/forecast/rm/README.md`, `docs/testing/forecast-rm-recommendation-fe-uit.md` | `module-documentation` | – | links resolve; UIT section "WO approval in Recommendation (2026-10-23)"; runs before the CODE review | T4 |
+
+Notes:
+- N1: `purchase_category` = the bucket of `resolvePlanningGroup(preferred)` mapped
+  `FFO→FRAGRANCE`, `FP_IMPORT→IMPORT`, `FP_LOCAL→LOCAL`, else `null`. It ignores the `TESTER`
+  override and the category fallback, so it equals what `assertCandidateScope` accepts. Read it
+  from the same `supplierMaterial.findMany` in `fetchPlanningGroupMap`; no extra query.
+- N2: State rule. No WO → `Belum ada` (neutral, no strip). `DRAFT` without correction quantity →
+  `Pending` (neutral strip). `DRAFT` with correction quantity → `Koreksi` (`border-destructive`
+  strip, `bg-destructive/5`). `APPROVED` → `Approved` (`border-success` strip, `bg-success/5`).
+  Approve and correction show only for `DRAFT`, like the panel.
+- N3: The strip goes on the first visible cell; the tint on every cell through
+  `getCellClassName`. Pinned cells keep their `--column-pin-tint` background, so the tint
+  sets that variable instead of `bg-*` on pinned cells. `data-table-grid.tsx` does not change.
+- N4: Remove `CorrectionBadge` from the Material column; the new Correction column replaces it.
+  The CSV/print `recommendation_correction` column does not change.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:opus-5.5 | `feature/recommendation-approval` | `packages/shared/src/forecast/rm/` | `apps/web/`, `apps/api/src/` |
+| be | claude:opus-5.5 | `feature/recommendation-approval` | `apps/api/src/modules/application/forecast/rm/internal/`, `apps/api/src/test/forecast/rm/` | `apps/web/`, `packages/` |
+| fe | claude:opus-5.5 | `feature/recommendation-approval` | `apps/web/src/features/forecast/rm/`, `apps/web/src/test/forecast/rm/` | `apps/api/`, `packages/`, `apps/web/src/features/purchase/` |
+| docs | claude:opus-5.5 | `feature/recommendation-approval`, after T4 | `docs/modules/forecast/`, `apps/api/docs/application/forecast/rm/`, `docs/testing/forecast-rm-recommendation-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:opus-5.5`
+- Doc reviewer: `none`
+- Main executor (contract + be): `claude:opus-5.5`
+- Parallel executors (fe, be-<module>, or `none`): `none`
+- Code reviewer: `codex:gpt-6.1-sol` (effort medium)
+- Review cap: `3`
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Contract SHA: `n/a` (inline, one branch)
+- Fork SHA (track worktrees start here): `n/a`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
