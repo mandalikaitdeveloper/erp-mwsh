@@ -302,33 +302,30 @@ const snapshot = async (offsetMs: number, usd: number, jpy: number | null = 110)
     createdSnapshotIds.push(row.id);
     return row;
 };
-class Rollback extends Error {}
 
 describe("approval rate lock", () => {
     const approver = actor(["purchase:po:import:approve"], approverEmail);
 
-    test("preview and approve lock the latest snapshot and recompute every IDR amount", async () => {
+    test("preview and approve lock the negotiated draft rate and keep the master snapshot for comparison", async () => {
         const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000, qty: 100, unitPrice: 2.5,
             charges: [{ label: "Freight", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }],
             terms: [{ percent_of_total: 50, due_date: new Date("2026-11-01") }, { percent_of_total: 50, due_date: new Date("2026-12-01") }] });
         const snap = await snapshot(60_000, 16000);
         const preview = await previewPurchaseOrderApproval(slug, approver);
-        expect(preview).toMatchObject({ version: 2, exchange_rate: 16000, exchange_rate_history_id: snap.id, subtotal_amount: 250, subtotal_amount_idr: 4_000_000, total_amount: 275, total_amount_idr: 4_400_000, draft_total_amount_idr: 4_125_000, stale: false });
-        const po = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: snap.id }, approver, approverEmail);
-        expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 16000, exchange_rate_history_id: snap.id, rate_locked: true, total_amount_idr: preview.total_amount_idr, subtotal_amount_idr: preview.subtotal_amount_idr });
-        expect(po.items?.[0]).toMatchObject({ unit_price: 2.5, ordered_qty: 100, unit_price_idr: 40000, line_total: 250, line_total_idr: 4_000_000 });
-        expect(po.charges?.[0]).toMatchObject({ amount: 25, amount_idr: 400_000 });
-        expect(po.payment_terms?.map((term) => term.amount_idr)).toEqual([2_200_000, 2_200_000]);
+        expect(preview).toMatchObject({ version: 2, exchange_rate: 15000, exchange_rate_history_id: snap.id, subtotal_amount: 250, subtotal_amount_idr: 3_750_000, total_amount: 275, total_amount_idr: 4_125_000, draft_total_amount_idr: 4_125_000, stale: false });
+        const po = await approvePurchaseOrder(slug, { expected_version: 2 }, approver, approverEmail);
+        expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 15000, exchange_rate_history_id: snap.id, rate_locked: true, total_amount_idr: preview.total_amount_idr, subtotal_amount_idr: preview.subtotal_amount_idr });
+        expect(po.items?.[0]).toMatchObject({ unit_price: 2.5, ordered_qty: 100, unit_price_idr: 37500, line_total: 250, line_total_idr: 3_750_000 });
+        expect(po.charges?.[0]).toMatchObject({ amount: 25, amount_idr: 375_000 });
+        expect(po.payment_terms?.map((term) => term.amount_idr)).toEqual([2_062_500, 2_062_500]);
     });
 
-    test("rejects a stale previewed snapshot with 409 and persists nothing", async () => {
+    test("an approve body from the previous build with a moved snapshot id is accepted and ignored", async () => {
         const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000 });
         const first = await snapshot(60_000, 16000);
-        await snapshot(120_000, 16100);
-        await expect(approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: first.id }, approver, approverEmail))
-            .rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_EXCHANGE_RATE_CHANGED" });
-        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } });
-        expect([po.status, po.exchange_rate_history_id]).toEqual(["PENDING_APPROVAL", null]);
+        const newest = await snapshot(120_000, 16100);
+        const po = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: first.id }, approver, approverEmail);
+        expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 15000, exchange_rate_history_id: newest.id });
     });
 
     test("JPY falls back to the latest snapshot with JPY", async () => {
@@ -342,17 +339,22 @@ describe("approval rate lock", () => {
         const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000 });
         await snapshot(60_000, 16000, 108);
         const newest = await snapshot(120_000, 16100, null);
-        expect(await previewPurchaseOrderApproval(slug, approver)).toMatchObject({ exchange_rate_history_id: newest.id, exchange_rate: 16100 });
+        expect(await previewPurchaseOrderApproval(slug, approver)).toMatchObject({ exchange_rate_history_id: newest.id, exchange_rate: 15000 });
     });
 
-    test("no snapshot with a positive rate for the currency → 400 unavailable", async () => {
-        let outcome: unknown;
-        await prisma.$transaction(async (tx) => {
-            await tx.exchangeRateHistory.updateMany({ data: { jpy_sell: null } });
-            outcome = await resolveApprovalRate(tx, "JPY").catch((error: unknown) => error);
-            throw new Rollback();
-        }).catch((error: unknown) => { if (!(error instanceof Rollback)) throw error; });
-        expect(outcome).toMatchObject({ statusCode: 400, code: "PURCHASE_EXCHANGE_RATE_UNAVAILABLE" });
+    test("no master snapshot for the currency still approves at the draft rate with a null snapshot", async () => {
+        const slug = await seedPendingPo("IMPORT", { currency: "JPY", exchangeRate: 105, qty: 10, unitPrice: 300 });
+        // Serial suite: hide every JPY master rate, then restore it.
+        const saved = await prisma.exchangeRateHistory.findMany({ where: { jpy_sell: { not: null } }, select: { id: true, jpy_sell: true } });
+        await prisma.exchangeRateHistory.updateMany({ where: { id: { in: saved.map((row) => row.id) } }, data: { jpy_sell: null } });
+        try {
+            const preview = await previewPurchaseOrderApproval(slug, approver);
+            expect(preview).toMatchObject({ exchange_rate: 105, exchange_rate_history_id: null, fetched_at: null, stale: false, total_amount_idr: 315_000 });
+            const po = await approvePurchaseOrder(slug, { expected_version: 2 }, approver, approverEmail);
+            expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 105, exchange_rate_history_id: null, total_amount_idr: 315_000 });
+        } finally {
+            for (const row of saved) await prisma.exchangeRateHistory.update({ where: { id: row.id }, data: { jpy_sell: row.jpy_sell } });
+        }
     });
 
     test("IDR locks rate 1 with null snapshot", async () => {
@@ -363,17 +365,13 @@ describe("approval rate lock", () => {
         expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 1, exchange_rate_history_id: null, rate_locked: true });
     });
 
-    test("exchange_rate_date is the Asia/Jakarta day of the locked snapshot", async () => {
+    test("exchange_rate_date keeps the date of the negotiated draft rate", async () => {
         const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000 });
-        // 22:30 UTC is 05:30 WIB on the next calendar day; keep it in the future so it is the latest snapshot.
-        const fetchedAt = new Date(Date.now() + 2 * 86_400_000);
-        fetchedAt.setUTCHours(22, 30, 0, 0);
-        const snap = await prisma.exchangeRateHistory.create({ data: { usd_sell: 16000, cny_sell: 2200, eur_sell: 17500, jpy_sell: 110, fetched_at: fetchedAt } });
-        createdSnapshotIds.push(snap.id);
-        await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: snap.id }, approver, approverEmail);
+        const draft = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { exchange_rate_date: true } });
+        await snapshot(60_000, 16000);
+        await approvePurchaseOrder(slug, { expected_version: 2 }, approver, approverEmail);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } });
-        const nextUtcDay = new Date(fetchedAt.getTime() + 86_400_000).toISOString().slice(0, 10);
-        expect(po.exchange_rate_date?.toISOString().slice(0, 10)).toBe(nextUtcDay);
+        expect(po.exchange_rate_date?.toISOString()).toBe(draft.exchange_rate_date?.toISOString());
     });
 
     test("stale flag uses the 26h threshold", () => {
@@ -385,12 +383,12 @@ describe("approval rate lock", () => {
     test("after ORDERED, a newer snapshot and master price change leave the PO untouched", async () => {
         const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000, qty: 10, unitPrice: 3 });
         const snap = await snapshot(60_000, 16000);
-        const approved = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: snap.id }, approver, approverEmail);
+        const approved = await approvePurchaseOrder(slug, { expected_version: 2 }, approver, approverEmail);
         await snapshot(120_000, 17000);
         await prisma.supplierMaterial.updateMany({ where: { supplier: { slug: approved.supplier.slug } }, data: { unit_price: 9 } });
         const po = await detail(slug, systemActor);
-        expect(po).toMatchObject({ exchange_rate: 16000, exchange_rate_history_id: snap.id });
-        expect(po.items?.[0]).toMatchObject({ unit_price: 3, unit_price_idr: 48000 });
+        expect(po).toMatchObject({ exchange_rate: 15000, exchange_rate_history_id: snap.id });
+        expect(po.items?.[0]).toMatchObject({ unit_price: 3, unit_price_idr: 45000 });
     });
 
     test("preview route requires the approve key", async () => {
