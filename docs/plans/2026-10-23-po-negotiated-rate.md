@@ -173,3 +173,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix | A-F1, A-F2 | cc/claude-opus-5-5 | → eb2d9a6c | `bun test --serial src/test/purchase/po/amend src/test/purchase/po/suppliers src/test/purchase/po/candidates` | 0 | 52 + 70 pass (A-F1 red first) |
 | fix | A-F3 | cc/claude-opus-5-5 | → 6d470d12 | migration `20261023200000_purchase_candidate_draft_idempotency` on flamboyan_test; `src/test/purchase`; `test:migration` file | 0 | 523 pass; migration 2 pass (replay/race red first) |
 | fix | B-F1–F7, A-F4 | cc/claude-opus-5-5 | → 954eb110 | `test:logic src/test/purchase/po src/test/lib`; `test:ui src/test/purchase/po`; web tsc | 0 | 296 logic, 282 ui (new tests red first) |
+| CODE r2 | – | codex:gpt-6.1-sol medium | 79f02ec8 | codex exec -s read-only (slices A, B) | 0 | REVISE: A F1–F4, B F1 (`…-code-branch-r2.md`) |
+| fix | r2 A-F1..F4 | cc/claude-opus-5-5 | → f5e7be99 | `bun test --serial src/test/purchase/po/suppliers src/test/purchase/po/candidates`; shared candidates | 0 | 74 pass; 12 shared (red first; A-F3 mutation-checked) |
+| fix | r2 B-F1 | cc/claude-opus-5-5 | → 6e4cc939 | `test:ui src/test/purchase/po/candidates`; `test:logic src/test/purchase/po/candidates`; web tsc | 0 | 72 ui, 44 logic (red first) |
