@@ -66,7 +66,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, 2026-10-23)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
@@ -80,8 +80,8 @@ Notes:
 - Team mode: solo
 - Contract SHA: `n/a`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `d6fe1b11` (main)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): fe only, Vitest; no database, no Redis
 
 ## Ledger
 
