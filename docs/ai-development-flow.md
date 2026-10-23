@@ -353,9 +353,12 @@ reply does not mean that a worker failed: check its status before you launch it 
 | Three failed fixes for one problem | Stop and question the design with the user |
 
 Every failure in this table, every accepted finding of another model's review, and every user
-correction ends in a lesson (`lessons-learned`). A lesson is one rule in `docs/lessons/`, moved
-into the skill, rule, or check where the next agent meets it. `branch-finish` §3 checks that each
-incident of the branch has one. Lessons are repo files, so every agent and model family reads them.
+correction ends in a lesson (`lessons-learned`), written in the commit of its fix (L032). A lesson
+is one rule in `docs/lessons/`, moved into the skill, rule, or check where the next agent meets it.
+`branch-finish` §3 checks that each incident of the branch has one. Every execution ends with the
+`Lessons:` close-out line. Past 15 active lessons, a separate `docs/` branch folds the rules into
+their owner skills (`lessons-learned` → Fold). Lessons are repo files, so every agent and model
+family reads them.
 
 ## 8.1 Scratch files and probes
 

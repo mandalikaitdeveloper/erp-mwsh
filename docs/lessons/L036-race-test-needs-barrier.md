@@ -5,11 +5,11 @@ Keywords: race, Promise.all, barrier, lock, T07, mutation
 
 ## Symptom
 
-CODE r3 F1: the cross-supplier idempotency test sent two requests with `Promise.all` and passed. If the second request read the key after the first committed, the code without the key lock also returned `[201, 409]`, so the test proved nothing.
+CODE r3 F1: the cross-supplier idempotency test sent two requests with `Promise.all` and passed. The second request could read the key after the first committed. Then the code without the key lock also returned `[201, 409]`, and the test proved nothing.
 
 ## Cause
 
-`Promise.all` starts requests together but does not make them overlap inside the critical section. A race test needs a barrier that holds both requests in flight, and a mutation check (L009) to show it fails without the guard.
+`Promise.all` starts requests together but does not make them overlap inside the critical section. A race test needs a barrier that holds both requests in flight. A mutation check (L009) then shows that it fails without the guard.
 
 ## Rule
 

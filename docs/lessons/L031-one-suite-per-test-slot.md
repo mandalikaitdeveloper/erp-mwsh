@@ -5,7 +5,7 @@ Keywords: bun test, parallel, test database, REDIS_DB, setup, unique constraint,
 
 ## Symptom
 
-The full API suite ran in the background. The author started a targeted `bun test` and a mutation check against the same `flamboyan_test` database. The targeted run failed in `src/test/setup.ts` ("Unique constraint failed on the fields: (`id`)" for the test account), and the full suite reported two failures in unrelated files.
+The full API suite ran in the background. The author started a targeted `bun test` and a mutation check against the same `flamboyan_test` database. The targeted run failed in `src/test/setup.ts`: "Unique constraint failed on the fields: (`id`)" for the test account. The full suite reported two failures in unrelated files.
 
 ## Cause
 

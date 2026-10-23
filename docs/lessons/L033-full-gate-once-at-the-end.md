@@ -5,11 +5,11 @@ Keywords: gate, frontend-verify, backend-verify, test:ui, bounded, slow
 
 ## Symptom
 
-The agent ran the full web gate four times on one branch. The last run added all 1165 UI tests and passed the 10-minute tool timeout. The user asked: "kenapa kok selalu melakukan gate:web?"
+The agent ran the full web gate four times on one branch. The last run added all 1165 UI tests and passed the 10-minute tool timeout. The user asked why the web gate always ran ("kenapa kok selalu melakukan gate:web").
 
 ## Cause
 
-The agent re-ran the broad gate after each batch of fixes to feel safe. `docs/conventions/testing-policy.md` (bounded verification) asks for affected tests while working and one full gate at the end. More review rounds were still coming, so each full run was thrown away.
+The agent re-ran the broad gate after each batch of fixes to feel safe. `docs/conventions/testing-policy.md` (bounded verification) asks for affected tests while working. It asks for one full gate at the end. More review rounds were still coming, so each full run was thrown away.
 
 ## Rule
 

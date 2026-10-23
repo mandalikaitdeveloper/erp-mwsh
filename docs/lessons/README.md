@@ -3,13 +3,15 @@
 Mistakes and incidents that must not repeat, one rule each. Written by the `lessons-learned`
 skill; read before work starts (`feature-context-load`, the dev-flow preflights, `bug-fix`, and
 every cross-model review). Each lesson also lives where the next agent meets it: a skill step, a
-rule row, a template, or a check. This index is the map.
+rule row, a template, or a check. This index is the map. A row with status `folded → <file>`
+has no entry file any more: its rule now lives in that file (`lessons-learned` → Fold).
 
 L001 to L011 were adopted from an earlier project and keep only the rules that apply to this
 stack. They describe this repo only; ignore any other project.
 
 Find: `bun .agents/skills/lessons-learned/scripts/lessons.ts find <keyword> ...`
 Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
+Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts audit`
 
 ## Index
 
@@ -40,7 +42,7 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L023 | 2026-10-22 | process | Before a data step, state the exact target database (dev, test, or production) and never assume one. | database, production, dev, env, target | active |
 | L024 | 2026-10-22 | tooling | Run the API build in a new worktree before the web typecheck; missing dist gives false errors. | typecheck, worktree, dist, rpc, baseline | active |
 | L025 | 2026-10-22 | process | Inspect a worker after 15 minutes without commit, file change, or output; relaunch only a proven stall. | worker, stall, heartbeat, agy, background | active |
-| L026 | 2026-10-22 | process | Before you add two stock sources into one number, ask where a received item is booked and how it moves between them. | stock, paired, FG, RM, tester, anchor, BR8, double count | active |
+| L026 | 2026-10-22 | process | Before you sum two stock sources, ask where a received item is booked and how it moves. | stock, paired, FG, RM, tester, anchor, BR8, double count | active |
 | L027 | 2026-10-22 | frontend | In a jsdom test with a long option list, wait on the option count before a role query by name. | jsdom, findByRole, timeout, vitest, option, slow | active |
 | L028 | 2026-10-23 | tooling | When a build reads a gitignored env file, list it as a Turbo task input and its vars as env. | turbo, cache, env, vite, build, inputs | active |
 | L029 | 2026-10-23 | backend | Run targeted API tests with the package timeout: `bun test --serial --timeout 60000 <files>`. | bun test, timeout, hook, remote, test database, flaky | active |

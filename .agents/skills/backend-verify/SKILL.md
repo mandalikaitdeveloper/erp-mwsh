@@ -101,7 +101,12 @@ Backend verification:
 - migration-test ⏭️ not requested (no migration change)
 - bun audit ⏭️ no dependency change
 - T09: manual N+1 review of supplier.list — no query in a loop
+Lessons: none — no incident in this session (lessons.ts check ✅)
 ```
 
 If any step failed or could not run (Postgres or Redis down, no `.env.test`, no install), put
 that in the first line and do not call the work done.
+
+The `Lessons:` line is the close-out of the execution (`lessons-learned` → Close-out). Run it
+after the gate, every time, also for docs-only work. Add `Fold due: N active lessons` when the
+check warns.

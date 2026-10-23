@@ -5,7 +5,7 @@ Keywords: strict, response, schema, H06, old-client, contract
 
 ## Symptom
 
-PLAN r2 F2: the plan added `master_exchange_rate` to `ResponsePurchaseOrderApprovalPreviewSchema`, which is `.strict()`. An open tab of the previous web build parses the preview with that strict schema (`apps/web/src/features/purchase/po/po.service.ts:155`), so the preview fails and approve stays disabled.
+PLAN r2 F2: the plan added `master_exchange_rate` to `ResponsePurchaseOrderApprovalPreviewSchema`, which is `.strict()`. An open tab of the previous web build parses the preview with that strict schema (`apps/web/src/features/purchase/po/po.service.ts:155`). The preview then fails, and approve stays disabled.
 
 ## Cause
 

@@ -122,6 +122,7 @@ reviewer sees a fix that already passes the gate. Both review gates apply, in th
 
 ## 8. Report
 
+Run the `lessons-learned` close-out before the report. The report ends with its `Lessons:` line.
 With the verify output from §7 in hand, report:
 
 ```markdown
@@ -133,7 +134,7 @@ Verification: <verify report>
 Security: <findings and dispositions, or "none — checked: <what>">
 Review: <docs/reviews/... file and verdict, or "none (user decision)">
 Related risks: <sibling cases not covered, if any>
-Lesson: <L0NN (`lessons-learned`), or "none — <reason: a one-step slip, a product decision>">
+Lessons: <L0NN[, L0NN] | none — <reason: a one-step slip, a product decision>>
 ```
 
 ## Stop rules
