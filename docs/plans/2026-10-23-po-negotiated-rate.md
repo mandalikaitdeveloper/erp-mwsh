@@ -147,8 +147,8 @@ Notes:
 - Team mode: `solo`
 - Contract SHA: `n/a` (inline, no parallel tracks)
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `0653b9bd` (main)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): one track inline; dev DB from `apps/api/.env` (remote, not used by tests), test DB `flamboyan_test` on 127.0.0.1, `REDIS_DB=1`, API 3000, Vite 3001
 
 ## Ledger
 
@@ -156,3 +156,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| PLAN r1 | – | codex:gpt-6.1-sol medium | 5f4cc0c6 | codex exec -s read-only | 0 | REVISE, F1–F3 accepted (`docs/reviews/2026-10-23-po-negotiated-rate-plan-r1.md`) |
+| PLAN r2 | – | codex:gpt-6.1-sol medium | e914f12a | codex exec -s read-only | 0 | REVISE, F1–F2 accepted (`…-plan-r2.md`) |
+| PLAN r3 | – | codex:gpt-6.1-sol medium | 03e59a76 | codex exec -s read-only | 0 | APPROVED (`…-plan-r3.md`) |
+| contract | T1 | cc/claude-opus-5-5 | 03e59a76 → d1d4ea0f | `bun test src/purchase`; `bun run --cwd packages/shared gate` | 0 | 152 pass; gate 900 pass (after `3fef1121` fixed a main typecheck error) |
