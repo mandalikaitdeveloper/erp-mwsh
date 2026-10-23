@@ -311,6 +311,7 @@ Within `suppliers[]`, `currency` is `IDR | USD | CNY | EUR`; `min_buy` and `lead
 |---|---|
 | IDR | `{ supplier_slug: string, qty: number, unit_price: number, currency: "IDR" }` |
 | Foreign | `{ supplier_slug: string, qty: number, unit_price: number, currency: "USD" \| "CNY" \| "EUR", exchange_rate: number, exchange_rate_date: ISO date string }` |
+| Both | `idempotency_key: UUID` (2026-10-23), one per dialog open; a replay of the same payload returns the first draft (no qty change), another payload under the key is 409 `IDEMPOTENCY_CONFLICT` |
 
 The 201 response is the complete `ResponsePurchaseOrderDTO`, parsed by `ResponsePurchaseOrderSchema`. Unknown request fields, stringified numbers, missing foreign exchange fields, and exchange fields on the IDR variant are rejected with 400.
 
