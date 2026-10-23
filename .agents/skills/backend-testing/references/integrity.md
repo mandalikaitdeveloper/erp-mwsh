@@ -44,7 +44,8 @@ for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchOb
 ## Race — Pattern B: deterministic held-lock race (T07)
 
 Parallel calls can finish in order by luck. Hold the row lock in a test transaction, start the
-calls, wait until Postgres shows them waiting, then release. Source:
+calls, wait until Postgres shows them waiting, then release. Prove the test by removing the guard
+once: it must fail (L036, L009). Source:
 `src/test/inventory/fg/stock/stock.service.test.ts`.
 
 ```ts

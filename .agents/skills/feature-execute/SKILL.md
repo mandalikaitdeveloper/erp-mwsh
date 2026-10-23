@@ -63,7 +63,7 @@ Stop before any code when one of these fails:
    change.
 
 One controller owns each Postgres database and `REDIS_DB` pair (a test slot). Never run two
-suites against the same pair at the same time, even when the code ownership is disjoint.
+suites against the same pair at the same time, even when the code ownership is disjoint (L031).
 Before you stop a runner, stop its child processes too, and confirm that they exited.
 
 ## 3. Task loop

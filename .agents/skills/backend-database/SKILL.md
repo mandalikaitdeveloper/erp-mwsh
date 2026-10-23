@@ -49,7 +49,7 @@ bunx prisma migrate dev
 bunx prisma migrate status                                           # nothing pending, no drift
 ```
 
-**MUST: read every generated `migration.sql` before you apply or commit it.** Delete every
+**MUST: read every generated `migration.sql` before you apply or commit it (L014).** Delete every
 `DROP INDEX`, `DROP CONSTRAINT`, or other drop that your change did not intend. Prefer
 `--create-only`, so you can read the file before it runs. Known drift: two raw-SQL indexes exist
 in the migrations but not in `schema.prisma`, so every `migrate dev` proposes to drop them:

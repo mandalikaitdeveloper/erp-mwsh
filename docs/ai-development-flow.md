@@ -267,7 +267,7 @@ The API reads `apps/api/.env`. Under `NODE_ENV=test`, `bun test` also loads `app
 
 | Resource | Rule |
 |---|---|
-| Postgres | One development database (`.env`) and one test database (`.env.test`) per worktree, and the two `DATABASE_URL` values differ. A track worktree never points `.env` at the developer's own development database (`orchestrator` O5). Migrations run only against these databases. The test database name must contain `_test`: `assertCurrentTestEnvironment()` (`apps/api/src/test/test-environment.ts`) refuses any other name and the development database. The main checkout tests use `flamboyan_test`; a track worktree uses its own, for example `flamboyan_test_be` |
+| Postgres | One development database (`.env`) and one test database (`.env.test`) per worktree, and the two `DATABASE_URL` values differ. A track worktree never points `.env` at the developer's own development database (`orchestrator` O5). Migrations run only against these databases. The test database name must contain `_test`: `assertCurrentTestEnvironment()` (`apps/api/src/test/test-environment.ts`) refuses any other name and the development database. The main checkout tests use `flamboyan_test`; a track worktree uses its own, for example `flamboyan_test_be`. Before any data step, name the target database (dev, test, or production) and confirm it (L023) |
 | Prisma CLI | `prisma.config.ts` loads only `.env`, not `.env.test`. Pass the test `DATABASE_URL` inline to every Prisma CLI command for a test database. `bun run test:setup` always migrates `flamboyan_test`; a track worktree runs `DATABASE_URL=<its test url> bunx prisma migrate deploy` from `apps/api` instead |
 | Redis | One database index per worktree in `REDIS_DB` (`REDIS_HOST`, `REDIS_PORT` stay the same). The test guard refuses a test `REDIS_DB` equal to the development `REDIS_DB` in `apps/api/.env`, because `flushRedis()` clears it. The main checkout uses its `.env` value for development and 2 for tests; track worktrees use 3 and up, one each. Under `NODE_ENV=test`, BullMQ queue names get the `test-` prefix (`src/config/queue.ts`) |
 | One runner per pair | One test runner at a time per Postgres database and Redis index pair. `src/test/setup.ts` resets both before and after the run. Record the owner and the command in the plan ledger before the run starts. Stop the runner and its child processes before you start a new one |
@@ -369,6 +369,9 @@ scratch in `/tmp/<topic>/` or `.design-board/`, and point the tool at it. Never 
 a whole-tree `git restore` on a product path. This rule applies to every CLI, also where no
 permission rule refuses the command. A cleanup that needs a product-path delete is a sign the
 probe was in the wrong place. Verify the target before any delete.
+
+- Edit multi-line or quoted text with a Python script that asserts one exact match; never `sed` (L008).
+- Wait for a file or a process with one background `until` loop; never chain `sleep` calls (L011).
 
 ## 8.2 No hooks
 

@@ -88,7 +88,8 @@ bun run check:arch                                               # architecture 
 bun run --cwd ../../packages/shared test                         # contract tests
 ```
 
-Run the affected files while you work; run the full suite once in `backend-verify`. Never `.skip`,
+Run the affected files while you work, with the package timeout:
+`bun test --serial --timeout 60000 <files>` (L029). Run the full suite once in `backend-verify`. Never `.skip`,
 `.only`, `.todo`, or weaken a test to get green (T05).
 
 ## Sandbox and local services

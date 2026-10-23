@@ -194,7 +194,7 @@ in the approved commit (flow §7). Then run the whole-branch CODE review loop on
   accept `succeeded`.
 - An empty wait or a silent process is not a failure. Inspect the worker before you retry,
   launch a duplicate, or take over its work.
-- **Heartbeat.** While a worker runs, check it every 15 minutes: a new commit, a changed file in
+- **Heartbeat (L025).** While a worker runs, check it every 15 minutes: a new commit, a changed file in
   its worktree, or new output in `$OUT`. After 15 minutes with none of these, inspect it at once
   (`references/transports.md` §2 → Heartbeat). Stop and relaunch it only when the inspection proves
   a stall (`transports.md` → Heartbeat step 4); a running child process or a waiting model reply is

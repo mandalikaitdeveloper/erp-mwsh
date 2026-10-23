@@ -375,7 +375,7 @@ to `references/` or `templates/` so agents load only what the task needs.
 After an edit to `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or
 `docs/ai-development-flow.md`, start a new agent session before you use the changed text. A
 running session keeps the text it loaded first (the 2026-10-20 flow trial ran a stale
-`feature-design`). This applies to workers and reviewers too: launch them after the commit.
+`feature-design`). This applies to workers and reviewers too: launch them after the commit (L013).
 
 | Skill                      | Use for                                                                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
