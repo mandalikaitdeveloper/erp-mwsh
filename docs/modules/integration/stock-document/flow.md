@@ -126,6 +126,8 @@ The order extends the contract in `apps/api/src/lib/stock-ledger.ts:46`. Every p
 
 An assignment change and a posting at the same outlet therefore never both commit, and two documents never deadlock on an FG row.
 
+FG clean trash follows the same order: it locks the FG rows (step 3) before it reads the movement history. Every FG writer (import, adjust, reject, QC handover, stock documents) holds the FG row lock while it writes a movement. So clean either waits and then sees the new movement, or deletes the FG before the writer starts; the writer then finds no FG and fails.
+
 ## Jobs and cross-module calls
 
 | Name | Caller → callee | Trigger | Lock / idempotency key | Retry | Status |
@@ -134,7 +136,7 @@ An assignment change and a posting at the same outlet therefore never both commi
 | Ledger options | `postStockEntries` gains an idempotency key per entry, a batch insert of movements, and a negative-balance option (string union, G09) | each posting | unchanged | — | planned |
 | Writer guard | inventory FG import, adjust, reject → read `integration_stock_locations` (direct query, no service import, A02) | each FG write at an outlet | outlet `FOR SHARE` | — | planned |
 | Outlet guards | outlet soft delete → active assignment (409); outlet clean → skip outlets with an assignment row or a document | delete, clean trash | outlet `FOR UPDATE`; FK `Restrict` | — | planned |
-| FG clean guard | inventory FG clean → skip FG with an FG stock movement or a document line (batch query on `[entity_type, entity_id]`) | clean trash | FK `Restrict` | — | planned |
+| FG clean guard | inventory FG clean → in one transaction: lock the finalized-forecast rows (existing), then every trashed FG row `FOR UPDATE` in id order, then read the movement history (batch query on `[entity_type, entity_id]`) and the document lines, then delete only FG without history | clean trash | FG `FOR UPDATE` (lock order step 3); FK `Restrict` | — | planned |
 | Negative check on remove | integration-client service → read the current `fg_stocks` rows of the outlet | remove assignment | outlet `FOR UPDATE` | — | planned |
 | Readers | integration outlet stock, outlet stock view, FG stock list → `qty <> 0` instead of `qty > 0` (BR19); forecast opening stock unchanged | each read | — | — | planned |
 

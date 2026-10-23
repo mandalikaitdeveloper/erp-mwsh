@@ -76,7 +76,7 @@ Out of scope:
 | BR14 | One transaction per document: header, lines, movements, and balances commit together or not at all. | service | planned |
 | BR15 | The server sets the actor `integration:<client code>`, the period, the posting group, and the applied delta. `qty_before`, `qty_after` (except for opening), prices, `tenders`, `customer_ref`, `flags`, `refund_of_movement_id`, `expected_qty`, and `source` are stored as information. They never change a balance. Unknown body fields are ignored. | service | planned |
 | BR16 | `tenders` is allowed only on `sale` and `refund`; otherwise 422. A document has 1 to 200 lines. The body limit is 512 KB (413). | shared schema + route | planned |
-| BR17 | FG clean trash keeps every FG that has an FG stock movement from any source, or a document line (K5). Outlet clean trash keeps every outlet that has an assignment row or a document. Moving an outlet with an active assignment to trash answers 409 `OUTLET_INTEGRATION_ASSIGNED`. | inventory and outlet services + FK Restrict | planned |
+| BR17 | FG clean trash keeps every FG that has an FG stock movement from any source, or a document line (K5). It locks the FG rows before it reads that history ([flow.md#lock-order](flow.md#lock-order)). Outlet clean trash keeps every outlet that has an assignment row or a document. Moving an outlet with an active assignment to trash answers 409 `OUTLET_INTEGRATION_ASSIGNED`. | inventory and outlet services + FG lock + FK Restrict | planned |
 | BR18 | Each applied document writes one activity log row with the actor `integration:<client code>`. A replay writes none. Assignment add and remove write a row with the admin email. | controllers | planned |
 | BR19 | Readers show every nonzero balance, negative included: the integration outlet stock list (without `fg_codes`) returns `qty <> 0`; the outlet stock view hides only `qty = 0` by default; the FG stock list condition filter keeps `qty <> 0`. | outlet-stock, outlet stock, FG stock services | planned |
 
@@ -96,7 +96,7 @@ Out of scope:
 | AC10 | Given a `refund` whose sale has not arrived, then it applies on its own. | service test |
 | AC11 | Given the client detail page, when the admin searches an outlet, adds it, and removes it, then the paged list updates. A user with only read permission sees no buttons. The scope label shows "Dokumen stok (tulis)". | web UI test + visual |
 | AC12 | Given FG-001 GOOD −1 at MKG, then it appears in the integration outlet stock list, in the outlet stock view by default, and in the FG stock list filtered by GOOD. | route tests |
-| AC13 | Given a trashed FG with an import movement, then FG clean keeps it. Given a trashed outlet with an assignment row, then outlet clean keeps it and deletes the others. Moving MKG to trash while assigned answers 409. | service tests |
+| AC13 | Given a trashed FG with an import movement, then FG clean keeps it. Given an import that holds the FG lock while clean starts, then clean waits, sees the new movement after the commit, and keeps the FG. Given a trashed outlet with an assignment row, then outlet clean keeps it and deletes the others. Moving MKG to trash while assigned answers 409. | service tests + deterministic race test |
 
 ## Abuse cases
 
