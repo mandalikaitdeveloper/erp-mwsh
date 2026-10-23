@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ReactNode } from "react";
@@ -10,10 +10,11 @@ vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
 }));
 
-const permission = vi.hoisted(() => ({ adjust: true }));
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: () => permission.adjust }),
-}));
+const permission = vi.hoisted(() => ({ adjust: true, keys: new Set<string>() }));
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (key: string) => permission.adjust || permission.keys.has(key);
+    return { usePermissions: () => ({ has, hasAny: (keys: string[]) => keys.some(has), hasAll: (keys: string[]) => keys.every(has) }) };
+});
 const rowData: ResponseForecastRmDTO = {
     rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
     z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
@@ -43,11 +44,23 @@ const rowData: ResponseForecastRmDTO = {
 };
 
 const onEditNeed = vi.fn();
-function Table({ locked = false, correction = null }: { locked?: boolean; correction?: ResponseForecastRmDTO["recommendation_correction"] }) {
+const onReviewWorkOrder = vi.fn();
+type TableProps = {
+    locked?: boolean;
+    readOnly?: boolean;
+    correction?: ResponseForecastRmDTO["recommendation_correction"];
+    workOrder?: { status: "DRAFT" | "APPROVED"; quantity: number } | null;
+    purchaseCategory?: "FRAGRANCE" | "IMPORT" | "LOCAL" | null;
+};
+function Table({ locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL" }: TableProps) {
     const row: ResponseForecastRmDTO = {
         ...rowData,
         recommendation_correction: correction,
-        planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 },
+        work_order_status: workOrder?.status ?? null,
+        work_order_quantity: workOrder?.quantity ?? null,
+        work_order_id: workOrder ? 7 : null,
+        work_order_version: workOrder ? 2 : null,
+        planning: { source: "FG_BOM" as const, group: null, supplier_priority_valid: true, purchase_category: purchaseCategory, work_order_id: workOrder ? 7 : null, hidden_at: null, effective_horizon: 1, monthly: [{ month: 1, year: 2026, source_need: 0.5, override_need: 0.25, effective_need: 0.25, locked }], safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17, total_need: 0.25, total_need_two_months: 0.25, recommendation_quantity: 0.25 },
     };
     const columns = getRmRecommendationColumns({
         periods: [{ month: 1, year: 2026 }],
@@ -58,9 +71,11 @@ function Table({ locked = false, correction = null }: { locked?: boolean; correc
         onWorkOrder: vi.fn(),
         onEditHorizon: vi.fn(),
         onEditNeed,
+        onReviewWorkOrder,
+        readOnly,
     });
     const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
-    return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
+    return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id} className={cell.column.columnDef.meta?.getCellClassName?.(row.original, cell)}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
 }
 
 test("month labels live in headers while body quantities keep period-specific actions", () => {
@@ -101,21 +116,65 @@ test("keeps base outlet and total safety stock separate without recomputing reco
     expect(screen.getByTestId("recommendation").textContent).toBe("0,25Perlu beli");
 });
 
-test("no longer renders a correction column in the recommendation table", () => {
-    render(<Table />);
-    expect(screen.queryByTestId("recommendation_correction")).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: /Koreksi/ })).toBeNull();
-    expect(screen.queryByRole("status", { name: /usulan koreksi/i })).toBeNull();
-});
+describe("Work Order quantity, correction, and status columns", () => {
+    const correction = { quantity: 250, reason: "Buffer", version: 1, updated_by: null, updated_at: null };
+    beforeEach(() => { permission.adjust = true; permission.keys = new Set(); onReviewWorkOrder.mockClear(); });
 
-test("flags a Purchasing correction read-only in the pinned Material cell", () => {
-    render(<Table correction={{ quantity: 250, reason: "Buffer", version: 1, updated_by: null, updated_at: null }} />);
-    const cell = screen.getByTestId("rm_name");
-    expect(within(screen.getByTestId("workorder")).queryByRole("status")).toBeNull();
-    const badge = within(cell).getByRole("status", { name: "Ada usulan koreksi 250" });
-    expect(badge.textContent).toContain("Koreksi: 250");
-    expect(badge.getAttribute("title")).toBe("Buffer");
-    expect(within(cell).queryByRole("button", { name: /koreksi/i })).toBeNull();
+    test("splits the Work Order quantity, the correction, and the status into three columns", () => {
+        render(<Table workOrder={{ status: "DRAFT", quantity: 1200 }} correction={correction} />);
+        expect(screen.getByRole("columnheader", { name: "Qty WO" })).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: "Koreksi" })).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: "Status WO" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Buka Workorder 1.200" })).toBeTruthy();
+        expect(screen.getByTestId("recommendation_correction").textContent).toBe("250Buffer");
+        expect(screen.getByTestId("work_order_review").textContent).toContain("Koreksi");
+        // The correction moved out of the Material cell.
+        expect(within(screen.getByTestId("rm_name")).queryByRole("status")).toBeNull();
+    });
+
+    test.each([
+        { label: "Belum ada", workOrder: null, correction: null, strip: null },
+        { label: "Pending", workOrder: { status: "DRAFT" as const, quantity: 10 }, correction: null, strip: null },
+        { label: "Koreksi", workOrder: { status: "DRAFT" as const, quantity: 10 }, correction, strip: "destructive" },
+        { label: "Approved", workOrder: { status: "APPROVED" as const, quantity: 10 }, correction, strip: "success" },
+    ])("$label: status text and row color", ({ label, workOrder, correction: rowCorrection, strip }) => {
+        render(<Table workOrder={workOrder} correction={rowCorrection} />);
+        expect(within(screen.getByTestId("work_order_review")).getByText(label)).toBeTruthy();
+        const first = screen.getByTestId("rm_name").className;
+        const other = screen.getByTestId("moq").className;
+        if (strip) {
+            expect(first).toContain(`shadow-[inset_4px_0_0_var(--color-${strip})]`);
+            expect(other).toContain(`bg-${strip}/5`);
+            expect(other).not.toContain("shadow-[inset");
+        } else {
+            expect(first).not.toContain("shadow-[inset");
+            expect(other).not.toMatch(/bg-(success|destructive)\/5/);
+        }
+    });
+
+    test("a DRAFT opens the approval and correction dialog with the category permission", () => {
+        permission.adjust = false;
+        permission.keys = new Set(["purchase:po:local:candidate-correction"]);
+        render(<Table workOrder={{ status: "DRAFT", quantity: 10 }} />);
+        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }));
+    });
+
+    test("hides the action without a permission of the row category, without a category, when approved, or read-only", () => {
+        permission.adjust = false;
+        permission.keys = new Set(["purchase:po:import:candidate-approve"]);
+        const name = "Approve atau koreksi Work Order Kain Katun";
+        const view = render(<Table workOrder={{ status: "DRAFT", quantity: 10 }} />);
+        expect(screen.queryByRole("button", { name })).toBeNull();
+        permission.adjust = true;
+        view.rerender(<Table workOrder={{ status: "DRAFT", quantity: 10 }} purchaseCategory={null} />);
+        expect(screen.queryByRole("button", { name })).toBeNull();
+        expect(screen.getByTestId("work_order_review").textContent).toContain("Supplier prioritas belum valid");
+        view.rerender(<Table workOrder={{ status: "APPROVED", quantity: 10 }} />);
+        expect(screen.queryByRole("button", { name })).toBeNull();
+        view.rerender(<Table workOrder={{ status: "DRAFT", quantity: 10 }} readOnly />);
+        expect(screen.queryByRole("button", { name })).toBeNull();
+    });
 });
 
 function AnchorRoleTable({ row }: { row: ResponseForecastRmDTO }) {

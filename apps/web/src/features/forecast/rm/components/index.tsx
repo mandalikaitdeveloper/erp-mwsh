@@ -24,6 +24,7 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
+import { RecommendationWorkOrderDialog } from "./recommendation-work-order-dialog";
 import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
@@ -88,6 +89,7 @@ export function ForecastRmList() {
     const [horizonRow, setHorizonRow] = useState<ResponseForecastRmDTO | null>(null);
     const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
+    const [reviewSlug, setReviewSlug] = useState<string | null>(null);
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
@@ -172,7 +174,7 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.rm_slug, rm_name: row.rm_name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); } }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug) }) : getForecastRmColumns(options);
         },
         [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths],
     );
@@ -348,6 +350,12 @@ export function ForecastRmList() {
                 year={table.start_year}
                 onOpenChange={(open) => !open && setWorkOrderRow(null)}
                 onOpenHistory={() => setHistoryRow(workOrderRow)}
+            />
+            <RecommendationWorkOrderDialog
+                row={forecasts?.find((row) => row.rm_slug === reviewSlug) ?? null}
+                month={table.start_month}
+                year={table.start_year}
+                onOpenChange={(open) => !open && setReviewSlug(null)}
             />
             <WorkOrderHistoryDialog
                 row={historyRow}

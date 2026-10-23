@@ -176,8 +176,8 @@ describe("ForecastRmList", () => {
         await screen.findByText("RM-001");
         expect(screen.getByRole("heading", { name: "Rekomendasi FFO" })).toBeTruthy();
         const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
-        for (const label of ["Material", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Work Order"]) expect(headers.some(header => header?.includes(label))).toBe(true);
-        const positions = ["Material", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Work Order"].map(label => headers.findIndex(header => header?.startsWith(label)));
+        for (const label of ["Material", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Qty WO", "Koreksi", "Status WO"]) expect(headers.some(header => header?.includes(label))).toBe(true);
+        const positions = ["Material", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
         expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
