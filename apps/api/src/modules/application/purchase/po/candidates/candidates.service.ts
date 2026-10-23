@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
+import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import type {
@@ -72,23 +74,56 @@ export const listSuppliers = async (
   });
 };
 
+// Scope of an Add To PO key: the operation, the actor, and the category route it was sent to.
+const draftRequestScope = (category: CandidateCategory, actor: RequestUser): string =>
+  `candidate-draft:${category}:${actor.id}`.slice(0, 64);
+const hashDraftRequest = (rmSlug: string, body: RequestPurchaseRmCandidateDraftActionDTO): string => {
+  const { idempotency_key: _key, ...payload } = body;
+  return createHash("sha256").update(JSON.stringify({ rm_slug: rmSlug, ...payload })).digest("hex");
+};
+
 export const addToDraft = async (
   category: CandidateCategory,
   rmSlug: string,
   body: RequestPurchaseRmCandidateDraftActionDTO,
   actor: RequestUser,
   actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => {
+): Promise<{ data: ResponsePurchaseOrderDTO; replayed: boolean }> => {
   assertCategoryPermission(category, "write", actor);
   const supplierWhere = supplierWhereFor(category);
+  const key = { scope: draftRequestScope(category, actor), key: body.idempotency_key, hash: hashDraftRequest(rmSlug, body) };
   return withSupplierDraftLock(body.supplier_slug, async () => {
+    // The supplier lock serializes requests of one supplier, so a replay finds the first request's row here.
+    const replay = await findDraftRequest(key);
+    if (replay) return { data: ResponsePurchaseOrderSchema.parse(await poService.detailForWrite(replay, actor)), replayed: true };
     // Scope must be proven before detailForWrite, which skips the PO read-permission check.
     await prisma.$transaction((tx) => assertCandidateSupplierScope(
       tx, rmSlug, body.supplier_slug, supplierWhere,
       body.work_order_id, body.expected_work_order_version, body.month, body.year,
     ));
-    return addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhere);
+    try {
+      return { data: await addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhere, key), replayed: false };
+    } catch (error) {
+      // Same key sent under another supplier lock: the unique row of the winner decides.
+      if (!isPrismaUniqueError(error)) throw error;
+      const winner = await findDraftRequest(key);
+      if (!winner) throw error;
+      return { data: ResponsePurchaseOrderSchema.parse(await poService.detailForWrite(winner, actor)), replayed: true };
+    }
   });
+};
+
+type DraftRequestKey = { scope: string; key: string; hash: string };
+
+// Returns the PO slug of an earlier request with this key; another payload under the same key is 409.
+const findDraftRequest = async (key: DraftRequestKey): Promise<string | null> => {
+  const row = await prisma.purchaseCandidateDraftRequest.findUnique({
+    where: { idempotency_scope_idempotency_key: { idempotency_scope: key.scope, idempotency_key: key.key } },
+    select: { request_hash: true, po: { select: { slug: true } } },
+  });
+  if (!row) return null;
+  if (row.request_hash !== key.hash) throw new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
+  return row.po.slug;
 };
 
 export const approveWorkOrder = async (
@@ -366,7 +401,15 @@ const addCandidateToDraft = async (
   actorEmail: string,
   actor: RequestUser,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+  key: DraftRequestKey,
 ): Promise<ResponsePurchaseOrderDTO> => {
+    // The key row commits with the qty change in the draft write transaction, or not at all.
+    const hooks: poService.CandidateDraftHooks = {
+      assert: (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere, body.work_order_id, body.expected_work_order_version, body.month, body.year),
+      afterWrite: async (tx, poId) => {
+        await tx.purchaseCandidateDraftRequest.create({ data: { idempotency_scope: key.scope, idempotency_key: key.key, request_hash: key.hash, po_id: poId } });
+      },
+    };
     const supplier = await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { slug: true, currency: true } });
     // D4 (2026-10-23): a merge keeps the draft rate; the entered rate applies only to a new draft.
     const draft = supplier ? (await findMergeDrafts(prisma, rmSlug, [supplier.slug])).get(supplier.slug) ?? null : null;
@@ -384,7 +427,7 @@ const addCandidateToDraft = async (
           items: [{ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price,
             allocations: [{ work_order_id: body.work_order_id, allocated_qty: body.qty }] }],
         });
-      return ResponsePurchaseOrderSchema.parse(await poService.createDraft(createBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere, body.work_order_id, body.expected_work_order_version, body.month, body.year), actorEmail));
+      return ResponsePurchaseOrderSchema.parse(await poService.createDraft(createBody, actor, hooks, actorEmail));
     }
 
     const detail = await poService.detailForWrite(draft.slug, actor);
@@ -427,5 +470,5 @@ const addCandidateToDraft = async (
         payment_terms: (detail.payment_terms ?? []).map((term) => ({ percent_of_total: term.percent_of_total, due_date: term.due_date })),
         items,
       });
-    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, replaceBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere, body.work_order_id, body.expected_work_order_version, body.month, body.year), actorEmail));
+    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, replaceBody, actor, hooks, actorEmail));
 };

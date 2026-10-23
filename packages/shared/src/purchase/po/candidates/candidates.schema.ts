@@ -89,6 +89,8 @@ const CandidateDraftBase = {
   work_order_id: z.number().int().positive(), expected_work_order_version: z.number().int().positive(),
   month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
   unit_price: UnitPriceSchema,
+  // One key per dialog open: a replay returns the same draft without adding the qty again.
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
 };
 export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion("currency", [
   z.object({ ...CandidateDraftBase, currency: z.literal("IDR") }).strict(),

@@ -2575,11 +2575,18 @@ const assertFgDestinationItems = async (
     }
 };
 
+// Candidate Add To PO hooks, run inside the draft write transaction: `assert` before any write, `afterWrite`
+// after the PO rows are written (it records the idempotency key with the same commit).
+export type CandidateDraftHooks = {
+    assert: (tx: Prisma.TransactionClient) => Promise<void>;
+    afterWrite: (tx: Prisma.TransactionClient, poId: string) => Promise<void>;
+};
+
 export const createDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
         & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
-    candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
+    candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
@@ -2590,7 +2597,7 @@ export const createDraft = async (
         if (lockedSupplier.deleted_at !== null) {
             throw new NotFoundError("Supplier tidak ditemukan");
         }
-        await candidateScopeAssertion?.(tx);
+        await candidateHooks?.assert(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
         await assertFgDestinationItems(tx, destinationWarehouseId, [...rmsBySlug.values()].map((rm) => rm.id));
@@ -2685,6 +2692,7 @@ export const createDraft = async (
 
         await createItemsAndAllocationsBatch(tx, po.id, validated, actorEmail, exchangeRate);
         await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
+        await candidateHooks?.afterWrite(tx, po.id);
     });
 
     return resolveDetail(poSlug, actor, false);
@@ -3450,7 +3458,7 @@ export const replaceDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
         & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
-    candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
+    candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
@@ -3492,7 +3500,7 @@ export const replaceDraft = async (
                     [{ path: ["supplier_slug"], message: "Supplier pada draft tidak dapat diubah" }],
                 );
             }
-            await candidateScopeAssertion?.(tx);
+            await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             const poCurrency = body.currency ?? lockedSupplier.currency;
             const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
@@ -3618,6 +3626,7 @@ export const replaceDraft = async (
                 exchangeRate,
             );
             await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
+            await candidateHooks?.afterWrite(tx, po.id);
 
             return po.slug;
         })

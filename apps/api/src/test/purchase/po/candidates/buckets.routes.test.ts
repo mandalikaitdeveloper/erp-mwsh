@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
@@ -32,7 +33,8 @@ const forbiddenMessage = "Candidate access is not permitted";
 const workOrderFields = async (rmSlug: string) => {
   const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
   const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } });
-  return { work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026 };
+  // A fresh key per request; replay tests reuse a key on purpose.
+  return { work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026, idempotency_key: randomUUID() };
 };
 const clean = async () => {
   await prisma.loggingActivity.deleteMany({ where: { email: actor } });
@@ -224,6 +226,36 @@ describe("fragrance candidate scoped workflow", () => {
     expect(merged.status).toBe(201);
     const second = PoEnvelopeSchema.parse(await merged.json()).data;
     expect([second.slug, second.exchange_rate, second.items?.[0]?.ordered_qty]).toEqual([first.slug, 15800, 5]);
+  });
+
+  test("add-to-draft replay with the same key and payload returns the same draft without adding qty again (Codex r1 A-F3)", async () => {
+    const fields = await workOrderFields(fragranceRm);
+    const send = (requestBody: object) => app.request(addPath(fragranceRm), {
+      method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...requestBody }),
+    });
+    const first = await send(body(fragranceSupplier, 4));
+    expect(first.status).toBe(201);
+    const created = PoEnvelopeSchema.parse(await first.json()).data;
+    const replay = await send(body(fragranceSupplier, 4));
+    expect(replay.status).toBe(201);
+    const replayed = PoEnvelopeSchema.parse(await replay.json()).data;
+    expect([replayed.slug, replayed.items?.[0]?.ordered_qty, replayed.version]).toEqual([created.slug, 4, created.version]);
+    expect(await prisma.loggingActivity.count({ where: { email: actor, activity: "CREATE", description: { contains: fragranceRm } } })).toBe(1);
+
+    const conflict = await send(body(fragranceSupplier, 5));
+    expect(conflict.status).toBe(409);
+    expect((await conflict.json()).code).toBe("IDEMPOTENCY_CONFLICT");
+  });
+
+  test("parallel identical add-to-draft requests with one key apply the qty once", async () => {
+    const fields = await workOrderFields(fragranceRm);
+    const send = () => app.request(addPath(fragranceRm), {
+      method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...body(fragranceSupplier, 3) }),
+    });
+    const results = await Promise.all([send(), send(), send()]);
+    expect(results.map((result) => result.status)).toEqual([201, 201, 201]);
+    const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { supplier: { slug: fragranceSupplier }, status: "DRAFT" } } });
+    expect(item.ordered_qty.toNumber()).toBe(3);
   });
 
   test("add-to-draft never merges into a draft whose currency differs from the supplier", async () => {
@@ -457,6 +489,7 @@ describe("candidate bucket permissions", () => {
   });
   test("direct general add-to-draft enforces matching RM scope", async () => {
     const localBody = { supplier_slug: `${prefix}supplier-local`, qty: 1, unit_price: 1, currency: "IDR" };
+    // Each call below needs its own key; workOrderFields already returns a fresh one.
     const localWorkOrder = await workOrderFields(`${prefix}local`);
     const importWorkOrder = await workOrderFields(`${prefix}import`);
     const localMatch = await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}local/add-to-draft`, {
