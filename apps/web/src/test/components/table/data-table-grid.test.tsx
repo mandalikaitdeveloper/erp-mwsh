@@ -61,6 +61,9 @@ describe("DataTable grid borders", () => {
         const all = renderGrouped("wo-all");
         await waitFor(() => expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-side")).toBe("left"));
         expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-anchor")).toBe("qty");
+        // Every column pinned leaves the center empty; both header rows and all headers stay.
+        expect(screen.getByRole("table").querySelectorAll("thead tr")).toHaveLength(2);
+        expect(screen.getByRole("columnheader", { name: "Kode" }).getAttribute("rowspan")).toBe("2");
         all.unmount();
 
         window.localStorage.setItem("wo-right-pinning", JSON.stringify({ left: [], right: ["qty", "fix", "state"] }));
@@ -78,6 +81,32 @@ describe("DataTable grid borders", () => {
         expect(pinnedSegment!.getAttribute("data-pin-anchor")).toBe("fix");
         expect(centerSegment!.getAttribute("data-pin-side")).toBeNull();
         expect(centerSegment!.className).not.toContain("sticky");
+    });
+
+    test("a group whose last leaf is pinned right next to its center siblings splits by pin side", async () => {
+        type Wide = { code: string };
+        const grouped: ColumnDef<Wide>[] = [
+            { id: "code", header: "Kode", cell: () => "x" },
+            { id: "wo", header: "Work Order", columns: [
+                { id: "qty", header: "Qty", cell: () => "1" },
+                { id: "fix", header: "Fix", cell: () => "2" },
+                { id: "state", header: "State", cell: () => "3" },
+            ] },
+        ];
+        window.localStorage.setItem("wo-adjacent-pinning", JSON.stringify({ left: [], right: ["state"] }));
+        render(<DataTable tableId="wo-adjacent" columns={grouped} data={[{ code: "A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder={false} />);
+        await waitFor(() => expect(screen.getAllByRole("columnheader", { name: "Work Order" })).toHaveLength(2));
+        const [centerSegment, rightSegment] = screen.getAllByRole("columnheader", { name: "Work Order" });
+        expect(centerSegment!.getAttribute("colspan")).toBe("2");
+        expect(centerSegment!.getAttribute("data-pin-side")).toBeNull();
+        expect(centerSegment!.className).not.toContain("sticky");
+        expect(rightSegment!.getAttribute("colspan")).toBe("1");
+        expect(rightSegment!.getAttribute("data-pin-side")).toBe("right");
+        expect(rightSegment!.getAttribute("data-pin-anchor")).toBe("state");
+        // Every header row still spans the same number of leaf columns.
+        const rows = [...screen.getByRole("table").querySelectorAll("thead tr")];
+        expect([...rows[0]!.children].reduce((sum, cell) => sum + Number(cell.getAttribute("colspan") ?? 1), 0)).toBe(4);
     });
 
     test("renders a border around every header and body cell", () => {

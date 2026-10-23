@@ -135,14 +135,22 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
     const layoutKey = table.getVisibleLeafColumns().map((column) => `${column.id}:${column.getIsPinned() || ""}`).join("|");
     // Grouped headers: an ungrouped leaf column spans every header row (rowSpan), so only the group
     // label sits above its leaf columns. Drag reorder works only on a single header row.
-    const headerDepth = table.getHeaderGroups().length;
+    // Build each header row from the left, center, and right header groups, so one group cell never
+    // spans leaves of two pin sides. `getHeaderGroups()` merges adjacent siblings across sides.
+    const leftGroups = table.getLeftHeaderGroups();
+    const rightGroups = table.getRightHeaderGroups();
+    const headerGroups = table.getCenterHeaderGroups().map((group, depth) => ({
+        id: group.id,
+        headers: [...(leftGroups[depth]?.headers ?? []), ...group.headers, ...(rightGroups[depth]?.headers ?? [])],
+    }));
+    const headerDepth = headerGroups.length;
     const canDrag = enableReorder && headerDepth === 1;
     const spanned = new Set<string>();
     const firstLeafId = table.getVisibleLeafColumns()[0]?.id;
     return (
         <table className="w-full border-collapse border border-border">
             <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
-                {table.getHeaderGroups().map((headerGroup, groupIndex) => (
+                {headerGroups.map((headerGroup, groupIndex) => (
                     <Reorder.Group
                         key={headerGroup.id}
                         axis="x"
