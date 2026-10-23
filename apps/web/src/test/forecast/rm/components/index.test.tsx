@@ -178,6 +178,8 @@ describe("ForecastRmList", () => {
         renderList();
         await screen.findByText("RM-001");
         expect(screen.getByRole("heading", { name: "Rekomendasi FFO" })).toBeTruthy();
+        // No legend line between the filter panel and the table.
+        expect(screen.queryByText(/Needs Buy: latar abu/)).toBeNull();
         const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
         for (const label of ["Material", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Qty WO", "Koreksi", "Status WO"]) expect(headers.some(header => header?.includes(label))).toBe(true);
         const positions = ["Material", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
@@ -233,6 +235,9 @@ describe("ForecastRmList", () => {
         const options = planningMocks.printPdf.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
         expect(options.columnIds.indexOf("current_stock")).toBe(options.columnIds.indexOf("net_stock") + 1);
+        // The correction is a Purchasing note: the PDF leaves it out, the CSV keeps it.
+        expect(options.columnIds).toContain("workorder");
+        expect(options.columnIds).not.toContain("recommendation_correction");
     });
 
     test("reports selected rows with persisted visible column order and preparer", async () => {

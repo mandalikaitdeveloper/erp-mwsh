@@ -98,4 +98,6 @@ Plan: [`2026-10-23-recommendation-approval`](../plans/2026-10-23-recommendation-
 | After approve | Dialog shows APPROVED without actions; row turns green after the list refetch | Automated (dialog); visual not run |
 | Purchase Draft | Panel unchanged | Existing tests |
 | Header drag | Drag the "Work Order" group header (moves its 3 columns), a leaf inside the group, and other headers; pinned headers do not drag | Automated (`column-order.test.ts`, `data-table-grid.test.tsx`); visual not run |
+| PDF columns | Recommendation PDF leaves out Koreksi (`recommendation_correction`); CSV keeps it; physical stock stays after Net Stock | Automated (`index.test.tsx`) |
+| Layout | No Needs Buy legend line above the table; the filter card has no bottom padding, so the table sits closer to the filters | Automated (legend absent); visual not run |
 

@@ -184,7 +184,8 @@ export function ForecastRmList() {
         query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: [],
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
-    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock");
+    // The PDF always shows physical stock after Net Stock and leaves out the Purchasing correction.
+    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock" && id !== "recommendation_correction");
     const netStockIndex = recommendationPrintColumns.indexOf("net_stock");
     recommendationPrintColumns.splice(netStockIndex >= 0 ? netStockIndex + 1 : recommendationPrintColumns.length, 0, "current_stock");
     const printReportOptions = {
@@ -229,7 +230,7 @@ export function ForecastRmList() {
             </div>
 
             <Card className="min-w-0 rounded-md border-border shadow-none">
-                <CardHeader className="gap-4 p-4 md:p-6">
+                <CardHeader className="gap-4 p-4 pb-0 md:p-6 md:pb-0">
                     <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4">
                         <div className={`grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-2 ${table.group ? "xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_minmax(8rem,1fr)]" : "xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)]"}`}>
                             <div className="min-w-0">
@@ -307,7 +308,6 @@ export function ForecastRmList() {
                         </div>
                     ) : (
                         <>
-                            {table.group && <p className="text-[10px] text-muted-foreground">Needs Buy: latar abu = dalam horizon · * = override manual · angka merah = kebutuhan kumulatif melebihi Net Stock. Klik Total Need untuk mengatur horizon RM.</p>}
                             <DataTable
                                 key={table.group ? "recommendation" : "master"}
                                 tableId={table.group ? "rm-recommendation-table-v1" : "forecast-rm-table-v2"}
