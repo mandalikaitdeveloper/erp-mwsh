@@ -1,0 +1,133 @@
+# Plan: PO negotiated exchange rate
+
+Date: 2026-10-23 · Branch: `feature/po-negotiated-rate` (flow §2.0) · Tier: Standard
+Modules: purchase (no module docs; legacy `docs/App/purchase/PRD.md`,
+`apps/api/docs/application/purchase/po/`)
+
+## Change brief
+
+- Today a non-IDR PO takes its rate from the master (BI) snapshot. The draft rate is only an
+  estimate: approve replaces it with the latest master snapshot and recomputes every amount
+  (PRD §5, §15). Amend can change the rate only through a currency change, again from master.
+- Business need: the rate is negotiated with the supplier. The user can edit it on the PO DRAFT
+  (create and edit), in "Add To PO", and in the amend of an ORDERED PO.
+- User decisions (2026-10-23):
+  - D1: approve locks the **draft rate**. The master snapshot stays as a comparison only.
+  - D2: no reason field for a rate that differs from master.
+  - D3: amend of ORDERED / PARTIALLY_RECEIVED can change the rate.
+  - D4: "Add To PO" that merges into an existing draft keeps that draft's rate. Its rate input
+    applies only when it creates a new draft.
+- Non-goals: no Prisma change, no new endpoint, no new permission key, no change to IDR POs
+  (rate stays `1`), no change to Work Order rate lock (`RMWorkOrder.exchange_rate_history_id`).
+
+Design note:
+- **Approach.** Draft create and replace already accept `exchange_rate` and
+  `exchange_rate_date` (`resolvePurchaseExchangeRate`, `po.service.ts:1273`). The backend change is
+  in approve (stop replacing the rate) and amend (accept a rate). The frontend makes the rate an
+  editable input that defaults to master, with a "Pakai kurs master" reset.
+- **Permissions.** Unchanged. Draft: `purchase:po:<category>:write`. Approve: `…:approve`.
+  Amend: `…:order`. Separation of duties stays: the creator or submitter cannot approve
+  (`approvePurchaseOrder`). This is the only control on the rate (D2).
+- **Data change.** None. Inspected model `PurchaseOrder`: `exchange_rate Decimal(18,6)`,
+  `exchange_rate_date Date?`, `exchange_rate_history_id String?` (master snapshot reference).
+  After this change `exchange_rate_history_id` means "master snapshot seen at approval, for
+  comparison"; it no longer means "source of `exchange_rate`" (see N2).
+- **Contract change** (`@erp/shared`, see N1):
+  - `ResponsePurchaseOrderApprovalPreviewSchema`: `exchange_rate` = draft rate (to be locked);
+    add `master_exchange_rate: number | null` and `master_total_amount_idr: number | null`;
+    `exchange_rate_history_id`, `fetched_at`, `stale` describe the master snapshot (nullable).
+  - `RequestPurchaseOrderApproveSchema.expected_exchange_rate_history_id` becomes optional and
+    ignored (an open tab of the old web build still sends it; `.strict()` would reject it).
+  - `RequestPurchaseOrderAmendSchema`: add `exchange_rate` (`PurchaseExchangeRateSchema`,
+    optional). `expected_exchange_rate_history_id` is required only when `currency` changes
+    without `exchange_rate`.
+- **Codebase findings.**
+  - `approvePurchaseOrder` (`po.service.ts` ≈2900) calls `resolveApprovalRate`, checks
+    `expected_exchange_rate_history_id` (409 `PURCHASE_EXCHANGE_RATE_CHANGED`), and writes
+    `exchange_rate: resolved.rate`. Master unavailable → 400 `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`.
+  - `previewPurchaseOrderApproval` computes totals at the master rate.
+  - `amend.service.ts:40-64` changes the rate only on a currency change; it refuses a currency
+    change while a term is PAID (`AMEND_CURRENCY_PAID_TERM_EXISTS`).
+  - `candidates.service.ts:370-445` "Add To PO": new draft uses the body rate; merge replays
+    `detail.exchange_rate` (D4 already holds in the backend).
+  - `po-editor.tsx:95-100` overwrites `exchange_rate` with master on every rates change, and
+    `:216` refuses save without master. `use-amend-drawer-state.ts:34` takes master on a
+    currency change. `rm-supplier-compare-dialog.tsx:146-153` sends the master rate.
+  - `discrepancy.service.ts` reads `po.exchange_rate` live, so an amended rate also changes the
+    IDR value of open discrepancies (same as today's currency amend).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | shared contract | `packages/shared/src/purchase/approval/approval.schema.ts`, `approval.schema.test.ts`, `packages/shared/src/purchase/po/amend/amend.schema.ts`, `amend.schema.test.ts` | `backend-dev-flow`, `backend-module` | H01, H06, D07 | `cd packages/shared && bun test src/purchase` (new cases fail first: preview master fields nullable; approve without `expected_exchange_rate_history_id`; amend `exchange_rate` bounds; currency change with `exchange_rate` needs no snapshot id); `bun run --cwd packages/shared gate` | – |
+| T2 | be | service | `apps/api/src/modules/application/purchase/po/po.service.ts` (preview + approve only), `apps/api/src/test/purchase/po/po.approval.test.ts`, `po.correction.test.ts` | `backend-database`, `backend-testing`, `backend-security-review` | D03, D07, D12, D14, E01, N3 | `bun test --serial --timeout 60000 src/test/purchase/po/po.approval.test.ts src/test/purchase/po/po.correction.test.ts` in `apps/api` (fail first: draft USD rate 15.800 with master 16.000 → ORDERED keeps 15.800 and IDR totals at 15.800; `exchange_rate_history_id` = latest master id; approve succeeds when master is missing (snapshot null); preview returns `master_exchange_rate` and `master_total_amount_idr`; old 409/400 rate tests rewritten per N3); API typecheck | T1 |
+| T3 | be | service | `apps/api/src/modules/application/purchase/po/amend/amend.service.ts`, `apps/api/src/test/purchase/po/amend/amend.service.test.ts`, `amend.terms.test.ts` | `backend-database`, `backend-testing` | D03, D07, D12, E01, N4 | `bun test --serial --timeout 60000 src/test/purchase/po/amend` in `apps/api` (fail first: rate-only amend recomputes line, charge, and term IDR; PAID term → 400 `AMEND_RATE_PAID_TERM_EXISTS`; IDR PO with `exchange_rate` ≠ 1 → 400; currency change with `exchange_rate` uses it; same rate → no change → 400 "Tidak ada perubahan"; audit `before/after` carry `exchange_rate`) | T1 |
+| T4 | be | tests | `apps/api/src/test/purchase/po/candidates/candidates.service.test.ts` | `backend-testing` | T (BR test, L007) | `bun test --serial --timeout 60000 src/test/purchase/po/candidates/candidates.service.test.ts` (new draft takes a non-master body rate; merge into a draft keeps the draft rate when the body rate differs — D4) | T1 |
+| T5 | fe | form | `apps/web/src/features/purchase/po/components/form/po-editor.tsx`, `po-exchange-rate-panel.tsx`, `po.form.schema.ts`, `apps/web/src/test/purchase/po/po-form-currency.test.ts`, `apps/web/src/test/purchase/po/components/po-edit.test.tsx` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FF02, FF06, FT05, FD08, FD09, FU01, N5 | `bun run --cwd apps/web test:logic src/test/purchase/po/po-form-currency.test.ts` and `test:ui src/test/purchase/po/components/po-edit.test.tsx` (fail first: edit draft keeps saved rate 15.800 after rates load; typed rate is sent; "Pakai kurs master" resets; save works when master is missing but rate filled; IDR estimate uses the form rate) | T1 |
+| T6 | fe | ui | `apps/web/src/features/purchase/po/components/actions/approve-dialog.tsx`, `apps/web/src/test/purchase/po/components/approve-dialog.test.tsx`, `apps/web/src/test/purchase/po/po.service.test.ts` | `frontend-ui`, `frontend-api-client`, `frontend-testing` | FT02, FD09, FU04, FU08 | `bun run --cwd apps/web test:ui src/test/purchase/po/components/approve-dialog.test.tsx` (fail first: shows "Kurs kesepakatan", "Kurs master", and IDR difference; master missing shows "Kurs master tidak tersedia" and approve stays enabled; body has no `expected_exchange_rate_history_id`) | T1 |
+| T7 | fe | form | `apps/web/src/features/purchase/po/components/actions/amend-drawer.tsx`, `use-amend-drawer-state.ts`, `amend-form.ts`, `apps/web/src/features/purchase/po/po-amend-payload.ts`, `apps/web/src/test/purchase/po/po-amend-payload.test.ts`, `use-amend-drawer-state.test.ts` | `frontend-forms`, `frontend-testing` | FF02, FF06, FT05, FD09 | `bun run --cwd apps/web test:logic src/test/purchase/po/po-amend-payload.test.ts src/test/purchase/po/use-amend-drawer-state.test.ts` (fail first: rate edit → payload `exchange_rate`, terms rebalanced to the new IDR payable; currency change prefills master and sends `exchange_rate`; IDR hides the input; unchanged rate sends nothing) | T1 |
+| T8 | fe | ui | `apps/web/src/features/purchase/po/candidates/components/rm-supplier-compare-dialog.tsx`, `candidates/components/candidate-rate-input.tsx` (new), `apps/web/src/test/purchase/po/candidates/components/rm-supplier-compare-dialog.test.tsx` | `frontend-ui`, `frontend-testing` | FA08, FU01, FD09, N6 | `bun run --cwd apps/web test:ui src/test/purchase/po/candidates` (fail first: per-currency rate input defaults to master or locked rate; edited rate is sent and drives the IDR estimate; supplier with an active DRAFT shows "Kurs draft yang ada tetap dipakai" and the input is disabled for it) | T1 |
+| T9 | docs | docs | `docs/App/purchase/PRD.md` (§5 + new §18), `apps/api/docs/application/purchase/po/README.md`, `apps/api/docs/application/purchase/po/frontend-integration.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/purchase-po-fe-uit.md` | `module-documentation` | – | rate rule rewritten everywhere it is cited (L005: grep `otoritatif`, `PURCHASE_EXCHANGE_RATE_CHANGED`, `expected_exchange_rate_history_id`); `bun run --cwd apps/api postman:validate`; runs before the CODE review | T2–T8 |
+
+Notes:
+- N1: H06 contract change. Every changed field is additive or loosens a rule, so an old web
+  build keeps working against the new API. The web and API still deploy together.
+- N2: Approve keeps `po.exchange_rate` and `po.exchange_rate_date` from the draft. It reads the
+  latest master snapshot with `findLatestSnapshotFor` only for `exchange_rate_history_id` and
+  the preview comparison. A missing master gives `null`, not 400. IDR stays rate 1, snapshot null.
+  The approve totals are still recomputed with `computeLockedAmounts(…, po.exchange_rate)` to
+  freeze the line snapshots.
+- N3: L022. These tests encode the old rule and change by user decision D1:
+  "rejects a stale previewed snapshot with 409", "no snapshot … → 400 unavailable", and the
+  `po.approval.test.ts` cases that expect the master rate in ORDERED. Rewrite them to the new
+  rule; do not delete coverage of SoD, version, and status checks.
+- N4: Amend rate rules. `nextRate = body.exchange_rate ?? (currencyChanged ? master : po.exchange_rate)`.
+  IDR forces `1`. A rate change (same currency) is refused while a term is PAID
+  (`AMEND_RATE_PAID_TERM_EXISTS`, same reason as currency). A rate change rewrites every line
+  snapshot and the charges (IDR amounts move) and needs `payment_terms` when the IDR payable
+  moves (existing `AMEND_PAYMENT_TERMS_REQUIRED`). `exchange_rate_date` = Jakarta day of the
+  amend; `exchange_rate_history_id` is kept on a rate-only amend. Activity text adds
+  `kurs <old>→<new>`.
+- N5: The form fills `exchange_rate` from master only when the field is empty or the currency
+  changes, never over a saved draft rate or a typed value (no derive-in-effect over user
+  input, FT05). `exchange_rate_date` = master `fetched_at` day when master is used, else the
+  local day of the edit.
+- N6: The compare dialog holds one rate per foreign currency in local state (default: Work Order
+  locked rate, else master). `rm-supplier-compare-dialog.tsx` is 394 lines, so the input goes in
+  a new component (FA08).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | cc/claude-opus-5-5 (this session) | `feature/po-negotiated-rate` | `packages/shared/src/purchase/approval/`, `packages/shared/src/purchase/po/amend/` | `apps/web/`, `apps/api/src/` |
+| be | cc/claude-opus-5-5 (this session) | `feature/po-negotiated-rate` | `apps/api/src/modules/application/purchase/po/`, `apps/api/src/test/purchase/po/` | `apps/web/`, `packages/` |
+| fe | cc/claude-opus-5-5 (this session) | `feature/po-negotiated-rate` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/` | `apps/api/`, `packages/` |
+| docs | cc/claude-opus-5-5 (this session) | `feature/po-negotiated-rate`, after T2–T8 | `docs/App/purchase/PRD.md`, `apps/api/docs/application/purchase/po/`, Postman collection, `docs/testing/purchase-po-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `cc/claude-opus-5-5`
+- Doc reviewer: `codex:gpt (effort medium)`
+- Main executor (contract + be): `cc/claude-opus-5-5`
+- Parallel executors (fe, be-<module>, or `none`): `none`
+- Code reviewer: `codex:gpt (effort medium)`
+- Review cap: `3`
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Contract SHA: `n/a` (inline, no parallel tracks)
+- Fork SHA (track worktrees start here): `n/a`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
