@@ -231,16 +231,16 @@ sequenceDiagram
     S->>S: set status PENDING_APPROVAL, versi+1
     S->>DB: bekukan outcome koreksi OPEN (APPLIED/CHANGED/UNCHANGED/REMOVED)
     U->>S: approval-preview (slug)
-    S->>DB: snapshot kurs terbaru untuk mata uang PO (kurs > 0)
-    S-->>U: kurs, flag stale, total final mata uang PO + IDR
-    U->>S: approve (slug, expected_version, expected_exchange_rate_history_id)
+    S->>DB: snapshot kurs master terbaru (pembanding; boleh tidak ada)
+    S-->>U: kurs kesepakatan draft, snapshot master, total final mata uang PO + IDR
+    U->>S: approve (slug, expected_version)
     S->>DB: kunci PO + supplier, lalu item, RM, dan Work Order terkait
     S->>S: ulangi validasi supplier/RM aktif dan setiap WO harus APPROVED
     S->>S: hitung alokasi PO ini + reservasi PO lain <= qty WO, jika tidak 409
-    S->>DB: snapshot kurs terbaru; beda dari pratinjau -> 409 PURCHASE_EXCHANGE_RATE_CHANGED
-    S->>S: hitung ulang snapshot baris, biaya, termin, subtotal, total (mata uang PO + IDR)
+    S->>DB: snapshot kurs master terbaru (pembanding)
+    S->>S: hitung ulang snapshot baris, biaya, termin, subtotal, total dengan kurs draft (mata uang PO + IDR)
     S->>DB: ambil nomor urut periode setelah seluruh guard lolos
-    S->>S: set status ORDERED, simpan kurs + FK snapshot, total, source, approver, versi+1
+    S->>S: set status ORDERED, simpan FK snapshot master, total, source, approver, versi+1 (kurs draft tetap)
     S->>DB: tulis timeline ORDERED
 ```
 
@@ -256,7 +256,7 @@ Validasi bulan tertutup hanya dijalankan saat submit, bukan approval, sehingga P
 
 **Resubmit membekukan outcome koreksi** dengan aturan yang sama dengan status live di editor (`@erp/shared/purchase/approval/correction-outcome`). Resubmit tidak pernah diblok; approver melihat usulan yang tidak diikuti di pratinjau dan dialog.
 
-**Lock kurs saat approval:** kurs draft hanyalah estimasi. Approval mengambil snapshot master terbaru untuk mata uang PO, mencocokkannya dengan snapshot yang dipratinjau approver, lalu membekukan harga, kurs, dan seluruh nominal. Setelah ORDERED, harga master supplier atau kurs baru tidak mengubah PO.
+**Lock kurs saat approval (2026-10-23):** kurs draft adalah kurs kesepakatan dengan supplier. Approval mengunci kurs draft itu, membekukan harga dan seluruh nominal, dan menyimpan snapshot master terbaru hanya sebagai pembanding. Setelah ORDERED, harga master supplier atau kurs baru tidak mengubah PO; kurs hanya berubah lewat amend.
 
 **Penomoran:** nomor diambil dari penghitung per (tipe dokumen, periode `YYYYMM`) di bawah kunci baris, sehingga berurutan tanpa lubang dalam kondisi normal. Kuota habis di 9999 per bulan → `PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED`.
 
@@ -269,9 +269,9 @@ Validasi bulan tertutup hanya dijalankan saat submit, bukan approval, sehingga P
 **Urutan guard** (error pertama yang dilihat user mengikuti urutan ini):
 
 1. Kunci PO + supplier → permission `order` → status ORDERED/PARTIALLY_RECEIVED → versi (409).
-2. Kunci item PO. Bila mata uang berubah: tolak bila ada termin PAID (`AMEND_CURRENCY_PAID_TERM_EXISTS`), wajib harga baru untuk semua item (`AMEND_CURRENCY_REQUIRES_ALL_PRICES`) dan biaya dikirim (`AMEND_CURRENCY_REQUIRES_CHARGES`), lalu ambil snapshot kurs master terbaru dan cocokkan dengan snapshot yang dipratinjau (409 `PURCHASE_EXCHANGE_RATE_CHANGED`).
+2. Kunci item PO. Bila mata uang berubah: tolak bila ada termin PAID (`AMEND_CURRENCY_PAID_TERM_EXISTS`), wajib harga baru untuk semua item (`AMEND_CURRENCY_REQUIRES_ALL_PRICES`) dan biaya dikirim (`AMEND_CURRENCY_REQUIRES_CHARGES`), lalu pakai kurs kesepakatan bila dikirim; tanpa itu ambil snapshot kurs master terbaru dan cocokkan dengan snapshot yang dipratinjau (409 `PURCHASE_EXCHANGE_RATE_CHANGED`). Bila hanya kurs yang berubah (mata uang sama): tolak bila ada termin PAID (`AMEND_RATE_PAID_TERM_EXISTS`).
 3. Item yang dikirim harus milik PO. `sync_master_price` hanya bila mata uang PO = mata uang supplier dan supplier-material terdaftar (422 per baris).
-4. Hitung ulang snapshot baris (`ordered_qty × harga`), subtotal dan total atas **qty efektif** (`ordered − cancelled`) **plus biaya**, dengan kurs terkunci (atau kurs baru bila mata uang berubah). Total hanya dihitung ulang bila mata uang, harga, atau biaya dikirim.
+4. Hitung ulang snapshot baris (`ordered_qty × harga`), subtotal dan total atas **qty efektif** (`ordered − cancelled`) **plus biaya**, dengan kurs terkunci (atau kurs baru bila kurs atau mata uang berubah). Total hanya dihitung ulang bila kurs, mata uang, harga, atau biaya berubah.
 5. Termin (basis **tagihan supplier**, §4.3a): tagihan supplier berubah pada PO bertermin tanpa termin dikirim → `AMEND_PAYMENT_TERMS_REQUIRED` (perubahan charge pihak ketiga saja tidak mewajibkan termin). Termin PAID wajib hadir dengan nominal dan due date identik (`PAID_PAYMENT_TERM_LOCKED` / `PAID_PAYMENT_TERM_AMOUNT_LOCKED`). Tagihan supplier < Σ PAID → `AMEND_TOTAL_BELOW_PAID`. Termin UNPAID terakhir menyerap sisa (IDR juga); sisa ≤ 0 → `PAYMENT_TERMS_EXCEED_TOTAL`; tanpa termin UNPAID dan Σ PAID ≠ tagihan supplier (atau Σ nominal IDR PAID ≠ tagihan supplier IDR) → `PAYMENT_TERMS_TOTAL_MISMATCH`.
 6. Tidak ada perubahan → 422 sebelum penulisan apa pun. `sync_master_price` pada harga yang tidak berubah tidak dihitung sebagai perubahan.
 

@@ -10988,9 +10988,10 @@
                     "amend"
                   ]
                 },
+                "description": "Amend an ORDERED or PARTIALLY_RECEIVED PO (RequestPurchaseOrderAmendSchema). Requires purchase:po:<category>:order. Send expected_version + reason and at least one of expected_delivery_date, exchange_rate, currency, items[] (item_slug, unit_price), charges[], payment_terms[] (nominal). exchange_rate (2026-10-23) changes the negotiated rate in the same currency; every IDR snapshot is recomputed and payment_terms are required when the IDR supplier payable moves. 400 AMEND_RATE_PAID_TERM_EXISTS while a term is PAID; 422 when an IDR PO sends a rate other than 1 or nothing changes; 409 STALE_PURCHASE_ORDER_VERSION.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"expected_version\":\"{{purchase_po_version}}\",\"reason\":\"Tambah quantity\",\"items\":[{\"item_slug\":\"po-item-a\",\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":120,\"manual_qty\":120,\"unit_price\":45000,\"allocations\":[]}]}"
+                  "raw": "{\n  \"expected_version\": \"{{purchase_po_version}}\",\n  \"reason\": \"Kurs kesepakatan baru\",\n  \"exchange_rate\": 16000,\n  \"payment_terms\": [\n    {\n      \"slug\": \"{{purchase_po_term_slug}}\",\n      \"amount\": 1000,\n      \"due_date\": \"2026-12-01\"\n    }\n  ]\n}"
                 }
               },
               "response": []
@@ -11323,7 +11324,7 @@
                     "suppliers"
                   ]
                 },
-                "description": "Scoped fragrance supplier comparison. Requires purchase:candidates:fragrance:read; no purchase:po:read required. Out-of-scope classification returns a generic 403."
+                "description": "Scoped fragrance supplier comparison. Requires purchase:candidates:fragrance:read; no purchase:po:read required. Out-of-scope classification returns a generic 403. Each supplier row carries merge_draft { slug, exchange_rate } | null (2026-10-23): the draft that Add to Draft merges into; a merge keeps that draft's rate."
               },
               "response": []
             },
@@ -11363,7 +11364,7 @@
                   "mode": "raw",
                   "raw": "{\n  \"supplier_slug\": \"supplier-fragrance\",\n  \"qty\": 10,\n  \"unit_price\": 45000,\n  \"currency\": \"IDR\"\n}"
                 },
-                "description": "Scoped fragrance draft action. Requires purchase:candidates:fragrance:read + purchase:candidates:fragrance:create; no purchase:po:read/create required. Returns generic 403 for scope failures and 201 on success."
+                "description": "Scoped fragrance draft action. Requires purchase:candidates:fragrance:read + purchase:candidates:fragrance:create; no purchase:po:read/create required. Returns generic 403 for scope failures and 201 on success. Foreign currency sends exchange_rate (negotiated, default from the Work Order locked rate or master) and exchange_rate_date. A new draft takes this rate; a merge into an existing draft keeps the draft's rate (2026-10-23)."
               },
               "response": [],
               "event": [

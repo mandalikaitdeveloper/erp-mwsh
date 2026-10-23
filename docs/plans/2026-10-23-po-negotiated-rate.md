@@ -160,3 +160,11 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | PLAN r2 | – | codex:gpt-6.1-sol medium | e914f12a | codex exec -s read-only | 0 | REVISE, F1–F2 accepted (`…-plan-r2.md`) |
 | PLAN r3 | – | codex:gpt-6.1-sol medium | 03e59a76 | codex exec -s read-only | 0 | APPROVED (`…-plan-r3.md`) |
 | contract | T1 | cc/claude-opus-5-5 | 03e59a76 → d1d4ea0f | `bun test src/purchase`; `bun run --cwd packages/shared gate` | 0 | 152 pass; gate 900 pass (after `3fef1121` fixed a main typecheck error) |
+| be | T2 | cc/claude-opus-5-5 | f91c3349 → ae57e9c1 | `bun test --serial src/test/purchase/po/po.correction.test.ts po.approval.test.ts` | 0 | 40 pass (4 red first) |
+| be | – | cc/claude-opus-5-5 | ae57e9c1 → 90fbfb0d | API typecheck | 0 | fixed main typecheck error in `buckets.routes.test.ts` (48fef499) |
+| be | T4 | cc/claude-opus-5-5 | → 53e9bf20 | `bun test --serial src/test/purchase/po/suppliers src/test/purchase/po/candidates` | 0 | 69 pass (6 red first) |
+| be | T3 | cc/claude-opus-5-5 | → b7dd74ce | `bun test --serial src/test/purchase/po/amend`; `src/test/purchase` | 0 | 51 pass (5 red first); purchase 519 pass |
+| fe | T5 | cc/claude-opus-5-5 | → d27343ef | `test:ui po-editor.test.tsx po-detail.test.tsx`; `test:logic src/test/purchase/po` | 0 | 66 + 24 pass (4 red first); logic 238 |
+| fe | T6 | cc/claude-opus-5-5 | → 29a242ac | `test:ui approve-dialog.test.tsx` | 0 | 6 pass (4 red first) |
+| fe | T7 | cc/claude-opus-5-5 | → 0bd6ab6b | `test:logic po-amend-payload use-amend-drawer-state`; `test:ui po-actions po-timeline` | 0 | 243 logic; 36 ui (5 red first) |
+| fe | T8 | cc/claude-opus-5-5 | → c8752e44 | `test:ui src/test/purchase/po`; `apps/web gate` | 0 | 276 ui (3 red first); gate 1774 logic, 0 error |
