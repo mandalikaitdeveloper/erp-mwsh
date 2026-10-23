@@ -182,3 +182,20 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | verify | – | cc/claude-opus-5-5 | 7d2b40e7 | `backend-verify` all steps | 0 | api 3982 pass, shared 901, parity 0 error, web typecheck, security PASS (65 files) |
 | verify | – | cc/claude-opus-5-5 | 7d2b40e7 | `bun run --cwd apps/api test:migration` (flamboyan_test) | 0 | 153 pass |
 | verify | – | cc/claude-opus-5-5 | 7d2b40e7 | `frontend-verify`: check, test:logic, test:ui, route tree, greps | 0 | conventions 0 error (1 warn, untouched file), logic 1776, ui 1172, route tree clean, greps no hit (739 lines); build skipped (no route/config/dependency change) |
+
+### Lessons of this branch
+
+Every failed command, retry, user correction, and accepted finding, with its lesson (`branch-finish` §3):
+
+| Incident | Lesson |
+|---|---|
+| Lessons batched at branch-finish instead of each fix commit (user correction) | L032 |
+| Full web gate run four times; one run passed the 10-minute timeout (user correction) | L033 |
+| PLAN r2 F2: key added to a `.strict()` response an open old tab parses | L034 |
+| CODE r2 B-F1: render-time `new Date()` in an idempotent body renewed the key on retry | L035 |
+| CODE r3 F1: race test without a barrier passed without the guard | L036 (and L009) |
+| PLAN r1 F1–F3, r2 F1 (missed producer, timeline caller, race test); CODE r1 A-F1..F4, B-F1..F7; CODE r2 A-F1..F4 | no lesson: one-off defects of this change, each fixed with a test; the habits behind them are L034–L036 |
+| `prisma migrate dev` refused (modified applied migration on `flamboyan_test`); used `migrate diff` + deploy instead | no lesson: pre-existing test DB drift, L023 covers naming the target DB |
+| `prisma migrate deploy` to dev killed (exit 137), rerun after a read-only status check | no lesson: transient process kill; status was checked before the retry |
+| `timeout` not found on macOS | no lesson: one-off shell slip, fixed in one step |
+| Debug `console.log` probes in tests while finding the native `required` submit block | no lesson: probes removed in the same task; cause (native `required` in jsdom) fixed by schema-only validation |
