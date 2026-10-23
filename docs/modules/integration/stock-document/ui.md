@@ -12,9 +12,10 @@ Routes: `apps/web/src/app/(application)/integration-client/`. UIT document:
 | `/integration-client` and the client form | Scope picker shows the new scope "Dokumen stok (tulis)" | `system:integration:read` | edit scopes (`system:integration:manage`) | planned |
 | Integration docs panel (`integration-docs.tsx`) | Shows `POST /stock-documents` from the generated OpenAPI | `system:integration:read` | — | planned |
 
-FG stock screens, the outlet stock view, and the FG adjust and reject dialogs keep their
-layout. They show a negative balance as a number, and the API message for a 409 at an
-assigned outlet.
+Other screens keep their layout:
+- The FG stock list and the outlet stock view show a negative balance as a number (BR19).
+- The FG adjust and reject dialogs, and the outlet delete action, show the API message of a
+  409 at an assigned outlet.
 
 ## Wireframes
 
@@ -28,6 +29,7 @@ Tabel key @table
 Lokasi stok | + Tambah outlet @primary
 Info: "Stok outlet di daftar ini hanya berubah lewat dokumen dari client ini." @muted
 Kode | Nama outlet | Ditambahkan oleh | Tanggal | Hapus @table
+< 1 2 3 > @muted
 Kosong: "Belum ada outlet. Client ini belum bisa mengirim dokumen stok." @muted
 ```
 
@@ -35,15 +37,18 @@ Kosong: "Belum ada outlet. Client ini belum bisa mengirim dokumen stok." @muted
 
 ```wireframe
 Tambah outlet @primary
-Outlet (combobox: kode — nama; outlet yang sudah ditugaskan tidak muncul)
+Outlet (combobox dengan pencarian kode atau nama; hanya outlet yang belum ditugaskan)
 Batal @muted | Tambah @primary
 ```
+
+The combobox reads `GET /api/app/integration-clients/stock-location-options`. It needs no
+`outlet:read`. The server filters assigned and trashed outlets.
 
 ### Dialog "Hapus outlet"
 
 ```wireframe
 Hapus outlet MKG dari client ini? @primary
-"Setelah dihapus, import dan adjust stok FG dari ERP berlaku lagi di outlet ini." @muted
+"Setelah dihapus, import dan adjust stok FG dari ERP berlaku lagi di outlet ini. Riwayat tetap tersimpan." @muted
 Batal @muted | Hapus @danger
 ```
 
@@ -51,7 +56,14 @@ Batal @muted | Hapus @danger
 
 | Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
 |---|---|---|---|---|---|
-| "Lokasi stok" card | full list, no pages (bounded by the outlet count) | – | – | 30 s | ASSUMPTION, waits for the user (README → Open questions) |
+| "Lokasi stok" card | paged | 20 | – | 30 s | proposal; the user confirms it with the design approval |
+| "Tambah outlet" combobox | search, first 20 results | 20 | – | 30 s | proposal; the user confirms it with the design approval |
+
+## List state in the URL (FD04)
+
+| URL param | Control | Default |
+|---|---|---|
+| `locPage` | pager of the "Lokasi stok" card | 1 |
 
 ## Forms
 
