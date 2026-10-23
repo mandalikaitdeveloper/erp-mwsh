@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
-import { listSuppliersForRmWithClient } from "../../../../modules/application/purchase/po/suppliers/suppliers.service.js";
+import { findMergeDrafts, listSuppliersForRmWithClient } from "../../../../modules/application/purchase/po/suppliers/suppliers.service.js";
 
 const listSuppliersForRm = (rmSlug: string) => listSuppliersForRmWithClient(prisma, rmSlug);
 
@@ -193,6 +193,18 @@ describe("suppliers.service", () => {
     await prisma.purchaseOrder.delete({ where: { id: holding.id } });
     expect((await listSuppliersForRm(RM_SLUG)).suppliers.find((supplier) => supplier.supplier_slug === supplierA.slug)?.merge_draft)
       .toEqual({ slug: newer.slug, exchange_rate: 1 });
+  });
+
+  test("merge draft lookup returns at most one row per supplier however many drafts exist (Codex r1 A-F2)", async () => {
+    const supplierA = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${SLUG_PREFIX}supplier-a` } });
+    await prisma.purchaseOrder.createMany({ data: Array.from({ length: 30 }, (_, index) => ({
+      slug: `${SLUG_PREFIX}bulk-${index}`, supplier_id: supplierA.id, source: "MANUAL" as const, status: "DRAFT" as const, currency: "IDR" as const,
+      exchange_rate: 1, po_date: new Date(), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+      created_by: ACTOR, updated_by: ACTOR, created_at: new Date(Date.now() - index * 1000),
+    })) });
+    const picked = await findMergeDrafts(prisma, RM_SLUG, [supplierA.slug, `${SLUG_PREFIX}supplier-b`]);
+    expect([...picked.keys()]).toEqual([supplierA.slug]);
+    expect(picked.get(supplierA.slug)?.slug).toBe(`${SLUG_PREFIX}bulk-0`);
   });
 
   test("listSuppliersForRm throws NotFoundError for an unknown rm slug", async () => {

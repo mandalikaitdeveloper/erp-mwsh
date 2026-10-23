@@ -332,12 +332,12 @@ describe("amendPurchaseOrder — currency", () => {
 
 describe("amendPurchaseOrder — negotiated rate", () => {
     // An ORDERED USD PO at 15.800 (draft rate locked at approve): 10×0.07 + 5×0.13 = 1.35 USD.
-    async function orderedUsd(opts: { terms?: Array<{ percent_of_total: number; due_date: Date }> } = {}) {
+    async function orderedUsd(opts: { rate?: number; terms?: Array<{ percent_of_total: number; due_date: Date }> } = {}) {
         await prisma.supplier.update({ where: { id: supplierId }, data: { currency: "USD" } });
         await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: RM_ID }, data: { unit_price: 0.07 } });
         await prisma.supplierMaterial.updateMany({ where: { supplier_id: supplierId, raw_material_id: RM2_ID }, data: { unit_price: 0.13 } });
         const draft = await createDraft({
-            supplier_slug: "po-amend-supplier", po_date: poDate, exchange_rate: 15800, exchange_rate_date: poDate,
+            supplier_slug: "po-amend-supplier", po_date: poDate, exchange_rate: opts.rate ?? 15800, exchange_rate_date: poDate,
             items: [
                 { rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 0.07, allocations: [] },
                 { rm_slug: RM2_ID, ordered_qty: 5, manual_qty: 5, unit_price: 0.13, allocations: [] },
@@ -374,6 +374,23 @@ describe("amendPurchaseOrder — negotiated rate", () => {
         expect(audit.before).toMatchObject({ currency: "USD", exchange_rate: 15800, total_amount_idr: 23700 });
         expect(audit.after).toMatchObject({ currency: "USD", exchange_rate: 16000, total_amount_idr: 24000 });
         expect(audit.after).not.toHaveProperty("items");
+    });
+
+    test("a rate change without payment_terms still rewrites every term IDR snapshot (Codex r1 A-F1)", async () => {
+        // Supplier payable IDR is rounded per part, so a tiny rate move can keep the total IDR while the
+        // per-term IDR split moves. The terms must follow the new rate even when the client omits them.
+        // Rates found by search: payable 1.50 USD → IDR 23.700,01 at both; the 60% term (0.90) splits 0.60 USD on
+        // the first term as 9.480,00 → 9.480,01.
+        const po = await orderedUsd({ rate: 15800.008315, terms: [{ percent_of_total: 40, due_date: due("2026-11-01") }, { percent_of_total: 60, due_date: due("2026-12-01") }] });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { supplier_payable_amount_idr: true } });
+        const nextRate = 15800.008334;
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Kurs", exchange_rate: nextRate });
+        expect(data.supplier_payable_amount_idr).toBe(before.supplier_payable_amount_idr.toNumber());
+        const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: po.slug } }, orderBy: { sort_order: "asc" } });
+        const rate = new Prisma.Decimal(nextRate);
+        expect(terms[0]!.amount_idr.toFixed(2)).toBe(terms[0]!.amount.mul(rate).toDecimalPlaces(2).toFixed(2));
+        expect(terms.reduce((sum, term) => sum.plus(term.amount_idr), new Prisma.Decimal(0)).toFixed(2)).toBe(before.supplier_payable_amount_idr.toFixed(2));
+        expect(terms.map((term) => term.slug)).toEqual(po.terms.map((term) => term.slug));
     });
 
     test("the same rate is a no-op", async () => {

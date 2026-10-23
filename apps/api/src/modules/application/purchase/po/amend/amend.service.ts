@@ -150,12 +150,17 @@ export const amendPurchaseOrder = async (
         if (supplierPayableChanged && body.payment_terms === undefined && existingTerms.length > 0) {
             throw new BadRequestError("Tagihan supplier berubah; susunan termin pembayaran wajib dikirim", "AMEND_PAYMENT_TERMS_REQUIRED");
         }
+        // A rate change moves every term's IDR split even when the IDR payable rounds to the same value, so the
+        // stored terms are re-resolved at the new rate when the client does not resend them.
+        const termInputs = body.payment_terms?.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: new Date(term.due_date) }))
+            ?? (rateChanged && existingTerms.length > 0
+                ? existingTerms.map((term) => ({ slug: term.slug, amount: term.amount.toNumber(), due_date: term.due_date }))
+                : undefined);
         let resolvedTerms: ResolvedAmendTerm[] | null = null;
-        if (body.payment_terms !== undefined) {
+        if (termInputs !== undefined) {
             resolvedTerms = resolveAmendPaymentTerms({
                 totalAmount: amounts.supplierPayableAmount, totalAmountIdr: amounts.supplierPayableAmountIdr, exchangeRate: rate,
-                existing: existingTerms, newSlug: () => makeSlug("pot"),
-                incoming: body.payment_terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: new Date(term.due_date) })),
+                existing: existingTerms, newSlug: () => makeSlug("pot"), incoming: termInputs,
             });
         }
         const existingBySlug = new Map(existingTerms.map((term) => [term.slug, term]));

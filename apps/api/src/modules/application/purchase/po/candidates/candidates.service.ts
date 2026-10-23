@@ -369,7 +369,7 @@ const addCandidateToDraft = async (
 ): Promise<ResponsePurchaseOrderDTO> => {
     const supplier = await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { slug: true, currency: true } });
     // D4 (2026-10-23): a merge keeps the draft rate; the entered rate applies only to a new draft.
-    const draft = supplier ? (await findMergeDrafts(prisma, rmSlug, [supplier])).get(supplier.slug) ?? null : null;
+    const draft = supplier ? (await findMergeDrafts(prisma, rmSlug, [supplier.slug])).get(supplier.slug) ?? null : null;
     const supplierCurrency = supplier?.currency;
     const exchangeFields = body.currency === "IDR"
       ? {}
