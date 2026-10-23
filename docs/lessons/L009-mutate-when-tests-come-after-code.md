@@ -21,4 +21,4 @@ When the test comes after the code, break the code once and see the test fail.
 
 ## Evidence
 
-Ported from RUST-TURBO L014 (2026-10-20).
+Adopted on 2026-10-20 from an earlier project.

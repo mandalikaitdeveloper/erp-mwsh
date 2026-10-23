@@ -5,8 +5,8 @@ skill; read before work starts (`feature-context-load`, the dev-flow preflights,
 every cross-model review). Each lesson also lives where the next agent meets it: a skill step, a
 rule row, a template, or a check. This index is the map.
 
-L001 to L011 come from the RUST-TURBO lessons and keep only the rules that apply to this stack.
-Each entry names its source.
+L001 to L011 were adopted from an earlier project and keep only the rules that apply to this
+stack. They describe this repo only; ignore any other project.
 
 Find: `bun .agents/skills/lessons-learned/scripts/lessons.ts find <keyword> ...`
 Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`

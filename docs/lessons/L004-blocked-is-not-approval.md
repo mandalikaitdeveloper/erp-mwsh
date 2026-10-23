@@ -21,4 +21,4 @@ Treat BLOCKED with zero findings as unread, fix the author-side cause, and run t
 
 ## Evidence
 
-Ported from RUST-TURBO L005 (2026-10-20).
+Adopted on 2026-10-20 from an earlier project.

@@ -21,4 +21,4 @@ Before you change a rule, grep its id and key phrase repo-wide, and change every
 
 ## Evidence
 
-Ported from RUST-TURBO L006 (2026-10-20).
+Adopted on 2026-10-20 from an earlier project.

@@ -21,4 +21,4 @@ After a fix, review again only the slice with the changed files; record slice, r
 
 ## Evidence
 
-Ported from RUST-TURBO L007 (2026-10-20).
+Adopted on 2026-10-20 from an earlier project.

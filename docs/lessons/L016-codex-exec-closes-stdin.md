@@ -21,4 +21,4 @@ Give `codex exec` its prompt from a file on stdin, as the transports reviewer ro
 
 ## Evidence
 
-Schema-design sync review on `docs/rust-turbo-flow`, 2026-10-20 (commit 0cb2d643 verification).
+Schema-design sync review, 2026-10-20 (commit 0cb2d643 verification).

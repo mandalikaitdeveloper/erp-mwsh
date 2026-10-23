@@ -21,4 +21,4 @@ None yet. This lesson is the only guard. The pattern: `python3 - <<'EOF'` with `
 
 ## Evidence
 
-Ported from RUST-TURBO L012 (2026-10-20).
+Adopted on 2026-10-20 from an earlier project.

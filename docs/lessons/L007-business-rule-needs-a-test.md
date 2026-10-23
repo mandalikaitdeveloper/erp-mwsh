@@ -21,4 +21,4 @@ Before the security gate, map every business rule to a test name; a rule with no
 
 ## Evidence
 
-Ported from RUST-TURBO L008 (2026-10-20).
+Adopted on 2026-10-20 from an earlier project.

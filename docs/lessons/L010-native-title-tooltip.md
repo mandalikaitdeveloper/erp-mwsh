@@ -21,4 +21,4 @@ Never use a title attribute as a tooltip in features or routes; use CSS truncati
 
 ## Evidence
 
-Ported from RUST-TURBO L016 (2026-10-20).
+Adopted on 2026-10-20 from an earlier project.

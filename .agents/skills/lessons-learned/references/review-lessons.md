@@ -15,7 +15,7 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 ## Slices and reads (L002)
 
 - A reviewer reads files through a shell whose output is cut after about 150 lines. A change of
-  100+ files, or one 46-file slice, ended in `BLOCKED` with "output truncated" (RUST-TURBO).
+  100+ files, or one 46-file slice, ended in `BLOCKED` with "output truncated".
 - Split the change into slices of at most 30 files, grouped by layer (backend module, backend
   shared, backend tests and migrations, frontend features, docs and skills).
 - Tell the reviewer: open one file per command, at most 150 lines per command. Finish the slice
@@ -37,7 +37,7 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 
 ## A rule change must reach every place that cites the rule (L005)
 
-- Four RUST-TURBO review rounds each found one more place without the S01 "authenticated-only"
+- Four review rounds each found one more place without the S01 "authenticated-only"
   exception. The places were the rule table, the frontend rule, a checklist, the test template, and T02.
 - Before you change a rule, grep its id and its key phrase across `.agents/`, `AGENTS.md`,
   `docs/conventions/`, and `docs/testing/`. Change every hit in one commit.
