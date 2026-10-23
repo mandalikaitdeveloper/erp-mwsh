@@ -5,6 +5,7 @@ import { ArrowUp, ArrowDown, Inbox } from "lucide-react";
 import { Reorder } from "framer-motion";
 import { ColumnPinControl } from "./column-pin-control";
 import { cn } from "@/lib/utils";
+import { reorderByHeaderRow, type HeaderRowItem } from "./column-order";
 
 declare module "@tanstack/react-table" {
     interface ColumnMeta<TData extends RowData, TValue> {
@@ -144,47 +145,58 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
         headers: [...(leftGroups[depth]?.headers ?? []), ...group.headers, ...(rightGroups[depth]?.headers ?? [])],
     }));
     const headerDepth = headerGroups.length;
-    const canDrag = enableReorder && headerDepth === 1;
+    // Resolve each header row first: a placeholder over an ungrouped leaf becomes that leaf with a
+    // rowSpan, and the leaf is skipped in the rows below it.
     const spanned = new Set<string>();
+    const headerRows = headerGroups.map((headerGroup, groupIndex) => ({
+        id: headerGroup.id,
+        cells: headerGroup.headers.flatMap((placed) => {
+            if (placed.isPlaceholder) {
+                let leaf = placed;
+                while (leaf.isPlaceholder && leaf.subHeaders.length === 1) leaf = leaf.subHeaders[0]!;
+                if (!leaf.isPlaceholder && leaf.subHeaders.length === 0) {
+                    spanned.add(leaf.column.id);
+                    return [{ header: leaf, rowSpan: headerDepth - groupIndex }];
+                }
+                return [{ header: placed, rowSpan: 1 }];
+            }
+            return spanned.has(placed.column.id) ? [] : [{ header: placed, rowSpan: 1 }];
+        }),
+    }));
+    // Drag reorder works on every header row, grouped headers included: a group header moves its
+    // leaves together, and a leaf moves only inside its group. Pinned headers and `select` stay put.
+    const dragItems = (cells: typeof headerRows[number]["cells"]): HeaderRowItem[] => cells.flatMap(({ header }) =>
+        enableReorder && !header.isPlaceholder && header.column.id !== "select" && !headerPin(header).side
+            ? [{ value: header.column.id, leafIds: header.getLeafHeaders().filter((leaf) => leaf.subHeaders.length === 0).map((leaf) => leaf.column.id), parentId: header.column.parent?.id }]
+            : []);
     const firstLeafId = table.getVisibleLeafColumns()[0]?.id;
     return (
         <table className="w-full border-collapse border border-border">
             <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
-                {headerGroups.map((headerGroup, groupIndex) => (
+                {headerRows.map((headerRow, groupIndex) => {
+                    const items = dragItems(headerRow.cells);
+                    const draggable = new Set(items.map((item) => item.value));
+                    return (
                     <Reorder.Group
-                        key={headerGroup.id}
+                        key={headerRow.id}
                         axis="x"
-                        values={columnOrder}
-                        onReorder={(newOrder) => {
+                        values={items.map((item) => item.value)}
+                        onReorder={(sequence) => {
                             if (!enableReorder) return;
-                            const withoutSelect = newOrder.filter((id) => id !== "select");
-                            setColumnOrder(
-                                newOrder.includes("select") ? ["select", ...withoutSelect] : newOrder,
-                            );
+                            const next = reorderByHeaderRow(columnOrder, items, sequence);
+                            if (next !== columnOrder) setColumnOrder(next);
                         }}
                         as="tr"
                     >
-                        {headerGroup.headers.flatMap((placed, index) => {
-                            let header = placed;
-                            let rowSpan = 1;
-                            if (placed.isPlaceholder) {
-                                let leaf = placed;
-                                while (leaf.isPlaceholder && leaf.subHeaders.length === 1) leaf = leaf.subHeaders[0]!;
-                                if (!leaf.isPlaceholder && leaf.subHeaders.length === 0) {
-                                    header = leaf;
-                                    rowSpan = headerDepth - groupIndex;
-                                    spanned.add(leaf.column.id);
-                                }
-                            } else if (spanned.has(placed.column.id)) {
-                                return [];
-                            }
+                        {headerRow.cells.map(({ header, rowSpan }, index) => {
                             const pin = headerPin(header);
+                            const canDrag = draggable.has(header.column.id);
                             return [
                             <ColumnHeader
                                 key={header.id}
                                 value={header.column.id}
-                                pinned={!!pin.side}
-                                drag={canDrag && !pin.side ? "x" : false}
+                                pinned={!canDrag}
+                                drag={canDrag ? "x" : false}
                                 aria-labelledby={header.isPlaceholder ? undefined : `${headerId}-${groupIndex}-${index}`}
                                 data-column-id={header.column.id}
                                 data-pin-side={pin.side || undefined}
@@ -196,12 +208,12 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                     headerDepth === 1 && "sticky top-0",
                                     "border-b border-r border-border bg-muted text-muted-foreground",
                                     "transition-colors duration-200",
-                                    canDrag && !pin.side && "cursor-grab active:cursor-grabbing",
+                                    canDrag && "cursor-grab active:cursor-grabbing",
                                     header.column.id === "select" ?
                                         "w-10 px-2 text-center bg-muted" :
                                         "z-1",
                                     index === 0 && "rounded-tl",
-                                    index === headerGroup.headers.length - 1 &&
+                                    index === headerRow.cells.length - 1 &&
                                         "rounded-tr",
                                     header.colSpan > 1 && "py-1.5 text-center",
                                     header.column.columnDef.meta?.headerClassName,
@@ -238,7 +250,8 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                             ];
                         })}
                     </Reorder.Group>
-                ))}
+                    );
+                })}
             </thead>
             <tbody className="bg-background">
                 {rows.length ? (

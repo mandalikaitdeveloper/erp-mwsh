@@ -109,6 +109,25 @@ describe("DataTable grid borders", () => {
         expect([...rows[0]!.children].reduce((sum, cell) => sum + Number(cell.getAttribute("colspan") ?? 1), 0)).toBe(4);
     });
 
+    test("grouped headers keep drag reorder: the group and its leaves are draggable, pinned headers are not", async () => {
+        type Wide = { code: string };
+        const grouped: ColumnDef<Wide>[] = [
+            { id: "code", header: "Kode", cell: () => "x" },
+            { id: "wo", header: "Work Order", columns: [
+                { id: "qty", header: "Qty", cell: () => "1" },
+                { id: "fix", header: "Fix", cell: () => "2" },
+            ] },
+        ];
+        window.localStorage.setItem("wo-drag-pinning", JSON.stringify({ left: ["code"], right: [] }));
+        render(<DataTable tableId="wo-drag" columns={grouped} data={[{ code: "A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder />);
+        await waitFor(() => expect(screen.getByRole("columnheader", { name: /^Kode/ }).getAttribute("data-pin-side")).toBe("left"));
+        expect(screen.getByRole("columnheader", { name: "Work Order" }).className).toContain("cursor-grab");
+        expect(screen.getByRole("columnheader", { name: /^Qty/ }).className).toContain("cursor-grab");
+        expect(screen.getByRole("columnheader", { name: /^Fix/ }).className).toContain("cursor-grab");
+        expect(screen.getByRole("columnheader", { name: /^Kode/ }).className).not.toContain("cursor-grab");
+    });
+
     test("renders a border around every header and body cell", () => {
         render(
             <DataTable

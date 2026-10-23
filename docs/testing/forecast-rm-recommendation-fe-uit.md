@@ -97,4 +97,5 @@ Plan: [`2026-10-23-recommendation-approval`](../plans/2026-10-23-recommendation-
 | Correction | Saves with the correction version; delete asks for confirmation (same panel as Purchase Draft) | Automated (save); delete covered by `candidate-work-order-panel.test.tsx` |
 | After approve | Dialog shows APPROVED without actions; row turns green after the list refetch | Automated (dialog); visual not run |
 | Purchase Draft | Panel unchanged | Existing tests |
+| Header drag | Drag the "Work Order" group header (moves its 3 columns), a leaf inside the group, and other headers; pinned headers do not drag | Automated (`column-order.test.ts`, `data-table-grid.test.tsx`); visual not run |
 

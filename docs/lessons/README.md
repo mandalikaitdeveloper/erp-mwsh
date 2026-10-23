@@ -44,3 +44,4 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L027 | 2026-10-22 | frontend | In a jsdom test with a long option list, wait on the option count before a role query by name. | jsdom, findByRole, timeout, vitest, option, slow | active |
 | L028 | 2026-10-23 | tooling | When a build reads a gitignored env file, list it as a Turbo task input and its vars as env. | turbo, cache, env, vite, build, inputs | active |
 | L029 | 2026-10-23 | backend | Run targeted API tests with the package timeout: `bun test --serial --timeout 60000 <files>`. | bun test, timeout, hook, remote, test database, flaky | active |
+| L030 | 2026-10-23 | frontend | When a change removes or disables working behavior, ask the user first or keep the behavior. | regression, trade-off, drag, reorder, feature loss | active |
