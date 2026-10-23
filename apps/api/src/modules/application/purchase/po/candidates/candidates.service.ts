@@ -19,7 +19,7 @@ import * as poService from "../po.service.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, saveCorrectionWithClient } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
 import type { RequestUser } from "../../../../../types/index.js";
-import { listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
+import { findMergeDrafts, listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
 
 const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
@@ -367,26 +367,10 @@ const addCandidateToDraft = async (
   actor: RequestUser,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
 ): Promise<ResponsePurchaseOrderDTO> => {
-    // Only merge into a draft priced in the supplier's currency: replaceDraft re-denominates to the supplier
-    // currency, so merging into a draft saved in another currency would silently corrupt its prices.
-    const supplierCurrency = (await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { currency: true } }))?.currency;
-    // Review r2 F2: a draft of this supplier that already holds the RM this month wins (BR-1 allows only
-    // that PO); otherwise the newest draft of the supplier.
-    const draftWhere = { status: "DRAFT" as const, supplier: { slug: body.supplier_slug }, currency: supplierCurrency };
-    const now = new Date();
-    const draft = supplierCurrency === undefined ? null : (await prisma.purchaseOrder.findFirst({
-      where: {
-        ...draftWhere,
-        po_date: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), lt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)) },
-        items: { some: { rm: { slug: rmSlug } } },
-      },
-      orderBy: [{ created_at: "desc" }, { id: "asc" }],
-      select: { slug: true },
-    })) ?? await prisma.purchaseOrder.findFirst({
-      where: draftWhere,
-      orderBy: [{ created_at: "desc" }, { id: "asc" }],
-      select: { slug: true },
-    });
+    const supplier = await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { slug: true, currency: true } });
+    // D4 (2026-10-23): a merge keeps the draft rate; the entered rate applies only to a new draft.
+    const draft = supplier ? (await findMergeDrafts(prisma, rmSlug, [supplier])).get(supplier.slug) ?? null : null;
+    const supplierCurrency = supplier?.currency;
     const exchangeFields = body.currency === "IDR"
       ? {}
       : { exchange_rate: body.exchange_rate, exchange_rate_date: new Date(body.exchange_rate_date) };

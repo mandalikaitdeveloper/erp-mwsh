@@ -205,6 +205,27 @@ describe("fragrance candidate scoped workflow", () => {
     ]);
   });
 
+  test("compare names the merge draft, and a merge keeps its rate while a new draft takes the entered rate (D4)", async () => {
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    await prisma.supplier.update({ where: { id: supplier.id }, data: { currency: "USD" } });
+    const usd = (supplier_slug: string, qty: number, exchange_rate: number) => ({ supplier_slug, qty, unit_price: 1, currency: "USD" as const, exchange_rate, exchange_rate_date: "2026-10-23" });
+    const compareBefore = SupplierEnvelopeSchema.parse(await (await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateToken) })).json()).data;
+    expect(compareBefore.suppliers.find((row) => row.supplier_slug === fragranceSupplier)?.merge_draft).toBeNull();
+
+    const created = await add(fragranceRm, usd(fragranceSupplier, 2, 15800));
+    expect(created.status).toBe(201);
+    const first = PoEnvelopeSchema.parse(await created.json()).data;
+    expect(first.exchange_rate).toBe(15800);
+
+    const compareAfter = SupplierEnvelopeSchema.parse(await (await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateToken) })).json()).data;
+    expect(compareAfter.suppliers.find((row) => row.supplier_slug === fragranceSupplier)?.merge_draft).toEqual({ slug: first.slug, exchange_rate: 15800 });
+
+    const merged = await add(fragranceRm, usd(fragranceSupplier, 3, 16500));
+    expect(merged.status).toBe(201);
+    const second = PoEnvelopeSchema.parse(await merged.json()).data;
+    expect([second.slug, second.exchange_rate, second.items?.[0]?.ordered_qty]).toEqual([first.slug, 15800, 5]);
+  });
+
   test("add-to-draft never merges into a draft whose currency differs from the supplier", async () => {
     const created = await add(fragranceRm, body(fragranceSupplier, 2));
     expect(created.status).toBe(201);

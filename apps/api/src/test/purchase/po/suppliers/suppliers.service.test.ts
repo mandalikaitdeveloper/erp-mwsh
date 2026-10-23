@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { listSuppliersForRmWithClient } from "../../../../modules/application/purchase/po/suppliers/suppliers.service.js";
@@ -161,6 +162,37 @@ describe("suppliers.service", () => {
     ]);
     expect(result.suppliers[0]?.unit_price).toBe(1200);
     expect(result.suppliers[1]?.is_preferred).toBe(true);
+  });
+
+  test("each supplier row names the draft Add To PO merges into, or null", async () => {
+    const [supplierA, supplierB] = await Promise.all([
+      prisma.supplier.findUniqueOrThrow({ where: { slug: `${SLUG_PREFIX}supplier-a` } }),
+      prisma.supplier.findUniqueOrThrow({ where: { slug: `${SLUG_PREFIX}supplier-b` } }),
+    ]);
+    const draft = (slug: string, supplierId: number, rate: number, extra: Partial<Prisma.PurchaseOrderUncheckedCreateInput> = {}) => prisma.purchaseOrder.create({
+      data: {
+        slug: `${SLUG_PREFIX}${slug}`, supplier_id: supplierId, source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: rate,
+        po_date: new Date(), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
+        created_by: ACTOR, updated_by: ACTOR, ...extra,
+      },
+    });
+    // A holds the RM in an older draft and has a newer draft with another RM: the RM draft wins (BR-1).
+    const holding = await draft("po-a-rm", supplierA.id, 1, { created_at: new Date(Date.now() - 60_000) });
+    await prisma.purchaseOrderItem.create({ data: { slug: `${SLUG_PREFIX}poi-a`, po_id: holding.id, rm_id: RM_ID, rm_name_snapshot: "RM", ordered_qty: 1, unit_price: 1 } });
+    const newer = await draft("po-a-other", supplierA.id, 1);
+    await prisma.purchaseOrderItem.create({ data: { slug: `${SLUG_PREFIX}poi-a2`, po_id: newer.id, rm_id: DRAFT_RM_ID, rm_name_snapshot: "RM", ordered_qty: 1, unit_price: 1 } });
+    // B has only a draft of another RM in another currency: no merge target.
+    await draft("po-b-usd", supplierB.id, 15800, { currency: "USD" });
+
+    const result = await listSuppliersForRm(RM_SLUG);
+    const bySlug = new Map(result.suppliers.map((supplier) => [supplier.supplier_slug, supplier.merge_draft]));
+    expect(bySlug.get(supplierA.slug)).toEqual({ slug: holding.slug, exchange_rate: 1 });
+    expect(bySlug.get(supplierB.slug)).toBeNull();
+
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: holding.id } });
+    await prisma.purchaseOrder.delete({ where: { id: holding.id } });
+    expect((await listSuppliersForRm(RM_SLUG)).suppliers.find((supplier) => supplier.supplier_slug === supplierA.slug)?.merge_draft)
+      .toEqual({ slug: newer.slug, exchange_rate: 1 });
   });
 
   test("listSuppliersForRm throws NotFoundError for an unknown rm slug", async () => {
