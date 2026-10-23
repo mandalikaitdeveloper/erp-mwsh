@@ -110,8 +110,24 @@ describe("RM recommendation correction and Work Order history", () => {
     await expect(deleteCorrection(2)).rejects.toMatchObject({ code: "STALE_RM_CORRECTION" });
   });
 
-  test("rejects correction changes unless the period has a DRAFT Work Order", async () => {
-    await expect(saveCorrection({ month: 11, year: 2026, quantity: 140, expected_version: 0 })).rejects.toMatchObject({ statusCode: 404 });
+  test("accepts a correction for a period without a Work Order, and keeps it when the Work Order is created", async () => {
+    const saved = await saveCorrection({ month: 11, year: 2026, quantity: 140, reason: "Ada kebutuhan", expected_version: 0 });
+    expect(saved).toMatchObject({ quantity: 140, reason: "Ada kebutuhan", version: 1 });
+    expect((await listHistory(RM_SLUG, { month: 11, year: 2026, page: 1, take: 25 })).total).toBe(1);
+    await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 11, year: 2026, quantity: 90, created_by: ACTOR } });
+    const kept = await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: RM_ID, month: 11, year: 2026 } } });
+    expect(kept.quantity?.toNumber()).toBe(140);
+    await prisma.$transaction((tx) => deleteCorrectionWithClient(tx, { id: RM_ID }, { month: 11, year: 2026, expected_version: 1 }, ACTOR));
+    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: RM_ID, month: 11, year: 2026 } })).toBe(0);
+  });
+
+  test("deletes a correction of a period without a Work Order", async () => {
+    await saveCorrection({ month: 12, year: 2026, quantity: 60, expected_version: 0 });
+    await prisma.$transaction((tx) => deleteCorrectionWithClient(tx, { id: RM_ID }, { month: 12, year: 2026, expected_version: 1 }, ACTOR));
+    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: RM_ID, month: 12, year: 2026 } })).toBe(0);
+  });
+
+  test("rejects correction changes once the Work Order is APPROVED", async () => {
     await saveCorrection({ month: 10, year: 2026, quantity: 140, expected_version: 0 });
     await prisma.rMWorkOrder.update({
       where: { rm_id_month_year: { rm_id: RM_ID, month: 10, year: 2026 } },

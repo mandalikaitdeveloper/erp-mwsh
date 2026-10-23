@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
+import { Prisma } from "@prisma/client";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { z } from "zod";
@@ -597,16 +598,102 @@ describe("candidate Work Order approval and correction", () => {
     expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(0);
   });
 
-  test("correction save and delete require a DRAFT Work Order in the period", async () => {
+  const lockWaiters = async (): Promise<number> => {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+      SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    return row?.waiting ?? 0;
+  };
+  const waitUntil = async (done: () => Promise<boolean>): Promise<void> => {
+    for (let attempt = 0; attempt < 250; attempt += 1) {
+      if (await done()) return;
+      await Bun.sleep(20);
+    }
+    throw new Error("race setup timed out");
+  };
+  /**
+   * Holds the RM row lock that every Work Order writer takes, runs `inside` under it, starts `call`,
+   * waits until Postgres shows a lock waiter, then commits. The lock is always released and the call
+   * always settles before the test continues, also when the setup fails, so no lock or row leaks.
+   */
+  const raceBehindRmLock = async <T>(rmId: string, inside: (tx: Prisma.TransactionClient) => Promise<void>, call: () => Promise<T>): Promise<T> => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    let failed!: (error: unknown) => void;
+    const lockTaken = new Promise<void>((resolve, reject) => { taken = resolve; failed = reject; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE`;
+      await inside(tx);
+      taken();
+      await released;
+    }, { timeout: 20_000 });
+    holder.catch((error) => failed(error));
+    let started: Promise<T> | undefined;
+    try {
+      await lockTaken;
+      const baseline = await lockWaiters();
+      started = call();
+      started.catch(() => undefined);
+      await waitUntil(async () => (await lockWaiters()) > baseline);
+    } finally {
+      release();
+      await holder.catch(() => undefined);
+      if (started) await started.catch(() => undefined);
+    }
+    await holder;
+    return started;
+  };
+
+  test("race: a correction waits for a Work Order approved under the RM lock, then is rejected without history", async () => {
+    const { rm } = await draftFields(`${prefix}fragrance`);
+    const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
+    const historyBefore = await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026 } });
+    const correction = await raceBehindRmLock(rm.id, async (tx) => {
+      await tx.rMWorkOrder.update({
+        where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
+        data: { status: "APPROVED", approved_by: actor, approved_at: new Date(), version: { increment: 1 } },
+      });
+    }, () => post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT"));
+    expect(correction.status).toBe(400);
+    expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(0);
+    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(historyBefore);
+  });
+
+  test("race: a correction without a Work Order waits while a Work Order is created, then lands on the DRAFT", async () => {
+    const { rm } = await draftFields(`${prefix}fragrance`);
+    const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
+    const cleanMonth9 = async () => {
+      await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
+      await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
+      await prisma.rMWorkOrder.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
+    };
+    await cleanMonth9();
+    try {
+      const correction = await raceBehindRmLock(rm.id, async (tx) => {
+        await tx.rMWorkOrder.create({ data: { rm_id: rm.id, month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
+      }, () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
+      expect(correction.status).toBe(200);
+      const kept = await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } });
+      expect(kept.quantity?.toNumber()).toBe(70);
+      expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } })).status).toBe("DRAFT");
+    } finally {
+      await cleanMonth9();
+    }
+  });
+
+  test("correction save and delete work without a Work Order or with a DRAFT one, and stop once it is APPROVED", async () => {
     const { body, rm } = await draftFields(`${prefix}fragrance`);
     const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
-    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(404);
+    // Period 9/2026 has no Work Order: the correction is still allowed.
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(200);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
 
     expect((await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body)).status).toBe(200);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 150, reason: null, expected_version: 1 }, "PUT")).status).toBe(400);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(400);
     expect(await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } })).toMatchObject({ version: 1 });
-    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } } })).toBe(1);
+    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } } })).toBe(1);
   });
 });

@@ -44,6 +44,108 @@ describe("DataTable grid borders", () => {
         expect(table.querySelector("tfoot")?.textContent).toContain("Total halaman");
     });
 
+    test("a pinned group header takes its side and offset anchor from the leaves of its own segment", async () => {
+        type Wide = { code: string };
+        const grouped: ColumnDef<Wide>[] = [
+            { id: "code", header: "Kode", cell: () => "x" },
+            { id: "wo", header: "Work Order", columns: [
+                { id: "qty", header: "Qty", cell: () => "1" },
+                { id: "fix", header: "Fix", cell: () => "2" },
+                { id: "state", header: "State", cell: () => "3" },
+            ] },
+        ];
+        const renderGrouped = (tableId: string) => render(<DataTable tableId={tableId} columns={grouped} data={[{ code: "A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder={false} />);
+
+        window.localStorage.setItem("wo-all-pinning", JSON.stringify({ left: ["code", "qty", "fix", "state"], right: [] }));
+        const all = renderGrouped("wo-all");
+        await waitFor(() => expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-side")).toBe("left"));
+        expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-anchor")).toBe("qty");
+        // Every column pinned leaves the center empty; both header rows and all headers stay.
+        expect(screen.getByRole("table").querySelectorAll("thead tr")).toHaveLength(2);
+        expect(screen.getByRole("columnheader", { name: "Kode" }).getAttribute("rowspan")).toBe("2");
+        all.unmount();
+
+        window.localStorage.setItem("wo-right-pinning", JSON.stringify({ left: [], right: ["qty", "fix", "state"] }));
+        const right = renderGrouped("wo-right");
+        await waitFor(() => expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-side")).toBe("right"));
+        expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-anchor")).toBe("state");
+        right.unmount();
+
+        // One pinned leaf splits the group: only its own segment is sticky.
+        window.localStorage.setItem("wo-one-pinning", JSON.stringify({ left: ["fix"], right: [] }));
+        renderGrouped("wo-one");
+        await waitFor(() => expect(screen.getAllByRole("columnheader", { name: "Work Order" })).toHaveLength(2));
+        const [pinnedSegment, centerSegment] = screen.getAllByRole("columnheader", { name: "Work Order" });
+        expect(pinnedSegment!.getAttribute("data-pin-side")).toBe("left");
+        expect(pinnedSegment!.getAttribute("data-pin-anchor")).toBe("fix");
+        expect(centerSegment!.getAttribute("data-pin-side")).toBeNull();
+        expect(centerSegment!.className).not.toContain("sticky");
+    });
+
+    test("a group whose last leaf is pinned right next to its center siblings splits by pin side", async () => {
+        type Wide = { code: string };
+        const grouped: ColumnDef<Wide>[] = [
+            { id: "code", header: "Kode", cell: () => "x" },
+            { id: "wo", header: "Work Order", columns: [
+                { id: "qty", header: "Qty", cell: () => "1" },
+                { id: "fix", header: "Fix", cell: () => "2" },
+                { id: "state", header: "State", cell: () => "3" },
+            ] },
+        ];
+        window.localStorage.setItem("wo-adjacent-pinning", JSON.stringify({ left: [], right: ["state"] }));
+        render(<DataTable tableId="wo-adjacent" columns={grouped} data={[{ code: "A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder={false} />);
+        await waitFor(() => expect(screen.getAllByRole("columnheader", { name: "Work Order" })).toHaveLength(2));
+        const [centerSegment, rightSegment] = screen.getAllByRole("columnheader", { name: "Work Order" });
+        expect(centerSegment!.getAttribute("colspan")).toBe("2");
+        expect(centerSegment!.getAttribute("data-pin-side")).toBeNull();
+        expect(centerSegment!.className).not.toContain("sticky");
+        expect(rightSegment!.getAttribute("colspan")).toBe("1");
+        expect(rightSegment!.getAttribute("data-pin-side")).toBe("right");
+        expect(rightSegment!.getAttribute("data-pin-anchor")).toBe("state");
+        // Every header row still spans the same number of leaf columns.
+        const rows = [...screen.getByRole("table").querySelectorAll("thead tr")];
+        expect([...rows[0]!.children].reduce((sum, cell) => sum + Number(cell.getAttribute("colspan") ?? 1), 0)).toBe(4);
+    });
+
+    test("grouped headers keep drag reorder: the group and its leaves are draggable, pinned headers are not", async () => {
+        type Wide = { code: string };
+        const grouped: ColumnDef<Wide>[] = [
+            { id: "code", header: "Kode", cell: () => "x" },
+            { id: "wo", header: "Work Order", columns: [
+                { id: "qty", header: "Qty", cell: () => "1" },
+                { id: "fix", header: "Fix", cell: () => "2" },
+            ] },
+        ];
+        window.localStorage.setItem("wo-drag-pinning", JSON.stringify({ left: ["code"], right: [] }));
+        render(<DataTable tableId="wo-drag" columns={grouped} data={[{ code: "A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder />);
+        await waitFor(() => expect(screen.getByRole("columnheader", { name: /^Kode/ }).getAttribute("data-pin-side")).toBe("left"));
+        expect(screen.getByRole("columnheader", { name: "Work Order" }).className).toContain("cursor-grab");
+        expect(screen.getByRole("columnheader", { name: /^Qty/ }).className).toContain("cursor-grab");
+        expect(screen.getByRole("columnheader", { name: /^Fix/ }).className).toContain("cursor-grab");
+        expect(screen.getByRole("columnheader", { name: /^Kode/ }).className).not.toContain("cursor-grab");
+    });
+
+    test("a partly pinned group: only the unpinned segment drags", async () => {
+        type Wide = { code: string };
+        const grouped: ColumnDef<Wide>[] = [
+            { id: "code", header: "Kode", cell: () => "x" },
+            { id: "wo", header: "Work Order", columns: [
+                { id: "qty", header: "Qty", cell: () => "1" },
+                { id: "fix", header: "Fix", cell: () => "2" },
+            ] },
+        ];
+        window.localStorage.setItem("wo-split-pinning", JSON.stringify({ left: ["fix"], right: [] }));
+        render(<DataTable tableId="wo-split" columns={grouped} data={[{ code: "A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder />);
+        await waitFor(() => expect(screen.getAllByRole("columnheader", { name: "Work Order" })).toHaveLength(2));
+        const [pinnedSegment, centerSegment] = screen.getAllByRole("columnheader", { name: "Work Order" });
+        expect(pinnedSegment!.className).not.toContain("cursor-grab");
+        expect(centerSegment!.className).toContain("cursor-grab");
+    });
+
     test("renders a border around every header and body cell", () => {
         render(
             <DataTable

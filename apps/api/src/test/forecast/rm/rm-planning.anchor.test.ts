@@ -133,6 +133,20 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         expect(memberRow!.planning!.monthly[0]).toMatchObject({ source_need: 500 });
     });
 
+    test("a TESTER row keeps the purchase category of its preferred supplier; without one it is null", async () => {
+        const { anchor, member } = await createTesterGroup();
+        const supplier = await prisma.supplier.create({
+            data: { code: SUP_CODE, slug: SUP_CODE.toLowerCase(), name: "RMAN supplier", is_fragrance: false, source: "LOCAL", currency: "IDR", updated_by: ACTOR },
+        });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: anchor.id, unit_price: new Prisma.Decimal(1000), is_preferred: true } });
+
+        const result = await rmForecastService.get(testerQuery());
+
+        const bySlug = new Map(result.items.map((row) => [row.rm_slug, row.planning]));
+        expect(bySlug.get(anchor.slug)).toMatchObject({ group: "TESTER", purchase_category: "LOCAL" });
+        expect(bySlug.get(member.slug)).toMatchObject({ group: "TESTER", purchase_category: null });
+    });
+
     test("AC6: search finds the group by its name and by an RM name; sort and pagination use one base query", async () => {
         const first = await createTesterGroup();
         await createTesterGroup();

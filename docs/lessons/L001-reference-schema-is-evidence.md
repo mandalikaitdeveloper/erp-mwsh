@@ -5,7 +5,7 @@ Keywords: reference, schema, normalization, copy, data.md
 
 ## Symptom
 
-In RUST-TURBO, the first draft of a schema copied tables and columns from another repo. The user stopped it: a reference is not a spec.
+The first draft of a schema copied tables and columns from another repo. The user stopped it: a reference is not a spec.
 
 ## Cause
 
@@ -21,4 +21,4 @@ Keep a reference-schema element only when the feature reads it; record each deci
 
 ## Evidence
 
-Ported from RUST-TURBO L001 (2026-10-20). ERP commit e48ef18d added the guard.
+Commit a3f5bf11 (2026-10-20) added this lesson; ERP commit e48ef18d added the guard. The source incident came from an earlier project; its records are not in this repo.

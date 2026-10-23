@@ -4,7 +4,7 @@ export function planningSelectionKey(query: QueryForecastRmDTO, fgActive: boolea
   return JSON.stringify([
     query.start_month, query.start_year, query.group, query.visibility,
     query.search, query.status, query.page, query.take, query.horizon,
-    query.sortBy, query.sortOrder, fgActive,
+    query.sortBy, query.sortOrder, query.work_order_review, fgActive,
   ]);
 }
 

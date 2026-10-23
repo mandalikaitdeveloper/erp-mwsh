@@ -95,6 +95,16 @@ describe("RM planning query contract", () => {
   });
 });
 
+describe("RM planning Work Order review filter", () => {
+  test("accepts the four Status WO values and rejects others", () => {
+    for (const value of ["EMPTY", "PENDING", "CORRECTION", "APPROVED"] as const) {
+      expect(QueryRmPlanningSchema.parse({ work_order_review: value }).work_order_review).toBe(value);
+    }
+    expect(QueryRmPlanningSchema.parse({}).work_order_review).toBeUndefined();
+    expect(QueryRmPlanningSchema.safeParse({ work_order_review: "DRAFT" }).success).toBe(false);
+  });
+});
+
 describe("RM planning response contract", () => {
   const valid = {
     source: "FG_BOM",
@@ -137,6 +147,15 @@ describe("RM planning response contract", () => {
 
   test("rejects an empty monthly array", () => {
     expect(ResponseRmPlanningSchema.safeParse({ ...valid, monthly: [] }).success).toBe(false);
+  });
+
+  test("carries the purchase category of the preferred supplier", () => {
+    expect(ResponseRmPlanningSchema.parse(valid).purchase_category).toBeUndefined();
+    expect(ResponseRmPlanningSchema.parse({ ...valid, purchase_category: null }).purchase_category).toBeNull();
+    for (const category of ["FRAGRANCE", "IMPORT", "LOCAL"] as const) {
+      expect(ResponseRmPlanningSchema.parse({ ...valid, purchase_category: category }).purchase_category).toBe(category);
+    }
+    expect(ResponseRmPlanningSchema.safeParse({ ...valid, purchase_category: "TESTER" }).success).toBe(false);
   });
 
   test("accepts the TESTER group", () => {

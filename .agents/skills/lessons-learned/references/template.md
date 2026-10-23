@@ -62,9 +62,8 @@ Split a cross-model review into slices of at most 30 files, read in parts of 150
 
 ## Evidence
 
-In the RUST-TURBO repo: `docs/reviews/2026-10-20-admin-auth-code-r1.md`,
-`docs/reviews/2026-10-20-admin-auth-code-r2.md`, `docs/reviews/2026-10-20-admin-auth-code-r3.md`,
-and `docs/reviews/2026-10-20-admin-auth-code-r4.md`.
+`docs/reviews/2026-10-20-<topic>-code-r1.md` to `-r4.md`: each round ended in `BLOCKED`
+with "output truncated".
 ```
 
 ## Writing rules

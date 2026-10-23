@@ -21,4 +21,4 @@ For review waits: `.agents/skills/lessons-learned/references/review-lessons.md` 
 
 ## Evidence
 
-Ported from RUST-TURBO L017 (2026-10-20).
+Commit a3f5bf11 (2026-10-20) added this lesson. The source incident came from an earlier project; its records are not in this repo.

@@ -3,6 +3,7 @@ import type { ResponseRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.
 import type { RmPlanningSourceAnchor } from "../anchor-group/anchor-group.read.shared.js";
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
 import { anchorCoverageMonths } from "../anchor-group/anchor-group.calc.utils.js";
 import { BadRequestError } from "../../../../../lib/errors.js";
@@ -69,6 +70,7 @@ export type ApplyRmPlanningContext = {
     mode: RmPlanningMode;
     group: RmPlanningGroupDTO | null;
     supplierPriorityValid: boolean;
+    purchaseCategory: PurchaseOrderCategoryDTO | null;
     /** Anchor group figures from the planning source; present only for an RM of a valid group. */
     anchor?: RmPlanningSourceAnchor;
     /** RM in QC warehouses for the read month (README handover-to-fg BR9). */
@@ -163,6 +165,7 @@ export const applyRmPlanning = (
         source: ctx.mode,
         group: ctx.group,
         supplier_priority_valid: ctx.supplierPriorityValid,
+        purchase_category: ctx.purchaseCategory,
         work_order_id: ctx.workOrder?.id ?? null,
         hidden_at: ctx.hiddenAt,
         effective_horizon: effectiveHorizon,

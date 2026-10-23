@@ -67,6 +67,18 @@ describe("pin layout measurement", () => {
         container.remove();
         vi.unstubAllGlobals();
     });
+    test("a group header cell takes the offset of its anchor leaf", () => {
+        const container = document.createElement("div");
+        container.innerHTML = '<table><thead><tr><th data-column-id="code" data-pin-side="left"></th><th data-column-id="wo" data-pin-side="left" data-pin-anchor="qty"></th></tr><tr><th data-column-id="qty" data-pin-side="left"></th></tr></thead></table>';
+        document.body.append(container);
+        container.querySelectorAll("th").forEach((cell) => {
+            vi.spyOn(cell, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, cell.dataset.columnId === "code" ? 120 : 300, 30));
+        });
+        const hook = renderHook(() => usePinnedColumnLayout({ current: container }, { left: ["code", "qty"], right: [] }, "group"));
+        expect(container.querySelector<HTMLElement>('[data-column-id="wo"]')?.style.getPropertyValue("--column-pin-offset")).toBe("120px");
+        hook.unmount();
+        container.remove();
+    });
     test("does not measure or overwrite a nested table inside an expanded row", () => {
         const container = document.createElement("div");
         container.innerHTML = '<table><thead><tr><th data-column-id="code"></th><th data-column-id="name"></th></tr></thead><tbody><tr><td data-column-id="name" data-pin-side="left"><table><thead><tr><th data-column-id="code"></th></tr></thead><tbody><tr><td data-column-id="code" data-pin-side="left" style="--column-pin-offset:77px"></td></tr></tbody></table></td></tr></tbody></table>';

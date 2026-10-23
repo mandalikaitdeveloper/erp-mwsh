@@ -51,7 +51,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
                 { month: 1, year: 2026, actual_sales: 100 },
             ],
             monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null, need_buy: true }],
-            planning: { source: "FG_BOM", group: "FFO", supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 60 },
+            planning: { source: "FG_BOM", group: "FFO", supplier_priority_valid: true, purchase_category: "FRAGRANCE", work_order_id: 7, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 60 },
             safety_stock_summary: null,
             recipe_safety_stock_avg: 55.5,
             effective_safety_stock: 10,
@@ -63,8 +63,11 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
             available_stock: 40,
             recommendation_quantity: 60,
             total_need_horizon: null,
-            work_order_status: null,
-            work_order_quantity: null,
+            work_order_status: "DRAFT",
+            work_order_quantity: 60,
+            work_order_id: 7,
+            work_order_version: 1,
+            recommendation_correction: null,
         }],
         total: 1, page: 1, take: 25, query: {},
     }),
@@ -175,11 +178,18 @@ describe("ForecastRmList", () => {
         renderList();
         await screen.findByText("RM-001");
         expect(screen.getByRole("heading", { name: "Rekomendasi FFO" })).toBeTruthy();
+        // No legend line between the filter panel and the table.
+        expect(screen.queryByText(/Needs Buy: latar abu/)).toBeNull();
         const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
-        for (const label of ["Material", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Work Order"]) expect(headers.some(header => header?.includes(label))).toBe(true);
-        const positions = ["Material", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Work Order"].map(label => headers.findIndex(header => header?.startsWith(label)));
+        for (const label of ["Material", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Qty WO", "Koreksi", "Status WO"]) expect(headers.some(header => header?.includes(label))).toBe(true);
+        const positions = ["Material", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
+        // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header.
+        const group = screen.getByRole("columnheader", { name: "Work Order" });
+        expect(group.getAttribute("colspan")).toBe("3");
+        for (const leaf of ["Qty WO", "Koreksi", "Status WO"]) expect(screen.getByRole("columnheader", { name: leaf }).getAttribute("rowspan")).toBe("1");
+        expect(screen.getByRole("columnheader", { name: /^Rekomendasi/ }).getAttribute("rowspan")).toBe("2");
         expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
         expect(headers.some(header => header?.includes("Total Fc"))).toBe(false);
         fireEvent.click(screen.getByRole("button", { name: "Ubah horizon Total Need Kain Katun" }));
@@ -210,6 +220,9 @@ describe("ForecastRmList", () => {
         expect(options.columnIds.slice(0, 5)).toEqual(["rm_name", "moq", "recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock"]);
         expect(options.columnIds).not.toContain("mape");
         expect(options.columnIds).not.toContain("total_forecast");
+        // The "Work Order" group header is not a report column; its leaf columns are.
+        expect(options.columnIds).toEqual(expect.arrayContaining(["workorder", "recommendation_correction"]));
+        expect(options.columnIds).not.toContain("work_order");
     });
 
     test("recommendation PDF always includes physical stock", async () => {
@@ -222,6 +235,9 @@ describe("ForecastRmList", () => {
         const options = planningMocks.printPdf.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
         expect(options.columnIds.indexOf("current_stock")).toBe(options.columnIds.indexOf("net_stock") + 1);
+        // The correction is a Purchasing note: the PDF leaves it out, the CSV keeps it.
+        expect(options.columnIds).toContain("workorder");
+        expect(options.columnIds).not.toContain("recommendation_correction");
     });
 
     test("reports selected rows with persisted visible column order and preparer", async () => {
@@ -252,6 +268,37 @@ describe("ForecastRmList", () => {
         view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(screen.queryByRole("button", { name: "Atur horizon" })).toBeNull();
+    });
+    test("Status WO filter sends work_order_review and resets with the other filters", async () => {
+        // The SelectFilter popover measures itself; jsdom has no ResizeObserver.
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        Element.prototype.scrollIntoView = vi.fn();
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("combobox", { name: "Filter Status WO" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Koreksi" }));
+        expect(planningMocks.navigate).toHaveBeenCalledWith(expect.objectContaining({ search: expect.any(Function) }));
+        const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
+        expect(update({ group: "FFO", page: 3 })).toMatchObject({ work_order_review: "CORRECTION", page: 1 });
+        vi.unstubAllGlobals();
+    });
+
+    test("closes the Work Order review dialog when the period scope changes, and keeps it closed after", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        expect(screen.getByRole("dialog", { name: /Review Work Order Kain Katun/ })).toBeTruthy();
+        planningMocks.search = { group: "FFO", start_month: 2, start_year: 2026 };
+        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        // The same slug in the next context must not reopen the dialog.
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
     test("hides header and row run buttons when FG forecast is active", async () => {
         renderList();

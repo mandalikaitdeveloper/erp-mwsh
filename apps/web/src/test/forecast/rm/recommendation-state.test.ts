@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { anchorPackSuggestion, formatRmQuantity, planningNeedCells } from "@/features/forecast/rm/recommendation-state";
+import { anchorPackSuggestion, formatRmQuantity, planningNeedCells, workOrderReviewState } from "@/features/forecast/rm/recommendation-state";
 
 describe("recommendation monthly presentation state", () => {
     it("preserves fractional material quantities on screen", () => {
@@ -51,5 +51,28 @@ describe("anchorPackSuggestion (audit #5)", () => {
 
     test("an exact multiple stays the same", () => {
         expect(anchorPackSuggestion(200, 100)).toEqual({ packs: 2, wholePacks: 2, quantity: 200 });
+    });
+});
+
+describe("workOrderReviewState", () => {
+    const correction = { quantity: 80, reason: "MOQ", version: 1, updated_by: "a", updated_at: null };
+    test("no Work Order is none", () => {
+        expect(workOrderReviewState({ work_order_status: null, recommendation_correction: null })).toBe("none");
+    });
+    test("a DRAFT without a correction quantity is pending", () => {
+        expect(workOrderReviewState({ work_order_status: "DRAFT", recommendation_correction: null })).toBe("pending");
+        expect(workOrderReviewState({ work_order_status: "DRAFT", recommendation_correction: { ...correction, quantity: null } })).toBe("pending");
+        expect(workOrderReviewState({ work_order_status: "DRAFT" })).toBe("pending");
+    });
+    test("a DRAFT with a correction quantity, also 0, is correction", () => {
+        expect(workOrderReviewState({ work_order_status: "DRAFT", recommendation_correction: correction })).toBe("correction");
+        expect(workOrderReviewState({ work_order_status: "DRAFT", recommendation_correction: { ...correction, quantity: 0 } })).toBe("correction");
+    });
+    test("a correction without a Work Order is correction", () => {
+        expect(workOrderReviewState({ work_order_status: null, recommendation_correction: correction })).toBe("correction");
+        expect(workOrderReviewState({ work_order_status: null, recommendation_correction: { ...correction, quantity: null } })).toBe("none");
+    });
+    test("APPROVED wins over a leftover correction", () => {
+        expect(workOrderReviewState({ work_order_status: "APPROVED", recommendation_correction: correction })).toBe("approved");
     });
 });

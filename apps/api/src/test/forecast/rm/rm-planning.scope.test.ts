@@ -14,6 +14,7 @@ const DEC = { month: 12, year: 2026 };
 const JAN = { month: 1, year: 2027 };
 
 async function cleanup(): Promise<void> {
+    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: RM_PREFIX } } } } });
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: RM_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: RM_PREFIX } } });
@@ -87,13 +88,46 @@ describe("fetchPlanningGroupMap", () => {
     test("resolves exclusive groups and flags invalid priority", async () => {
         const { ffo, imp, loc, none, deleted } = await seedGroupedRms();
         const map = await fetchPlanningGroupMap(prisma, [ffo.id, imp.id, loc.id, none.id, deleted.id]);
-        expect(map.get(ffo.id)).toEqual({ group: "FFO", supplierPriorityValid: true });
-        expect(map.get(imp.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: true });
-        expect(map.get(loc.id)).toEqual({ group: "FP_LOCAL", supplierPriorityValid: true });
+        expect(map.get(ffo.id)).toEqual({ group: "FFO", supplierPriorityValid: true, purchaseCategory: "FRAGRANCE" });
+        expect(map.get(imp.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: true, purchaseCategory: "IMPORT" });
+        expect(map.get(loc.id)).toEqual({ group: "FP_LOCAL", supplierPriorityValid: true, purchaseCategory: "LOCAL" });
         // PR #159: an RM with no valid preferred supplier gets the category default (FP_IMPORT
-        // outside Fragrance Oil) and stays flagged as an invalid priority.
-        expect(map.get(none.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false });
-        expect(map.get(deleted.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false });
+        // outside Fragrance Oil) and stays flagged as an invalid priority. The category default
+        // is a list bucket only: no Purchase candidate endpoint accepts it, so the category is null.
+        expect(map.get(none.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false, purchaseCategory: null });
+        expect(map.get(deleted.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false, purchaseCategory: null });
+    });
+});
+
+describe("fetchRmPlanningScope Work Order review filter", () => {
+    test("filters by Status WO before pagination, for the anchor period only", async () => {
+        const [empty, pending, draftFix, noWoFix, approved, approvedFix] = await Promise.all([
+            createRm("WRE"), createRm("WRP"), createRm("WRD"), createRm("WRN"), createRm("WRA"), createRm("WRF"),
+        ]);
+        const wo = (rmId: string, status: "DRAFT" | "APPROVED", period = DEC) => prisma.rMWorkOrder.create({
+            data: { rm_id: rmId, month: period.month, year: period.year, quantity: new Prisma.Decimal(10), status, created_by: ACTOR },
+        });
+        const fix = (rmId: string, quantity: number | null, period = DEC) => prisma.rMRecommendationCorrection.create({
+            data: { rm_id: rmId, month: period.month, year: period.year, quantity: quantity === null ? null : new Prisma.Decimal(quantity), created_by: ACTOR },
+        });
+        await Promise.all([
+            wo(pending.id, "DRAFT"), fix(pending.id, null),
+            wo(draftFix.id, "DRAFT"), fix(draftFix.id, 40),
+            fix(noWoFix.id, 0),
+            wo(approved.id, "APPROVED"),
+            wo(approvedFix.id, "APPROVED"), fix(approvedFix.id, 30),
+            // Another period must not count.
+            wo(empty.id, "APPROVED", JAN), fix(empty.id, 5, JAN),
+        ]);
+        const ids = async (review: "EMPTY" | "PENDING" | "CORRECTION" | "APPROVED", extra: Partial<typeof base> = {}) =>
+            (await fetchRmPlanningScope(prisma, { ...base, search: `${RM_PREFIX}WR`, workOrderReview: review, ...extra })).rmIds;
+        expect(await ids("EMPTY")).toEqual([empty.id]);
+        expect(await ids("PENDING")).toEqual([pending.id]);
+        expect(await ids("CORRECTION")).toEqual([draftFix.id, noWoFix.id]);
+        expect(await ids("APPROVED")).toEqual([approved.id, approvedFix.id]);
+        const firstPage = await fetchRmPlanningScope(prisma, { ...base, search: `${RM_PREFIX}WR`, workOrderReview: "APPROVED", take: 1 });
+        expect(firstPage.total).toBe(2);
+        expect(firstPage.rmIds).toEqual([approved.id]);
     });
 });
 

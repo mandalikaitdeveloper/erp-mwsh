@@ -5,8 +5,8 @@ skill; read before work starts (`feature-context-load`, the dev-flow preflights,
 every cross-model review). Each lesson also lives where the next agent meets it: a skill step, a
 rule row, a template, or a check. This index is the map.
 
-L001 to L011 come from the RUST-TURBO lessons and keep only the rules that apply to this stack.
-Each entry names its source.
+L001 to L011 were adopted from an earlier project and keep only the rules that apply to this
+stack. They describe this repo only; ignore any other project.
 
 Find: `bun .agents/skills/lessons-learned/scripts/lessons.ts find <keyword> ...`
 Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
@@ -43,3 +43,6 @@ Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 | L026 | 2026-10-22 | process | Before you add two stock sources into one number, ask where a received item is booked and how it moves between them. | stock, paired, FG, RM, tester, anchor, BR8, double count | active |
 | L027 | 2026-10-22 | frontend | In a jsdom test with a long option list, wait on the option count before a role query by name. | jsdom, findByRole, timeout, vitest, option, slow | active |
 | L028 | 2026-10-23 | tooling | When a build reads a gitignored env file, list it as a Turbo task input and its vars as env. | turbo, cache, env, vite, build, inputs | active |
+| L029 | 2026-10-23 | backend | Run targeted API tests with the package timeout: `bun test --serial --timeout 60000 <files>`. | bun test, timeout, hook, remote, test database, flaky | active |
+| L030 | 2026-10-23 | frontend | When a change removes or disables working behavior, ask the user first or keep the behavior. | regression, trade-off, drag, reorder, feature loss | active |
+| L031 | 2026-10-23 | backend | Never start a second test run on a database and Redis pair while a suite runs there. | bun test, parallel, test database, REDIS_DB, setup, flaky | active |

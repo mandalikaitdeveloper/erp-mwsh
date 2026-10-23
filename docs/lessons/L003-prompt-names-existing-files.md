@@ -21,4 +21,4 @@ List deleted files apart from the slice files, and write the record of round N b
 
 ## Evidence
 
-Ported from RUST-TURBO L004 (2026-10-20).
+Commit a3f5bf11 (2026-10-20) added this lesson. The source incident came from an earlier project; its records are not in this repo.

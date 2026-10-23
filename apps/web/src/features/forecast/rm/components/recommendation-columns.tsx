@@ -1,6 +1,6 @@
-import type { ColumnDef } from "@tanstack/react-table";
+import type { Cell, ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
-import { LockKeyhole, MessageSquareWarning } from "lucide-react";
+import { ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { cn, formatQuantity } from "@/lib/utils";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { RM_ANCHOR_ROLE_LABELS, anchorFgStockUnit, anchorStockLabel, stockUnitLabel } from "../anchor-role.labels";
-import { formatRmQuantity, planningNeedCells } from "../recommendation-state";
+import { formatRmQuantity, planningNeedCells, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import type { getForecastRmColumns } from "./columns";
 import { FormulaHint } from "./column-cells";
 
@@ -65,16 +66,44 @@ function NeedCells({ row, periods, onEdit, readOnly = false }: {
     </Tooltip>)}</div>;
 }
 
-// Correction is proposed in Purchase Candidates; Forecast RM only flags it, and
-// only when one exists. Lives in the pinned Material column so it is visible
-// without scrolling to the Work Order column.
-function CorrectionBadge({ correction }: { correction: ResponseForecastRmDTO["recommendation_correction"] }) {
-    if (correction?.quantity == null) return null;
-    return <span role="status" aria-label={`Ada usulan koreksi ${formatRmQuantity(correction.quantity)}`} title={correction.reason ?? undefined} className="mt-1 inline-flex w-fit items-center gap-1 rounded-full border border-warning/40 bg-warning/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-warning"><MessageSquareWarning className="size-3" aria-hidden /> Koreksi: {formatRmQuantity(correction.quantity)}</span>;
+const REVIEW_LABELS: Record<WorkOrderReviewState, string> = { none: "Belum ada", pending: "Pending", correction: "Koreksi", approved: "Approved" };
+const REVIEW_PILL: Record<WorkOrderReviewState, string> = {
+    none: "border-border bg-muted text-muted-foreground",
+    pending: "border-border bg-muted text-foreground",
+    correction: "border-destructive/25 bg-destructive/10 text-destructive",
+    approved: "border-success/25 bg-success/10 text-success",
+};
+// Row color per Work Order review state: a left strip on the first cell and a light tint on every cell.
+const REVIEW_TINT: Partial<Record<WorkOrderReviewState, string>> = { correction: "bg-destructive/5", approved: "bg-success/5" };
+const REVIEW_STRIP: Partial<Record<WorkOrderReviewState, string>> = {
+    correction: "shadow-[inset_4px_0_0_var(--color-destructive)]",
+    approved: "shadow-[inset_4px_0_0_var(--color-success)]",
+};
+
+// Approval and correction run in the Purchase candidate dialog, gated by the permission of the RM's purchase category.
+function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecastRmDTO; readOnly?: boolean; onReview?: (row: ResponseForecastRmDTO) => void }) {
+    const state = workOrderReviewState(row);
+    const category = row.planning?.purchase_category ?? null;
+    const pill = <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{REVIEW_LABELS[state]}</span>;
+    // Review is open while the period has no Work Order or a DRAFT one; APPROVED closes it.
+    if (row.work_order_status === "APPROVED" || readOnly || !onReview) return pill;
+    if (!category) return <div className="flex flex-col gap-1">{pill}<span className="text-[9px] text-muted-foreground">Supplier prioritas belum valid</span></div>;
+    // Without a Work Order only the correction can run, so only its key opens the review.
+    const keys = row.work_order_status === "DRAFT"
+        ? [poPermission(category, "candidate-approve"), poPermission(category, "candidate-correction")]
+        : [poPermission(category, "candidate-correction")];
+    return <div className="flex flex-wrap items-center gap-2">{pill}
+        <Can anyOf={keys}>
+            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" aria-label={`Approve atau koreksi Work Order ${row.rm_name}`} onClick={() => onReview(row)}>
+                <ClipboardCheck className="size-3.5" aria-hidden /> Review
+            </Button>
+        </Can>
+    </div>;
 }
 
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
+    onReviewWorkOrder?: (row: ResponseForecastRmDTO) => void;
     group?: string;
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const isTester = options.group === "TESTER";
@@ -122,7 +151,6 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             </Can>
             <p className="text-[9px] text-muted-foreground">{row.original.rm_code ?? "Tanpa kode"}</p>
             {row.original.planning && !row.original.planning.supplier_priority_valid && <p className="text-[9px] text-destructive">Supplier prioritas tidak valid</p>}
-            <CorrectionBadge correction={row.original.recommendation_correction} />
         </div> },
         { id: "moq", header: "MOQ", cell: ({ row }) => <Quantity value={row.original.moq} /> },
         { id: "recipe_safety_stock_avg", header: () => <span className="flex items-center text-[9px] uppercase">Safety Stock<FormulaHint title="Safety Stock" formula="Safety Stock dasar dari planning aktif" description="Nilai sesuai sumber Forecast aktif; tidak menghitung ulang engine atau BOM di frontend." /></span>, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.planning?.safety_stock ?? row.original.effective_safety_stock)}</span> },
@@ -167,12 +195,27 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         })}</div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
         ...anchorCoverageColumns,
-        { id: "workorder", header: "Work Order", cell: ({ row }) => {
-            const { work_order_status: status, work_order_quantity: quantity } = row.original;
-            const label = status && quantity !== null ? `${status}: ${formatRmQuantity(quantity)}` : "Buat WO";
-            if (options.readOnly) return <span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>;
-            return <Can perm={PERMISSIONS.forecastRm.workOrderWrite} fallback={<span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>}><Button size="sm" variant="outline" aria-label={status ? `Buka Workorder ${label}` : "Buat Workorder"} onClick={() => options.onWorkOrder(row.original)} className="h-8 text-xs">{label}</Button></Can>;
-        } },
     ];
-    return columns.map(column => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: () => "px-3 py-2 align-middle" } }));
+    const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
+        { id: "workorder", header: "Qty WO", cell: ({ row }) => {
+            const { work_order_status: status, work_order_quantity: quantity } = row.original;
+            const label = status && quantity !== null ? formatRmQuantity(quantity) : "Buat WO";
+            if (options.readOnly) return <span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>;
+            return <Can perm={PERMISSIONS.forecastRm.workOrderWrite} fallback={<span className="text-xs text-muted-foreground">{status ? label : "Belum ada"}</span>}><Button size="sm" variant="outline" aria-label={status ? `Buka Workorder ${label}` : "Buat Workorder"} onClick={() => options.onWorkOrder(row.original)} className="h-8 text-xs tabular-nums">{label}</Button></Can>;
+        } },
+        { id: "recommendation_correction", header: "Koreksi", cell: ({ row }) => {
+            const correction = row.original.recommendation_correction;
+            if (correction?.quantity == null) return <span className="text-xs text-muted-foreground">—</span>;
+            return <div className="flex max-w-40 flex-col whitespace-normal"><Quantity value={correction.quantity} />{correction.reason && <span className="text-[9px] text-muted-foreground [overflow-wrap:anywhere]">{correction.reason}</span>}</div>;
+        } },
+        { id: "work_order_review", header: "Status WO", cell: ({ row }) => <WorkOrderReviewCell row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} /> },
+    ];
+    const withMeta = (column: ColumnDef<ResponseForecastRmDTO>): ColumnDef<ResponseForecastRmDTO> => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: (row: ResponseForecastRmDTO, cell: Cell<ResponseForecastRmDTO, unknown>) => {
+        const state = workOrderReviewState(row);
+        // The strip goes on the first visible data cell, so it follows reorder, hiding, and pinning.
+        const isFirst = cell.row.getVisibleCells().find(visible => visible.column.id !== "select")?.id === cell.id;
+        return cn("px-3 py-2 align-middle", REVIEW_TINT[state], isFirst && REVIEW_STRIP[state]);
+    } } });
+    // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header; the leaf ids stay the report column ids.
+    return [...columns.map(withMeta), { id: "work_order", header: "Work Order", meta: { headerClassName: "px-3 py-1.5 text-[9px] uppercase" }, columns: workOrderColumns.map(withMeta) }];
 }

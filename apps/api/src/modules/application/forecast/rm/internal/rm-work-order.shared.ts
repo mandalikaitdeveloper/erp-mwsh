@@ -90,7 +90,12 @@ export const approveWorkOrderWithClient = async (
  * Locks the period's Work Order so a correction write cannot interleave with
  * approval; corrections only exist for a DRAFT Work Order.
  */
-const lockDraftWorkOrder = async (
+/**
+ * A correction is allowed while the period has no Work Order or a DRAFT one; an APPROVED Work Order
+ * closes the correction step. Callers hold the RM row lock, which Work Order writers also take, so a
+ * Work Order cannot appear or be approved between this check and the correction write.
+ */
+const lockCorrectableWorkOrder = async (
   tx: Prisma.TransactionClient,
   rm: { id: string },
   period: { month: number; year: number },
@@ -100,8 +105,7 @@ const lockDraftWorkOrder = async (
     WHERE rm_id = ${rm.id} AND month = ${period.month} AND year = ${period.year} FOR UPDATE
   `);
   const current = rows[0];
-  if (!current) throw new NotFoundError("Workorder tidak ditemukan");
-  if (current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk mengubah usulan koreksi");
+  if (current && current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk mengubah usulan koreksi");
 };
 
 const versionOf = (value: Prisma.JsonValue | null): number => {
@@ -135,7 +139,7 @@ export const saveCorrectionWithClient = async (
   body: RequestRmWorkOrderCorrectionDTO,
   actorEmail: string,
 ): Promise<ResponseRmWorkOrderDTO["correction"]> => {
-  await lockDraftWorkOrder(tx, rm, body);
+  await lockCorrectableWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
     where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
   });
@@ -186,7 +190,7 @@ export const deleteCorrectionWithClient = async (
   body: { month: number; year: number; expected_version: number },
   actorEmail: string,
 ): Promise<void> => {
-  await lockDraftWorkOrder(tx, rm, body);
+  await lockCorrectableWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
     where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
   });

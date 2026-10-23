@@ -24,6 +24,7 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
+import { RecommendationWorkOrderDialog } from "./recommendation-work-order-dialog";
 import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
@@ -31,6 +32,7 @@ import { getForecastRmColumns } from "./columns";
 import { getRmRecommendationColumns } from "./recommendation-columns";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { RmWorkOrderReviewDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanningVisibility, useFormRmPlanningOverride } from "../use.planning";
@@ -48,6 +50,14 @@ const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
     { label: "Adjusted", value: "ADJUSTED" },
     { label: "Finalized", value: "FINALIZED" },
+];
+
+// Same states as the Status WO column of the Recommendation table.
+const WORK_ORDER_REVIEW_OPTIONS: { label: string; value: RmWorkOrderReviewDTO }[] = [
+    { label: "Kosong", value: "EMPTY" },
+    { label: "Pending", value: "PENDING" },
+    { label: "Koreksi", value: "CORRECTION" },
+    { label: "Approved", value: "APPROVED" },
 ];
 
 function useForecastRmDialogs() {
@@ -88,6 +98,7 @@ export function ForecastRmList() {
     const [horizonRow, setHorizonRow] = useState<ResponseForecastRmDTO | null>(null);
     const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
+    const [reviewSlug, setReviewSlug] = useState<string | null>(null);
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
@@ -118,7 +129,7 @@ export function ForecastRmList() {
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
-        setHistoryRow(null);
+        setHistoryRow(null); setReviewSlug(null);
     }, [selectionKey]);
     const changeVisibility = (hidden: boolean) => {
         const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;
@@ -172,7 +183,7 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.rm_slug, rm_name: row.rm_name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); } }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug) }) : getForecastRmColumns(options);
         },
         [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths],
     );
@@ -182,7 +193,8 @@ export function ForecastRmList() {
         query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: [],
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
-    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock");
+    // The PDF always shows physical stock after Net Stock and leaves out the Purchasing correction.
+    const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock" && id !== "recommendation_correction");
     const netStockIndex = recommendationPrintColumns.indexOf("net_stock");
     recommendationPrintColumns.splice(netStockIndex >= 0 ? netStockIndex + 1 : recommendationPrintColumns.length, 0, "current_stock");
     const printReportOptions = {
@@ -227,9 +239,9 @@ export function ForecastRmList() {
             </div>
 
             <Card className="min-w-0 rounded-md border-border shadow-none">
-                <CardHeader className="gap-4 p-4 md:p-6">
+                <CardHeader className="gap-4 p-4 pb-0 md:p-6 md:pb-0">
                     <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4">
-                        <div className={`grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-2 ${table.group ? "xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_minmax(8rem,1fr)]" : "xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)]"}`}>
+                        <div className={`grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-2 ${table.group ? "xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_minmax(8rem,1fr)]" : "xl:grid-cols-[minmax(12rem,2fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)]"}`}>
                             <div className="min-w-0">
                             <Label htmlFor="rm-forecast-search" className="mb-1 block text-[10px] font-extrabold uppercase text-muted-foreground">Cari bahan baku</Label>
                             <InputGroup className="h-9 w-full bg-card">
@@ -241,6 +253,10 @@ export function ForecastRmList() {
                                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
                                 <SelectFilter value={table.status} options={STATUS_OPTIONS} placeholder="Semua Status" onChange={(value) => table.setStatus(value as ResponseForecastRmDTO["monthly_data"][number]["status"])} onReset={() => table.setStatus(undefined)} />
                             </div>
+                            {table.group && <div className="w-full">
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status WO</Label>
+                                <SelectFilter aria-label="Filter Status WO" value={table.workOrderReview} options={WORK_ORDER_REVIEW_OPTIONS} placeholder="Semua" onChange={(value) => table.setWorkOrderReview(value as RmWorkOrderReviewDTO)} onReset={() => table.setWorkOrderReview(undefined)} />
+                            </div>}
                             <div className="w-full">
                                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Periode Mulai</Label>
                                 <div className="flex">
@@ -263,7 +279,7 @@ export function ForecastRmList() {
                                         <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
                                     </Select>
                                 </div>}
-                            {(table.visibility !== "VISIBLE" || table.status || table.search) && (
+                            {(table.visibility !== "VISIBLE" || table.status || table.workOrderReview || table.search) && (
                                 <Button variant="ghost" size="sm" onClick={table.resetFilters} className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground">
                                     <FilterX className="h-4 w-4 mr-2" /> Reset
                                 </Button>
@@ -305,7 +321,6 @@ export function ForecastRmList() {
                         </div>
                     ) : (
                         <>
-                            {table.group && <p className="text-[10px] text-muted-foreground">Needs Buy: latar abu = dalam horizon · * = override manual · angka merah = kebutuhan kumulatif melebihi Net Stock. Klik Total Need untuk mengatur horizon RM.</p>}
                             <DataTable
                                 key={table.group ? "recommendation" : "master"}
                                 tableId={table.group ? "rm-recommendation-table-v1" : "forecast-rm-table-v2"}
@@ -348,6 +363,12 @@ export function ForecastRmList() {
                 year={table.start_year}
                 onOpenChange={(open) => !open && setWorkOrderRow(null)}
                 onOpenHistory={() => setHistoryRow(workOrderRow)}
+            />
+            <RecommendationWorkOrderDialog
+                row={forecasts?.find((row) => row.rm_slug === reviewSlug) ?? null}
+                month={table.start_month}
+                year={table.start_year}
+                onOpenChange={(open) => !open && setReviewSlug(null)}
             />
             <WorkOrderHistoryDialog
                 row={historyRow}

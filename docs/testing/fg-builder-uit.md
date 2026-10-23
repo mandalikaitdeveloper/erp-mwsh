@@ -37,8 +37,8 @@ Readiness uses visible headings, controls and active-step indicators with
 bounded 20-second waits. Stop on failure, save screenshot/URL/errors/status,
 diagnose before rerunning affected cases. Close only this automation's browser;
 retain evidence screenshots outside Git. Close only the temporary ERP servers
-started for this run; existing SIRKULASI servers remain running.
-Ports 3000/3001 belong to the separate SIRKULASI checkout and are excluded.
+started for this run; other servers already running remain running.
+Ports 3000/3001 were in use by another local process and are excluded.
 Temporary process settings use API_URL/VITE_API_URL port 3100 and CORS port
 3101; stored env files remain unchanged. The initial wrong-server run is
 discarded and is not ERP verification evidence.
@@ -353,6 +353,6 @@ suite, K6 and TestSprite are not run in this documentation/verification scope.
 
 Focused review evidence:
 [`fg-builder-continuation-review.md`](../superpowers/reviews/2026-10-03-fg-builder-continuation-review.md).
-Temporary ERP servers were stopped after verification. Pre-existing SIRKULASI
-servers were not stopped. Automation's browser profiles were closed and
+Temporary ERP servers were stopped after verification. Servers that were already
+running were not stopped. Automation's browser profiles were closed and
 cleaned by Playwright; screenshots remain available outside Git.

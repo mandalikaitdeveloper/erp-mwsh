@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { PurchaseOrderCategory } from "../../enums.js";
 import { RmAnchorRoleSchema } from "./anchor-group.schema.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 
@@ -7,6 +8,12 @@ export const RmPlanningGroupSchema = z.enum(["FFO", "FP_IMPORT", "FP_LOCAL", "TE
 export type RmPlanningGroupDTO = z.infer<typeof RmPlanningGroupSchema>;
 
 export const RmPlanningVisibilitySchema = z.enum(["VISIBLE", "HIDDEN", "ALL"]);
+
+// Status WO filter of the Recommendation list; the values match the Status WO column.
+// EMPTY: no Work Order and no correction quantity. PENDING: DRAFT without a correction quantity.
+// CORRECTION: a correction quantity and no APPROVED Work Order. APPROVED: an APPROVED Work Order.
+export const RmWorkOrderReviewSchema = z.enum(["EMPTY", "PENDING", "CORRECTION", "APPROVED"]);
+export type RmWorkOrderReviewDTO = z.infer<typeof RmWorkOrderReviewSchema>;
 export type RmPlanningVisibilityDTO = z.infer<typeof RmPlanningVisibilitySchema>;
 
 const slug = z.string().trim().min(1, "RM wajib diisi").max(150);
@@ -51,6 +58,7 @@ const selectedSlugs = z.string().max(75500).refine((value) =>
 export const RmPlanningQueryFields = {
   group: RmPlanningGroupSchema.optional(),
   visibility: RmPlanningVisibilitySchema.optional(),
+  work_order_review: RmWorkOrderReviewSchema.optional(),
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   export_mode: z.literal("table").optional(),
@@ -65,6 +73,9 @@ export const ResponseRmPlanningSchema = z.object({
   source: z.enum(["FG_BOM", "RM_ENGINE"]),
   group: RmPlanningGroupSchema.nullable(),
   supplier_priority_valid: z.boolean(),
+  // Bucket of the single preferred supplier, ignoring the TESTER override and the category
+  // fallback: the Purchase candidate endpoints accept a Work Order action only for this bucket.
+  purchase_category: z.enum(PurchaseOrderCategory).nullable().optional(),
   work_order_id: z.number().int().positive().nullable(),
   hidden_at: zDate.nullable(),
   effective_horizon: z.number().int().min(1).max(12),

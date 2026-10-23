@@ -218,6 +218,22 @@ describe("planning list and export filters", () => {
         await forecastRmService.list({ group: "FP_IMPORT", visibility: "HIDDEN" });
         expect(apiFetchMock).toHaveBeenLastCalledWith("/forecast/rm", { searchParams: expect.objectContaining({ group: "FP_IMPORT", visibility: "HIDDEN" }) });
     });
+    test("list forwards every Status WO filter value, and none when it is reset", async () => {
+        apiFetchMock.mockReset();
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        const values = ["EMPTY", "PENDING", "CORRECTION", "APPROVED"] as const;
+        for (const value of values) await forecastRmService.list({ group: "FFO", work_order_review: value });
+        await forecastRmService.list({ group: "FFO" });
+        const params = (review?: string) => ({
+            search: undefined, status: undefined, sortBy: undefined, sortOrder: undefined, page: undefined, take: undefined,
+            horizon: undefined, start_month: undefined, start_year: undefined, month: undefined, year: undefined,
+            is_others: undefined, group: "FFO", visibility: undefined, work_order_review: review,
+        });
+        expect(apiFetchMock.mock.calls).toEqual([
+            ...values.map((value) => ["/forecast/rm", { searchParams: params(value) }]),
+            ["/forecast/rm", { searchParams: params(undefined) }],
+        ]);
+    });
     test("table export forwards ordered columns, selection and PO horizon", async () => {
         apiFetchBlobMock.mockResolvedValue(new Blob());
         const params = { export_mode: "table" as const, export_columns: "rm_name,rm_code", selected_rm_slugs: "a,b", po_months: 6, group: "FFO" as const, visibility: "ALL" as const };

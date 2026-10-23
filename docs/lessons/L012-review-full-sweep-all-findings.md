@@ -21,4 +21,4 @@ Propose effort high for a cross-model review that reports every finding in one r
 
 ## Evidence
 
-`docs/reviews/2026-10-19-rust-turbo-flow-design-*` (r1 to r14); `docs/reviews/2026-10-20-trial-skill-fixes-design.md` (one sweep, one verification).
+A workflow-docs review on 2026-10-19 and 2026-10-20 needed 14 rounds, one finding per round; `docs/reviews/2026-10-20-trial-skill-fixes-design.md` needed one sweep and one verification.

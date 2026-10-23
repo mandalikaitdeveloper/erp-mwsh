@@ -306,6 +306,7 @@ export const getForecastRm = async (
             group: query.group,
             visibility: query.visibility ?? "ALL",
             status: query.status,
+            workOrderReview: query.work_order_review,
             sortBy: query.sortBy,
             sortOrder: query.sortOrder ?? "asc",
             anchor: { month: anchorMonth, year: anchorYear },
@@ -561,6 +562,7 @@ export const getForecastRm = async (
                 mode,
                 group: groupInfo?.group ?? null,
                 supplierPriorityValid: groupInfo?.supplierPriorityValid ?? false,
+                purchaseCategory: groupInfo?.purchaseCategory ?? null,
                 anchor: sourceEntry?.anchor,
                 inQc: qcByRm.get(rm.id) ?? 0,
             });
@@ -717,6 +719,7 @@ export const getForecastRmDetail = async (
         mode,
         group: groupMap.get(rm_id)?.group ?? null,
         supplierPriorityValid: groupMap.get(rm_id)?.supplierPriorityValid ?? false,
+        purchaseCategory: groupMap.get(rm_id)?.purchaseCategory ?? null,
         anchor: sourceEntry?.anchor,
         inQc: qcByRm.get(rm_id) ?? 0,
     });

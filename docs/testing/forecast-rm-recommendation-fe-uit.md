@@ -82,3 +82,24 @@ Automated results and outstanding quality gates are recorded in
 - [x] Remove RM list-count banner; expose bulk material picker without table selection, retain selected actions and verify exact-period Hide RM payload and preservation of table selection after bulk horizon.
 - [x] Place bulk controls inside the filter panel, right-aligned on desktop; keep visibility navigation left and selected actions above the table. Verify export actions remain in the page heading.
 - [x] Round the displayed recommendation quantity to whole numbers, matching RM PDF formatting; retain backend precision and raw-quantity purchase status.
+
+## WO approval in Recommendation (2026-10-23)
+
+Plan: [`2026-10-23-recommendation-approval`](../plans/2026-10-23-recommendation-approval.md).
+
+| Scenario | Expected | Result |
+|---|---|---|
+| Columns | Qty WO, Koreksi (quantity + reason), Status WO replace the single Work Order column, under one "Work Order" group header (colspan 3; other headers span both rows); export keeps the leaf ids; Material cell has no correction badge | Automated (`recommendation-columns.test.tsx`, `index.test.tsx`); visual not run |
+| Row color | Approved: green left strip + light tint; Koreksi: red strip + tint; Pending and Belum ada: no color | Automated (class names); visual not run |
+| Review action | DRAFT row with a purchase category shows Review for a user with the category approve or correction key | Automated |
+| Hidden action | No category key, no purchase category ("Supplier prioritas belum valid"), APPROVED, or read-only archive: no Review button | Automated |
+| Approve | Calls the candidate approve endpoint of the row category with the Work Order version and the start period | Automated (`recommendation-work-order-dialog.test.tsx`) |
+| Correction | Saves with the correction version; delete asks for confirmation (same panel as Purchase Draft) | Automated (save); delete covered by `candidate-work-order-panel.test.tsx` |
+| After approve | Dialog shows APPROVED without actions; row turns green after the list refetch | Automated (dialog); visual not run |
+| Purchase Draft | Panel unchanged for rows with a Work Order | Existing tests |
+| Correction without WO | A row without a Work Order shows Review for the correction key; the dialog "Koreksi Rekomendasi" has no Approve; a saved correction turns the row red (Koreksi) | Automated (`recommendation-columns.test.tsx`, `recommendation-work-order-dialog.test.tsx`); backend `buckets.routes.test.ts`, `rm-forecast.work-order-correction.service.test.ts` |
+| Status WO filter | Semua / Kosong / Pending / Koreksi / Approved; sends `work_order_review`, resets page and with Reset | Automated (`index.test.tsx`, `planning-state.test.ts`); backend `rm-planning.scope.test.ts` |
+| Header drag | Drag the "Work Order" group header (moves its 3 columns), a leaf inside the group, and other headers; pinned headers do not drag | Automated (`column-order.test.ts`, `data-table-grid.test.tsx`); visual not run |
+| PDF columns | Recommendation PDF leaves out Koreksi (`recommendation_correction`); CSV keeps it; physical stock stays after Net Stock | Automated (`index.test.tsx`) |
+| Layout | No Needs Buy legend line above the table; the filter card has no bottom padding, so the table sits closer to the filters | Automated (legend absent); visual not run |
+

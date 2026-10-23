@@ -283,6 +283,7 @@ const rmReportQuery = z.object({
   sortOrder: QueryForecastRmSchema.shape.sortOrder,
   group: QueryForecastRmSchema.shape.group,
   visibility: QueryForecastRmSchema.shape.visibility,
+  work_order_review: QueryForecastRmSchema.shape.work_order_review,
   export_mode: QueryForecastRmSchema.shape.export_mode,
   horizon: z.number().int().min(1).max(12).optional(),
   start_month: z.number().int().min(1).max(12).optional(),
