@@ -347,6 +347,38 @@ describe("RmSupplierCompareDialog", () => {
         expect(retryBody.idempotency_key).toBe(firstBody.idempotency_key);
     });
 
+    test("a retry after a lost response keeps the payload and key for a typed rate and a merge, even as time moves (Codex r2 B-F1)", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-10-23T08:00:00.000Z") });
+        try {
+            mockCompareData([
+                { supplier_slug: "sup-new", supplier_code: "SUP-N", supplier_name: "Supplier Baru", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true },
+                { supplier_slug: "sup-merge", supplier_code: "SUP-M", supplier_name: "Supplier Merge", currency: "USD", unit_price: 6, min_buy: null, lead_time: null, is_preferred: false,
+                    merge_draft: { slug: "po-draft-m", exchange_rate: 15500 } },
+            ]);
+            render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+            const shared = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
+            await waitFor(() => expect((shared as HTMLInputElement).value).toBe("16000"));
+            fireEvent.change(shared, { target: { value: "15800" } });
+
+            for (const name of ["Add to PO Supplier Baru", "Add to PO Supplier Merge"]) {
+                const before = addCalls().length;
+                apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
+                fireEvent.click(screen.getByRole("button", { name }));
+                await waitFor(() => expect(addCalls()).toHaveLength(before + 1));
+                const first = (addCalls().at(-1)?.[1] as { json: Record<string, unknown> }).json;
+                vi.advanceTimersByTime(90_000);
+                apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
+                await waitFor(() => expect(screen.getByRole("button", { name })).toHaveProperty("disabled", false));
+                fireEvent.click(screen.getByRole("button", { name }));
+                await waitFor(() => expect(addCalls()).toHaveLength(before + 2));
+                const retry = (addCalls().at(-1)?.[1] as { json: Record<string, unknown> }).json;
+                expect(JSON.stringify(retry)).toBe(JSON.stringify(first));
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     test("a typed rate is dated today and changes the key", async () => {
         mockCompareData([
             { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true },

@@ -8,34 +8,38 @@ import { rateForRow } from "../candidates.totals";
 type CompareSupplier = ResponsePurchaseRmSupplierCompareDTO["suppliers"][number];
 // Rate a row sends with Add To PO, dated by its real source (Codex r1 B-F3).
 export type CandidateRowRateChoice = { rate: number; date: Date };
+// A typed rate keeps the moment it was typed, so a retry sends the same payload and key (Codex r2 B-F1).
+export type TypedCandidateRate = { text: string; at: Date };
 
 /**
  * Rate per supplier row: a merge draft keeps its own rate (D4); a new draft takes the typed rate (dated today)
  * or the default (Work Order locked rate, else master), dated by that snapshot.
  */
-export function useCandidateRates({ suppliers, typedRates, rateSnapshot, workOrderStatus, lockedRate }: {
+export function useCandidateRates({ suppliers, typedRates, rateSnapshot, workOrderStatus, lockedRate, openedAt }: {
     suppliers: CompareSupplier[];
-    typedRates: Partial<Record<SupplierCurrencyDTO, string>>;
+    typedRates: Partial<Record<SupplierCurrencyDTO, TypedCandidateRate>>;
     rateSnapshot: ResponseExchangeRateDTO | undefined;
     workOrderStatus: "DRAFT" | "APPROVED";
     lockedRate: ResponsePurchaseRmCandidateLockedRateDTO;
+    // Fixed per dialog open; dates a merge row, whose rate and date the backend ignores (D4).
+    openedAt: Date;
 }) {
     const foreignCurrencies = [...new Set(suppliers.flatMap((s) => (s.currency === "IDR" ? [] : [s.currency] as const)))];
     const defaultFor = (currency: SupplierCurrencyDTO) => rateForRow({ currency, work_order_status: workOrderStatus, locked_rate: lockedRate }, rateSnapshot);
-    const rateTextFor = (currency: SupplierCurrencyDTO): string => typedRates[currency] ?? (defaultFor(currency)?.rate.toString() ?? "");
+    const rateTextFor = (currency: SupplierCurrencyDTO): string => typedRates[currency]?.text ?? (defaultFor(currency)?.rate.toString() ?? "");
     const newDraftRate = (currency: SupplierCurrencyDTO): CandidateRowRateChoice | null => {
         const typed = typedRates[currency];
         if (typed === undefined) {
             const fallback = defaultFor(currency);
             return fallback ? { rate: fallback.rate, date: fallback.fetched_at } : null;
         }
-        const value = Number(typed);
-        return typed.trim() !== "" && Number.isFinite(value) && value > 0 ? { rate: value, date: new Date() } : null;
+        const value = Number(typed.text);
+        return typed.text.trim() !== "" && Number.isFinite(value) && value > 0 ? { rate: value, date: typed.at } : null;
     };
     const rowRate = (supplier: CompareSupplier): CandidateRowRateChoice | null => {
         if (supplier.currency === "IDR") return null;
-        // The backend ignores a merge's rate; the draft date is irrelevant here.
-        if (supplier.merge_draft) return { rate: supplier.merge_draft.exchange_rate, date: new Date() };
+        // The backend ignores a merge's rate and date; a fixed date keeps the retry payload stable.
+        if (supplier.merge_draft) return { rate: supplier.merge_draft.exchange_rate, date: openedAt };
         return newDraftRate(supplier.currency);
     };
     return { foreignCurrencies, rateTextFor, rowRate };

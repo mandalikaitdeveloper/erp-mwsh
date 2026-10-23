@@ -42,7 +42,7 @@ import type {
 import { poPermission } from "../../po-permissions";
 import { candidatesNeedLiveRate, formatCandidateUnitPrice, lockStatusLabel, rateForRow, resolveRate } from "../candidates.totals";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
-import { CandidateRateInputs, MergeDraftNote, useCandidateRates, type CandidateRowRateChoice } from "./candidate-rate-input";
+import { CandidateRateInputs, MergeDraftNote, useCandidateRates, type CandidateRowRateChoice, type TypedCandidateRate } from "./candidate-rate-input";
 
 export type RmSupplierCompareDialogProps = {
     scope?: PurchaseOrderCategoryDTO;
@@ -99,7 +99,8 @@ export function RmSupplierCompareDialog({
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
     // Typed rate per foreign currency; absent = default (N6).
-    const [typedRates, setTypedRates] = useState<Partial<Record<SupplierCurrencyDTO, string>>>({});
+    const [typedRates, setTypedRates] = useState<Partial<Record<SupplierCurrencyDTO, TypedCandidateRate>>>({});
+    const [openedAt, setOpenedAt] = useState(() => new Date());
 
     const rateQuery = useQuery({
         ...exchangeRateQueries.rates(),
@@ -113,6 +114,9 @@ export function RmSupplierCompareDialog({
         setQty(defaultQty);
         setTypedRates({});
     }, [rmSlug, defaultQty]);
+    useEffect(() => {
+        if (open) setOpenedAt(new Date());
+    }, [open]);
 
     const sortedSuppliers = data ? [...data.suppliers].sort((a, b) => a.unit_price - b.unit_price) : [];
 
@@ -123,7 +127,7 @@ export function RmSupplierCompareDialog({
         rateSnapshot != null &&
         sortedSuppliers.every((s) => s.currency === "IDR" || resolveRate(rateSnapshot, s.currency) != null);
     const { foreignCurrencies, rateTextFor, rowRate } = useCandidateRates({
-        suppliers: sortedSuppliers, typedRates, rateSnapshot, workOrderStatus, lockedRate: estimate?.lockedRate ?? null,
+        suppliers: sortedSuppliers, typedRates, rateSnapshot, workOrderStatus, lockedRate: estimate?.lockedRate ?? null, openedAt,
     });
 
     const overRemaining = remainingQty !== undefined && qty > remainingQty;
@@ -284,7 +288,7 @@ export function RmSupplierCompareDialog({
                                     </p>
                                 ) : null)}
                             <CandidateRateInputs currencies={foreignCurrencies} rateTextFor={rateTextFor}
-                                onChange={(currency, value) => setTypedRates((current) => ({ ...current, [currency]: value }))} />
+                                onChange={(currency, value) => setTypedRates((current) => ({ ...current, [currency]: { text: value, at: new Date() } }))} />
                             <div className="overflow-hidden rounded-md border border-border">
                                 <Table>
                                     <TableHeader>
