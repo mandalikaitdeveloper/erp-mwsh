@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { PoCurrencySelect } from "./po-currency-select";
 import { PoExchangeRatePanel } from "./po-exchange-rate-panel";
+import { useNegotiatedRate } from "./use-negotiated-rate";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { TextareaForm } from "@/components/ui/form/text.area";
@@ -85,30 +86,7 @@ function useSupplierCurrencySync(
         form.setValue("supplier_currency", selectedSupplier.currency);
         if (!isInitialEdit) form.setValue("currency", selectedSupplier.currency);
     }, [form, selectedSupplier]);
-    const lastCurrency = useRef(form.getValues("currency"));
-    useEffect(() => {
-        // A new currency needs a new rate: clear it so the master prefill below runs again.
-        if (lastCurrency.current !== undefined && lastCurrency.current !== currency) {
-            form.setValue("exchange_rate", undefined);
-            form.setValue("exchange_rate_date", null);
-        }
-        lastCurrency.current = currency;
-    }, [currency, form]);
-
-    // Prefill an empty rate from master, never over a saved draft rate or a typed one (negotiated, 2026-10-23).
-    const applyMasterRate = useCallback(() => {
-        if (masterRate === undefined || !rates) return;
-        form.setValue("exchange_rate", String(masterRate), { shouldDirty: true, shouldValidate: true });
-        form.setValue("exchange_rate_date", new Date(rates.fetched_at).toISOString().slice(0, 10));
-    }, [form, masterRate, rates]);
-    useEffect(() => {
-        if (isForeignCurrency && hasMasterRate && !form.getValues("exchange_rate")) applyMasterRate();
-    }, [form, hasMasterRate, isForeignCurrency, applyMasterRate]);
-    // A typed rate is dated on the local day it was agreed (N5).
-    const markRateTyped = useCallback(() => {
-        const now = new Date();
-        form.setValue("exchange_rate_date", `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
-    }, [form]);
+    const { applyMasterRate, markRateTyped } = useNegotiatedRate(form, { currency, isForeignCurrency, masterRate, rates });
 
     return {
         suppliers,

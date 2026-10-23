@@ -47,13 +47,14 @@ type MockSupplier = {
     min_buy: number | null;
     lead_time: number | null;
     is_preferred: boolean;
+    merge_draft?: { slug: string; exchange_rate: number } | null;
 };
 
 /** Route-aware mock for the dialog's two read queries (suppliers + rates). */
 function mockCompareData(suppliers: MockSupplier[], rates: typeof currentRates | Error = currentRates) {
     apiFetchMock.mockImplementation((path) => {
         if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") {
-            return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers });
+            return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: suppliers.map((supplier) => ({ merge_draft: null, ...supplier })) });
         }
         if (path === "/master/exchange-rates") {
             return rates instanceof Error ? Promise.reject(rates) : Promise.resolve(rates);
@@ -76,7 +77,7 @@ beforeEach(() => {
 describe("RmSupplierCompareDialog", () => {
     test("hides supplier options and skips supplier and exchange-rate queries while the Work Order is draft", async () => {
         mockCompareData([
-            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true },
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null },
         ]);
 
         render(
@@ -107,7 +108,7 @@ describe("RmSupplierCompareDialog", () => {
     test("hides Add to PO without the configured create permission", async () => {
         grantedPermissions.clear();
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
@@ -118,7 +119,7 @@ describe("RmSupplierCompareDialog", () => {
     test("keeps Add to PO visible with create permission but without PO read", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
@@ -130,7 +131,7 @@ describe("RmSupplierCompareDialog", () => {
     test("notifies a fragrance creator without PO read using plain draft text", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
@@ -142,7 +143,7 @@ describe("RmSupplierCompareDialog", () => {
         await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe(`Draft ${fullDraftPoFixture.po_number ?? fullDraftPoFixture.slug} berhasil dibuat`));
     });
     test("audit #5: a quantity above the Work Order remainder blocks Add to PO and says why", async () => {
-        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={784.74} remainingQty={784.74} uom="KG" open onOpenChange={() => {}} />, { wrapper });
 
         const button = await screen.findByRole("button", { name: /add to po/i });
@@ -153,7 +154,7 @@ describe("RmSupplierCompareDialog", () => {
     });
 
     test("audit review F3: an ordered PO of this month blocks Add to PO and names it (BR-1)", async () => {
-        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: "PO/2026/10/001", status: "ORDERED", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
 
         const button = await screen.findByRole("button", { name: /add to po/i });
@@ -163,7 +164,7 @@ describe("RmSupplierCompareDialog", () => {
     });
 
     test("security: an active PO of an unreadable category shows no number and still blocks", async () => {
-        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: null, po_number: null, status: "DRAFT", supplier_slug: null }} open onOpenChange={() => {}} />, { wrapper });
 
         const button = await screen.findByRole("button", { name: /add to po/i });
@@ -172,7 +173,7 @@ describe("RmSupplierCompareDialog", () => {
     });
 
     test("audit review F3: an active draft of the same supplier still accepts the rest", async () => {
-        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: null, status: "DRAFT", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
 
         const button = await screen.findByRole("button", { name: /add to po/i });
@@ -182,7 +183,7 @@ describe("RmSupplierCompareDialog", () => {
     test("audit #5: a 409 allocation overflow shows the server reason, not the generic stale message", async () => {
         const { ApiClientError } = await import("@/lib/api");
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }] });
+            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") {
                 return Promise.reject(new ApiClientError(409, "Jumlah alokasi melebihi Work Order yang disetujui", { success: false, code: "WORK_ORDER_ALLOCATION_OVERFLOW", message: "Jumlah alokasi melebihi Work Order yang disetujui" }));
@@ -200,7 +201,7 @@ describe("RmSupplierCompareDialog", () => {
     test("links the created draft when the user can read POs", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceRead]);
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
@@ -217,7 +218,7 @@ describe("RmSupplierCompareDialog", () => {
     });
     test("fragrance mode adds through the scoped action without PO list/detail", async () => {
         apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
             if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
             return Promise.reject(new Error(`Unexpected request: ${path}`));
@@ -230,8 +231,8 @@ describe("RmSupplierCompareDialog", () => {
     });
     test("renders suppliers sorted by price with a preferred badge", async () => {
         mockCompareData([
-            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1500, min_buy: 20, lead_time: 10, is_preferred: true },
-            { supplier_slug: "sup-b", supplier_code: "SUP-B", supplier_name: "Supplier B", currency: "IDR", unit_price: 1200, min_buy: 5, lead_time: 3, is_preferred: false },
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1500, min_buy: 20, lead_time: 10, is_preferred: true, merge_draft: null },
+            { supplier_slug: "sup-b", supplier_code: "SUP-B", supplier_name: "Supplier B", currency: "IDR", unit_price: 1200, min_buy: 5, lead_time: 3, is_preferred: false, merge_draft: null },
         ]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={50} open onOpenChange={() => {}} />, { wrapper });
         const rows = await screen.findAllByRole("row");
@@ -248,7 +249,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("shows original and IDR unit and quantity totals for a foreign supplier", async () => {
         mockCompareData([
-            { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false },
+            { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false, merge_draft: null },
         ]);
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
@@ -262,7 +263,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("sub-rupiah unit price is shown with decimals instead of Rp0", async () => {
         mockCompareData([
-            { supplier_slug: "sup-ml", supplier_code: "SUP-ML", supplier_name: "Supplier ML", currency: "IDR", unit_price: 0.09, min_buy: null, lead_time: null, is_preferred: true },
+            { supplier_slug: "sup-ml", supplier_code: "SUP-ML", supplier_name: "Supplier ML", currency: "IDR", unit_price: 0.09, min_buy: null, lead_time: null, is_preferred: true, merge_draft: null },
         ]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={150_000} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText("Rp0,09")).toBeDefined();
@@ -271,7 +272,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("keeps a stale rate usable and labels its freshness", async () => {
         mockCompareData(
-            [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
+            [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false, merge_draft: null }],
             { ...currentRates, stale: true },
         );
 
@@ -281,21 +282,62 @@ describe("RmSupplierCompareDialog", () => {
         expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
     });
 
-    test("disables foreign Add to PO when its exchange rate is unavailable", async () => {
+    test("a negotiated USD rate drives the IDR estimate and is sent with Add to PO", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false },
+        ]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        const rate = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
+        await waitFor(() => expect((rate as HTMLInputElement).value).toBe("16000"));
+        fireEvent.change(rate, { target: { value: "15800" } });
+        expect(await screen.findByText("≈ Rp790.000")).toBeDefined();
+
+        apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
+        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/candidates/general/local/rm-a/add-to-draft",
+            expect.objectContaining({ json: expect.objectContaining({ currency: "USD", exchange_rate: 15800 }) }),
+        ));
+    });
+
+    test("a supplier with a merge draft keeps that draft's rate and says so", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false,
+                merge_draft: { slug: "po-draft-1", exchange_rate: 15500 } },
+        ]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        expect(await screen.findByText("Masuk ke draft po-draft-1 · kurs draft 15.500 tetap dipakai")).toBeDefined();
+        expect(screen.getByText("≈ Rp775.000")).toBeDefined();
+        expect((screen.getByRole("spinbutton", { name: "Kurs kesepakatan USD" }) as HTMLInputElement).disabled).toBe(true);
+    });
+
+    test("a typed rate enables foreign Add to PO when the master rate is unavailable", async () => {
         mockCompareData(
             [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
+            new Error("rate service unavailable"),
+        );
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+        const add = await screen.findByRole("button", { name: /add to po/i });
+        await waitFor(() => expect(add).toHaveProperty("disabled", true));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Kurs kesepakatan USD" }), { target: { value: "15900" } });
+        expect(add).toHaveProperty("disabled", false);
+    });
+
+    test("disables foreign Add to PO when its exchange rate is unavailable", async () => {
+        mockCompareData(
+            [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false, merge_draft: null }],
             new Error("rate service unavailable"),
         );
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
-        expect(await screen.findByText("Kurs tidak tersedia")).toBeDefined();
+        expect(await screen.findByText("Kurs tidak tersedia. Isi kurs kesepakatan.")).toBeDefined();
         expect(screen.getByRole("button", { name: /add to po/i })).toHaveProperty("disabled", true);
     });
 
     test("shows IDR original price and total for an IDR supplier", async () => {
         mockCompareData([
-            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true },
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null },
         ]);
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
@@ -307,7 +349,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("labels Add to PO with the supplier name", async () => {
         mockCompareData([
-            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true },
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null },
         ]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByRole("button", { name: "Add to PO Supplier A" })).toBeDefined();
@@ -317,7 +359,7 @@ describe("RmSupplierCompareDialog", () => {
         apiFetchMock
             .mockResolvedValueOnce({
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
-                suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }],
+                suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }],
             })
             .mockResolvedValueOnce(currentRates)
             .mockResolvedValueOnce(fullDraftPoFixture);
@@ -349,7 +391,7 @@ describe("RmSupplierCompareDialog", () => {
         apiFetchMock
             .mockResolvedValueOnce({
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
-                suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }],
+                suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }],
             })
             .mockResolvedValueOnce(currentRates)
             .mockResolvedValueOnce(fullDraftPoFixture);
