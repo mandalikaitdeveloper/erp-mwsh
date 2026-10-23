@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
@@ -85,19 +85,30 @@ function useSupplierCurrencySync(
         form.setValue("supplier_currency", selectedSupplier.currency);
         if (!isInitialEdit) form.setValue("currency", selectedSupplier.currency);
     }, [form, selectedSupplier]);
-    // Clear stale exchange data when the PO currency returns to IDR.
+    const lastCurrency = useRef(form.getValues("currency"));
     useEffect(() => {
-        if (currency !== "IDR") return;
-        form.setValue("exchange_rate", undefined);
-        form.setValue("exchange_rate_date", null);
+        // A new currency needs a new rate: clear it so the master prefill below runs again.
+        if (lastCurrency.current !== undefined && lastCurrency.current !== currency) {
+            form.setValue("exchange_rate", undefined);
+            form.setValue("exchange_rate_date", null);
+        }
+        lastCurrency.current = currency;
     }, [currency, form]);
 
+    // Prefill an empty rate from master, never over a saved draft rate or a typed one (negotiated, 2026-10-23).
+    const applyMasterRate = useCallback(() => {
+        if (masterRate === undefined || !rates) return;
+        form.setValue("exchange_rate", String(masterRate), { shouldDirty: true, shouldValidate: true });
+        form.setValue("exchange_rate_date", new Date(rates.fetched_at).toISOString().slice(0, 10));
+    }, [form, masterRate, rates]);
     useEffect(() => {
-        if (isForeignCurrency && hasMasterRate && rates) {
-            form.setValue("exchange_rate", String(masterRate));
-            form.setValue("exchange_rate_date", new Date(rates.fetched_at).toISOString().slice(0, 10));
-        }
-    }, [form, hasMasterRate, isForeignCurrency, masterRate, rates]);
+        if (isForeignCurrency && hasMasterRate && !form.getValues("exchange_rate")) applyMasterRate();
+    }, [form, hasMasterRate, isForeignCurrency, applyMasterRate]);
+    // A typed rate is dated on the local day it was agreed (N5).
+    const markRateTyped = useCallback(() => {
+        const now = new Date();
+        form.setValue("exchange_rate_date", `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
+    }, [form]);
 
     return {
         suppliers,
@@ -114,6 +125,8 @@ function useSupplierCurrencySync(
         isForeignCurrency,
         masterRate,
         hasMasterRate,
+        applyMasterRate,
+        markRateTyped,
     };
 }
 
@@ -146,7 +159,7 @@ export function PurchaseOrderEditor({
     const {
         suppliers, selectedSupplier, suppliersLoading, suppliersError, refetchSuppliers, setSupplierSearch,
         supplierSlug, currency, rates, ratesLoading, ratesError, isForeignCurrency,
-        masterRate, hasMasterRate,
+        masterRate, hasMasterRate, applyMasterRate, markRateTyped,
     } = useSupplierCurrencySync(form, category);
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -178,6 +191,8 @@ export function PurchaseOrderEditor({
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
+    const rateText = useWatch({ control: form.control, name: "exchange_rate" });
+    const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
     const displayCurrency = currency || "IDR";
     const supplierCurrency = form.watch("supplier_currency");
     const currencyMismatch = supplierCurrency !== undefined && currency !== undefined && currency !== supplierCurrency;
@@ -201,8 +216,8 @@ export function PurchaseOrderEditor({
         currency: displayCurrency,
         maximumFractionDigits: 2,
     }).format(grandTotal);
-    const grandTotalIdrDisplay = masterRate !== undefined
-        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(grandTotal * masterRate)
+    const grandTotalIdrDisplay = negotiatedRate !== undefined
+        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(grandTotal * negotiatedRate)
         : null;
 
     const addLine = () => {
@@ -213,10 +228,6 @@ export function PurchaseOrderEditor({
     };
     const onSubmit = async (values: PurchaseOrderFormValues) => {
         if (blockSubmitWhileTransitioning()) return;
-        if (foreignRateUnavailable) {
-            form.setError("exchange_rate", { message: `Kurs master untuk ${currency} tidak tersedia. Tidak dapat menyimpan PO.` });
-            return;
-        }
         const parsed = PurchaseOrderFormSchema.safeParse(values);
         if (!parsed.success) {
             for (const issue of parsed.error.issues) {
@@ -347,7 +358,7 @@ export function PurchaseOrderEditor({
                             </div>
                         </div>
 
-                        {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} />}
+                        {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} />}
 
                         <div className="flex flex-col gap-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
@@ -358,7 +369,7 @@ export function PurchaseOrderEditor({
                                     onRemove={fields.length > 1 ? () => removeLine(index) : undefined}
                                     selectedRmSlugs={items.map((item) => item.rm_slug)}
                                     currency={displayCurrency}
-                                    exchangeRate={hasMasterRate ? masterRate : undefined}
+                                    exchangeRate={negotiatedRate}
                                     supplierSlug={supplierSlug || undefined}
                                     isEditing={Boolean(initial)}
                                     lineId={field.id}

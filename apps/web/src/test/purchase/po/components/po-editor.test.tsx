@@ -1801,7 +1801,7 @@ describe("PurchaseOrderEditor", () => {
         expect(body.expected_delivery_date).toBeNull();
     });
 
-    test("sources the USD rate from the master snapshot and displays IDR equivalents", async () => {
+    test("prefills the USD rate from master, lets the buyer negotiate it, and sends the typed rate", async () => {
         listSuppliersMock.mockResolvedValue({
             items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
             total: 1,
@@ -1812,17 +1812,16 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
-        expect(await screen.findByText((_, element) =>
-            element?.textContent?.replace(/\u00a0/g, " ") === "1 USD = Rp16.000",
-        )).toBeDefined();
-        expect(screen.queryByRole("spinbutton", { name: /kurs/i })).toBeNull();
+        const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
+        await waitFor(() => expect((rateInput as HTMLInputElement).value).toBe("16000"));
+        expect(screen.getByText((_, element) => element?.textContent?.replace(/\u00a0/g, " ") === "Kurs master: 1 USD = Rp16.000 · 15/8/2026")).toBeDefined();
 
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
-        expect(await screen.findByText(/subtotal: us\$\s?10[.,]000[.,]00/i)).toBeDefined();
-        expect(screen.getAllByText(/≈ rp\s?160\.000\.000/i)).toHaveLength(2);
-        expect(screen.getByText(/total po: us\$\s?10[.,]000[.,]00/i)).toBeDefined();
+        fireEvent.change(rateInput, { target: { value: "15800" } });
+        expect(await screen.findAllByText(/≈ rp\s?158\.000\.000/i)).toHaveLength(2);
+        expect(screen.getByText(/berbeda dari kurs master/i)).toBeDefined();
 
         createDraftMock.mockResolvedValue({ slug: "po-usd" });
         await chooseDestinationWarehouse();
@@ -1830,11 +1829,40 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         const [body] = createDraftMock.mock.calls[0] as [{ currency: string; exchange_rate: number; exchange_rate_date: Date }];
         expect(body.currency).toBe("USD");
-        expect(body.exchange_rate).toBe(16000);
-        expect(body.exchange_rate_date.toISOString()).toBe("2026-08-15T00:00:00.000Z");
+        expect(body.exchange_rate).toBe(15800);
     });
 
-    test("blocks foreign PO creation when the master rate is unavailable", async () => {
+    test("Pakai kurs master resets a negotiated rate", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
+            total: 1, page: 1, take: 50, query: {},
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier USD/i);
+        const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
+        await waitFor(() => expect((rateInput as HTMLInputElement).value).toBe("16000"));
+        fireEvent.change(rateInput, { target: { value: "15800" } });
+        fireEvent.click(screen.getByRole("button", { name: "Pakai kurs master" }));
+        expect((rateInput as HTMLInputElement).value).toBe("16000");
+    });
+
+    test("editing a USD draft keeps its saved negotiated rate after master rates load", async () => {
+        const base = buildPurchaseOrder({ currency: "USD" });
+        const initial: ResponsePurchaseOrderDTO = {
+            ...base, exchange_rate: 15800, exchange_rate_date: new Date("2026-08-10T00:00:00.000Z"),
+            supplier: { ...base.supplier, slug: "sup-import", code: "SUP-I", name: "Supplier Import", currency: "USD" },
+        };
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+
+        await waitFor(() => expect(getRatesMock).toHaveBeenCalled());
+        const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
+        await screen.findByText((_, element) => element?.tagName === "P" && /^Kurs master: 1 USD/.test(element.textContent ?? ""));
+        expect((rateInput as HTMLInputElement).value).toBe("15800");
+        expect(screen.getByText(/berbeda dari kurs master/i)).toBeDefined();
+    });
+
+    test("saves a foreign PO with a typed rate when the master rate is unavailable", async () => {
         listSuppliersMock.mockResolvedValue({
             items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
             total: 1, page: 1, take: 50, query: {},
@@ -1849,13 +1877,20 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
+        expect(await screen.findByText("Kurs master untuk USD tidak tersedia. Isi kurs kesepakatan.")).toBeDefined();
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        await chooseDestinationWarehouse();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
-
-        expect(await screen.findByText("Kurs master untuk USD tidak tersedia. Tidak dapat menyimpan PO.")).toBeDefined();
+        expect(await screen.findByText("Kurs wajib diisi untuk supplier non-IDR")).toBeDefined();
         expect(createDraftMock).not.toHaveBeenCalled();
+
+        createDraftMock.mockResolvedValue({ slug: "po-usd" });
+        fireEvent.change(screen.getByRole("spinbutton", { name: /kurs kesepakatan/i }), { target: { value: "15900" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        expect((createDraftMock.mock.calls[0] as [{ exchange_rate: number }])[0].exchange_rate).toBe(15900);
     });
 
     test("approver correction state updates live after Terapkan in the main editor", async () => {
