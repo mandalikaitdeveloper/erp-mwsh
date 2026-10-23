@@ -40,6 +40,7 @@ No native browser controls in `src/features/**` or `src/app/**` (DS-N01). Use th
 replacement from the DS-N02 map (`references/components.md` → "Native control map"). A raw
 `<table>` is banned too: use `DataTable` or the `Table*` parts. The file-input exception
 (DS-N03): `<input type="file">` only when hidden and triggered by a `Button` or `Label`.
+Never use a `title` attribute as a tooltip; use CSS truncation or the shadcn `Tooltip` (L010).
 
 `docs/DESIGN.md` → Known Deviations lists old violations. Do not copy them; fix one when you
 touch its file. `frontend-verify` step 6c flags new ones on added lines.

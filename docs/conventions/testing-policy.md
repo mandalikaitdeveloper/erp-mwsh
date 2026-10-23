@@ -21,6 +21,8 @@ is needed for the presentation workflow below.
 | Frontend form schemas and pure helpers | RED → GREEN: valid input, limits, form-boundary conversion (no `z.coerce`), formatter edge cases |
 | Frontend presentation components | No mandatory TDD or component unit tests for colors, layout, typography, markup, labels, prop forwarding, or standard dialog and button wiring. Use visual or browser review |
 
+When a test comes after the code, break the code once and see the test fail (L009).
+
 Keep business decisions in the backend and data shaping in services, query options, schemas, or
 pure helpers. Test them there. Do not extract trivial presentation code only to create a test.
 Add a component test only for a concrete behavior risk that the other layers cannot cover:
@@ -84,7 +86,8 @@ delivery gates.
 - Use the execution context that is known to reach Postgres and Redis. Do not retry first in a
   sandbox that is known to block them.
 - Run the affected tests first. Run the full gate (`backend-verify`, `frontend-verify`) once,
-  after the code and the reviews are stable. Do not run root monorepo tests, checks, or builds
+  after the code and the reviews are stable. While fixing, run affected tests and tsc only; never run
+  the full gate between review rounds (L033). Do not run root monorepo tests, checks, or builds
   for a fix in one package without a reason.
 - A follow-up correction reruns the affected tests and the type, convention, and build steps that
   its inputs touch. Keep the passing evidence for unchanged scopes. Rerun a full suite only when

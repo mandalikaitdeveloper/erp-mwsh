@@ -219,6 +219,8 @@ A user fixture for a denial has `is_system` unset or `false` and a role outside
 
 ## Component (UI suite, risk-based)
 
+With a long option list, wait on the option count before a role query by name (L027).
+
 Source: `src/test/master-unit/components/unit-form-dialog.test.tsx`. Mock the feature hook
 module, render the real dialog and shadcn parts.
 
@@ -305,7 +307,7 @@ with login() as (browser, page):
 
 - The helper fills `input[name="email"]` and `input[name="password"]` (react-hook-form registers
   by `name`), waits for the URL to leave `/login`, and prints `console` and `pageerror` events.
-- Never wait for `networkidle`. On the Vite dev server it did not settle (flow trial,
+- Never wait for `networkidle` (L015). On the Vite dev server it did not settle (flow trial,
   2026-10-20). Wait for an element of the page. The first load compiles the app and is slow;
   the helper sets a 120 s default timeout (`E2E_TIMEOUT_MS`).
 - `python3 -I` ignores `PYTHONPATH` and the script folder. Under `-I`, add the helper folder

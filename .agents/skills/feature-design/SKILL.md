@@ -70,6 +70,8 @@ the `design-board` skill, write the option cards, and run its render script with
 Send the output path with the batch. The chat message still holds every question; the board
 mirrors it.
 
+Before a rule sums two stock sources, ask where a received item is booked and how it moves (L026).
+
 ### 3. Choose the approach
 
 - One clear approach: state it and the reason in one or two lines.

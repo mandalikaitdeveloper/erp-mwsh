@@ -95,6 +95,8 @@ Terms used below:
 
 ## FU — UI and accessibility
 
+When a change removes or disables working behavior, ask the user first or keep it (L030).
+
 | ID | Rule | Enforced by |
 |---|---|---|
 | FU01 | MUST use the shadcn primitives in `@/components/ui` (Radix per-primitive packages `@radix-ui/react-*`). No native `<select>`, date / time / checkbox / radio / range inputs, raw `<button>` / `<textarea>`, `<details>`, `<progress>`, `<dialog>`, `alert` / `confirm` / `prompt`, `title=` tooltips, or raw `<table>` in features and routes (DS-N01–N05). Data tables use `DataTable` (`@/components/ui/table/data`, TanStack Table v8). Long lists use `@tanstack/react-virtual`. No other UI kit | verify (6c) + review |
