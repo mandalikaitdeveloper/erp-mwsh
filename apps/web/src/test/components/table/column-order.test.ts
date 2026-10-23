@@ -25,6 +25,12 @@ describe("reorderByHeaderRow", () => {
         expect(reorderByHeaderRow(order, items, ["x1", "y1", "x2"])).toBe(order);
     });
 
+    test("two segments of one split group are separate items", () => {
+        // Saved order [qty, code, fix, state] splits group "wo" into two header segments.
+        const items = [rowItem("seg-1", ["qty"]), rowItem("code", ["code"]), rowItem("seg-2", ["fix", "state"])];
+        expect(reorderByHeaderRow(["qty", "code", "fix", "state"], items, ["code", "seg-1", "seg-2"])).toEqual(["code", "qty", "fix", "state"]);
+    });
+
     test("hidden and pinned leaves outside the row keep their positions", () => {
         // "hidden" is not visible and "pin" is pinned, so neither is a row item.
         const items = [rowItem("a", ["a"]), rowItem("b", ["b"])];

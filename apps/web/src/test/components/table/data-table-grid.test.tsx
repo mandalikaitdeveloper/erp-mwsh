@@ -128,6 +128,24 @@ describe("DataTable grid borders", () => {
         expect(screen.getByRole("columnheader", { name: /^Kode/ }).className).not.toContain("cursor-grab");
     });
 
+    test("a partly pinned group: only the unpinned segment drags", async () => {
+        type Wide = { code: string };
+        const grouped: ColumnDef<Wide>[] = [
+            { id: "code", header: "Kode", cell: () => "x" },
+            { id: "wo", header: "Work Order", columns: [
+                { id: "qty", header: "Qty", cell: () => "1" },
+                { id: "fix", header: "Fix", cell: () => "2" },
+            ] },
+        ];
+        window.localStorage.setItem("wo-split-pinning", JSON.stringify({ left: ["fix"], right: [] }));
+        render(<DataTable tableId="wo-split" columns={grouped} data={[{ code: "A" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder />);
+        await waitFor(() => expect(screen.getAllByRole("columnheader", { name: "Work Order" })).toHaveLength(2));
+        const [pinnedSegment, centerSegment] = screen.getAllByRole("columnheader", { name: "Work Order" });
+        expect(pinnedSegment!.className).not.toContain("cursor-grab");
+        expect(centerSegment!.className).toContain("cursor-grab");
+    });
+
     test("renders a border around every header and body cell", () => {
         render(
             <DataTable

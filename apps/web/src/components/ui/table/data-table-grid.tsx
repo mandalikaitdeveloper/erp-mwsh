@@ -164,10 +164,18 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
         }),
     }));
     // Drag reorder works on every header row, grouped headers included: a group header moves its
-    // leaves together, and a leaf moves only inside its group. Pinned headers and `select` stay put.
+    // leaves together, and a leaf moves only inside its group segment. Pinned headers and `select`
+    // stay put. The drag identity is the header id: one group column can render as several segments.
+    const parentSegment = new Map<string, string>();
+    for (const group of headerGroups) {
+        for (const parent of group.headers) {
+            if (parent.isPlaceholder) continue;
+            for (const child of parent.subHeaders) parentSegment.set(child.id, parent.id);
+        }
+    }
     const dragItems = (cells: typeof headerRows[number]["cells"]): HeaderRowItem[] => cells.flatMap(({ header }) =>
         enableReorder && !header.isPlaceholder && header.column.id !== "select" && !headerPin(header).side
-            ? [{ value: header.column.id, leafIds: header.getLeafHeaders().filter((leaf) => leaf.subHeaders.length === 0).map((leaf) => leaf.column.id), parentId: header.column.parent?.id }]
+            ? [{ value: header.id, leafIds: header.getLeafHeaders().filter((leaf) => leaf.subHeaders.length === 0).map((leaf) => leaf.column.id), parentId: parentSegment.get(header.id) }]
             : []);
     const firstLeafId = table.getVisibleLeafColumns()[0]?.id;
     return (
@@ -190,11 +198,11 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                     >
                         {headerRow.cells.map(({ header, rowSpan }, index) => {
                             const pin = headerPin(header);
-                            const canDrag = draggable.has(header.column.id);
-                            return [
+                            const canDrag = draggable.has(header.id);
+                            return (
                             <ColumnHeader
                                 key={header.id}
-                                value={header.column.id}
+                                value={header.id}
                                 pinned={!canDrag}
                                 drag={canDrag ? "x" : false}
                                 aria-labelledby={header.isPlaceholder ? undefined : `${headerId}-${groupIndex}-${index}`}
@@ -246,8 +254,8 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                         {header.column.id !== "select" && header.column.columns.length === 0 && header.column.getCanPin() && <ColumnPinControl column={header.column} />}
                                     </div>
                                 )}
-                            </ColumnHeader>,
-                            ];
+                            </ColumnHeader>
+                            );
                         })}
                     </Reorder.Group>
                     );
