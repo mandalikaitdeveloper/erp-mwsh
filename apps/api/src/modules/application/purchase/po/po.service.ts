@@ -2839,7 +2839,7 @@ const snapshotRateFor = (snapshot: ApprovalSnapshot, currency: Exclude<PurchaseO
 type MasterRate = { rate: Prisma.Decimal; snapshotId: string | null; fetchedAt: Date | null; stale: boolean };
 
 // Latest master snapshot for the currency; null when master has no positive rate for it.
-async function findMasterRate(
+export async function findMasterRate(
     client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
     currency: PurchaseOrderCurrency,
 ): Promise<MasterRate | null> {
