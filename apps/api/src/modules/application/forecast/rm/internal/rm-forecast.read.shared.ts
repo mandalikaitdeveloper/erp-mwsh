@@ -306,6 +306,7 @@ export const getForecastRm = async (
             group: query.group,
             visibility: query.visibility ?? "ALL",
             status: query.status,
+            workOrderReview: query.work_order_review,
             sortBy: query.sortBy,
             sortOrder: query.sortOrder ?? "asc",
             anchor: { month: anchorMonth, year: anchorYear },

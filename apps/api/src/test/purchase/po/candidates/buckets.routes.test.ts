@@ -597,16 +597,18 @@ describe("candidate Work Order approval and correction", () => {
     expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(0);
   });
 
-  test("correction save and delete require a DRAFT Work Order in the period", async () => {
+  test("correction save and delete work without a Work Order or with a DRAFT one, and stop once it is APPROVED", async () => {
     const { body, rm } = await draftFields(`${prefix}fragrance`);
     const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
-    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(404);
+    // Period 9/2026 has no Work Order: the correction is still allowed.
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(200);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
 
     expect((await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body)).status).toBe(200);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 150, reason: null, expected_version: 1 }, "PUT")).status).toBe(400);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(400);
     expect(await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } })).toMatchObject({ version: 1 });
-    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } } })).toBe(1);
+    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026, type: { in: ["CORRECTION_UPDATED", "CORRECTION_CLEARED"] } } })).toBe(1);
   });
 });

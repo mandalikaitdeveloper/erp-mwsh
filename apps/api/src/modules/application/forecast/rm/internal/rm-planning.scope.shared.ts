@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type {
     RmPlanningGroupDTO,
     RmPlanningVisibilityDTO,
+    RmWorkOrderReviewDTO,
 } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import {
@@ -23,6 +24,7 @@ export type RmPlanningScopeInput = {
     group?: RmPlanningGroupDTO;
     visibility: RmPlanningVisibilityDTO;
     status?: ForecastStatusFilter;
+    workOrderReview?: RmWorkOrderReviewDTO;
     sortBy: "code" | "need_produce" | undefined;
     sortOrder: "asc" | "desc";
     anchor: { month: number; year: number };
@@ -150,6 +152,14 @@ export const fetchRmPlanningScope = async (
     const statusFilter = input.status
         ? Prisma.sql`AND base.rm_status = ${input.status}::"ForecastStatus"`
         : Prisma.empty;
+    // Status WO of the anchor period, the same states as the Recommendation Status WO column.
+    const reviewSql: Record<RmWorkOrderReviewDTO, Prisma.Sql> = {
+        EMPTY: Prisma.sql`AND base.wo_status IS NULL AND NOT base.has_correction`,
+        PENDING: Prisma.sql`AND base.wo_status = 'DRAFT' AND NOT base.has_correction`,
+        CORRECTION: Prisma.sql`AND base.wo_status IS DISTINCT FROM 'APPROVED' AND base.has_correction`,
+        APPROVED: Prisma.sql`AND base.wo_status = 'APPROVED'`,
+    };
+    const reviewFilter = input.workOrderReview ? reviewSql[input.workOrderReview] : Prisma.empty;
 
     const baseCte = Prisma.sql`
         WITH preferred AS (${PREFERRED_SUPPLIER_CTE}),
@@ -168,6 +178,8 @@ export const fetchRmPlanningScope = async (
                 gi.group_name, COALESCE(gi.role, 2) AS group_role,
                 COALESCE(v.hidden, false) AS hidden,
                 rmf.status AS rm_status,
+                wo.status::text AS wo_status,
+                (corr.quantity IS NOT NULL) AS has_correction,
                 COALESCE(rmf.need_produce, ss.need_produce, 0) AS persisted_need
             FROM raw_materials rm
             LEFT JOIN preferred p ON p.raw_material_id = rm.id
@@ -178,6 +190,10 @@ export const fetchRmPlanningScope = async (
                 ON rmf.rm_id = rm.id AND rmf.year = ${anchor.year} AND rmf.month = ${anchor.month}
             LEFT JOIN rm_safety_stocks ss
                 ON ss.rm_id = rm.id AND ss.year = ${anchor.year} AND ss.month = ${anchor.month}
+            LEFT JOIN rm_work_orders wo
+                ON wo.rm_id = rm.id AND wo.year = ${anchor.year} AND wo.month = ${anchor.month}
+            LEFT JOIN rm_recommendation_corrections corr
+                ON corr.rm_id = rm.id AND corr.year = ${anchor.year} AND corr.month = ${anchor.month}
             WHERE rm.deleted_at IS NULL
             ${input.activeMode || input.group !== undefined ? Prisma.sql`AND (rm.is_others OR COALESCE(gi.eligible, false) OR EXISTS (
                 SELECT 1 FROM fg_recipe_items ri
@@ -195,7 +211,7 @@ export const fetchRmPlanningScope = async (
         if (input.report?.selected && total !== input.report.selected.length) throw new ConflictError("Pilihan data berubah. Refresh dan pilih ulang.");
         if (input.report && total > input.report.maxRows) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
     };
-    const filters = Prisma.sql`WHERE true ${groupFilter} ${visibilityFilter} ${statusFilter}`;
+    const filters = Prisma.sql`WHERE true ${groupFilter} ${visibilityFilter} ${statusFilter} ${reviewFilter}`;
 
     // Default ordering: greatest demand from the latest FG-issuance month first,
     // computed in SQL (LATEST_DEMAND_JOIN) so the page remains DB-paginated.
