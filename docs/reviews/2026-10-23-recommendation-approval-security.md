@@ -10,7 +10,7 @@ Re-review: on commit d32101bb, run from the repo root.
 - `bun run --cwd packages/shared gate` → 894 pass
 - `bun run --cwd apps/web gate` → conventions 0 error, arch pass, tsc pass, logic 1759 pass
 - `bun run --cwd apps/web test:ui src/test/forecast/rm` → 111 pass
-- `bun run check:security` → see the last line below this list
+- `bun run check:security` → `security-quality: PASS (36 changed files, 2 security scope(s))`
 Status: PASS
 
 ## Entry points
