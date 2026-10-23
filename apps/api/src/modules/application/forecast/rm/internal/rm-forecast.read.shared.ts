@@ -561,6 +561,7 @@ export const getForecastRm = async (
                 mode,
                 group: groupInfo?.group ?? null,
                 supplierPriorityValid: groupInfo?.supplierPriorityValid ?? false,
+                purchaseCategory: groupInfo?.purchaseCategory ?? null,
                 anchor: sourceEntry?.anchor,
                 inQc: qcByRm.get(rm.id) ?? 0,
             });
@@ -717,6 +718,7 @@ export const getForecastRmDetail = async (
         mode,
         group: groupMap.get(rm_id)?.group ?? null,
         supplierPriorityValid: groupMap.get(rm_id)?.supplierPriorityValid ?? false,
+        purchaseCategory: groupMap.get(rm_id)?.purchaseCategory ?? null,
         anchor: sourceEntry?.anchor,
         inQc: qcByRm.get(rm_id) ?? 0,
     });

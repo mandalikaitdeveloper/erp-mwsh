@@ -4,6 +4,7 @@ import type {
     RmPlanningGroupDTO,
     RmPlanningVisibilityDTO,
 } from "@erp/shared/forecast/rm/rm-planning.schema";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import {
     FRAGRANCE_OIL_CATEGORY_SLUG,
     resolveFallbackPlanningGroup,
@@ -274,6 +275,12 @@ export const fetchRmPlanningScope = async (
 export type RmPlanningGroupInfo = {
     group: RmPlanningGroupDTO | null;
     supplierPriorityValid: boolean;
+    /** Bucket of the single preferred supplier, before the TESTER override and the category fallback. */
+    purchaseCategory: PurchaseOrderCategoryDTO | null;
+};
+
+const PURCHASE_CATEGORY_BY_GROUP: Partial<Record<RmPlanningGroupDTO, PurchaseOrderCategoryDTO>> = {
+    FFO: "FRAGRANCE", FP_IMPORT: "IMPORT", FP_LOCAL: "LOCAL",
 };
 
 /** Preferred-supplier grouping for a page of RMs (All/invalid ⇒ null). */
@@ -317,7 +324,11 @@ export const fetchPlanningGroupMap = async (
         const group = resolvePlanningGroup(preferred);
         const plannedGroup = preferred.length === 0 ? resolveFallbackPlanningGroup(categorySlugByRm.get(rmId)) : group;
         // BR11: TESTER wins over the supplier group; the supplier priority flag stays true to the supplier data.
-        result.set(rmId, { group: testerRmIds.has(rmId) ? "TESTER" : plannedGroup, supplierPriorityValid: group !== null });
+        result.set(rmId, {
+            group: testerRmIds.has(rmId) ? "TESTER" : plannedGroup,
+            supplierPriorityValid: group !== null,
+            purchaseCategory: group === null ? null : PURCHASE_CATEGORY_BY_GROUP[group] ?? null,
+        });
     }
     return result;
 };

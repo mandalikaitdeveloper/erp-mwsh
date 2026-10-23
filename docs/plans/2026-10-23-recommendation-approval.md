@@ -47,7 +47,7 @@ Design note:
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | contract | shared contract | `packages/shared/src/forecast/rm/rm-planning.schema.ts`, `packages/shared/src/forecast/rm/rm-planning.schema.test.ts` | `backend-dev-flow`, `backend-module` | H01 | `cd packages/shared && bun test src/forecast/rm` (new `purchase_category` case fails first); `bun run --cwd packages/shared gate` | – |
-| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.{scope,read,utils}.shared.ts` (only what N1 needs), `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.read.test.ts` | `backend-database`, `backend-testing` | A04, D03, N (no N+1) | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.scope.test.ts src/test/forecast/rm/rm-planning.read.test.ts` (FRAGRANCE/IMPORT/LOCAL, TESTER RM keeps its supplier bucket, 0 or 2 preferred → null; fails first) | T1 |
+| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.{scope,read,utils}.shared.ts` (only what N1 needs), `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts` | `backend-database`, `backend-testing` | A04, D03, N (no N+1) | `bun test --serial --timeout 60000 src/test/forecast/rm/rm-planning.{scope,anchor,utils}.test.ts` in `apps/api` (FRAGRANCE/IMPORT/LOCAL, TESTER RM keeps its supplier bucket, no valid preferred → null; fails first); API typecheck | T1 |
 | T3 | fe | logic | `apps/web/src/features/forecast/rm/recommendation-state.ts`, `apps/web/src/test/forecast/rm/recommendation-state.test.ts` | `frontend-api-client`, `frontend-testing` | FA04, FT02 | `bun run --cwd apps/web test:logic src/test/forecast/rm/recommendation-state.test.ts` (`workOrderReviewState`: none / pending / correction / approved; fails first) | T1 |
 | T4 | fe | ui | `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `apps/web/src/features/forecast/rm/components/recommendation-work-order-dialog.tsx` (new), `apps/web/src/features/forecast/rm/components/index.tsx`, `apps/web/src/test/forecast/rm/components/recommendation-columns.test.tsx`, `apps/web/src/test/forecast/rm/components/recommendation-work-order-dialog.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FA03, FU (DS tokens), DS-N01–N04, FS (permission gating) | `bun run --cwd apps/web test:ui src/test/forecast/rm/components` (3 split columns, row strip class per state, Approve/Koreksi button gated by `poPermission`, hidden when `purchase_category` is null or readOnly; fails first); `visual: /forecast/rm Rekomendasi` | T2, T3 |
 | T5 | docs | docs | `docs/modules/forecast/README.md`, `apps/api/docs/application/forecast/rm/README.md`, `docs/testing/forecast-rm-recommendation-fe-uit.md` | `module-documentation` | – | links resolve; UIT section "WO approval in Recommendation (2026-10-23)"; runs before the CODE review | T4 |
@@ -92,8 +92,8 @@ Notes:
 - Team mode: `solo`
 - Contract SHA: `n/a` (inline, one branch)
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `e0556402`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): main checkout; test DB `flamboyan_test` (remote, `.env.test`), `REDIS_DB` 1; no dev server
 
 ## Ledger
 
@@ -101,3 +101,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| T1 | T1 | claude:opus-5.5 | e0556402 → 39f8b6c0 | `cd packages/shared && bun test src/forecast/rm` (RED 1 fail → GREEN 77 pass); `bun run --cwd packages/shared gate` | 0 | 894 pass |
+| T2 | T2 | claude:opus-5.5 | 39f8b6c0 → (this commit) | `bun test --serial --timeout 30000 src/test/forecast/rm/rm-planning.{scope,anchor}.test.ts` (RED: missing `purchaseCategory` → GREEN 44 pass); API `tsc --noEmit` (8 GB heap) | 0 | Default 5 s timeout failed a hook on the remote test DB (L029). A two-preferred case was dropped: the partial unique index forbids it; `resolvePlanningGroup` unit test covers it |

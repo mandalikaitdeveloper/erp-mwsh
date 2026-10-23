@@ -87,13 +87,14 @@ describe("fetchPlanningGroupMap", () => {
     test("resolves exclusive groups and flags invalid priority", async () => {
         const { ffo, imp, loc, none, deleted } = await seedGroupedRms();
         const map = await fetchPlanningGroupMap(prisma, [ffo.id, imp.id, loc.id, none.id, deleted.id]);
-        expect(map.get(ffo.id)).toEqual({ group: "FFO", supplierPriorityValid: true });
-        expect(map.get(imp.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: true });
-        expect(map.get(loc.id)).toEqual({ group: "FP_LOCAL", supplierPriorityValid: true });
+        expect(map.get(ffo.id)).toEqual({ group: "FFO", supplierPriorityValid: true, purchaseCategory: "FRAGRANCE" });
+        expect(map.get(imp.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: true, purchaseCategory: "IMPORT" });
+        expect(map.get(loc.id)).toEqual({ group: "FP_LOCAL", supplierPriorityValid: true, purchaseCategory: "LOCAL" });
         // PR #159: an RM with no valid preferred supplier gets the category default (FP_IMPORT
-        // outside Fragrance Oil) and stays flagged as an invalid priority.
-        expect(map.get(none.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false });
-        expect(map.get(deleted.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false });
+        // outside Fragrance Oil) and stays flagged as an invalid priority. The category default
+        // is a list bucket only: no Purchase candidate endpoint accepts it, so the category is null.
+        expect(map.get(none.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false, purchaseCategory: null });
+        expect(map.get(deleted.id)).toEqual({ group: "FP_IMPORT", supplierPriorityValid: false, purchaseCategory: null });
     });
 });
 
