@@ -12,4 +12,5 @@ The first three records describe the stack that existed when this flow was adopt
 | [0001 Stack and repo shape](0001-stack.md) | Accepted (recorded 2026-10-19) | Hono + Prisma API and TanStack Start web app in one Bun + Turborepo monorepo; the wire contract is `@erp/shared` |
 | [0002 Local services](0002-local-services.md) | Accepted (recorded 2026-10-19) | Host Postgres and Redis, a separate BullMQ worker process, S3-compatible object storage; CI uses service containers |
 | [0003 Background jobs](0003-jobs.md) | Accepted (recorded 2026-10-19) | Redis + BullMQ; queue names in one registry; Redis locks for long runs |
+| [0004 Brand per deployment](0004-brand-per-deployment.md) | Accepted (2026-10-23) | The web app reads the brand name and initial from build-time `VITE_BRAND_*` through `src/lib/brand.ts`; neutral `ERP` fallback |
 | Organization or tenant isolation | **Open** | See `AGENTS.md` → Open decisions. Input: `docs/product-context.md` |
