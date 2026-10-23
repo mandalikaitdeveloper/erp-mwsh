@@ -97,7 +97,7 @@ describe("canonical purchase RM candidate contract", () => {
   test("parses a supplier comparison payload and rejects nullable supplier codes", () => {
     const supplier = {
       supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR" as const,
-      unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true,
+      unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true, merge_draft: null,
     };
     expect(ResponsePurchaseRmSupplierCompareSchema.parse({
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [supplier],
@@ -106,6 +106,18 @@ describe("canonical purchase RM candidate contract", () => {
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
       suppliers: [{ ...supplier, supplier_code: null }],
     }).success).toBe(false);
+  });
+
+  test("supplier row names the draft that Add To PO merges into, with its rate", () => {
+    const supplier = {
+      supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "USD" as const,
+      unit_price: 2, min_buy: null, lead_time: null, is_preferred: true,
+    };
+    const payload = (row: object) => ({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [row] });
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse(payload(supplier)).success).toBe(false);
+    expect(ResponsePurchaseRmSupplierCompareSchema.parse(payload({ ...supplier, merge_draft: { slug: "po-1", exchange_rate: 15800 } }))
+      .suppliers[0]?.merge_draft).toEqual({ slug: "po-1", exchange_rate: 15800 });
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse(payload({ ...supplier, merge_draft: { slug: "po-1", exchange_rate: 0 } })).success).toBe(false);
   });
 
   test("validates bucket supplier fields and source", () => {

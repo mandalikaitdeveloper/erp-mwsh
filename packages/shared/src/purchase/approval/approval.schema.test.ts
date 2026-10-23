@@ -130,11 +130,11 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
 });
 
 describe("approve + preview + correction response", () => {
-  test("approve requires the previewed snapshot id key", () => {
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2 }).success).toBe(false);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "" }).success).toBe(false);
+  test("approve no longer needs the previewed snapshot id but still accepts it from an old build", () => {
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2 }).success).toBe(true);
     expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null }).success).toBe(true);
     expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "abc" }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, exchange_rate: 1 }).success).toBe(false);
   });
 
   test("preview carries the PO version it was computed for", () => {
@@ -155,6 +155,16 @@ describe("approve + preview + correction response", () => {
       draft_total_amount_idr: 1780000, supplier_payable_amount: 110, supplier_payable_amount_idr: 1786950, third_party_amount: 0, third_party_amount_idr: 0,
     });
     expect(parsed.success).toBe(true);
+  });
+
+  test("preview keeps its strict shape and allows a missing master snapshot", () => {
+    const preview = {
+      version: 2, currency: "USD", exchange_rate: 15800, exchange_rate_history_id: null, fetched_at: null, stale: false,
+      subtotal_amount: 100, subtotal_amount_idr: 1580000, total_amount: 110, total_amount_idr: 1738000,
+      draft_total_amount_idr: 1738000, supplier_payable_amount: 110, supplier_payable_amount_idr: 1738000, third_party_amount: 0, third_party_amount_idr: 0,
+    };
+    expect(ResponsePurchaseOrderApprovalPreviewSchema.safeParse(preview).success).toBe(true);
+    expect(ResponsePurchaseOrderApprovalPreviewSchema.safeParse({ ...preview, master_exchange_rate: 16245 }).success).toBe(false);
   });
 
   test("correction response requires the anchored keys and an enum field", () => {

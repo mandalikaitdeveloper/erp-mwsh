@@ -79,6 +79,8 @@ export const ResponsePurchaseRmSupplierCompareSchema = z.object({
   suppliers: z.array(z.object({
     supplier_slug: z.string(), supplier_code: z.string(), supplier_name: z.string(), currency: z.enum(SupplierCurrency),
     unit_price: z.number(), min_buy: z.number().nullable(), lead_time: z.number().nullable(), is_preferred: z.boolean(),
+    // Draft that "Add To PO" merges into; its rate is kept (null → a new draft takes the entered rate).
+    merge_draft: z.object({ slug: z.string(), exchange_rate: z.number().positive() }).nullable(),
   })),
 });
 export type ResponsePurchaseRmSupplierCompareDTO = z.infer<typeof ResponsePurchaseRmSupplierCompareSchema>;

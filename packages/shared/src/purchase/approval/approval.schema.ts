@@ -17,8 +17,9 @@ export type RequestPurchaseOrderSubmitDTO = z.input<typeof RequestPurchaseOrderS
 
 export const RequestPurchaseOrderApproveSchema = z.object({
   expected_version: z.number().int().positive(),
-  // Snapshot the approver previewed (null for IDR); the API rejects a moved rate with 409.
-  expected_exchange_rate_history_id: z.string().min(1).nullable(),
+  // Ignored since approve locks the draft rate (2026-10-23); kept optional so an open tab of the
+  // previous web build, which still sends it, is not rejected by .strict().
+  expected_exchange_rate_history_id: z.string().min(1).nullable().optional(),
 }).strict();
 export type RequestPurchaseOrderApproveDTO = z.input<typeof RequestPurchaseOrderApproveSchema>;
 
@@ -82,7 +83,10 @@ export const ResponsePurchaseOrderApprovalPreviewSchema = z.object({
   // PO version the totals were computed for; the dialog approves only this version.
   version: z.number().int().positive(),
   currency: z.enum(SupplierCurrency),
+  // Negotiated draft rate that approve locks (2026-10-23).
   exchange_rate: z.number().positive(),
+  // Latest master snapshot, stored for comparison only; null when master has no rate for the currency.
+  // The shape stays as before: an open tab of the previous build parses this object with .strict().
   exchange_rate_history_id: z.string().nullable(),
   fetched_at: zDate.nullable(),
   stale: z.boolean(),
