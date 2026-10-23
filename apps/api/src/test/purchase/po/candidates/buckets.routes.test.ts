@@ -611,37 +611,51 @@ describe("candidate Work Order approval and correction", () => {
     }
     throw new Error("race setup timed out");
   };
-  /** Holds the RM row lock that every Work Order writer takes, runs `inside`, and commits on release. */
-  const holdRmLock = async (rmId: string, inside: (tx: Prisma.TransactionClient) => Promise<void>) => {
+  /**
+   * Holds the RM row lock that every Work Order writer takes, runs `inside` under it, starts `call`,
+   * waits until Postgres shows a lock waiter, then commits. The lock is always released and the call
+   * always settles before the test continues, also when the setup fails, so no lock or row leaks.
+   */
+  const raceBehindRmLock = async <T>(rmId: string, inside: (tx: Prisma.TransactionClient) => Promise<void>, call: () => Promise<T>): Promise<T> => {
     let release!: () => void;
     const released = new Promise<void>((resolve) => { release = resolve; });
     let taken!: () => void;
-    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    let failed!: (error: unknown) => void;
+    const lockTaken = new Promise<void>((resolve, reject) => { taken = resolve; failed = reject; });
     const holder = prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE`;
       await inside(tx);
       taken();
       await released;
     }, { timeout: 20_000 });
-    await lockTaken;
-    return { release: async () => { release(); await holder; } };
+    holder.catch((error) => failed(error));
+    let started: Promise<T> | undefined;
+    try {
+      await lockTaken;
+      const baseline = await lockWaiters();
+      started = call();
+      started.catch(() => undefined);
+      await waitUntil(async () => (await lockWaiters()) > baseline);
+    } finally {
+      release();
+      await holder.catch(() => undefined);
+      if (started) await started.catch(() => undefined);
+    }
+    await holder;
+    return started;
   };
 
   test("race: a correction waits for a Work Order approved under the RM lock, then is rejected without history", async () => {
     const { rm } = await draftFields(`${prefix}fragrance`);
     const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
     const historyBefore = await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026 } });
-    const held = await holdRmLock(rm.id, async (tx) => {
+    const correction = await raceBehindRmLock(rm.id, async (tx) => {
       await tx.rMWorkOrder.update({
         where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
         data: { status: "APPROVED", approved_by: actor, approved_at: new Date(), version: { increment: 1 } },
       });
-    });
-    const baseline = await lockWaiters();
-    const correction = post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT");
-    await waitUntil(async () => (await lockWaiters()) > baseline);
-    await held.release();
-    expect((await correction).status).toBe(400);
+    }, () => post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT"));
+    expect(correction.status).toBe(400);
     expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(0);
     expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(historyBefore);
   });
@@ -649,21 +663,23 @@ describe("candidate Work Order approval and correction", () => {
   test("race: a correction without a Work Order waits while a Work Order is created, then lands on the DRAFT", async () => {
     const { rm } = await draftFields(`${prefix}fragrance`);
     const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
-    const held = await holdRmLock(rm.id, async (tx) => {
-      await tx.rMWorkOrder.create({ data: { rm_id: rm.id, month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
-    });
-    const baseline = await lockWaiters();
-    const correction = post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT");
-    await waitUntil(async () => (await lockWaiters()) > baseline);
-    await held.release();
-    expect((await correction).status).toBe(200);
-    const kept = await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } });
-    expect(kept.quantity?.toNumber()).toBe(70);
-    expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } })).status).toBe("DRAFT");
-    await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
-    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
-    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
+    const cleanMonth9 = async () => {
+      await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
+      await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
+      await prisma.rMWorkOrder.deleteMany({ where: { rm_id: rm.id, month: 9, year: 2026 } });
+    };
+    await cleanMonth9();
+    try {
+      const correction = await raceBehindRmLock(rm.id, async (tx) => {
+        await tx.rMWorkOrder.create({ data: { rm_id: rm.id, month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
+      }, () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
+      expect(correction.status).toBe(200);
+      const kept = await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } });
+      expect(kept.quantity?.toNumber()).toBe(70);
+      expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } })).status).toBe("DRAFT");
+    } finally {
+      await cleanMonth9();
+    }
   });
 
   test("correction save and delete work without a Work Order or with a DRAFT one, and stop once it is APPROVED", async () => {
