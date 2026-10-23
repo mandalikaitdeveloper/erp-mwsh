@@ -4,7 +4,7 @@ Skill: backend-security-review, frontend-security-review
 Scope: apps/api/src/modules/application/purchase/po (po.service approve and preview, amend/amend.service, suppliers/suppliers.service, candidates/candidates.service), apps/web/src/features/purchase/po (draft editor rate, approve dialog, amend rate field, Add To PO rate input, timeline), packages/shared/src/purchase (approval, amend, candidates schemas); diff from main 0653b9bd.
 Findings: none high or medium. Low, accepted by the user (D2, 2026-10-23): the rate is a negotiated business input, so a buyer can enter a rate above master with no reason field. Controls that stay: creator or submitter cannot approve (S14, `approvePurchaseOrder`), the approve dialog shows the negotiated rate, the master rate, and the IDR difference, the amend requires a reason, and the AMENDED change row records the rate before and after.
 Remediation: not needed for high or medium. The low item is a recorded product decision (PRD §18).
-Re-review: the checklist below on the branch head, then `bun run check:security` (last line recorded at the end).
+Re-review: the checklist below on the branch head; `bun run check:security` → `security-quality: PASS (51 changed files, 2 security scope(s))`.
 
 ## Routes reviewed
 
