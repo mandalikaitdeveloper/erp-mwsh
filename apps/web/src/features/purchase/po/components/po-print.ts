@@ -1,6 +1,7 @@
 import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
+import { brand } from "@/lib/brand";
 
 function escapeHtml(s: string | number | null | undefined): string {
   if (s == null) return "";
@@ -96,7 +97,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
 <html lang="id">
 <head>
     <meta charset="utf-8" />
-    <title>${escapeHtml(poLabel)} - ERP SYSTEM</title>
+    <title>${escapeHtml(poLabel)} - ${escapeHtml(brand.name)}</title>
     <style>
         * { box-sizing: border-box; }
         html, body {
@@ -225,12 +226,12 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
 
     <div class="header">
         <div class="header-left">
-            <h1>Purchase Order - ERP SYSTEM</h1>
+            <h1>Purchase Order - ${escapeHtml(brand.name)}</h1>
             <p class="subtitle">${escapeHtml(poLabel.toUpperCase())}</p>
         </div>
         <div class="header-right">
             <p class="print-date">Tanggal Cetak: ${escapeHtml(now)}</p>
-            <p class="stamp">ERP SYSTEM - AUTO GENERATED</p>
+            <p class="stamp">${escapeHtml(brand.name)} - AUTO GENERATED</p>
         </div>
     </div>
 

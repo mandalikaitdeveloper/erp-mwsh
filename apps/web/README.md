@@ -17,6 +17,22 @@ To build this application for production:
 bun run build
 ```
 
+## Environment
+
+Copy `.env.example` to `.env`. Only `VITE_*` values reach the browser. Never put a secret in them.
+
+| Variable | Purpose |
+|---|---|
+| `VITE_API_URL` | Backend base URL. Empty in dev: the Vite proxy forwards `/api` |
+| `VITE_API_PREFIX` | Prefix of the application API routes (`/api/app`) |
+| `API_URL` | Backend origin for server-side fetch (SSR, loaders). Not exposed to the browser |
+| `VITE_GOOGLE_FG_SHEET_URL`, `VITE_GOOGLE_RM_SHEET_URL` | Google Sheets links on the FG and RM lists. Empty disables the button |
+| `VITE_BRAND_NAME` | Brand name of this deployment in the shell, the tab title, and print headers. Empty → `ERP` |
+| `VITE_BRAND_INITIAL` | Letter mark in the sidebar. Empty → first letter of the brand name |
+
+The brand values are read at build time. A brand change needs a rebuild
+(`docs/architecture/0004-brand-per-deployment.md`).
+
 ## Testing
 
 This project uses [Vitest](https://vitest.dev/) for testing. You can run the tests with:

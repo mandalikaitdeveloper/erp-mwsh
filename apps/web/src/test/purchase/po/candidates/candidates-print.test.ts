@@ -1,7 +1,10 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { renderCandidatesPrintHtml } from "@/features/purchase/po/candidates/candidates-print";
+
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
 
 const idrRow: ResponsePurchaseRmCandidateBucketDTO = {
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Bergamot Oil", uom: "ML",
@@ -34,7 +37,7 @@ describe("renderCandidatesPrintHtml", () => {
         expect(html).toContain("Kandidat RM Work Order - General Import");
         expect(html).toContain("Oktober 2026");
         expect(html).toContain("Tanggal Cetak:");
-        expect(html).toContain("ERP SYSTEM - AUTO GENERATED");
+        expect(html).toContain(`${escapedBrand} - AUTO GENERATED`);
         for (const label of ["RM / Barcode", "Supplier", "Kuantitas WO", "MOQ", "Harga/Unit", "Estimasi", "Status WO"]) expect(html).toContain(label);
         expect(html).toContain("tbody tr:nth-child(even) td");
         expect(html).toContain("size: A4 landscape;");

@@ -45,7 +45,8 @@ skills, commit messages, and PR text in English. UI text is Indonesian.
 
 ## Writing standard (simplified ASD-STE100)
 
-For docs, specs, plans, skills, code comments, API descriptions, commits, and PRs:
+For Explain or Question to me, docs, specs, plans, skills, code comments, API descriptions, commits, and PRs:
+
 - Procedural sentence: max 20 words. Descriptive sentence: max 25 words.
 - One instruction per sentence. Command form, active voice.
 - One term for one meaning. Use the names from the code and `docs/product-context.md`.
@@ -125,23 +126,23 @@ For docs, specs, plans, skills, code comments, API descriptions, commits, and PR
 
 ## Stack (checked 2026-10-19)
 
-| Part | Choice |
-|---|---|
-| Runtime and tooling | Bun 1.3.14 (pinned), Turborepo 2.x, TypeScript 6 |
-| HTTP | Hono 4 on Bun (CORS, secure headers, compression, and timeout middleware from `hono/*`); `src/lib/validator.ts` → `validate("json"\|"query"\|"param", schema)` |
-| DB | PostgreSQL + Prisma 7 (`@prisma/adapter-pg`), migrations in `apps/api/prisma/migrations/` |
-| Contract | `@erp/shared` Zod 4 schemas and DTOs; Hono RPC types through `@erp/api/client` (`src/rpc.ts`) |
-| Auth | PASETO v3.local access and refresh tokens (`src/lib/paseto.ts`), refresh cookie, table-driven RBAC (divisions, positions, roles, permission keys) |
-| Errors | `AppError` subclasses (`src/lib/errors.ts`), `errorHandler`, `sendSuccess` envelope (`src/lib/api.response.ts`) |
-| Config | `envalid` in `src/config/env.ts` |
-| Background jobs | Redis (ioredis) + BullMQ workers in `src/worker.ts`; repeatable jobs for cron work |
-| Storage and integrations | S3-compatible storage through `Bun.S3Client` (`src/lib/s3.ts`); Google Sheets sync (`googleapis`); local outlet JSON storage directory |
-| Logging | winston (`src/lib/logger.ts`) |
-| Frontend | TanStack Start 1.168 + React 19, TanStack Router 1.170, Vite 8, Nitro (nightly) |
-| FE data | TanStack Query 5.104 (`@tanstack/react-router-ssr-query`); `apiFetch` with refresh-on-401 |
-| FE forms | react-hook-form 7 + `@hookform/resolvers` + Zod 4 |
-| FE UI | shadcn/ui on Radix + Tailwind 4, TanStack Table 8, TanStack Virtual 3, sonner, jotai |
-| Tests | `bun test` (API serial, shared), Vitest 4 (web: logic, ui, arch), archunit, ts-morph convention scripts |
+| Part                     | Choice                                                                                                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime and tooling      | Bun 1.3.14 (pinned), Turborepo 2.x, TypeScript 6                                                                                                               |
+| HTTP                     | Hono 4 on Bun (CORS, secure headers, compression, and timeout middleware from `hono/*`); `src/lib/validator.ts` → `validate("json"\|"query"\|"param", schema)` |
+| DB                       | PostgreSQL + Prisma 7 (`@prisma/adapter-pg`), migrations in `apps/api/prisma/migrations/`                                                                      |
+| Contract                 | `@erp/shared` Zod 4 schemas and DTOs; Hono RPC types through `@erp/api/client` (`src/rpc.ts`)                                                                  |
+| Auth                     | PASETO v3.local access and refresh tokens (`src/lib/paseto.ts`), refresh cookie, table-driven RBAC (divisions, positions, roles, permission keys)              |
+| Errors                   | `AppError` subclasses (`src/lib/errors.ts`), `errorHandler`, `sendSuccess` envelope (`src/lib/api.response.ts`)                                                |
+| Config                   | `envalid` in `src/config/env.ts`                                                                                                                               |
+| Background jobs          | Redis (ioredis) + BullMQ workers in `src/worker.ts`; repeatable jobs for cron work                                                                             |
+| Storage and integrations | S3-compatible storage through `Bun.S3Client` (`src/lib/s3.ts`); Google Sheets sync (`googleapis`); local outlet JSON storage directory                         |
+| Logging                  | winston (`src/lib/logger.ts`)                                                                                                                                  |
+| Frontend                 | TanStack Start 1.168 + React 19, TanStack Router 1.170, Vite 8, Nitro (nightly)                                                                                |
+| FE data                  | TanStack Query 5.104 (`@tanstack/react-router-ssr-query`); `apiFetch` with refresh-on-401                                                                      |
+| FE forms                 | react-hook-form 7 + `@hookform/resolvers` + Zod 4                                                                                                              |
+| FE UI                    | shadcn/ui on Radix + Tailwind 4, TanStack Table 8, TanStack Virtual 3, sonner, jotai                                                                           |
+| Tests                    | `bun test` (API serial, shared), Vitest 4 (web: logic, ui, arch), archunit, ts-morph convention scripts                                                        |
 
 ## Workflow
 
@@ -153,14 +154,14 @@ section is the short form. The repo does not use the `superpowers` plugin for it
 
 Before any edit, detect the job type and say it in one line (`start-feature` step 0, flow §2.0):
 
-| Job | Branch | Entry | Roster |
-|---|---|---|---|
-| `feature` | `feature/` | `start-feature` → design or plan | Yes (Standard, Full) |
-| `bugfix` | `bugfix/` | `bug-fix` | Reviewer only |
-| `hotfix` | `hotfix/` from `main` | `bug-fix`, smallest fix | Reviewer only, review cap 2 |
-| `refactor` | `refactor/` | Layer skill; tests pass before and after | Yes (Standard, Full) |
-| `chore` | `chore/` | Verify skills + `bun audit` | No |
-| `docs` | `docs/` | Edit directly | No (reviewer required when the change touches skills, agent docs, agent settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/`; flow §2.0) |
+| Job        | Branch                | Entry                                    | Roster                                                                                                                                             |
+| ---------- | --------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `feature`  | `feature/`            | `start-feature` → design or plan         | Yes (Standard, Full)                                                                                                                               |
+| `bugfix`   | `bugfix/`             | `bug-fix`                                | Reviewer only                                                                                                                                      |
+| `hotfix`   | `hotfix/` from `main` | `bug-fix`, smallest fix                  | Reviewer only, review cap 2                                                                                                                        |
+| `refactor` | `refactor/`           | Layer skill; tests pass before and after | Yes (Standard, Full)                                                                                                                               |
+| `chore`    | `chore/`              | Verify skills + `bun audit`              | No                                                                                                                                                 |
+| `docs`     | `docs/`               | Edit directly                            | No (reviewer required when the change touches skills, agent docs, agent settings, the flow, `docs/team.md`, `POLICY.md`, or `scripts/`; flow §2.0) |
 
 The current branch prefix wins. A `bugfix` or `refactor` that hits a Standard trigger escalates
 its tier, not its branch.
@@ -221,12 +222,12 @@ Platform bootstrap: not applicable; the platform existed before this flow
 
 ### Prompt templates
 
-| File | Read and follow when |
-|---|---|
-| `.agents/prompt-brainstorming.md` | Starting design (module docs) or a plan with one agent. No execution-mode question before the plan is approved |
-| `.agents/prompt-execution.md` | Executing an approved plan. The mode is required before implementation |
-| `.agents/prompt-review.md` | Reviewing another agent's module docs, plan, or code (read-only, different model family). Never review code you built |
-| `.agents/prompt-pipeline.md` | Running a change end to end with several agents (`orchestrator` skill) |
+| File                              | Read and follow when                                                                                                  |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `.agents/prompt-brainstorming.md` | Starting design (module docs) or a plan with one agent. No execution-mode question before the plan is approved        |
+| `.agents/prompt-execution.md`     | Executing an approved plan. The mode is required before implementation                                                |
+| `.agents/prompt-review.md`        | Reviewing another agent's module docs, plan, or code (read-only, different model family). Never review code you built |
+| `.agents/prompt-pipeline.md`      | Running a change end to end with several agents (`orchestrator` skill)                                                |
 
 ## Backend rules (summary)
 
@@ -282,24 +283,24 @@ important:
 
 ## Docs
 
-| File | Owns |
-|---|---|
-| `docs/ai-development-flow.md` | Lifecycle authority: tiers, phases → skills, execution mode, parallel work, contract lock, evidence |
-| `docs/product-context.md` | Product identity (ERP, no built-in organization), vocabulary, domain boundaries, verified vs target behavior |
-| `docs/prd/README.md` | Product-level feature list with status; one row per module, linked to its module docs |
-| `docs/team.md` | Team mode (`solo` or `split`) and the split-mode flow: contract first, one track per developer, cross review |
-| `docs/architecture/` | Architecture decision records |
+| File                                                              | Owns                                                                                                                                                                                         |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/ai-development-flow.md`                                     | Lifecycle authority: tiers, phases → skills, execution mode, parallel work, contract lock, evidence                                                                                          |
+| `docs/product-context.md`                                         | Product identity (ERP, no built-in organization), vocabulary, domain boundaries, verified vs target behavior                                                                                 |
+| `docs/prd/README.md`                                              | Product-level feature list with status; one row per module, linked to its module docs                                                                                                        |
+| `docs/team.md`                                                    | Team mode (`solo` or `split`) and the split-mode flow: contract first, one track per developer, cross review                                                                                 |
+| `docs/architecture/`                                              | Architecture decision records                                                                                                                                                                |
 | `docs/DESIGN.md` + `docs/design.rules.json` + `.design-config.ts` | Visual design rules `DS-xxx` and tokens; `apps/web/src/styles.css` holds the values. Only `"enforcement": "gated"` rules are machine-checked (`apps/web/src/test/arch/palette.arch.test.ts`) |
-| `docs/conventions/writing-standard.md` | ASD-STE100 writing rules (full form of "Writing standard" above) |
-| `docs/conventions/testing-policy.md` | TDD scope and bounded verification (full form of "Testing policy" below) |
-| `docs/conventions/discovery.md` | Discovery before design and plan: CodeGraph, sourced research, memory as a hint, the "Codebase findings" format |
-| `docs/testing/` | Verification playbooks: index, API integration, browser/UI, import/export/queue, CI (`ci.md`) |
-| `docs/modules/<module>/` | Permanent module docs, backend and frontend: PRD-lite, ERD, flows, API, UI (`module-documentation`) |
-| `docs/App/<module>/`, `apps/api/docs/` | Legacy module and API docs; read them as input, write new docs in `docs/modules/<module>/` |
-| `docs/plans/` | One plan per change: tasks, ownership, Execution Context, ledger (`feature-plan`) |
-| `docs/reviews/` | Cross-agent review records and the security evidence files that CI reads (`*-security.md`, flow §7) |
-| `docs/lessons/` | Lessons learned: one rule per mistake or incident, with its guard (`lessons-learned`) |
-| `docs/superpowers/` | Legacy plans, specs, and reviews (history, read only) |
+| `docs/conventions/writing-standard.md`                            | ASD-STE100 writing rules (full form of "Writing standard" above)                                                                                                                             |
+| `docs/conventions/testing-policy.md`                              | TDD scope and bounded verification (full form of "Testing policy" below)                                                                                                                     |
+| `docs/conventions/discovery.md`                                   | Discovery before design and plan: CodeGraph, sourced research, memory as a hint, the "Codebase findings" format                                                                              |
+| `docs/testing/`                                                   | Verification playbooks: index, API integration, browser/UI, import/export/queue, CI (`ci.md`)                                                                                                |
+| `docs/modules/<module>/`                                          | Permanent module docs, backend and frontend: PRD-lite, ERD, flows, API, UI (`module-documentation`)                                                                                          |
+| `docs/App/<module>/`, `apps/api/docs/`                            | Legacy module and API docs; read them as input, write new docs in `docs/modules/<module>/`                                                                                                   |
+| `docs/plans/`                                                     | One plan per change: tasks, ownership, Execution Context, ledger (`feature-plan`)                                                                                                            |
+| `docs/reviews/`                                                   | Cross-agent review records and the security evidence files that CI reads (`*-security.md`, flow §7)                                                                                          |
+| `docs/lessons/`                                                   | Lessons learned: one rule per mistake or incident, with its guard (`lessons-learned`)                                                                                                        |
+| `docs/superpowers/`                                               | Legacy plans, specs, and reviews (history, read only)                                                                                                                                        |
 
 ## Testing policy
 
@@ -348,10 +349,10 @@ bun audit                          # when dependencies changed
 PostgreSQL (14 or later) and Redis (7 or later) run on the host. The repo has no Docker
 setup for local work.
 
-| Service | Local value |
-|---|---|
+| Service  | Local value                                                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Postgres | Development database in `apps/api/.env` → `DATABASE_URL`. Test database `flamboyan_test` in `apps/api/.env.test` (the name must contain `_test`) |
-| Redis | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB` in `apps/api/.env`. `.env.test` uses a different `REDIS_DB` (for example 2) |
+| Redis    | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB` in `apps/api/.env`. `.env.test` uses a different `REDIS_DB` (for example 2)                               |
 
 ```bash
 bun run check:bun
@@ -376,55 +377,55 @@ After an edit to `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or
 running session keeps the text it loaded first (the 2026-10-20 flow trial ran a stale
 `feature-design`). This applies to workers and reviewers too: launch them after the commit.
 
-| Skill | Use for |
-|---|---|
-| `start-feature` | Branch gate before any design or plan; worktree for parallel agents |
-| `feature-design` | Full-tier design: one question batch, module docs in one pass, one approval |
-| `module-documentation` | Templates and rules for `docs/modules/<module>/` (README, data, flow, api, ui) |
-| `design-board` | Local HTML viewer: option cards with diagrams or wireframes, rendered module docs, plan task graph |
-| `github-tracking` | Optional: milestone per plan, issue per track, ticks per task, close at finish, branch cleanup choice |
-| `feature-plan` | Plan for Standard and Full: task table, ownership per track, Execution Context |
-| `feature-execute` | Run an approved plan task by task: skill, RED, GREEN, Verification, commit, ledger, gates |
-| `bug-fix` | Root cause first: failing test, one hypothesis at a time, smallest fix, escalate tier when needed |
-| `branch-finish` | Fresh verify, docs current, readiness level, push and PR only on go-ahead |
-| `lessons-learned` | Record a mistake or incident as one rule in `docs/lessons/`, and read the lessons before work starts (`find`, `new`, `check`) |
-| `orchestrator` | Multi-agent run: roster, Orca or CLI transport, worktree per track, review loops, report |
-| `feature-context-load` | Context primer per track: module docs, plan tasks, contract, neighbor module, anti-patterns |
-| `backend-dev-flow` | Entry point for all backend work: fast/full path, preflight, layer → skill map, rule catalog |
-| `backend-module` | New feature module (templates per layer; copy a neighbor module, `gen:feature` is a stub) |
-| `backend-endpoint` | New or changed endpoint in an existing module |
-| `backend-database` | Prisma schema, migrations, queries, transactions, indexes, performance |
-| `backend-auth` | Permission keys, `requirePerm`, PASETO, RBAC, scope checks, 401/403 tests |
-| `backend-jobs` | Redis + BullMQ queues, worker, locks, retries, repeatable jobs, long-running runs |
-| `backend-testing` | `bun test` service and route tests, real Postgres and Redis, fakes for external IO |
-| `backend-security-review` | Security gate (stops for the user; orchestrator exception in flow §5) |
-| `backend-code-review` | Review against rule IDs (stops for the user; orchestrator exception in flow §5) |
-| `backend-verify` | Quality gate before "done" |
-| `frontend-dev-flow` | Entry point for all frontend work: path choice, layer → skill map, architecture, rule catalog |
-| `frontend-api-client` | `@erp/shared` DTOs, `apiFetch` services, `ApiClientError`, query options and hooks |
-| `frontend-route` | File routes under `src/app/`, search params, loaders, invalidation |
-| `frontend-forms` | react-hook-form + Zod 4, mutations, server validation, error mapping, dialogs |
-| `frontend-ui` | shadcn/ui on Radix, design tokens, layout, TanStack Table/Virtual, a11y, component splitting |
-| `frontend-auth` | Session, refresh, `<Can>`, permission gating, navigation gating, 401/403 tests |
-| `frontend-testing` | Vitest logic and UI projects, fakes, browser checks |
-| `frontend-security-review` | Frontend security gate (stops for the user; orchestrator exception in flow §5) |
-| `frontend-code-review` | Review against `F*` rule IDs (stops for the user; orchestrator exception in flow §5) |
-| `frontend-verify` | Frontend quality gate before "done" |
-| `import-pipeline` | Cross-track: file import (upload, preview, worker execute, status) in the API and the web app |
-| `export-csv` | Cross-track: CSV export of lists and report datasets |
-| `print-report` | Cross-track: table report and document print output |
-| `sheet-sync` | Cross-track: Google Sheets link and mirror sync |
-| `file-upload` | Cross-track: file and document upload, storage, download |
+| Skill                      | Use for                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `start-feature`            | Branch gate before any design or plan; worktree for parallel agents                                                           |
+| `feature-design`           | Full-tier design: one question batch, module docs in one pass, one approval                                                   |
+| `module-documentation`     | Templates and rules for `docs/modules/<module>/` (README, data, flow, api, ui)                                                |
+| `design-board`             | Local HTML viewer: option cards with diagrams or wireframes, rendered module docs, plan task graph                            |
+| `github-tracking`          | Optional: milestone per plan, issue per track, ticks per task, close at finish, branch cleanup choice                         |
+| `feature-plan`             | Plan for Standard and Full: task table, ownership per track, Execution Context                                                |
+| `feature-execute`          | Run an approved plan task by task: skill, RED, GREEN, Verification, commit, ledger, gates                                     |
+| `bug-fix`                  | Root cause first: failing test, one hypothesis at a time, smallest fix, escalate tier when needed                             |
+| `branch-finish`            | Fresh verify, docs current, readiness level, push and PR only on go-ahead                                                     |
+| `lessons-learned`          | Record a mistake or incident as one rule in `docs/lessons/`, and read the lessons before work starts (`find`, `new`, `check`) |
+| `orchestrator`             | Multi-agent run: roster, Orca or CLI transport, worktree per track, review loops, report                                      |
+| `feature-context-load`     | Context primer per track: module docs, plan tasks, contract, neighbor module, anti-patterns                                   |
+| `backend-dev-flow`         | Entry point for all backend work: fast/full path, preflight, layer → skill map, rule catalog                                  |
+| `backend-module`           | New feature module (templates per layer; copy a neighbor module, `gen:feature` is a stub)                                     |
+| `backend-endpoint`         | New or changed endpoint in an existing module                                                                                 |
+| `backend-database`         | Prisma schema, migrations, queries, transactions, indexes, performance                                                        |
+| `backend-auth`             | Permission keys, `requirePerm`, PASETO, RBAC, scope checks, 401/403 tests                                                     |
+| `backend-jobs`             | Redis + BullMQ queues, worker, locks, retries, repeatable jobs, long-running runs                                             |
+| `backend-testing`          | `bun test` service and route tests, real Postgres and Redis, fakes for external IO                                            |
+| `backend-security-review`  | Security gate (stops for the user; orchestrator exception in flow §5)                                                         |
+| `backend-code-review`      | Review against rule IDs (stops for the user; orchestrator exception in flow §5)                                               |
+| `backend-verify`           | Quality gate before "done"                                                                                                    |
+| `frontend-dev-flow`        | Entry point for all frontend work: path choice, layer → skill map, architecture, rule catalog                                 |
+| `frontend-api-client`      | `@erp/shared` DTOs, `apiFetch` services, `ApiClientError`, query options and hooks                                            |
+| `frontend-route`           | File routes under `src/app/`, search params, loaders, invalidation                                                            |
+| `frontend-forms`           | react-hook-form + Zod 4, mutations, server validation, error mapping, dialogs                                                 |
+| `frontend-ui`              | shadcn/ui on Radix, design tokens, layout, TanStack Table/Virtual, a11y, component splitting                                  |
+| `frontend-auth`            | Session, refresh, `<Can>`, permission gating, navigation gating, 401/403 tests                                                |
+| `frontend-testing`         | Vitest logic and UI projects, fakes, browser checks                                                                           |
+| `frontend-security-review` | Frontend security gate (stops for the user; orchestrator exception in flow §5)                                                |
+| `frontend-code-review`     | Review against `F*` rule IDs (stops for the user; orchestrator exception in flow §5)                                          |
+| `frontend-verify`          | Frontend quality gate before "done"                                                                                           |
+| `import-pipeline`          | Cross-track: file import (upload, preview, worker execute, status) in the API and the web app                                 |
+| `export-csv`               | Cross-track: CSV export of lists and report datasets                                                                          |
+| `print-report`             | Cross-track: table report and document print output                                                                           |
+| `sheet-sync`               | Cross-track: Google Sheets link and mirror sync                                                                               |
+| `file-upload`              | Cross-track: file and document upload, storage, download                                                                      |
 
 ## Open decisions
 
 These block the parts that depend on them. Ask the user; do not choose silently.
 
-| Decision | Blocks | Options |
-|---|---|---|
+| Decision                         | Blocks                                                                                                         | Options                                                                                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Organization or tenant isolation | Any change that adds an organization boundary, data ownership per deployment, or isolation between deployments | `docs/product-context.md`: lock the model and the authorization mechanism in their own approved design first. Until then, do not claim data isolation between organizations |
-| List loading mode per screen | Every new list screen | Ask the user for each screen (paged or infinite); record it in the module's `ui.md` |
-| Dark mode | Any dark-mode UI work | A documented target in `docs/DESIGN.md`, not implemented. The UI stays light-only until an approved task updates `styles.css` and `frontend-ui` |
+| List loading mode per screen     | Every new list screen                                                                                          | Ask the user for each screen (paged or infinite); record it in the module's `ui.md`                                                                                         |
+| Dark mode                        | Any dark-mode UI work                                                                                          | A documented target in `docs/DESIGN.md`, not implemented. The UI stays light-only until an approved task updates `styles.css` and `frontend-ui`                             |
 
 Decided: the wire contract is `@erp/shared` Zod schemas imported by both apps; the frontend
 keeps no local wire mirror (`docs/architecture/0001-stack.md`).

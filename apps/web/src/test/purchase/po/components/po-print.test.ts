@@ -3,6 +3,8 @@ import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildPurchaseOrder } from "../fixtures";
 
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+
 const mockPo: ResponsePurchaseOrderDTO = {
     slug: "po-a",
     po_number: "PO-202609-0001",
@@ -112,6 +114,9 @@ describe("po-print (Purchase Order document print)", () => {
         expect(mockWin.document.close).toHaveBeenCalled();
 
         const html = getHtml();
+        expect(html).toContain("Purchase Order - Brand &lt;Uji&gt; &amp; Co");
+        expect(html).toContain("Brand &lt;Uji&gt; &amp; Co - AUTO GENERATED");
+        expect(html).not.toContain("<Uji>");
         expect(html).toContain("PO-202609-0001");
         expect(html).toContain("Supplier Aroma");
         expect(html).toContain("Rose Absolute");
