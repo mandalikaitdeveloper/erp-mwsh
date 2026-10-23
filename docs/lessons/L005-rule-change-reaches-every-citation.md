@@ -21,4 +21,4 @@ Before you change a rule, grep its id and key phrase repo-wide, and change every
 
 ## Evidence
 
-Adopted on 2026-10-20 from an earlier project.
+Commit a3f5bf11 (2026-10-20) added this lesson. The source incident came from an earlier project; its records are not in this repo.

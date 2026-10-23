@@ -21,4 +21,4 @@ Split a cross-model review into slices of at most 30 files, read in parts of 150
 
 ## Evidence
 
-Adopted on 2026-10-20 from an earlier project.
+Commit a3f5bf11 (2026-10-20) added this lesson. The source incident came from an earlier project; its records are not in this repo.

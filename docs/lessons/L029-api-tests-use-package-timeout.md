@@ -1,6 +1,6 @@
-# L029 — Run targeted API tests with the package timeout
+# L029 — Use the package test timeout
 
-Date: 2026-10-23 · Area: backend · Source: incident · Status: active
+Date: 2026-10-23 · Area: backend · Source: execution · Status: active
 Keywords: bun test, timeout, hook, remote, test database, flaky, 5000ms
 
 ## Symptom
