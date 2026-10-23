@@ -21,7 +21,8 @@ export type CandidateWorkOrderPanelProps = {
     rmSlug: string;
     month: number;
     year: number;
-    workOrder: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: number };
+    /** `null`: the period has no Work Order yet. Only the correction step shows (Recommendation). */
+    workOrder: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: number } | null;
     correction: ResponsePurchaseRmCandidateCorrectionDTO;
     uom?: string | null;
     /**
@@ -59,7 +60,8 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
         setReason(correction?.reason ?? "");
     }, [correction?.quantity, correction?.reason, correction?.version, rmSlug]);
 
-    const isDraft = workOrder.status === "DRAFT";
+    // A correction is open with no Work Order or a DRAFT one; APPROVED closes it.
+    const isDraft = workOrder === null || workOrder.status === "DRAFT";
     const hasCorrection = correction?.quantity != null;
     const trimmedQty = quantity.trim();
     const parsedQty = Number(trimmedQty);
@@ -67,6 +69,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
     const expectedVersion = correction?.version ?? 0;
 
     const handleApprove = async () => {
+        if (!workOrder) return;
         try {
             await approve.mutateAsync({ rmSlug, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month, year } });
             setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk RM ini." });
@@ -107,6 +110,9 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                     </div>
                     <div>
                         <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Work Order</p>
+                        {workOrder === null ? (
+                            <p className="text-sm font-semibold text-muted-foreground">Belum ada Work Order</p>
+                        ) : (
                         <div className="flex items-center gap-2">
                             <span className="font-mono text-sm font-bold tabular-nums text-foreground">
                                 {formatQty(workOrder.quantity)} {uom ?? ""}
@@ -121,8 +127,9 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                             </span>
                             <span className="text-[10px] text-muted-foreground">v{workOrder.version}</span>
                         </div>
+                        )}
                     </div>
-                    {estimate && (
+                    {estimate && workOrder && (
                         <div className="border-l border-border pl-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Estimasi Harga</p>
                             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -151,7 +158,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                         </div>
                     )}
                 </div>
-                {isDraft && (
+                {workOrder?.status === "DRAFT" && (
                     <Can perm={poPermission(scope, "candidate-approve")}>
                         <Button type="button" size="sm" onClick={() => void handleApprove()} disabled={approve.isPending}>
                             <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Approve Work Order"}

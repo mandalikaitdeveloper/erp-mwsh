@@ -269,6 +269,21 @@ describe("ForecastRmList", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(screen.queryByRole("button", { name: "Atur horizon" })).toBeNull();
     });
+    test("Status WO filter sends work_order_review and resets with the other filters", async () => {
+        // The SelectFilter popover measures itself; jsdom has no ResizeObserver.
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        Element.prototype.scrollIntoView = vi.fn();
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("combobox", { name: "Filter Status WO" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Koreksi" }));
+        expect(planningMocks.navigate).toHaveBeenCalledWith(expect.objectContaining({ search: expect.any(Function) }));
+        const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
+        expect(update({ group: "FFO", page: 3 })).toMatchObject({ work_order_review: "CORRECTION", page: 1 });
+        vi.unstubAllGlobals();
+    });
+
     test("closes the Work Order review dialog when the period scope changes, and keeps it closed after", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

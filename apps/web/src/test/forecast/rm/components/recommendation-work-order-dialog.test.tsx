@@ -70,8 +70,24 @@ describe("RecommendationWorkOrderDialog", () => {
         expect(screen.queryByLabelText(/Kuantitas koreksi/)).toBeNull();
     });
 
-    test("renders nothing without a Work Order or without a purchase category", () => {
-        const view = render(<RecommendationWorkOrderDialog row={{ ...row, work_order_status: null, work_order_id: null }} month={8} year={2026} onOpenChange={vi.fn()} />, { wrapper });
+    test("without a Work Order it offers only the correction and saves it through the candidate endpoint", async () => {
+        granted = new Set([PERMISSIONS.purchase.importCandidateApprove, PERMISSIONS.purchase.importCandidateCorrection]);
+        apiFetchMock.mockResolvedValueOnce({ quantity: 90, reason: "Buffer", version: 3, updated_by: "a@b.c", updated_at: null });
+        const noWorkOrder = { ...row, work_order_status: null, work_order_id: null, work_order_version: null, work_order_quantity: null };
+        render(<RecommendationWorkOrderDialog row={noWorkOrder} month={8} year={2026} onOpenChange={vi.fn()} />, { wrapper });
+        expect(screen.getByRole("dialog", { name: /Koreksi Rekomendasi RM A/ })).toBeTruthy();
+        expect(screen.getByText(/Belum ada Work Order/)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Approve Work Order/ })).toBeNull();
+        fireEvent.change(screen.getByLabelText(/Kuantitas koreksi/), { target: { value: "90" } });
+        fireEvent.click(screen.getByRole("button", { name: /Simpan koreksi/ }));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/candidates/general/import/rm-a/correction",
+            expect.objectContaining({ method: "PUT", json: { month: 8, year: 2026, quantity: 90, reason: "Buffer", expected_version: 2 } }),
+        ));
+    });
+
+    test("renders nothing without a purchase category", () => {
+        const view = render(<RecommendationWorkOrderDialog row={null} month={8} year={2026} onOpenChange={vi.fn()} />, { wrapper });
         expect(screen.queryByRole("dialog")).toBeNull();
         view.rerender(<RecommendationWorkOrderDialog row={{ ...row, planning: { ...row.planning!, purchase_category: null } }} month={8} year={2026} onOpenChange={vi.fn()} />);
         expect(screen.queryByRole("dialog")).toBeNull();

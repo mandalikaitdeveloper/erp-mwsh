@@ -85,10 +85,15 @@ function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecas
     const state = workOrderReviewState(row);
     const category = row.planning?.purchase_category ?? null;
     const pill = <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{REVIEW_LABELS[state]}</span>;
-    if (row.work_order_status !== "DRAFT" || readOnly || !onReview) return pill;
+    // Review is open while the period has no Work Order or a DRAFT one; APPROVED closes it.
+    if (row.work_order_status === "APPROVED" || readOnly || !onReview) return pill;
     if (!category) return <div className="flex flex-col gap-1">{pill}<span className="text-[9px] text-muted-foreground">Supplier prioritas belum valid</span></div>;
+    // Without a Work Order only the correction can run, so only its key opens the review.
+    const keys = row.work_order_status === "DRAFT"
+        ? [poPermission(category, "candidate-approve"), poPermission(category, "candidate-correction")]
+        : [poPermission(category, "candidate-correction")];
     return <div className="flex flex-wrap items-center gap-2">{pill}
-        <Can anyOf={[poPermission(category, "candidate-approve"), poPermission(category, "candidate-correction")]}>
+        <Can anyOf={keys}>
             <Button size="sm" variant="outline" className="h-7 px-2 text-xs" aria-label={`Approve atau koreksi Work Order ${row.rm_name}`} onClick={() => onReview(row)}>
                 <ClipboardCheck className="size-3.5" aria-hidden /> Review
             </Button>

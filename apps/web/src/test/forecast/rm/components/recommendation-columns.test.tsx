@@ -177,6 +177,22 @@ describe("Work Order quantity, correction, and status columns", () => {
         expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }));
     });
 
+    test("a row without a Work Order offers the correction review and shows a correction as Koreksi", () => {
+        permission.adjust = false;
+        permission.keys = new Set(["purchase:po:local:candidate-correction"]);
+        const view = render(<Table workOrder={null} />);
+        expect(within(screen.getByTestId("work_order_review")).getByText("Belum ada")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ rm_slug: "kain-katun" }));
+        view.rerender(<Table workOrder={null} correction={correction} />);
+        expect(within(screen.getByTestId("work_order_review")).getByText("Koreksi")).toBeTruthy();
+        expect(screen.getByTestId("moq").className).toContain("bg-destructive/5");
+        // Without a Work Order only the correction key counts; the approve key alone shows nothing.
+        permission.keys = new Set(["purchase:po:local:candidate-approve"]);
+        view.rerender(<Table workOrder={null} />);
+        expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
+    });
+
     test("hides the action without a permission of the row category, without a category, when approved, or read-only", () => {
         permission.adjust = false;
         permission.keys = new Set(["purchase:po:import:candidate-approve"]);

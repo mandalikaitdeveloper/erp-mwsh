@@ -156,6 +156,10 @@ export function useForecastRmTableState() {
         (status: QueryForecastRmDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),
         [patch],
     );
+    const setWorkOrderReview = useCallback(
+        (work_order_review: QueryForecastRmDTO["work_order_review"] | null) => patch({ work_order_review: work_order_review ?? undefined, page: 1 }),
+        [patch],
+    );
     const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
     const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
     const setPoMonths = useCallback((po_months: number) => patch({ po_months, page: 1 }), [patch]);
@@ -170,7 +174,7 @@ export function useForecastRmTableState() {
         externalSyncSearch.current = "";
         selfNavigationSearch.current = null;
         setSearchInput("");
-        patch({ visibility: "VISIBLE", status: undefined, search: undefined, page: 1 });
+        patch({ visibility: "VISIBLE", status: undefined, work_order_review: undefined, search: undefined, page: 1 });
     }, [patch]);
 
     const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
@@ -184,6 +188,7 @@ export function useForecastRmTableState() {
             start_month: search.start_month ?? undefined,
             start_year: search.start_year ?? undefined,
             status: search.status,
+            work_order_review: search.work_order_review,
             month: search.month,
             year: search.year,
             po_months,
@@ -201,6 +206,8 @@ export function useForecastRmTableState() {
         onSort,
         status: search.status,
         setStatus,
+        workOrderReview: search.work_order_review,
+        setWorkOrderReview,
         queryParams,
         horizon,
         po_months,

@@ -68,6 +68,10 @@ describe("workOrderReviewState", () => {
         expect(workOrderReviewState({ work_order_status: "DRAFT", recommendation_correction: correction })).toBe("correction");
         expect(workOrderReviewState({ work_order_status: "DRAFT", recommendation_correction: { ...correction, quantity: 0 } })).toBe("correction");
     });
+    test("a correction without a Work Order is correction", () => {
+        expect(workOrderReviewState({ work_order_status: null, recommendation_correction: correction })).toBe("correction");
+        expect(workOrderReviewState({ work_order_status: null, recommendation_correction: { ...correction, quantity: null } })).toBe("none");
+    });
     test("APPROVED wins over a leftover correction", () => {
         expect(workOrderReviewState({ work_order_status: "APPROVED", recommendation_correction: correction })).toBe("approved");
     });
