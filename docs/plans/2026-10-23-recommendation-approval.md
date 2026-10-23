@@ -78,7 +78,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user answer "1" in the session on 2026-10-23, after the plan was shown)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
@@ -108,4 +108,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | T4 | T4 | claude:opus-5.5 | ccea422e → 4f90434e | `bun run --cwd apps/web test:ui src/test/forecast/rm` (RED 7 + import fail → GREEN 111 pass); `bun run --cwd apps/web gate` | 0 | gate: conventions 0 error (1 pre-existing F003 warn in settings), arch, tsc, logic 1759 pass. `index.test.tsx` header list updated: "Work Order" → "Qty WO", "Koreksi", "Status WO". Dialog reads the live row by slug, so it shows APPROVED after an approval. Visual check pending user go-ahead |
 | T5 | T5 | claude:opus-5.5 | 4f90434e → d32101bb | link check by hand (module README, legacy RM README, UIT) | 0 | No Postman change: no endpoint added or changed |
 | security | be, fe | claude:opus-5.5 | d32101bb | `bun run check:security` | 0 | [`2026-10-23-recommendation-approval-security.md`](../reviews/2026-10-23-recommendation-approval-security.md): no finding, PASS |
-| docs | – | claude:opus-5.5 | 65a57292 → (this commit) | `git grep -i` for other project names outside `docs/superpowers/` → no hit; `lessons.ts check` | 0 | User request: deleted 17 review records of the other project in `docs/reviews/`, neutral evidence in L012, neutral server note in `docs/testing/fg-builder-uit.md`; `docs/superpowers/` kept by user decision. No script reads the deleted files (`check-security-quality.ts` reads only `*-security.md`) |
+| docs | – | claude:opus-5.5 | 65a57292 → 5dbe58c5 | `git grep -i` for other project names outside `docs/superpowers/` → no hit; `lessons.ts check` | 0 | User request: deleted 17 review records of the other project in `docs/reviews/`, neutral evidence in L012, neutral server note in `docs/testing/fg-builder-uit.md`; `docs/superpowers/` kept by user decision. No script reads the deleted files (`check-security-quality.ts` reads only `*-security.md`) |
+| review | slice B r1 | codex:gpt-6.1-sol (medium) | 5dbe58c5 | DESIGN review, workflow docs | – | REVISE: F1 medium, F2–F3 low; all accepted, fixed in 0a6b8047 ([r1](../reviews/2026-10-23-recommendation-approval-design-r1.md)) |
+| review | slice B r2 | codex:gpt-6.1-sol (medium) | 0a6b8047 | fix diff only | – | APPROVED, F1–F3 closed (record in the code-branch r2 commit) |
+| review | slice A r1 | codex:gpt-6.1-sol (medium) | 5dbe58c5 | CODE review, branch | – | REVISE: F1, F2 medium; F3, F4 low; all accepted ([r1](../reviews/2026-10-23-recommendation-approval-code-branch-r1.md)); fixes test-first, `test:ui src/test/forecast/rm` 113 pass, web tsc 0 |

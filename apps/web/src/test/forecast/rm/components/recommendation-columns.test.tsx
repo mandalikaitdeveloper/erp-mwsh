@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
@@ -51,8 +51,11 @@ type TableProps = {
     correction?: ResponseForecastRmDTO["recommendation_correction"];
     workOrder?: { status: "DRAFT" | "APPROVED"; quantity: number } | null;
     purchaseCategory?: "FRAGRANCE" | "IMPORT" | "LOCAL" | null;
+    columnOrder?: string[];
+    columnVisibility?: Record<string, boolean>;
+    withSelect?: boolean;
 };
-function Table({ locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL" }: TableProps) {
+function Table({ locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL", columnOrder, columnVisibility, withSelect = false }: TableProps) {
     const row: ResponseForecastRmDTO = {
         ...rowData,
         recommendation_correction: correction,
@@ -74,7 +77,9 @@ function Table({ locked = false, readOnly = false, correction = null, workOrder 
         onReviewWorkOrder,
         readOnly,
     });
-    const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
+    // DataTable prepends an unstyled "select" column; the row strip must skip it.
+    const allColumns: ColumnDef<ResponseForecastRmDTO>[] = withSelect ? [{ id: "select", cell: () => null }, ...columns] : columns;
+    const table = useReactTable({ data: [row], columns: allColumns, getCoreRowModel: getCoreRowModel(), state: { columnOrder, columnVisibility } });
     return <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody data-testid="table-body">{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id} data-testid={cell.column.id} className={cell.column.columnDef.meta?.getCellClassName?.(row.original, cell)}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>;
 }
 
@@ -150,6 +155,17 @@ describe("Work Order quantity, correction, and status columns", () => {
             expect(first).not.toContain("shadow-[inset");
             expect(other).not.toMatch(/bg-(success|destructive)\/5/);
         }
+    });
+
+    test("the strip follows the first visible data column after reorder, hiding, and the select column", () => {
+        const approved = { status: "APPROVED" as const, quantity: 10 };
+        const strip = "shadow-[inset_4px_0_0_var(--color-success)]";
+        const view = render(<Table workOrder={approved} columnOrder={["moq", "rm_name"]} withSelect />);
+        expect(screen.getByTestId("moq").className).toContain(strip);
+        expect(screen.getByTestId("rm_name").className).not.toContain(strip);
+        expect(screen.getByTestId("select").className).not.toContain(strip);
+        view.rerender(<Table workOrder={approved} columnVisibility={{ rm_name: false }} withSelect />);
+        expect(screen.getByTestId("moq").className).toContain(strip);
     });
 
     test("a DRAFT opens the approval and correction dialog with the category permission", () => {

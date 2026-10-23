@@ -1,4 +1,4 @@
-import type { ColumnDef } from "@tanstack/react-table";
+import type { Cell, ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -203,9 +203,10 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         } },
         { id: "work_order_review", header: "Status WO", cell: ({ row }) => <WorkOrderReviewCell row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} /> },
     ];
-    const firstColumnId = columns[0]?.id;
-    return columns.map(column => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: (row: ResponseForecastRmDTO) => {
+    return columns.map(column => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: (row: ResponseForecastRmDTO, cell: Cell<ResponseForecastRmDTO, unknown>) => {
         const state = workOrderReviewState(row);
-        return cn("px-3 py-2 align-middle", REVIEW_TINT[state], column.id === firstColumnId && REVIEW_STRIP[state]);
+        // The strip goes on the first visible data cell, so it follows reorder, hiding, and pinning.
+        const isFirst = cell.row.getVisibleCells().find(visible => visible.column.id !== "select")?.id === cell.id;
+        return cn("px-3 py-2 align-middle", REVIEW_TINT[state], isFirst && REVIEW_STRIP[state]);
     } } }));
 }

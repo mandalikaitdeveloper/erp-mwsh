@@ -120,7 +120,7 @@ export function ForecastRmList() {
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
-        setHistoryRow(null);
+        setHistoryRow(null); setReviewSlug(null);
     }, [selectionKey]);
     const changeVisibility = (hidden: boolean) => {
         const slugs = hidden ? selection.hideSlugs : selection.unhideSlugs;

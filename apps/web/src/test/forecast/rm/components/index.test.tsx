@@ -51,7 +51,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
                 { month: 1, year: 2026, actual_sales: 100 },
             ],
             monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null, need_buy: true }],
-            planning: { source: "FG_BOM", group: "FFO", supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 60 },
+            planning: { source: "FG_BOM", group: "FFO", supplier_priority_valid: true, purchase_category: "FRAGRANCE", work_order_id: 7, hidden_at: null, effective_horizon: 2, monthly: [{ month: 1, year: 2026, source_need: 100, effective_need: 100, override_need: null, locked: false }], safety_stock: 10, total_need: 100, total_need_two_months: 100, recommendation_quantity: 60 },
             safety_stock_summary: null,
             recipe_safety_stock_avg: 55.5,
             effective_safety_stock: 10,
@@ -63,8 +63,11 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
             available_stock: 40,
             recommendation_quantity: 60,
             total_need_horizon: null,
-            work_order_status: null,
-            work_order_quantity: null,
+            work_order_status: "DRAFT",
+            work_order_quantity: 60,
+            work_order_id: 7,
+            work_order_version: 1,
+            recommendation_correction: null,
         }],
         total: 1, page: 1, take: 25, query: {},
     }),
@@ -252,6 +255,22 @@ describe("ForecastRmList", () => {
         view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(screen.queryByRole("button", { name: "Atur horizon" })).toBeNull();
+    });
+    test("closes the Work Order review dialog when the period scope changes, and keeps it closed after", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        expect(screen.getByRole("dialog", { name: /Review Work Order Kain Katun/ })).toBeTruthy();
+        planningMocks.search = { group: "FFO", start_month: 2, start_year: 2026 };
+        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        // The same slug in the next context must not reopen the dialog.
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
     test("hides header and row run buttons when FG forecast is active", async () => {
         renderList();

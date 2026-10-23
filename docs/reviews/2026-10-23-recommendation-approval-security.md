@@ -48,11 +48,20 @@ No route, validator, or permission key was added or changed.
 
 ## Coverage (owasp.md)
 
-- Broken access control: checked — backend `requirePerm` + service category check + `assertCandidateScope`; UI gates are UX only.
-- Injection: checked — no new SQL or HTML rendering.
-- Idempotency: checked — no `idempotency_key` in the schema; `expected_version` rejects a replay (409).
-- Race conditions: checked — RM row lock `FOR UPDATE` and version checks in one transaction.
-- N+1: checked — backend adds no query; frontend makes no API call per row.
-- Sensitive data exposure: checked — enum only.
-- Security misconfiguration: not applicable — no config change.
-- Vulnerable components: not applicable — no dependency change.
+- Idempotency: not found — checked the three candidate actions; their schemas have no `idempotency_key`, and `expected_version` makes a replay answer 409. No new mutation endpoint.
+- Race conditions: not found — `assertCandidateScope` locks the RM row `FOR UPDATE` in the same transaction as the version-checked write. Frontend: the review target resets on every context change (`selectionKey`), so a dialog cannot act on another period (code review r1 F1, fixed).
+- N+1: not found — `purchaseCategory` comes from the existing batched `supplierMaterial.findMany`; the frontend makes no API call per row.
+- A01 Access control / API1 / API5 / API7: not found — `requirePerm` per category on the candidate routes, the service category check, and `assertCandidateScope`; `<Can anyOf>` and the panel `<Can>` are UX only. Tenant isolation: n/a (S09). API7 (SSRF): n/a, no outbound URL.
+- A02 Misconfiguration / API8: n/a — no CORS, header, env, or deployment change.
+- A03 Supply chain: n/a — no dependency change.
+- A04 Cryptography: n/a — no token, secret, or crypto change.
+- A05 Injection: not found — no new SQL; the correction reason renders as React text; no HTML builder change.
+- A06 Insecure design / API6: not found after the fix — the Review action is bound to the current list context; the backend still owns approval and correction rules (DRAFT only, finalized-period guard).
+- A07 Authentication / API2: n/a — no authentication or session change.
+- A08 Data integrity: not found — the client sends ids, versions, the period, and the correction quantity and reason; the backend checks the category, the version, and the period lock.
+- A09 Logging and alerting: not found — the existing candidate controllers write `logActivity`; no new log line. Alerting: no rule, unchanged.
+- A10 Exceptional conditions: not found — the panel maps `ApiClientError` to its message and 409 to a reload hint; no new error path.
+- API3 Object properties: not found — the new response field is an enum or null; no request field added.
+- API4 Resource consumption: not found — no new query, no per-row request, no new list or page size.
+- API9 Inventory: not found — no endpoint added; the frontend calls only existing candidate routes.
+- API10 Third-party APIs: n/a — no external API.
