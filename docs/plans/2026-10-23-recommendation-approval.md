@@ -93,7 +93,7 @@ Notes:
 - Contract SHA: `n/a` (inline, one branch)
 - Fork SHA (track worktrees start here): `n/a`
 - Base commit: `e0556402`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): main checkout; test DB `flamboyan_test` (remote, `.env.test`), `REDIS_DB` 1; no dev server
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): main checkout; test DB `flamboyan_test` (remote until 13:22 WIB, then local `127.0.0.1` by user request), `REDIS_DB` 1; no dev server
 
 ## Ledger
 
@@ -113,3 +113,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review | slice B r2 | codex:gpt-6.1-sol (medium) | 0a6b8047 | fix diff only | – | APPROVED, F1–F3 closed ([r2](../reviews/2026-10-23-recommendation-approval-design-r2.md)) |
 | review | slice A r1 | codex:gpt-6.1-sol (medium) | 5dbe58c5 | CODE review, branch | – | REVISE: F1, F2 medium; F3, F4 low; all accepted ([r1](../reviews/2026-10-23-recommendation-approval-code-branch-r1.md)); fixes test-first, `test:ui src/test/forecast/rm` 113 pass, web tsc 0 |
 | review | slice A r2 | codex:gpt-6.1-sol (medium) | d6e62338 | CODE review, fix diff + full slice A | – | APPROVED: F1, F2, F4 closed; F3 low reopened for the delete replay status (404), fixed in the evidence text only ([r2](../reviews/2026-10-23-recommendation-approval-code-branch-r2.md)) |
+| verify | be | claude:opus-5.5 | 7a1ab0c8 | `backend-verify` (remote test DB) | stopped | Stopped by the user's question: two seed-test timeouts on the remote test DB. `.env.test` moved to local `flamboyan_test` (103/103 migrations). Lesson: L023 evidence updated |
+| verify | be | claude:opus-5.5 | 7a1ab0c8 | `backend-verify` (local test DB `flamboyan_test`, `REDIS_DB` 1) | 0 | bun, prisma, migrate (dev + test), conventions, arch 22, typecheck, shared 894, API test 3963 pass / 0 fail (312 files, 337 s), parity strict, web typecheck, check:security PASS |
+| verify | fe | claude:opus-5.5 | 7a1ab0c8 | `apps/web check`, `test:logic`, `test:ui`, `verify-greps.ts`, route tree | 1 → 0 | check 0 error (1 pre-existing F003 warn), arch 9, tsc 0; logic 1759 pass; UI 1148 pass, 1 fail `qc/handover/handover-receive-dialog.test.tsx` (not touched by this branch; known parallel-run flake, L027), passes alone 4/4; greps no hit (332 added lines); routeTree unchanged. Build skipped: no route, config, or dependency change |

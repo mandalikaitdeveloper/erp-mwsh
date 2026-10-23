@@ -22,3 +22,5 @@ Every data prompt and script prints the target host and database name and asks t
 ## Evidence
 
 Session 2026-10-22 00:57–00:58 WIB; user message "bukan itu kan dev … bukan production".
+
+Repeat on 2026-10-23 (`feature/recommendation-approval`): `backend-verify` ran the full API suite against the remote test database in `apps/api/.env.test`. Hooks timed out, and the user asked why it was not local. Read `DATABASE_URL` of `.env.test` before a suite run.
