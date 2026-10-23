@@ -32,6 +32,13 @@ for (const entry of cases) describe(`${entry.name} table report`, () => {
     });
 });
 
+test("RM report query carries the Status WO filter and rejects unknown values", () => {
+    for (const value of ["EMPTY", "PENDING", "CORRECTION", "APPROVED"]) {
+        expect(RequestForecastRmReportSchema.parse({ scope: "ALL", query: { group: "FFO", work_order_review: value } }).query?.work_order_review).toBe(value);
+    }
+    expect(RequestForecastRmReportSchema.safeParse({ scope: "ALL", query: { work_order_review: "DRAFT" } }).success).toBe(false);
+});
+
 test("forecast JSON period/boolean fields are strict and reject horizons beyond 2100", () => {
     for (const schema of [RequestForecastReportSchema, RequestForecastOthersReportSchema, RequestForecastRmReportSchema]) {
         for (const query of [{ horizon: "4" }, { start_month: "10" }, { is_others: "true" }, { horizon: 13 }, { start_year: 2100, start_month: 12, horizon: 2 }]) expect(schema.safeParse({ scope: "ALL", query }).success).toBe(false);

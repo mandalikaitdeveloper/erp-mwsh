@@ -6,9 +6,18 @@ import type { ReactNode } from "react";
 const mocks = vi.hoisted(() => ({ report: vi.fn(), csv: vi.fn(), error: vi.fn() }));
 vi.mock("@/features/forecast/rm/rm.service", () => ({ exportReportCsv: mocks.csv, report: mocks.report }));
 vi.mock("jotai", () => ({ useSetAtom: () => mocks.error, atom: vi.fn() }));
-import { useActionRmPlanningReport } from "@/features/forecast/rm/use.planning-report";
+import { buildRmPlanningTableReportRequest, useActionRmPlanningReport } from "@/features/forecast/rm/use.planning-report";
 const options = { query: { page: 2, take: 25, start_month: 12, start_year: 2026 }, columnIds: ["rm_name"], selectedSlugs: [] };
 function wrapper({ children }: { children: ReactNode }) { return <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>; }
+describe("RM report request", () => {
+ it("carries the Status WO filter for ALL and SELECTED reports", () => {
+  for (const scope of ["ALL", "SELECTED"] as const) {
+   const request = buildRmPlanningTableReportRequest({ ...options, scope, selectedSlugs: ["a"], query: { ...options.query, group: "FFO", work_order_review: "CORRECTION" } });
+   expect(request.query).toMatchObject({ group: "FFO", work_order_review: "CORRECTION" });
+  }
+  expect(buildRmPlanningTableReportRequest(options).query?.work_order_review).toBeUndefined();
+ });
+});
 describe("RM report actions", () => {
  beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
  it("opens synchronously and fetches all filtered rows", async () => {
