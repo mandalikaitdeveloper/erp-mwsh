@@ -202,9 +202,29 @@ describe("suppliers.service", () => {
       exchange_rate: 1, po_date: new Date(), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
       created_by: ACTOR, updated_by: ACTOR, created_at: new Date(Date.now() - index * 1000),
     })) });
-    const picked = await findMergeDrafts(prisma, RM_SLUG, [supplierA.slug, `${SLUG_PREFIX}supplier-b`]);
+    // Count what the database returns: a load-all implementation fetches 30 draft rows, the bound one fetches 1
+    // (Codex r2 A-F3). A client wrapper keeps the real query and records its row count.
+    const returned: number[] = [];
+    const counting = {
+      ...prisma,
+      $queryRaw: async <T,>(query: Prisma.Sql) => {
+        const rows = await prisma.$queryRaw<T[]>(query);
+        returned.push(rows.length);
+        return rows;
+      },
+      purchaseOrder: {
+        ...prisma.purchaseOrder,
+        findMany: async (args: Prisma.PurchaseOrderFindManyArgs) => {
+          const rows = await prisma.purchaseOrder.findMany(args);
+          returned.push(rows.length);
+          return rows;
+        },
+      },
+    } as unknown as typeof prisma;
+    const picked = await findMergeDrafts(counting, RM_SLUG, [supplierA.slug, `${SLUG_PREFIX}supplier-b`]);
     expect([...picked.keys()]).toEqual([supplierA.slug]);
     expect(picked.get(supplierA.slug)?.slug).toBe(`${SLUG_PREFIX}bulk-0`);
+    expect(returned).toEqual([1]);
   });
 
   test("listSuppliersForRm throws NotFoundError for an unknown rm slug", async () => {

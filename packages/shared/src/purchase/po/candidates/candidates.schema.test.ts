@@ -96,11 +96,13 @@ describe("canonical purchase RM candidate contract", () => {
   });
 
   test("rejects coercion, IDR exchange fields, and unknown fields", () => {
-    for (const input of [
-      { supplier_slug: "supplier-a", qty: "10", unit_price: 1_000, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 },
-      { supplier_slug: "supplier-a", qty: 10, unit_price: 1_000, currency: "IDR", exchange_rate: 1, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 },
-      { supplier_slug: "supplier-a", qty: 10, unit_price: 1_000, currency: "IDR", extra: true, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 },
-    ]) expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse(input).success).toBe(false);
+    // Each input is valid except for the one field under test, so the error proves that field is refused (Codex r2 A-F4).
+    const valid = { supplier_slug: "supplier-a", qty: 10, unit_price: 1_000, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY };
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse(valid).success).toBe(true);
+    const issue = (input: object) => RequestPurchaseRmCandidateDraftActionSchema.safeParse(input).error?.issues[0];
+    expect(issue({ ...valid, qty: "10" })?.path).toEqual(["qty"]);
+    expect(issue({ ...valid, exchange_rate: 1 })).toMatchObject({ code: "unrecognized_keys", keys: ["exchange_rate"] });
+    expect(issue({ ...valid, extra: true })).toMatchObject({ code: "unrecognized_keys", keys: ["extra"] });
   });
 
   test("parses a supplier comparison payload and rejects nullable supplier codes", () => {

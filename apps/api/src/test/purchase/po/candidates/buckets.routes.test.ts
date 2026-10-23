@@ -247,6 +247,35 @@ describe("fragrance candidate scoped workflow", () => {
     expect((await conflict.json()).code).toBe("IDEMPOTENCY_CONFLICT");
   });
 
+  test("a replay is refused without PO detail once the draft's supplier left the route category (Codex r2 A-F1)", async () => {
+    const fields = await workOrderFields(fragranceRm);
+    const send = () => app.request(addPath(fragranceRm), {
+      method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...body(fragranceSupplier, 2) }),
+    });
+    expect((await send()).status).toBe(201);
+    await prisma.supplier.update({ where: { slug: fragranceSupplier }, data: { is_fragrance: false, source: "IMPORT" } });
+    const replay = await send();
+    expect(replay.status).toBe(403);
+    expect(JSON.stringify(await replay.json())).not.toContain("po_number");
+  });
+
+  test("the same key sent to two suppliers at once gives one draft and one 409 (Codex r2 A-F2)", async () => {
+    const fields = await workOrderFields(fragranceRm);
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: fragranceRm } });
+    const otherSlug = `${prefix}supplier-fragrance-b`;
+    const other = await prisma.supplier.create({ data: { code: "BKT-FRAG-B", slug: otherSlug, name: "fragrance b", source: supplier.source, currency: supplier.currency, is_fragrance: true, updated_by: actor } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: other.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: false } });
+    const send = (supplierSlug: string) => app.request(addPath(fragranceRm), {
+      method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...body(supplierSlug, 2) }),
+    });
+    const results = await Promise.all([send(fragranceSupplier), send(otherSlug)]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+    const conflict = results.find((result) => result.status === 409);
+    expect((await conflict?.json())?.code).toBe("IDEMPOTENCY_CONFLICT");
+    expect(await prisma.purchaseOrderItem.count({ where: { rm_id: rm.id, po: { status: "DRAFT" } } })).toBe(1);
+  });
+
   test("parallel identical add-to-draft requests with one key apply the qty once", async () => {
     const fields = await workOrderFields(fragranceRm);
     const send = () => app.request(addPath(fragranceRm), {
