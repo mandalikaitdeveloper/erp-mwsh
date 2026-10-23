@@ -96,7 +96,9 @@ Plan: [`2026-10-23-recommendation-approval`](../plans/2026-10-23-recommendation-
 | Approve | Calls the candidate approve endpoint of the row category with the Work Order version and the start period | Automated (`recommendation-work-order-dialog.test.tsx`) |
 | Correction | Saves with the correction version; delete asks for confirmation (same panel as Purchase Draft) | Automated (save); delete covered by `candidate-work-order-panel.test.tsx` |
 | After approve | Dialog shows APPROVED without actions; row turns green after the list refetch | Automated (dialog); visual not run |
-| Purchase Draft | Panel unchanged | Existing tests |
+| Purchase Draft | Panel unchanged for rows with a Work Order | Existing tests |
+| Correction without WO | A row without a Work Order shows Review for the correction key; the dialog "Koreksi Rekomendasi" has no Approve; a saved correction turns the row red (Koreksi) | Automated (`recommendation-columns.test.tsx`, `recommendation-work-order-dialog.test.tsx`); backend `buckets.routes.test.ts`, `rm-forecast.work-order-correction.service.test.ts` |
+| Status WO filter | Semua / Kosong / Pending / Koreksi / Approved; sends `work_order_review`, resets page and with Reset | Automated (`index.test.tsx`, `planning-state.test.ts`); backend `rm-planning.scope.test.ts` |
 | Header drag | Drag the "Work Order" group header (moves its 3 columns), a leaf inside the group, and other headers; pinned headers do not drag | Automated (`column-order.test.ts`, `data-table-grid.test.tsx`); visual not run |
 | PDF columns | Recommendation PDF leaves out Koreksi (`recommendation_correction`); CSV keeps it; physical stock stays after Net Stock | Automated (`index.test.tsx`) |
 | Layout | No Needs Buy legend line above the table; the filter card has no bottom padding, so the table sits closer to the filters | Automated (legend absent); visual not run |

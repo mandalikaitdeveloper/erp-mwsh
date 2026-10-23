@@ -162,8 +162,18 @@ The Recommendation table uses it to call the Purchase candidate endpoints:
 `purchase:po:<category>:candidate-approve` and `purchase:po:<category>:candidate-correction`.
 No Forecast endpoint or permission was added. The Purchase Draft panel keeps the same actions.
 
-Status WO per row: `Belum ada` (no Work Order), `Pending` (DRAFT, no correction quantity),
-`Koreksi` (DRAFT with a correction quantity, red row strip), `Approved` (green row strip).
+Status WO per row: `Belum ada` (no Work Order, no correction quantity), `Pending` (DRAFT, no
+correction quantity), `Koreksi` (a correction quantity and no APPROVED Work Order, red row strip),
+`Approved` (green row strip).
+
+A correction no longer needs a Work Order (2026-10-23): `PUT|DELETE .../correction` accept a period
+without a Work Order or with a DRAFT one, and answer 400 once it is APPROVED. A Work Order created
+later keeps the correction of its period. Without a Work Order the Review dialog shows only the
+correction step, gated by `purchase:po:<category>:candidate-correction`.
+
+`GET /forecast/rm` accepts `work_order_review` = `EMPTY` | `PENDING` | `CORRECTION` | `APPROVED`
+(the Status WO states above, anchor period). The filter runs in SQL before paging, so CSV and print
+follow it. The Recommendation filter panel shows it as "Status WO".
 Plan: `docs/plans/2026-10-23-recommendation-approval.md`.
 
 ## Routing
