@@ -269,7 +269,35 @@ describe("fragrance candidate scoped workflow", () => {
     const send = (supplierSlug: string) => app.request(addPath(fragranceRm), {
       method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...body(supplierSlug, 2) }),
     });
-    const results = await Promise.all([send(fragranceSupplier), send(otherSlug)]);
+    // Barrier (Codex r3 F1): hold the RM row lock so both requests are in flight together. With the key lock, the
+    // second waits on the key; without it, both would pass the key check and the loser would fail BR-1 (422).
+    const waiting = async (): Promise<number> => {
+      const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      return row?.waiting ?? 0;
+    };
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rm.id} FOR UPDATE`;
+      taken();
+      await released;
+    }, { timeout: 20_000 });
+    let results: Response[] = [];
+    try {
+      await lockTaken;
+      const baseline = await waiting();
+      const pending = Promise.all([send(fragranceSupplier), send(otherSlug)]);
+      for (let attempt = 0; attempt < 250 && await waiting() < baseline + 2; attempt += 1) await Bun.sleep(20);
+      expect(await waiting()).toBeGreaterThanOrEqual(baseline + 2);
+      release();
+      results = await pending;
+    } finally {
+      release();
+      await holder;
+    }
     expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
     const conflict = results.find((result) => result.status === 409);
     expect((await conflict?.json())?.code).toBe("IDEMPOTENCY_CONFLICT");
