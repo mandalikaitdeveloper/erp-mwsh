@@ -67,6 +67,24 @@ Notes:
 - N4: Remove `CorrectionBadge` from the Material column; the new Correction column replaces it.
   The CSV/print `recommendation_correction` column does not change.
 
+### Follow-up after the draft PR (user request 2026-10-23 15:01 WIB)
+
+- A Recommendation row without a Work Order can get a correction too (when it has a need). Status
+  `Koreksi` (red) like a DRAFT with a correction; only the correction action shows (no Approve).
+  A Work Order created later keeps the correction of its period.
+- New filter "Status WO" on Recommendation: Semua, Kosong, Pending, Koreksi, Approved. Values match
+  the Status WO column: `EMPTY` = no WO and no correction quantity; `PENDING` = DRAFT without a
+  correction quantity; `CORRECTION` = a correction quantity and no APPROVED WO; `APPROVED`. The filter
+  runs in SQL before paging, so CSV and print follow it.
+- Contract: `QueryForecastRmSchema.work_order_review` (`EMPTY` | `PENDING` | `CORRECTION` | `APPROVED`).
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T6 | contract | shared contract | `packages/shared/src/forecast/rm/rm-planning.schema.ts`, `rm-planning.schema.test.ts` | `backend-module` | H01 | `cd packages/shared && bun test src/forecast/rm` (fails first) | – |
+| T7 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-work-order.shared.ts`, `rm-planning.scope.shared.ts`, `rm-forecast.read.shared.ts`, `apps/api/src/test/forecast/rm/rm-forecast.work-order-correction.service.test.ts`, `rm-planning.scope.test.ts` | `backend-database`, `backend-testing` | A04, D03, D12 | `bun test --serial --timeout 60000` on the two test files (fails first): correction without WO saves and deletes; APPROVED still rejects (400); filter per value before paging. No finalized-period guard: the DRAFT correction path has none today (only approve and Work Order save use `assertWorkOrderPeriodOpen`), so both paths stay the same | T6 |
+| T8 | fe | ui | `apps/web/src/features/forecast/rm/recommendation-state.ts`, `components/recommendation-columns.tsx`, `components/recommendation-work-order-dialog.tsx`, `components/index.tsx`, `use.rm.ts`, tests under `apps/web/src/test/forecast/rm/` | `frontend-ui`, `frontend-testing` | FA04, FT02, DS | `test:logic` + `test:ui src/test/forecast/rm` (fails first) | T6 |
+| T9 | docs | docs | `apps/api/docs/application/forecast/rm/README.md`, `docs/testing/forecast-rm-recommendation-fe-uit.md` | `module-documentation` | – | links resolve | T7, T8 |
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |

@@ -8,6 +8,12 @@ export const RmPlanningGroupSchema = z.enum(["FFO", "FP_IMPORT", "FP_LOCAL", "TE
 export type RmPlanningGroupDTO = z.infer<typeof RmPlanningGroupSchema>;
 
 export const RmPlanningVisibilitySchema = z.enum(["VISIBLE", "HIDDEN", "ALL"]);
+
+// Status WO filter of the Recommendation list; the values match the Status WO column.
+// EMPTY: no Work Order and no correction quantity. PENDING: DRAFT without a correction quantity.
+// CORRECTION: a correction quantity and no APPROVED Work Order. APPROVED: an APPROVED Work Order.
+export const RmWorkOrderReviewSchema = z.enum(["EMPTY", "PENDING", "CORRECTION", "APPROVED"]);
+export type RmWorkOrderReviewDTO = z.infer<typeof RmWorkOrderReviewSchema>;
 export type RmPlanningVisibilityDTO = z.infer<typeof RmPlanningVisibilitySchema>;
 
 const slug = z.string().trim().min(1, "RM wajib diisi").max(150);
@@ -52,6 +58,7 @@ const selectedSlugs = z.string().max(75500).refine((value) =>
 export const RmPlanningQueryFields = {
   group: RmPlanningGroupSchema.optional(),
   visibility: RmPlanningVisibilitySchema.optional(),
+  work_order_review: RmWorkOrderReviewSchema.optional(),
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   export_mode: z.literal("table").optional(),
