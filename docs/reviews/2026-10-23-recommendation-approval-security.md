@@ -29,7 +29,7 @@ No route, validator, or permission key was added or changed.
 - **Access control (S01).** The candidate routes keep `requirePerm` per category (`candidates.route.ts:40-56`). The service checks the category permission again (`candidates.service.ts:101`, `:118`).
 - **Scope and IDOR.** `purchase_category` is display data, not an authority. `assertCandidateScope` (`candidates.service.ts:312`) locks the RM row and accepts the call only when the single preferred supplier matches the URL category. A forged category answers 403.
 - **Integrity and races.** Approve and correction keep optimistic `expected_version` checks in one transaction with the scope check. The finalized-period guard (`RM_PERIOD_FINALIZED`) is unchanged.
-- **Idempotency.** The candidate request schemas have no `idempotency_key`. The version check makes a replay answer 409, which the panel shows as a reload hint.
+- **Idempotency.** The candidate request schemas have no `idempotency_key`. A replay of approve or save correction with the old version answers 409, which the panel shows as a reload hint. A replay of delete correction after a success answers 404 (`rm-work-order.shared.ts:193`, the correction no longer exists). Neither replay repeats the effect.
 - **N+1 and SQL (D07, D09).** `purchaseCategory` comes from the existing `supplierMaterial.findMany` in `fetchPlanningGroupMap`. No new query, no `await` in a loop, no raw SQL.
 - **Data exposure.** The new field holds one of three enum values or null. It reveals only the bucket that `planning.group` already shows on the FFO, FP Import, and FP Local tabs.
 - **Errors, logs, secrets.** No new error text, log line, or configuration.
@@ -48,7 +48,7 @@ No route, validator, or permission key was added or changed.
 
 ## Coverage (owasp.md)
 
-- Idempotency: not found — checked the three candidate actions; their schemas have no `idempotency_key`, and `expected_version` makes a replay answer 409. No new mutation endpoint.
+- Idempotency: not found — checked the three candidate actions; their schemas have no `idempotency_key`. Approve and save correction replays with the old version answer 409; a delete correction replay answers 404 because the row is gone. No replay repeats the effect. No new mutation endpoint.
 - Race conditions: not found — `assertCandidateScope` locks the RM row `FOR UPDATE` in the same transaction as the version-checked write. Frontend: the review target resets on every context change (`selectionKey`), so a dialog cannot act on another period (code review r1 F1, fixed).
 - N+1: not found — `purchaseCategory` comes from the existing batched `supplierMaterial.findMany`; the frontend makes no API call per row.
 - A01 Access control / API1 / API5 / API7: not found — `requirePerm` per category on the candidate routes, the service category check, and `assertCandidateScope`; `<Can anyOf>` and the panel `<Can>` are UX only. Tenant isolation: n/a (S09). API7 (SSRF): n/a, no outbound URL.
