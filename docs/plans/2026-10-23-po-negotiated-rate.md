@@ -168,3 +168,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fe | T6 | cc/claude-opus-5-5 | → 29a242ac | `test:ui approve-dialog.test.tsx` | 0 | 6 pass (4 red first) |
 | fe | T7 | cc/claude-opus-5-5 | → 0bd6ab6b | `test:logic po-amend-payload use-amend-drawer-state`; `test:ui po-actions po-timeline` | 0 | 243 logic; 36 ui (5 red first) |
 | fe | T8 | cc/claude-opus-5-5 | → c8752e44 | `test:ui src/test/purchase/po`; `apps/web gate` | 0 | 276 ui (3 red first); gate 1774 logic, 0 error |
+| CODE r1 | – | codex:gpt-6.1-sol medium | dbbe553e | codex exec -s read-only (slices A, B) | 0 | REVISE: A F1–F4, B F1–F7 (`…-code-branch-r1.md`) |
+| verify | – | cc/claude-opus-5-5 | dbbe553e | `backend-verify` all steps | 0 | api 3976 pass, shared 900, parity, web typecheck, security PASS |
+| fix | A-F1, A-F2 | cc/claude-opus-5-5 | → eb2d9a6c | `bun test --serial src/test/purchase/po/amend src/test/purchase/po/suppliers src/test/purchase/po/candidates` | 0 | 52 + 70 pass (A-F1 red first) |
+| fix | A-F3 | cc/claude-opus-5-5 | → 6d470d12 | migration `20261023200000_purchase_candidate_draft_idempotency` on flamboyan_test; `src/test/purchase`; `test:migration` file | 0 | 523 pass; migration 2 pass (replay/race red first) |
+| fix | B-F1–F7, A-F4 | cc/claude-opus-5-5 | → 954eb110 | `test:logic src/test/purchase/po src/test/lib`; `test:ui src/test/purchase/po`; web tsc | 0 | 296 logic, 282 ui (new tests red first) |

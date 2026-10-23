@@ -4,7 +4,7 @@ Skill: backend-security-review, frontend-security-review
 Scope: apps/api/src/modules/application/purchase/po (po.service approve and preview, amend/amend.service, suppliers/suppliers.service, candidates/candidates.service), apps/web/src/features/purchase/po (draft editor rate, approve dialog, amend rate field, Add To PO rate input, timeline), packages/shared/src/purchase (approval, amend, candidates schemas); diff from main 0653b9bd.
 Findings: none high or medium. Low, accepted by the user (D2, 2026-10-23): the rate is a negotiated business input, so a buyer can enter a rate above master with no reason field. Controls that stay: creator or submitter cannot approve (S14, `approvePurchaseOrder`), the approve dialog shows the negotiated rate, the master rate, and the IDR difference, the amend requires a reason, and the AMENDED change row records the rate before and after.
 Remediation: not needed for high or medium. The low item is a recorded product decision (PRD §18).
-Re-review: the checklist below on the branch head; `bun run check:security` → `security-quality: PASS (51 changed files, 2 security scope(s))`.
+Re-review: the checklist below on the branch head; `bun run check:security` → `security-quality: PASS (51 changed files, 2 security scope(s))`. Re-review after CODE r1 fixes (commits eb2d9a6c, 6d470d12, 954eb110): Add To PO is now idempotent (S11) — `idempotency_key` (UUID) is required; the key row (`purchase_candidate_draft_requests`, unique `(idempotency_scope, idempotency_key)`, scope = operation + category + actor id, `request_hash` sha256 of the payload) is written in the same transaction as the draft create or replace; a replay returns the first draft (no qty change, no second activity log); another payload is 409 `IDEMPOTENCY_CONFLICT`; parallel identical requests apply the qty once (tests in `buckets.routes.test.ts`). The frontend sends one key per dialog open, reuses it for a retried payload, and renews it after success or a payload change (FS10, `use.candidates.test.tsx`). A rate amend re-splits stored terms at the new rate (integrity, `amend.service.test.ts`). The merge-draft lookup returns one row per supplier (DISTINCT ON, S22).
 
 ## Routes reviewed
 
@@ -35,7 +35,7 @@ Re-review: the checklist below on the branch head; `bun run check:security` → 
 
 ## Coverage (owasp.md)
 
-- Idempotency: not found — approve and amend keep version-guarded conditional writes; no new stock or money posting endpoint.
+- Idempotency: found and fixed — Add To PO had no idempotency key (pre-existing, Codex CODE r1 A-F3); now keyed with replay, conflict, and race tests. Approve and amend keep version-guarded conditional writes.
 - Race conditions: not found — new rate-only amend vs pay race test; approve and amend lock the PO row.
 - N+1: not found — merge drafts loaded in one query; no API call per row in the dialog.
 - A01 Broken Access Control / API1 / API5: not found — gates and SoD unchanged; category scope checked in services.
@@ -49,7 +49,7 @@ Re-review: the checklist below on the branch head; `bun run check:security` → 
 - A09 Logging and Alerting: not found — amend activity log and AMENDED change row include the rate.
 - A10 Exceptional Conditions: not found — missing master rate no longer blocks approve; amend IDR and PAID cases return 4xx.
 - API3 Object Property Level: not found — new response field `merge_draft` limited to slug and rate.
-- API4 Resource Consumption: not found — bounded queries (supplier cap 500).
+- API4 Resource Consumption: found and fixed — merge-draft lookup loaded every draft (Codex CODE r1 A-F2); now DISTINCT ON, one row per supplier; supplier cap 500.
 - API7 SSRF: n/a — no outbound call.
 - API9 Inventory: not found — PRD §18, API docs, and Postman updated.
 - API10 Unsafe API consumption: n/a — the BI rate is read from stored snapshots only.
@@ -60,6 +60,6 @@ Re-review: the checklist below on the branch head; `bun run check:security` → 
 |---|---|---|---|---|---|---|---|
 | POST /:slug/approve | ok: body has version only; rate comes from the stored draft | ok: version guard, one ORDERED | ok: 403 without key; creator/submitter refused | ok: category check | n/a | n/a | n/a |
 | PATCH /:slug/amend (rate) | rate is a user input (D2); amounts server-computed | ok: version guard; race test | ok: 403 without order key | ok: category check | ok: schema bounds; IDR ≠ 1 → 422 | ok: PAID term → 400 | n/a |
-| POST candidates add-to-draft | merge ignores body rate (D4) | ok: supplier draft advisory lock (existing) | ok: 403 | ok: scope check | ok: schema bounds | n/a | n/a |
+| POST candidates add-to-draft | merge ignores body rate (D4) | ok: idempotency_key replay returns first draft; supplier advisory lock; parallel test | ok: 403 | ok: scope check | ok: schema bounds | n/a | n/a |
 
 Status: PASS
