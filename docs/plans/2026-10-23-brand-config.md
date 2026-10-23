@@ -98,3 +98,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | security | fe | claude:opus-5.5 | `91589bd8` → `93a4866f` | `frontend-security-review`; `bun run check:security` | 0 | `docs/reviews/2026-10-23-brand-config-fe-security.md`, no findings, PASS |
 | review | branch r1 | codex:gpt-6.1-sol (medium) | `93a4866f` | `codex exec -s read-only` | 0 | REVISE: F1 medium (Turbo cache ignores `.env`), F2 low (evidence file). `docs/reviews/2026-10-23-brand-config-code-branch-r1.md` |
 | fix | r1 F1, F2 | claude:opus-5.5 | `93a4866f` → next | `turbo run build --filter=@erp/web --dry=json` ×4; `check:security` | 0 | `turbo.json` (outside T-files, review fix); hash follows `.env` and `VITE_*`; evidence file completed; lesson L028 |
+| review | branch r2 | codex:gpt-6.1-sol (medium) | `d8104fdb` | `codex exec -s read-only` | 0 | APPROVED, no open finding. `docs/reviews/2026-10-23-brand-config-code-branch-r2.md` |
