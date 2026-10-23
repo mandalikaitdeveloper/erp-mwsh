@@ -28,6 +28,7 @@ import { AmendPriceLines } from "./amend-price-lines";
 import { AmendPaymentTerms } from "./amend-payment-terms";
 import { AmendSummary } from "./amend-summary";
 import { AmendCharges } from "./amend-charges";
+import { AmendRateField } from "./amend-rate-field";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 
 const CURRENCIES: readonly SupplierCurrencyDTO[] = SupplierCurrency;
@@ -39,7 +40,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const { rates, isLoading: ratesLoading } = useExchangeRates();
     const {
-        source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rate, rateUnavailable,
+        source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rateChanged, rateUnavailable, masterRate,
         before, after, supplierPayableChanged, termSummary, pricesMissing, categoriesMissing, hasPaid, newTermDueDate, syncDisabledReason,
     } = useAmendDrawerState({ open, po, rates });
     const knownCategories = useMemo(() => (source.charges ?? []).map((charge) => ({ slug: charge.category.slug, name: charge.category.name, treatment: charge.treatment, billed_by: charge.billed_by })), [source.charges]);
@@ -60,6 +61,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     useEffect(() => {
         form.setValue("expectedDeliveryDate", state.expectedDeliveryDate);
         form.setValue("currency", state.currency);
+        form.setValue("exchangeRate", state.exchangeRate);
         form.setValue("lines", state.lines);
         form.setValue("charges", state.charges);
         const lastUnlocked = state.terms.reduce((last, term, index) => term.locked ? last : index, -1);
@@ -79,7 +81,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Alasan amend wajib diisi" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
-        if (rateUnavailable) return setFormError(`Kurs master ${state.currency} tidak tersedia`);
+        if (rateUnavailable) return setFormError(`Kurs ${state.currency} wajib diisi`);
         if (termSummary.error) return setFormError(termSummary.error);
         let body;
         try {
@@ -145,18 +147,17 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                             </div>
                         </div>
                     </CardContent></Card>
+                    {state.currency !== "IDR" && <AmendRateField currency={state.currency} value={state.exchangeRate} masterRate={masterRate} ratesLoading={ratesLoading}
+                        stale={rates?.stale ?? false} locked={hasPaid && !currencyChanged} onChange={(exchangeRate) => patch({ exchangeRate })} />}
                     {currencyChanged && <Alert className="rounded-md border-warning/25 bg-warning/10 text-warning">
                         <TriangleAlert aria-hidden="true" />
-                        <AlertDescription className="text-xs text-warning">
-                            {ratesLoading ? "Memuat kurs master..." : rateUnavailable ? `Kurs master ${state.currency} tidak tersedia. Tidak dapat menyimpan amend.`
-                                : `Kurs master: 1 ${state.currency} = Rp${Number(rate).toLocaleString("id-ID")}${rates?.stale ? " · data kurs kedaluwarsa" : ""}`}
-                            <p className="mt-1 font-bold">Semua harga wajib diisi ulang dalam mata uang baru. Periksa biaya nominal.</p>
-                        </AlertDescription>
+                        <AlertDescription className="text-xs font-bold text-warning">Semua harga wajib diisi ulang dalam mata uang baru. Periksa biaya nominal.</AlertDescription>
                     </Alert>}
                     <AmendPriceLines lines={state.lines} currency={state.currency} syncDisabledReason={syncDisabledReason} fieldErrors={fieldErrors}
                         onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
                     <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors} onChange={(charges) => patch({ charges })} />
                     <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
+                    {rateChanged && !currencyChanged && <p className="text-[11px] text-muted-foreground">Kurs berubah: nominal IDR baris, biaya, dan termin ikut dihitung ulang.</p>}
                     <AmendPaymentTerms terms={state.terms} percentages={termSummary.percentages} currency={state.currency} error={termSummary.error}
                         onChange={(index, next) => updateTerms((terms) => terms.map((term, i) => (i === index ? { ...term, ...next } : term)))}
                         onAdd={() => updateTerms((terms) => [...terms, { amount: 0, due_date: newTermDueDate(), locked: false }])}
@@ -167,7 +168,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                 </div>
                 <SheetFooter className="mt-0 shrink-0 flex-col-reverse border-t border-border bg-card sm:flex-row sm:justify-end md:px-6">
                     <Button type="button" variant="outline" className="rounded-md shadow-none" onClick={() => onOpenChange(false)}>Batal</Button>
-                    <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isPending || isReloading || rateUnavailable}>
+                    <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isPending || isReloading}>
                         {amend.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isPending ? "Memproses..." : "Simpan Amend"}
                     </Button>
                 </SheetFooter>

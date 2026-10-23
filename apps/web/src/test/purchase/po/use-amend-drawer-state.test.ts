@@ -72,6 +72,26 @@ describe("useAmendDrawerState", () => {
         expect(result.current.supplierPayableChanged).toBe(false);
         expect(result.current.totalChanged).toBe(true);
     });
+    it("a rate edit on a USD PO moves the IDR total and rebalances terms", () => {
+        const usdPo = { ...po, currency: "USD" as const, exchange_rate: 15800 };
+        const { result } = renderHook(() => useAmendDrawerState({ open: true, po: usdPo, rates }));
+        expect(result.current.state.exchangeRate).toBe("15800");
+        act(() => result.current.patch({ exchangeRate: "16000" }));
+        expect(result.current.rate).toBe(16000);
+        expect(result.current.rateChanged).toBe(true);
+        expect(result.current.after.totalIdr).toBe(result.current.after.total * 16000);
+        expect(result.current.totalChanged).toBe(true);
+        expect(result.current.supplierPayableChanged).toBe(true);
+    });
+
+    it("a currency change prefills the master rate into the editable rate", () => {
+        const { result } = setup();
+        act(() => result.current.changeCurrency("USD"));
+        expect(result.current.state.exchangeRate).toBe("16000");
+        act(() => result.current.patch({ exchangeRate: "15500" }));
+        expect(result.current.rate).toBe(15500);
+    });
+
     it("flags a charge without a category so the drawer can block submit", () => {
         const { result } = setup();
         expect(result.current.categoriesMissing).toBe(false);

@@ -19,6 +19,7 @@ const orderMock = vi.fn();
 const amendMock = vi.fn();
 const cancelMock = vi.fn();
 const detailMock = vi.fn();
+const getRatesMock = vi.fn();
 
 function deferred<T>() {
     let resolve!: (value: T) => void;
@@ -33,6 +34,9 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     amendPurchaseOrder: (...args: unknown[]) => amendMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
+}));
+vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
+    getRates: (...args: unknown[]) => getRatesMock(...args),
 }));
 vi.mock("@/features/master/charge-category/charge-category.service", () => ({
     list: () => Promise.resolve({ items: [
@@ -261,6 +265,36 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("combobox", { name: "Mata uang" }));
         fireEvent.click(await screen.findByRole("option", { name: "IDR" }));
         await waitFor(() => expect((screen.getByLabelText("Harga baru RM-A RM A") as HTMLInputElement).value).toBe("100"));
+    });
+
+    test("a USD PO amends only its negotiated rate and resends terms rebalanced in IDR", async () => {
+        getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: { USD: 16245, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false });
+        amendMock.mockResolvedValue({ slug: "po-a" });
+        const usdPo: ResponsePurchaseOrderDTO = { ...po, currency: "USD", exchange_rate: 15800, payment_terms: [
+            { slug: "term-1", percent_of_total: 100, due_date: new Date("2026-09-15"), amount: 1000, amount_idr: 15_800_000, status: "UNPAID", paid_at: null },
+        ] };
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={usdPo} />, { wrapper });
+        const rate = screen.getByLabelText("Kurs kesepakatan") as HTMLInputElement;
+        expect(rate.value).toBe("15800");
+        expect(await screen.findByText("Kurs master: 1 USD = Rp16.245")).toBeDefined();
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Kurs kesepakatan baru" } });
+        fireEvent.change(rate, { target: { value: "16000" } });
+        expect(screen.getByText(/nominal IDR baris, biaya, dan termin ikut dihitung ulang/)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalled());
+        const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
+        expect(body).toMatchObject({ exchange_rate: 16000, payment_terms: [{ slug: "term-1", amount: 1000 }] });
+        expect(body).not.toHaveProperty("currency");
+        expect(body).not.toHaveProperty("items");
+    });
+
+    test("a PAID term locks the negotiated rate", async () => {
+        getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: { USD: 16245, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false });
+        render(<AmendDrawer open={open} onOpenChange={setOpen} po={{ ...po, currency: "USD", exchange_rate: 15800, payment_status: "PARTIALLY_PAID", payment_terms: [
+            { slug: "term-paid", percent_of_total: 100, due_date: new Date("2026-09-15"), amount: 1000, amount_idr: 15_800_000, status: "PAID", paid_at: new Date("2026-09-01") },
+        ] }} />, { wrapper });
+        expect((screen.getByLabelText("Kurs kesepakatan") as HTMLInputElement).disabled).toBe(true);
+        expect(screen.getByText("Ada termin lunas — kurs tidak dapat diganti.")).toBeDefined();
     });
 
     test("shared charge fields clear switched values and submit the updated charge with balanced terms", async () => {
