@@ -44,16 +44,21 @@ Scope
 [x] Katalog (baca)
 [x] Stok outlet (baca)
 [x] Dokumen stok (tulis)
-Outlet stok (combobox dengan pencarian kode atau nama; hanya outlet yang belum dipakai client lain)
-MKG × | BSD × | PVJ × @muted
+Outlet stok (combobox dengan pencarian kode atau nama)
+MKG — Mandalika Kemang | PVJ — Mandalika PVJ | BSD — Mandalika BSD (dipakai: pos_uji, tidak bisa dipilih) @muted
+MKG × | PVJ × @muted
 Info: "Stok outlet terpilih hanya berubah lewat dokumen dari client ini. Import dan adjust stok FG dari ERP ditolak di outlet ini." @muted
 Batal @muted | Simpan @primary
 ```
 
 The chips start from `stock_outlets` of the client detail. The combobox reads
-`GET /api/app/integration-clients/stock-location-options`, which lists outlets without an
-active assignment; it needs no `outlet:read`. A chip removed before save stays selectable in
-the dialog until save. Unticking "Dokumen stok (tulis)" hides the picker and clears the chips.
+`GET /api/app/integration-clients/stock-location-options`; it needs no `outlet:read`. Each
+option shows its `assigned_client_code`:
+- `null` or the edited client: selectable;
+- another client: shown disabled with "dipakai: <kode client>", so the admin sees why it cannot be chosen (one client per outlet, BR5).
+
+A chip removed before save stays selectable until save. Unticking "Dokumen stok (tulis)" hides
+the picker and clears the chips.
 
 ## List loading mode (user decision, FD04)
 

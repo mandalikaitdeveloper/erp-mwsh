@@ -148,5 +148,6 @@ Out of scope (backlog, each needs its own design):
 - ASSUMPTION: unknown request fields are ignored, not rejected. — owner: user.
 - Plan 2 time rule (24 hours ahead) replaces the K5 default of 10 minutes, because a sale takes the tablet clock. — owner: user, blocks: plan 2.
 - Accepted risk until plan 2: no technical single writer (BR6 is an operating rule). — owner: user.
+- Ecommerce plans to write stock documents like the POS (2026-10-24). Plan 1 cannot stop one client from posting at the outlet of another client. Recommendation: Ecommerce writes only to its own `ONLINE` outlet by operating rule, or starts writing after plan 2. Its 2026-10-16 read model (ERP as on-hand source, `GET /inventory/stocks` and `GET /inventory/stock-movements`) must not run at the same outlet as its write model. — owner: user and Ecommerce team.
 - Accepted risk with K4: goods that arrive at an outlet stay in the source ERP warehouse until its next import, so the forecast counts them twice in that window. — owner: user.
 - Known limit: stock readers use the UTC month as "current"; from 00:00 to 07:00 Jakarta on the first day they still read the previous month row. — owner: agent.

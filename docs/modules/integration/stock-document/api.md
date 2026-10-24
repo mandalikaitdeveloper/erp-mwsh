@@ -12,7 +12,7 @@ contract: `docs/integration/openapi.v1.json` (generated, S24).
 | Method | Path | Purpose | Permission / scope | Success | Errors | Plan |
 |---|---|---|---|---|---|---|
 | POST | `/api/integration/v1/stock-documents` | Apply one stock document (idempotent) | scope `integration:stock:write`; plan 2: outlet set on the client | 200 | 400, 401, 403, 409, 413, 422, 429, 503 | 1 |
-| GET | `/api/app/integration-clients/stock-location-options` | Outlets without an active assignment to any client, not in trash; `search`, `page`, `take` ≤ 100, order outlet `code` then `id`. The dialog shows the outlets of the edited client from the client detail | `system:integration:manage` | 200 | 401, 403, 422 | 2 |
+| GET | `/api/app/integration-clients/stock-location-options` | Outlets not in trash, each with `assigned_client_code` (`null` = free), from one query; `search`, `page`, `take` ≤ 100, order outlet `code` then `id`. The dialog compares the code with the edited client | `system:integration:manage` | 200 | 401, 403, 422 | 2 |
 
 The option route is registered before `/:code`, so `stock-location-options` is never read as a
 client code.
