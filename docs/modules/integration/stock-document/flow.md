@@ -95,7 +95,7 @@ stateDiagram-v2
 ```
 
 The client dialog sends `scopes` and `stock_outlet_slugs` with the existing `PUT /api/app/integration-clients/:code` (and `POST` for a new client). In one transaction the service:
-1. locks the client row `FOR UPDATE`, so saves of one client run one after another;
+1. locks the client row `FOR NO KEY UPDATE`, so saves of one client run one after another. This lock does not block the `KEY SHARE` lock that the foreign key check of a document header takes, so a save and a posting cannot deadlock;
 2. reads the current scopes and active outlets, then computes the desired set: the sent `stock_outlet_slugs`; or, when the field is absent, the current set; or the empty set when the scope is removed;
 3. refuses outlets without the scope (422);
 4. locks the outlet rows that change, `FOR UPDATE` in id order, then checks that each added outlet exists and is not in trash (404);
@@ -104,7 +104,12 @@ The client dialog sends `scopes` and `stock_outlet_slugs` with the existing `PUT
 
 The controller then writes one summary activity log row, as today. The assignment rows hold the full list of changes (BR18).
 
-Migration of plan 2: for each outlet with a document, take the client of its latest document. Assign the outlet only when that client holds the scope and the outlet exists outside trash. List every skipped outlet in the migration output, and stop when a client would pass 500 outlets (AC16). The relay therefore keeps working after the deploy.
+Deploy of plan 2 (the migration assigns nothing):
+1. POS pauses the relay (`ERP_RELAY_ENABLED=false`); new documents wait in the POS outbox.
+2. Deploy plan 2.
+3. A read-only preflight query lists candidates: per outlet with documents, every client that posted there, with its latest header `created_at` (ties by header `id`).
+4. The admin confirms the active owner of each outlet and sets it in the client dialog.
+5. POS resumes the relay. A document for an outlet without an assignment now answers 422 (AC16).
 
 While a client writes an outlet:
 - FG stock import skips each row of that outlet with a warning in the job result.
@@ -115,7 +120,7 @@ While a client writes an outlet:
 
 The order extends the contract in `apps/api/src/lib/stock-ledger.ts:46`. Every path takes the locks in this order:
 
-1. Domain and document locks: the advisory lock per (client, `document_id`) of a stock document; the client row `FOR UPDATE` of a client save (plan 2).
+1. Domain and document locks: the advisory lock per (client, `document_id`) of a stock document; the client row `FOR NO KEY UPDATE` of a client save (plan 2). The `KEY SHARE` lock of a header foreign key check is compatible with it.
 2. Plan 2: the outlet row, `FOR SHARE` by each writer that checks the assignment; `FOR UPDATE` by a client save that changes it and by an outlet delete. Warehouses keep their existing `FOR SHARE`.
 3. Every FG row of the posting `FOR UPDATE` in id order (existing in `postStockEntries`).
 4. The balance rows in entity, location, condition, month order.
@@ -129,7 +134,7 @@ Plan 2 FG clean trash follows the same order. It keeps its existing lock on ever
 | Post a document | integration `stock-document` service → `postStockEntries` (`src/lib/stock-ledger.ts`) | `POST /stock-documents` | advisory lock per key; FG `FOR UPDATE`; `(client_id, document_id)`; `(idempotency_scope, idempotency_key)` per line | 1 |
 | Ledger options | `postStockEntries` gains an idempotency key per entry, a negative-balance option (string union, G09), and one insert for all movements of a posting; the caller skips the call when no line is nonzero | each posting | unchanged | 1 |
 | Readers (recommendation) | integration outlet stock, outlet stock view, FG stock list → `qty <> 0` (BR19) | each read | — | 1 |
-| Outlets of a client | integration-client save → `integration_stock_locations` | `POST`, `PUT /api/app/integration-clients` | client `FOR UPDATE`, then outlet `FOR UPDATE` | 2 |
+| Outlets of a client | integration-client save → `integration_stock_locations` | `POST /api/app/integration-clients`, `PUT /api/app/integration-clients/:code` | client `FOR NO KEY UPDATE`, then outlet `FOR UPDATE` | 2 |
 | Writer guard | inventory FG import, adjust, reject → read `integration_stock_locations` (direct query, A02) | each FG write at an outlet | outlet `FOR SHARE` | 2 |
 | Outlet guards | outlet soft delete (409); outlet clean (skip) | delete, clean trash | outlet `FOR UPDATE`; FK `Restrict` | 2 |
 | FG clean guard | inventory FG clean → skip FG with an FG stock movement | clean trash | forecast rows, then FG `FOR UPDATE` | 2 |

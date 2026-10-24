@@ -31,7 +31,7 @@ client code.
 | POST | `/api/app/inventory/fg/stock/rejects`, `.../rejects/:slug/reverse` | same 409 | 2 |
 | POST | `/api/app/inventory/fg/stock/import/execute` | Rows of an outlet of a client are skipped with a warning | 2 |
 | DELETE | `/api/app/outlet/:slug` | 409 `OUTLET_INTEGRATION_ASSIGNED` while a client holds the outlet | 2 |
-| DELETE | `/api/app/outlet/clean`, `/api/app/inventory/fg/clean` | Keep outlets held by a client and FG with an FG stock movement | 2 |
+| DELETE | `/api/app/outlet/clean`, `/api/app/inventory/fg/clean` | Keep outlets with an assignment row, active or ended, and FG with an FG stock movement | 2 |
 
 The three reader rows (`qty <> 0`) are a recommendation (BR19) that waits for the user's
 confirmation.

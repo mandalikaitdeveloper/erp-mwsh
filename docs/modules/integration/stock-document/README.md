@@ -103,7 +103,9 @@ Out of scope (backlog, each needs its own design):
 | AC13 | At MKG of a client: FG adjust and reject answer 409; an import row is skipped with a warning; moving MKG to trash answers 409; outlet clean keeps it. | service tests | 2 |
 | AC14 | FG clean keeps a trashed FG with an import movement, also when an import holds the FG lock while clean starts. | service + deterministic race test | 2 |
 | AC15 | `occurred_at` 7 months ago or 25 hours ahead answers 422; 2 hours ahead posts in the current server month. | service test | 2 |
-| AC16 | The plan 2 migration assigns each outlet to the client of its latest document only when that client holds the scope and the outlet exists outside trash; it lists every skipped outlet; it stops when a client would pass 500 outlets. | migration test | 2 |
+| AC16 | The plan 2 migration assigns no outlet. The preflight query lists, per outlet, every client with documents there and its latest header `created_at` (ties by `id`), also when the operating client changed and has not posted yet. After the deploy, a document for an outlet without an assignment answers 422. | migration + query test | 2 |
+| AC17 | A save that replaces 500 outlets ends 500 rows and inserts 500 rows, each with actor and time. A failure in the save rolls back every row and writes no summary log. A parallel posting at one of those outlets and the save both finish without a deadlock. | service + race test | 2 |
+| AC18 | An outlet whose assignment ended and that moved to trash is kept by outlet clean. | service test | 2 |
 
 ## Abuse cases
 
@@ -130,7 +132,7 @@ Out of scope (backlog, each needs its own design):
 | S11 | The idempotency scope is the client id, not `source.brand`. | The API key decides the scope. |
 | S05 | Plan 1 accepts any outlet from a client with the scope. Plan 2 limits it to the outlets set on the client and answers 422, not 404, for another outlet. | One POS client per deployment until plan 2. POS dead-letters 422 at once but retries a 404 until its attempt limit. |
 | D13 | Exception: the CHECK on `fg_stocks` allows a negative GOOD balance. "Only a stock-document posting may go negative" lives in the ledger option, with tests (AC3). | A CHECK cannot see the caller; a trigger costs more ERP change. |
-| D14 | Stock document: advisory lock per (client, `document_id`), then plan 2 the outlet row `FOR SHARE`, then the FG rows. Client update (plan 2): the client row `FOR UPDATE`, then the changed outlet rows `FOR UPDATE` in id order ([flow.md#lock-order](flow.md#lock-order)). | No deadlock; a retry never sees a half state; parallel saves of one client serialize. |
+| D14 | Stock document: advisory lock per (client, `document_id`), then plan 2 the outlet row `FOR SHARE`, then the FG rows. Client update (plan 2): the client row `FOR NO KEY UPDATE`, then the changed outlet rows `FOR UPDATE` in id order ([flow.md#lock-order](flow.md#lock-order)). | No deadlock: a header foreign key check takes `KEY SHARE`, which `FOR NO KEY UPDATE` does not block. A retry never sees a half state; parallel saves of one client serialize. |
 | D09 | `postStockEntries` inserts the movements of a posting in one statement. | A 200-line document must not run 200 inserts. |
 | J02 | Direct call in the request, no queue. | POS retries until a 2xx; a document has at most 200 lines. |
 | H05, H06 | Additive contract. The success envelope stays `{ status, data }`. Recommendation, waits for confirmation: the POS adapts its 2xx check. | Fewest ERP changes (user decision 2026-10-24). |
