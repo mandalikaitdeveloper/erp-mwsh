@@ -42,6 +42,16 @@ describe("parsePlanGraph", () => {
         expect(graph.warnings).toEqual(['T2: Depends "after merge" is not a task id or range', 'T2: Depends "T9" names no task in the table']);
     });
 
+    test("expands a range only over tasks in the table, so a huge range stays cheap", () => {
+        const graph = parsePlanGraph(plan([
+            "| T1 | be | a | f | s | r | v | – |",
+            "| T2 | be | a | f | s | r | v | – |",
+            "| T3 | docs | docs | f | s | r | v | T1–T999999999 |",
+        ]));
+        expect(graph.edges).toEqual([["T1", "T3"], ["T2", "T3"]]);
+        expect(graph.warnings).toEqual([]);
+    });
+
     test("escapes quotes in node labels", () => {
         const graph = parsePlanGraph(plan(['| T1 | be | "service" | f | s | r | v | – |']));
         expect(graph.nodes[0]).toEqual({ id: "T1", layer: "#quot;service#quot;", track: "be" });

@@ -1,7 +1,8 @@
 // Task dependency graph from a plan's task table ("| # | Track | Layer | ... | Depends |").
 // render-board.ts runs it at render time and passes the result to board.html, which only draws it.
-// Depends accepts ids ("T1, T2") and ranges ("T1–T7", "T1-T7", "T1..T7"). Any other token becomes a
-// warning on the board instead of a Mermaid syntax error.
+// Depends accepts ids ("T1, T2") and ranges ("T1–T7", "T1-T7", "T1..T7"). A range covers the table's
+// tasks between its ends; a single id that names no task, or any other token, becomes a warning on the
+// board instead of a Mermaid syntax error.
 
 export type PlanNode = { id: string; layer: string; track: string };
 export type PlanGraph = { nodes: PlanNode[]; edges: [string, string][]; warnings: string[] };
@@ -46,7 +47,11 @@ export function parsePlanGraph(markdown: string): PlanGraph {
                     graph.warnings.push(`${id}: Depends "${token}" is a reversed range`);
                     continue;
                 }
-                ids = Array.from({ length: to - from + 1 }, (_, k) => `T${from + k}`);
+                // Only tasks of the table, never a number-by-number walk: "T1–T999999999" stays cheap.
+                // A range skips the task itself, so "T1–T8" on T8 means T1 to T7.
+                ids = graph.nodes
+                    .map((node) => node.id)
+                    .filter((dep) => dep !== id && Number(dep.slice(1)) >= from && Number(dep.slice(1)) <= to);
             } else if (single) {
                 ids = [token];
             } else {
