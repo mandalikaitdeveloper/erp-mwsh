@@ -38,3 +38,11 @@ test("R010: ignores test files and comments", () => {
     p.createSourceFile("src/modules/application/x/x.service.ts", "// NOW() writes the session zone\nconst a = 1;");
     expect(r010.check(p)).toEqual([]);
 });
+
+test("R010: flags a session-zone clock passed through an interpolated Prisma.raw", () => {
+    const p = service(
+        "const a = Prisma.sql`UPDATE t SET updated_at = ${Prisma.raw(\"NOW()\")}`;\n" +
+        "const b = Prisma.sql`UPDATE t SET updated_at = ${Prisma.raw(\"NOW() AT TIME ZONE 'UTC'\")}`;",
+    );
+    expect(r010.check(p).map((item) => item.line)).toEqual([1]);
+});
