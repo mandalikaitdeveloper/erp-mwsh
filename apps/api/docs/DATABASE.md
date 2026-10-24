@@ -271,6 +271,22 @@ Soft-delete berarti: `deleted_at = null` = aktif; `deleted_at = not null` = di t
 
 ---
 
+## Timestamps in raw SQL
+
+Prisma maps `DateTime` to `timestamp(3) without time zone` and reads the stored value as UTC.
+
+- Raw SQL writes the current time as `NOW() AT TIME ZONE 'UTC'`. A bare `NOW()`, `CURRENT_TIMESTAMP`, or
+  `LOCALTIMESTAMP` returns the time of the database session zone. On a non-UTC session the value is
+  wrong by the zone offset (#147). Convention rule R010 rejects these forms in production code.
+- Storage stays UTC for every user zone (WIB, WITA, WIT). The web app converts to the browser zone.
+- Prisma `create` sends the value of `@default(now())` itself, so Prisma writes are correct on any
+  session zone. The column `DEFAULT CURRENT_TIMESTAMP` applies only to a raw `INSERT` that omits the
+  column, and that default uses the session zone. A raw `INSERT` therefore lists every timestamp
+  column with `NOW() AT TIME ZONE 'UTC'`. R010 cannot see an omitted column; the code review checks it.
+- Run manual SQL on production in a UTC session (`SET TIME ZONE 'UTC'`), or use the same form.
+
+---
+
 ## Cross-references
 
 - [`docs/CONVENTIONS.md`](CONVENTIONS.md) — response casing, pagination, null rules

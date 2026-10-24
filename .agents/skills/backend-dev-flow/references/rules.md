@@ -28,6 +28,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | R007 single update/delete/upsert has try/catch (warn) | conv | E03 |
 | R008 exported function returns `unknown` (warn) | conv | G02 |
 | R009 no `z.coerce.*` (also in `packages/shared`) | conv | H02 |
+| R010 raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP` (#147, `apps/api/docs/DATABASE.md` → Timestamps in raw SQL) | conv | D04 |
 | L1, L2, L3 layer import direction | arch | A04 |
 | D1 only the service imports `config/prisma.ts` | arch | A04 |
 | B1 `src/lib/**` does not import `src/modules/**` | arch | A08 |

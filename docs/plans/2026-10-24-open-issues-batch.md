@@ -63,7 +63,7 @@ Codebase findings:
 | T5 | be | tests | `apps/api/src/test/forecast/settings/settings.service.test.ts` | `bug-fix`, `backend-testing` | T05, T06 | a group with a newer `updated_at` from another prefix makes the old assertion fail first (deterministic); then `cd apps/api && NODE_ENV=test bun test --serial src/test/forecast/settings/settings.service.test.ts` passes 3 times in a row | – |
 | T6 | be | service | the 18 files in N5, `apps/api/src/test/lib/stock-ledger.test.ts` or the nearest existing test of one writer | `bug-fix`, `backend-database`, `backend-testing` | D04, T03, T04 | on the `Asia/Jakarta` test DB, one raw-SQL writer stores `updated_at` within 1 minute of `new Date()` read through Prisma (fails first by 7 h); then the case-insensitive scan in N5 returns 0 lines outside tests; `bun run --cwd apps/api test` passes | – |
 | T7 | be | tests | `apps/api/scripts/conventions/r010-raw-sql-utc-now.ts`, `apps/api/scripts/conventions/index.ts` (register R010), `apps/api/src/test/conventions/r010.test.ts` | `backend-dev-flow`, `backend-testing` | R010 (new), T05 | `r010.test.ts` flags fixtures with `NOW()`, `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, and accepts `NOW() AT TIME ZONE 'UTC'`, `Date.now()`, and test files; `bun run --cwd apps/api check:conventions` 0 violations after T6 | T6 |
-| T8 | docs | docs | `apps/api/docs/application/inventory/fg/stock/README.md`, `apps/api/docs/DATABASE.md`, `.agents/skills/backend-dev-flow/references/rules.md` (R010 row), this plan's ledger, `docs/reviews/2026-10-24-open-issues-batch-security.md` | `module-documentation` | – | FG adjust `qty` max documented; raw SQL timestamp rule documented; `bun run check:security` | T1, T2, T3, T4, T5, T6, T7 |
+| T8 | docs | docs | `apps/api/docs/application/inventory/fg/stock/README.md`, `apps/api/docs/DATABASE.md`, `.agents/skills/backend-dev-flow/references/rules.md` (R010 row), every `R001–R009` reference (L005: `backend-code-review`, `backend-verify` skill and script, `backend-dev-flow/references/bootstrap.md`, `apps/api/docs/CONVENTIONS.md`), this plan's ledger, `docs/reviews/2026-10-24-open-issues-batch-security.md` | `module-documentation` | – | FG adjust `qty` max documented; raw SQL timestamp rule documented; `bun run check:security` | T1, T2, T3, T4, T5, T6, T7 |
 
 Notes:
 - N1: Replace only the defective `1e-8` checks (`po.schema.ts` `hasPrecision` and line 46,
@@ -115,7 +115,7 @@ Inline run: one session writes every path, in task order. No parallel tracks.
 |---|---|---|---|---|
 | contract | claude:claude-opus-5-5 | `bugfix/open-issues-batch` | `packages/shared/src/lib/decimal*.ts`, `packages/shared/src/purchase/{po,approval}/`, `packages/shared/src/forecast/forecast.schema.ts`, `packages/shared/src/inventory/fg/stock/` | `apps/web/`, `apps/api/src/` |
 | be | claude:claude-opus-5-5 | `bugfix/open-issues-batch` | `apps/api/src/modules/application/`, `apps/api/src/lib/stock-ledger.ts`, `apps/api/src/test/`, `apps/api/scripts/conventions/` | `apps/web/`, `packages/` |
-| docs | claude:claude-opus-5-5 | `bugfix/open-issues-batch` | `apps/api/docs/`, `.agents/skills/backend-dev-flow/references/rules.md`, `docs/reviews/`, this plan | `apps/*/src/`, `packages/` |
+| docs | claude:claude-opus-5-5 | `bugfix/open-issues-batch` | `apps/api/docs/`, `.agents/skills/backend-dev-flow/references/`, `.agents/skills/backend-code-review/SKILL.md`, `.agents/skills/backend-verify/`, `docs/reviews/`, this plan | `apps/*/src/`, `packages/` |
 
 ## Execution Context
 
@@ -142,3 +142,13 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan | – | codex:gpt-6-luna | 1ed751c2 → 824774ca | PLAN r1 | 0 | `docs/reviews/2026-10-24-open-issues-batch-plan-r1.md`, REVISE, 2 medium fixed |
+| plan | – | codex:gpt-6-luna | 824774ca → f9a2849d | PLAN r2 | 0 | `…-plan-r2.md`, REVISE, F1 F3 fixed, F2 rejected with probe |
+| plan | – | codex:gpt-6-luna | f9a2849d → 9e61d179 | PLAN r3 closing round | 0 | `…-plan-r3.md`, REVISE F2 partly accepted, N3 rewritten; cap reached, user approved, mode 1 (44e75229) |
+| task | T1 | claude:claude-opus-5-5 | 44e75229 → 078be0d0 | `bun test src/lib/decimal.test.ts src/purchase src/forecast` (RED 5 fail → 449 pass); `bun run --cwd packages/shared gate` | 0 | 909 pass; no lesson |
+| task | T2 | claude:claude-opus-5-5 | 078be0d0 → 4ba38b0d | `bun test src/inventory/fg/stock` (RED 1 fail → 27 pass); `bun run --cwd apps/web typecheck` | 0 | no lesson |
+| task | T3 | claude:claude-opus-5-5 | 4ba38b0d → bb81a718 | issuance-order + `inventory/rm/stock` in one run (RED 3 fail → 86 pass) | 0 | cause: FO-ALK row never deleted; no lesson |
+| task | T4 | claude:claude-opus-5-5 | bb81a718 → 5b1c9b71 | race tests (RED 3 fail); `src/test/user src/test/rbac` 152 pass; lock removed → 3 fail (mutation check) | 0 | no lesson |
+| task | T5 | claude:claude-opus-5-5 | 5b1c9b71 → 0a183747 | newer other group (RED 1 fail); file 3 runs 28 pass each | 0 | cause: unfiltered list, not order; no lesson |
+| task | T6 | claude:claude-opus-5-5 | 0a183747 → e5e9a505 | RM adjust UTC test on `Asia/Jakarta` DB (RED drift 7 h → 28 pass); scan 0 lines; API tsc exit 0 | 0 | 73 edits, 18 files; no lesson |
+| task | T7 | claude:claude-opus-5-5 | e5e9a505 → 6ff8d868 | `bun test src/test/conventions/r010.test.ts` (RED missing module → 3 pass); `check:conventions` 0 error; old `stock-ledger.ts` → 2 R010 errors | 0 | no lesson |

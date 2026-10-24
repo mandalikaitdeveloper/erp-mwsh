@@ -182,7 +182,7 @@ const steps: Step[] = [
     { id: "migrate", rule: "D01", commands: migrateCommands },
     {
         id: "conventions",
-        rule: "R001–R009 → G01, G02, S02, D03, H01, H02, H05, A01, E03",
+        rule: "R001–R010 → G01, G02, S02, D03, D04, H01, H02, H05, A01, E03",
         commands: () => [{ argv: ["bun", "run", "check:conventions"], cwd: "apps/api" }],
     },
     {
