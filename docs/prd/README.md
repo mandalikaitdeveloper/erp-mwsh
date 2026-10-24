@@ -37,7 +37,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Platform | Activity log | `activity-log` | implemented | — (legacy: `apps/api/docs/application/activity-log/`) |
 | Platform | Integration API v1 (server-to-server) | `integration` | implemented | — (legacy: `docs/integration/README.md`) |
 | Platform | Integration clients and keys | `integration-client` | implemented | — (legacy: `docs/integration/README.md`) |
-| Platform | Stock documents from integration clients (POS first): FG movements at outlets | `integration` | designed | — ([`docs/modules/integration/stock-document/`](../modules/integration/stock-document/README.md)) |
+| Platform | Stock documents from integration clients (POS first): FG movements at outlets | `integration` | planned | [`2026-10-24-pos-stock-documents`](../plans/2026-10-24-pos-stock-documents.md) (plan 1; plan 2 not written) ([`docs/modules/integration/stock-document/`](../modules/integration/stock-document/README.md)) |
 | Platform | Table reports: CSV and print for list screens | cross-module | implemented | — ([`docs/modules/table-reports.md`](../modules/table-reports.md)) |
 | Master data | Units, sizes, FG and RM categories, charge categories, exchange rates | `master` | implemented | — (legacy: `docs/App/master/`, `apps/api/docs/application/master/`) |
 | Inventory | FG, RM, stock, issuance, stock condition | `inventory` | implemented | — (legacy: `apps/api/docs/application/inventory/`) |

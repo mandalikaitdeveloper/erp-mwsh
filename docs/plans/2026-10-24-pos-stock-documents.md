@@ -89,7 +89,7 @@ Inline run: this session owns every track and runs them one after another on one
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, 2026-10-24; plan approved at `fe9865ad`)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
