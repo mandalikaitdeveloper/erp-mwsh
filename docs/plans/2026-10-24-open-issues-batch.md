@@ -119,7 +119,7 @@ Inline run: one session writes every path, in task order. No parallel tracks.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 (Full execution), user, 2026-10-24
 - Transport: inline
 - Orchestrator: none
 - Doc author: claude:claude-opus-5-5 (this session)
@@ -133,7 +133,7 @@ Inline run: one session writes every path, in task order. No parallel tracks.
 - Team mode: solo
 - Contract SHA: n/a (inline, no frontend track)
 - Fork SHA: n/a
-- Base commit: `PENDING`
+- Base commit: dd016caa
 - Environment: `apps/api/.env` → local dev DB (session zone UTC); `.env.test` → local `flamboyan_test` (session zone `Asia/Jakarta`), `REDIS_DB` from `.env.test`; one runner, no parallel tests
 
 ## Ledger
