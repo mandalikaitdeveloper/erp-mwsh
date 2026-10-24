@@ -221,11 +221,7 @@ export async function changeStatus(
 
     try {
         const result = await prisma.$transaction(async (tx) => {
-            const current = await tx.account.findUnique({
-                where: { id },
-                select: { id: true, status: true },
-            });
-            if (!current) throw new NotFoundError("User tidak ditemukan");
+            await recheckManageableLocked(tx, id);
 
             const acc = await tx.account.update({
                 where: { id },
@@ -251,6 +247,7 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
 
     try {
         await prisma.$transaction(async (tx) => {
+            await recheckManageableLocked(tx, id);
             await tx.account.update({ where: { id }, data: { password: hashedPw } });
             await revokeAllTokens(tx, id);
         });
@@ -286,12 +283,15 @@ export async function hardDelete(id: string, actorId?: string): Promise<{ messag
         );
     }
 
-    // Re-check status atomically — a concurrent unsuspend between the guard
-    // above and this delete must not purge an active account (TOCTOU).
-    const deleted = await prisma.account.deleteMany({
-        where: { id, status: "SUSPENDED" },
+    await prisma.$transaction(async (tx) => {
+        await recheckManageableLocked(tx, id);
+        // Re-check status atomically — a concurrent unsuspend between the guard
+        // above and this delete must not purge an active account (TOCTOU).
+        const deleted = await tx.account.deleteMany({
+            where: { id, status: "SUSPENDED" },
+        });
+        if (deleted.count === 0) throw new NotFoundError("User tidak ditemukan");
     });
-    if (deleted.count === 0) throw new NotFoundError("User tidak ditemukan");
     return { message: "User permanently deleted" };
 }
 
@@ -320,4 +320,21 @@ async function fetchManageable(id: string, actorId?: string) {
         );
     }
     return account;
+}
+
+// The fetchManageable check runs before the transaction. A Role change (changeRole, Role assignment) that
+// commits in between could make the target protected (#133). Take RBAC_GRANT, the lock every Role writer
+// takes, then read the Role again inside the transaction before the write.
+async function recheckManageableLocked(tx: Prisma.TransactionClient, id: string): Promise<void> {
+    await takeLock(tx, RBAC_GRANT);
+    const account = await tx.account.findUnique({
+        where: { id },
+        select: { role: { select: ROLE_SELECT } },
+    });
+    if (!account) throw new NotFoundError("User tidak ditemukan");
+    if (isProtectedRole(account.role)) {
+        throw new ForbiddenError(
+            "Tidak dapat mengelola user dengan jabatan Developer atau System",
+        );
+    }
 }
