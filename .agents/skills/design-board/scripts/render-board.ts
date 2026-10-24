@@ -13,6 +13,7 @@ import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readF
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { parsePlanGraph } from "./plan-graph.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const assets = join(here, "..", "assets");
@@ -104,7 +105,11 @@ const main = (): void => {
         return { name: basename(path), text: read(path) };
     })];
 
-    const plan = options.plan ? { name: basename(options.plan), text: read(options.plan) } : null;
+    const planText = options.plan ? read(options.plan) : null;
+    const plan = options.plan && planText !== null
+        ? { name: basename(options.plan), text: planText, graph: parsePlanGraph(planText) }
+        : null;
+    for (const warning of plan?.graph.warnings ?? []) console.warn(`render-board: plan graph: ${warning}`);
 
     const topic =
         (typeof board?.topic === "string" && board.topic) ||
