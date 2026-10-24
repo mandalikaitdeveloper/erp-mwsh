@@ -109,8 +109,10 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   Di outlet itu stok FG berubah lewat dokumen client, saldo GOOD boleh negatif,
   dan import, adjust, serta reject stok FG dari ERP ditolak. Capability ini
   tidak mencakup dokumen gudang, modul transfer, transaksi uang, dan histori
-  penjualan forecast. Sampai implemented, stok outlet di Integration API tetap
-  tidak live.
+  penjualan forecast. Pengelompokan produk bukan tanggung jawab ERP: katalog FG
+  tetap datar, POS mengelompokkan FG dan mencocokkan setiap baris lewat SKU
+  (`code` FG). Sampai implemented, stok outlet di Integration API tetap tidak
+  live.
 - Batas organisasi/deployment, kepemilikan data, dan isolasi lintas organisasi:
   harus dispesifikasikan dan diimplementasikan secara eksplisit bila diperlukan.
 - Capability lintas domain lain yang belum memiliki module, contract, spec, dan

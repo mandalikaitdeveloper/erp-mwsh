@@ -95,6 +95,7 @@ The POS handoff (2026-10-21) and its draft `stock-documents.v1.yaml` were the re
 | `tenders`, `customer_ref`, `source` | kept as JSON on the header, information only | No ERP rule reads them in phase 1 |
 | `part.index`, `part.count` | kept on the header | Audit of split documents |
 | `location.type = warehouse` | not taken in phase 1 | K4: outlets only |
+| FG catalog field `product_slug` (handoff §3.1 K1) | not taken | ERP does not own product grouping (user decision 2026-10-24); the POS groups FG and matches each line to an FG by SKU = `fg_code` |
 
 ## Delete strategy (D11)
 

@@ -53,7 +53,8 @@ In scope:
 Out of scope:
 - Warehouse documents and a transfer module (K4, phase 2). A warehouse location answers 422.
 - Read endpoints for documents and movements (handoff §4.5), the reconciliation report, and corrections from ERP to POS.
-- Product grouping (K1) and non-ml size labels (K2) in the catalog.
+- Product grouping (K1): not an ERP responsibility (user decision 2026-10-24). The FG catalog stays flat, one record per FG. The POS groups FG into its own products and links each variant to one FG by SKU, which equals the FG `code`. ERP checks every document line by that code (BR7).
+- Non-ml size labels (K2) in the catalog.
 - Sales history (`fg_issuances`) from POS sales, tenders as money, and RM consumption.
 
 ## Business rules
@@ -136,5 +137,5 @@ Out of scope:
 - ASSUMPTION: unknown request fields are ignored, not rejected, so a newer POS can add fields. — owner: user, blocks: BR15.
 - Known limit: one opening per outlet and FG for the life of the database. A second cutover after a removal uses `adjust` or `count`. — owner: user.
 - Known limit: stock readers use the UTC month as "current". From 00:00 to 07:00 Jakarta on the first day, they still read the previous month row, so new-month documents show up to 7 hours late. — owner: agent, blocks: nothing for the demo.
-- POS changes needed: read `status: "success"` instead of `success: true` in a 2xx; read `details[].path` as an array; treat 413 like 400; send only outlet documents in phase 1; send every `opening` with the baseline balance before any other document. — owner: POS team, blocks: the joint test.
+- POS changes needed: read `status: "success"` instead of `success: true` in a 2xx; read `details[].path` as an array; treat 413 like 400; send only outlet documents in phase 1; send every `opening` with the baseline balance before any other document. The POS owns product grouping (K1); its current rule `pos:<category>|<name>` splits one aroma into one product per category (local catalog pull, 2026-10-23). — owner: POS team, blocks: the joint test.
 - Risk accepted with K4: between a `transfer_in` at an outlet and the next ERP import of the source warehouse, the forecast counts the goods twice. — owner: user.
