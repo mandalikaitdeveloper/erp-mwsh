@@ -8,6 +8,7 @@ const ACTOR = "rm-issuance-order@test.local";
 const PREFIX = "ORDX-";
 const CH_PREFIX = "ORDXCH-";
 const LATEST = { year: 2099, month: 12 };
+const FO_ALK_TEST_SLUG = "fo-alk-order-test";
 
 async function cleanup(): Promise<void> {
     await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
@@ -18,6 +19,8 @@ async function cleanup(): Promise<void> {
     await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: PREFIX } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
+    // Remove FO-ALK only when this file created it (its own slug); a seeded FO-ALK stays.
+    await prisma.rawMaterial.deleteMany({ where: { barcode: "FO-ALK", slug: FO_ALK_TEST_SLUG } });
 }
 
 beforeEach(cleanup);
@@ -102,7 +105,7 @@ describe("explicitly hidden RM barcode", () => {
         await prisma.rawMaterial.upsert({
             where: { barcode: "FO-ALK" },
             update: {},
-            create: { barcode: "FO-ALK", slug: "fo-alk-order-test", name: "FO ALK", is_others: false, updated_by: ACTOR },
+            create: { barcode: "FO-ALK", slug: FO_ALK_TEST_SLUG, name: "FO ALK", is_others: false, updated_by: ACTOR },
         });
         const hidden = await fetchRmPlanningScope(prisma, {
             visibility: "ALL", sortBy: "code", sortOrder: "asc",

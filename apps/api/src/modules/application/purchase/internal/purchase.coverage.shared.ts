@@ -216,9 +216,9 @@ export async function nextPurchaseReceiptNumber(db: SupplierCoverageDb, period: 
     const periodKey = `${period.getUTCFullYear()}${String(period.getUTCMonth() + 1).padStart(2, "0")}`;
     const [row] = await db.$queryRaw<Array<{ sequence_value: number }>>`
         INSERT INTO purchase_document_sequences (document_type, period_key, next_value, updated_at)
-        VALUES ('RECEIPT', ${periodKey}, 2, NOW())
+        VALUES ('RECEIPT', ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')
         ON CONFLICT (document_type, period_key)
-        DO UPDATE SET next_value = purchase_document_sequences.next_value + 1, updated_at = NOW()
+        DO UPDATE SET next_value = purchase_document_sequences.next_value + 1, updated_at = NOW() AT TIME ZONE 'UTC'
         WHERE purchase_document_sequences.next_value <= 9999
         RETURNING next_value - 1 AS sequence_value
     `;

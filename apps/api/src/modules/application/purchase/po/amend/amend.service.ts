@@ -188,7 +188,7 @@ export const amendPurchaseOrder = async (
             });
             await tx.$executeRaw(Prisma.sql`
                 UPDATE purchase_order_items AS i
-                SET unit_price = v.unit_price, unit_price_idr = v.unit_price_idr, line_total = v.line_total, line_total_idr = v.line_total_idr, updated_at = NOW()
+                SET unit_price = v.unit_price, unit_price_idr = v.unit_price_idr, line_total = v.line_total, line_total_idr = v.line_total_idr, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(rows)}) AS v(id, unit_price, unit_price_idr, line_total, line_total_idr)
                 WHERE i.id = v.id
             `);
@@ -196,7 +196,7 @@ export const amendPurchaseOrder = async (
         if (syncWrites.length > 0) {
             await tx.$executeRaw(Prisma.sql`
                 UPDATE supplier_materials AS sm
-                SET unit_price = v.unit_price, updated_at = NOW()
+                SET unit_price = v.unit_price, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(syncWrites.map((w) => Prisma.sql`(${w.supplierMaterialId}::integer, ${w.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric)`))}) AS v(id, unit_price)
                 WHERE sm.id = v.id
             `);

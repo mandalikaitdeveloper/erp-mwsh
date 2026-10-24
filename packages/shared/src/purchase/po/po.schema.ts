@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
 import {
@@ -16,16 +17,14 @@ import {
   PurchaseOrderTermDocumentTypeEnumSchema,
 } from "../../enums.js";
 import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
-const hasPrecision = (scale: number) => (value: number): boolean =>
-  Math.abs(value * scale - Math.round(value * scale)) < 1e-8;
 export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
-  .refine(hasPrecision(100), "Maksimal 2 angka desimal");
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
 export const PurchaseExchangeRateSchema = z.number().finite().min(0.000001).max(1_000_000)
-  .refine(hasPrecision(1_000_000), "Maksimal 6 angka desimal");
+  .refine(hasMaxDecimals(6), "Maksimal 6 angka desimal");
 export type PurchaseExchangeRateDTO = z.infer<typeof PurchaseExchangeRateSchema>;
 const PurchasePercentSchema = z.number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100")
-  .refine(hasPrecision(100), "Maksimal 2 angka di belakang koma");
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka di belakang koma");
 const PurchaseOrderPaymentTermAuditSchema = z.object({
   slug: z.string().nullable(), percent_of_total: z.number(), due_date: zDate,
   amount: z.number().nonnegative(), amount_idr: z.number().nonnegative(),
@@ -42,10 +41,7 @@ export const PurchaseNonnegativeDecimalSchema = z
   .finite()
   .min(0)
   .max(1_000_000_000)
-  .refine(
-    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
-    "Maksimal 2 angka desimal",
-  );
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type PurchaseNonnegativeDecimalDTO = z.infer<typeof PurchaseNonnegativeDecimalSchema>;
 export const PurchasePositiveMoneySchema = PurchaseNonnegativeDecimalSchema.refine((value) => value > 0, "Nominal wajib lebih dari 0");
 

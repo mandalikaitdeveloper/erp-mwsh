@@ -477,7 +477,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       SET qty = stock.qty + delta.qty,
           qty_before = stock.qty,
           updated_by = ${actorEmail},
-          updated_at = NOW()
+          updated_at = NOW() AT TIME ZONE 'UTC'
       FROM (VALUES ${Prisma.join(deltaRows)}) AS delta(rm_id, qty)
       WHERE stock.rm_id = delta.rm_id
         AND stock.location_id = ${warehouse.id}
@@ -495,7 +495,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       ${balance.after.toFixed(2)}::numeric,
       ${balance.before.toFixed(2)}::numeric,
       ${actorEmail},
-      NOW()
+      NOW() AT TIME ZONE 'UTC'
     )`);
 
   if (targetRows.length > 0) {
@@ -508,7 +508,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
         qty = rm_stocks.qty + (EXCLUDED.qty - EXCLUDED.qty_before),
         qty_before = rm_stocks.qty,
         updated_by = EXCLUDED.updated_by,
-        updated_at = NOW()
+        updated_at = NOW() AT TIME ZONE 'UTC'
     `;
   }
 
@@ -540,11 +540,11 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     INSERT INTO purchase_document_sequences (
       document_type, period_key, next_value, updated_at
     )
-    VALUES ('RECEIPT', ${periodKey}, 2, NOW())
+    VALUES ('RECEIPT', ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')
     ON CONFLICT (document_type, period_key)
     DO UPDATE SET
       next_value = purchase_document_sequences.next_value + 1,
-      updated_at = NOW()
+      updated_at = NOW() AT TIME ZONE 'UTC'
     WHERE purchase_document_sequences.next_value <= 9999
     RETURNING next_value - 1 AS sequence_value
   `;
@@ -611,7 +611,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
         id, 'RM'::"MovementEntityType", entity_id,
         ${warehouse.id}, ${receiptPeriod}::date, 'IN'::"MovementType", 'GOOD'::"StockCondition",
         qty, qty_before, qty_after,
-        ${`Purchase receipt ${receiptNumber}`}, ${actorEmail}, NOW()
+        ${`Purchase receipt ${receiptNumber}`}, ${actorEmail}, NOW() AT TIME ZONE 'UTC'
       FROM numbered
       ORDER BY ordinal
       RETURNING id
@@ -995,7 +995,7 @@ const postReversalTransaction = async (
     SET qty = stock.qty - ${originalItem.qty},
         qty_before = stock.qty,
         updated_by = ${actorEmail},
-        updated_at = NOW()
+        updated_at = NOW() AT TIME ZONE 'UTC'
     WHERE stock.rm_id = ${originalItem.rm_id}
       AND stock.location_id = ${warehouse.id}
       AND stock.stock_condition = 'GOOD' -- legacy receipt posts GOOD only
@@ -1008,10 +1008,10 @@ const postReversalTransaction = async (
   const reversalSequence = await tx.$queryRaw<Array<{ sequence_value: number }>>`
     INSERT INTO purchase_document_sequences (
       document_type, period_key, next_value, updated_at
-    ) VALUES ('RECEIPT', ${reversalPeriodKey}, 2, NOW())
+    ) VALUES ('RECEIPT', ${reversalPeriodKey}, 2, NOW() AT TIME ZONE 'UTC')
     ON CONFLICT (document_type, period_key)
     DO UPDATE SET next_value = purchase_document_sequences.next_value + 1,
-                  updated_at = NOW()
+                  updated_at = NOW() AT TIME ZONE 'UTC'
     WHERE purchase_document_sequences.next_value <= 9999
     RETURNING next_value - 1 AS sequence_value
   `;

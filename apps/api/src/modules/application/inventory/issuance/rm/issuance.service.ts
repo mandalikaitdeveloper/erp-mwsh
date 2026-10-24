@@ -359,7 +359,7 @@ export const bulkUpsert = async (
                 const channel = currentChannelMap.get(item.channel_code)!;
                 return Prisma.sql`(
                     ${rm.id}, ${channel.id}, ${data.year}, ${data.month}, ${item.qty},
-                    ${actorEmail}, ${actorEmail}, NOW(), NOW()
+                    ${actorEmail}, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
                 )`;
             }));
             const updated = await tx.$executeRaw`
@@ -370,7 +370,7 @@ export const bulkUpsert = async (
                 DO UPDATE SET
                     qty = EXCLUDED.qty,
                     updated_by = EXCLUDED.updated_by,
-                    updated_at = NOW()
+                    updated_at = NOW() AT TIME ZONE 'UTC'
                 WHERE rm_issuances.locked_at IS NULL
             `;
             if (updated !== data.channels.length) {
