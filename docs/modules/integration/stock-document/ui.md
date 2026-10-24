@@ -9,13 +9,13 @@ Routes: `apps/web/src/app/(application)/integration-client/`. UIT document:
 | Route | Purpose | Read permission | Actions (permission) | Plan |
 |---|---|---|---|---|
 | Client dialog "Tambah Client" / "Ubah Client" (`integration-client-form-dialog.tsx`) | New check box "Dokumen stok (tulis)"; it appears from the scope registry and its label | `system:integration:read` | save (`system:integration:manage`) | 1 |
-| Same dialog | Outlet picker under the new check box, shown only while it is ticked | `system:integration:read` | save (`system:integration:manage`) | 2 |
+| Integration docs panel (`integration-docs.tsx`, parser `integration-docs.openapi.ts`) | The parser accepts paths with `post` and skips them in the GET endpoint list. The scope "Dokumen stok (tulis)" shows a short note that points to `docs/integration/README.md` and the OpenAPI download. The stock text (`integration-docs.tsx:175`) says that stock documents from a client change the outlet stock | `system:integration:read` | — | 1 |
+| Same client dialog | Outlet picker under the new check box, shown only while it is ticked | `system:integration:read` | save (`system:integration:manage`) | 2 |
 | `/integration-client/$code` (`app/(application)/integration-client/$code.tsx`) | Summary card shows "Outlet stok" with the outlet codes of the client | `system:integration:read` | — | 2 |
-| Integration docs panel (`integration-docs.tsx`) | Shows `POST /stock-documents` from the generated OpenAPI; one new tag-to-scope entry | `system:integration:read` | — | 1 |
 
-No new route and no new screen. FG stock screens and the outlet stock view show a negative
-balance as a number (BR19). Plan 2: the FG adjust and reject dialogs and the outlet delete
-action show the API message of a 409.
+No new route and no new screen. If BR19 is confirmed, the FG stock list and the outlet stock
+view show a negative balance as a number. Plan 2: the FG adjust and reject dialogs and the
+outlet delete action show the API message of a 409.
 
 ## Wireframes
 
@@ -44,14 +44,16 @@ Scope
 [x] Katalog (baca)
 [x] Stok outlet (baca)
 [x] Dokumen stok (tulis)
-Outlet stok (combobox dengan pencarian kode atau nama; outlet milik client lain tidak muncul)
+Outlet stok (combobox dengan pencarian kode atau nama; hanya outlet yang belum dipakai client lain)
 MKG × | BSD × | PVJ × @muted
 Info: "Stok outlet terpilih hanya berubah lewat dokumen dari client ini. Import dan adjust stok FG dari ERP ditolak di outlet ini." @muted
 Batal @muted | Simpan @primary
 ```
 
-The combobox reads `GET /api/app/integration-clients/stock-location-options`; it needs no
-`outlet:read`. Unticking "Dokumen stok (tulis)" hides the picker and clears the chips before save.
+The chips start from `stock_outlets` of the client detail. The combobox reads
+`GET /api/app/integration-clients/stock-location-options`, which lists outlets without an
+active assignment; it needs no `outlet:read`. A chip removed before save stays selectable in
+the dialog until save. Unticking "Dokumen stok (tulis)" hides the picker and clears the chips.
 
 ## List loading mode (user decision, FD04)
 
@@ -65,7 +67,7 @@ The combobox reads `GET /api/app/integration-clients/stock-location-options`; it
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Plan |
 |---|---|---|---|
 | Client create and edit | `code`, `name`, `domain`, `description`, `scopes` (adds `integration:stock:write`) | existing | 1 |
-| Same form | `stock_outlet_slugs` | 409 `STOCK_LOCATION_ALREADY_ASSIGNED` and 404 → field `stock_outlet_slugs` with the outlet code; 422 → field | 2 |
+| Same form | `stock_outlet_slugs` (always sent by the dialog, the full set) | 409 `STOCK_LOCATION_ALREADY_ASSIGNED` and 404 → field `stock_outlet_slugs` with the outlet code; 422 → field | 2 |
 
 ## States
 

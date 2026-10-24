@@ -12,7 +12,7 @@ erDiagram
     INTEGRATION_STOCK_DOCUMENT ||--o{ STOCK_MOVEMENT : "posting_group_id (plan 1)"
     STOCK_MOVEMENT }o--|| FG_STOCK : "moves balance of"
     INTEGRATION_CLIENT ||--o{ INTEGRATION_STOCK_LOCATION : "writes stock at (plan 2)"
-    OUTLET ||--o| INTEGRATION_STOCK_LOCATION : "held by at most one client (plan 2)"
+    OUTLET ||--o{ INTEGRATION_STOCK_LOCATION : "one active client at a time (plan 2)"
     INTEGRATION_STOCK_DOCUMENT {
         uuid id PK
         uuid client_id FK
@@ -28,9 +28,11 @@ erDiagram
     INTEGRATION_STOCK_LOCATION {
         uuid id PK
         uuid client_id FK
-        uuid outlet_id FK "unique"
+        uuid outlet_id FK "unique while active"
         string created_by
         datetime created_at
+        string removed_by
+        datetime removed_at "null = active"
     }
 ```
 
@@ -41,7 +43,7 @@ erDiagram
 | `IntegrationStockDocument` (`integration_stock_documents`) | Header of one applied document: replay, audit, and the sent lines as JSON | `@@unique([client_id, document_id])`; `posting_group_id` unique; FK client `Restrict`; `outlet_id` without FK, like `fg_stocks.location_id`, so outlet clean trash is unchanged in plan 1 | `[outlet_id, occurred_at]`, `[client_id, created_at]`, `[ref_type, ref_id]` | 1 |
 | `FGStock` (`fg_stocks`) | Existing balance per FG × location × condition × month | CHECK `fg_stocks_qty_nonnegative_check` becomes `qty >= 0 OR stock_condition = 'GOOD'` (SOP D13 exception) | — | 1 (change) |
 | `StockMovement` (`stock_movements`) | Existing ledger | No schema change. A POS line writes `reason` = kind, `posting_group_id` of the document, `idempotency_scope` = `integration:<client id>`, `idempotency_key` = `movement_id`, `created_by` = `integration:<client code>` | existing `[entity_type, entity_id]` serves the FG clean guard (plan 2) | 1 (reused) |
-| `IntegrationStockLocation` (`integration_stock_locations`) | Outlets that one client writes stock at | `outlet_id` unique (one client per outlet, BR5); FK client and outlet `Restrict` | `client_id` | 2 |
+| `IntegrationStockLocation` (`integration_stock_locations`) | Outlets that one client writes stock at, with the history of every change | Partial unique `outlet_id` where `removed_at IS NULL` (one active client per outlet, BR5); FK client and outlet `Restrict` | `[client_id, removed_at]`, `outlet_id` | 2 |
 
 Stored derived value: `period_month` on the header. The posting period is decided once at apply time, so a later rule change never moves a posted document.
 
@@ -60,7 +62,7 @@ The lines stay JSON on the header. ERP reads them only for a replay (`movement_i
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
 | `IntegrationStockDocument` | `id`; `(client_id, document_id)`; `posting_group_id` | Every column describes the one document. `period_month` is derived on purpose (reason above). `lines`, `source`, `tenders`, `customer_ref` are information that ERP never queries inside | 3NF with one documented derived column |
-| `IntegrationStockLocation` | `id`; `outlet_id` | `client_id`, `created_by`, `created_at` depend on the assignment only | BCNF |
+| `IntegrationStockLocation` | `id`; `outlet_id` while active | `client_id`, `created_*`, `removed_*` depend on the assignment only | BCNF |
 
 ## Reference check
 
@@ -82,8 +84,8 @@ The POS handoff (2026-10-21) and its draft `stock-documents.v1.yaml` were the re
 | Model | Strategy | Archive / retention | Reason |
 |---|---|---|---|
 | `IntegrationStockDocument` | never | none | Posted stock record (S13) |
-| `IntegrationStockLocation` | hard delete when the admin removes the outlet from the client | none; the activity log keeps the change | Configuration, not a posted record |
-| `Outlet` with an assignment (plan 2) | soft delete answers 409; clean trash skips it (FK `Restrict`) | — | The client still writes there |
+| `IntegrationStockLocation` | status: `removed_at` ends an assignment; rows are never deleted | none (one row per assignment period) | The rows are the complete audit of outlet changes (BR18) |
+| `Outlet` with an active assignment (plan 2) | soft delete answers 409; clean trash skips outlets with any assignment row (FK `Restrict`) | — | The client writes there, or did |
 | `FinishGood` with an FG stock movement (plan 2) | clean trash skips it | — | K5 |
 
 ## Data rules
@@ -91,5 +93,5 @@ The POS handoff (2026-10-21) and its draft `stock-documents.v1.yaml` were the re
 - `integration_stock_documents (client_id, document_id)` is unique: the idempotency key.
 - `stock_movements (idempotency_scope, idempotency_key)` is unique (existing): no reuse of a nonzero line id.
 - CHECK `fg_stocks`: `qty >= 0 OR stock_condition = 'GOOD'`. `rm_stocks_qty_nonnegative_check` does not change.
-- `integration_stock_locations.outlet_id` is unique: one client per outlet.
+- Partial unique `integration_stock_locations (outlet_id) WHERE removed_at IS NULL`: one active client per outlet. Declare it in `schema.prisma` (L014).
 - Quantities are whole numbers (`Int`), like FG stock (D07).

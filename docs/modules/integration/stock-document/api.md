@@ -12,7 +12,7 @@ contract: `docs/integration/openapi.v1.json` (generated, S24).
 | Method | Path | Purpose | Permission / scope | Success | Errors | Plan |
 |---|---|---|---|---|---|---|
 | POST | `/api/integration/v1/stock-documents` | Apply one stock document (idempotent) | scope `integration:stock:write`; plan 2: outlet set on the client | 200 | 400, 401, 403, 409, 413, 422, 429, 503 | 1 |
-| GET | `/api/app/integration-clients/stock-location-options` | Outlets that can be added to a client: not in trash, not held by another client; `search`, `page`, `take` ≤ 100, order outlet `code` then `id` | `system:integration:manage` | 200 | 401, 403, 422 | 2 |
+| GET | `/api/app/integration-clients/stock-location-options` | Outlets without an active assignment to any client, not in trash; `search`, `page`, `take` ≤ 100, order outlet `code` then `id`. The dialog shows the outlets of the edited client from the client detail | `system:integration:manage` | 200 | 401, 403, 422 | 2 |
 
 The option route is registered before `/:code`, so `stock-location-options` is never read as a
 client code.
@@ -22,7 +22,7 @@ client code.
 | Method | Path | Change | Plan |
 |---|---|---|---|
 | POST, PUT | `/api/app/integration-clients`, `/api/app/integration-clients/:code` | `scopes` accepts `integration:stock:write` | 1 |
-| POST, PUT | same | Body accepts `stock_outlet_slugs` (0–500 outlet slugs, the full desired set). Errors: 404 unknown or trashed outlet; 409 `STOCK_LOCATION_ALREADY_ASSIGNED`; 422 outlets without the scope | 2 |
+| POST, PUT | same | Body accepts `stock_outlet_slugs` (0–500 outlet slugs, the full desired set). `PUT` stays partial: an absent field keeps the set, except that removing the scope ends every outlet. Errors: 404 unknown or trashed outlet; 409 `STOCK_LOCATION_ALREADY_ASSIGNED`; 422 outlets without the scope | 2 |
 | GET | `/api/app/integration-clients/:code` (and the POST, PUT answers) | Response adds `stock_outlets` (`slug`, `code`, `name`), at most 500 | 2 |
 | GET | `/api/integration/v1/outlets/{code}/stock` | Without `fg_codes`, lists `qty <> 0`, negative included | 1 |
 | GET | `/api/app/outlet/stock/:slug` | Hides only `qty = 0` by default | 1 |
@@ -32,6 +32,9 @@ client code.
 | POST | `/api/app/inventory/fg/stock/import/execute` | Rows of an outlet of a client are skipped with a warning | 2 |
 | DELETE | `/api/app/outlet/:slug` | 409 `OUTLET_INTEGRATION_ASSIGNED` while a client holds the outlet | 2 |
 | DELETE | `/api/app/outlet/clean`, `/api/app/inventory/fg/clean` | Keep outlets held by a client and FG with an FG stock movement | 2 |
+
+The three reader rows (`qty <> 0`) are a recommendation (BR19) that waits for the user's
+confirmation.
 
 Unchanged and used by the POS: `GET /api/integration/v1/catalog/finished-goods`,
 `GET /api/integration/v1/catalog/outlets`.
@@ -62,7 +65,7 @@ Response `200`: `{ "status": "success", "data": { "document_id", "status": "appl
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | No `integration:stock:write` scope | 1 |
 | 409 | `IDEMPOTENCY_CONFLICT` | Same `document_id` with another request hash | 1 |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 512 KB | 1 |
-| 422 | `VALIDATION_ERROR` | Schema failure; header differs from `document_id`; more than 200 lines; warehouse location; unknown or trashed outlet; unknown `fg_code`; reused `movement_id`. Plan 2 adds: outlet not set on the client; wrong sign for the kind; period older than 6 months; `occurred_at` more than 24 hours ahead. `details[]` names each path | 1, 2 |
+| 422 | `VALIDATION_ERROR` | Schema failure; header differs from `document_id`; more than 200 lines; warehouse location; unknown or trashed outlet; unknown `fg_code`; reused `movement_id`. Plan 2 adds: outlet not set on the client (422, not 404: SOP S05 exception); wrong sign for the kind; period older than 6 months; `occurred_at` more than 24 hours ahead. `details[]` names each path | 1, 2 |
 | 429 | `RATE_LIMIT_EXCEEDED`, `RATE_LIMIT_BLOCKED` | Over the client limit | existing |
 | 503 | `INTEGRATION_BUSY` | Database pool full; nothing written; `Retry-After` | 1 |
 
@@ -70,7 +73,7 @@ Response `200`: `{ "status": "success", "data": { "document_id", "status": "appl
 
 | Topic | POS draft | ERP contract | Who adapts |
 |---|---|---|---|
-| 2xx envelope | `success: true` | `status: "success"` (H05, same as every ERP endpoint) | POS (required) |
+| 2xx envelope | `success: true` | `status: "success"` (H05, same as every ERP endpoint) | POS (required; recommendation, waits for the user) |
 | `details[].path` | string | array, `["lines", 2, "fg_code"]` | POS (optional; without it the POS shows "HTTP 422") |
 | Body too large | 400 `INVALID_INPUT` | 413 `PAYLOAD_TOO_LARGE` | none in practice: POS splits at 200 lines |
 | Idempotency scope | `"pos:" + source.brand` | the client of the API key | none |
