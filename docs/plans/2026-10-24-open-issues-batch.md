@@ -152,3 +152,9 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | task | T5 | claude:claude-opus-5-5 | 5b1c9b71 → 0a183747 | newer other group (RED 1 fail); file 3 runs 28 pass each | 0 | cause: unfiltered list, not order; no lesson |
 | task | T6 | claude:claude-opus-5-5 | 0a183747 → e5e9a505 | RM adjust UTC test on `Asia/Jakarta` DB (RED drift 7 h → 28 pass); scan 0 lines; API tsc exit 0 | 0 | 73 edits, 18 files; no lesson |
 | task | T7 | claude:claude-opus-5-5 | e5e9a505 → 6ff8d868 | `bun test src/test/conventions/r010.test.ts` (RED missing module → 3 pass); `check:conventions` 0 error; old `stock-ledger.ts` → 2 R010 errors | 0 | no lesson |
+| task | T8 | claude:claude-opus-5-5 | 6ff8d868 → a97bb715 | L005 grep `R001–R009` → 0 left | 0 | no lesson |
+| security | – | claude:claude-opus-5-5 | a97bb715 | backend-security-review | 0 | `docs/reviews/2026-10-24-open-issues-batch-security.md`, 0 findings, Status PASS |
+| code | – | codex:gpt-6-luna | a97bb715 | CODE r1, slices A and B | 0 | `…-code-branch-r1-A.md` REVISE F1 rejected with evidence + guard test; `…-code-branch-r1-B.md` APPROVED |
+| incident | – | claude:claude-opus-5-5 | a97bb715 → 123772c1 | `bun test r010.test.ts` started while the full API suite ran | 1 | full suite 5 fail (amend, reject); both files 61 pass alone; lesson L031 guard extended in `feature-execute` (123772c1, a7ab1d10) |
+| code | – | codex:gpt-6-luna | 123772c1 | CODE r2 on fix diff | 0 | `…-code-branch-r2.md` APPROVED |
+| verify | – | claude:claude-opus-5-5 | 123772c1 / 9bce0ac9 | `bun run test` alone (123772c1); `backend-verify --skip test` (9bce0ac9); web `test:ui` stock-condition, `test:logic` inventory | 0 | 3990 pass; bun, prisma, migrate, conventions, arch, typecheck, shared, parity, web, security ✅; web 5 + 267 pass |
