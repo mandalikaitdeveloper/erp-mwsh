@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import {
   PurchaseApprovalCorrectionFieldEnumSchema,
@@ -24,12 +25,10 @@ export const RequestPurchaseOrderApproveSchema = z.object({
 export type RequestPurchaseOrderApproveDTO = z.input<typeof RequestPurchaseOrderApproveSchema>;
 
 // Precision rules mirror po.schema.ts (cannot import it: po.schema imports this file).
-const hasPrecision = (scale: number) => (value: number): boolean =>
-  Math.abs(value * scale - Math.round(value * scale)) < 1e-8;
-const CorrectionQuantity = z.number().finite().min(0.01).max(1_000_000_000).refine(hasPrecision(100), "Maksimal 2 angka desimal");
-const CorrectionMoney = z.number().finite().min(0).max(1_000_000_000).refine(hasPrecision(100), "Maksimal 2 angka desimal");
+const CorrectionQuantity = z.number().finite().min(0.01).max(1_000_000_000).refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
+const CorrectionMoney = z.number().finite().min(0).max(1_000_000_000).refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 const CorrectionPositiveMoney = CorrectionMoney.refine((value) => value > 0, "Nominal wajib lebih dari 0");
-const CorrectionPercent = z.number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100").refine(hasPrecision(100), "Maksimal 2 angka di belakang koma");
+const CorrectionPercent = z.number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100").refine(hasMaxDecimals(2), "Maksimal 2 angka di belakang koma");
 const CorrectionSortOrder = z.number().int().min(0).max(19);
 const CorrectionNote = z.string().trim().min(1).max(500).nullable().optional();
 
