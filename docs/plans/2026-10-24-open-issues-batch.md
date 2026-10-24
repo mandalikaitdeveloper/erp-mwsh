@@ -33,11 +33,12 @@ Design note:
 - **#137 flaky test.** `settings.service.test.ts:305` reads `items[0]` of an unfiltered list. The
   list order already has an `id` tie-breaker (`settings.service.ts:401`), so the cause is a group
   from another test file, not the order. Fix: filter the list with `search: PREFIX`.
-- **#147 raw `NOW()`.** 45 bare `NOW()` in 15 production files write `timestamp without time zone`
-  in the session zone. Storage stays UTC (user decision 2026-10-24: ERP serves WIB, WITA, and WIT
-  users; the UI converts to the browser zone). Fix: `NOW() AT TIME ZONE 'UTC'`, the pattern the
-  `qc` module already uses. Add convention rule R010 that rejects a bare `NOW()` in `apps/api/src`
-  outside tests. See N3.
+- **#147 raw `NOW()`.** 61 lines with a bare `NOW()` or `now()` in 18 production files write
+  `timestamp without time zone` in the session zone (inventory in N5). Storage stays UTC (user
+  decision 2026-10-24: ERP serves WIB, WITA, and WIT users; the UI converts to the browser zone).
+  Fix: `NOW() AT TIME ZONE 'UTC'`, the pattern the `qc` module already uses. Add convention rule
+  R010 that rejects `now()` in any letter case, `CURRENT_TIMESTAMP`, and `LOCALTIMESTAMP` without
+  `AT TIME ZONE 'UTC'` in `apps/api/src` outside tests. See N3.
 
 Codebase findings:
 - Exists: `UnitPriceSchema` round-trip rule (`packages/shared/src/lib/unit-price.ts:12`);
@@ -46,8 +47,8 @@ Codebase findings:
   (`apps/api/src/test/rbac/lock-wait.service.test.ts:30`); `NOW() AT TIME ZONE 'UTC'` in
   `qc/attachment`, `qc/handover`, `qc/issue`.
 - Reuse: the round-trip rule for #144; `takeLock` and the lock-wait pattern for #133.
-- Affected: shared purchase, approval, forecast, FG stock schemas; `user.service.ts`; 15 raw-SQL
-  files; `apps/api/scripts/check-conventions.ts`.
+- Affected: shared purchase, approval, forecast, FG stock schemas; `user.service.ts`; 18 raw-SQL
+  files (N5); `apps/api/scripts/check-conventions.ts`.
 - Not found: a shared decimal-places helper (five local copies of the correct rule exist).
 - Local check: dev DB session zone `UTC`, test DB `Asia/Jakarta`, so the test DB reproduces #147.
 
@@ -60,8 +61,8 @@ Codebase findings:
 | T3 | be | tests | `apps/api/src/test/forecast/rm/rm-issuance-order.test.ts` | `bug-fix`, `backend-testing` | T04, T06 | `cd apps/api && NODE_ENV=test bun test --serial src/test/forecast/rm/rm-issuance-order.test.ts src/test/inventory/rm/stock` 3 fail first (reproduced), then 0 fail | – |
 | T4 | be | service | `apps/api/src/modules/application/user/user.service.ts`, `apps/api/src/test/user/user.service.test.ts` | `bug-fix`, `backend-auth`, `backend-database`, `backend-testing` | D03, D14, S05, T03, T07 | per function a held-lock race test (`RBAC_GRANT` held, a system Role committed to the target, then release → 403 and the Account unchanged) fails first; then `cd apps/api && NODE_ENV=test bun test --serial src/test/user src/test/rbac` passes | – |
 | T5 | be | tests | `apps/api/src/test/forecast/settings/settings.service.test.ts` | `bug-fix`, `backend-testing` | T05, T06 | a group with a newer `updated_at` from another prefix makes the old assertion fail first (deterministic); then `cd apps/api && NODE_ENV=test bun test --serial src/test/forecast/settings/settings.service.test.ts` passes 3 times in a row | – |
-| T6 | be | service | the 15 files with bare `NOW()` (list in the change brief scope), `apps/api/src/test/lib/stock-ledger.test.ts` or the nearest existing test of one writer | `bug-fix`, `backend-database`, `backend-testing` | D04, T03, T04 | on the `Asia/Jakarta` test DB, one raw-SQL writer stores `updated_at` within 1 minute of `new Date()` read through Prisma (fails first by 7 h); then `bun run --cwd apps/api test` passes | – |
-| T7 | be | tests | `apps/api/scripts/check-conventions.ts`, `apps/api/src/test/conventions/r010.test.ts` | `backend-dev-flow`, `backend-testing` | R010 (new), T05 | `r010.test.ts` flags a fixture with bare `NOW()` and accepts `NOW() AT TIME ZONE 'UTC'` and test files; `bun run --cwd apps/api check:conventions` 0 violations after T6 | T6 |
+| T6 | be | service | the 18 files in N5, `apps/api/src/test/lib/stock-ledger.test.ts` or the nearest existing test of one writer | `bug-fix`, `backend-database`, `backend-testing` | D04, T03, T04 | on the `Asia/Jakarta` test DB, one raw-SQL writer stores `updated_at` within 1 minute of `new Date()` read through Prisma (fails first by 7 h); then the case-insensitive scan in N5 returns 0 lines outside tests; `bun run --cwd apps/api test` passes | – |
+| T7 | be | tests | `apps/api/scripts/check-conventions.ts`, `apps/api/src/test/conventions/r010.test.ts` | `backend-dev-flow`, `backend-testing` | R010 (new), T05 | `r010.test.ts` flags fixtures with `NOW()`, `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, and accepts `NOW() AT TIME ZONE 'UTC'`, `Date.now()`, and test files; `bun run --cwd apps/api check:conventions` 0 violations after T6 | T6 |
 | T8 | docs | docs | `apps/api/docs/application/inventory/fg/stock/README.md`, `apps/api/docs/DATABASE.md`, `.agents/skills/backend-dev-flow/references/rules.md` (R010 row), this plan's ledger, `docs/reviews/2026-10-24-open-issues-batch-security.md` | `module-documentation` | – | FG adjust `qty` max documented; raw SQL timestamp rule documented; `bun run check:security` | T1–T7 |
 
 Notes:
@@ -73,10 +74,25 @@ Notes:
   `status: "SUSPENDED"` guard on `deleteMany`. The pre-transaction `fetchManageable` stays as the
   fast 404/403 path.
 - N3: Session-level `TimeZone=UTC` on the `pg` pool was rejected: a connection pooler can refuse the
-  `options` startup parameter [Guessing], and it hides the rule from the SQL. Column defaults
-  (`DEFAULT CURRENT_TIMESTAMP`) on raw `INSERT` that omit a timestamp are out of scope; the
-  production session zone must stay UTC (recorded in `DATABASE.md`).
+  `options` startup parameter [Guessing], and it hides the rule from the SQL. Raw `INSERT` that
+  omits a defaulted timestamp column: none found (scan of every `INSERT INTO` column list in
+  `apps/api/src` against the `@default(now())` columns of `schema.prisma`, 2026-10-24). Prisma
+  writes are correct in any session zone (#147 evidence). After T6 and T7 the application writes
+  no longer depend on the production session zone, so the production `SHOW timezone;` check is
+  not a blocker. It stays as an optional read-only check for manual SQL; owner: the user.
 - N4: T8 touches `.agents/skills/` (one rule row). The reviewer covers it (flow §2.0).
+- N5: #147 inventory, from `grep -rniE "\bnow\(\)" apps/api/src`, excluding `/test/`, `Date.now()`,
+  and `AT TIME ZONE` (count = lines): `lib/stock-ledger.ts` 2; under
+  `modules/application/`: `forecast/internal/forecast.mutation.shared.ts` 8,
+  `forecast/internal/forecast.run.shared.ts` 4, `forecast/recipe/import/bulk/bulk.upsert.ts` 3,
+  `forecast/rm/internal/rm-forecast.mutation.shared.ts` 1, `forecast/rm/internal/rm-forecast.run.shared.ts` 4,
+  `forecast/settings/settings.service.ts` 5, `inventory/fg/import/bulk/bulk.upsert.ts` 3,
+  `inventory/issuance/fg/import/bulk/bulk.upsert.ts` 2, `inventory/issuance/fg/issuance.service.ts` 2,
+  `inventory/issuance/rm/import/bulk/bulk.upsert.ts` 2, `inventory/issuance/rm/issuance.service.ts` 2,
+  `inventory/rm/import/bulk/bulk.upsert.ts` 4, `purchase/internal/purchase.coverage.shared.ts` 2,
+  `purchase/po/amend/amend.service.ts` 2, `purchase/po/po.service.ts` 5,
+  `purchase/po/receipt/receipt.service.ts` 9, `rbac/position/position.service.ts` 1. Total 61.
+  `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `CURRENT_DATE`: 0 in production SQL.
 
 ## Ownership
 
