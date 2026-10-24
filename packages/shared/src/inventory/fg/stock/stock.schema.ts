@@ -27,7 +27,7 @@ export const RequestAdjustFGStockSchema = z.strictObject({
   location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
   period_month: PeriodMonthSchema.optional(),
   mode: z.enum(["IN", "OUT"]),
-  qty: z.number().int().positive("Qty harus > 0"),
+  qty: z.number().int().positive("Qty harus > 0").max(1_000_000_000, "Qty maksimal 1.000.000.000"),
   reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
   idempotency_key: z.uuid("Idempotency key harus UUID"),
 });

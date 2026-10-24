@@ -128,7 +128,7 @@ Inline run: one session writes every path, in task order. No parallel tracks.
 - Parallel executors: none
 - Code reviewer: codex:gpt-6-luna (effort medium)
 - Review cap: 2 (Standard, flow §7)
-- Finish: stop before push
+- Finish: push + PR (user, 2026-10-24 12:04: "kerjakan sampai approved dan selesai mau ke PR"; was: stop before push)
 - GitHub tracking: no
 - Team mode: solo
 - Contract SHA: n/a (inline, no frontend track)
