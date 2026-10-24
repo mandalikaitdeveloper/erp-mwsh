@@ -20,6 +20,7 @@ import {
 import { concurrentPercentageSaves } from "./settings.race-fixture.js";
 
 const PREFIX = "FG-SET-SVC-";
+const OTHER_GROUP = "FG-SET-OTHER-GROUP";
 const ACTOR = "forecast-settings-service@test.local";
 const ALL_PERMISSIONS = {
     canManageStructure: true,
@@ -37,6 +38,7 @@ async function cleanup(): Promise<void> {
         data: { forecast_group_id: null, forecast_role: null },
     });
     await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
+    await prisma.forecastGroup.deleteMany({ where: { name_key: OTHER_GROUP.toLowerCase() } });
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fg-set-svc-" } } });
@@ -303,7 +305,11 @@ describe("forecast settings group aggregate", () => {
 
         const group = await createGroup(data, ALL_PERMISSIONS, ACTOR);
          expect(group.members.map((member) => member.reference_distribution_percentage)).toEqual([35, 0]);
-        expect((await listGroups({ page: 1, take: 25 })).items[0]).toMatchObject({
+        // #137: a group from another test file can sort first; this one is newer and outside PREFIX.
+        await prisma.forecastGroup.create({
+            data: { name: OTHER_GROUP, name_key: OTHER_GROUP.toLowerCase(), updated_at: new Date(Date.now() + 60_000) },
+        });
+        expect((await listGroups({ page: 1, take: 25, search: PREFIX })).items[0]).toMatchObject({
             id: group.id,
             member_count: 2,
              totals: { edar: 100, acuan: 35 },
