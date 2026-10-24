@@ -472,7 +472,7 @@ export const processRmRunChunk = async ({
         SELECT rm_id, month, year, trend, 'DRAFT'::"ForecastStatus",
                base_forecast, final_forecast, model_used, system_ratio, additional_ratio,
                forecast_for, generated_in, is_actionable, absolute_error, mape, need_produce,
-               ${actorEmail}, now(), now()
+               ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
         FROM input
         ON CONFLICT (rm_id, month, year) DO UPDATE SET
             trend            = EXCLUDED.trend,
@@ -488,7 +488,7 @@ export const processRmRunChunk = async ({
             mape             = EXCLUDED.mape,
             need_produce     = EXCLUDED.need_produce,
             updated_by       = EXCLUDED.updated_by,
-            updated_at       = now()
+            updated_at       = NOW() AT TIME ZONE 'UTC'
         WHERE "rm_forecasts".status <> 'FINALIZED'
         RETURNING rm_id, month, year
     `;
@@ -532,7 +532,7 @@ export const processRmRunChunk = async ({
             )
             SELECT rm_id, month, year, mean_absolute_error, safety_stock_quantity,
                    safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
-                   total_forecast, need_produce, additional_ratio, now(), now()
+                   total_forecast, need_produce, additional_ratio, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM input
             ON CONFLICT (rm_id, month, year) DO UPDATE SET
                 mean_absolute_error   = EXCLUDED.mean_absolute_error,
@@ -543,7 +543,7 @@ export const processRmRunChunk = async ({
                 avg_forecast          = EXCLUDED.avg_forecast,
                 total_forecast        = EXCLUDED.total_forecast,
                 need_produce          = EXCLUDED.need_produce,
-                updated_at            = now()
+                updated_at            = NOW() AT TIME ZONE 'UTC'
         `;
     }
 

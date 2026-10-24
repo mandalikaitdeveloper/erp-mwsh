@@ -118,7 +118,7 @@ const applyPendingRecipeGroups = async (
       const description = mode === "append" && previous && previous.item_count > 0
         ? previous.description
         : group.description;
-      return Prisma.sql`(${fgId},${description},${actorEmail},NOW(),NOW())`;
+      return Prisma.sql`(${fgId},${description},${actorEmail},NOW() AT TIME ZONE 'UTC',NOW() AT TIME ZONE 'UTC')`;
     });
     for (let offset = 0; offset < headerValues.length; offset += 500) {
       await tx.$executeRaw(Prisma.sql`
@@ -127,7 +127,7 @@ const applyPendingRecipeGroups = async (
         ON CONFLICT (fg_id) DO UPDATE SET
           description = EXCLUDED.description,
           updated_by = EXCLUDED.updated_by,
-          updated_at = NOW()
+          updated_at = NOW() AT TIME ZONE 'UTC'
       `);
     }
 
@@ -151,7 +151,7 @@ const applyPendingRecipeGroups = async (
     const itemTuples = items.map((item, index) => {
       const id = allocated[index]?.id;
       if (id === undefined) throw new Error("Alokasi urutan bahan gagal");
-      return Prisma.sql`(${id},${item.fg_id},${item.rm_id},${item.quantity}::numeric,${item.use_size_calc},NOW(),NOW())`;
+      return Prisma.sql`(${id},${item.fg_id},${item.rm_id},${item.quantity}::numeric,${item.use_size_calc},NOW() AT TIME ZONE 'UTC',NOW() AT TIME ZONE 'UTC')`;
     });
     for (let offset = 0; offset < itemTuples.length; offset += 500) {
       await tx.$executeRaw(Prisma.sql`

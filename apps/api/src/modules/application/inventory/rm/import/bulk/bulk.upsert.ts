@@ -144,7 +144,7 @@ export async function bulkUpsertRawMaterials(
                 raw_mat_categories_id = CAST(v.cat_id AS INTEGER),
                 is_others             = COALESCE(CAST(v.is_others AS BOOLEAN), raw_materials.is_others),
                 updated_by            = v.updated_by,
-                updated_at            = NOW(),
+                updated_at            = NOW() AT TIME ZONE 'UTC',
                 deleted_at            = NULL
             FROM (VALUES ${Prisma.join(updateValues)})
                 AS v(slug, barcode, name, min_stock, unit_id, cat_id, is_others, updated_by)
@@ -204,7 +204,7 @@ export async function bulkUpsertRawMaterials(
                         raw_materials.is_others
                     ),
                     updated_by            = EXCLUDED.updated_by,
-                    updated_at            = NOW(),
+                    updated_at            = NOW() AT TIME ZONE 'UTC',
                     deleted_at            = NULL
                 RETURNING id, barcode
             `;
@@ -300,7 +300,7 @@ export async function bulkUpsertSupplierMaterials(
             min_buy      = EXCLUDED.min_buy,
             lead_time    = EXCLUDED.lead_time,
             is_preferred = TRUE,
-            updated_at   = NOW()
+            updated_at   = NOW() AT TIME ZONE 'UTC'
     `;
 }
 
@@ -335,6 +335,6 @@ export async function bulkUpsertRMForecastParams(
         VALUES ${Prisma.join(paramValues)}
         ON CONFLICT (rm_id) DO UPDATE SET
             z_value    = EXCLUDED.z_value,
-            updated_at = NOW()
+            updated_at = NOW() AT TIME ZONE 'UTC'
     `;
 }

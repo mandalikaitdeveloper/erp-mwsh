@@ -660,7 +660,7 @@ async function persistGroup(
                 "reference_distribution_percentage" = "v"."reference_distribution_percentage",
                 "distribution_percentage" = "v"."distribution_percentage",
                 "safety_percentage" = "v"."safety_percentage",
-                "updated_at" = NOW()
+                "updated_at" = NOW() AT TIME ZONE 'UTC'
             FROM (
                 SELECT *
                 FROM unnest(
@@ -1022,7 +1022,7 @@ export async function confirmBootstrap(
                     "reference_distribution_percentage" = "v"."reference_distribution_percentage",
                     "distribution_percentage" = "v"."distribution_percentage",
                     "safety_percentage" = "v"."safety_percentage",
-                    "updated_at" = NOW()
+                    "updated_at" = NOW() AT TIME ZONE 'UTC'
                 FROM (
                     SELECT *
                     FROM unnest(
@@ -1202,7 +1202,7 @@ export async function updatePercentages(
                 SET
                     "value" = "v"."value",
                     "updated_by" = "v"."updated_by",
-                    "updated_at" = NOW()
+                    "updated_at" = NOW() AT TIME ZONE 'UTC'
                 FROM (
                     SELECT *
                     FROM unnest(
@@ -1232,7 +1232,7 @@ export async function updatePercentages(
                     "created_at",
                     "updated_at"
                 )
-                SELECT "year", "month", "value", "updated_by", NOW(), NOW()
+                SELECT "year", "month", "value", "updated_by", NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
                 FROM unnest(
                     ${inserts.map((entry) => year)}::smallint[],
                     ${inserts.map((entry) => entry.month)}::smallint[],
@@ -1242,7 +1242,7 @@ export async function updatePercentages(
                 ON CONFLICT ("year", "month") DO UPDATE SET
                     "value" = EXCLUDED."value",
                     "updated_by" = EXCLUDED."updated_by",
-                    "updated_at" = NOW()
+                    "updated_at" = NOW() AT TIME ZONE 'UTC'
             `;
 
         const historyRows = changed.map((entry) => ({

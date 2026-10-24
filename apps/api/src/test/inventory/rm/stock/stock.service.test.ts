@@ -235,6 +235,22 @@ describe("stockService.adjust", () => {
         expect(Number(mov!.qty_after)).toBe(10);
     });
 
+    test("stores updated_at in UTC from the raw SQL ledger writer on any session time zone (#147)", async () => {
+        const [setting] = await prisma.$queryRaw<{ zone: string }[]>`SELECT current_setting('TimeZone') AS zone`;
+        const zone = setting?.zone;
+        const key = { rm_stock_period_unique: { rm_id: rmId, location_id: locId, stock_condition: "GOOD" as const, period_month: periodMonth } };
+        // First call inserts the balance row, the second updates it: both raw SQL paths of writeBalances.
+        for (const qty of [10, 5]) {
+            await stockService.adjust(
+                { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty, reason: "UTC check", idempotency_key: crypto.randomUUID() },
+                ACTOR_USER,
+            );
+            const stock = await prisma.rMStock.findUniqueOrThrow({ where: key });
+            const driftMs = Math.abs(stock.updated_at.getTime() - Date.now());
+            expect({ zone, driftUnderOneMinute: driftMs < 60_000 }).toEqual({ zone, driftUnderOneMinute: true });
+        }
+    });
+
     test("first adjust in a new month carries forward the latest earlier month as qty_before", async () => {
         const previousMonth = new Date(Date.UTC(periodMonth.getUTCFullYear(), periodMonth.getUTCMonth() - 1, 1));
         await prisma.rMStock.create({

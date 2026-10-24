@@ -639,7 +639,7 @@ export async function lockPurchaseDocumentSequence(
 ): Promise<number> {
     await tx.$executeRaw(Prisma.sql`
         INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
-        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, 1, now())
+        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, 1, NOW() AT TIME ZONE 'UTC')
         ON CONFLICT (document_type, period_key) DO NOTHING
     `);
     const rows = await tx.$queryRaw<Array<{ next_value: number }>>(Prisma.sql`
@@ -661,7 +661,7 @@ export async function lockPurchaseDocumentSequence(
     const value = row.next_value;
     const updated = await tx.$executeRaw(Prisma.sql`
         UPDATE "purchase_document_sequences"
-        SET next_value = ${value + 1}, updated_at = now()
+        SET next_value = ${value + 1}, updated_at = NOW() AT TIME ZONE 'UTC'
         WHERE document_type = ${documentType}::"PurchaseDocumentType"
           AND period_key = ${periodKey}
           AND next_value = ${value}
@@ -2520,7 +2520,7 @@ async function syncMasterPrices(
     // one statement keeps all selected prices in the same locked update set.
     await tx.$executeRaw(Prisma.sql`
         UPDATE supplier_materials AS sm
-        SET unit_price = v.unit_price, updated_at = NOW()
+        SET unit_price = v.unit_price, updated_at = NOW() AT TIME ZONE 'UTC'
         FROM (VALUES ${Prisma.join(writes)}) AS v(id, unit_price)
         WHERE sm.id = v.id
     `);
@@ -3363,7 +3363,7 @@ export const cancelPurchaseOrder = async (
             );
             await tx.$executeRaw(Prisma.sql`
                 UPDATE "purchase_order_items" AS poi
-                SET cancelled_qty = v.cancelled_qty, updated_at = NOW()
+                SET cancelled_qty = v.cancelled_qty, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(itemRows)}) AS v(id, cancelled_qty)
                 WHERE poi.id = v.id AND poi.po_id = ${po.id}
             `);
@@ -3375,7 +3375,7 @@ export const cancelPurchaseOrder = async (
             );
             await tx.$executeRaw(Prisma.sql`
                 UPDATE "po_work_order_allocations" AS a
-                SET cancelled_qty = v.cancelled_qty, updated_by = ${actorEmail}, updated_at = NOW()
+                SET cancelled_qty = v.cancelled_qty, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(allocationRows)}) AS v(id, cancelled_qty)
                 WHERE a.id = v.id
             `);

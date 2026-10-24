@@ -136,7 +136,7 @@ async function writeBalances(tx: Prisma.TransactionClient, entityType: MovementE
         for (const row of keyRows) {
             if (!row.changed) continue;
             if (row.id === null) {
-                inserts.push(Prisma.sql`(${entityId}, ${locationId}, ${condition}::"StockCondition", ${row.period_month}::date, ${row.qty.toFixed(2)}::numeric, ${row.qty_before.toFixed(2)}::numeric, ${actor}, NOW())`);
+                inserts.push(Prisma.sql`(${entityId}, ${locationId}, ${condition}::"StockCondition", ${row.period_month}::date, ${row.qty.toFixed(2)}::numeric, ${row.qty_before.toFixed(2)}::numeric, ${actor}, NOW() AT TIME ZONE 'UTC')`);
             } else {
                 updates.push(Prisma.sql`(${row.id}::int, ${row.qty.toFixed(2)}::numeric, ${row.qty_before.toFixed(2)}::numeric)`);
             }
@@ -145,7 +145,7 @@ async function writeBalances(tx: Prisma.TransactionClient, entityType: MovementE
     if (updates.length > 0) {
         await tx.$executeRaw`
             UPDATE ${table.stock} AS stock
-            SET qty = changed.qty, qty_before = changed.qty_before, updated_by = ${actor}, updated_at = NOW()
+            SET qty = changed.qty, qty_before = changed.qty_before, updated_by = ${actor}, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM (VALUES ${Prisma.join(updates)}) AS changed(id, qty, qty_before)
             WHERE stock.id = changed.id
         `;
