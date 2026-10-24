@@ -84,10 +84,13 @@ Notes:
   `options` startup parameter [Guessing], and it hides the rule from the SQL. Raw `INSERT` that
   omits a defaulted timestamp column: none found (scan of every `INSERT INTO` column list in
   `apps/api/src` against the `@default(now())` columns of `schema.prisma`, 2026-10-24). Prisma
-  writes are correct in any session zone, defaults included: Prisma fills `@default(now())` in the
-  client. Probe 2026-10-24 on `flamboyan_test` (session `Asia/Jakarta`, rolled back): an
-  `issuanceChannel.create` without `created_at` stored `2026-10-24 04:48:45.568` at UTC
-  `04:48:45.333Z` (#147 evidence agrees). After T6 and T7 the application writes
+  writes are correct in any session zone: for `@default(now())` the Prisma client sends the value,
+  so the column `DEFAULT CURRENT_TIMESTAMP` is not used. The database default itself is wrong on a
+  non-UTC session, so only a raw `INSERT` that omits the column is exposed, and none exists. Probe
+  2026-10-24 on `flamboyan_test` (session `Asia/Jakarta`, one transaction, rolled back, UTC before
+  `04:50:45.151Z`): `issuanceChannel.create` without `created_at` stored `04:50:45.289`; a raw
+  `INSERT` without `created_at` stored `11:50:45.272` (+7 h). R010 cannot see an omitted column;
+  the review checklist covers it (T8, `DATABASE.md`). After T6 and T7 the application writes
   no longer depend on the production session zone, so the production `SHOW timezone;` check is
   not a blocker. It stays as an optional read-only check for manual SQL; owner: the user.
 - N4: T8 touches `.agents/skills/` (one rule row). The reviewer covers it (flow §2.0).
