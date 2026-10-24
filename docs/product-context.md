@@ -105,9 +105,10 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 - Dokumen stok dari POS eksternal (planned,
   `docs/modules/integration/stock-document/`): Integration API v1 menerima
   dokumen stok FG (penjualan, refund, transfer, penerimaan, adjust, opname,
-  saldo awal, write-off) hanya di outlet yang ditugaskan ke client integrasi.
-  Di outlet itu stok FG berubah lewat dokumen client, saldo GOOD boleh negatif,
-  dan import, adjust, serta reject stok FG dari ERP ditolak. Capability ini
+  saldo awal, write-off) di outlet, dari client dengan scope
+  `integration:stock:write`. Posting dokumen boleh membuat saldo GOOD negatif.
+  Plan 2 membatasi tiap client ke outlet yang dipilih di dialog client; di
+  outlet itu import, adjust, serta reject stok FG dari ERP ditolak. Capability ini
   tidak mencakup dokumen gudang, modul transfer, transaksi uang, dan histori
   penjualan forecast. Pengelompokan produk bukan tanggung jawab ERP: katalog FG
   tetap datar, POS mengelompokkan FG dan mencocokkan setiap baris lewat SKU

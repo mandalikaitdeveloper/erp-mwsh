@@ -1,47 +1,40 @@
 # Integration — Stock documents — API
 
 After the contract lock, the source of truth is `@erp/shared`
-(`packages/shared/src/integration/stock-document/`, `packages/shared/src/integration/client/`)
-and the route files. This file lists endpoints, permissions, and error cases. It does not copy
-Zod fields. Error envelope: `apps/api/docs/ERROR_HANDLING.md`. Consumer guide:
-`docs/integration/README.md`; machine contract: `docs/integration/openapi.v1.json` (generated,
-S24).
+(`packages/shared/src/integration/stock-document/`, `packages/shared/src/integration/client/`,
+`packages/shared/src/integration/scope.ts`) and the route files. This file lists endpoints,
+permissions, and error cases. It does not copy Zod fields. Error envelope:
+`apps/api/docs/ERROR_HANDLING.md`. Consumer guide: `docs/integration/README.md`; machine
+contract: `docs/integration/openapi.v1.json` (generated, S24).
 
-## Endpoints
+## New endpoints
 
-| Method | Path | Purpose | Permission / scope | Success | Errors | Status |
+| Method | Path | Purpose | Permission / scope | Success | Errors | Plan |
 |---|---|---|---|---|---|---|
-| POST | `/api/integration/v1/stock-documents` | Apply one stock document (idempotent) | scope `integration:stock:write`; outlet with an active assignment to the client | 200 | 400, 401, 403, 409, 413, 422, 429, 503 | planned |
-| GET | `/api/app/integration-clients/:code/stock-locations` | Active assignments of the client, paged (D10) | `system:integration:read` | 200 | 401, 403, 404, 422 | planned |
-| GET | `/api/app/integration-clients/stock-location-options` | Outlets that can be assigned: not in trash, no active assignment; search and paged | `system:integration:manage` | 200 | 401, 403, 422 | planned |
-| POST | `/api/app/integration-clients/:code/stock-locations` | Assign one outlet (by `outlet_slug`) | `system:integration:manage` | 201 | 401, 403, 404, 409, 422 | planned |
-| DELETE | `/api/app/integration-clients/:code/stock-locations/:outlet_slug` | End the active assignment (`removed_at`) | `system:integration:manage` | 200 | 401, 403, 404, 409 | planned |
+| POST | `/api/integration/v1/stock-documents` | Apply one stock document (idempotent) | scope `integration:stock:write`; plan 2: outlet set on the client | 200 | 400, 401, 403, 409, 413, 422, 429, 503 | 1 |
+| GET | `/api/app/integration-clients/stock-location-options` | Outlets that can be added to a client: not in trash, not held by another client; `search`, `page`, `take` ≤ 100, order outlet `code` then `id` | `system:integration:manage` | 200 | 401, 403, 422 | 2 |
 
-The option route is registered before `/:code` so that `stock-location-options` is never read
-as a client code.
+The option route is registered before `/:code`, so `stock-location-options` is never read as a
+client code.
 
-## List queries
+## Changed endpoints
 
-| Route | Param | Values | Default |
+| Method | Path | Change | Plan |
 |---|---|---|---|
-| `stock-locations` | `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
-| `stock-locations` | order | outlet `code` asc, then assignment `id` (fixed) | — |
-| `stock-location-options` | `search` | code or name, max 100 characters | empty |
-| `stock-location-options` | `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
-| `stock-location-options` | order | outlet `code` asc, then `id` (fixed) | — |
+| POST, PUT | `/api/app/integration-clients`, `/api/app/integration-clients/:code` | `scopes` accepts `integration:stock:write` | 1 |
+| POST, PUT | same | Body accepts `stock_outlet_slugs` (0–500 outlet slugs, the full desired set). Errors: 404 unknown or trashed outlet; 409 `STOCK_LOCATION_ALREADY_ASSIGNED`; 422 outlets without the scope | 2 |
+| GET | `/api/app/integration-clients/:code` (and the POST, PUT answers) | Response adds `stock_outlets` (`slug`, `code`, `name`), at most 500 | 2 |
+| GET | `/api/integration/v1/outlets/{code}/stock` | Without `fg_codes`, lists `qty <> 0`, negative included | 1 |
+| GET | `/api/app/outlet/stock/:slug` | Hides only `qty = 0` by default | 1 |
+| GET | `/api/app/inventory/fg/stock` | Condition filter keeps `qty <> 0` | 1 |
+| POST | `/api/app/inventory/fg/stock/adjust` | 409 `STOCK_LOCATION_INTEGRATION_MANAGED` at an outlet of a client | 2 |
+| POST | `/api/app/inventory/fg/stock/rejects`, `.../rejects/:slug/reverse` | same 409 | 2 |
+| POST | `/api/app/inventory/fg/stock/import/execute` | Rows of an outlet of a client are skipped with a warning | 2 |
+| DELETE | `/api/app/outlet/:slug` | 409 `OUTLET_INTEGRATION_ASSIGNED` while a client holds the outlet | 2 |
+| DELETE | `/api/app/outlet/clean`, `/api/app/inventory/fg/clean` | Keep outlets held by a client and FG with an FG stock movement | 2 |
 
-## Changed behavior of existing endpoints
-
-| Endpoint | Change | Status |
-|---|---|---|
-| FG stock adjust (`inventory/fg/stock`) | 409 `STOCK_LOCATION_INTEGRATION_MANAGED` at an outlet with an active assignment | planned |
-| FG reject create and reverse (`inventory/fg/stock/reject`) | same 409 | planned |
-| FG stock import (`inventory/fg/stock/import`) | row of such an outlet skipped; warning in the job result | planned |
-| FG stock list (`inventory/fg/stock`) | condition filter keeps `qty <> 0` instead of `qty > 0` (BR19) | planned |
-| Outlet soft delete (`outlet`) | 409 `OUTLET_INTEGRATION_ASSIGNED` while an assignment is active | planned |
-| Outlet stock view (`outlet/stock`) | default hides only `qty = 0`; negative rows show (BR19) | planned |
-| Integration outlet stock (`GET /outlets/{code}/stock` without `fg_codes`) | lists `qty <> 0`, negative included (BR19) | planned |
-| FG clean trash, outlet clean trash | keep rows with stock history or assignments (BR17); the response counts them as skipped | planned |
+Unchanged and used by the POS: `GET /api/integration/v1/catalog/finished-goods`,
+`GET /api/integration/v1/catalog/outlets`.
 
 ## `POST /stock-documents`
 
@@ -53,49 +46,41 @@ Request body (names only; types in `@erp/shared`): `document_id`, `kind`, `part`
 `occurred_at`, `recorded_at`, `ref` (`type`, `id`, `number`), `lines[]` (`movement_id`,
 `fg_code`, `qty`, `qty_before`, `qty_after`, `unit_price`, `discount`, `reason`, `flags`,
 `refund_of_movement_id`, `expected_qty`), `tenders[]` (`method`, `amount`), `customer_ref`.
-Unknown fields are ignored (BR15).
+Only `document_id`, `kind`, `location`, `occurred_at`, `lines[].movement_id`,
+`lines[].fg_code`, and `lines[].qty` are required. Unknown fields are ignored (BR15).
 
 Response `200`: `{ "status": "success", "data": { "document_id", "status": "applied" | "replayed", "movement_ids": [...] } }`.
 `movement_ids` lists the line ids in line order, also for lines with a zero delta.
 
 ## Error cases
 
-| Status | `code` | When | Status |
+| Status | `code` | When | Plan |
 |---|---|---|---|
-| 400 | `INVALID_INPUT` | Malformed JSON | planned |
-| 401 | `INTEGRATION_UNAUTHORIZED` | Missing, unknown, revoked, or expired key; a user token (S20) | implemented |
-| 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client suspended | implemented |
-| 403 | `INTEGRATION_FORBIDDEN_SCOPE` | No `integration:stock:write` scope | planned |
-| 409 | `IDEMPOTENCY_CONFLICT` | Same `document_id` with another request hash | planned |
-| 413 | `PAYLOAD_TOO_LARGE` | Body over 512 KB | planned |
-| 422 | `VALIDATION_ERROR` | Schema failure; header differs from `document_id`; more than 200 lines; wrong sign for the kind; `tenders` on another kind; `opening` without `qty_after`; warehouse location; unknown or trashed outlet; outlet without an active assignment to the client; unknown `fg_code`; reused `movement_id`; second opening; period older than 6 months; `occurred_at` more than 10 minutes ahead. `details[]` names each path. | planned |
-| 429 | `RATE_LIMIT_EXCEEDED`, `RATE_LIMIT_BLOCKED` | Over the client limit | implemented |
-| 503 | `INTEGRATION_BUSY` | Database pool full; nothing written; `Retry-After` | planned |
-
-Admin routes:
-
-| Status | `code` | When | Status |
-|---|---|---|---|
-| 404 | `NOT_FOUND` | Unknown client code; outlet slug unknown or in trash; no active assignment to remove | planned |
-| 409 | `STOCK_LOCATION_ALREADY_ASSIGNED` | The outlet already has an active assignment | planned |
-| 409 | `STOCK_LOCATION_NEGATIVE_BALANCE` | Remove while a current FG GOOD balance at the outlet is negative | planned |
-| 422 | `VALIDATION_ERROR` | Body, query, or param schema failure | planned |
+| 400 | `INVALID_INPUT` | Malformed JSON | 1 |
+| 401 | `INTEGRATION_UNAUTHORIZED` | Missing, unknown, revoked, or expired key; a user token (S20) | existing |
+| 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client suspended | existing |
+| 403 | `INTEGRATION_FORBIDDEN_SCOPE` | No `integration:stock:write` scope | 1 |
+| 409 | `IDEMPOTENCY_CONFLICT` | Same `document_id` with another request hash | 1 |
+| 413 | `PAYLOAD_TOO_LARGE` | Body over 512 KB | 1 |
+| 422 | `VALIDATION_ERROR` | Schema failure; header differs from `document_id`; more than 200 lines; warehouse location; unknown or trashed outlet; unknown `fg_code`; reused `movement_id`. Plan 2 adds: outlet not set on the client; wrong sign for the kind; period older than 6 months; `occurred_at` more than 24 hours ahead. `details[]` names each path | 1, 2 |
+| 429 | `RATE_LIMIT_EXCEEDED`, `RATE_LIMIT_BLOCKED` | Over the client limit | existing |
+| 503 | `INTEGRATION_BUSY` | Database pool full; nothing written; `Retry-After` | 1 |
 
 ## Differences from the POS draft `stock-documents.v1.yaml`
 
-| Topic | POS draft | ERP contract | Status |
+| Topic | POS draft | ERP contract | Who adapts |
 |---|---|---|---|
-| 2xx envelope | `success: true` | `status: "success"` (H05, same as every ERP endpoint) | planned |
-| `details[].path` | string, `lines[2].fg_code` | array, `["lines", 2, "fg_code"]` | planned |
-| Body too large | 400 `INVALID_INPUT` | 413 `PAYLOAD_TOO_LARGE` | planned |
-| Idempotency scope | `"pos:" + source.brand` | the client of the API key | planned |
-| Validation before replay | "validates the whole document first" | replay first, then database checks (BR2) | planned |
-| `location.type = warehouse` | accepted | 422 in phase 1 (K4) | planned |
-| Trashed FG | 422 | accepted (K5) | planned |
-| `opening` | delta like any other kind | absolute target before every other document (BR10) | planned |
+| 2xx envelope | `success: true` | `status: "success"` (H05, same as every ERP endpoint) | POS (required) |
+| `details[].path` | string | array, `["lines", 2, "fg_code"]` | POS (optional; without it the POS shows "HTTP 422") |
+| Body too large | 400 `INVALID_INPUT` | 413 `PAYLOAD_TOO_LARGE` | none in practice: POS splits at 200 lines |
+| Idempotency scope | `"pos:" + source.brand` | the client of the API key | none |
+| Validation before replay | "validates the whole document first" | replay first, then database checks (BR2) | none |
+| `location.type = warehouse` | accepted | 422 | none: POS holds unmapped warehouse documents |
+| Trashed FG | 422 | accepted | none |
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-10-23 | New scope `integration:stock:write`; new endpoint `POST /stock-documents`; new admin routes `stock-locations` and `stock-location-options`; new 409 answers at assigned outlets; integration outlet stock list includes negative rows | no (additive; no field changes shape) | [plan](../../../plans/2026-10-23-pos-stock-documents.md) |
+| 2026-10-24 | Scope `integration:stock:write`; `POST /stock-documents`; readers include negative rows | no (additive) | plan 1 |
+| 2026-10-24 | `stock_outlet_slugs` and `stock_outlets` on the client contract; `GET .../stock-location-options`; new 409 answers at outlets of a client | no (additive) | plan 2 |

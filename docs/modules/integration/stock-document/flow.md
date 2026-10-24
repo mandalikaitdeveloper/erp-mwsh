@@ -18,7 +18,7 @@ sequenceDiagram
     else other hash
         A-->>P: 409 IDEMPOTENCY_CONFLICT
     else new document
-        A->>D: one transaction: outlet lock, FG locks, checks, header, lines, postStockEntries
+        A->>D: one transaction: checks, header, postStockEntries
         A->>D: activity log row (after commit)
         A-->>P: 200 applied + movement_ids
     end
@@ -37,114 +37,98 @@ flowchart TD
     R -- same hash --> RP[200 replayed]
     R -- other hash --> C409[409 IDEMPOTENCY_CONFLICT]
     R -- no --> TX[Begin transaction]
-    TX --> L[Lock outlet row FOR SHARE]
-    L --> CH{Active assignment to this client?<br/>FG codes known? period in range?<br/>signs valid?}
+    TX --> L[Plan 2: lock outlet row FOR SHARE]
+    L --> CH{Outlet exists, not in trash,<br/>plan 2: set on this client?<br/>FG codes known?}
     CH -- no --> E422[422 VALIDATION_ERROR, rollback]
-    CH -- yes --> F[Lock every FG row of the document<br/>FOR UPDATE in id order]
-    F --> H[Insert header and lines]
+    CH -- yes --> H[Insert header]
     H -- unique hit on document_id --> RP2[Rollback; answer as replay or 409]
-    H -- unique hit on movement_id or opening --> E422
-    H --> O[Opening lines: compute delta, BR10]
-    O --> P[postStockEntries: nonzero deltas, negative allowed]
-    P --> U[Store applied_delta and stock_movement_id per line]
-    U --> CM[Commit, activity log, 200 applied]
+    H --> P[postStockEntries: nonzero lines, FG locks in id order,<br/>key per line, negative allowed]
+    P -- unique hit on movement_id --> E422
+    P --> CM[Commit, activity log, 200 applied]
 ```
 
-- Replay comes before every database check (BR2). A resend after a timeout therefore gets `replayed`, never a 422 for its own `movement_id`.
-- The FG rows are locked before any insert with an FG foreign key. The FK check would otherwise take `KEY SHARE` on those rows first, and two documents with the same FG could deadlock at the `FOR UPDATE` in `stock-ledger.ts:99`.
+- Replay comes before every database check (BR2). A resend after a timeout gets `replayed`, never a 422 for its own `movement_id`.
+- `stock_movements` has no foreign key to `finish_goods`, and the header has none to the outlet. No `KEY SHARE` lock comes before the FG lock, so two documents with the same FG cannot deadlock.
 
 ## Kinds
 
-| Kind | Line `qty` | Balance effect at the outlet | `tenders` | Status |
-|---|---|---|---|---|
-| `sale` | < 0 | − | allowed | planned |
-| `refund` | > 0 | + | allowed | planned |
-| `transfer_out` | < 0 | − (source outlet) | not allowed | planned |
-| `transfer_in` | ≥ 0 (what arrived) | + (destination outlet) | not allowed | planned |
-| `transfer_cancel` | > 0 | + (source outlet) | not allowed | planned |
-| `receipt` | > 0 | + | not allowed | planned |
-| `adjust` | any (delta) | ± | not allowed | planned |
-| `count` | any (counted − expected) | ± | not allowed | planned |
-| `opening` | ignored; `qty_after` required | set to `qty_after` (BR10) | not allowed | planned |
-| `write_off` | < 0 | − | not allowed | planned |
-
-A transfer between two outlets is two documents with the same `ref.id`: `transfer_out` at the source and `transfer_in` at the destination. Both outlets must be assigned to the client. Each document applies on its own (BR13).
-
-The movement `type` is `OUT` for a negative delta and `IN` for a positive one, as `postStockEntries` sets it today. `reason` holds the kind.
-
-## Opening (cutover)
-
-Contract with the client: the `opening` target is the client balance at its baseline. Every other document of that outlet and FG happened after the baseline.
-
-1. The admin assigns the outlet to the client. ERP import, adjust, and reject stop at that outlet (BR5).
-2. The client sends one `opening` document per outlet, in parts of at most 200 lines.
-3. For each opening line, under the FG lock, ERP computes:
-   - `base` = the FG GOOD balance at the opening period, minus the `applied_delta` of every non-opening line of that outlet and FG with a period at or before the opening period;
-   - `delta` = `qty_after − base`.
-4. ERP posts `delta`. A zero delta writes no movement.
-5. A second `opening` for the same outlet and FG answers 422. Later corrections use `adjust` or `count`.
-
-The result does not depend on arrival order. Example in one month: ERP 42, opening target 50, sale −1.
-
-| Order | After the first document | After the second document |
+| Kind | Balance effect at the outlet | Plan 2 sign check (zero always allowed) |
 |---|---|---|
-| opening, then sale | base 42, delta +8 → 50 | 49 |
-| sale, then opening | 41 | base 41 − (−1) = 42, delta +8 → 49 |
+| `sale` | − | `qty ≤ 0` |
+| `refund` | + | `qty ≥ 0` |
+| `transfer_out` | − (source outlet) | `qty ≤ 0` |
+| `transfer_in` | + (destination outlet, what arrived) | `qty ≥ 0` |
+| `transfer_cancel` | + (source outlet) | `qty ≥ 0` |
+| `receipt` | + | `qty ≥ 0` |
+| `adjust` | ± (delta) | any |
+| `count` | ± (counted − expected) | any |
+| `opening` | ± (POS live − POS ledger sum, BR10) | any |
+| `write_off` | − | `qty ≤ 0` |
 
-A sale in a later month does not change the opening period balance, so it is not subtracted.
+Plan 1 posts every line as sent. The movement `type` is `OUT` for a negative delta and `IN` for a positive one; `reason` holds the kind. A transfer between two outlets is two documents with the same `ref.id`.
 
-## Assignment and the single writer
+## Cutover runbook
+
+Run it once per outlet before the POS relay sends its first document. Until plan 2, step 4 is an operating rule.
+
+1. ERP: create client `pos_<brand>` with the scopes "Katalog (baca)", "Stok outlet (baca)", and "Dokumen stok (tulis)". Create the API key and hand it over through a secret channel.
+2. POS: map the outlets before the first catalog pull, import the SKU mapping, and leave the warehouses unmapped.
+3. ERP: run an FG stock import with QTY 0 for every FG with a balance at the outlet, in the current month. The import sets only that month and does not move a later month, so no later month may hold a row. Months before it keep their old rows plus the POS deltas; only the current balance is exact.
+4. ERP: stop FG import, adjust, and reject at that outlet from now on.
+5. POS: switch on the relay. The backlog (`opening` and every later document) may arrive in any order.
+6. Check: `GET /outlets/{code}/stock` equals the POS live stock per FG.
+
+Why it is correct: after step 3 the outlet balance is 0. Every POS document adds its delta. The POS `opening` line is `live − ledger sum` at its baseline, so the sum of all POS deltas equals the POS live stock. Deltas commute, so the arrival order does not matter (BR10, AC4).
+
+## Plan 2: outlets of a client
 
 ```mermaid
 stateDiagram-v2
     [*] --> ERP_writes: outlet exists
-    ERP_writes --> Client_writes: assign (system:integration:manage)
-    Client_writes --> ERP_writes: remove (no current negative GOOD balance)
+    ERP_writes --> Client_writes: admin adds the outlet in the client dialog
+    Client_writes --> ERP_writes: admin removes it, or unticks the scope
 ```
 
-| Transition | Who | Guard | Side effects | Status |
-|---|---|---|---|---|
-| assign | Integration admin | Outlet exists and is not in trash; no active assignment (partial unique → 409) | New row; activity log `CREATE` | planned |
-| remove | Integration admin | No current FG GOOD balance at the outlet is negative (BR6) | `removed_at`, `removed_by` set; activity log `DELETE` | planned |
+The client dialog sends `scopes` and `stock_outlet_slugs` with the existing `PUT /api/app/integration-clients/:code`. In one transaction the service:
+1. checks that the outlets exist and are not in trash (404), and that the scope is ticked when the list is not empty (422);
+2. locks the outlet rows that change, `FOR UPDATE` in id order;
+3. inserts the new assignments (unique `outlet_id` → 409 `STOCK_LOCATION_ALREADY_ASSIGNED` with the outlet code) and deletes the removed ones;
+4. updates the client and writes one activity log row that names the added and removed outlets.
+
+The plan 2 migration assigns every outlet that already has a document from the POS client. So the relay does not start to fail with 422 after the deploy.
 
 While a client writes an outlet:
 - FG stock import skips each row of that outlet with a warning in the job result.
 - FG adjust and FG reject answer 409 `STOCK_LOCATION_INTEGRATION_MANAGED`.
-- Moving the outlet to trash answers 409 `OUTLET_INTEGRATION_ASSIGNED`.
-- A posting may make the FG GOOD balance negative (BR11).
-
-After a removal, negative rows of earlier months stay valid: the trigger accepts any outlet with an assignment row. A new ERP posting that would leave a balance negative still fails with `STOCK_INSUFFICIENT`, as today.
+- Moving the outlet to trash answers 409 `OUTLET_INTEGRATION_ASSIGNED`; outlet clean skips it.
 
 ## Lock order
 
 The order extends the contract in `apps/api/src/lib/stock-ledger.ts:46`. Every path takes the locks in this order:
 
 1. Domain and document locks.
-2. The location row: a warehouse `FOR SHARE` (existing), or an outlet `FOR SHARE` (new) by each writer that checks the assignment. Assign, remove, and outlet soft delete take the outlet row `FOR UPDATE`.
-3. Every FG row of the posting `FOR UPDATE` in id order, before any insert that has an FG foreign key.
+2. Plan 2: the outlet row, `FOR SHARE` by each writer that checks the assignment; `FOR UPDATE` by a client update that changes it and by an outlet delete. Warehouses keep their existing `FOR SHARE`.
+3. Every FG row of the posting `FOR UPDATE` in id order (existing in `postStockEntries`).
 4. The balance rows in entity, location, condition, month order.
 
-An assignment change and a posting at the same outlet therefore never both commit, and two documents never deadlock on an FG row.
-
-FG clean trash follows the same order: it locks the FG rows (step 3) before it reads the movement history. Every FG writer (import, adjust, reject, QC handover, stock documents) holds the FG row lock while it writes a movement. So clean either waits and then sees the new movement, or deletes the FG before the writer starts; the writer then finds no FG and fails.
+Plan 2 FG clean trash follows the same order. It keeps its existing lock on every forecast row of the trashed FG (all statuses, `fg.service.ts:497`), then locks the trashed FG rows, then reads the FINALIZED forecasts and the movement history, then deletes only FG without either. Every FG writer holds the FG row lock while it writes a movement, so clean never misses a parallel movement.
 
 ## Jobs and cross-module calls
 
-| Name | Caller → callee | Trigger | Lock / idempotency key | Retry | Status |
-|---|---|---|---|---|---|
-| Post a document | integration `stock-document` service → `postStockEntries` (`src/lib/stock-ledger.ts`) | `POST /stock-documents` | outlet `FOR SHARE`, FG `FOR UPDATE`; `(client_id, document_id)`, `(client_id, movement_id)` | POS relay retries until a 2xx | planned |
-| Ledger options | `postStockEntries` gains an idempotency key per entry, a batch insert of movements, and a negative-balance option (string union, G09) | each posting | unchanged | — | planned |
-| Writer guard | inventory FG import, adjust, reject → read `integration_stock_locations` (direct query, no service import, A02) | each FG write at an outlet | outlet `FOR SHARE` | — | planned |
-| Outlet guards | outlet soft delete → active assignment (409); outlet clean → skip outlets with an assignment row or a document | delete, clean trash | outlet `FOR UPDATE`; FK `Restrict` | — | planned |
-| FG clean guard | inventory FG clean → in one transaction: lock every forecast row of the trashed FG, all statuses (existing, `fg.service.ts:497`), then every trashed FG row `FOR UPDATE` in id order, then read the FINALIZED forecasts (existing), the movement history (batch query on `[entity_type, entity_id]`), and the document lines, then delete only FG without any of them | clean trash | FG `FOR UPDATE` (lock order step 3); FK `Restrict` | — | planned |
-| Negative check on remove | integration-client service → read the current `fg_stocks` rows of the outlet | remove assignment | outlet `FOR UPDATE` | — | planned |
-| Readers | integration outlet stock, outlet stock view, FG stock list → `qty <> 0` instead of `qty > 0` (BR19); forecast opening stock unchanged | each read | — | — | planned |
+| Name | Caller → callee | Trigger | Lock / idempotency key | Plan |
+|---|---|---|---|---|
+| Post a document | integration `stock-document` service → `postStockEntries` (`src/lib/stock-ledger.ts`) | `POST /stock-documents` | FG `FOR UPDATE`; `(client_id, document_id)`; `(idempotency_scope, idempotency_key)` per line | 1 |
+| Ledger options | `postStockEntries` gains an idempotency key per entry and a negative-balance option (string union, G09); zero lines are filtered by the caller | each posting | unchanged | 1 |
+| Readers | integration outlet stock, outlet stock view, FG stock list → `qty <> 0` (BR19) | each read | — | 1 |
+| Outlets of a client | integration-client update → `integration_stock_locations` | `PUT /api/app/integration-clients/:code` | outlet `FOR UPDATE` | 2 |
+| Writer guard | inventory FG import, adjust, reject → read `integration_stock_locations` (direct query, A02) | each FG write at an outlet | outlet `FOR SHARE` | 2 |
+| Outlet guards | outlet soft delete (409); outlet clean (skip) | delete, clean trash | outlet `FOR UPDATE`; FK `Restrict` | 2 |
+| FG clean guard | inventory FG clean → skip FG with an FG stock movement | clean trash | forecast rows, then FG `FOR UPDATE` | 2 |
 
 No BullMQ job. The request is synchronous (J02).
 
 ## Effects on other modules
 
-- Forecast: the opening stock sums FG GOOD of every location (`forecast.stock.shared.ts:12-34`). POS sales now lower it within minutes, not at the next monthly import. A negative outlet balance lowers it too.
-- Integration outlet stock and the outlet stock view show the live balance of assigned outlets, negative included (BR19).
-- K4 risk: goods that arrive at an outlet (`transfer_in`) stay in the source ERP warehouse until its next import or adjust. The forecast counts them twice in that window.
+- Forecast: the opening stock sums FG GOOD of every location (`forecast.stock.shared.ts:12-34`). POS sales now lower it within minutes. A negative outlet balance lowers it too.
+- K4 risk: goods that arrive at an outlet (`transfer_in`) stay in the source ERP warehouse until its next import or adjust, so the forecast counts them twice in that window.
 - Known limit: readers take the UTC month as "current". From 00:00 to 07:00 Jakarta on the first day of a month, they read the previous month row.
