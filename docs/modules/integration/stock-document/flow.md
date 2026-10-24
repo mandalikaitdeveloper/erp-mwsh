@@ -133,7 +133,7 @@ Plan 2 FG clean trash follows the same order. It keeps its existing lock on ever
 |---|---|---|---|---|
 | Post a document | integration `stock-document` service → `postStockEntries` (`src/lib/stock-ledger.ts`) | `POST /stock-documents` | advisory lock per key; FG `FOR UPDATE`; `(client_id, document_id)`; `(idempotency_scope, idempotency_key)` per line | 1 |
 | Ledger options | `postStockEntries` gains an idempotency key per entry, a negative-balance option (string union, G09), and one insert for all movements of a posting; the caller skips the call when no line is nonzero | each posting | unchanged | 1 |
-| Readers (recommendation) | integration outlet stock, outlet stock view, FG stock list → `qty <> 0` (BR19) | each read | — | 1 |
+| Readers | integration outlet stock, outlet stock view, FG stock list → `qty <> 0` (BR19) | each read | — | 1 |
 | Outlets of a client | integration-client save → `integration_stock_locations` | `POST /api/app/integration-clients`, `PUT /api/app/integration-clients/:code` | client `FOR NO KEY UPDATE`, then outlet `FOR UPDATE` | 2 |
 | Writer guard | inventory FG import, adjust, reject → read `integration_stock_locations` (direct query, A02) | each FG write at an outlet | outlet `FOR SHARE` | 2 |
 | Outlet guards | outlet soft delete (409); outlet clean (skip) | delete, clean trash | outlet `FOR UPDATE`; FK `Restrict` | 2 |

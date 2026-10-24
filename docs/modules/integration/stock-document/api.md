@@ -33,9 +33,6 @@ client code.
 | DELETE | `/api/app/outlet/:slug` | 409 `OUTLET_INTEGRATION_ASSIGNED` while a client holds the outlet | 2 |
 | DELETE | `/api/app/outlet/clean`, `/api/app/inventory/fg/clean` | Keep outlets with an assignment row, active or ended, and FG with an FG stock movement | 2 |
 
-The three reader rows (`qty <> 0`) are a recommendation (BR19) that waits for the user's
-confirmation.
-
 Unchanged and used by the POS: `GET /api/integration/v1/catalog/finished-goods`,
 `GET /api/integration/v1/catalog/outlets`.
 
@@ -73,7 +70,7 @@ Response `200`: `{ "status": "success", "data": { "document_id", "status": "appl
 
 | Topic | POS draft | ERP contract | Who adapts |
 |---|---|---|---|
-| 2xx envelope | `success: true` | `status: "success"` (H05, same as every ERP endpoint) | POS (required; recommendation, waits for the user) |
+| 2xx envelope | `success: true` | `status: "success"` (H05, same as every ERP endpoint) | POS (required; user decision 2026-10-24) |
 | `details[].path` | string | array, `["lines", 2, "fg_code"]` | POS (optional; without it the POS shows "HTTP 422") |
 | Body too large | 400 `INVALID_INPUT` | 413 `PAYLOAD_TOO_LARGE` | none in practice: POS splits at 200 lines |
 | Idempotency scope | `"pos:" + source.brand` | the client of the API key | none |

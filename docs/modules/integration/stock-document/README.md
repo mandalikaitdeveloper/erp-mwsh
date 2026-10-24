@@ -1,6 +1,6 @@
 # Integration — Stock documents from an external POS
 
-Status: planned in two plans. Plan 1 (for the demo on 2026-11-02): `docs/plans/2026-10-24-pos-stock-documents.md`, not written yet. Plan 2 (outlet scope and guards, after the demo): not written yet.
+Status: designed (approved by the user at `28b28970`, 2026-10-24); planned in two plans. Plan 1 (for the demo on 2026-11-02): `docs/plans/2026-10-24-pos-stock-documents.md`, not written yet. Plan 2 (outlet scope and guards, after the demo): not written yet.
 Owner modules: integration `apps/api/src/modules/integration/stock-document/` and `.../outlet-stock/`, integration-client `apps/api/src/modules/application/integration-client/`, ledger `apps/api/src/lib/stock-ledger.ts`, inventory `apps/api/src/modules/application/inventory/fg/` (stock list; plan 2: import, adjust, reject, clean), outlet `apps/api/src/modules/application/outlet/` (stock view; plan 2: soft delete, clean); contracts `packages/shared/src/integration/{stock-document,client}/`, `packages/shared/src/integration/scope.ts`; web `apps/web/src/features/integration-client/`
 Base paths: `/api/integration/v1/stock-documents` (API key), `/api/app/integration-clients` (user token)
 Related: consumer contract [`docs/integration/README.md`](../../../integration/README.md); integration foundation spec `docs/superpowers/specs/2026-10-15-internal-integration-api-design.md`; POS handoff 2026-10-21 and its draft `stock-documents.v1.yaml` (reference only)
@@ -46,7 +46,7 @@ Plan 1 (demo):
 - Scope `integration:stock:write` and `POST /stock-documents` for all ten kinds at outlets, idempotent per client.
 - Negative FG GOOD balance from POS postings; `opening` as a delta; cutover by an ERP import of QTY 0 ([flow.md#cutover-runbook](flow.md#cutover-runbook)).
 - Docs panel: the parser accepts the new `POST` path, and the stock text follows the new behavior ([ui.md](ui.md)).
-- Recommendation, waits for the user's confirmation: readers that show a nonzero balance, negative included (BR19).
+- Readers that show a nonzero balance, negative included (BR19; user decision 2026-10-24).
 
 Plan 2 (after the demo):
 - Outlet list per client in the client dialog, saved through the existing `PUT`; one client per outlet.
@@ -82,7 +82,7 @@ Out of scope (backlog, each needs its own design):
 | BR16 | A document has 1 to 200 lines. The body limit is 512 KB (413). | shared schema + route | 1 |
 | BR17 | FG clean trash keeps every FG with an FG stock movement (K5); it locks the FG rows before it reads that history. Outlet clean trash keeps every outlet with an assignment row, active or ended (FK `Restrict`). | inventory and outlet services | 2 |
 | BR18 | Each applied document writes one activity log row with the actor `integration:<client code>`; a replay writes none. A client update writes one summary row in the controller (counts and first codes). The assignment rows, with `created_*` and `removed_*`, are the complete record of outlet changes. | controllers + assignment history | 1, 2 |
-| BR19 | Recommendation, waits for the user's confirmation. Readers show every nonzero balance, negative included: integration outlet stock (without `fg_codes`) lists `qty <> 0`; the outlet stock view hides only `qty = 0`; the FG stock list condition filter keeps `qty <> 0`. | reader services | 1 |
+| BR19 | Readers show every nonzero balance, negative included: integration outlet stock (without `fg_codes`) lists `qty <> 0`; the outlet stock view hides only `qty = 0`; the FG stock list condition filter keeps `qty <> 0`. | reader services | 1 |
 
 ## Acceptance criteria
 
@@ -95,7 +95,7 @@ Out of scope (backlog, each needs its own design):
 | AC5 | Given October and November rows, a `sale` with an October `occurred_at` (Jakarta) lowers both months by the same quantity. | service test | 1 |
 | AC6 | Given 10 parallel identical requests, then one document and one set of movements exist. Given two different documents with overlapping FG in parallel, then both apply without a deadlock. A 200-line document inserts its movements in one statement. | race tests + statement count | 1 |
 | AC7 | A warehouse location, a trashed outlet, an unknown `fg_code`, or a reused `movement_id` answers 422, and nothing is written. A `refund` whose sale has not arrived applies on its own. | route tests | 1 |
-| AC8 | Recommendation (BR19): given FG-001 GOOD −1 at MKG, it appears in integration outlet stock, in the outlet stock view, and in the FG stock list filtered by GOOD. | route tests | 1 |
+| AC8 | Given FG-001 GOOD −1 at MKG, it appears in integration outlet stock, in the outlet stock view, and in the FG stock list filtered by GOOD. | route tests | 1 |
 | AC9 | The client dialog shows "Dokumen stok (tulis)". A client without it gets 403 on `POST /stock-documents`. The docs panel parses the new OpenAPI file and the client detail page loads. | web UI and logic tests + route test | 1 |
 | AC10 | When the admin ticks the scope, picks MKG and BSD, and saves, then the client holds both outlets. MKG held by another client answers 409. Unticking the scope ends both outlets. A save without the field keeps the set. | route + web UI test | 2 |
 | AC11 | Two parallel saves of the same client, one with {MKG} and one with {BSD}, end with exactly one of the sets. A save that adds MKG while MKG goes to trash ends one of two ways: trash first, then the save answers 404; save first, then the delete answers 409. | deterministic race tests | 2 |
@@ -135,18 +135,17 @@ Out of scope (backlog, each needs its own design):
 | D14 | Stock document: advisory lock per (client, `document_id`), then plan 2 the outlet row `FOR SHARE`, then the FG rows. Client update (plan 2): the client row `FOR NO KEY UPDATE`, then the changed outlet rows `FOR UPDATE` in id order ([flow.md#lock-order](flow.md#lock-order)). | No deadlock: a header foreign key check takes `KEY SHARE`, which `FOR NO KEY UPDATE` does not block. A retry never sees a half state; parallel saves of one client serialize. |
 | D09 | `postStockEntries` inserts the movements of a posting in one statement. | A 200-line document must not run 200 inserts. |
 | J02 | Direct call in the request, no queue. | POS retries until a 2xx; a document has at most 200 lines. |
-| H05, H06 | Additive contract. The success envelope stays `{ status, data }`. Recommendation, waits for confirmation: the POS adapts its 2xx check. | Fewest ERP changes (user decision 2026-10-24). |
+| H05, H06 | Additive contract. The success envelope stays `{ status, data }`; the POS adapts its 2xx check (user decision 2026-10-24). | Fewest ERP changes (user decision 2026-10-24). |
 | S02 | One activity log row per applied document, none on replay; one summary row per client update. | The header and the assignment rows are the business records. |
-| D10, FD04, S22 | Plan 2: the outlet search is paged (`take` ≤ 100); a client holds at most 500 outlets, returned in the client detail. The list mode waits for the user's confirmation with the approval. | Bounded lists without a new list screen. |
+| D10, FD04, S22 | Plan 2: the outlet search is paged (`take` ≤ 100); a client holds at most 500 outlets, returned in the client detail. List mode: search with the first 20 results (user decision 2026-10-24). | Bounded lists without a new list screen. |
 
 ## Open questions
 
-- Recommendation, waits for the user: the POS adapts its 2xx check to `status: "success"` (required unless ERP adds `success: true`). — owner: user, blocks: the joint test.
-- Recommendation, waits for the user: BR19 readers in plan 1. — owner: user, blocks: plan 1 scope.
+- Decided (user decision 2026-10-24): the POS adapts its 2xx check to `status: "success"`; ERP adds no `success: true`. BR19 readers are in plan 1. — owner: POS team for the 2xx change, blocks: the joint test.
 - POS work: send the full ledger of each outlet, every movement counted in the opening included; check that ledger rows written before the outbox existed (POS migrations 0064 → 0065) also reach ERP. Optional: read `details[].path` as an array. Operations: map outlets before the first catalog pull, import the SKU mapping, leave warehouses unmapped. — owner: POS team, blocks: the joint test.
-- Demo server data: import the full FG master, not only the seed (24 FG); otherwise documents for other products stay held in POS. — owner: user, blocks: the demo.
-- ASSUMPTION: unknown request fields are ignored, not rejected. — owner: user.
-- Plan 2 time rule (24 hours ahead) replaces the K5 default of 10 minutes, because a sale takes the tablet clock. — owner: user, blocks: plan 2.
+- Decided (user decision 2026-10-24): the demo server imports the full FG master, not only the seed (24 FG). — owner: user, blocks: the demo.
+- Decided (user decision 2026-10-24): unknown request fields are ignored, not rejected.
+- Decided (user decision 2026-10-24): the plan 2 time rule allows 24 hours ahead instead of the K5 default of 10 minutes, because a sale takes the tablet clock.
 - Accepted risk until plan 2: no technical single writer (BR6 is an operating rule). — owner: user.
 - Ecommerce plans to write stock documents like the POS (2026-10-24). Plan 1 cannot stop one client from posting at the outlet of another client. Recommendation: Ecommerce writes only to its own `ONLINE` outlet by operating rule, or starts writing after plan 2. Its 2026-10-16 read model (ERP as on-hand source, `GET /inventory/stocks` and `GET /inventory/stock-movements`) must not run at the same outlet as its write model. — owner: user and Ecommerce team.
 - Accepted risk with K4: goods that arrive at an outlet stay in the source ERP warehouse until its next import, so the forecast counts them twice in that window. — owner: user.

@@ -13,7 +13,7 @@ Routes: `apps/web/src/app/(application)/integration-client/`. UIT document:
 | Same client dialog | Outlet picker under the new check box, shown only while it is ticked | `system:integration:read` | save (`system:integration:manage`) | 2 |
 | `/integration-client/$code` (`app/(application)/integration-client/$code.tsx`) | Summary card shows "Outlet stok" with the outlet codes of the client | `system:integration:read` | — | 2 |
 
-No new route and no new screen. If BR19 is confirmed, the FG stock list and the outlet stock
+No new route and no new screen. The FG stock list and the outlet stock
 view show a negative balance as a number. Plan 2: the FG adjust and reject dialogs and the
 outlet delete action show the API message of a 409.
 
@@ -64,8 +64,8 @@ the picker and clears the chips.
 
 | Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
 |---|---|---|---|---|---|
-| Outlet picker in the client dialog | search, first 20 results | 20 | – | 30 s | proposal; the user confirms it with the design approval |
-| Outlet chips and "Outlet stok" on the detail page | full set of the client, at most 500 | – | – | with the client query | proposal; bounded by the contract (S22) |
+| Outlet picker in the client dialog | search, first 20 results | 20 | – | 30 s | user decision 2026-10-24 |
+| Outlet chips and "Outlet stok" on the detail page | full set of the client, at most 500 | – | – | with the client query | user decision 2026-10-24; bounded by the contract (S22) |
 
 ## Forms
 
