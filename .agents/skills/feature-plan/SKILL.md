@@ -59,7 +59,7 @@ the code, so the plan does not repeat it. Template: `templates/plan.md`.
 | `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
 | `Verification` | A command, or `visual: <screen>` for presentation-only UI |
-| `Depends` | Task IDs, or `–` |
+| `Depends` | Task IDs separated by commas (`T1, T2`), or `–`. The board also expands a range (`T1–T7`) and warns on any other token (L037) |
 
 1. **One task = one commit** in one layer and one track. Split a task that needs two skills
    from different tracks.
