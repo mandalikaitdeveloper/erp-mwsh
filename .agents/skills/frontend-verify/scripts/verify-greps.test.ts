@@ -49,10 +49,18 @@ test.each([
     ["6g", `<div className="bg-white text-black" />`],
     ["6h", "<span>{qty.toLocaleString()}</span>"],
     ["6h", "const f = new Intl.NumberFormat();"],
+    ["6i", `<PopoverContent className="w-[--radix-popover-trigger-width] p-0" />`],
+    ["6i", `<div className="min-w-[--sidebar-width]" />`],
 ])("%s flags %s", (id, body) => {
     const { code, out } = run(feature(body));
     expect(out).toContain(`[${id}]`);
     expect(code).toBe(1);
+});
+
+test("6i accepts the Tailwind 4 forms of a CSS variable value (L047)", () => {
+    const { code, out } = run(feature(`<div className="w-(--radix-popover-trigger-width) min-w-[var(--x)] h-[calc(100dvh-4rem)]" style={{ width: "var(--radix-popover-trigger-width)" }} />`));
+    expect(out).toContain("no hit");
+    expect(code).toBe(0);
 });
 
 test("allowed shapes pass", () => {

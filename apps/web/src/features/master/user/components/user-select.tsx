@@ -69,7 +69,7 @@ export function UserSelect({
                     <ChevronsUpDown className="h-4 w-4 opacity-50 shrink-0" />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+            <PopoverContent className="p-0" style={{ width: "var(--radix-popover-trigger-width)" }}>
                 <Command shouldFilter={false}>
                     <CommandInput
                         placeholder="Cari nama atau email..."

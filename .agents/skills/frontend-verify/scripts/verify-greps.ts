@@ -132,6 +132,14 @@ const CHECKS: Check[] = [
         roots: ["src/features/", "src/app/", "src/components/"],
         exclude: (f) => isPrint(f) || isTest(f),
     },
+    {
+        id: "6i",
+        rule: "L047 bare CSS variable in a Tailwind arbitrary value (w-[--x] compiles to width: --x)",
+        // Tailwind 4 needs w-(--x) or w-[var(--x)]; the shared form components use style={{ width: "var(--x)" }}.
+        pattern: /\b[a-z][a-z0-9-]*-\[--[\w-]+\]/,
+        roots: ["src/features/", "src/app/", "src/components/"],
+        exclude: isTest,
+    },
 ];
 
 type Line = { file: string; line: number; text: string };
@@ -203,7 +211,7 @@ const changedLines = (): Line[] => {
 
 const main = (): void => {
     if (!existsSync(web)) {
-        console.log("verify-greps: SKIPPED (apps/web not found); report 6a-6g as skipped, not as passed");
+        console.log("verify-greps: SKIPPED (apps/web not found); report 6a-6i as skipped, not as passed");
         return;
     }
     const lines = scanAll
@@ -231,7 +239,7 @@ const main = (): void => {
         console.log(`\nverify-greps: ${hits} hit(s) in ${scope}; each one is a finding with the rule id above.`);
         process.exit(1);
     }
-    console.log(`verify-greps: no hit (6a-6g, ${scope})`);
+    console.log(`verify-greps: no hit (6a-6i, ${scope})`);
 };
 
 main();

@@ -48,7 +48,7 @@ you wrote, say so, and be stricter.
    them and puts the output in the review spec. The reviewer reads that evidence.
    ```bash
    bun run --cwd apps/web check   # conventions F001-F007/FS1, arch FL/FN/F005/palette, tsc
-   bun .agents/skills/frontend-verify/scripts/verify-greps.ts   # 6a-6g on added lines
+   bun .agents/skills/frontend-verify/scripts/verify-greps.ts   # 6a-6i on added lines
    ```
    That set is canonical. Do not invent new greps and do not keep a second copy here. A
    convention, arch, or grep hit is a finding; cite the rule ID it names. A `warn` line

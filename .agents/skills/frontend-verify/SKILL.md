@@ -52,7 +52,7 @@ bun run --cwd apps/web build
 git ls-files --error-unmatch apps/web/src/routeTree.gen.ts
 git status --porcelain -- apps/web/src/routeTree.gen.ts
 
-# 6. Canonical greps (6a–6h) on lines added since the merge base with origin/main. Own tool call.
+# 6. Canonical greps (6a–6i) on lines added since the merge base with origin/main. Own tool call.
 #    Add --include-ui when the diff touches src/components/ui/** (DS-S01 is gated there too).
 bun .agents/skills/frontend-verify/scripts/verify-greps.ts
 
@@ -75,7 +75,7 @@ Notes:
 - **Step 5.** A modified `routeTree.gen.ts` means the routes changed. Keep it in the same commit
   as the route change. On a fully committed branch (`branch-finish`), the status line must be
   empty. Never edit the file by hand.
-- **Step 6.** The script holds checks 6a–6g. It reads only lines added since the merge base
+- **Step 6.** The script holds checks 6a–6i. It reads only lines added since the merge base
   (committed, uncommitted, and untracked files), because `apps/web` has legacy deviations
   (`docs/DESIGN.md` → Known Deviations, `ensureQueryData` in existing routes). A legacy line
   that you edit becomes an added line: fix it in the same change. `--base <ref>` changes the
@@ -83,13 +83,14 @@ Notes:
   `src/components/ui/**` to 6g; it is required when the diff touches `src/components/ui/**`
   (DS-S01 is gated for all of `src/components/**`). The script test runs with
   `bun test ./.agents/skills/frontend-verify/scripts/verify-greps.test.ts`.
-- **Checks 6a–6h.** 6a FU02/DS-C01 palettes. 6b FU02/DS-C02 hex, `rgb()`, `hsl()`, `oklch()`
+- **Checks 6a–6i.** 6a FU02/DS-C01 palettes. 6b FU02/DS-C02 hex, `rgb()`, `hsl()`, `oklch()`
   literals. 6c FU01/FF08/DS-N01–N02 native controls, raw `<button>` / `<table>`, `confirm()`,
   `title=` tooltips in features and routes. 6d FD05 deprecated Query methods
   (`ensureQueryData`, `fetchQuery`, `prefetchQuery`, infinite forms). 6e FA02 `apiFetch`,
   `fetch`, `axios`, or `hono/client` outside `*.service.ts`. 6f FS02 tokens in Web Storage,
   `document.cookie`. 6g DS-S01 radius outside the `--radius` scale and DS-C06 `bg-` / `text-` /
-  `border-` white or black. 6h `toLocaleString()` or `Intl.NumberFormat()` without a locale (L017). Print builders (`*-print.ts`, `print-report`) are exempt from 6a–6c
+  `border-` white or black. 6h `toLocaleString()` or `Intl.NumberFormat()` without a locale (L017). 6i a bare CSS variable in a
+  Tailwind arbitrary value, such as `w-[--x]` (L047). Print builders (`*-print.ts`, `print-report`) are exempt from 6a–6c
   and 6g (DS-P01). Test files are exempt except from 6d.
 - **Step 7.** `check:security` diffs against `main` (or `GITHUB_BASE_SHA`). A change to
   production source under `apps/web/src/` needs the evidence file
@@ -133,6 +134,7 @@ Steps 0, 4, and 8 may be skipped only when clearly irrelevant. State the reason 
 | step 6e | API call outside a service | Move it into `<feature>.service.ts` and call it through the query factory or a hook (FA02) |
 | step 6f | Token in Web Storage | In-memory atom + refresh cookie (FS02) |
 | step 6g | Radius or white/black utility | `rounded-sm|md|lg|full`; `bg-card`, `text-primary-foreground` (DS-S01, DS-C06) |
+| step 6i | `w-[--x]` compiles to `width: --x` | `style={{ width: "var(--x)" }}` like the shared form components, or `w-(--x)` (L047) |
 | check:security EVIDENCE | No evidence file for the web scope | Run `frontend-security-review`; it writes the file |
 | bun audit | Vulnerable package | Update it; if no fix exists, tell the user and record the risk |
 
@@ -149,7 +151,7 @@ Frontend verification:
 - test:logic ✅ (412 passed)  test:ui ✅ (96 passed)
 - build ✅
 - route tree ✅ tracked, regenerated, staged with the route change
-- greps 6a–6g ✅ no hit (37 added lines)
+- greps 6a–6i ✅ no hit (37 added lines)
 - check:security ✅ PASS (evidence docs/reviews/2026-10-19-charge-category-fe-security.md)
 - bun audit ⏭️ skipped — no dependency change
 - browser ⏭️ skipped — not requested
