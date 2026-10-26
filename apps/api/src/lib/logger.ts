@@ -1,7 +1,8 @@
 import winston from "winston";
 import { env } from "../config/env.js";
 
-const SENSITIVE_KEY = /^(password|token|secret|key|api_key|authorization|cookie|auth|credential|hash)/i;
+// `customer` covers customer_ref of stock documents: a personal identifier of the POS customer (S03).
+const SENSITIVE_KEY = /^(password|token|secret|key|api_key|authorization|cookie|auth|credential|hash|customer)/i;
 
 export function serializeLogValue(obj: unknown, depth = 0): unknown {
     if (depth > 5 || typeof obj !== "object" || obj === null) return obj;

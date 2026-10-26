@@ -7,7 +7,9 @@ import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../.
 import { logger } from "../../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../../lib/prisma-errors.js";
 import { deleteObject, presignUrl, putObject } from "../../../../../../lib/s3.js";
-import { lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../../lib/stock-ledger.js";
+import {
+    integrationManagedLocationError, lockOutletsForStockWrite, lockStockWarehouse, postStockEntries, stockRequestHash,
+} from "../../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";
 import {
@@ -74,6 +76,20 @@ function resolveOccurredOn(value: string): { date: Date; period: Date } {
     return { date, period };
 }
 
+// Plan 2 (BR6): outlet share lock (lock level 2), then 409 when an integration client writes the outlet.
+// Callers check their replay before this, so a retry never gets 409 (plan N10).
+async function assertOutletNotManaged(tx: Client, outletId: string): Promise<void> {
+    const owners = await lockOutletsForStockWrite(tx, [outletId]);
+    if (owners.get(outletId)) throw integrationManagedLocationError();
+}
+
+// Same rule without the outlet lock, for the read-only pre-check before the number allocation (#135).
+// The posting transaction repeats the locked check, so this read only keeps a refused request from using a number.
+async function assertOutletNotManagedUnlocked(client: Client, outletId: string): Promise<void> {
+    const active = await client.integrationStockLocation.findFirst({ where: { outlet_id: outletId, removed_at: null }, select: { id: true } });
+    if (active) throw integrationManagedLocationError();
+}
+
 async function resolveLocation(
     tx: Client,
     type: RequestRejectFGDTO["location_type"],
@@ -97,6 +113,8 @@ async function resolveLocation(
     }
     const outlet = await tx.outlet.findFirst({ where: { slug, deleted_at: null }, select: { id: true, slug: true, name: true } });
     if (!outlet) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
+    if (lock) await assertOutletNotManaged(tx, outlet.id);
+    else await assertOutletNotManagedUnlocked(tx, outlet.id);
     return { id: outlet.id, type, slug: outlet.slug, name: outlet.name };
 }
 
@@ -285,10 +303,11 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
     // Read-only pre-check: a reverse that cannot post never uses a number (security review, sequence burn).
     const target = await prisma.stockConditionDocument.findFirst({
         where: { slug, entity_type: "FG" },
-        select: { entity_id: true, location_id: true, qty: true, operation: true, version: true, status: true, reversed_by: { select: { id: true } } },
+        select: { entity_id: true, location_id: true, location_type: true, qty: true, operation: true, version: true, status: true, reversed_by: { select: { id: true } } },
     });
     if (!target) throw documentNotFound();
     assertReversible(target, data.expected_version);
+    if (target.location_type === "OUTLET") await assertOutletNotManagedUnlocked(prisma, target.location_id);
     await assertBalanceCovers(target.entity_id, target.location_id, "REJECT", period, target.qty.toNumber());
     // Allocated outside the posting transaction (#135); only a race leaves a gap.
     const documentNumber = await nextDocumentNumber("RJR");
@@ -308,6 +327,7 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
                 include: { reversed_by: { select: { id: true } } },
             });
             assertReversible(original, data.expected_version);
+            if (original.location_type === "OUTLET") await assertOutletNotManaged(tx, original.location_id);
 
             const postingGroupId = randomUUID();
             const reversal = await tx.stockConditionDocument.create({

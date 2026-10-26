@@ -95,7 +95,7 @@ describe("GET /outlets/{code}/stock — access", () => {
 });
 
 describe("GET /outlets/{code}/stock — without fg_codes", () => {
-    test("returns as-of qty > 0 only, sorted by fg_slug, in the strict contract", async () => {
+    test("returns as-of qty <> 0 only, sorted by fg_slug, in the strict contract", async () => {
         const res = await get();
         expect(res.status).toBe(200);
         expect(ResponseIntegrationOutletStockSchema.safeParse(res.body.data).success).toBe(true);
@@ -140,6 +140,20 @@ describe("GET /outlets/{code}/stock — without fg_codes", () => {
         expect(res.body.data.items).toEqual([{ fg_slug: `${PREFIX}h`, fg_code: "ITSTK-H", fg_name: "IT Stock h", qty: 6, updated_at: at(5).toISOString() }]);
         expect(res.body.data.last_updated_at).toBe(at(5).toISOString());
         await prisma.fGStock.update({ where: { id: old.id }, data: { qty: 4, updated_at: at(9) } });
+    });
+});
+
+describe("GET /outlets/{code}/stock — negative balance (BR19)", () => {
+    test("lists a GOOD -1 balance and still hides qty 0", async () => {
+        const row = await stock("f", month(0), -1, at(1));
+        try {
+            const res = await get();
+
+            expect(res.status).toBe(200);
+            expect(res.body.data.items.map((i) => [i.fg_slug, i.qty])).toEqual([[`${PREFIX}a`, 5], [`${PREFIX}b`, 7], [`${PREFIX}f`, -1], [`${PREFIX}h`, 6]]);
+        } finally {
+            await prisma.fGStock.delete({ where: { id: row.id } });
+        }
     });
 });
 

@@ -72,6 +72,20 @@ export function IntegrationClientDetail({ code }: { code: string }) {
                             {client.scopes.map((scope) => <span key={scope} className={cn(pill, "border-info/25 bg-info/10 text-info")}>{INTEGRATION_SCOPE_LABELS[scope].label}</span>)}
                         </div>
                     </div>
+                    {client.scopes.includes("integration:stock:write") && (
+                        <div>
+                            <p className="text-[11px] uppercase text-muted-foreground">Outlet stok</p>
+                            {client.stock_outlets.length > 0 ? (
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                    {client.stock_outlets.map((outlet) => (
+                                        <span key={outlet.code} className={cn(pill, "border-border bg-muted text-foreground")}>{outlet.code}</span>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">Belum ada outlet</p>
+                            )}
+                        </div>
+                    )}
                     <div><p className="text-[11px] uppercase text-muted-foreground">Terakhir dipakai</p><p className="text-sm">{lastUsedLabel(client.last_used_at)}</p></div>
                     <div><p className="text-[11px] uppercase text-muted-foreground">Dibuat oleh</p><p className="text-sm">{client.created_by}</p></div>
                     {client.description && <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">{client.description}</p>}

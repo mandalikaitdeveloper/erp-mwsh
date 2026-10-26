@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { encodeIntegrationCatalogCursor } from "@erp/shared/integration/catalog/catalog.schema";
 import { currentPeriodMonth as currentBusinessMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
-import { NotFoundError, ServiceUnavailableError, ValidationError } from "../../../lib/errors.js";
+import { NotFoundError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
 import { isPrismaTransactionStartTimeout } from "../../../lib/prisma-errors.js";
 import {
     INTEGRATION_OUTLET_STOCK_DEFAULT_TAKE,
@@ -59,7 +59,7 @@ const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, quer
         SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, l.qty, l.updated_at
         FROM latest l
         JOIN finish_goods f ON f.id = l.fg_id AND f.deleted_at IS NULL
-        WHERE l.qty > 0 ${after}
+        WHERE l.qty <> 0 ${after}
         ORDER BY f.slug ASC
         LIMIT ${take + 1}
     `;
@@ -94,7 +94,7 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
         return { outlet, fgIds, rows, lastUpdated };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }).catch((err: unknown) => {
         if (isPrismaTransactionStartTimeout(err)) {
-            throw new ServiceUnavailableError("ERP sedang sibuk. Ulangi request setelah waktu di header Retry-After.", "INTEGRATION_BUSY", 1);
+            throw integrationBusyError();
         }
         throw err;
     });

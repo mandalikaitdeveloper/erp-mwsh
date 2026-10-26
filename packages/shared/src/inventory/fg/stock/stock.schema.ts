@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../../lib/period-month.js";
 import { FGStockConditionEnumSchema } from "../../../enums.js";
-import { FGStockBalanceQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
+import { FGStockBalanceQuantitySchema, FGStockSignedBalanceQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
 
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryFGStockSchema = z.object({
@@ -35,10 +35,10 @@ export type RequestAdjustFGStockDTO = z.input<
 // ─── Condition balances (contract §3) ──────────────────────────────────
 // physical = GOOD + REJECT (FG has no HOLD). available = GOOD.
 const fgBalances = {
-  good_qty: FGStockBalanceQuantitySchema,
+  good_qty: FGStockSignedBalanceQuantitySchema,
   reject_qty: FGStockBalanceQuantitySchema,
-  physical_qty: FGStockBalanceQuantitySchema,
-  available_qty: FGStockBalanceQuantitySchema,
+  physical_qty: FGStockSignedBalanceQuantitySchema,
+  available_qty: FGStockSignedBalanceQuantitySchema,
 };
 
 // ─── Response: List item ───────────────────────────────────────────────

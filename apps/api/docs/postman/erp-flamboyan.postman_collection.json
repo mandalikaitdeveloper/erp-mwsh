@@ -13749,6 +13749,193 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Integration Client",
+      "description": "Integration clients and API keys. Base path: /api/app/integration-clients. Read needs system:integration:read; writes need system:integration:manage. Plan 2 of POS stock documents adds stock_outlet_codes and the outlet search (docs/modules/integration/stock-document/api.md).",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients?page=1&take=25",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "take",
+                  "value": "25"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Stock location options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/stock-location-options?search=MKG&page=1&take=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                "stock-location-options"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "MKG"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "take",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Outlet picker of the client dialog. Requires system:integration:manage. Outlets not in trash with assigned_client_code (null = free). take at most 100. 401/403/422."
+          }
+        },
+        {
+          "name": "Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/:code",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                ":code"
+              ],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "pos_mandalika"
+                }
+              ]
+            },
+            "description": "Answers with stock_outlets (code, name) of the client."
+          }
+        },
+        {
+          "name": "Create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"pos_mandalika\",\n  \"name\": \"POS Mandalika\",\n  \"scopes\": [\n    \"integration:catalog:read\",\n    \"integration:stock:write\"\n  ],\n  \"stock_outlet_codes\": [\n    \"MKG\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients"
+              ]
+            },
+            "description": "201 with stock_outlets. 404 unknown or trashed outlet; 409 STOCK_LOCATION_ALREADY_ASSIGNED; 422 outlets without integration:stock:write."
+          }
+        },
+        {
+          "name": "Update",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stock_outlet_codes\": [\n    \"MKG\",\n    \"BSD\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/:code",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                ":code"
+              ],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "pos_mandalika"
+                }
+              ]
+            },
+            "description": "stock_outlet_codes is the full desired set of outlet codes (0 to 500). Absent keeps the set; removing integration:stock:write ends every outlet. Same errors as Create."
+          }
+        }
+      ]
     }
   ]
 }

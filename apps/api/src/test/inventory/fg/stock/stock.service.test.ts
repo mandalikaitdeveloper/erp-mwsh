@@ -2,6 +2,7 @@ import { describe, test, expect, beforeEach, afterEach, setSystemTime } from "bu
 import {
     QueryFGStockSchema,
     QueryFGStockSummarySchema,
+    ResponseFGStockSchema,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
 import { addPeriodMonths, currentPeriodMonth as businessMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
@@ -471,6 +472,15 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         expect(result.items[0]).toMatchObject({ total: 1, reject_qty: 1, good_qty: 0 });
         const good = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "GOOD", location_slug: "STK-COND-O2" }));
         expect(good.items).toEqual([]);
+    });
+
+    test("GOOD filter keeps an FG whose GOOD balance is negative (BR19)", async () => {
+        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.outlet2, stock_condition: "GOOD", period_month: previousMonth, qty: -1 } });
+
+        const good = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "GOOD", location_slug: "STK-COND-O2" }));
+
+        expect(good.items.map((row) => row.slug)).toEqual(["stk-test-cond-fg"]);
+        expect(good.items.every((row) => ResponseFGStockSchema.safeParse(row).success)).toBe(true);
     });
 
     test("summary carries every condition into a month without rows", async () => {

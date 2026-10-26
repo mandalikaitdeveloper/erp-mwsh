@@ -89,6 +89,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.issuanceChannel.deleteMany();
   await prisma.fGSheetSyncFailure.deleteMany();
   await prisma.rawMaterialSheetSyncFailure.deleteMany();
+  await prisma.integrationStockDocument.deleteMany();
+  await prisma.integrationStockLocation.deleteMany();
   await prisma.integrationApiKey.deleteMany();
   await prisma.integrationClient.deleteMany();
   await prisma.loggingActivity.deleteMany();

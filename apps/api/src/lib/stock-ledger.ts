@@ -13,7 +13,12 @@ export type StockPostingEntry = {
     period_month: Date;
     // Signed change of the condition balance; never zero.
     delta: Prisma.Decimal.Value;
+    // Movement idempotency key of this entry; requires context.idempotency_scope.
+    idempotency_key?: string;
 };
+
+// "allow" lets only an FG GOOD balance go negative (integration stock documents, BR11).
+export type StockNegativeBalance = "reject" | "allow";
 
 export type StockPostingContext = {
     posting_group_id: string;
@@ -23,6 +28,9 @@ export type StockPostingContext = {
     correction_of_id?: number;
     // Only for a single-entry posting without a document header (RM/FG adjustment).
     idempotency?: { scope: string; key: string; request_hash: string };
+    // Scope of the per-entry keys of a posting with a document header; every entry carries a key.
+    idempotency_scope?: string;
+    negativeBalance?: StockNegativeBalance;
 };
 
 export type StockPostingResult = {
@@ -44,9 +52,12 @@ const ZERO = new Prisma.Decimal(0);
 
 /*
  * Lock order for every stock posting (contract §4). Every path takes the locks in this order:
- *   1. domain and document locks (PO, condition document row, document-number advisory lock);
+ *   1. domain and document locks (PO, condition document row, document-number advisory lock, the stock-document
+ *      key lock, the integration client row FOR NO KEY UPDATE of a client save);
  *   2. the warehouse row: FOR SHARE by each writer that checks stock_role (lockStockWarehouse),
- *      FOR UPDATE by a stock_role change (warehouse.service update);
+ *      FOR UPDATE by a stock_role change (warehouse.service update); the outlet row: FOR SHARE by each
+ *      writer that checks the integration client of the outlet (lockOutletsForStockWrite), FOR UPDATE by a
+ *      client save that changes it, by an outlet delete, and by an outlet update (the code lock, BR20);
  *   3. the item parent row (raw_materials / finish_goods) FOR UPDATE (lockStockItem, postStockEntries);
  *   4. balance rows in entity_type/entity_id/location_id/condition/period_month order (postStockEntries).
  * A writer reads stock_role only after its share lock; the role change checks stock history only after its
@@ -59,6 +70,34 @@ export async function lockStockWarehouse(tx: Prisma.TransactionClient, locationI
         SELECT stock_role FROM warehouses WHERE id = ${locationId} FOR SHARE
     `;
     return row?.stock_role ?? null;
+}
+
+// Outlets that an integration client writes stock at (docs/modules/integration/stock-document BR4, BR6, BR20).
+// The outlet lock is level 2 of the lock order above, like the warehouse lock: call it before any FG row lock.
+
+// BR6: ERP FG adjust and reject refuse an outlet that an integration client writes.
+export const integrationManagedLocationError = () =>
+    new ConflictError("Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.", "STOCK_LOCATION_INTEGRATION_MANAGED");
+
+/**
+ * Locks the outlet rows FOR SHARE in id order, then answers the active client id per outlet (null = free).
+ * An id that is not an outlet (a warehouse) is absent from the map.
+ * Two statements on purpose: under READ COMMITTED a statement that waited on a row lock still reads other
+ * tables from its start snapshot, so a joined read would miss an assignment that a save ended meanwhile.
+ */
+export async function lockOutletsForStockWrite(tx: Prisma.TransactionClient, outletIds: string[]): Promise<Map<string, string | null>> {
+    const ids = [...new Set(outletIds)].sort();
+    if (ids.length === 0) return new Map();
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM outlets WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR SHARE
+    `;
+    if (locked.length === 0) return new Map();
+    const active = await tx.$queryRaw<Array<{ outlet_id: string; client_id: string }>>`
+        SELECT outlet_id, client_id FROM integration_stock_locations
+        WHERE outlet_id IN (${Prisma.join(locked.map((row) => row.id))}) AND removed_at IS NULL
+    `;
+    const clientByOutlet = new Map(active.map((row) => [row.outlet_id, row.client_id]));
+    return new Map(locked.map((row) => [row.id, clientByOutlet.get(row.id) ?? null]));
 }
 
 /** Locks the item parent row; callers use it to serialize identical requests before a replay check (review r1 F3). */
@@ -90,6 +129,30 @@ function normalizeDelta(entry: StockPostingEntry): Prisma.Decimal {
 }
 
 const insufficient = () => new BadRequestError("Saldo kondisi stok tidak mencukupi", "STOCK_INSUFFICIENT");
+
+// fg_stocks.qty is a 32-bit integer: a balance outside it is refused, not left to fail in SQL (security review F1).
+const FG_QTY_MIN = new Prisma.Decimal(-2_147_483_648);
+const FG_QTY_MAX = new Prisma.Decimal(2_147_483_647);
+const outOfRange = () => new BadRequestError("Saldo stok melebihi batas", "STOCK_QTY_OUT_OF_RANGE");
+
+function assertBalance(entry: StockPostingEntry, qty: Prisma.Decimal, negativeAllowed: boolean): void {
+    if (qty.isNegative() && !negativeAllowed) throw insufficient();
+    if (entry.entity_type === "FG" && (qty.lessThan(FG_QTY_MIN) || qty.greaterThan(FG_QTY_MAX))) throw outOfRange();
+}
+
+const mayGoNegative = (entry: StockPostingEntry, context: StockPostingContext) =>
+    context.negativeBalance === "allow" && entry.entity_type === "FG" && entry.stock_condition === "GOOD";
+
+function assertIdempotency(entries: StockPostingEntry[], context: StockPostingContext): void {
+    if (context.idempotency && entries.length !== 1) throw new RangeError("Movement idempotency applies to a single-entry posting");
+    const keyed = entries.filter((entry) => entry.idempotency_key !== undefined).length;
+    if (context.idempotency_scope === undefined) {
+        if (keyed > 0) throw new RangeError("An entry idempotency key requires context.idempotency_scope");
+        return;
+    }
+    if (context.idempotency) throw new RangeError("Use either context.idempotency or per-entry keys, not both");
+    if (keyed !== entries.length) throw new RangeError("Every entry needs an idempotency key when context.idempotency_scope is set");
+}
 
 async function lockBalances(tx: Prisma.TransactionClient, entityType: MovementEntityType, entries: StockPostingEntry[]): Promise<BalanceRow[]> {
     const table = TABLES[entityType];
@@ -171,6 +234,8 @@ async function writeBalances(tx: Prisma.TransactionClient, entityType: MovementE
  * A month without its own row opens at the latest earlier balance of the same condition,
  * and every later row of that condition moves by the same delta. The current and every later
  * balance must stay nonnegative; otherwise the whole posting fails with STOCK_INSUFFICIENT.
+ * negativeBalance "allow" lifts that guard for FG GOOD only.
+ * All movements of the posting are inserted in one statement; a reused key fails it with P2002.
  */
 export async function postStockEntries(
     tx: Prisma.TransactionClient,
@@ -178,7 +243,7 @@ export async function postStockEntries(
     context: StockPostingContext,
 ): Promise<StockPostingResult[]> {
     if (entries.length === 0) throw new RangeError("Stock posting requires at least one entry");
-    if (context.idempotency && entries.length !== 1) throw new RangeError("Movement idempotency applies to a single-entry posting");
+    assertIdempotency(entries, context);
     const deltas = new Map(entries.map((entry) => [entry, normalizeDelta(entry)]));
     const ordered = [...entries].sort(compareEntries);
 
@@ -206,7 +271,8 @@ export async function postStockEntries(
         const earlier = rows.filter((row) => row.period_month.getTime() < period).at(-1);
         const before = exact?.qty ?? earlier?.qty ?? ZERO;
         const after = before.plus(delta);
-        if (after.isNegative()) throw insufficient();
+        const negativeAllowed = mayGoNegative(entry, context);
+        assertBalance(entry, after, negativeAllowed);
         if (exact) {
             exact.qty_before = exact.qty;
             exact.qty = after;
@@ -217,7 +283,7 @@ export async function postStockEntries(
         }
         for (const later of rows.filter((row) => row.period_month.getTime() > period)) {
             const next = later.qty.plus(delta);
-            if (next.isNegative()) throw insufficient();
+            assertBalance(entry, next, negativeAllowed);
             later.qty_before = later.qty;
             later.qty = next;
             later.changed = true;
@@ -227,12 +293,32 @@ export async function postStockEntries(
 
     for (const [entityType, rows] of rowsByType) await writeBalances(tx, entityType, rows, context.actor);
 
-    const results: StockPostingResult[] = [];
-    for (const entry of entries) {
-        const delta = deltas.get(entry)!;
+    const movementIds = await insertMovements(tx, entries, deltas, balances, context);
+    return entries.map((entry) => {
         const { before, after } = balances.get(entry)!;
-        const movement = await tx.stockMovement.create({
-            data: {
+        return { entry, qty_before: before, qty_after: after, movement_id: movementIds.get(entry)! };
+    });
+}
+
+// One INSERT for every movement of the posting (D09). Keyed entries go in key order: two postings with the
+// same keys then take the unique index locks in one order and cannot deadlock; the loser gets P2002.
+async function insertMovements(
+    tx: Prisma.TransactionClient,
+    entries: StockPostingEntry[],
+    deltas: Map<StockPostingEntry, Prisma.Decimal>,
+    balances: Map<StockPostingEntry, { before: Prisma.Decimal; after: Prisma.Decimal }>,
+    context: StockPostingContext,
+): Promise<Map<StockPostingEntry, number>> {
+    // PostgreSQL stores and returns a uuid in lowercase: keys are compared and sorted in that form.
+    const keyOf = (entry: StockPostingEntry) => (entry.idempotency_key ?? context.idempotency?.key)?.toLowerCase() ?? null;
+    const ordered = context.idempotency_scope === undefined
+        ? entries
+        : [...entries].sort((left, right) => compareText(keyOf(left)!, keyOf(right)!));
+    const created = await tx.stockMovement.createManyAndReturn({
+        data: ordered.map((entry) => {
+            const delta = deltas.get(entry)!;
+            const { before, after } = balances.get(entry)!;
+            return {
                 entity_type: entry.entity_type,
                 entity_id: entry.entity_id,
                 location_id: entry.location_id,
@@ -246,16 +332,30 @@ export async function postStockEntries(
                 posting_group_id: context.posting_group_id,
                 condition_document_id: context.condition_document_id ?? null,
                 correction_of_id: context.correction_of_id ?? null,
-                idempotency_scope: context.idempotency?.scope ?? null,
-                idempotency_key: context.idempotency?.key ?? null,
+                idempotency_scope: context.idempotency_scope ?? context.idempotency?.scope ?? null,
+                idempotency_key: keyOf(entry),
                 request_hash: context.idempotency?.request_hash ?? null,
                 created_by: context.actor,
-            },
-            select: { id: true },
-        });
-        results.push({ entry, qty_before: before, qty_after: after, movement_id: movement.id });
-    }
-    return results;
+            } satisfies Prisma.StockMovementCreateManyInput;
+        }),
+        select: {
+            id: true, entity_id: true, location_id: true, stock_condition: true, period_month: true,
+            idempotency_key: true, qty_before: true, qty_after: true,
+        },
+    });
+    // RETURNING follows the VALUES order in PostgreSQL; check it, so a mismatch fails instead of misreporting ids.
+    const ids = new Map<StockPostingEntry, number>();
+    ordered.forEach((entry, index) => {
+        const row = created[index];
+        const { before, after } = balances.get(entry)!;
+        const matches = row !== undefined
+            && row.entity_id === entry.entity_id && row.location_id === entry.location_id
+            && row.stock_condition === entry.stock_condition && row.period_month.getTime() === entry.period_month.getTime()
+            && row.idempotency_key === keyOf(entry) && row.qty_before.equals(before) && row.qty_after.equals(after);
+        if (!matches) throw new Error("Stock movement insert returned rows out of input order");
+        ids.set(entry, row.id);
+    });
+    return ids;
 }
 
 // SHA-256 of a canonical payload (keys sorted) for idempotency request_hash columns.

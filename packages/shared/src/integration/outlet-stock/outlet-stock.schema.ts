@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
-import { IntegrationCatalogCursorSchema, integrationCodeList } from "../catalog/catalog.schema.js";
+import { IntegrationCatalogCursorSchema, integrationCodeList, integrationOutletCode } from "../catalog/catalog.schema.js";
 import { ResponseIntegrationOutletSchema } from "../catalog/outlet/outlet.schema.js";
 
 // Default take tanpa fg_codes. Dengan fg_codes, endpoint tidak memakai paging (spec U7).
 export const INTEGRATION_OUTLET_STOCK_DEFAULT_TAKE = 100;
 
 export const ParamIntegrationOutletStockSchema = z.object({
-  code: z.string().trim().min(1, "code outlet wajib diisi").max(50, "code outlet maksimal 50 karakter"),
+  code: integrationOutletCode("code outlet"),
 }).strict();
 export type ParamIntegrationOutletStockDTO = z.infer<typeof ParamIntegrationOutletStockSchema>;
 

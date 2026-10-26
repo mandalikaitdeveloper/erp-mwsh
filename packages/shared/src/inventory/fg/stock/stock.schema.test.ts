@@ -68,7 +68,13 @@ describe("ResponseFGStockSchema", () => {
         const { reject_qty: _reject, ...withoutReject } = row;
         expect(ok(ResponseFGStockSchema, withoutReject)).toBe(false);
         expect(ok(ResponseFGStockSchema, { ...row, good_qty: 46.5 })).toBe(false);
-        expect(ok(ResponseFGStockSchema, { ...row, locations: [{ ...location, available_qty: -1 }] })).toBe(false);
+        expect(ok(ResponseFGStockSchema, { ...row, locations: [{ ...location, reject_qty: -1 }] })).toBe(false);
+    });
+
+    test("a negative GOOD balance from a stock document parses; REJECT stays nonnegative (BR19)", () => {
+        const negative = { good_qty: -1, reject_qty: 0, physical_qty: -1, available_qty: -1 };
+        expect(ok(ResponseFGStockSchema, { ...row, total: -1, ...negative, locations: [{ ...location, qty: -1, ...negative }] })).toBe(true);
+        expect(ok(ResponseFGStockSchema, { ...row, reject_qty: -1 })).toBe(false);
     });
 
     test("aggregate balances above the command cap parse", () => {

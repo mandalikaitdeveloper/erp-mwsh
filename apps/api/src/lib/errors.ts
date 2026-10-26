@@ -81,3 +81,7 @@ export class ServiceUnavailableError extends AppError {
         this.retryAfterSeconds = retryAfterSeconds;
     }
 }
+
+// Integration API: the database pool cannot start a transaction (P2028). The client retries after Retry-After.
+export const integrationBusyError = () =>
+    new ServiceUnavailableError("ERP sedang sibuk. Ulangi request setelah waktu di header Retry-After.", "INTEGRATION_BUSY", 1);

@@ -9,6 +9,7 @@ import type { IntegrationScopeDTO } from "@erp/shared/integration/scope";
 import { INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
 import {
     INTEGRATION_OPENAPI_FILENAME, INTEGRATION_OPENAPI_RAW, integrationApiDoc as doc, sharedParamsOf,
+    type DocEndpoint, type DocWriteEndpoint,
 } from "../integration-docs.openapi";
 import { ENDPOINT_PURPOSE, ERROR_GUIDE, SYNC_SCHEDULE } from "../integration-docs.content";
 import { buildIntegrationSamples } from "../integration-docs.samples";
@@ -21,6 +22,7 @@ import { pill } from "./table/columns";
 const TAG_SCOPE: Record<string, IntegrationScopeDTO> = {
     catalog: "integration:catalog:read",
     "outlet-stock": "integration:outlet-stock:read",
+    "stock-document": "integration:stock:write",
 };
 
 const FLOW = ["Frontend POS / Ecommerce", "Backend Anda (menyimpan key)", "ERP"];
@@ -77,6 +79,23 @@ const downloadOpenApi = () => {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 };
+
+type EndpointHeadingProps = { endpoint: DocEndpoint | DocWriteEndpoint; scopes: IntegrationScopeDTO[] };
+
+// Method, path, scope, and a warning when the client lacks the scope; shared by read and write endpoints.
+function EndpointHeading({ endpoint, scopes }: EndpointHeadingProps) {
+    const scope = TAG_SCOPE[endpoint.tag];
+    const granted = scope ? scopes.includes(scope) : true;
+    const methodTone = endpoint.method === "GET" ? "border-success/25 bg-success/10 text-success" : "border-primary/25 bg-primary/10 text-primary";
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <span className={cn(pill, methodTone)}>{endpoint.method}</span>
+            <span className="break-all font-mono text-sm font-bold text-foreground">{endpoint.path}</span>
+            {scope && <span className={cn(pill, "border-info/25 bg-info/10 text-info")}>{INTEGRATION_SCOPE_LABELS[scope].label}</span>}
+            {!granted && <span className={cn(pill, "border-warning/25 bg-warning/10 text-warning")}>Client ini belum punya izin</span>}
+        </div>
+    );
+}
 
 // Parameter katalog identik → tampil sekali; endpoint lain menampilkan parameternya sendiri.
 const sharedParams = sharedParamsOf(doc.endpoints.filter((endpoint) => endpoint.tag === "catalog"));
@@ -147,35 +166,35 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
 
                     <TabsContent value="endpoints" className="flex flex-col gap-6">
                         <div className="flex flex-col gap-3">
-                            {doc.endpoints.map((endpoint) => {
-                                const scope = TAG_SCOPE[endpoint.tag];
-                                const granted = scope ? scopes.includes(scope) : true;
-                                return (
-                                    <div key={endpoint.operationId} className="flex flex-col gap-2 rounded-md border border-border p-4">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className={cn(pill, "border-success/25 bg-success/10 text-success")}>{endpoint.method}</span>
-                                            <span className="break-all font-mono text-sm font-bold text-foreground">{endpoint.path}</span>
-                                            {scope && <span className={cn(pill, "border-info/25 bg-info/10 text-info")}>{INTEGRATION_SCOPE_LABELS[scope].label}</span>}
-                                            {!granted && <span className={cn(pill, "border-warning/25 bg-warning/10 text-warning")}>Client ini belum punya izin</span>}
+                            {doc.endpoints.map((endpoint) => (
+                                <div key={endpoint.operationId} className="flex flex-col gap-2 rounded-md border border-border p-4">
+                                    <EndpointHeading endpoint={endpoint} scopes={scopes} />
+                                    <p className="text-sm text-muted-foreground">{ENDPOINT_PURPOSE[endpoint.operationId] ?? endpoint.summary}</p>
+                                    <MoreDetail label={`Lihat field response (${(doc.schemas[endpoint.itemSchema]?.length ?? 0) + endpoint.envelopeFields.length})`}>
+                                        <div className="flex flex-col gap-3">
+                                            {!(sharedParams && endpoint.tag === "catalog") && <ParamTable params={endpoint.params} />}
+                                            {endpoint.envelopeFields.length > 0 && <FieldTable fields={endpoint.envelopeFields} />}
+                                            <FieldTable fields={doc.schemas[endpoint.itemSchema] ?? []} />
                                         </div>
-                                        <p className="text-sm text-muted-foreground">{ENDPOINT_PURPOSE[endpoint.operationId] ?? endpoint.summary}</p>
-                                        <MoreDetail label={`Lihat field response (${(doc.schemas[endpoint.itemSchema]?.length ?? 0) + endpoint.envelopeFields.length})`}>
-                                            <div className="flex flex-col gap-3">
-                                                {!(sharedParams && endpoint.tag === "catalog") && <ParamTable params={endpoint.params} />}
-                                                {endpoint.envelopeFields.length > 0 && <FieldTable fields={endpoint.envelopeFields} />}
-                                                <FieldTable fields={doc.schemas[endpoint.itemSchema] ?? []} />
-                                            </div>
-                                        </MoreDetail>
-                                    </div>
-                                );
-                            })}
+                                    </MoreDetail>
+                                </div>
+                            ))}
+                            {doc.writeEndpoints.map((endpoint) => (
+                                <div key={endpoint.operationId} className="flex flex-col gap-2 rounded-md border border-border p-4">
+                                    <EndpointHeading endpoint={endpoint} scopes={scopes} />
+                                    <p className="text-sm text-muted-foreground">{ENDPOINT_PURPOSE[endpoint.operationId] ?? endpoint.summary}</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Endpoint ini mengubah stok ERP. Body, idempotensi, dan daftar error ada di <InlineCode>docs/integration/README.md</InlineCode> dan file OpenAPI (tombol Unduh OpenAPI di atas).
+                                    </p>
+                                </div>
+                            ))}
                         </div>
                         <DocSection title="Aturan stok outlet" hint="Baca aturan ini sebelum memakai endpoint stok outlet.">
                             <Bullets items={[
-                                <>Stok ini tidak live. ERP mengubah stok hanya saat admin melakukan import stok FG atau adjust stok manual. Penjualan di outlet tidak mengurangi stok ERP.</>,
+                                <>ERP mengubah stok saat admin melakukan import stok FG atau adjust stok manual, dan saat client dengan izin Dokumen stok (tulis) mengirim dokumen stok. Tanpa dokumen stok, penjualan di outlet tidak mengurangi stok ERP.</>,
                                 <>Baca <InlineCode>last_updated_at</InlineCode> untuk menilai umur data stok outlet.</>,
                                 <><InlineCode>qty</InlineCode> hanya menghitung stok layak jual (kondisi GOOD). Stok reject tidak dihitung. <InlineCode>qty</InlineCode> 0 atau kurang berarti stok tidak tersedia. <InlineCode>updated_at</InlineCode> null berarti ERP tidak punya data stok produk itu di outlet itu.</>,
-                                <>Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.</>,
+                                <>Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.</>,
                                 <>Bila ERP mengirim 404, cari outlet di katalog dengan <InlineCode>slug</InlineCode> yang Anda simpan. Ambil <InlineCode>code</InlineCode> terbaru, lalu ulangi request.</>,
                             ]} />
                         </DocSection>

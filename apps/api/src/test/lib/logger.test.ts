@@ -27,4 +27,16 @@ describe("logger metadata serialization", () => {
             data: { api_key: "[REDACTED]", label: "prod" },
         });
     });
+
+    test("redacts the customer reference of a stock document, a personal identifier (S03, review F9)", () => {
+        expect(serializeLogValue({
+            document_id: "0b6f5c1e-8a0e-4d6c-9a39-6d1f2f0a7c01",
+            customer_ref: "CUST-0812345678",
+            location: { type: "outlet", code: "MKG" },
+        })).toEqual({
+            document_id: "0b6f5c1e-8a0e-4d6c-9a39-6d1f2f0a7c01",
+            customer_ref: "[REDACTED]",
+            location: { type: "outlet", code: "MKG" },
+        });
+    });
 });

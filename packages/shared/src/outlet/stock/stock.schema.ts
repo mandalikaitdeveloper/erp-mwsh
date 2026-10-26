@@ -2,7 +2,7 @@ import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { OUTLET_TYPE } from "../../enums.js";
-import { FGStockBalanceQuantitySchema } from "../../inventory/stock-condition/stock-condition.schema.js";
+import { FGStockBalanceQuantitySchema, FGStockSignedBalanceQuantitySchema } from "../../inventory/stock-condition/stock-condition.schema.js";
 
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
 const take = zQueryNumber.pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25);
@@ -11,10 +11,10 @@ const sortOrder = z.enum(["asc", "desc"]).default("asc");
 
 // Outlet FG balances: physical = GOOD + REJECT; available = GOOD. total_qty and qty stay physical.
 const fgBalances = {
-  good_qty: FGStockBalanceQuantitySchema,
+  good_qty: FGStockSignedBalanceQuantitySchema,
   reject_qty: FGStockBalanceQuantitySchema,
-  physical_qty: FGStockBalanceQuantitySchema,
-  available_qty: FGStockBalanceQuantitySchema,
+  physical_qty: FGStockSignedBalanceQuantitySchema,
+  available_qty: FGStockSignedBalanceQuantitySchema,
 };
 
 export const OUTLET_STOCK_SORT_KEYS = ["code", "name", "sku_count", "total_qty", "last_updated_at"] as const;
