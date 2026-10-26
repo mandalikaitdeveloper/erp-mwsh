@@ -229,6 +229,17 @@ describe("postStockDocument — refusals (BR4, BR7, BR8, AB5)", () => {
         expect(await goodQty(fg(FG2), fx.outletId, "2026-11")).toBeNull();
     });
 
+    test("a balance above the 32-bit range answers 400 STOCK_QTY_OUT_OF_RANGE and writes nothing (security review F1)", async () => {
+        await post(stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] }));
+        await post(stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] }));
+        const third = stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] });
+
+        await expect(post(third)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" });
+
+        expect(await prisma.integrationStockDocument.count({ where: { document_id: third.document_id } })).toBe(0);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(2_000_000_000);
+    });
+
     test("a database pool timeout (P2028) answers 503 INTEGRATION_BUSY with Retry-After and writes nothing", async () => {
         const busy = new Prisma.PrismaClientKnownRequestError("Transaction API error: Unable to start a transaction in the given time.", {
             code: "P2028", clientVersion: Prisma.prismaVersion.client,

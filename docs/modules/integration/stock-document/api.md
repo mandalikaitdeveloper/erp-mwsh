@@ -60,6 +60,7 @@ Response `200`: `{ "status": "success", "data": { "document_id", "status": "appl
 | Status | `code` | When | Plan |
 |---|---|---|---|
 | 400 | `HTTP_EXCEPTION` | Malformed JSON. The global error handler answers it for every route; the design said `INVALID_INPUT` (corrected at T5) | 1 |
+| 400 | `STOCK_QTY_OUT_OF_RANGE` | A balance of the posting would leave the 32-bit range of `fg_stocks.qty`; nothing is written (security review F1, 2026-10-26) | 1 |
 | 401 | `INTEGRATION_UNAUTHORIZED` | Missing, unknown, revoked, or expired key; a user token (S20) | existing |
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client suspended | existing |
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | No `integration:stock:write` scope | 1 |

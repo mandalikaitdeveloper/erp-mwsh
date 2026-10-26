@@ -209,7 +209,7 @@ const stockDocumentOperation = {
     requestBody: { required: true, content: { "application/json": { schema: ref("IntegrationStockDocument") } } },
     responses: {
         "200": successResponse(ref("IntegrationStockDocumentResult")),
-        "400": errorResponse("HTTP_EXCEPTION. Body bukan JSON yang valid."),
+        "400": errorResponse("HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok."),
         "401": ERROR_401,
         "403": ERROR_403,
         "409": errorResponse("IDEMPOTENCY_CONFLICT. document_id sudah dipakai untuk isi dokumen lain. ERP tidak mengubah stok."),
@@ -251,7 +251,7 @@ export const buildIntegrationOpenApi = () => ({
                     success: { const: false },
                     error: { type: "string" },
                     message: { type: "string" },
-                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
+                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
                     requestId: { type: "string", description: "ID request. Sertakan ID ini saat Anda melapor masalah." },
                     details: { description: "Daftar masalah per field. Hanya ada pada VALIDATION_ERROR." },
                 },

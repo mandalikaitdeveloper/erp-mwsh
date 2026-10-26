@@ -2,9 +2,10 @@
 
 Skill: backend-security-review
 Scope: apps/api (`src/modules/integration/stock-document/`, `src/lib/stock-ledger.ts`, `src/lib/errors.ts`, `src/lib/integration-openapi.ts`, `src/middleware/request.logger.ts`, `src/modules/integration/integration.routes.ts`, the three readers of T7, migration `20261026022551_integration_stock_documents`), packages/shared (`src/integration/stock-document/`, `src/integration/scope.ts`, `src/enums.ts`); diff `297ba6b6..8e056108`, tasks T1–T7 and T9 of `docs/plans/2026-10-24-pos-stock-documents.md`.
-Findings: no high finding. Two medium-or-lower findings stay open for the user: F1 (low) a balance above the 32-bit range answers 500, not 4xx (S12, S22); F2 (medium, accepted design risk) plan 1 lets a client with the scope post at any outlet (S05, BR4; plan 2 closes it).
-Remediation: none applied; the gate stops for the user. F1 fix proposed below; F2 is the documented plan-1 risk (module README → Open questions).
-Re-review: on commit 8e056108, run from the repo root on 2026-10-26.
+Findings: no high finding. F1 (low) a balance above the 32-bit range answered 500, not 4xx (S12, S22): fixed. F2 (medium) plan 1 lets a client with the scope post at any outlet (S05, BR4): accepted by the user on 2026-10-26 as the plan-1 risk; plan 2 closes it.
+Remediation: F1 — `postStockEntries` refuses an FG balance outside ±2,147,483,647 with 400 `STOCK_QTY_OUT_OF_RANGE` before any write (`assertBalance`, `apps/api/src/lib/stock-ledger.ts`); three ledger tests and one service test; `api.md`, OpenAPI, and the consumer guide list the code. F2 — none (accepted).
+Re-review: after the F1 fix, 2026-10-26: the four new range tests failed first with PostgreSQL 22003 (`integer out of range`), then passed; `bun test --serial src/test/inventory src/test/qc src/test/integration src/test/outlet` → 1428 pass, 0 fail; `bun run --cwd apps/api gate` → 0 error; `openapi.test.ts` → 11 pass.
+Before the fix, on commit 8e056108:
 - `SEED_TARGET_DB=erp_pos_demo_test bun run test` in `apps/api` → 4038 pass, 0 fail, 317 files
 - `bun run --cwd apps/api test:migration` (T1) → 158 pass, 1 fail: the pre-existing `qc-incoming.migration.test.ts:455` (23001 expected, 23503 on PostgreSQL 16.15; plan ledger baseline row)
 - `bun run --cwd apps/api gate` → 0 error, arch 22 pass; `bun run --cwd packages/shared gate` → 924 pass; `bun run check:parity` → 0 error
@@ -19,9 +20,9 @@ Routes reviewed: 4 integration routes in `apps/api/src/modules/integration/` (PO
 None.
 
 ### 🟡 Should fix
-1. **apps/api/src/lib/stock-ledger.ts:232 — an FG balance outside the 32-bit range fails with 500 (S12, S22).**
+1. **Fixed — apps/api/src/lib/stock-ledger.ts:232 — an FG balance outside the 32-bit range fails with 500 (S12, S22).**
    Risk: a client with `integration:stock:write` can send three documents of +1,000,000,000 for one FG at one outlet. The fourth positive posting then fails with PostgreSQL 22003 and an HTTP 500, and every later positive posting of that FG at that outlet fails until a negative document comes. No data is corrupted: the transaction rolls back. FG adjust has the same limit today. Fix: in `postStockEntries`, refuse an FG `after` outside ±2,147,483,647 with `BadRequestError("Saldo stok melebihi batas", "STOCK_QTY_OUT_OF_RANGE")`, with a ledger test. Severity low.
-2. **apps/api/src/modules/integration/stock-document/stock-document.service.ts:66 — plan 1 accepts any outlet that exists and is not in trash (S05, BR4).**
+2. **Accepted by the user (2026-10-26) — apps/api/src/modules/integration/stock-document/stock-document.service.ts:66 — plan 1 accepts any outlet that exists and is not in trash (S05, BR4).**
    Risk: one client can change the stock of an outlet that ERP admins or another client manage. Accepted for plan 1 by the approved design (README → Open questions, Ecommerce line); plan 2 adds `integration_stock_locations` and the 422 for an outlet not set on the client. Until then it is an operating rule: give the scope only to the POS client and set the cutover runbook per outlet. Severity medium, accepted.
 
 ### Coverage (owasp.md)
@@ -51,4 +52,4 @@ None.
 ### Abuse-case walk
 | Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
 |---|---|---|---|---|---|---|---|
-| POST /stock-documents | ok: actor, period, posting group server-set; unknown keys stripped (S10, AB1) | ok: replay, 409, 10 parallel → one effect (S11, AB2, AB3) | ok: no scope 403, suspended 403, user token 401 (S01, S20, AB4, AB6) | ok for idempotency (scope per client, T08); outlet scope 🟡 F2 (plan 2) | ok per line (integer, ±1,000,000,000, AB7); cumulative 🟡 F1 | ok: no update or delete path; corrections are new documents (S13) | n/a: JSON only, no file or CSV |
+| POST /stock-documents | ok: actor, period, posting group server-set; unknown keys stripped (S10, AB1) | ok: replay, 409, 10 parallel → one effect (S11, AB2, AB3) | ok: no scope 403, suspended 403, user token 401 (S01, S20, AB4, AB6) | ok for idempotency (scope per client, T08); outlet scope 🟡 F2 (plan 2) | ok per line (integer, ±1,000,000,000, AB7); cumulative balance refused with 400 (F1 fixed) | ok: no update or delete path; corrections are new documents (S13) | n/a: JSON only, no file or CSV |

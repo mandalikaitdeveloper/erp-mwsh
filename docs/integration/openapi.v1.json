@@ -620,7 +620,7 @@
             }
           },
           "400": {
-            "description": "HTTP_EXCEPTION. Body bukan JSON yang valid.",
+            "description": "HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1313,7 +1313,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY."
+            "description": "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY."
           },
           "requestId": {
             "type": "string",

@@ -52,6 +52,7 @@ Sertakan `requestId` saat Anda melapor masalah.
 | 404 | `NOT_FOUND` | Code outlet tidak ada, atau ERP sudah menghapus outlet itu (endpoint stok outlet). |
 | 400 | `INVALID_INPUT` | Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi `details`. |
 | 400 | `HTTP_EXCEPTION` | Body bukan JSON yang valid (endpoint dokumen stok). |
+| 400 | `STOCK_QTY_OUT_OF_RANGE` | Saldo FG akan melewati batas angka ERP (sekitar ±2,1 miliar). ERP tidak mengubah stok. |
 | 409 | `IDEMPOTENCY_CONFLICT` | `document_id` sudah dipakai untuk isi dokumen lain. ERP tidak mengubah stok. |
 | 413 | `PAYLOAD_TOO_LARGE` | Body lebih dari 512 KB (endpoint dokumen stok). |
 | 422 | `VALIDATION_ERROR` | Param, query, atau body tidak valid. Contoh: `fg_codes` atau `lines[].fg_code` tidak dikenal, outlet tidak dikenal, atau `movement_id` sudah dipakai. Lihat `details`. |

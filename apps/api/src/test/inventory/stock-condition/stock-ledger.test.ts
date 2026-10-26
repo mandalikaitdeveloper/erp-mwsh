@@ -385,3 +385,35 @@ describe("postStockEntries — integration options (stock documents)", () => {
         expect(await fgQty(ids.outlet, "GOOD")).toBe(200);
     }, 30_000);
 });
+
+describe("postStockEntries — FG balance range (security review F1)", () => {
+    const INT4_MAX = 2_147_483_647;
+    const outOfRange = { statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" };
+
+    test("refuses an FG balance above the 32-bit range and keeps the balance", async () => {
+        await seedFG(ids.outlet, "GOOD", INT4_MAX - 1);
+
+        await post([fgEntry(ids.outlet, "GOOD", 1)]);
+        await expect(post([fgEntry(ids.outlet, "GOOD", 1)])).rejects.toMatchObject(outOfRange);
+
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(INT4_MAX);
+    });
+
+    test("refuses a backdated posting that moves a later month out of range", async () => {
+        await seedFG(ids.outlet, "GOOD", INT4_MAX, "2026-11");
+
+        await expect(post([fgEntry(ids.outlet, "GOOD", 1, "2026-10")])).rejects.toMatchObject(outOfRange);
+
+        expect(await fgQty(ids.outlet, "GOOD", "2026-10")).toBeNull();
+        expect(await fgQty(ids.outlet, "GOOD", "2026-11")).toBe(INT4_MAX);
+    });
+
+    test("refuses a negative GOOD balance below the 32-bit range with negativeBalance allow", async () => {
+        const allow = { ...context(), negativeBalance: "allow" as const };
+        await post([fgEntry(ids.outlet, "GOOD", -2_147_483_648)], allow);
+
+        await expect(post([fgEntry(ids.outlet, "GOOD", -1)], { ...context(), negativeBalance: "allow" })).rejects.toMatchObject(outOfRange);
+
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(-2_147_483_648);
+    });
+});

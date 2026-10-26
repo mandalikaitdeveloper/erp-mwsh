@@ -112,6 +112,7 @@ test("stock document operation documents the key header, the body limits, and ev
     expect(op.requestBody.content["application/json"].schema).toEqual({ $ref: "#/components/schemas/IntegrationStockDocument" });
     expect(Object.keys(op.responses)).toEqual(["200", "400", "401", "403", "409", "413", "422", "429", "503"]);
     expect(op.responses["400"].description).toContain("HTTP_EXCEPTION");
+    expect(op.responses["400"].description).toContain("STOCK_QTY_OUT_OF_RANGE");
     expect(op.responses["409"].description).toContain("IDEMPOTENCY_CONFLICT");
     expect(op.responses["413"].description).toContain("512 KB");
     type Node = { required?: string[]; additionalProperties?: boolean; properties?: Record<string, Node>; items?: Node; minItems?: number; maxItems?: number; const?: unknown };
@@ -124,7 +125,7 @@ test("stock document operation documents the key header, the body limits, and ev
     const result = doc.components.schemas.IntegrationStockDocumentResult as Node;
     expect(result.additionalProperties).toBe(false);
     expect(result.required).toEqual(["document_id", "status", "movement_ids"]);
-    for (const code of ["IDEMPOTENCY_CONFLICT", "PAYLOAD_TOO_LARGE", "HTTP_EXCEPTION"]) {
+    for (const code of ["IDEMPOTENCY_CONFLICT", "PAYLOAD_TOO_LARGE", "HTTP_EXCEPTION", "STOCK_QTY_OUT_OF_RANGE"]) {
         expect(JSON.stringify(doc.components.schemas.Error)).toContain(code);
     }
 });

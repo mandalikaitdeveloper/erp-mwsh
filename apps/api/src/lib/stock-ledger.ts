@@ -99,6 +99,16 @@ function normalizeDelta(entry: StockPostingEntry): Prisma.Decimal {
 
 const insufficient = () => new BadRequestError("Saldo kondisi stok tidak mencukupi", "STOCK_INSUFFICIENT");
 
+// fg_stocks.qty is a 32-bit integer: a balance outside it is refused, not left to fail in SQL (security review F1).
+const FG_QTY_MIN = new Prisma.Decimal(-2_147_483_648);
+const FG_QTY_MAX = new Prisma.Decimal(2_147_483_647);
+const outOfRange = () => new BadRequestError("Saldo stok melebihi batas", "STOCK_QTY_OUT_OF_RANGE");
+
+function assertBalance(entry: StockPostingEntry, qty: Prisma.Decimal, negativeAllowed: boolean): void {
+    if (qty.isNegative() && !negativeAllowed) throw insufficient();
+    if (entry.entity_type === "FG" && (qty.lessThan(FG_QTY_MIN) || qty.greaterThan(FG_QTY_MAX))) throw outOfRange();
+}
+
 const mayGoNegative = (entry: StockPostingEntry, context: StockPostingContext) =>
     context.negativeBalance === "allow" && entry.entity_type === "FG" && entry.stock_condition === "GOOD";
 
@@ -231,7 +241,7 @@ export async function postStockEntries(
         const before = exact?.qty ?? earlier?.qty ?? ZERO;
         const after = before.plus(delta);
         const negativeAllowed = mayGoNegative(entry, context);
-        if (after.isNegative() && !negativeAllowed) throw insufficient();
+        assertBalance(entry, after, negativeAllowed);
         if (exact) {
             exact.qty_before = exact.qty;
             exact.qty = after;
@@ -242,7 +252,7 @@ export async function postStockEntries(
         }
         for (const later of rows.filter((row) => row.period_month.getTime() > period)) {
             const next = later.qty.plus(delta);
-            if (next.isNegative() && !negativeAllowed) throw insufficient();
+            assertBalance(entry, next, negativeAllowed);
             later.qty_before = later.qty;
             later.qty = next;
             later.changed = true;
