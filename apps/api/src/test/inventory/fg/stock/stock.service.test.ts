@@ -10,8 +10,7 @@ import * as warehouseService from "../../../../modules/application/warehouse/war
 
 const ACTOR = "stock.test@test.local";
 const ACTOR_USER = { id: "fg-stock-actor", email: ACTOR };
-const now = new Date();
-const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+const periodMonth = new Date(`${businessMonth()}-01T00:00:00.000Z`);
 
 function cat(name: string) {
     const slug = name.toLowerCase().replace(/\s+/g, "-");

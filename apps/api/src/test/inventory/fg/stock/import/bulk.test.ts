@@ -1,11 +1,11 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
 import { applyFGStockImport } from "../../../../../modules/application/inventory/fg/stock/import/bulk/bulk.upsert.js";
 
 const ACTOR = "bulk-test@test.local";
 const ACTOR_USER = { id: "fg-bulk-actor", email: ACTOR };
-const now = new Date();
-const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+const periodMonth = new Date(`${currentPeriodMonth()}-01T00:00:00.000Z`);
 
 async function seedFg(codeSuffix: string) {
   return prisma.finishGood.create({
