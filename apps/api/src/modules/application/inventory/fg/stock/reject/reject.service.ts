@@ -97,19 +97,22 @@ async function resolveLocation(
     return { id: outlet.id, type, slug: outlet.slug, name: outlet.name };
 }
 
-// Monthly sequence per prefix; the advisory lock serializes the number, the unique key guards it.
-async function nextDocumentNumber(tx: Client, prefix: "RJF" | "RJR"): Promise<string> {
+// Monthly sequence per prefix (#135). One statement allocates the number and commits on its own,
+// before the posting transaction, so a slow posting never blocks the numbers of other documents.
+// A posting that fails after this call leaves a gap; document_number @unique still guards the value.
+async function nextDocumentNumber(prefix: "RJF" | "RJR"): Promise<string> {
     const now = new Date();
-    const head = `${prefix}-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}-`;
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${head}))`;
-    const [last] = await tx.$queryRaw<Array<{ document_number: string }>>`
-        SELECT document_number FROM stock_condition_documents
-        WHERE document_number LIKE ${`${head}%`}
-        ORDER BY document_number DESC
-        LIMIT 1
+    const periodKey = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const [row] = await prisma.$queryRaw<Array<{ sequence_value: number }>>`
+        INSERT INTO stock_document_sequences (document_type, period_key, next_value, updated_at)
+        VALUES (${prefix}::"StockDocumentSequenceType", ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')
+        ON CONFLICT (document_type, period_key)
+        DO UPDATE SET next_value = stock_document_sequences.next_value + 1, updated_at = NOW() AT TIME ZONE 'UTC'
+        WHERE stock_document_sequences.next_value <= 99999
+        RETURNING next_value - 1 AS sequence_value
     `;
-    const next = last ? Number(last.document_number.slice(head.length)) + 1 : 1;
-    return `${head}${String(next).padStart(5, "0")}`;
+    if (!row) throw new ConflictError("Nomor dokumen bulanan sudah habis", "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED");
+    return `${prefix}-${periodKey}-${String(row.sequence_value).padStart(5, "0")}`;
 }
 
 const toAttachment = (row: AttachmentRow): ResponseDocumentAttachmentDTO =>
@@ -198,14 +201,15 @@ export const create = async (data: RequestRejectFGDTO, actor: RejectActor): Prom
     const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
     if (replay) return { document: replay, replayed: true };
     const { date, period } = resolveOccurredOn(data.occurred_on);
+    // Allocated outside the posting transaction (#135); a replay found below turns it into a gap.
+    const documentNumber = await nextDocumentNumber("RJF");
 
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
             const fg = await tx.finishGood.findFirst({ where: { slug: data.fg_slug, deleted_at: null }, select: { id: true } });
             if (!fg) throw new NotFoundError("FG tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
-            // Lock order (lib/stock-ledger.ts): document-number lock, warehouse share lock, then item and balance rows.
-            const documentNumber = await nextDocumentNumber(tx, "RJF");
-            // The number lock serializes creates; check the replay again before any balance check (review r1 F3).
+            // Lock order (lib/stock-ledger.ts): warehouse share lock, then item and balance rows.
+            // Check the replay again before any balance check: a concurrent identical create may have committed (review r1 F3).
             const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
             if (concurrent) return { replay: concurrent };
             const location = await resolveLocation(tx, data.location_type, data.location_slug);
@@ -243,6 +247,8 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
     const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
     if (replay) return { document: replay, replayed: true };
     const { date, period } = resolveOccurredOn(jakartaCalendar().today);
+    // Allocated outside the posting transaction (#135); a refused reverse leaves a gap.
+    const documentNumber = await nextDocumentNumber("RJR");
 
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
@@ -267,7 +273,6 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
             }
 
             const postingGroupId = randomUUID();
-            const documentNumber = await nextDocumentNumber(tx, "RJR");
             const reversal = await tx.stockConditionDocument.create({
                 data: {
                     slug: `scd-${randomUUID()}`, document_number: documentNumber, operation: "REVERSAL",

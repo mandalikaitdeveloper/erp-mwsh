@@ -41,6 +41,7 @@ export async function resetDatabase(): Promise<void> {
   // Charges cascade with their PO; drop test-created categories but keep the migration's system row.
   await prisma.purchaseChargeCategory.deleteMany({ where: { is_system: false } });
   await prisma.purchaseDocumentSequence.deleteMany();
+  await prisma.stockDocumentSequence.deleteMany();
   await prisma.rMWorkOrderChange.deleteMany();
   await prisma.rMRecommendationCorrection.deleteMany();
   await prisma.rMWorkOrder.deleteMany();

@@ -30,6 +30,8 @@ async function cleanup() {
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "rjt-" } } });
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
+    // Each test starts the monthly number at 1 (#135); this file owns the reject sequence rows.
+    await prisma.stockDocumentSequence.deleteMany();
 }
 
 beforeEach(async () => {
@@ -245,6 +247,89 @@ describe("rejectService attachments", () => {
         })) });
         await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_LIMIT_REACHED" });
+    });
+});
+
+describe("rejectService — document number sequence (#135)", () => {
+    const head = () => {
+        const now = new Date();
+        return `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    };
+    const setSequence = (type: "RJF" | "RJR", next_value: number) =>
+        prisma.stockDocumentSequence.upsert({
+            where: { document_type_period_key: { document_type: type, period_key: head() } },
+            create: { document_type: type, period_key: head(), next_value },
+            update: { next_value },
+        });
+
+    test("continues after the backfilled value of the month and counts reversals apart", async () => {
+        await setSequence("RJF", 42);
+
+        const { document } = await rejectService.create(request(), ACTOR);
+        const { document: reversal } = await rejectService.reverse(document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Salah input" }, ACTOR);
+
+        expect(document.document_number).toBe(`RJF-${head()}-00042`);
+        expect(reversal.document_number).toBe(`RJR-${head()}-00001`);
+    });
+
+    test("10 parallel creates get 10 distinct consecutive numbers", async () => {
+        const settled = await Promise.all(Array.from({ length: 10 }, () => rejectService.create(request({ qty: 1 }), ACTOR)));
+
+        const numbers = settled.map((result) => Number(result.document.document_number.slice(-5))).sort((a, b) => a - b);
+        expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    });
+
+    test("5 parallel creates with one idempotency key post once and replay the rest", async () => {
+        const body = request({ qty: 2 });
+
+        const settled = await Promise.all(Array.from({ length: 5 }, () => rejectService.create(body, ACTOR)));
+
+        expect(new Set(settled.map((result) => result.document.slug)).size).toBe(1);
+        expect(settled.filter((result) => !result.replayed)).toHaveLength(1);
+        expect(await balance(ids.wh, "REJECT")).toBe(2);
+    });
+
+    test("a posting that fails after the allocation leaves a gap; the next create takes the next value", async () => {
+        await expect(rejectService.create(request({ qty: 999 }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+
+        const { document } = await rejectService.create(request(), ACTOR);
+
+        expect(document.document_number).toBe(`RJF-${head()}-00002`);
+    });
+
+    test("allocates 99999 and then refuses with STOCK_DOCUMENT_SEQUENCE_EXHAUSTED", async () => {
+        await setSequence("RJF", 99999);
+
+        const { document } = await rejectService.create(request(), ACTOR);
+
+        expect(document.document_number).toBe(`RJF-${head()}-99999`);
+        await expect(rejectService.create(request(), ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED" });
+    });
+
+    test("the posting transaction takes no advisory lock for the number", async () => {
+        const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+        await client.connect();
+        try {
+            // Hold the FG item row lock: a create blocks inside postStockEntries, after its number exists.
+            await client.query("BEGIN");
+            await client.query("SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE", [ids.fg]);
+            const pending = rejectService.create(request(), ACTOR);
+            let advisory = -1;
+            for (let attempt = 0; attempt < 250; attempt += 1) {
+                const waiting = await client.query("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
+                if (waiting.rows[0].n > 0) {
+                    const locks = await client.query("SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype = 'advisory'");
+                    advisory = locks.rows[0].n;
+                    break;
+                }
+                await Bun.sleep(20);
+            }
+            await client.query("ROLLBACK");
+            await pending;
+            expect(advisory).toBe(0);
+        } finally {
+            await client.end();
+        }
     });
 });
 
