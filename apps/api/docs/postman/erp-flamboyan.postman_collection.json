@@ -8002,7 +8002,7 @@
                         }
                       ]
                     },
-                    "description": "Summary total stok FG: total_qty, total_skus, total_locations. Requires `inventory:fg:read`."
+                    "description": "Summary stok FG per bulan: months[] from period_month (from) to period_month_to (to), ascending. Default to = current Asia/Jakarta month, from = to minus 6 months. Max 12 months. 400 when from is after to or the range is above 12 months; 422 on a bad YYYY-MM format. Requires `inventory:fg-stock:read`."
                   }
                 },
                 {
@@ -9851,7 +9851,7 @@
                         }
                       ]
                     },
-                    "description": "Summary total stok RM: total_qty, total_skus, total_locations. Requires `inventory:rm:read`."
+                    "description": "Summary stok RM per bulan: months[] from period_month (from) to period_month_to (to), ascending. Default to = current Asia/Jakarta month, from = to minus 6 months. Max 12 months. 400 when from is after to or the range is above 12 months; 422 on a bad YYYY-MM format. Requires `inventory:rm-stock:read`."
                   }
                 },
                 {
