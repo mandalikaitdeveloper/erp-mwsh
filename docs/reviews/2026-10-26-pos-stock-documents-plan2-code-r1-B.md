@@ -66,10 +66,14 @@ Coverage: Seluruh 29 file dalam sliceB.txt dibuka. Diff 1.788 baris dibaca lengk
 
 Limitations: Tes, gate, dan browser tidak dijalankan sesuai instruksi. Hasil eksekusi hanya dinilai dari evidence builder. Review ini mencakup slice B; bagian relevan slice lain dibaca sebagai dependensi.
 
-## Dispositions (proposed, awaiting the user)
+## Dispositions
+
+The user accepted the proposed dispositions on 2026-10-26. Fixes in `ea328331`; each test failed first, then passed.
 
 - F1: accept. `useIntegrationStockLocationOptions` drops `isError`; the picker shows "Outlet tidak ditemukan" on a failed request. Fix: the hook returns `isError` and `refetch`; the picker shows "Gagal memuat outlet" with a "Coba lagi" button; a UI test with a failed request fails first.
 - F2: accept. The consumer guide section "Mulai memakai dokumen stok" skips the cutover runbook: the ERP import of QTY 0 must run before the outlet is set, because the import skips a client outlet afterwards. Fix: list the runbook order (full POS ledger, QTY 0 import, then the outlet, then the relay) and separate the first cutover from the plan-2 upgrade of an outlet that already runs.
 - F3: accept. Collect the skipped rows and map outlet and FG ids to codes with two batch reads after the row loop (no per-row read); update the import test to expect codes.
 - F4: accept. Add `inventory:fg-stock:read` to actor A3 in the UIT document (the FG stock route guard needs it).
 - F5: accept in part. The new detail test mocks the service; switch it to the hook module (FQ03). The dialog test mocked the service before plan 2 (`79e860fe`); the plan-2 cases follow that file's boundary, and rewriting the file is outside this change (AGENTS.md coding guideline 6).
+
+Verification after the fixes (commit `ea328331`): `bun run --cwd apps/api gate` 0 error; `bun test --serial src/test/integration-client src/test/integration src/test/inventory/fg src/test/outlet src/test/lib` 774 pass, 0 fail; `bun run --cwd apps/web gate` 1787 pass, 0 error, 1 warn (F003, not this branch); `test:ui src/test/integration-client` 9 pass; verify-greps no hit. Mutation proofs: without the PUT `requirePerm` the 403 test fails; without `isError` in the hook the hook test fails.

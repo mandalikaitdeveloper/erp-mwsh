@@ -58,7 +58,9 @@ Coverage: Membuka seluruh 26 file dalam sliceA.txt, termasuk semua tes. Memeriks
 
 Limitations: Tidak menjalankan tes, gate, git, atau perubahan file. Temuan race berasal dari penelusuran statis. Bukti eksekusi berasal dari ledger builder. Slice B dan frontend tidak ditinjau penuh. Keputusan serta risiko yang sudah diterima tidak dilaporkan ulang.
 
-## Dispositions (proposed, awaiting the user)
+## Dispositions
+
+The user accepted the proposed dispositions on 2026-10-26. Fixes in `ea328331`; each test failed first, then passed.
 
 - F1: accept. Confirmed by reading: `applyStockOutlets` reads the desired outlets without `deleted_at`, then locks them; a clean that hard-deletes a trashed outlet in between leaves it out of `locked`, and `createMany` fails with P2003 (500). Fix: after the lock, answer 404 for every added id that the lock did not return; a held-lock test (holder locks the trashed outlet, the save waits, the holder deletes it) fails first with P2003.
 - F2: accept. `outletSummary` puts the codes of the added side before the removed count; the 255-character truncation can cut the removed count. Fix: write both counts first, then the codes; a route test with 50-character codes.
