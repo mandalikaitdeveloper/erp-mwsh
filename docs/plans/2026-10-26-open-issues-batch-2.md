@@ -184,7 +184,7 @@ Inline run: one session writes every path, in `Depends` order. No parallel track
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 (Full execution), user, 2026-10-26 14:27; plan approved at `4b59b99c` (PLAN r8 APPROVED)
 - Transport: inline
 - Orchestrator: none
 - Doc author: claude:claude-fable-5-1 (this session)
@@ -199,13 +199,13 @@ Inline run: one session writes every path, in `Depends` order. No parallel track
 - Team mode: solo
 - Contract SHA: n/a (inline, contract tasks run in `Depends` order)
 - Fork SHA: n/a
-- Base commit: `PENDING`
+- Base commit: `a1d94e57` (main); plan approved at `4b59b99c`
 - Environment: `apps/api/.env` → db.prisma.io `postgres` (dev); `.env.test` → local
   `flamboyan_test`, `REDIS_DB` from `.env.test`; API 3000, Vite 3001; one runner
 
 ## GitHub
 
-- Milestone: `PENDING`
+- Milestone: #5 `open-issues-batch-2`
 - Issues: #141 (T1, T2), DataTable bug (T3, no issue), #114 (T4–T7), #135 (T8, T9),
   #136 (T10–T12), #110 and #111 (§B)
 - Branch cleanup: auto-delete after merge (pattern of PR #167–#170)
