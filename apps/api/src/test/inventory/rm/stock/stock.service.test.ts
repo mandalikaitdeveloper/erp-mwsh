@@ -1,8 +1,9 @@
-import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach, setSystemTime } from "bun:test";
 import {
     QueryRMStockSchema,
     QueryRMStockSummarySchema,
 } from "@erp/shared/inventory/rm/stock/stock.schema";
+import { addPeriodMonths, currentPeriodMonth as businessMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/rm/stock/stock.service.js";
 import * as warehouseService from "../../../../modules/application/warehouse/warehouse.service.js";
@@ -172,6 +173,80 @@ describe("stockService.summary", () => {
         expect(item1).toBeDefined();
         expect(item1!.months.length).toBeGreaterThanOrEqual(1);
         expect(item1!.months.find((m) => m.total_qty > 0)!.total_qty > 0).toBe(true);
+    });
+});
+
+describe("stockService.summary — period range (#140)", () => {
+    // Months are computed from the Jakarta business month, never literal (T06).
+    const monthAt = (offset: number, from = businessMonth()) => addPeriodMonths(from, offset);
+    const monthDate = (period: string) => {
+        const [y, m] = period.split("-").map(Number);
+        return new Date(Date.UTC(y!, m! - 1, 1));
+    };
+    const summaryQuery = (extra: Record<string, unknown> = {}) =>
+        QueryRMStockSummarySchema.parse({ page: 1, take: 25, search: "STK-TEST-RNG", ...extra });
+    let rmId: string;
+    let locId: string;
+
+    beforeEach(async () => {
+        const rm = await prisma.rawMaterial.create({
+            data: {
+                barcode: "STK-TEST-RNG", slug: "stk-test-rng", name: "Range RM",
+                raw_mat_category: rmc("STK-RMCAT-RNG"),
+                unit: uom("KG"),
+            },
+        });
+        rmId = rm.id;
+        locId = (await seedWarehouse()).id;
+    });
+
+    afterEach(() => { setSystemTime(); });
+
+    test("returns exactly the requested months, ascending, with the as-of balance", async () => {
+        await prisma.rMStock.create({
+            data: { rm_id: rmId, location_id: locId, period_month: monthDate(monthAt(-2)), qty: 8, qty_before: 0, updated_by: ACTOR },
+        });
+
+        const result = await stockService.summary(summaryQuery({ period_month: monthAt(-3), period_month_to: monthAt(-1) }));
+
+        const months = result.items[0]!.months;
+        expect(months.map((m) => m.period_month)).toEqual([monthAt(-3), monthAt(-2), monthAt(-1)]);
+        expect(months.map((m) => m.total_qty)).toEqual([0, 8, 8]);
+    });
+
+    test("defaults to 7 months ending in the Asia/Jakarta month", async () => {
+        // 00:30 WIB on 1 Nov 2026 is still 31 Oct in UTC.
+        setSystemTime(new Date("2026-10-31T17:30:00.000Z"));
+
+        const result = await stockService.summary(summaryQuery());
+
+        expect(result.items[0]!.months.map((m) => m.period_month)).toEqual([
+            "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11",
+        ]);
+    });
+
+    test("period_month_to alone ends the range there and starts 6 months before", async () => {
+        const result = await stockService.summary(summaryQuery({ period_month_to: monthAt(-1) }));
+
+        const months = result.items[0]!.months.map((m) => m.period_month);
+        expect(months).toHaveLength(7);
+        expect(months[0]).toBe(monthAt(-7));
+        expect(months[6]).toBe(monthAt(-1));
+    });
+
+    test("rejects from after to with 400", async () => {
+        await expect(
+            stockService.summary(summaryQuery({ period_month: monthAt(-1), period_month_to: monthAt(-3) })),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("accepts a 12-month range and rejects a 13-month range with 400", async () => {
+        const ok = await stockService.summary(summaryQuery({ period_month: monthAt(-11), period_month_to: monthAt(0) }));
+        expect(ok.items[0]!.months).toHaveLength(12);
+
+        await expect(
+            stockService.summary(summaryQuery({ period_month: monthAt(-12), period_month_to: monthAt(0) })),
+        ).rejects.toMatchObject({ statusCode: 400 });
     });
 });
 
