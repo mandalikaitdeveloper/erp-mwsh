@@ -454,7 +454,7 @@ export type RMStockImportJobPayload = z.infer<
 | # | Method | Path | Permission | Body / query | Status | Errors |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `GET` | `/api/app/inventory/rm/stock` | `inventory:rm-stock:read` | query `QueryRMStockSchema` | 200 | 401, 403, 422 |
-| 2 | `GET` | `/api/app/inventory/rm/stock/summary` | `inventory:rm-stock:read` | query `QueryRMStockSummarySchema` | 200 | 401, 403, 422 |
+| 2 | `GET` | `/api/app/inventory/rm/stock/summary` | `inventory:rm-stock:read` | query `QueryRMStockSummarySchema` | 200 | 400 (`from` after `to`, or a range above 12 months), 401, 403, 422 |
 | 3 | `POST` | `/api/app/inventory/rm/stock/adjust` | `inventory:rm-stock:write` | json `RequestAdjustRMStockSchema` | 201, 200 (replay) | 400, 401, 403, 404, 409, 422 |
 | 4 | `POST` | `/api/app/inventory/rm/stock/import/preview` | `inventory:rm-stock:write` | multipart `file` (CSV) | 201 | 400, 401, 403, 413 |
 | 5 | `GET` | `/api/app/inventory/rm/stock/import/preview/:import_id` | `inventory:rm-stock:read` | param `ParamRMStockImportSchema` | 200 | 401, 403, 404, 422 |

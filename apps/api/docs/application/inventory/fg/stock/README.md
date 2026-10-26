@@ -464,7 +464,7 @@ export type FGStockImportJobPayload = z.infer<
 | # | Method | Path | Permission | Body / query | Status | Errors |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `GET` | `/api/app/inventory/fg/stock` | `inventory:fg-stock:read` | query `QueryFGStockSchema` | 200 | 401, 403, 422 |
-| 2 | `GET` | `/api/app/inventory/fg/stock/summary` | `inventory:fg-stock:read` | query `QueryFGStockSummarySchema` | 200 | 401, 403, 422 |
+| 2 | `GET` | `/api/app/inventory/fg/stock/summary` | `inventory:fg-stock:read` | query `QueryFGStockSummarySchema` | 200 | 400 (`from` after `to`, or a range above 12 months), 401, 403, 422 |
 | 3 | `POST` | `/api/app/inventory/fg/stock/adjust` | `inventory:fg-stock:write` | json `RequestAdjustFGStockSchema` | 201, 200 (replay) | 400, 401, 403, 404, 409, 422 |
 | 4 | `POST` | `/api/app/inventory/fg/stock/import/preview` | `inventory:fg-stock:write` | multipart `file` (CSV) | 201 | 400, 401, 403, 413 |
 | 5 | `GET` | `/api/app/inventory/fg/stock/import/preview/:import_id` | `inventory:fg-stock:read` | param `ParamFGStockImportSchema` | 200 | 401, 403, 404, 422 |

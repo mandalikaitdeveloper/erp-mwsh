@@ -55,3 +55,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L036 | 2026-10-23 | backend | Hold a lock until every racing request waits, then release; prove the test by removing the guard. | race, Promise.all, barrier, lock, T07, mutation | folded → .agents/skills/backend-testing/references/integrity.md |
 | L037 | 2026-10-24 | tooling | Write Depends as comma-separated task ids; the board parser expands ranges and warns on other tokens. | mermaid, board, depends, range, lexical, design-board | active |
 | L038 | 2026-10-26 | process | In the roster question, offer an executor per track with model, cost cap, and permission flag before the plan. | roster, executor, inline, pipeline, agy, budget, start-feature | active |
+| L039 | 2026-10-26 | process | Before a worker launch, check each ownership path in its spec with ls; a wrong path blocks a needed fix. | worker, spec, ownership, path, dispatch, orchestrator | active |
