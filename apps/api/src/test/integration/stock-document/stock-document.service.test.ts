@@ -1,0 +1,288 @@
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { Prisma } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import { postStockDocument } from "../../../modules/integration/stock-document/stock-document.service.js";
+import {
+    ISD, type IsdFixture, cleanupStockDocumentFixture, cleanupStockDocumentRows, createStockDocumentFixture,
+    goodQty, rawStockDocument, stockDocument, stockLine,
+} from "./stock-document.fixture.js";
+import { RequestIntegrationStockDocumentSchema } from "../../../modules/integration/stock-document/stock-document.schema.js";
+
+let fx: IsdFixture;
+const fg = (code: string) => fx.fgIds.get(code)!;
+const [FG1, FG2] = ISD.fg;
+
+beforeAll(async () => {
+    fx = await createStockDocumentFixture();
+});
+afterEach(cleanupStockDocumentRows);
+afterAll(cleanupStockDocumentFixture);
+
+const post = (body = stockDocument(), client = fx.client) => postStockDocument(client, body);
+
+async function movementsOf(documentId: string) {
+    const header = await prisma.integrationStockDocument.findFirst({ where: { document_id: documentId, client_id: fx.client.id } });
+    if (!header) return [];
+    return prisma.stockMovement.findMany({ where: { posting_group_id: header.posting_group_id }, orderBy: { id: "asc" } });
+}
+
+async function lockWaiters(): Promise<number> {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    return row?.waiting ?? 0;
+}
+
+async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+    for (let attempt = 0; attempt < 250; attempt += 1) {
+        if (await done()) return;
+        await Bun.sleep(20);
+    }
+    throw new Error("race setup timed out");
+}
+
+describe("postStockDocument — apply (AC1, BR11, BR15)", () => {
+    test("a sale posts one OUT movement with the kind, the POS id, and the server actor, and may go negative", async () => {
+        const body = stockDocument({ lines: [stockLine(FG1, -1)] });
+
+        const result = await post(body);
+
+        expect(result).toEqual({ document_id: body.document_id, status: "applied", movement_ids: [body.lines[0]!.movement_id] });
+        const [movement] = await movementsOf(body.document_id);
+        expect(movement).toMatchObject({
+            entity_type: "FG", entity_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD", type: "OUT",
+            reason: "sale", idempotency_scope: `integration:${fx.client.id}`, idempotency_key: body.lines[0]!.movement_id,
+            created_by: `integration:${fx.client.code}`,
+        });
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
+    });
+
+    test("the header stores the sent information and the server-set period and posting group", async () => {
+        const body = RequestIntegrationStockDocumentSchema.parse(rawStockDocument({
+            created_by: "attacker", period_month: "2020-01-01",
+            part: { index: 1, count: 2 }, source: { system: "pos", brand: "mandalika" },
+            ref: { type: "order", id: "ord-1", number: "KMG-1" }, tenders: [{ method: "qris", amount: 25000 }], customer_ref: "cust-1",
+            recorded_at: "2026-11-02T03:00:05Z",
+        }));
+
+        await post(body);
+
+        const header = await prisma.integrationStockDocument.findFirstOrThrow({ where: { document_id: body.document_id } });
+        expect(header).toMatchObject({
+            client_id: fx.client.id, kind: "sale", outlet_id: fx.outletId, period_month: new Date("2026-11-01T00:00:00.000Z"),
+            ref_type: "order", ref_id: "ord-1", ref_number: "KMG-1", part_index: 1, part_count: 2, customer_ref: "cust-1",
+            source: { system: "pos", brand: "mandalika" }, tenders: [{ method: "qris", amount: 25000 }], lines: body.lines,
+        });
+        expect(header.occurred_at.toISOString()).toBe("2026-11-02T03:00:00.000Z");
+        expect(header.recorded_at?.toISOString()).toBe("2026-11-02T03:00:05.000Z");
+        expect(header.request_hash).toMatch(/^[0-9a-f]{64}$/);
+        const movements = await movementsOf(body.document_id);
+        expect(movements.every((m) => m.posting_group_id === header.posting_group_id)).toBe(true);
+    });
+
+    test("occurred_at 2026-10-31T18:00Z posts in November, Asia/Jakarta (BR12)", async () => {
+        await post(stockDocument({ occurred_at: "2026-10-31T18:00:00Z", lines: [stockLine(FG1, 4)] }));
+
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(4);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-10")).toBeNull();
+    });
+
+    test("an October sale lowers October and November (AC5)", async () => {
+        await post(stockDocument({ occurred_at: "2026-11-01T09:00:00+07:00", lines: [stockLine(FG1, 10)] }));
+
+        await post(stockDocument({ occurred_at: "2026-10-20T09:00:00+07:00", lines: [stockLine(FG1, -3)] }));
+
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-10")).toBe(-3);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(7);
+    });
+
+    test("a trashed FG applies (BR7)", async () => {
+        await post(stockDocument({ lines: [stockLine(ISD.trashedFg, 2)] }));
+
+        expect(await goodQty(fg(ISD.trashedFg), fx.outletId, "2026-11")).toBe(2);
+    });
+});
+
+describe("postStockDocument — zero lines (BR9)", () => {
+    test("a zero line writes no movement but keeps its id in the answer", async () => {
+        const body = stockDocument({ lines: [stockLine(FG1, 0), stockLine(FG2, -2)] });
+
+        const result = await post(body);
+
+        expect(result.movement_ids).toEqual(body.lines.map((line) => line.movement_id));
+        const movements = await movementsOf(body.document_id);
+        expect(movements.map((m) => m.idempotency_key)).toEqual([body.lines[1]!.movement_id]);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBeNull();
+    });
+
+    test("an all-zero document stores its header, posts nothing, replays, and conflicts", async () => {
+        const body = stockDocument({ kind: "count", lines: [stockLine(FG1, 0)] });
+
+        expect((await post(body)).status).toBe("applied");
+        expect((await post(body)).status).toBe("replayed");
+        await expect(post({ ...body, lines: [stockLine(FG1, 0)] })).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+
+        expect(await prisma.integrationStockDocument.count({ where: { document_id: body.document_id } })).toBe(1);
+        expect(await movementsOf(body.document_id)).toEqual([]);
+    });
+});
+
+describe("postStockDocument — replay and conflict (BR2, BR3, AB3, T08)", () => {
+    test("the same body replays with the stored ids and posts once", async () => {
+        const body = stockDocument({ lines: [stockLine(FG1, -1), stockLine(FG2, 3)] });
+        await post(body);
+
+        const replay = await post(body);
+
+        expect(replay).toEqual({ document_id: body.document_id, status: "replayed", movement_ids: body.lines.map((line) => line.movement_id) });
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
+        expect(await movementsOf(body.document_id)).toHaveLength(2);
+    });
+
+    test("the same document with keys reordered at every depth replays", async () => {
+        const raw = rawStockDocument({ ref: { type: "order", id: "o-1" }, lines: [{ ...stockLine(FG1, -1), reason: "sale" }] });
+        await post(RequestIntegrationStockDocumentSchema.parse(raw));
+        const reversed = (value: unknown): unknown => {
+            if (Array.isArray(value)) return value.map(reversed);
+            if (typeof value !== "object" || value === null) return value;
+            return Object.fromEntries(Object.entries(value).reverse().map(([key, nested]) => [key, reversed(nested)]));
+        };
+
+        const replay = await post(RequestIntegrationStockDocumentSchema.parse(reversed(raw)));
+
+        expect(replay.status).toBe("replayed");
+    });
+
+    test("the same document_id with other lines gets 409 and changes nothing (AB3)", async () => {
+        const body = stockDocument({ lines: [stockLine(FG1, -1)] });
+        await post(body);
+
+        await expect(post({ ...body, lines: [stockLine(FG1, -5)] })).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
+    });
+
+    test("two clients send the same document_id and movement_id; both apply", async () => {
+        const body = stockDocument({ lines: [stockLine(FG1, -1)] });
+
+        await post(body, fx.client);
+        const other = await post(body, fx.otherClient);
+
+        expect(other.status).toBe("applied");
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-2);
+    });
+
+    test("a header committed between the two replay checks answers replayed, not 422", async () => {
+        const body = stockDocument({ lines: [stockLine(FG1, -1)] });
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        // Same key as the service: hashtextextended(client id || ':' || document_id).
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${fx.client.id}:${body.document_id}`}::text, 0))`;
+            taken();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        const calls = [post(body), post(body)];
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        release();
+        await holder;
+        const results = await Promise.all(calls);
+
+        expect(results.map((r) => r.status).sort()).toEqual(["applied", "replayed"]);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
+    }, 30_000);
+});
+
+describe("postStockDocument — refusals (BR4, BR7, BR8, AB5)", () => {
+    test("an unknown or trashed outlet gets 422 on location.slug and writes nothing", async () => {
+        for (const slug of ["isd-nope", ISD.trashedOutletSlug]) {
+            const body = stockDocument({ location: { type: "outlet", slug } });
+            await expect(post(body)).rejects.toMatchObject({
+                statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["location", "slug"] }],
+            });
+            expect(await prisma.integrationStockDocument.count({ where: { document_id: body.document_id } })).toBe(0);
+        }
+    });
+
+    test("an unknown fg_code gets 422 with the path of each line", async () => {
+        const body = stockDocument({ lines: [stockLine(FG1, -1), stockLine("ISD-NOPE", -1), stockLine("ISD-NOPE", 2)] });
+
+        await expect(post(body)).rejects.toMatchObject({
+            statusCode: 422, details: [{ path: ["lines", 1, "fg_code"] }, { path: ["lines", 2, "fg_code"] }],
+        });
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBeNull();
+    });
+
+    test("a reused movement_id gets 422 and leaves no header, movement, or balance change (AB5)", async () => {
+        const reused = crypto.randomUUID();
+        await post(stockDocument({ lines: [stockLine(FG1, 5, reused)] }));
+        const body = stockDocument({ lines: [stockLine(FG2, -1), stockLine(FG1, -1, reused)] });
+
+        await expect(post(body)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["lines", 1, "movement_id"] }] });
+
+        expect(await prisma.integrationStockDocument.count({ where: { document_id: body.document_id } })).toBe(0);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(5);
+        expect(await goodQty(fg(FG2), fx.outletId, "2026-11")).toBeNull();
+    });
+
+    test("a database pool timeout (P2028) answers 503 INTEGRATION_BUSY with Retry-After and writes nothing", async () => {
+        const busy = new Prisma.PrismaClientKnownRequestError("Transaction API error: Unable to start a transaction in the given time.", {
+            code: "P2028", clientVersion: Prisma.prismaVersion.client,
+        });
+        const body = stockDocument();
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy; replace the property in this test only.
+        const original = prisma.$transaction;
+        const rejectOnce = mock(() => Promise.reject(busy));
+        prisma.$transaction = rejectOnce;
+        try {
+            await expect(post(body)).rejects.toMatchObject({ statusCode: 503, code: "INTEGRATION_BUSY", retryAfterSeconds: 1 });
+        } finally {
+            prisma.$transaction = original;
+        }
+        expect(await prisma.integrationStockDocument.count({ where: { document_id: body.document_id } })).toBe(0);
+    });
+});
+
+describe("postStockDocument — order independence (BR10, BR13, AC4)", () => {
+    const permutations = <T>(items: T[]): T[][] =>
+        items.length <= 1 ? [items] : items.flatMap((item, index) =>
+            permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
+
+    test("import 0, a sale of 10 before the opening, opening +60, and a sale of 1 give 49 in every order", async () => {
+        const documents = [
+            { kind: "sale", occurred_at: "2026-10-28T10:00:00+07:00", lines: [stockLine(FG1, -10)] },
+            { kind: "opening", occurred_at: "2026-11-01T08:00:00+07:00", lines: [stockLine(FG1, 60)] },
+            { kind: "sale", occurred_at: "2026-11-02T10:00:00+07:00", lines: [stockLine(FG1, -1)] },
+        ];
+        for (const order of permutations(documents)) {
+            await cleanupStockDocumentRows();
+            await prisma.fGStock.create({ data: { fg_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD", period_month: new Date("2026-11-01T00:00:00.000Z"), qty: 0 } });
+            for (const document of order) await post(stockDocument({ ...document, lines: document.lines.map((line) => ({ ...line, movement_id: crypto.randomUUID() })) }));
+            expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(49);
+        }
+    }, 30_000);
+
+    test("without the earlier sale the balance is 59", async () => {
+        await prisma.fGStock.create({ data: { fg_id: fg(FG1), location_id: fx.outletId, stock_condition: "GOOD", period_month: new Date("2026-11-01T00:00:00.000Z"), qty: 0 } });
+
+        await post(stockDocument({ kind: "opening", occurred_at: "2026-11-01T08:00:00+07:00", lines: [stockLine(FG1, 60)] }));
+        await post(stockDocument({ occurred_at: "2026-11-02T10:00:00+07:00", lines: [stockLine(FG1, -1)] }));
+
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(59);
+    });
+
+    test("a refund before its sale applies, and part 2 applies before part 1", async () => {
+        const sale = stockLine(FG1, -1);
+        await post(stockDocument({ kind: "refund", lines: [{ ...stockLine(FG1, 1), refund_of_movement_id: sale.movement_id }] }));
+        await post(stockDocument({ lines: [sale] }));
+        await post(stockDocument({ part: { index: 2, count: 2 }, ref: { type: "order", id: "big-1" }, lines: [stockLine(FG2, -2)] }));
+        await post(stockDocument({ part: { index: 1, count: 2 }, ref: { type: "order", id: "big-1" }, lines: [stockLine(FG2, -3)] }));
+
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(0);
+        expect(await goodQty(fg(FG2), fx.outletId, "2026-11")).toBe(-5);
+    });
+});

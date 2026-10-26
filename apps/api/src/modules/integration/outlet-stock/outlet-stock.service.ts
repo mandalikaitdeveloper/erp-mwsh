@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { encodeIntegrationCatalogCursor } from "@erp/shared/integration/catalog/catalog.schema";
 import prisma from "../../../config/prisma.js";
-import { NotFoundError, ServiceUnavailableError, ValidationError } from "../../../lib/errors.js";
+import { NotFoundError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
 import { isPrismaTransactionStartTimeout } from "../../../lib/prisma-errors.js";
 import {
     INTEGRATION_OUTLET_STOCK_DEFAULT_TAKE,
@@ -93,7 +93,7 @@ export const getCurrentStock = async (code: string, query: QueryIntegrationOutle
         return { outlet, fgIds, rows, lastUpdated };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }).catch((err: unknown) => {
         if (isPrismaTransactionStartTimeout(err)) {
-            throw new ServiceUnavailableError("ERP sedang sibuk. Ulangi request setelah waktu di header Retry-After.", "INTEGRATION_BUSY", 1);
+            throw integrationBusyError();
         }
         throw err;
     });
