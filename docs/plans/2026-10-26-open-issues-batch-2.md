@@ -171,6 +171,45 @@ Order after the last Part A task and again after the last Part B task:
 5. CODE review by `codex:gpt-6-luna` of `git diff <base>..HEAD` (slices of at most 30 files, L002), rounds until APPROVED (Execution Context).
 6. `branch-finish`: fresh verify, docs current, push, PR with `Closes #141 #114 #135 #136` (and #110, #111 after Part B).
 
+## §B Addendum — Part B (#110, #111)
+
+Tier: Full (contract change used by both apps, cross-module rule). Design approved by the user on
+2026-10-26 15:53: [`docs/modules/purchase/`](../modules/purchase/README.md) (#110) and
+[`docs/modules/rbac/`](../modules/rbac/README.md) (#111); reviews `…-design-r1.md`, `…-design-r2.md`.
+No Prisma change, no new endpoint, no new permission key. Contract changes: additive
+`viewer_can_decide` on `ResponsePurchaseOrderSchema` (H06), and two new data files in
+`packages/shared/src/rbac/`. Execution mode, roster, reviewer, and finish carry over from Part A.
+
+### §B Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| TB1 | contract | shared contract | `packages/shared/src/purchase/po/po.schema.ts`, `po.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | `cd packages/shared && bun test src/purchase/po` fails first on a detail response with `viewer_can_decide: true` and a list item without it; then passes; `bun run --cwd packages/shared gate`; web and API typecheck exit 0 | T14 |
+| TB2 | contract | shared contract | `packages/shared/src/rbac/permission-levels.ts`, `permission-levels.test.ts`, `packages/shared/src/rbac/permission-dependencies.ts`, `permission-dependencies.test.ts` | `backend-auth`, `backend-testing` | H01, S14 | tests fail first (missing modules): every registry key appears once in the level map; each non-default level has a reason; every dependency key exists in the registry; the map has no cycle; a scope without a "Lihat" key adds no read prerequisite; each PO write key needs its draft bundle from `purchase-capabilities.ts`; then `bun run --cwd packages/shared gate` | T14 |
+| TB3 | be | service | `apps/api/src/lib/rbac/approval-hierarchy.ts`, `apps/api/src/test/rbac/approval-hierarchy.test.ts` | `backend-auth`, `backend-database`, `backend-testing` | A08, D09, D14, S05 | tests fail first: `canDecide(approver, submitter, divisions)` pure rule for AC1–AC7 (rank, ancestor Division, cross-division, same rank, system, no Role, system submitter); `lockDecisionParties(tx, approverEmail, submitterEmail)` takes `FOR SHARE` on accounts then Positions in id order (N7) and returns the parties; `eligibleSubmitterEmails(approverEmail)` returns the set for the inbox with one account query and one Division query; then `cd apps/api && NODE_ENV=test bun test --serial src/test/rbac/approval-hierarchy.test.ts` passes | TB1 |
+| TB4 | be | service | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/test/purchase/po/po.approval.test.ts`, `po.correction.test.ts` | `backend-auth`, `backend-testing` | S05, S14, D14, T07 | tests fail first: approve and request correction refuse a non-eligible approver with 403 `PURCHASE_APPROVAL_HIERARCHY` and change nothing (AC3, AC5, AC7, AC8); eligible ones pass (AC1, AC2, AC4, AC6); a held-lock race: a Role change of the approver holds the account row, the decision waits, then reads the new Role and refuses (AB3, L036, prove by removing the lock); SoD stays for system accounts; then `NODE_ENV=test bun test --serial src/test/purchase/po` passes | TB3 |
+| TB5 | be | service | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/test/purchase/po/po.approval.test.ts`, `po.service.test.ts` | `backend-endpoint`, `backend-testing` | S05, D09, H04, T09 | tests fail first: `listApprovals` lists only PO whose pending submitter is eligible for the actor (AC9), with paging and total correct, and a system actor sees all; the detail returns `viewer_can_decide` true or false per AC10, and the list omits it; then `NODE_ENV=test bun test --serial src/test/purchase/po` passes | TB4 |
+| TB6 | fe | ui | `apps/web/src/features/purchase/po/components/po-detail.tsx`, `apps/web/src/test/purchase/po/po-detail-approval.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FS01, FS09, FQ02, FQ04 | UI test fails first: "Setujui PO" and "Minta Koreksi" render only when `po.viewer_can_decide` is true, even for a user with the approve key; then `bun run --cwd apps/web test:ui src/test/purchase/po` passes; web typecheck | TB1 |
+| TB7 | fe | api-client | `apps/web/src/features/rbac/role/permission-selection.ts`, `apps/web/src/features/rbac/role/use.permission-editor.ts`, `apps/web/src/test/rbac/permission-selection.test.ts`, `use.permission-editor.test.tsx` | `frontend-api-client`, `frontend-testing` | FQ01, FT05 | tests fail first: `applyScopeLevel(selected, scope, level)` (AC1, AC2), `scopeLevelOf(selected, scope)` returns "Kustom" (AC3), `selectWithPrerequisites` adds and reports keys (AC4), `clearWithDependents` returns the dependents to confirm and the cleared set (AC5); the hook exposes them; then `bun run --cwd apps/web test:logic src/test/rbac` passes | TB2 |
+| TB8 | fe | ui | `apps/web/src/features/rbac/role/components/permission-scope-panel.tsx`, `permission-level-control.tsx`, `permissions-dialog.tsx`, `apps/web/src/test/rbac/permission-scope-panel.test.tsx`, `permissions-dialog.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-testing` | FU01, FU05, FU08, FF08, FQ02 | UI test fails first: the level control per scope sets the keys; "Ditambahkan otomatis: …" lists auto-added keys; clearing a needed key opens a confirm that lists the dependents and clears them on confirm; then `bun run --cwd apps/web test:ui src/test/rbac` passes; web typecheck | TB7 |
+| TB9 | docs | docs | `docs/modules/purchase/`, `docs/modules/rbac/` (status `implemented`), `docs/App/purchase/PRD.md` and `business-flow.md` (one cross-link line each, issue #110 scope), `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/prd/README.md`, this plan's ledger | `module-documentation` | – | `bun run --cwd apps/api postman:validate`; links resolve; runs before the last CODE review | TB5, TB6, TB8 |
+
+Notes:
+- N7: Lock order of a PO decision: PO row `FOR UPDATE` (existing) → `SELECT … FROM accounts WHERE lower(email) IN (approver, submitter) ORDER BY id FOR SHARE` → their Positions `ORDER BY id FOR SHARE` → Division rows read for the ancestor walk. The submitter email comes from the latest `PENDING` approval. A missing submitter account means no eligible approver except a system account (BR4).
+- N8: Inbox filter (D09): resolve the actor once (Role, Position, Division); load the Division rows once and compute the actor Division plus its descendants (`descendantIds`); query the eligible submitter accounts once (`rank > actor rank` and Division in that set, or any Division when the actor Position is cross-division); then filter PO with `approvals.some.submitted_by IN (...)` case-insensitive. A system actor skips the filter.
+- N9: The PO detail flag reuses `canDecide` with unlocked reads (display only); the decision path (TB4) is the authority.
+
+### §B Ownership
+
+| Track | Owner | May write | Must not write |
+|---|---|---|---|
+| contract | claude:claude-opus-5-5 | `packages/shared/src/purchase/po/po.schema*`, `packages/shared/src/rbac/permission-levels*`, `packages/shared/src/rbac/permission-dependencies*` | `apps/` |
+| be | claude:claude-opus-5-5 | `apps/api/src/lib/rbac/approval-hierarchy.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/test/rbac/`, `apps/api/src/test/purchase/po/` | `apps/web/`, `packages/` |
+| fe | claude:claude-opus-5-5 | `apps/web/src/features/purchase/po/components/po-detail.tsx`, `apps/web/src/features/rbac/role/`, `apps/web/src/test/purchase/po/`, `apps/web/src/test/rbac/` | `apps/api/`, `packages/` |
+| docs | claude:claude-opus-5-5 | `docs/modules/`, `docs/App/purchase/`, `docs/prd/README.md`, Postman, `docs/reviews/`, this plan | `apps/*/src/`, `packages/` |
+
+Gates after TB9: the Part A `## Gates` order applies to the §B diff (`c5f2818a..HEAD`).
+
 ## Ownership
 
 Inline run: one session writes every path, in `Depends` order. No parallel tracks.
