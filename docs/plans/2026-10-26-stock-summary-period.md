@@ -117,22 +117,29 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `inline`
-- Orchestrator: `none`
+- Execution mode: `1` (Full execution; user 2026-10-26)
+- Transport: `cli`
+- Orchestrator: Claude Code (claude-fable-5-1), this session
 - Doc author: Claude Code (claude-fable-5-1)
 - Doc reviewer: Codex CLI `gpt-6-luna`, effort medium
-- Main executor (contract + be + fe): Claude Code (claude-fable-5-1)
-- Parallel executors: `none`
-- Code reviewer: Codex CLI `gpt-6-luna`, effort medium
+- Main executor (contract + docs): Claude Code (claude-fable-5-1), this session
+- Parallel executors: be = Claude Code `sonnet` (`cli`, no `--max-budget-usd` cap; user: "unlimited tapi jangan asal asalan"); fe = AGY `gemini-3.8-flash-high` (`cli`, `--dangerously-skip-permissions` approved by the user 2026-10-26 for the fe worktree only)
+- Code reviewer: Codex CLI `gpt-6-luna`, effort medium (per track and whole branch)
 - Review cap: until `APPROVED` (user decision 2026-10-26)
 - Finish: push + PR (closes #140) + CI check
 - GitHub tracking: `no`
 - Team mode: `solo`
-- Contract SHA: `PENDING` (T1 commit; inline, so no fork)
-- Fork SHA: `n/a` (inline)
-- Base commit: `PENDING`
-- Environment per track: `PENDING`
+- `ask`-list commands approved for this session (O3 step 3): `git worktree add/remove`, `createdb`, `git merge`, `git push`, PR create
+- Contract SHA: `PENDING` (T1 commit)
+- Fork SHA: `PENDING` (= contract SHA)
+- Base commit: `881cf5fb` (plan approved)
+- Environment per track:
+
+| Track | Owner | Worktree | Dev database | Test database | `REDIS_DB` | Scope |
+|---|---|---|---|---|---|---|
+| contract, docs, O7 | this session | main checkout | `apps/api/.env` as is | `flamboyan_test` (`.env.test`) | 1 | T1; O7 full gates after `be` settles |
+| be | claude:sonnet | `../ERP-FLAMBOYAN-ssp-be` | `flamboyan_ssp_be` | `flamboyan_ssp_be_test` | 3 | T2–T4 |
+| fe | agy:gemini-3.8-flash-high | `../ERP-FLAMBOYAN-ssp-fe` | none (Vitest only) | none | none | T5–T7 |
 
 ## Ledger
 
