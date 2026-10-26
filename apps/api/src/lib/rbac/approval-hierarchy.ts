@@ -71,12 +71,15 @@ export async function lockDecisionParties(
     tx: Prisma.TransactionClient,
     approverEmail: string,
     submitterEmail: string,
+    { lock }: { lock: boolean } = { lock: true },
 ): Promise<DecisionParties> {
     const emails = [...new Set([normalize(approverEmail), normalize(submitterEmail)])];
+    // `lock: false` serves display-only callers (N9): same reads, no row locks.
+    const rowLock = lock ? Prisma.sql`FOR SHARE` : Prisma.empty;
     const accounts = await tx.$queryRaw<Array<{ id: string; email: string; role_id: string }>>`
         SELECT id, lower(email) AS email, role_id FROM accounts
         WHERE lower(email) IN (${Prisma.join(emails)})
-        ORDER BY id FOR SHARE
+        ORDER BY id ${rowLock}
     `;
     const roleIds = [...new Set(accounts.map((row) => row.role_id))];
     const roles = roleIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; division_id: string; position_id: string }>>`
@@ -86,7 +89,7 @@ export async function lockDecisionParties(
     const positions = positionIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; rank: number | null; is_cross_division: boolean; is_system: boolean }>>`
         SELECT id, rank, is_cross_division, is_system FROM positions
         WHERE id IN (${Prisma.join(positionIds)})
-        ORDER BY id FOR SHARE
+        ORDER BY id ${rowLock}
     `;
     const divisions = await tx.$queryRaw<TreeRow[]>`SELECT id, parent_id FROM divisions`;
 

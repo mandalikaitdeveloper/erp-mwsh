@@ -1516,7 +1516,7 @@ async function viewerCanDecide(
     const me = actor.email.trim().toLowerCase();
     if (pending.submitted_by.trim().toLowerCase() === me || po.created_by.trim().toLowerCase() === me) return false;
     if (actor.is_system) return true;
-    return prisma.$transaction((tx) => lockDecisionParties(tx, actor.email, pending.submitted_by)).then(canDecide);
+    return canDecide(await lockDecisionParties(prisma, actor.email, pending.submitted_by, { lock: false }));
 }
 
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>

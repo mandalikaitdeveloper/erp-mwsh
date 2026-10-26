@@ -128,6 +128,20 @@ describe("lockDecisionParties", () => {
     });
 });
 
+describe("lockDecisionParties without locks (N9)", () => {
+    test("reads the same parties and takes no row lock", async () => {
+        const result = await prisma.$transaction(async (tx) => {
+            const parties = await lockDecisionParties(tx, email("head-lokal"), email("staff-lokal"), { lock: false });
+            const [row] = await tx.$queryRaw<Array<{ n: number }>>`
+                SELECT COUNT(*)::int AS n FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+                WHERE c.relname IN ('accounts', 'positions') AND l.mode = 'RowShareLock' AND l.pid = pg_backend_pid()`;
+            return { parties, locks: row?.n ?? 0 };
+        });
+        expect(canDecide(result.parties)).toBe(true);
+        expect(result.locks).toBe(0);
+    });
+});
+
 describe("eligibleSubmitterEmails (inbox, D09)", () => {
     test("returns the lower Positions in the approver's Division subtree", async () => {
         const result = await eligibleSubmitterEmails(email("mgr-purchasing"));
