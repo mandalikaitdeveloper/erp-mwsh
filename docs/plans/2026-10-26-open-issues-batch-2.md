@@ -246,3 +246,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-r1 | docs | codex:gpt-6-luna | 8afdc6b4 → de85e4ef | slice docs (14 files) | APPROVED, 3 low | `…-code-branch-r1-docs.md`; F1–F3 fixed de85e4ef |
 | review-CODE-r2 | be + docs | codex:gpt-6-luna | de85e4ef | fix diff `8afdc6b4..de85e4ef` | APPROVED, 0 | `docs/reviews/2026-10-26-open-issues-batch-2-code-branch-r2.md` |
 | cleanup | dev DB | claude:claude-opus-5-5 | de85e4ef | `bunx prisma migrate deploy` on `apps/api/.env` (db.prisma.io), user approved 2026-10-26 | 0 | 2 migrations applied; `migrate status` up to date |
+| verify | browser | claude:claude-opus-5-5 | 6acec192 | – | skipped | Browser verification: skipped — user decision 2026-10-26 15:41 ("skip browser check"); T3 and #141 evidence is the Vitest suites only |
