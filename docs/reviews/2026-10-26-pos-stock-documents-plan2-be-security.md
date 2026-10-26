@@ -3,8 +3,8 @@
 Skill: backend-security-review
 Scope: apps/api (`src/lib/integration-stock-location.ts`, `src/lib/stock-ledger.ts` comment, `src/lib/integration-openapi.ts`, `src/modules/application/integration-client/`, `src/modules/integration/stock-document/stock-document.service.ts`, `src/modules/application/inventory/fg/stock/{stock.service.ts,reject/reject.service.ts,import/bulk/bulk.upsert.ts}`, `src/modules/application/inventory/fg/fg.service.ts` clean, `src/modules/application/outlet/outlet.service.ts`, `scripts/integration-stock-preflight.ts`, migration `20261026041607_integration_stock_locations`), packages/shared (`src/integration/client/client.schema.ts`); diff `79e860fe..0dab18e4`, tasks T1–T10 of `docs/plans/2026-10-26-pos-stock-documents-plan2.md`.
 Findings: no high or medium finding. F1 (low) no parallel test for two clients that claim one outlet (T07, BR5). F2 (low) the N10 retry window of FG adjust has no deterministic test (T07, T08).
-Remediation: pending the user's decision. Proposed for F1: one race test in `integration-client.race.test.ts`. Proposed for F2: none; the T7 ledger records the gap.
-Re-review: before the decision, on commit `0dab18e4`: `bun run check:security` → PASS (116 changed files, 2 scopes). Probe on the test database: a second active row raises P2002 with `constraint.fields = ["outlet_id"]`, and `isPrismaUniqueErrorOn(error, "outlet_id")` returns true.
+Remediation: F1 fixed (user decision 2026-10-26): a held-lock race test in `integration-client.race.test.ts` makes two clients claim one outlet; one save wins, the other answers 409. F2 accepted by the user on 2026-10-26 as a low risk; no code change.
+Re-review: after the F1 test, 2026-10-26: `bun test --serial src/test/integration-client` → 24 pass, 0 fail; API typecheck clean. Mutation proof (L036): without the after-lock check and the P2002 mapping in `update`, the new test fails with the raw unique error; the service file was restored. Before the decision, on commit `0dab18e4`: `bun run check:security` → PASS (116 changed files, 2 scopes). Probe on the test database: a second active row raises P2002 with `constraint.fields = ["outlet_id"]`, and `isPrismaUniqueErrorOn(error, "outlet_id")` returns true.
 Status: PASS
 
 ## Security Review — plan 2: outlets of a client and the ERP guards
@@ -18,9 +18,9 @@ Routes reviewed: 21.
 None.
 
 ### 🟡 Should fix
-1. **apps/api/src/test/integration-client/integration-client.race.test.ts — no parallel test for two clients that claim one outlet (T07, BR5, AB10).**
+1. **Fixed — apps/api/src/test/integration-client/integration-client.race.test.ts — no parallel test for two clients that claim one outlet (T07, BR5, AB10).**
    Risk: low. The code is correct by reading: each save locks the changed outlet rows `FOR UPDATE`, then reads the active row of another client after the lock (`integration-client.service.ts:125-134`), so the loser answers 409. The partial unique index backs it, and the probe shows its P2002 maps to 409. Only a regression would go unseen. Fix: add one test: clients A and B save {MKG} in parallel; one answers 200, one 409 `STOCK_LOCATION_ALREADY_ASSIGNED`; one active row exists.
-2. **apps/api/src/modules/application/inventory/fg/stock/stock.service.ts:472-477 — the N10 window has no deterministic test (T07, T08).**
+2. **Accepted by the user (2026-10-26) — apps/api/src/modules/application/inventory/fg/stock/stock.service.ts:472-477 — the N10 window has no deterministic test (T07, T08).**
    Risk: low. A save commits between the first replay check of an adjust retry and its outlet lock. The code checks the replay before the 409. If that order regresses, the retry answers 409 instead of its replay. No second movement is possible: the idempotency unique stays. PostgreSQL grants `FOR SHARE` while a `FOR UPDATE` waits, so a test cannot hold the window without a seam (T7 ledger row). Proposal: accept; no code change.
 
 ### Coverage (owasp.md)
