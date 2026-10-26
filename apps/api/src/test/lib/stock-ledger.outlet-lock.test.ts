@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { lockOutletsForStockWrite } from "../../lib/integration-stock-location.js";
+import { lockOutletsForStockWrite } from "../../lib/stock-ledger.js";
 
 const PREFIX = "isl-";
 const ids = { client: "", other: "", free: "", held: "", ended: "", warehouse: "" };

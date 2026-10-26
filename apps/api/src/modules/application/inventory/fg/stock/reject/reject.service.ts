@@ -7,8 +7,9 @@ import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../.
 import { logger } from "../../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../../lib/prisma-errors.js";
 import { deleteObject, presignUrl, putObject } from "../../../../../../lib/s3.js";
-import { lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../../lib/stock-ledger.js";
-import { integrationManagedLocationError, lockOutletsForStockWrite } from "../../../../../../lib/integration-stock-location.js";
+import {
+    integrationManagedLocationError, lockOutletsForStockWrite, lockStockWarehouse, postStockEntries, stockRequestHash,
+} from "../../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";
 import {

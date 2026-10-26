@@ -2,9 +2,8 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { ConflictError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
-import { lockOutletsForStockWrite } from "../../../lib/integration-stock-location.js";
 import { isPrismaTransactionStartTimeout, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
-import { postStockEntries, type StockPostingEntry } from "../../../lib/stock-ledger.js";
+import { lockOutletsForStockWrite, postStockEntries, type StockPostingEntry } from "../../../lib/stock-ledger.js";
 import type { IntegrationClientContext } from "../../../types/index.js";
 import {
     StoredStockDocumentLinesSchema,

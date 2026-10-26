@@ -1,7 +1,6 @@
 import { Prisma, type StockCondition } from "@prisma/client";
 import { prisma } from "../../../../../../../config/prisma.js";
-import { lockStockWarehouse } from "../../../../../../../lib/stock-ledger.js";
-import { lockOutletsForStockWrite } from "../../../../../../../lib/integration-stock-location.js";
+import { lockOutletsForStockWrite, lockStockWarehouse } from "../../../../../../../lib/stock-ledger.js";
 import type { FGStockImportJobResult } from "../import.schema.js";
 
 // QTY sets the absolute balance of this condition only (spec §7.1); other conditions are untouched.
