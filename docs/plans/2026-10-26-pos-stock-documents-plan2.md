@@ -98,8 +98,8 @@ Inline run: this session owns every track and runs them one after another on one
 - Team mode: solo
 - Contract SHA: `PENDING` (the T2 commit)
 - Fork SHA (track worktrees start here): `n/a` (inline)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `79e860fe` (plan approval; code equals plan 1 head `2aad2e01`)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): one inline checkout for every track, as plan 1. Development `erp_pos_demo` on `127.0.0.1:55440` (Docker), `REDIS_DB` 0 on `127.0.0.1:56390`. Test `erp_pos_demo_test` on `localhost:5432` (Docker), its own `REDIS_DB` from `apps/api/.env.test`. API `:3000`, Vite `:3001`
 
 ## Ledger
 
@@ -107,3 +107,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | – | claude:claude-opus-5-5 | `79e860fe` → `79e860fe` | reused: plan-1 VERIFY row (`c3732cb0`) and FINISH row (`2aad2e01`); `git diff --name-only 2aad2e01..79e860fe -- . ':!docs'` is empty | 0 except migration-test 1 | Backend gate 4046 pass, shared 926, web logic 1779, UI 1173, security PASS, parity 0. migration-test 158 pass, 1 fail: pre-existing `qc-incoming.migration.test.ts:455`. No lesson |
