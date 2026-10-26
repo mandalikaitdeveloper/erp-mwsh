@@ -26,7 +26,7 @@ Locations: Warehouses with the type `FINISH_GOODS` and outlets.
 | Feature | Endpoint |
 | --- | --- |
 | Stock list per location, as of one month | `GET /` |
-| Stock summary, 7 months per item | `GET /summary` |
+| Stock summary, a month range per item (default 7 months, max 12) | `GET /summary` |
 | Manual adjust of `GOOD` (IN/OUT) | `POST /adjust` |
 | Import preview (CSV) | `POST /import/preview` |
 | Get the cached preview rows | `GET /import/preview/:import_id` |
@@ -299,7 +299,7 @@ export type ResponseFGStockAdjustDTO = z.infer<
 
 | Field | Meaning |
 | --- | --- |
-| `period_month` (query) | Target month `YYYY-MM` for the list. If absent, the current UTC month. |
+| `period_month` (query) | Target month `YYYY-MM` for the list. If absent, the current business month (Asia/Jakarta, #140). |
 | `stock_condition` (query) | Keep the items with a balance more than 0 in this condition: `GOOD`, `REJECT`. The totals still show all conditions. |
 | `location_slug` (query) | Only this location. A `FINISH_GOODS` warehouse slug or an outlet `code`. An unknown value does not filter. |
 | `good_qty` | Latest `GOOD` balance. |
@@ -309,13 +309,15 @@ export type ResponseFGStockAdjustDTO = z.infer<
 | `total`, `locations[].qty`, `months[].total_qty` | Physical total. |
 | `idempotency_key` (adjust) | Required UUID. |
 | `qty` (adjust) | `z.number().int().positive()`: an integer more than 0. |
-| `period_month` (adjust) | Optional target month. If absent, the current UTC month. |
+| `period_month` (adjust) | Optional target month. If absent, the current business month (Asia/Jakarta). The correction window counts 6 months back from that month. |
 | `replayed` (adjust response) | `false` on the first request. `true` on an identical retry. |
 | `qty`, `qty_before` (adjust response) | `GOOD` balance of the target month after and before the adjust. |
 
 - The adjust body is a strict object. `stock_condition` and other unknown fields return 422.
-- `QueryFGStockSummarySchema` accepts `period_month` and `period_month_to`. The service does not use them.
-- The summary always returns the 7 months that end at the current UTC month, oldest first.
+- `QueryFGStockSummarySchema` takes `period_month` (from) and `period_month_to` (to), both `YYYY-MM` (422 on another format).
+- The summary returns the months from `from` to `to` inclusive, oldest first. Default `to` = the current business month (Asia/Jakarta); default `from` = `to` minus 6 months (7 columns).
+- `from` after `to`, or a range above 12 months, returns 400. The service runs one balance query per month in the range.
+- The business month is `currentPeriodMonth()` of `@erp/shared/lib/period-month` (issue #140).
 
 ### Import schema
 

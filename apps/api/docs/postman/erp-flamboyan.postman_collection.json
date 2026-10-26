@@ -7977,7 +7977,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/inventory/fg/stock/summary",
+                      "raw": "{{base_url}}/api/app/inventory/fg/stock/summary?period_month=2026-04&period_month_to=2026-10",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -7988,6 +7988,18 @@
                         "fg",
                         "stock",
                         "summary"
+                      ],
+                      "query": [
+                        {
+                          "key": "period_month",
+                          "value": "2026-04",
+                          "description": "From month YYYY-MM (optional; default = to minus 6 months)"
+                        },
+                        {
+                          "key": "period_month_to",
+                          "value": "2026-10",
+                          "description": "To month YYYY-MM (optional; default = current Asia/Jakarta month). Max 12 months."
+                        }
                       ]
                     },
                     "description": "Summary total stok FG: total_qty, total_skus, total_locations. Requires `inventory:fg:read`."
@@ -9814,7 +9826,7 @@
                       }
                     ],
                     "url": {
-                      "raw": "{{base_url}}/api/app/inventory/rm/stock/summary",
+                      "raw": "{{base_url}}/api/app/inventory/rm/stock/summary?period_month=2026-04&period_month_to=2026-10",
                       "host": [
                         "{{base_url}}"
                       ],
@@ -9825,6 +9837,18 @@
                         "rm",
                         "stock",
                         "summary"
+                      ],
+                      "query": [
+                        {
+                          "key": "period_month",
+                          "value": "2026-04",
+                          "description": "From month YYYY-MM (optional; default = to minus 6 months)"
+                        },
+                        {
+                          "key": "period_month_to",
+                          "value": "2026-10",
+                          "description": "To month YYYY-MM (optional; default = current Asia/Jakarta month). Max 12 months."
+                        }
                       ]
                     },
                     "description": "Summary total stok RM: total_qty, total_skus, total_locations. Requires `inventory:rm:read`."
@@ -11380,7 +11404,7 @@
               ]
             },
             {
-              "name": "Candidates — Approve Work Order (Scoped)",
+              "name": "Candidates \u2014 Approve Work Order (Scoped)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -11432,7 +11456,7 @@
               ]
             },
             {
-              "name": "Candidates — Save Correction (Scoped)",
+              "name": "Candidates \u2014 Save Correction (Scoped)",
               "request": {
                 "method": "PUT",
                 "header": [
