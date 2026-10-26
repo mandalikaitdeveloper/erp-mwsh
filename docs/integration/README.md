@@ -221,6 +221,8 @@ Jalankan langkah ini sekali per outlet, berurutan, sebelum relay mengirim dokume
 1. Backend Anda: pastikan setiap mutasi ledger outlet punya baris outbox, termasuk mutasi sebelum outbox ada. Dokumen `opening` mengurangi semua mutasi itu.
 2. Admin ERP: centang scope **Dokumen stok (tulis)** di dialog **Ubah Client**.
 3. Admin ERP: import stok FG dengan QTY 0 untuk setiap FG yang punya saldo di outlet itu, di bulan berjalan. Jalankan langkah ini sebelum langkah 4. Setelah outlet diatur, ERP melewati baris import untuk outlet itu.
+   - Periksa juga bulan sesudah bulan berjalan. Import bulan berjalan tidak mengubah bulan sesudahnya, dan setiap dokumen mengubah semua bulan sesudah bulan dokumennya.
+   - Bila outlet punya saldo FG di bulan sesudahnya, import QTY 0 juga untuk bulan itu. Contoh: saldo Oktober dan November 42; tanpa import November, delta POS +50 membuat November 92.
 4. Admin ERP: pilih outlet di field **Outlet stok**, lalu simpan. Sejak itu, ERP menolak adjust dan reject stok FG di outlet itu.
 5. Backend Anda: nyalakan relay. Dokumen boleh tiba dalam urutan apa pun.
 6. Setelah backlog habis, bandingkan `GET /outlets/{code}/stock` dengan stok live POS per FG.
