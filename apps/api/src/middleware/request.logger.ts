@@ -2,6 +2,14 @@ import type { MiddlewareHandler } from 'hono';
 import { logger } from '../lib/logger.js';
 
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
+// A refused body is re-read only when it is small; a 413 or a large body (512 KB stock documents) is never re-read.
+const RAW_BODY_LOG_MAX_BYTES = 64 * 1024;
+
+const mayReadRawBody = (status: number, contentLength: string | undefined): boolean => {
+  if (status === 413) return false;
+  const bytes = Number(contentLength);
+  return Number.isFinite(bytes) && bytes <= RAW_BODY_LOG_MAX_BYTES;
+};
 
 export const requestLogger: MiddlewareHandler = async (c, next) => {
   const start = Date.now();
@@ -16,7 +24,11 @@ export const requestLogger: MiddlewareHandler = async (c, next) => {
   let body: unknown;
   if (BODY_METHODS.has(c.req.method)) {
     body = c.req.valid('json' as never);
-    if (body === undefined && (c.req.header('content-type') ?? '').includes('application/json')) {
+    if (
+      body === undefined &&
+      (c.req.header('content-type') ?? '').includes('application/json') &&
+      mayReadRawBody(status, c.req.header('content-length'))
+    ) {
       body = await c.req.json().catch(() => undefined);
     }
   }
