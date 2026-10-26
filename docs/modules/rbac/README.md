@@ -53,7 +53,7 @@ Out of scope:
 | BR1 | Every registry key has exactly one level, written as data in `packages/shared/src/rbac/permission-levels.ts` (no name heuristic at runtime). Default by the last key segment: `read` and `*-read` → "Lihat"; `create`, `update`, `write`, `*-write`, `order`, `adjust`, `import`, `upload`, `refresh`, `submit`, `receive` → "Kelola"; every other key → "Penuh". The data file lists each key with its level; a shared test checks that every registry key appears once and that each override from the default has a one-line reason. | shared map + FE | planned |
 | BR2 | Choosing a level selects every key of that level and of the lower levels in the scope, and clears the higher ones. "Tidak ada" clears the scope. | FE | planned |
 | BR3 | Selecting a key also selects its prerequisites, from one dependency map in `packages/shared/src/rbac/permission-dependencies.ts`. The map lists, per key, the keys it needs: the scope "Lihat" key when the scope has one (for example `system` has none, so `system:role:manage` needs nothing from it), and the PO draft bundle of `purchase-capabilities.ts` for each PO write key. The editor lists the added keys. | shared map + FE | planned |
-| BR4 | Clearing a key that another selected key needs also clears the dependents, and the editor lists them before it applies. | FE | planned |
+| BR4 | Clearing a key that another selected key needs also clears the dependents, after a confirm that lists them (user decision 2026-10-26). | FE | planned |
 | BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | planned |
 | BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
 
@@ -85,4 +85,4 @@ Out of scope:
 
 ## Open questions
 
-- ASSUMPTION: BR4 clears dependents instead of blocking the clear. Owner: user. Blocks: T-B rbac UI task.
+- None open. BR4 decided by the user on 2026-10-26: clear the dependents after a confirm.

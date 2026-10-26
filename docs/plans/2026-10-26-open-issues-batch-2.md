@@ -247,3 +247,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-r2 | be + docs | codex:gpt-6-luna | de85e4ef | fix diff `8afdc6b4..de85e4ef` | APPROVED, 0 | `docs/reviews/2026-10-26-open-issues-batch-2-code-branch-r2.md` |
 | cleanup | dev DB | claude:claude-opus-5-5 | de85e4ef | `bunx prisma migrate deploy` on `apps/api/.env` (db.prisma.io), user approved 2026-10-26 | 0 | 2 migrations applied; `migrate status` up to date |
 | verify | browser | claude:claude-opus-5-5 | 6acec192 | – | skipped | Browser verification: skipped — user decision 2026-10-26 15:41 ("skip browser check"); T3 and #141 evidence is the Vitest suites only |
+| review-CODE-r2 | fe | codex:gpt-6-luna | 952d9142 | slice fe | REVISE, 1 medium | `…-code-branch-r2-fe.md`; F1 `calc()` spacing rejected with Tailwind 4.3.3 compiler output |
+| review-CODE-r3 | fe | codex:gpt-6-luna | 8c4b8f30 | slice fe | APPROVED, 0 | `…-code-branch-r3-fe.md`; Part A CODE gate closed (be r2, docs r2, fe r3) |
+| review-DESIGN-r1 | T14 | codex:gpt-6-luna | 11f281eb → 297e92a9 | `docs/modules/purchase/`, `docs/modules/rbac/` | REVISE, 3 medium 3 low | `…-design-r1.md`; all accepted |
+| review-DESIGN-r2 | T14 | codex:gpt-6-luna | 47baccfc | same | APPROVED, 0 | `…-design-r2.md` |
+| task | T14 | claude:claude-opus-5-5 | 6acec192 → (T14) | `feature-design`: 2 question batches, module docs, board `.design-board/rbac.html` | 0 | user approved the Part B design and BR4 on 2026-10-26 15:53; no lesson |
