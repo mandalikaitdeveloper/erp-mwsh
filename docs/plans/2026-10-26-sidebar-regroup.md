@@ -139,3 +139,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | – | claude:claude-opus-5-5 | `b2c3e388` → `b2c3e388` | `bun run --cwd apps/api build`; `bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui src/test/layout/sidebar-nav.test.tsx` | 0; 0; 0 | gate: conventions 0 error 1 warn (F003, `anchor-group-form-dialog.tsx`, pre-existing), arch 4 files 9 tests, tsc clean, logic 251 files 1822 tests passed; UI 1 file 8 tests passed. Bun 1.4.0 on PATH, pin 1.3.14: `bun run check:bun` exit 1 (environment, not the change); no lesson |
