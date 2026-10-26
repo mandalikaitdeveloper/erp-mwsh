@@ -248,6 +248,44 @@ describe("rejectService attachments", () => {
         await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_LIMIT_REACHED" });
     });
+
+    // #136: deleted attachments keep their S3 object until the purge job, so they count toward a total cap.
+    const seedAttachments = (documentId: string, active: number, deleted: number) =>
+        prisma.stockDocumentAttachment.createMany({ data: Array.from({ length: active + deleted }, (_, i) => ({
+            slug: `rjt-tot-${i}-${crypto.randomUUID()}`, document_id: documentId, title: `T${i}`, file_key: `rjt/${crypto.randomUUID()}.pdf`,
+            original_name: "t.pdf", mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR.email,
+            idempotency_key: crypto.randomUUID(), request_hash: "t".repeat(64),
+            ...(i < deleted ? { deleted_at: new Date(), deleted_by: ACTOR.email, delete_reason: "uji" } : {}),
+        })) });
+
+    test("90 rows (61 deleted, 29 active) refuse an upload with DOCUMENT_ATTACHMENT_TOTAL_REACHED (#136)", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const row = await prisma.stockConditionDocument.findUniqueOrThrow({ where: { slug: document.slug } });
+        await seedAttachments(row.id, 29, 61);
+
+        await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_ATTACHMENT_TOTAL_REACHED" });
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("89 rows with 29 active still accept one upload (#136)", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const row = await prisma.stockConditionDocument.findUniqueOrThrow({ where: { slug: document.slug } });
+        await seedAttachments(row.id, 29, 60);
+
+        const uploaded = await rejectService.uploadAttachment(document.slug, { title: "Ke-90", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR);
+
+        expect(uploaded.replayed).toBe(false);
+        expect(await prisma.stockDocumentAttachment.count({ where: { document_id: row.id } })).toBe(90);
+    });
+
+    test("a deleted attachment cannot be downloaded (N3)", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const uploaded = await rejectService.uploadAttachment(document.slug, { title: "Hapus", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR);
+        await rejectService.removeAttachment(document.slug, uploaded.attachment.slug, { expected_version: 2, idempotency_key: crypto.randomUUID(), reason: "Salah file" }, ACTOR);
+
+        await expect(rejectService.getAttachmentDownload(document.slug, uploaded.attachment.slug)).rejects.toMatchObject({ statusCode: 404 });
+    });
 });
 
 describe("rejectService — document number sequence (#135)", () => {

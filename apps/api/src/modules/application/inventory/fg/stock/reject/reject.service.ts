@@ -12,6 +12,7 @@ import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";
 import {
     DOCUMENT_ATTACHMENT_MAX_ACTIVE,
+    DOCUMENT_ATTACHMENT_MAX_TOTAL,
     ResponseDocumentAttachmentSchema,
     type QueryRejectFGDTO,
     type RequestRejectFGDTO,
@@ -394,13 +395,24 @@ async function lockDocument(tx: Client, slug: string): Promise<{ id: string; ver
     return locked;
 }
 
-async function hasReachedAttachmentLimit(client: Client, documentId: string): Promise<boolean> {
-    const active = await client.stockDocumentAttachment.count({ where: { document_id: documentId, deleted_at: null } });
-    return active >= DOCUMENT_ATTACHMENT_MAX_ACTIVE;
+// Two caps: active attachments, and every row of the document. A deleted attachment keeps its S3
+// object until the purge job runs, so upload and delete churn counts toward the total (#136).
+async function attachmentLimitError(client: Client, documentId: string): Promise<BadRequestError | null> {
+    const [active, total] = await Promise.all([
+        client.stockDocumentAttachment.count({ where: { document_id: documentId, deleted_at: null } }),
+        client.stockDocumentAttachment.count({ where: { document_id: documentId } }),
+    ]);
+    if (total >= DOCUMENT_ATTACHMENT_MAX_TOTAL) {
+        return new BadRequestError(
+            `Maksimal ${DOCUMENT_ATTACHMENT_MAX_TOTAL} lampiran per dokumen, termasuk yang sudah dihapus`,
+            "DOCUMENT_ATTACHMENT_TOTAL_REACHED",
+        );
+    }
+    if (active >= DOCUMENT_ATTACHMENT_MAX_ACTIVE) {
+        return new BadRequestError(`Maksimal ${DOCUMENT_ATTACHMENT_MAX_ACTIVE} lampiran aktif per dokumen`, "DOCUMENT_LIMIT_REACHED");
+    }
+    return null;
 }
-
-const attachmentLimitReached = () =>
-    new BadRequestError(`Maksimal ${DOCUMENT_ATTACHMENT_MAX_ACTIVE} lampiran aktif per dokumen`, "DOCUMENT_LIMIT_REACHED");
 
 async function findAttachmentReplay(client: Client, documentId: string, key: string, requestHash: string): Promise<ResponseDocumentAttachmentDTO | null> {
     const row = await client.stockDocumentAttachment.findFirst({ where: { document_id: documentId, idempotency_key: key } });
@@ -428,12 +440,13 @@ export const uploadAttachment = async (
     if (replay) return { attachment: replay, replayed: true };
     // Pre-checks outside the lock keep obvious rejections away from S3; the lock repeats the limit check.
     const detected = assertDocumentFile(buffer, file.type, file.size);
-    if (await hasReachedAttachmentLimit(prisma, document.id)) {
+    const limit = await attachmentLimitError(prisma, document.id);
+    if (limit) {
         // A concurrent identical upload can fill the last slot after the first replay lookup:
-        // return its replay instead of DOCUMENT_LIMIT_REACHED, without an S3 upload (review r2 F1).
+        // return its replay instead of the limit error, without an S3 upload (review r2 F1).
         const concurrent = await findAttachmentReplay(prisma, document.id, input.idempotency_key, requestHash);
         if (concurrent) return { attachment: concurrent, replayed: true };
-        throw attachmentLimitReached();
+        throw limit;
     }
 
     // S3 first (outside the document lock); metadata must never point at a missing object.
@@ -446,7 +459,8 @@ export const uploadAttachment = async (
             const concurrent = await findAttachmentReplay(tx, locked.id, input.idempotency_key, requestHash);
             if (concurrent) return { replay: concurrent };
             if (locked.version !== input.expected_version) throw staleVersion();
-            if (await hasReachedAttachmentLimit(tx, locked.id)) throw attachmentLimitReached();
+            const lockedLimit = await attachmentLimitError(tx, locked.id);
+            if (lockedLimit) throw lockedLimit;
             const created = await tx.stockDocumentAttachment.create({ data: {
                 slug: `sda-${randomUUID()}`, document_id: locked.id, title, file_key: key, original_name: originalName,
                 mime_type: detected.mime, size_bytes: file.size, uploaded_by: actor.email,
