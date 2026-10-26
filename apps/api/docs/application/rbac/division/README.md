@@ -14,7 +14,7 @@ Modul ini mengelola pohon Divisi. Setiap Division boleh punya satu induk (`paren
 
 | Fitur                | Endpoint                                       | Gate                     | Catatan                                                                                                   |
 | :------------------- | :--------------------------------------------- | :----------------------- | :-------------------------------------------------------------------------------------------------------- |
-| List Division        | `GET /api/app/rbac/divisions`                  | `READ_ANY`               | Daftar datar Division aktif untuk picker. Filter `parent_id`, `search`; paginasi.                         |
+| List Division        | `GET /api/app/rbac/divisions`                  | `READ_ANY`; `visibility=hidden\|all` needs `system:division:manage` | Flat Division list. Filters `parent_id`, `search`, `visibility` (default `active`); paged. `hidden` lists hidden Divisions for the restore list (#114). |
 | Tree Division        | `GET /api/app/rbac/divisions/tree`             | `READ_ANY`               | Pohon Division aktif dengan Role dan `account_count`.                                                     |
 | Detail Division      | `GET /api/app/rbac/divisions/:id`              | `READ_ANY`               | Division aktif saja. Division tersembunyi → 404.                                                          |
 | Create Division      | `POST /api/app/rbac/divisions`                 | `system:division:manage` | Slug dibuat server dari `name`. Induk harus aktif. Nama unik di antara saudara.                           |
@@ -153,6 +153,7 @@ export const QueryDivisionSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
   search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
   parent_id: DivisionIdSchema.optional(),
+  visibility: DivisionVisibilitySchema.default("active").optional(),
 });
 export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 ```
@@ -163,6 +164,7 @@ export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 | `take`      | `number` | `20`    | `1..500`   | —                            |
 | `search`    | `string` | —       | max 100    | `contains` insensitive pada `name`. |
 | `parent_id` | `string` | —       | GUID       | Sub-divisi langsung dari induk ini. |
+| `visibility` | `"active" \| "hidden" \| "all"` | `active` | enum | `active` = visible Divisions. `hidden` = hidden only (`deleted_at` set). `all` = both. `hidden` and `all` need `system:division:manage` or a system account; otherwise 403 `DIVISION_HIDDEN_FORBIDDEN` (#114). |
 
 ### 3.5 `ChangeVisibilityQuerySchema` — PATCH /:id/visibility
 

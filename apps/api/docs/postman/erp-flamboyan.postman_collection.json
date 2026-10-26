@@ -431,6 +431,12 @@
                       "key": "search",
                       "value": "",
                       "disabled": true
+                    },
+                    {
+                      "key": "visibility",
+                      "value": "active",
+                      "disabled": true,
+                      "description": "active (default), hidden, or all. hidden and all need system:division:manage, else 403 DIVISION_HIDDEN_FORBIDDEN (#114)."
                     }
                   ]
                 }
@@ -8257,7 +8263,7 @@
                             "attachments"
                           ]
                         },
-                        "description": "Multipart upload. File: PDF, JPEG, PNG, or WebP, maximum 50 MiB, content must match the MIME. Maximum 30 active attachments. Requires inventory:fg-stock:reject. 201; 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422."
+                        "description": "Multipart upload. File: PDF, JPEG, PNG, or WebP, maximum 50 MiB, content must match the MIME. Maximum 30 active attachments. Requires inventory:fg-stock:reject. 201; 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404; 409 STALE_VERSION, IDEMPOTENCY_CONFLICT; 413 DOCUMENT_FILE_TOO_LARGE; 422.\n\nLimits: 30 active attachments (400 DOCUMENT_LIMIT_REACHED) and 90 attachment rows in total, deleted ones included (400 DOCUMENT_ATTACHMENT_TOTAL_REACHED, #136)."
                       },
                       "event": [
                         {

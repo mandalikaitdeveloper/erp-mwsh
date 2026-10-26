@@ -398,6 +398,7 @@ The migration backfills every legacy `rm_stocks`, `fg_stocks`, and `stock_moveme
 - `MovementLocationType`: `WAREHOUSE`, `OUTLET`.
 - `ConditionDocumentStatus`: `POSTED` (default), `REVERSED`.
 - `ConditionDocumentOperation`: `RECLASSIFY`, `REVERSAL`.
+- `StockDocumentSequenceType`: `RJF`, `RJR` (internal counter key, not on the wire).
 
 ### Models
 
@@ -449,6 +450,13 @@ erDiagram
         string   delete_reason "nullable"
         uuid     delete_idempotency_key "nullable"
         string   delete_request_hash "nullable"
+        datetime object_purged_at "nullable, set by the purge job"
+    }
+    StockDocumentSequence {
+        StockDocumentSequenceType document_type PK "RJF or RJR"
+        string   period_key PK "YYYYMM, UTC"
+        int      next_value "CHECK 1..100000"
+        datetime updated_at
     }
     StockConditionDocument o|--o| StockConditionDocument : "reversal_of"
     StockConditionDocument ||--o{ StockDocumentAttachment : "has"
@@ -480,6 +488,7 @@ Changed models:
 | `stock_condition_documents` | `..._fg_condition_check`, `..._fg_qty_integer_check` | FG without `HOLD`, FG `qty` is an integer |
 | `stock_condition_documents` | `..._reversal_check` | `operation = 'REVERSAL'` exactly when `reversal_of_id` is set |
 | `stock_document_attachments` | `..._size_check` | `size_bytes BETWEEN 1 AND 52428800` |
+| `stock_document_sequences` | `..._next_value_check` | `next_value BETWEEN 1 AND 100000` |
 
 Unique keys:
 
@@ -487,10 +496,12 @@ Unique keys:
 - `stock_document_attachments`: `slug`, `file_key`, `(document_id, idempotency_key)`, `(document_id, delete_idempotency_key)`.
 
 Indexes on `stock_condition_documents`: `(entity_type, entity_id)`, `(location_id, created_at)`, `(status, created_at)`, `(created_at)`, `(source_type, source_id)`, and from `20261016050000`: `(occurred_on)`, `(entity_type, occurred_on)`.
-Index on `stock_document_attachments`: `(document_id, deleted_at)`.
+Indexes on `stock_document_attachments`: `(document_id, deleted_at)`, and from `20261026100000`: `(deleted_at, object_purged_at)` for the purge batch.
+`stock_document_sequences` (from `20261026090000`) has no FK. It is a counter per document type and UTC month; the migration backfills it from the posted `document_number` values (#135).
 
 ### Deploy risk
 
+- `20261026090000_stock_document_sequences`: stop the API and the worker before `migrate deploy`; never run the old and the new reject allocator together (reject README §5).
 - The `qty >= 0` CHECK fails the migration when a legacy `rm_stocks` or `fg_stocks` row is negative. Count such rows before deploy.
 - The backfill to `GOOD` is correct only when the stock owner confirms that old balances have no `HOLD` or `REJECT` qty. The cutover plan (S10) records this check.
 

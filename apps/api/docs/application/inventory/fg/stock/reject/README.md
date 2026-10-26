@@ -10,7 +10,7 @@
 - Related scope: [stock condition](../../../stock-condition/README.md).
 
 A reject moves an FG qty from `GOOD` to `REJECT` at one warehouse or outlet. The qty stays at the same location.
-A reversal moves the full qty back from `REJECT` to `GOOD`. Each document can have up to 30 active attachments.
+A reversal moves the full qty back from `REJECT` to `GOOD`. Each document can have up to 30 active attachments and 90 attachment rows in total, deleted ones included (#136).
 
 ## 1. Scope and features
 
@@ -288,7 +288,20 @@ Models: see `apps/api/docs/DATABASE.md` §Stock Condition.
 - Indexes used by the list: `(entity_type, entity_id)`, `(location_id, created_at)`, `(status, created_at)`, `created_at`, `occurred_on`, `(entity_type, occurred_on)`.
 - CHECK constraints: `version > 0`, `qty > 0`, `from_condition <> to_condition`, FG without `HOLD`, FG qty is an integer, and `operation = REVERSAL` exactly when `reversal_of_id` is set.
 - `stock_document_attachments`: `slug @unique`, `file_key @unique`, `@@unique([document_id, idempotency_key])`, `@@unique([document_id, delete_idempotency_key])`, `@@index([document_id, deleted_at])`, CHECK `size_bytes BETWEEN 1 AND 52428800`.
-- The document number uses a monthly sequence per prefix. A transaction advisory lock on the prefix and month serializes the number.
+- `stock_document_attachments.object_purged_at` (nullable) and `@@index([deleted_at, object_purged_at])`: the purge job marks a tombstone after it deletes the S3 object (#136).
+- The document number (`RJF-YYYYMM-NNNNN`, `RJR-YYYYMM-NNNNN`, UTC month) comes from `stock_document_sequences` (`document_type`, `period_key`, `next_value`, CHECK `next_value BETWEEN 1 AND 100000`). One `INSERT … ON CONFLICT DO UPDATE … WHERE next_value <= 99999 RETURNING` statement allocates it and commits before the posting transaction, so a slow posting does not delay other reject numbers (#135). Read-only pre-checks (FG, location, balance, reversible state, version) run first, so a refused request uses no number. A race or a replay inside the posting transaction can still leave a gap; `document_number @unique` keeps every number unique. `99999` is the last number of a month.
+- **Deploy order for migration `20261026090000_stock_document_sequences`:** stop the API and the worker, run `prisma migrate deploy`, then start the new build. Never run the old and the new build together: the old allocator reads `max(document_number) + 1` and can pick a number that the new allocator already gave out, and the unique key then fails one posting.
+
+### Attachment purge job (#136)
+
+| Item | Value |
+| --- | --- |
+| Files | `reject/purge/purge.{service,queue,worker}.ts`, registered in `src/worker.ts` |
+| Queue | `QUEUES.STOCK_ATTACHMENT_PURGE` (`stock-attachment-purge`) |
+| Schedule | Repeatable job, `30 2 * * *`, `tz: Asia/Jakarta`, fixed job id `stock-attachment-purge-cron`, 3 attempts, exponential backoff 60 s |
+| Work | Delete the S3 object of each tombstone older than `STOCK_ATTACHMENT_RETENTION_DAYS` (env, default 30) and set `object_purged_at`. At most 200 rows per run, oldest first. The row stays for audit |
+| Lock | Redis `SET NX` key `stock-attachment:purge:lock` (TTL 900 s), released in `finally`; a second run skips |
+| Failure | A failed S3 delete keeps the row unmarked; the job then fails so BullMQ retries it |
 
 ## 6. Error catalog
 
@@ -301,6 +314,7 @@ Models: see `apps/api/docs/DATABASE.md` §Stock Condition.
 | 400 | `STOCK_DOCUMENT_STATE_INVALID` | `Dokumen pembalik tidak dapat dibalik lagi` | Reverse of a `REVERSAL` document |
 | 400 | `DOCUMENT_FILE_INVALID` | `File harus PDF, JPEG, PNG, atau WebP dan isinya sesuai format` | Empty file, other type, or content that does not match the MIME |
 | 400 | `DOCUMENT_LIMIT_REACHED` | `Maksimal 30 lampiran aktif per dokumen` | 30 active attachments already |
+| 400 | `DOCUMENT_ATTACHMENT_TOTAL_REACHED` | `Maksimal 90 lampiran per dokumen, termasuk yang sudah dihapus` | 90 attachment rows already, deleted ones included (#136) |
 | 401 | `UNAUTHORIZED` | `Bearer token required`, `Invalid or expired access token`, `Account not found` | Authentication failure |
 | 403 | `FORBIDDEN` | `Permission required: <key>` | Missing permission key, or account not `ACTIVE` |
 | 404 | `STOCK_ITEM_NOT_FOUND` | `FG tidak ditemukan` | Unknown or deleted FG |
@@ -309,6 +323,7 @@ Models: see `apps/api/docs/DATABASE.md` §Stock Condition.
 | 409 | `IDEMPOTENCY_CONFLICT` | `Idempotency key sudah dipakai untuk payload lain` | Same key with another payload (create, reverse, upload, delete) |
 | 409 | `STALE_VERSION` | `Versi dokumen sudah berubah, muat ulang data` | `expected_version` is not the current version |
 | 409 | `STOCK_DOCUMENT_REVERSED` | `Dokumen reject sudah dibalik` | Second reverse with a new key |
+| 409 | `STOCK_DOCUMENT_SEQUENCE_EXHAUSTED` | `Nomor dokumen bulanan sudah habis` | The month already used number 99999 for this prefix (#135) |
 | 409 | `STOCK_POSTING_CONFLICT` | `Posting stok bentrok, coba lagi` or `Saldo stok berubah bersamaan, coba lagi` | Concurrent posting on the same balance row |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | `Ukuran file maksimal 50 MB` | Body or file larger than the limit |
 | 422 | `VALIDATION_ERROR` | `Validasi gagal`, `File lampiran wajib diisi`, `Kirim satu file per unggahan`, `Data lampiran tidak valid` | Schema failure, no file, more than one file, or multipart fields not valid |
@@ -321,7 +336,8 @@ The error body is `{ success: false, error, message, code, requestId }`. A `VALI
 | --- | --- |
 | `packages/shared/src/inventory/fg/stock/reject/reject.schema.test.ts` | Request, response, query and param, permission registry |
 | `packages/shared/src/inventory/document-attachment/document-attachment.schema.test.ts` | Limits, request, response, param |
-| `src/test/inventory/fg/stock/reject/reject.service.test.ts` | `create`, `reverse`, `list`, attachments, Asia/Jakarta business date, concurrent identical requests |
+| `src/test/inventory/fg/stock/reject/reject.service.test.ts` | `create`, `reverse`, `list`, attachments and the total cap, document number sequence, Asia/Jakarta business date, concurrent identical requests |
+| `src/test/inventory/fg/stock/reject/purge.{service,worker,queue}.test.ts` | Purge batch, S3 failure, batch limit, lock, payload, schedule options |
 | `src/test/inventory/fg/stock/reject/reject.routes.test.ts` | 401, 403, 201/200 with `safeParse` of the shared schema, reverse, attachments |
 | `src/test/inventory/document-attachment/document-file.test.ts` | `detectDocumentFile`, `assertDocumentFile` |
 
