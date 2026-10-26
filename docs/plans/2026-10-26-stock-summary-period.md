@@ -1,0 +1,138 @@
+# Plan: stock summary period (#140)
+
+Date: 2026-10-26 · Branch: `bugfix/stock-summary-period` (flow §2.0) · Tier: Full (a `bugfix`
+escalated: both tracks, one `@erp/shared` helper, cross-module business date)
+Modules: `inventory` (RM and FG stock), `purchase` (PO receipt reversal period),
+`integration` (outlet stock period)
+Issue: [#140](https://github.com/mandalikaitdeveloper/erp-flamboyan/issues/140)
+
+## Change brief
+
+Fix the three stock period defects of issue #140. No migration, no new endpoint, no new
+permission key. The user skipped the module docs (2026-10-26); this design note replaces them.
+Non-goals: a stock card, new summary columns, dark mode, other open issues.
+
+User decisions (2026-10-26):
+- D1 **Business month zone = Asia/Jakarta.** One helper in `packages/shared/src/lib/period-month.ts`
+  gives the current business month (`YYYY-MM`) and month arithmetic. The backend uses it for the
+  adjust default, the import window, the summary default range, the receipt reversal period, and
+  the integration outlet stock period. The frontend uses it for the month options.
+- D2 **Summary period filter is applied.** `period_month` (from) and `period_month_to` (to)
+  select the months in `months[]`. Defaults: `to` = current business month, `from` = `to` minus
+  6 months. The range is at most 12 months, else 400 (one raw query per month, see N2).
+- D3 **No module docs**; the plan carries the design note. D4 **No GitHub tracking**; the PR
+  closes #140. D5 Review cap: until `APPROVED`.
+
+Design note:
+- **Period helper (contract).** `period-month.ts` exports pure functions over `YYYY-MM` strings
+  and a `now: Date` argument: current business month in Asia/Jakarta (`Intl.DateTimeFormat`
+  with `timeZone`, the pattern of `apps/web/src/features/outlet/view/view-state.ts:3-6`), add
+  months, month difference, and a range builder. It also exports the shared `PeriodMonthSchema`
+  (today three local copies, N1). Stored `period_month` stays `DATE` = first day of the month at
+  00:00 UTC (`schema.prisma:950,972`); only the choice of the month changes.
+- **Backend summary.** `summary()` in both stock services validates and resolves the range
+  with the helper, runs one `DISTINCT ON` query per month in the range (the existing shape),
+  and returns `months[]` in ascending order. The response schema does not change (L034).
+  Invalid order (`from` after `to`) or a range above 12 months → 400 `BadRequestError`.
+- **Backend current month.** `currentPeriodMonth()` in `inventory/{rm,fg}/stock/stock.service.ts`,
+  `purchase/po/receipt/receipt.service.ts:83`, and `integration/outlet-stock/outlet-stock.service.ts:18`
+  resolve the Asia/Jakarta month through the helper. `assertWithinCorrectionWindow` (RM, FG,
+  receipt) keeps the 6-month rule, counted from that month.
+- **Frontend options.** `apps/web/src/shared/period-month-options.ts` builds its 7 options from
+  the helper, not from the browser month. The summary columns of both pages render from the
+  `months[]` of the response (label from `period_month`), not from 7 fixed slots relative to
+  the browser date (`summary-table/columns.tsx:28-39`).
+- **Frontend parse.** `inventory/{rm,fg}/stock/stock.service.ts` parse `list`, `summary`, and
+  `adjust` responses with the shared response schemas; a parse failure throws
+  `ApiClientError(502, …)`, the pattern of `fg/stock/reject/reject.service.ts:28-38`.
+- **Permissions:** unchanged (`inventory:rm-stock:read|write`, `inventory:fg-stock:read|write`).
+
+Codebase findings (`docs/conventions/discovery.md` §5):
+- Exists: Asia/Jakarta business date helpers, all local: `outlet/view/view-state.ts:3` (FE
+  month), `fg/stock/reject/reject.service.ts:55`, `qc/internal/qc.shared.ts:89`,
+  `purchase/po/po.service.ts:2817` (BE day). Zod parse-or-502 pattern:
+  `features/inventory/fg/stock/reject/reject.service.ts`, `features/outlet/stock/stock.service.ts:42`.
+  FE service test pattern: `apps/web/src/test/inventory/fg/stock/reject/reject.service.test.ts`.
+  Shared lib with tests: `packages/shared/src/lib/{boundary,decimal,unit-price}.ts`.
+- Reuse: the `Intl` month pattern for the helper; the parse-or-502 pattern for T6; the shared
+  response schemas `Response{RM,FG}Stock{List,SummaryList,Adjust}Schema` (already exported).
+- Affected (UTC current month): `inventory/rm/stock/stock.service.ts:66-91`,
+  `inventory/fg/stock/stock.service.ts:61-86`, `purchase/po/receipt/receipt.service.ts:80-95,819`,
+  `integration/outlet-stock/outlet-stock.service.ts:18,69`. Import services call
+  `assertWithinCorrectionWindow` (`rm/stock/import/import.service.ts:178`, FG `:194`). FE:
+  `shared/period-month-options.ts` (4 callers: adjust dialog and import preview, RM and FG),
+  `inventory/{rm,fg}/stock/components/summary-table/columns.tsx`, `use.stock.ts` summary table
+  state (already sends `period_month`, `period_month_to`).
+- Existing tests: `apps/api/src/test/inventory/{rm,fg}/stock/stock.{service,routes}.test.ts`
+  (`summary` describe blocks), `apps/api/src/test/purchase/po/receipt/`, FE UI
+  `features/inventory/{rm,fg}/stock/__tests__/components/stock-summary.test.tsx`.
+- Not found: a shared month helper; a FE logic test for the RM or FG stock service.
+- Legacy docs to update: `apps/api/docs/application/inventory/{rm,fg}/stock/README.md`
+  (summary row "7 months per item", query table).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | shared contract | `packages/shared/src/lib/period-month.ts`, `period-month.test.ts`, `packages/shared/src/inventory/rm/stock/stock.schema.ts`, `packages/shared/src/inventory/fg/stock/stock.schema.ts`, `packages/shared/src/outlet/stock/stock.schema.ts` | `bug-fix`, `backend-dev-flow`, `backend-testing` | H01, H06, T03, T05 | `cd packages/shared && bun test src/lib/period-month.test.ts src/inventory src/outlet` fails first: `2026-10-31T17:30:00Z` → `2026-11` (Jakarta) while UTC says `2026-10`; `2026-01` minus 6 → `2025-07`; range of 7 months ascending; diff across a year; then passes; `bun run --cwd packages/shared gate` | – |
+| T2 | be | service | `apps/api/src/modules/application/inventory/rm/stock/stock.service.ts`, `apps/api/src/modules/application/inventory/fg/stock/stock.service.ts`, `apps/api/src/test/inventory/rm/stock/stock.service.test.ts`, `apps/api/src/test/inventory/fg/stock/stock.service.test.ts` | `bug-fix`, `backend-endpoint`, `backend-database`, `backend-testing` | A04, D04, D11, H03, T01, T03, T06 | per service a test with `period_month: <m-3>`, `period_month_to: <m-1>` expects exactly 3 months, ascending, with the balance of a row seeded in `<m-2>` (fails first: 7 months returned); `from` after `to` → 400; 13-month range → 400; default = 7 months ending in the Jakarta month; `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/inventory/rm/stock src/test/inventory/fg/stock` | T1 |
+| T3 | be | service | `apps/api/src/modules/application/inventory/rm/stock/stock.service.ts`, `apps/api/src/modules/application/inventory/fg/stock/stock.service.ts`, `apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts`, `apps/api/src/modules/integration/outlet-stock/outlet-stock.service.ts`, the four test files of these services (see N3) | `bug-fix`, `backend-database`, `backend-testing` | A04, D03, T01, T03, T04 | per writer a test with a frozen clock at `<last day of month>T17:30:00Z` (00:30 WIB next month) expects the stored or read `period_month` = first day of the next month (fails first: previous month); the correction-window test with `<current Jakarta month> - 6` still passes and `- 7` → 400; `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/inventory/rm/stock src/test/inventory/fg/stock src/test/purchase/po/receipt src/test/integration` | T1 |
+| T4 | be | endpoint | `apps/api/src/test/inventory/rm/stock/stock.routes.test.ts`, `apps/api/src/test/inventory/fg/stock/stock.routes.test.ts` | `backend-endpoint`, `backend-testing` | T02, H03 | route test: `GET /summary?period_month=<m-2>&period_month_to=<m>` → 200 with 3 months; `period_month=2026-13` → 422; `from` after `to` → 400; existing 401/403 stay; `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/inventory/rm/stock/stock.routes.test.ts src/test/inventory/fg/stock/stock.routes.test.ts` | T2 |
+| T5 | fe | api-client | `apps/web/src/shared/period-month-options.ts`, `apps/web/src/test/inventory/period-month-options.test.ts` | `bug-fix`, `frontend-api-client`, `frontend-testing` | FT02, FA04 | logic test with `vi.setSystemTime("2026-10-31T17:30:00Z")` expects the first option `2026-11` (fails first: `2026-10` on a UTC runner, see N4) and 7 options descending; `bun run --cwd apps/web test:logic src/test/inventory/period-month-options.test.ts` | T1 |
+| T6 | fe | api-client | `apps/web/src/features/inventory/rm/stock/stock.service.ts`, `apps/web/src/features/inventory/fg/stock/stock.service.ts`, `apps/web/src/test/inventory/rm/stock/stock.service.test.ts`, `apps/web/src/test/inventory/fg/stock/stock.service.test.ts` | `bug-fix`, `frontend-api-client`, `frontend-testing` | FA02, FT02, FT03, FS08 | per service: `summary` forwards `period_month` and `period_month_to` to `apiFetch` (fails first: dropped by `toSummaryParams`); `list`, `summary`, `adjust` return parsed data on a valid body and throw `ApiClientError` 502 on `{ items: "x" }`; `bun run --cwd apps/web test:logic src/test/inventory/rm/stock src/test/inventory/fg/stock` | T1 |
+| T7 | fe | ui | `apps/web/src/features/inventory/rm/stock/components/summary-table/columns.tsx`, `apps/web/src/features/inventory/fg/stock/components/summary-table/columns.tsx`, `apps/web/src/features/inventory/{rm,fg}/stock/components/stock-summary.tsx`, `apps/web/src/features/inventory/{rm,fg}/stock/__tests__/components/stock-summary.test.tsx` | `bug-fix`, `frontend-ui`, `frontend-testing` | FU01, FU05, FA08, DS-N02 | UI test: a response with `months` = `2026-07`, `2026-06` renders exactly two month headers `Jul 2026`, `Jun 2026` taken from the data (fails first: 7 fixed headers from the browser date); `bun run --cwd apps/web test:ui src/features/inventory/rm/stock src/features/inventory/fg/stock`; `visual: /inventory/rm/stock/summary` with a 3-month range | T6 |
+| T8 | docs | docs | `apps/api/docs/application/inventory/rm/stock/README.md`, `apps/api/docs/application/inventory/fg/stock/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (summary query params), `docs/reviews/2026-10-26-stock-summary-period-security.md`, this plan's ledger | `module-documentation` | – | summary rows state the range filter, the 12-month cap, and the Asia/Jakarta month; `bun run --cwd apps/api postman:validate`; `bun run check:security`; runs before the last CODE review | T2, T3, T4, T5, T6, T7 |
+
+Notes:
+- N1: `PeriodMonthSchema` exists three times (`inventory/rm/stock`, `inventory/fg/stock`,
+  `outlet/stock` schema files). T1 moves one copy to `lib/period-month.ts` and makes the three
+  files import it. The query summary schemas use it for `period_month` and `period_month_to`
+  instead of `z.string()`, so a bad format fails at `validate("query")` with 422 (T4).
+  Error messages stay Indonesian.
+- N2: The summary keeps one `DISTINCT ON` query per month (the existing shape, `Promise.all`,
+  not a loop with `await`). The 12-month cap bounds the fan-out at 12 queries per page (S09
+  resource limit). The range check happens in the service, before any query.
+- N3: Each writer gets an injectable clock through an optional `now: Date = new Date()`
+  parameter on the helper call site, or `setSystemTime` from `bun:test`, whichever the existing
+  test file already uses. Tests seed rows at the computed month, never a literal month, so they
+  pass in every month of the year (T06). The `integration/outlet-stock` test lives in
+  `apps/api/src/test/integration/`.
+- N4: The helper takes `now` and reads the Jakarta month with `Intl`; the FE test freezes the
+  clock with `vi.setSystemTime`, so the RED run is deterministic on a runner in any zone.
+- N5: `assertWithinCorrectionWindow` stays exported from the stock services (the import services
+  import it); only its "now" changes. The `receipt.service.ts` copy keeps its local name.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Claude Code (claude-fable-5-1) | `bugfix/stock-summary-period` | `packages/shared/src/lib/period-month.ts`, `period-month.test.ts`, `packages/shared/src/inventory/{rm,fg}/stock/stock.schema.ts`, `packages/shared/src/outlet/stock/stock.schema.ts` | `apps/web/`, `apps/api/src/` |
+| be | Claude Code (claude-fable-5-1) | `bugfix/stock-summary-period` | `apps/api/src/modules/application/inventory/{rm,fg}/stock/stock.service.ts`, `apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts`, `apps/api/src/modules/integration/outlet-stock/outlet-stock.service.ts`, `apps/api/src/test/inventory/{rm,fg}/stock/`, `apps/api/src/test/purchase/po/receipt/`, `apps/api/src/test/integration/` | `apps/web/`, `packages/` |
+| fe | Claude Code (claude-fable-5-1) | `bugfix/stock-summary-period` | `apps/web/src/shared/period-month-options.ts`, `apps/web/src/features/inventory/{rm,fg}/stock/`, `apps/web/src/test/inventory/` | `apps/api/`, `packages/` |
+| docs | Claude Code (claude-fable-5-1) | `bugfix/stock-summary-period`, after T1–T7 | `apps/api/docs/application/inventory/{rm,fg}/stock/README.md`, Postman collection, `docs/reviews/`, the plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: Claude Code (claude-fable-5-1)
+- Doc reviewer: Codex CLI `gpt-6-luna`, effort medium
+- Main executor (contract + be + fe): Claude Code (claude-fable-5-1)
+- Parallel executors: `none`
+- Code reviewer: Codex CLI `gpt-6-luna`, effort medium
+- Review cap: until `APPROVED` (user decision 2026-10-26)
+- Finish: push + PR (closes #140) + CI check
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Contract SHA: `PENDING` (T1 commit; inline, so no fork)
+- Fork SHA: `n/a` (inline)
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
