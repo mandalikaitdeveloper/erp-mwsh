@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
     QueryFGStockSchema,
+    QueryFGStockSummarySchema,
     RequestAdjustFGStockSchema,
     ResponseFGStockAdjustSchema,
     ResponseFGStockSchema,
@@ -97,5 +98,16 @@ describe("QueryFGStockSchema", () => {
     test("filters by FG condition and rejects HOLD", () => {
         expect(QueryFGStockSchema.parse({ stock_condition: "REJECT" }).stock_condition).toBe("REJECT");
         expect(ok(QueryFGStockSchema, { stock_condition: "HOLD" })).toBe(false);
+    });
+});
+
+describe("QueryFGStockSummarySchema period range (#140)", () => {
+    test("accepts YYYY-MM for period_month and period_month_to", () => {
+        const r = QueryFGStockSummarySchema.safeParse({ period_month: "2026-04", period_month_to: "2026-10" });
+        expect(r.success).toBe(true);
+    });
+    test("rejects a bad month format", () => {
+        expect(QueryFGStockSummarySchema.safeParse({ period_month: "2026-13" }).success).toBe(false);
+        expect(QueryFGStockSummarySchema.safeParse({ period_month_to: "202610" }).success).toBe(false);
     });
 });
