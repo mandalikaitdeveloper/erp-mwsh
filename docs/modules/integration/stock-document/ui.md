@@ -2,7 +2,7 @@
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/integration-client/`.
 Routes: `apps/web/src/app/(application)/integration-client/`. UIT document:
-[`docs/testing/integration-stock-document-fe-uit.md`](../../../testing/integration-stock-document-fe-uit.md) (plan 1, not run).
+[`docs/testing/integration-stock-document-fe-uit.md`](../../../testing/integration-stock-document-fe-uit.md) (plans 1 and 2, not run).
 
 ## Screens
 
@@ -78,4 +78,5 @@ the picker and clears the chips.
 
 - Loading: the picker shows a loading row; the dialog keeps its existing states.
 - Empty search: "Outlet tidak ditemukan".
+- Empty set: the detail page shows "Belum ada outlet" under "Outlet stok" while the client has the scope.
 - No permission: a user with only `system:integration:read` sees the detail page with "Outlet stok" and no edit button.

@@ -69,17 +69,17 @@ flowchart TD
 | `opening` | ± (POS live − sum of every earlier POS ledger movement, BR10) | any |
 | `write_off` | − | `qty ≤ 0` |
 
-Plan 1 posts every line as sent. The movement `type` is `OUT` for a negative delta and `IN` for a positive one; `reason` holds the kind. A transfer between two outlets is two documents with the same `ref.id`.
+Plan 1 posts every line as sent. Plan 2 first checks each line against the sign of its kind; a wrong sign answers 422 on `lines.<n>.qty`, and nothing is written. The movement `type` is `OUT` for a negative delta and `IN` for a positive one; `reason` holds the kind. A transfer between two outlets is two documents with the same `ref.id`.
 
 ## Cutover runbook
 
-Run it once per outlet before the POS relay sends its first document. Until plan 2, step 5 is an operating rule.
+Run it once per outlet before the POS relay sends its first document. With plan 2, ERP enforces step 5. A deployment that runs only plan 1 keeps step 5 as an operating rule.
 
 1. ERP: create client `pos_<brand>` with the scopes "Katalog (baca)", "Stok outlet (baca)", and "Dokumen stok (tulis)". Create the API key and hand it over through a secret channel.
 2. POS: map the outlets before the first catalog pull, import the SKU mapping, and leave the warehouses unmapped.
 3. POS: check that every ledger movement of the outlet has an outbox row, also the rows written before the outbox existed (POS migrations 0064 → 0065). The `opening` subtracts all of them.
 4. ERP: run an FG stock import with QTY 0 for every FG with a balance at the outlet, in the current month. The import sets only that month and does not move a later month, so no later month may hold a row. Months before it keep their old rows plus the POS deltas; only the current balance is exact.
-5. ERP: stop FG import, adjust, and reject at that outlet from now on.
+5. ERP: set the outlet on the client in the dialog "Ubah Client" (plan 2). ERP then refuses FG adjust and reject there and skips its import rows. Plan 1 only: stop them by operating rule.
 6. POS: switch on the relay. The backlog may arrive in any order.
 7. Check, after the backlog is empty: `GET /outlets/{code}/stock` equals the POS live stock per FG.
 
@@ -107,7 +107,7 @@ The controller then writes one summary activity log row, as today. The assignmen
 Deploy of plan 2 (the migration assigns nothing):
 1. POS pauses the relay (`ERP_RELAY_ENABLED=false`); new documents wait in the POS outbox.
 2. Deploy plan 2.
-3. A read-only preflight query lists candidates: per outlet with documents, every client that posted there, with its latest header `created_at` (ties by header `id`).
+3. A read-only preflight query lists candidates: per outlet with documents, every client that posted there, with its latest header `created_at` (ties by header `id`). Run `bun scripts/integration-stock-preflight.ts` in `apps/api`.
 4. The admin confirms the active owner of each outlet and sets it in the client dialog.
 5. POS resumes the relay. A document for an outlet without an assignment now answers 422 (AC16).
 

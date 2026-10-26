@@ -58,3 +58,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L039 | 2026-10-26 | backend | When a change relaxes a stored invariant, grep @erp/shared response schemas for the old bound and relax them too. | invariant, negative, min-zero, response, schema, BR19, 502 | active |
 | L040 | 2026-10-26 | backend | In a race test, start a Prisma query with .then() before you wait for its lock. | PrismaPromise, lazy, executeRaw, race, lockWaiters, timed out | active |
 | L041 | 2026-10-26 | tooling | In a script that imports a service, close Redis and Prisma before exit, and run it with a time limit. | script, hang, redis, closeRedisConnection, timeout, macOS, perl alarm | active |
+| L042 | 2026-10-26 | tooling | When a script appends to a tracked JSON file, keep its escape style; the diff must only add lines. | postman, json, ensure_ascii, escape, diff, collection | active |

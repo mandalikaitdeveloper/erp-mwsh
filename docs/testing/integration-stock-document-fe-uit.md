@@ -1,7 +1,7 @@
 # Integration stock documents FE UIT
 
-Status: 4 Pass, 0 Fail, 1 Not run on 2026-10-26.
-FE source of the controls in this document: branch `feature/pos-stock-documents`, commit `41964ead` (T8); run on commit `40f3cb3c`.
+Status: plan 1: 4 Pass, 0 Fail, 1 Not run on 2026-10-26. Plan 2 (U-06 to U-13): Not run.
+FE source of the controls in this document: plan 1 branch `feature/pos-stock-documents`, commit `41964ead` (T8), run on commit `40f3cb3c`. Plan 2 branch `feature/pos-stock-documents-plan2`, commits `67636153` (T12 picker) and `2b6d09a0` (T13 detail).
 If a control or a message changes after that commit, mark the case
 `TBD <!-- verify after FE implementation -->` and check it again.
 
@@ -13,8 +13,9 @@ If a control or a message changes after that commit, mark the case
 - Database: a disposable test database with its own test slot. Never use the development or
   production database for write cases.
 - Storage, queue, or sheet targets the cases need: none.
-- API contract: [api.md](../modules/integration/stock-document/api.md). Plan 1 only: the outlet
-  picker of plan 2 is not in this document.
+- API contract: [api.md](../modules/integration/stock-document/api.md). Screens:
+  [ui.md](../modules/integration/stock-document/ui.md). U-01 to U-05 cover plan 1; U-06 to U-13 cover
+  the outlet picker and the guards of plan 2.
 
 ## Actors and permissions
 
@@ -25,7 +26,8 @@ role of each account; do not hard-code a division or position name.
 | Actor | Permission keys | Use |
 | --- | --- | --- |
 | A1 integration admin | `system:integration:read`, `system:integration:manage` | U-01 to U-04 |
-| A2 integration reader | `system:integration:read` | U-05 |
+| A2 integration reader | `system:integration:read` | U-05, U-11 |
+| A3 inventory and outlet admin | `inventory:fg:read`, `inventory:fg-stock:write`, `outlet:read`, `outlet:delete` | U-12, U-13 |
 
 ## Fixtures
 
@@ -33,6 +35,9 @@ role of each account; do not hard-code a division or position name.
 | --- | --- | --- |
 | F1 | Client `uit_pos` with scope `integration:catalog:read` only | "Tambah Client" dialog as A1 |
 | F2 | Client `uit_pos_write` with scope `integration:stock:write` | "Tambah Client" dialog as A1 |
+| F3 | Outlets `UIT-MKG` and `UIT-BSD`, not in trash, no client | Outlet screen as an outlet admin |
+| F4 | Client `uit_pos_other` with scope `integration:stock:write` and outlet `UIT-PVJ` | "Tambah Client" dialog as A1, outlet `UIT-PVJ` picked |
+| F5 | One FG with a GOOD balance at `UIT-MKG` | FG stock import before U-07 (the import skips the outlet after U-07) |
 
 ## Case matrix
 
@@ -43,6 +48,14 @@ role of each account; do not hard-code a division or position name.
 | U-03 | A1 | Open the detail of F1 (before U-02), tab "Endpoint" | Card `POST /stock-documents` with the pill "Dokumen stok (tulis)" and "Client ini belum punya izin"; the note points to `docs/integration/README.md` and the OpenAPI download | Pass |
 | U-04 | A1 | Open the detail of F2, tab "Endpoint", section "Aturan stok outlet" | No "belum punya izin" pill on the POST card; the first rule says that stock documents change the stock; the correction rule says that a back-dated document changes later months | Pass (the GET cards show "belum punya izin", as F2 has only the write scope) |
 | U-05 | A2 | Open the detail of F2 | Docs panel readable; the edit action is hidden (UX only; the API answers 403 to a PUT) | Not run: the development database has no role with only `system:integration:read`; the gating code did not change in this branch |
+| U-06 | A1 | Open "Ubah Client" for F2; untick and tick "Dokumen stok (tulis)"; open "Outlet stok" and type `UIT` | The field shows only while the box is ticked. After 300 ms the list shows `UIT-MKG`, `UIT-BSD`, and `UIT-PVJ`; `UIT-PVJ` is disabled with "dipakai: uit_pos_other". Keyboard: arrows move, Enter picks, Escape closes | Not run |
+| U-07 | A1 | Pick `UIT-MKG` and `UIT-BSD`, save | Two chips before save; toast success. PUT body `stock_outlet_slugs` holds both slugs. The detail shows "Outlet stok" with `UIT-BSD` and `UIT-MKG` | Not run |
+| U-08 | A1 | In tab 2, remove `UIT-PVJ` from F4 and save. In tab 1, open "Ubah Client" for F2 and pick `UIT-PVJ`. In tab 2, add `UIT-PVJ` to F4 again and save. Save tab 1 | 409; the dialog stays open; the field shows "Outlet sudah dipakai client lain: UIT-PVJ"; nothing changes | Not run |
+| U-09 | A1 | In tab 1 pick a free outlet for F2; in tab 2 move that outlet to trash; save tab 1 | 404; the dialog stays open; the field shows the API message; nothing changes | Not run |
+| U-10 | A1 | Open "Ubah Client" for F2 with two outlets; untick "Dokumen stok (tulis)"; save | The field and the chips disappear at once. PUT body `stock_outlet_slugs` = `[]`. The detail shows no "Outlet stok" block | Not run |
+| U-11 | A2 | Open the detail of F2 after U-07 | "Outlet stok" shows `UIT-BSD` and `UIT-MKG`; no "Ubah" button | Not run |
+| U-12 | A3 | After U-07, open the FG stock adjust dialog for F5 at `UIT-MKG` and save | 409; the dialog shows "Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client."; the balance does not change | Not run |
+| U-13 | A3 | After U-07, move `UIT-MKG` to trash on the outlet screen | 409; the screen shows "Outlet masih dipakai client integrasi untuk dokumen stok"; the outlet stays | Not run |
 
 ## Network proof
 

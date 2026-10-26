@@ -100,8 +100,13 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   stok menampilkan saldo selain 0. Pengelompokan produk bukan tanggung jawab
   ERP: katalog FG tetap datar, POS mengelompokkan FG dan mencocokkan setiap
   baris lewat SKU (`code` FG). Capability ini tidak mencakup dokumen gudang,
-  modul transfer, transaksi uang, histori penjualan forecast, dan batas outlet
-  per client (plan 2).
+  modul transfer, transaksi uang, dan histori penjualan forecast.
+- Dokumen stok, plan 2 (implemented di branch
+  `feature/pos-stock-documents-plan2`, di atas plan 1, belum di-deploy): admin
+  memilih outlet tiap client di dialog client; satu outlet milik satu client.
+  Client hanya memposting di outletnya. Di outlet itu, adjust dan reject stok FG
+  dari ERP ditolak, import stok FG melewati barisnya, dan outlet tidak bisa
+  dihapus. Tanda `qty` per jenis dokumen dan batas waktu `occurred_at` dicek.
 
 - QC Incoming (implemented di branch `feature/qc-incoming-po`, belum di-deploy):
   kedatangan dari PO, penerimaan fisik ke HOLD gudang QC, hitung dan koreksi
@@ -116,9 +121,6 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 
 - Sales dan produksi: belum ada modul application/shared yang memverifikasi
   capability ini sebagai implemented pada saat dokumen ini ditulis.
-- Dokumen stok, plan 2 (planned, `docs/modules/integration/stock-document/`):
-  membatasi tiap client ke outlet yang dipilih di dialog client; di outlet itu
-  import, adjust, serta reject stok FG dari ERP ditolak.
 - Batas organisasi/deployment, kepemilikan data, dan isolasi lintas organisasi:
   harus dispesifikasikan dan diimplementasikan secara eksplisit bila diperlukan.
 - Capability lintas domain lain yang belum memiliki module, contract, spec, dan
