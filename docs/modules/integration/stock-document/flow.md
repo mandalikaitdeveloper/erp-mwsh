@@ -118,6 +118,8 @@ Deploy of plan 2 (the migration assigns nothing):
 4. The admin confirms the active owner of each outlet and sets it in the client dialog.
 5. POS resumes the relay. A document for an outlet without an assignment now answers 422 (AC16).
 
+The outlet-code contract (PR #171 review, 2026-10-26) replaced `location.slug` with `location.code` before any POS relay went live. A document applied before that change keeps its old request hash, which covers `location.slug`. A resend of the old body fails validation (422 on `location.code`). A resend with `location.code` answers 409 `IDEMPOTENCY_CONFLICT`. The stock stays as applied. Clear such test documents with the demo data, or let the POS dead-letter them.
+
 While a client writes an outlet:
 - FG stock import skips each row of that outlet with a warning in the job result.
 - FG adjust and FG reject answer 409 `STOCK_LOCATION_INTEGRATION_MANAGED`.

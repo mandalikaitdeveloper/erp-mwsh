@@ -28,3 +28,10 @@ Section 4 (Claude subagent) was pending when the review was handed over.
 - `backend-verify.ts --skip security`: all steps ✅; API 4125 pass, shared 942 pass, 0 fail. `check:security` runs after the commit.
 - `bun run --cwd apps/web gate`: 0 error, 1804 pass; `test:ui` 1184 pass; verify-greps no hit.
 - Lessons: L048 (business code as the integration key), L049 (Prisma drops an undefined filter).
+
+## Re-review r1 (Codex `gpt-6-luna`, effort high, two slices, on `818bd0a6`)
+
+Both slices: REVISE. F1–F9 and the code lock closed; new findings:
+- F10 (medium, both slices): the hash now lowercases UUIDs, so a retry of a document stored before the change with uppercase UUIDs would answer 409.
+  Disposition: rejected with evidence. A document stored before this change carries `location.slug` in its body and in its stored hash. The shared schema now requires `location.code` (`stock-document.schema.ts` `LocationSchema`), so a resend of the old body answers 422 before any hash is computed. A resend with `location.code` differs in `location` and answers 409 whatever the UUID case. A fallback to the old hash could never match. The real effect is the contract change itself; it applies to test data only, because no POS relay is live. `flow.md` (after the plan-2 deploy steps) now records it.
+- F11 (low): the lock-order comment in `stock-ledger.ts` did not name the outlet update. Disposition: fixed.

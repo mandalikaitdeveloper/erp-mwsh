@@ -57,7 +57,7 @@ const ZERO = new Prisma.Decimal(0);
  *   2. the warehouse row: FOR SHARE by each writer that checks stock_role (lockStockWarehouse),
  *      FOR UPDATE by a stock_role change (warehouse.service update); the outlet row: FOR SHARE by each
  *      writer that checks the integration client of the outlet (lockOutletsForStockWrite), FOR UPDATE by a
- *      client save that changes it and by an outlet delete;
+ *      client save that changes it, by an outlet delete, and by an outlet update (the code lock, BR20);
  *   3. the item parent row (raw_materials / finish_goods) FOR UPDATE (lockStockItem, postStockEntries);
  *   4. balance rows in entity_type/entity_id/location_id/condition/period_month order (postStockEntries).
  * A writer reads stock_role only after its share lock; the role change checks stock history only after its
