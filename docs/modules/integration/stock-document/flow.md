@@ -78,7 +78,14 @@ Run it once per outlet before the POS relay sends its first document. With plan 
 1. ERP: create client `pos_<brand>` with the scopes "Katalog (baca)", "Stok outlet (baca)", and "Dokumen stok (tulis)". Create the API key and hand it over through a secret channel.
 2. POS: map the outlets before the first catalog pull, import the SKU mapping, and leave the warehouses unmapped.
 3. POS: check that every ledger movement of the outlet has an outbox row, also the rows written before the outbox existed (POS migrations 0064 → 0065). The `opening` subtracts all of them.
-4. ERP: run an FG stock import with QTY 0 for every FG with a balance at the outlet, in the current month. The import sets only that month and does not move a later month, so no later month may hold a row. If a later month holds a row, run the same import with QTY 0 for that month too. Months before it keep their old rows plus the POS deltas; only the current balance is exact.
+4. ERP: run an FG stock import with QTY 0 for every FG with a balance at the outlet, in the current month. The import sets only that month and does not move a later month, so no later month may hold a row. Months before it keep their old rows plus the POS deltas; only the current balance is exact. No ERP writer can write a month after the current UTC month (`assertWithinCorrectionWindow`, `inventory/fg/stock/stock.service.ts:71-81`). Such a row comes only from a stock document dated in a later month; plan 1 had no limit on future dates. Before step 5, the ERP team runs the check below. If it returns a row, stop the cutover: no screen can set a later month.
+
+   ```sql
+   SELECT period_month, COUNT(*) FROM fg_stocks
+   WHERE location_id = (SELECT id FROM outlets WHERE code = '<outlet code>')
+     AND period_month > date_trunc('month', now() AT TIME ZONE 'UTC')
+   GROUP BY period_month;
+   ```
 5. ERP: set the outlet on the client in the dialog "Ubah Client" (plan 2). ERP then refuses FG adjust and reject there and skips its import rows. Plan 1 only: stop them by operating rule.
 6. POS: switch on the relay. The backlog may arrive in any order.
 7. Check, after the backlog is empty: `GET /outlets/{code}/stock` equals the POS live stock per FG.
