@@ -151,4 +151,4 @@ Out of scope (backlog, each needs its own design):
 - Closed by plan 2: BR6 is enforced in code. A deployment that runs only plan 1 keeps it as an operating rule. — owner: user.
 - Ecommerce plans to write stock documents like the POS (2026-10-24). Plan 2 stops one client from posting at the outlet of another client (BR4). Recommendation: Ecommerce starts writing after the plan 2 deploy, with only its own `ONLINE` outlet set on its client. Its 2026-10-16 read model (ERP as on-hand source, `GET /inventory/stocks` and `GET /inventory/stock-movements`) must not run at the same outlet as its write model. — owner: user and Ecommerce team.
 - Accepted risk with K4: goods that arrive at an outlet stay in the source ERP warehouse until its next import, so the forecast counts them twice in that window. — owner: user.
-- Known limit: stock readers use the UTC month as "current"; from 00:00 to 07:00 Jakarta on the first day they still read the previous month row. — owner: agent.
+- Closed by issue #140 (PRs #169, #170): stock readers and ERP writers use the Asia/Jakarta business month as "current", the same month as stock documents (BR12).

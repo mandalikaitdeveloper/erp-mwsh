@@ -78,12 +78,12 @@ Run it once per outlet before the POS relay sends its first document. With plan 
 1. ERP: create client `pos_<brand>` with the scopes "Katalog (baca)", "Stok outlet (baca)", and "Dokumen stok (tulis)". Create the API key and hand it over through a secret channel.
 2. POS: map the outlets before the first catalog pull, import the SKU mapping, and leave the warehouses unmapped.
 3. POS: check that every ledger movement of the outlet has an outbox row, also the rows written before the outbox existed (POS migrations 0064 → 0065). The `opening` subtracts all of them.
-4. ERP: run an FG stock import with QTY 0 for every FG with a balance at the outlet, in the current month. The import sets only that month and does not move a later month, so no later month may hold a row. Months before it keep their old rows plus the POS deltas; only the current balance is exact. No ERP writer can write a month after the current UTC month (`assertWithinCorrectionWindow`, `inventory/fg/stock/stock.service.ts:71-81`). Such a row comes only from a stock document dated in a later month; plan 1 had no limit on future dates. Before step 5, the ERP team runs the check below. If it returns a row, stop the cutover: no screen can set a later month.
+4. ERP: run an FG stock import with QTY 0 for every FG with a balance at the outlet, in the current month. The import sets only that month and does not move a later month, so no later month may hold a row. Months before it keep their old rows plus the POS deltas; only the current balance is exact. No ERP writer can write a month after the current business month, the Asia/Jakarta month (`assertWithinCorrectionWindow`, `inventory/fg/stock/stock.service.ts:77-84`; `@erp/shared/lib/period-month`). Such a row comes only from a stock document dated in a later month; plan 1 had no limit on future dates. Before step 5, the ERP team runs the check below. If it returns a row, stop the cutover: no screen can set a later month.
 
    ```sql
    SELECT period_month, COUNT(*) FROM fg_stocks
    WHERE location_id = (SELECT id FROM outlets WHERE code = '<outlet code>')
-     AND period_month > date_trunc('month', now() AT TIME ZONE 'UTC')
+     AND period_month > date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')
    GROUP BY period_month;
    ```
 5. ERP: set the outlet on the client in the dialog "Ubah Client" (plan 2). ERP then refuses FG adjust and reject there and skips its import rows. Plan 1 only: stop them by operating rule.
@@ -152,4 +152,4 @@ No BullMQ job. The request is synchronous (J02).
 
 - Forecast: the opening stock sums FG GOOD of every location (`forecast.stock.shared.ts:12-34`). POS sales now lower it within minutes. A negative outlet balance lowers it too.
 - K4 risk: goods that arrive at an outlet (`transfer_in`) stay in the source ERP warehouse until its next import or adjust, so the forecast counts them twice in that window.
-- Known limit: readers take the UTC month as "current". From 00:00 to 07:00 Jakarta on the first day of a month, they read the previous month row.
+- Current month: stock readers, ERP writers, and stock documents (BR12) all take the Asia/Jakarta business month (`@erp/shared/lib/period-month`, issue #140).
