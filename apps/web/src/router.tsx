@@ -5,6 +5,7 @@ import { routeTree } from './routeTree.gen'
 import { jotaiStore } from './lib/store'
 import { registerAuthBridge } from './features/auth/auth.bridge'
 import { RouteError } from './components/route-error'
+import { RoutePending } from './components/route-pending'
 
 function NotFound() {
   return (
@@ -36,6 +37,10 @@ export function getRouter() {
     defaultPreloadStaleTime: 0,
     defaultNotFoundComponent: NotFound,
     defaultErrorComponent: ({ error, reset }) => <RouteError error={error} reset={reset} />,
+    // #141: show a pending view after 300 ms and keep it at least 300 ms, so a slow loader never looks ignored.
+    defaultPendingComponent: RoutePending,
+    defaultPendingMs: 300,
+    defaultPendingMinMs: 300,
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient })

@@ -224,3 +224,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r6 | – | codex:gpt-6-luna | 0a6eb10a → 1f5a7b54 | `codex exec -s read-only -m gpt-6-luna` | REVISE, 1 medium | `docs/reviews/2026-10-26-open-issues-batch-2-plan-r6.md`; F1 accepted: processor throws on partial failure |
 | review-PLAN-r7 | – | codex:gpt-6-luna | 1f5a7b54 → 4b59b99c | `codex exec -s read-only -m gpt-6-luna` | REVISE, 0 medium 1 low | `docs/reviews/2026-10-26-open-issues-batch-2-plan-r7.md`; F1 accepted: `purge.queue.test.ts` listed |
 | review-PLAN-r8 | – | codex:gpt-6-luna | 4b59b99c | `codex exec -s read-only -m gpt-6-luna` | APPROVED, 0 open | `docs/reviews/2026-10-26-open-issues-batch-2-plan-r8.md` |
+| verify | baseline | claude:claude-opus-5-5 | 0d2ba98f | `bun run --cwd apps/web gate` | 0 | conventions 0 error 1 warn, arch 9 pass, logic 1793 pass; session model switched from claude-fable-5-1 to claude-opus-5-5 at execution start (same family, reviewer stays codex) |
+| task | T1 | claude:claude-opus-5-5 | 0d2ba98f → (T1) | `bun run test:ui src/test/components/route-pending.test.tsx` (RED: module missing → 3 pass); `bun run typecheck` | 0 | no lesson |
