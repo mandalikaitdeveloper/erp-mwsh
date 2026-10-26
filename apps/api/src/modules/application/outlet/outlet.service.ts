@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
-import { NotFoundError, BadRequestError } from "../../../lib/errors.js";
+import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type {
@@ -212,19 +212,20 @@ export const update = async (
 };
 
 export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
-    const o = await prisma.outlet.findFirst({ where: { slug }, select: { id: true, deleted_at: true } });
-    if (!o)            throw new NotFoundError("Outlet tidak ditemukan");
-    if (o.deleted_at)  throw new BadRequestError("Outlet sudah berada di trash");
-    try {
-        await prisma.outlet.update({
-            where: { id: o.id },
-            data:  { deleted_at: new Date(), updated_by: actorEmail },
-        });
+    // Plan 2 (BR6): the outlet row lock serializes the trash with an integration client save of this outlet.
+    return prisma.$transaction(async (tx) => {
+        const [o] = await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>`
+            SELECT id, deleted_at FROM outlets WHERE slug = ${slug} FOR UPDATE
+        `;
+        if (!o)            throw new NotFoundError("Outlet tidak ditemukan");
+        if (o.deleted_at)  throw new BadRequestError("Outlet sudah berada di trash");
+        const assigned = await tx.integrationStockLocation.count({ where: { outlet_id: o.id, removed_at: null } });
+        if (assigned > 0) {
+            throw new ConflictError("Outlet masih dipakai client integrasi untuk dokumen stok", "OUTLET_INTEGRATION_ASSIGNED");
+        }
+        await tx.outlet.update({ where: { id: o.id }, data: { deleted_at: new Date(), updated_by: actorEmail } });
         return { deleted: true };
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Outlet tidak ditemukan");
-        throw err;
-    }
+    });
 };
 
 export const restore = async (slug: string, actorEmail: string): Promise<{ restored: boolean }> => {
@@ -246,6 +247,7 @@ export const restore = async (slug: string, actorEmail: string): Promise<{ resto
 export const clean = async (actorEmail: string): Promise<{ deleted: number }> => {
     const count = await prisma.outlet.count({ where: { deleted_at: { not: null } } });
     if (count === 0) throw new BadRequestError("Tidak ada outlet di trash");
-    const res = await prisma.outlet.deleteMany({ where: { deleted_at: { not: null } } });
+    // BR17: an outlet with any assignment row, active or ended, stays (Restrict FK; the rows are its history).
+    const res = await prisma.outlet.deleteMany({ where: { deleted_at: { not: null }, integration_stock_locations: { none: {} } } });
     return { deleted: res.count };
 };
