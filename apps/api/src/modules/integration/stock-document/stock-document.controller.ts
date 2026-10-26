@@ -11,7 +11,8 @@ export const postHandler = async (c: Context) => {
     const client = c.get("integrationClient") as IntegrationClientContext;
     const body = getValidated<RequestIntegrationStockDocumentDTO>(c, "json");
     // N3: the validator has no header target, so the controller compares the key with document_id.
-    if (c.req.header("Idempotency-Key") !== body.document_id) {
+    // A UUID is case-insensitive, so the comparison ignores letter case.
+    if (c.req.header("Idempotency-Key")?.toLowerCase() !== body.document_id.toLowerCase()) {
         throw new ValidationError("Validasi gagal", [
             { code: "custom", path: ["Idempotency-Key"], message: "Header Idempotency-Key wajib sama dengan document_id" },
         ]);

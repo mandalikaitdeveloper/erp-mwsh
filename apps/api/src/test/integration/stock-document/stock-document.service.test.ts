@@ -220,6 +220,37 @@ describe("postStockDocument — replay and conflict (BR2, BR3, AB3, T08)", () =>
     }, 30_000);
 });
 
+describe("postStockDocument — parallel retries in another letter case (S11, D14, argon review)", () => {
+    test("a retry with the document_id in another case waits on the same key lock and answers replayed, not 422", async () => {
+        const line = stockLine(FG1, -1);
+        const lower = stockDocument({ lines: [{ ...line, movement_id: line.movement_id.toLowerCase() }] });
+        const upper = stockDocument({
+            document_id: lower.document_id.toUpperCase(),
+            lines: [{ ...line, movement_id: line.movement_id.toUpperCase() }],
+        });
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        // The service key: hashtextextended(client id || ':' || lowercase document_id).
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${fx.client.id}:${lower.document_id}`}::text, 0))`;
+            taken();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        const calls = [post(lower), post(upper)];
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        release();
+        await holder;
+        const results = await Promise.all(calls);
+
+        expect(results.map((result) => result.status).sort()).toEqual(["applied", "replayed"]);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
+    }, 30_000);
+});
+
 describe("postStockDocument — refusals (BR4, BR7, BR8, AB5)", () => {
     test("an unknown, trashed, or foreign outlet gets the same 422 on location.code and writes nothing (S05, review F8)", async () => {
         const messages = new Set<string>();

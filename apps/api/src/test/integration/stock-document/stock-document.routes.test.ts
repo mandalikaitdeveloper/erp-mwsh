@@ -133,6 +133,15 @@ describe("POST /stock-documents — refusals (N3, BR16, AB7)", () => {
         expect(await prisma.integrationStockDocument.count()).toBe(0);
     });
 
+    test("an Idempotency-Key that equals document_id in another letter case is accepted (a UUID is case-insensitive)", async () => {
+        const body = rawStockDocument({ lines: [stockLine(ISD.fg[0], -1)] });
+
+        const res = await send(body, {}, String(body.document_id).toUpperCase());
+
+        expect(res.status).toBe(200);
+        expect(await goodQty(fx.fgIds.get(ISD.fg[0])!, fx.outletId, "2026-11")).toBe(-1);
+    });
+
     test("201 lines is 422 with an array path", async () => {
         const lines = Array.from({ length: 201 }, () => stockLine(ISD.fg[0], -1));
 

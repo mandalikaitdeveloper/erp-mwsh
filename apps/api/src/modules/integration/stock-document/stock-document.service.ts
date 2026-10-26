@@ -149,7 +149,8 @@ async function applyStockDocument(
     requestHash: string,
 ): Promise<ResponseIntegrationStockDocumentDTO> {
     // The advisory lock serializes requests with the same key; the second check sees a header committed meanwhile (BR2).
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${client.id}:${body.document_id}`}::text, 0))`;
+    // The key uses the lowercase document_id: a UUID is case-insensitive, like the column and the request hash.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${client.id}:${body.document_id.toLowerCase()}`}::text, 0))`;
     const concurrent = await findReplay(tx, client.id, body, requestHash);
     if (concurrent) return concurrent;
 
