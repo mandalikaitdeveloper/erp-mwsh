@@ -294,3 +294,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-B-r1 | §B | codex:gpt-6-luna | 7e06a8b3 → ba6feebe | `codex exec -s read-only -m gpt-6-luna` | REVISE, 3 medium | `docs/reviews/2026-10-26-open-issues-batch-2-planB-r1.md`; all accepted |
 | review-PLAN-B-r2 | §B | codex:gpt-6-luna | ba6feebe → 926804e5 | `codex exec -s read-only -m gpt-6-luna` | REVISE, 2 medium | `docs/reviews/2026-10-26-open-issues-batch-2-planB-r2.md`; both accepted |
 | review-PLAN-B-r3 | §B | codex:gpt-6-luna | 926804e5 | `codex exec -s read-only -m gpt-6-luna` | APPROVED, 0 | `docs/reviews/2026-10-26-open-issues-batch-2-planB-r3.md`; mode 1 carries over |
+| task | TB1 | claude:claude-opus-5-5 | a139eedb → (TB1) | `bun test src/purchase/po/po.schema.test.ts` (RED 3 fail → 85 pass); shared gate 930 pass; web and API typecheck exit 0 | 0 | no lesson |

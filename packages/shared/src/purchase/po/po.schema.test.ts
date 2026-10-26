@@ -1084,3 +1084,20 @@ describe("QC supplier coverage summary on PO responses (additive)", () => {
     expect(ResponsePurchaseOrderLineSchema.parse({ ...line, line: { ...line.line, qc } }).line.qc?.count_adjustment_qty).toBe(-2);
   });
 });
+
+describe("ResponsePurchaseOrderSchema viewer_can_decide (#110)", () => {
+  const field = ResponsePurchaseOrderSchema.shape.viewer_can_decide;
+
+  test("accepts a boolean from the detail endpoint", () => {
+    expect(field.safeParse(true).success).toBe(true);
+    expect(field.safeParse(false).success).toBe(true);
+  });
+
+  test("stays optional so list items omit it", () => {
+    expect(field.safeParse(undefined).success).toBe(true);
+  });
+
+  test("rejects a non-boolean value", () => {
+    expect(field.safeParse("yes").success).toBe(false);
+  });
+});
