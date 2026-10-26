@@ -71,7 +71,8 @@ Endpoint (scope `integration:catalog:read`):
 
 - `slug` adalah ID yang stabil. Nilai `slug` tidak berubah bila nama berubah.
 - `code` finished goods adalah kode SKU. ERP tidak mengubah `code` finished goods.
-- `code` outlet dapat diubah oleh admin ERP. Pakai `slug` outlet sebagai kunci tetap di sistem Anda.
+- `code` outlet adalah kunci outlet di dokumen stok. Selama outlet diatur untuk client integrasi, ERP mengunci `code` itu. Di luar itu admin ERP dapat mengubahnya.
+- Untuk sync katalog, `slug` outlet tetap kunci upsert yang stabil.
 - ERP tidak menyimpan harga jual finished goods. Aplikasi Anda memiliki harga jual.
 
 ### Filter
@@ -185,8 +186,8 @@ Field body dan batasnya ada di `openapi.v1.json` (schema `IntegrationStockDocume
 ### Aturan
 
 - `kind`: `sale`, `refund`, `transfer_out`, `transfer_in`, `transfer_cancel`, `receipt`, `adjust`, `count`, `opening`, atau `write_off`.
-- `location.type` hanya `outlet`. `location.slug` harus ada di katalog outlet dan tidak terhapus.
-- Admin ERP harus mengatur outlet itu pada client Anda (dialog **Ubah Client**, field **Outlet stok**). Satu outlet hanya milik satu client. Outlet lain → 422 pada `location.slug`.
+- `location.type` hanya `outlet`. `location.code` berisi `code` outlet ERP, harus ada di katalog outlet dan tidak terhapus.
+- Admin ERP harus mengatur outlet itu pada client Anda (dialog **Ubah Client**, field **Outlet stok**). Satu outlet hanya milik satu client. Outlet lain, outlet tak dikenal, atau outlet terhapus → 422 pada `location.code` dengan satu pesan yang sama.
 - `lines[].qty` adalah perubahan bertanda. Nilai negatif mengurangi stok. Nilai 0 tidak mengubah stok.
 - Tanda `qty` harus cocok dengan `kind`. Nilai 0 selalu boleh. Tanda salah → 422 pada `lines.<n>.qty`.
   - `qty ≤ 0`: `sale`, `transfer_out`, `write_off`.

@@ -63,3 +63,16 @@ None.
 | FG clean trash | n/a | ok: FG rows locked | ok (unchanged gate) | n/a | n/a | ok: FG with movements stay (AC14) | n/a |
 
 No new abuse case. AB4, AB9, AB10, AB11, and AB12 each have a test.
+
+## Addendum — PR #171 review fixes (2026-10-26)
+
+Scope: the fix diff after `daea8f7b` for the user's PR #171 review (F1–F9, option 1: the outlet code is the integration key).
+- F1–F4, F6 (user policy): `location.code` and `stock_outlet_codes` replace the slugs (`integrationOutletCode`, max 50, trimmed). `stock_outlets` and the picker options carry `code` and `name` only. Lookups use `code`.
+- BR20 (new, from option 1): `outlet.service.ts` `update` locks the outlet row `FOR UPDATE` and answers 409 `OUTLET_CODE_LOCKED_BY_INTEGRATION` for a code change while a client holds the outlet. `applyStockOutlets` answers 404 when the locked row no longer has the requested code. Race tests cover both orders. Mutation proof: with the old post-lock check (`!codeById.has(id)`), the code-first race test fails, because the save assigns the outlet under its new code.
+- F5: the activity log names `body.location.code`. The code is logged only for an applied document, after the exact lookup matched an outlet (S26).
+- F7 (S11, T08): the request hash lowercases `document_id`, `movement_id`, and `refund_of_movement_id`. Test: an uppercase post and a lowercase retry answer `applied`, then `replayed`, with one effect.
+- F8 (S05): unknown, trashed, and foreign outlets get one message on `location.code`. Test: three refusals, one distinct message, nothing written.
+- F9 (S03, S26): `SENSITIVE_KEY` in `src/lib/logger.ts` redacts keys that start with `customer`, so `customer_ref` never reaches the app log. Test in `src/test/lib/logger.test.ts`.
+- Authorization: no new route. `PUT /api/app/outlet/:slug` keeps `requirePerm("outlet:update")`. The integration client routes keep their gates and 401/403 tests.
+- Not changed: FG and RM adjust, reject, and stock-condition keep `location_slug`. These are existing ERP app endpoints on `main`, not the integration contract.
+Findings of this re-review: none. Status of the gate stays PASS.

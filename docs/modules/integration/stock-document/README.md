@@ -68,8 +68,8 @@ Out of scope (backlog, each needs its own design):
 | BR1 | Only a client with scope `integration:stock:write` can post; others get 403 `INTEGRATION_FORBIDDEN_SCOPE`. | route (`requireScope`) | 1 |
 | BR2 | The idempotency key is (client, `document_id`); the header `Idempotency-Key` equals `document_id`. ERP checks the replay after the schema check. In the transaction it then takes an advisory lock on the key and checks the replay again, before every other database check. The same request hash answers 200 `replayed` with the stored ids; another hash answers 409 `IDEMPOTENCY_CONFLICT`. | service + advisory lock + unique `(client_id, document_id)` | 1 |
 | BR3 | The request hash is SHA-256 of the body with keys sorted at every depth. | service | 1 |
-| BR4 | Only `location.type = outlet` is accepted. The outlet slug must exist and must not be in trash; otherwise 422 and nothing is written. Plan 2 adds: the outlet must be set on the calling client (422; SOP S05 exception). | service | 1, 2 |
-| BR5 | The admin sets the outlets of a client in the client dialog (`stock_outlet_slugs`, at most 500, the full desired set). When the field is absent, the set stays, except that removing the scope ends every outlet. An outlet belongs to at most one client (409). Outlets need the scope (422). An outlet in trash is refused (404), also when it went to trash during the save. | integration-client service + partial unique on active rows | 2 |
+| BR4 | Only `location.type = outlet` is accepted. `location.code` names the outlet by its ERP code; the outlet must exist and must not be in trash; otherwise 422 and nothing is written. Plan 2 adds: the outlet must be set on the calling client (422; SOP S05 exception). Unknown, trashed, and foreign outlets get one message (S05). | service | 1, 2 |
+| BR5 | The admin sets the outlets of a client in the client dialog (`stock_outlet_codes`, at most 500 outlet codes, the full desired set). When the field is absent, the set stays, except that removing the scope ends every outlet. An outlet belongs to at most one client (409). Outlets need the scope (422). An outlet in trash is refused (404), also when it went to trash or changed its code during the save. | integration-client service + partial unique on active rows | 2 |
 | BR6 | At an outlet of a client: FG stock import skips the row with a warning; FG adjust and FG reject answer 409 `STOCK_LOCATION_INTEGRATION_MANAGED`; moving the outlet to trash answers 409 `OUTLET_INTEGRATION_ASSIGNED`. On a deployment that runs only plan 1, the same rule is an operating rule ([flow.md#cutover-runbook](flow.md#cutover-runbook)). | inventory and outlet services | 2 |
 | BR7 | `fg_code` must be a known FG code. An FG in trash is accepted. An unknown code answers 422. | service | 1 |
 | BR8 | `movement_id` of a nonzero line is unique per client across all documents. Reuse answers 422. | unique `stock_movements (idempotency_scope, idempotency_key)` | 1 |
@@ -83,6 +83,7 @@ Out of scope (backlog, each needs its own design):
 | BR16 | A document has 1 to 200 lines. The body limit is 512 KB (413). | shared schema + route | 1 |
 | BR17 | FG clean trash keeps every FG with an FG stock movement (K5); it locks the FG rows before it reads that history. Outlet clean trash keeps every outlet with an assignment row, active or ended (FK `Restrict`). | inventory and outlet services | 2 |
 | BR18 | Each applied document writes one activity log row with the actor `integration:<client code>`; a replay writes none. A client update writes one summary row in the controller (counts and first codes). The assignment rows, with `created_*` and `removed_*`, are the complete record of outlet changes. | controllers + assignment history | 1, 2 |
+| BR20 | The outlet code is the integration key of an outlet. While a client holds the outlet, an outlet update that changes the code answers 409 `OUTLET_CODE_LOCKED_BY_INTEGRATION`; other fields still save. After the assignment ends, the code is editable again. | outlet service, outlet row lock | 2 |
 | BR19 | Readers show every nonzero balance, negative included: integration outlet stock (without `fg_codes`) lists `qty <> 0`; the outlet stock view hides only `qty = 0`; the FG stock list condition filter keeps `qty <> 0`. | reader services | 1 |
 
 ## Acceptance criteria
@@ -107,6 +108,7 @@ Out of scope (backlog, each needs its own design):
 | AC16 | The plan 2 migration assigns no outlet. The preflight query lists, per outlet, every client with documents there and its latest header `created_at` (ties by `id`), also when the operating client changed and has not posted yet. After the deploy, a document for an outlet without an assignment answers 422. | migration + query test | 2 |
 | AC17 | A save that replaces 500 outlets ends 500 rows and inserts 500 rows, each with actor and time. A failure in the save rolls back every row and writes no summary log. A parallel posting at one of those outlets and the save both finish without a deadlock. | service + race test | 2 |
 | AC18 | An outlet whose assignment ended and that moved to trash is kept by outlet clean. | service test | 2 |
+| AC19 | Changing the code of MKG while a client holds it answers 409, and its name still saves. A save that holds MKG first makes a parallel code change answer 409; a code change that holds MKG first makes a save by the old code answer 404. No client ever holds an outlet under a changed code. | service + deterministic race tests | 2 |
 
 ## Abuse cases
 
@@ -124,6 +126,7 @@ Out of scope (backlog, each needs its own design):
 | AB10 | Outlet takeover | Admin sets an outlet that another client holds | 409 | S05 | taken outlet answers 409 | 2 |
 | AB11 | Rewrite of old periods | `occurred_at` older than 6 months | 422 | S13 | old period answers 422 | 2 |
 | AB12 | Outlet list leak | A user without `system:integration:manage` calls the outlet search | 403 | S01 | option search answers 403 | 2 |
+| AB13 | Key swap under a client | An outlet admin changes the code of an outlet that a client writes, so POS documents land on another outlet or fail | 409; the code stays | D14, S14 | code change of a held outlet answers 409 | 2 |
 
 ## SOP decisions
 
@@ -131,7 +134,7 @@ Out of scope (backlog, each needs its own design):
 |---|---|---|
 | D11, S13 | Documents: never deleted. Outlet assignments: status strategy; `removed_at` ends one, rows are never deleted. | Posted records stay; the assignment rows are the audit of outlet changes. |
 | S11 | The idempotency scope is the client id, not `source.brand`. | The API key decides the scope. |
-| S05 | Plan 1 accepts any outlet from a client with the scope. Plan 2 limits it to the outlets set on the client and answers 422, not 404, for another outlet. | Plan 1 assumes one POS client per deployment. POS dead-letters 422 at once but retries a 404 until its attempt limit. |
+| S05 | Plan 1 accepts any outlet from a client with the scope. Plan 2 limits it to the outlets set on the client and answers 422, not 404, for another outlet; unknown, trashed, and foreign outlets share one message (PR #171 review F8). | Plan 1 assumes one POS client per deployment. POS dead-letters 422 at once but retries a 404 until its attempt limit. |
 | D13 | Exception: the CHECK on `fg_stocks` allows a negative GOOD balance. "Only a stock-document posting may go negative" lives in the ledger option, with tests (AC3). | A CHECK cannot see the caller; a trigger costs more ERP change. |
 | D14 | Stock document: advisory lock per (client, `document_id`), then plan 2 the outlet row `FOR SHARE`, then the FG rows. Client update (plan 2): the client row `FOR NO KEY UPDATE`, then the changed outlet rows `FOR UPDATE` in id order ([flow.md#lock-order](flow.md#lock-order)). | No deadlock: a header foreign key check takes `KEY SHARE`, which `FOR NO KEY UPDATE` does not block. A retry never sees a half state; parallel saves of one client serialize. |
 | D09 | `postStockEntries` inserts the movements of a posting in one statement. | A 200-line document must not run 200 inserts. |
@@ -139,6 +142,7 @@ Out of scope (backlog, each needs its own design):
 | J02 | Direct call in the request, no queue. | POS retries until a 2xx; a document has at most 200 lines. |
 | H05, H06 | Additive contract. The success envelope stays `{ status, data }`; the POS adapts its 2xx check (user decision 2026-10-24). | Fewest ERP changes (user decision 2026-10-24). |
 | S02 | One activity log row per applied document, none on replay; one summary row per client update. | The header and the assignment rows are the business records. |
+| H01, user policy | Integration contracts name records by business code: the outlet by `code` (`location.code`, `stock_outlet_codes`), the FG by `code` = SKU. No slug is an identifier of this contract (user decision 2026-10-26, PR #171 review). The outlet code is locked while a client holds the outlet (BR20). | A slug is invisible to POS staff; the code is the shared key. The lock keeps the key stable without a separate id. |
 | D10, FD04, S22 | Plan 2: the outlet search is paged (`take` ≤ 100); a client holds at most 500 outlets, returned in the client detail. List mode: search with the first 20 results (user decision 2026-10-24). | Bounded lists without a new list screen. |
 
 ## Open questions

@@ -46,3 +46,7 @@ None.
 - Integrity: no owner, actor, or status in the body; no personal data in URLs (the search text is an outlet code or name).
 - Rendering: no `dangerouslySetInnerHTML`; no print builder; no redirect from user input.
 - Dependencies: none added; `bun audit` not needed.
+
+## Addendum — PR #171 review fixes (2026-10-26)
+
+The outlet picker, chips, form schema, and dialog reset use outlet codes (`stock_outlet_codes`, keys by `code`). They send no other field. The outlet edit dialog shows the new 409 `OUTLET_CODE_LOCKED_BY_INTEGRATION` through its existing `errorAtom` toast (`outlet-form-dialog.tsx:94-100`). No new route, storage, or rendering path. Findings: none.

@@ -847,7 +847,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kode outlet. Admin ERP dapat mengubah nilai ini. Pakai slug sebagai kunci tetap."
+            "description": "Kode outlet, kunci outlet di dokumen stok. ERP mengunci kode ini selama outlet diatur untuk client integrasi; di luar itu admin ERP dapat mengubahnya."
           },
           "name": {
             "type": "string",
@@ -1092,17 +1092,17 @@
                 "type": "string",
                 "const": "outlet"
               },
-              "slug": {
+              "code": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 50
               }
             },
             "required": [
               "type",
-              "slug"
+              "code"
             ],
-            "description": "Outlet tempat stok berubah. Hanya type outlet. Slug harus ada, tidak terhapus, dan diatur untuk client ini oleh admin ERP."
+            "description": "Outlet tempat stok berubah, dengan code outlet ERP. Hanya type outlet. Code harus ada, tidak terhapus, dan diatur untuk client ini oleh admin ERP."
           },
           "occurred_at": {
             "type": "string",

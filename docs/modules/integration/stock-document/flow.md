@@ -101,11 +101,11 @@ stateDiagram-v2
     Client_writes --> ERP_writes: admin removes it, or unticks the scope
 ```
 
-The client dialog sends `scopes` and `stock_outlet_slugs` with the existing `PUT /api/app/integration-clients/:code` (and `POST` for a new client). In one transaction the service:
+The client dialog sends `scopes` and `stock_outlet_codes` with the existing `PUT /api/app/integration-clients/:code` (and `POST` for a new client). In one transaction the service:
 1. locks the client row `FOR NO KEY UPDATE`, so saves of one client run one after another. This lock does not block the `KEY SHARE` lock that the foreign key check of a document header takes, so a save and a posting cannot deadlock;
-2. reads the current scopes and active outlets, then computes the desired set: the sent `stock_outlet_slugs`; or, when the field is absent, the current set; or the empty set when the scope is removed;
+2. reads the current scopes and active outlets, then computes the desired set: the sent `stock_outlet_codes`; or, when the field is absent, the current set; or the empty set when the scope is removed;
 3. refuses outlets without the scope (422);
-4. locks the outlet rows that change, `FOR UPDATE` in id order, then checks that each added outlet exists and is not in trash (404);
+4. locks the outlet rows that change, `FOR UPDATE` in id order, then checks that each added outlet still exists under the requested code and is not in trash (404);
 5. inserts the new assignments (partial unique on active rows → 409 `STOCK_LOCATION_ALREADY_ASSIGNED` with the outlet code) and sets `removed_at` and `removed_by` on the removed ones;
 6. updates the client.
 
@@ -122,13 +122,14 @@ While a client writes an outlet:
 - FG stock import skips each row of that outlet with a warning in the job result.
 - FG adjust and FG reject answer 409 `STOCK_LOCATION_INTEGRATION_MANAGED`.
 - Moving the outlet to trash answers 409 `OUTLET_INTEGRATION_ASSIGNED`. Outlet clean skips every outlet with an assignment row.
+- Changing the outlet code answers 409 `OUTLET_CODE_LOCKED_BY_INTEGRATION` (BR20). Other outlet fields still save.
 
 ## Lock order
 
 The order extends the contract in `apps/api/src/lib/stock-ledger.ts:46`. Every path takes the locks in this order:
 
 1. Domain and document locks: the advisory lock per (client, `document_id`) of a stock document; the client row `FOR NO KEY UPDATE` of a client save (plan 2). The `KEY SHARE` lock of a header foreign key check is compatible with it.
-2. Plan 2: the outlet row, `FOR SHARE` by each writer that checks the assignment; `FOR UPDATE` by a client save that changes it and by an outlet delete. Warehouses keep their existing `FOR SHARE`.
+2. Plan 2: the outlet row, `FOR SHARE` by each writer that checks the assignment; `FOR UPDATE` by a client save that changes it, by an outlet delete, and by an outlet update (the code lock, BR20). Warehouses keep their existing `FOR SHARE`.
 3. Every FG row of the posting `FOR UPDATE` in id order (existing in `postStockEntries`).
 4. The balance rows in entity, location, condition, month order.
 

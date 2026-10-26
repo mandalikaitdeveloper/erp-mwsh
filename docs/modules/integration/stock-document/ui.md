@@ -72,7 +72,7 @@ the picker and clears the chips.
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Plan |
 |---|---|---|---|
 | Client create and edit | `code`, `name`, `domain`, `description`, `scopes` (adds `integration:stock:write`) | existing | 1 |
-| Same form | `stock_outlet_slugs` (always sent by the dialog, the full set) | 409 `STOCK_LOCATION_ALREADY_ASSIGNED` and 404 → field `stock_outlet_slugs` with the outlet code; 422 → field | 2 |
+| Same form | `stock_outlet_codes` (always sent by the dialog, the full set of outlet codes) | 409 `STOCK_LOCATION_ALREADY_ASSIGNED` and 404 → field `stock_outlet_codes` with the outlet code; 422 → field | 2 |
 
 ## States
 

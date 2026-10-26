@@ -13623,7 +13623,7 @@
     },
     {
       "name": "Integration Client",
-      "description": "Integration clients and API keys. Base path: /api/app/integration-clients. Read needs system:integration:read; writes need system:integration:manage. Plan 2 of POS stock documents adds stock_outlet_slugs and the outlet search (docs/modules/integration/stock-document/api.md).",
+      "description": "Integration clients and API keys. Base path: /api/app/integration-clients. Read needs system:integration:read; writes need system:integration:manage. Plan 2 of POS stock documents adds stock_outlet_codes and the outlet search (docs/modules/integration/stock-document/api.md).",
       "item": [
         {
           "name": "List",
@@ -13728,7 +13728,7 @@
                 }
               ]
             },
-            "description": "Answers with stock_outlets (slug, code, name) of the client."
+            "description": "Answers with stock_outlets (code, name) of the client."
           }
         },
         {
@@ -13749,7 +13749,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"pos_mandalika\",\n  \"name\": \"POS Mandalika\",\n  \"scopes\": [\n    \"integration:catalog:read\",\n    \"integration:stock:write\"\n  ],\n  \"stock_outlet_slugs\": [\n    \"outlet-kemang\"\n  ]\n}"
+              "raw": "{\n  \"code\": \"pos_mandalika\",\n  \"name\": \"POS Mandalika\",\n  \"scopes\": [\n    \"integration:catalog:read\",\n    \"integration:stock:write\"\n  ],\n  \"stock_outlet_codes\": [\n    \"MKG\"\n  ]\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/app/integration-clients",
@@ -13783,7 +13783,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"stock_outlet_slugs\": [\n    \"outlet-kemang\",\n    \"outlet-bsd\"\n  ]\n}"
+              "raw": "{\n  \"stock_outlet_codes\": [\n    \"MKG\",\n    \"BSD\"\n  ]\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/app/integration-clients/:code",
@@ -13803,7 +13803,7 @@
                 }
               ]
             },
-            "description": "stock_outlet_slugs is the full desired set (0 to 500). Absent keeps the set; removing integration:stock:write ends every outlet. Same errors as Create."
+            "description": "stock_outlet_codes is the full desired set of outlet codes (0 to 500). Absent keeps the set; removing integration:stock:write ends every outlet. Same errors as Create."
           }
         }
       ]
