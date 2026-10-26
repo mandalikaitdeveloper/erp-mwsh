@@ -1,14 +1,18 @@
-import { apiFetch } from "@/lib/api";
-import type {
-    QueryRMStockDTO,
-    RequestAdjustRMStockDTO,
-    ResponseRMStockListDTO,
-    QueryRMStockSummaryDTO,
-    ResponseRMStockSummaryListDTO,
-    ResponseRMStockAdjustDTO,
+import { apiFetch, ApiClientError } from "@/lib/api";
+import {
+    ResponseRMStockListSchema,
+    ResponseRMStockSummaryListSchema,
+    ResponseRMStockAdjustSchema,
+    type QueryRMStockDTO,
+    type RequestAdjustRMStockDTO,
+    type ResponseRMStockListDTO,
+    type QueryRMStockSummaryDTO,
+    type ResponseRMStockSummaryListDTO,
+    type ResponseRMStockAdjustDTO,
 } from "@erp/shared/inventory/rm/stock/stock.schema";
 
 const BASE = "/inventory/rm/stock";
+const INVALID = "Respons stok RM tidak valid. Coba lagi.";
 
 const toParams = (q: QueryRMStockDTO): Record<string, string> => {
     const p: Record<string, string> = {};
@@ -26,6 +30,8 @@ const toParams = (q: QueryRMStockDTO): Record<string, string> => {
 const toSummaryParams = (q: QueryRMStockSummaryDTO): Record<string, string> => {
     const p: Record<string, string> = {};
     if (q.search) p.search = q.search;
+    if (q.period_month) p.period_month = q.period_month;
+    if (q.period_month_to) p.period_month_to = q.period_month_to;
     p.page = String(q.page ?? 1);
     p.take = String(q.take ?? 25);
     p.sortBy = (q.sortBy ?? "barcode") as string;
@@ -33,11 +39,23 @@ const toSummaryParams = (q: QueryRMStockSummaryDTO): Record<string, string> => {
     return p;
 };
 
-export const list = (params: QueryRMStockDTO): Promise<ResponseRMStockListDTO> =>
-    apiFetch(BASE, { searchParams: toParams(params) });
+export const list = async (params: QueryRMStockDTO): Promise<ResponseRMStockListDTO> => {
+    const res = await apiFetch<unknown>(BASE, { searchParams: toParams(params) });
+    const parsed = ResponseRMStockListSchema.safeParse(res);
+    if (!parsed.success) throw new ApiClientError(502, INVALID);
+    return parsed.data;
+};
 
-export const summary = (params: QueryRMStockSummaryDTO): Promise<ResponseRMStockSummaryListDTO> =>
-    apiFetch(`${BASE}/summary`, { searchParams: toSummaryParams(params) });
+export const summary = async (params: QueryRMStockSummaryDTO): Promise<ResponseRMStockSummaryListDTO> => {
+    const res = await apiFetch<unknown>(`${BASE}/summary`, { searchParams: toSummaryParams(params) });
+    const parsed = ResponseRMStockSummaryListSchema.safeParse(res);
+    if (!parsed.success) throw new ApiClientError(502, INVALID);
+    return parsed.data;
+};
 
-export const adjust = (body: RequestAdjustRMStockDTO): Promise<ResponseRMStockAdjustDTO> =>
-    apiFetch(`${BASE}/adjust`, { method: "POST", json: body });
+export const adjust = async (body: RequestAdjustRMStockDTO): Promise<ResponseRMStockAdjustDTO> => {
+    const res = await apiFetch<unknown>(`${BASE}/adjust`, { method: "POST", json: body });
+    const parsed = ResponseRMStockAdjustSchema.safeParse(res);
+    if (!parsed.success) throw new ApiClientError(502, INVALID);
+    return parsed.data;
+};
