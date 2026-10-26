@@ -13,7 +13,7 @@ import { MonthRangePicker } from "@/components/ui/form/month-range-picker";
 export function FGStockSummaryPage() {
     usePageTitle("Summary Stok FG");
     const table = useFGStockSummaryTableState();
-    const { data, meta, isLoading, isFetching } = useFGStockSummaryQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching, isError, refetch } = useFGStockSummaryQuery(table.queryParams);
     const dataMonths = data[0]?.months;
     const columns = useMemo(
         () => FGStockSummaryColumns(dataMonths),
@@ -62,7 +62,21 @@ export function FGStockSummaryPage() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <div className="flex flex-col items-center justify-center p-8 text-center space-y-3">
+                            <p className="text-sm font-medium text-destructive">
+                                Gagal memuat data summary stok. Silakan coba lagi.
+                            </p>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void refetch()}
+                                className="font-bold border-border shadow-none"
+                            >
+                                Coba Lagi
+                            </Button>
+                        </div>
+                    ) : isTableLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
                         <DataTable
