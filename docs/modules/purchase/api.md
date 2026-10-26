@@ -4,10 +4,10 @@ Contract source: `packages/shared/src/purchase/po/po.schema.ts`, `packages/share
 
 | Method | Path | Permission | Success | Change | Errors added | Status |
 |---|---|---|---|---|---|---|
-| POST | `/:slug/approve` | `requireAnyPerm(...approve keys)` + category key in service | 200 | BR1–BR7 | 403 `PURCHASE_APPROVAL_HIERARCHY` | planned |
-| POST | `/:slug/request-correction` | same | 200 | BR1–BR7 | 403 `PURCHASE_APPROVAL_HIERARCHY` | planned |
-| GET | `/approvals` | same | 200 | lists only PO the actor may decide | – | planned |
-| GET | `/:slug` | category `read` | 200 | response gains `viewer_can_decide` | – | planned |
+| POST | `/:slug/approve` | `requireAnyPerm(...approve keys)` + category key in service | 200 | BR1–BR7 | 403 `PURCHASE_APPROVAL_HIERARCHY` | implemented |
+| POST | `/:slug/request-correction` | same | 200 | BR1–BR7 | 403 `PURCHASE_APPROVAL_HIERARCHY` | implemented |
+| GET | `/approvals` | same | 200 | lists only PO the actor may decide | – | implemented |
+| GET | `/:slug` | category `read` | 200 | response gains `viewer_can_decide` | – | implemented |
 
 Contract change (H06, additive): `ResponsePurchaseOrderSchema`
 (`packages/shared/src/purchase/po/po.schema.ts:512-540`) is shared by the list and the detail.

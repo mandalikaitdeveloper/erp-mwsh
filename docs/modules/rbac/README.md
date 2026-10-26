@@ -1,6 +1,6 @@
 # RBAC — permission editor UX and hidden Divisions
 
-Status: planned (docs/plans/2026-10-26-open-issues-batch-2.md §B) for the editor; implemented for hidden Divisions (Part A)
+Status: implemented (docs/plans/2026-10-26-open-issues-batch-2.md, Part A for hidden Divisions, §B for the editor)
 Owner modules: backend `apps/api/src/modules/application/rbac/`, contract `packages/shared/src/rbac/`, frontend `apps/web/src/features/rbac/`
 Base path: `/api/app/rbac`
 Plans: [2026-10-26-open-issues-batch-2](../../plans/2026-10-26-open-issues-batch-2.md)
@@ -33,7 +33,7 @@ knowing the key list.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| RBAC admin | Edit the keys of a Jabatan with levels and automatic prerequisites | `system:role:manage` | Delegation rule: only keys the actor holds (`is_system` bypass) | planned |
+| RBAC admin | Edit the keys of a Jabatan with levels and automatic prerequisites | `system:role:manage` | Delegation rule: only keys the actor holds (`is_system` bypass) | implemented |
 
 ## Scope
 
@@ -50,11 +50,11 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | Every registry key has exactly one level, written as data in `packages/shared/src/rbac/permission-levels.ts` (no name heuristic at runtime). Default by the last key segment: `read` and `*-read` → "Lihat"; `create`, `update`, `write`, `*-write`, `order`, `adjust`, `import`, `upload`, `refresh`, `submit`, `receive` → "Kelola"; every other key → "Penuh". The data file lists each key with its level; a shared test checks that every registry key appears once and that each override from the default has a one-line reason. | shared map + FE | planned |
-| BR2 | Choosing a level selects every key of that level and of the lower levels in the scope, and clears the higher ones. "Tidak ada" clears the scope. | FE | planned |
-| BR3 | Selecting a key also selects its prerequisites, from one dependency map in `packages/shared/src/rbac/permission-dependencies.ts`. The map lists, per key, the keys it needs: the scope "Lihat" key when the scope has one (for example `system` has none, so `system:role:manage` needs nothing from it), and the PO draft bundle of `purchase-capabilities.ts` for each PO write key. The editor lists the added keys. | shared map + FE | planned |
-| BR4 | Clearing a key that another selected key needs also clears the dependents, after a confirm that lists them (user decision 2026-10-26). | FE | planned |
-| BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | planned |
+| BR1 | Every registry key has exactly one level, written as data in `packages/shared/src/rbac/permission-levels.ts` (no name heuristic at runtime). Default by the last key segment: `read` and `*-read` → "Lihat"; `create`, `update`, `write`, `*-write`, `order`, `adjust`, `import`, `upload`, `refresh`, `submit`, `receive` → "Kelola"; every other key → "Penuh". The data file lists each key with its level; a shared test checks that every registry key appears once and that each override from the default has a one-line reason. | shared map + FE | implemented |
+| BR2 | Choosing a level selects every key of that level and of the lower levels in the scope, and clears the higher ones. "Tidak ada" clears the scope. | FE | implemented |
+| BR3 | Selecting a key also selects its prerequisites, from one dependency map in `packages/shared/src/rbac/permission-dependencies.ts`. The map lists, per key, the keys it needs: the scope "Lihat" key when the scope has one (for example `system` has none, so `system:role:manage` needs nothing from it), and the PO draft bundle of `purchase-capabilities.ts` for each PO write key. The editor lists the added keys. | shared map + FE | implemented |
+| BR4 | Clearing a key that another selected key needs also clears the dependents, after a confirm that lists them (user decision 2026-10-26). | FE | implemented |
+| BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | implemented |
 | BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
 
 ## Acceptance criteria

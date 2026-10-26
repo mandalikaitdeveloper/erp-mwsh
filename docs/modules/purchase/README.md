@@ -1,6 +1,6 @@
 # Purchase — PO approval by Position hierarchy
 
-Status: planned (docs/plans/2026-10-26-open-issues-batch-2.md §B)
+Status: implemented (docs/plans/2026-10-26-open-issues-batch-2.md §B)
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Plans: [2026-10-26-open-issues-batch-2](../../plans/2026-10-26-open-issues-batch-2.md)
@@ -44,8 +44,8 @@ cross-division Position, decides for a lower Position.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Approver | Approve or request a correction on a PO in `PENDING_APPROVAL` | `purchase:po:<category>:approve` | Hierarchy rule BR1 | planned |
-| System account | Same, without the hierarchy rule | bypass (`is_system`) | All PO; SoD BR2 still applies | planned |
+| Approver | Approve or request a correction on a PO in `PENDING_APPROVAL` | `purchase:po:<category>:approve` | Hierarchy rule BR1 | implemented |
+| System account | Same, without the hierarchy rule | bypass (`is_system`) | All PO; SoD BR2 still applies | implemented |
 
 ## Scope
 
@@ -63,13 +63,13 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | Approver X may decide a PO submitted by Y only when the rank of X's Position is smaller than the rank of Y's Position (rank 1 = highest), and X's Position is cross-division or X's Division is Y's Division or an ancestor of it. | service (approve, request correction, inbox, detail flag) | planned |
+| BR1 | Approver X may decide a PO submitted by Y only when the rank of X's Position is smaller than the rank of Y's Position (rank 1 = highest), and X's Position is cross-division or X's Division is Y's Division or an ancestor of it. | service (approve, request correction, inbox, detail flag) | implemented |
 | BR2 | X is not the creator and not the submitter of the PO (existing SoD). This holds for system accounts too. | service | implemented |
-| BR3 | A system account (`Position.is_system`) skips BR1. | service | planned |
-| BR4 | Y is the submitter of the latest `PENDING` approval. When Y has no account, no Role, or a Position without a rank, only a system account can decide. | service | planned |
-| BR5 | X's Position, rank, and Division are read from the database inside the decision transaction, never from token claims. After the PO row lock, the transaction takes `FOR SHARE` on the account rows of X and Y (id order), then on their Position rows (id order), and reads the Roles under those locks. A concurrent Role change (`FOR UPDATE` on the account, `role-assignment.ts:72-75`) or rank reorder (writes the Position rows) waits for the decision or makes it wait, so the decision never uses a Role or rank that another transaction is changing. | service | planned |
-| BR7 | The decision takes the shared `DIVISION_TREE` advisory lock first; a Division move holds the exclusive form. The Division ancestry of Y is read under it, so a move either commits before the decision reads the tree or waits until the decision commits. | service | planned |
-| BR6 | A refused decision returns 403 `PURCHASE_APPROVAL_HIERARCHY` with "Posisi Anda tidak berwenang memutuskan PO ini" and changes nothing. | service | planned |
+| BR3 | A system account (`Position.is_system`) skips BR1. | service | implemented |
+| BR4 | Y is the submitter of the latest `PENDING` approval. When Y has no account, no Role, or a Position without a rank, only a system account can decide. | service | implemented |
+| BR5 | X's Position, rank, and Division are read from the database inside the decision transaction, never from token claims. After the PO row lock, the transaction takes `FOR SHARE` on the account rows of X and Y (id order), then on their Position rows (id order), and reads the Roles under those locks. A concurrent Role change (`FOR UPDATE` on the account, `role-assignment.ts:72-75`) or rank reorder (writes the Position rows) waits for the decision or makes it wait, so the decision never uses a Role or rank that another transaction is changing. | service | implemented |
+| BR7 | The decision takes the shared `DIVISION_TREE` advisory lock first; a Division move holds the exclusive form. The Division ancestry of Y is read under it, so a move either commits before the decision reads the tree or waits until the decision commits. | service | implemented |
+| BR6 | A refused decision returns 403 `PURCHASE_APPROVAL_HIERARCHY` with "Posisi Anda tidak berwenang memutuskan PO ini" and changes nothing. | service | implemented |
 
 ## Acceptance criteria
 
@@ -90,10 +90,10 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Lateral approval | A Manager of another Division calls approve directly | 403, PO unchanged | BR1, S05 | AC3 test | planned |
-| AB2 | Self approval | The submitter has the approve key and calls approve | 403 (SoD) | BR2, S14 | existing SoD test | implemented |
-| AB3 | Stale hierarchy | The approver's Role changes after the inbox load, or a Role change runs at the same time as the decision | The decision reads the current Role under the account row lock; 403 when no longer eligible; a held-lock race test proves the order (L036) | BR5, D14 | role-change race test | planned |
-| AB4 | Forged token claim | A token claims another role or rank | Ignored; the database Role decides | BR5, S20 | covered by AB3 test | planned |
+| AB1 | Lateral approval | A Manager of another Division calls approve directly | 403, PO unchanged | BR1, S05 | `po.approval-hierarchy.test.ts` → AC3, routes | implemented |
+| AB2 | Self approval | The submitter has the approve key and calls approve | 403 (SoD) | BR2, S14 | `po.approval-hierarchy.test.ts` → BR2, AB2 | implemented |
+| AB3 | Stale hierarchy | The approver's Role changes after the inbox load, or a Role change runs at the same time as the decision | The decision reads the current Role under the account row lock; 403 when no longer eligible; a held-lock race test proves the order (L036) | BR5, D14 | `po.approval-hierarchy.test.ts` → AB3 race | implemented |
+| AB4 | Forged token claim | A token claims another role or rank | Ignored; the database Role decides | BR5, S20 | covered by AB3 test | implemented |
 
 ## SOP decisions
 

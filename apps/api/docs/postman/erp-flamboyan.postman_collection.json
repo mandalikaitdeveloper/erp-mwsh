@@ -10875,7 +10875,8 @@
                     "po",
                     "{{purchase_po_slug}}"
                   ]
-                }
+                },
+                "description": "Returns viewer_can_decide (boolean, detail only): true when the caller may approve or request a correction now (PENDING_APPROVAL, approve key, SoD, Position hierarchy; #110)."
               },
               "response": []
             },
@@ -11759,6 +11760,128 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Approval Inbox PO",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/approvals?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "approvals"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Requires one of purchase:po:<category>:approve. 200 paged list of PENDING_APPROVAL PO whose pending submitter the caller may decide (#110); a system account sees all."
+              },
+              "response": []
+            },
+            {
+              "name": "Approve PO",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/approve",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "approve"
+                  ]
+                },
+                "description": "Requires purchase:po:<category>:approve. 200 ORDERED PO with po_number. 403 for the creator or submitter (SoD). Position hierarchy (#110): the approver must rank higher than the submitter and sit in the submitter's Division or an ancestor, or hold a cross-division Position; a system account passes the hierarchy but not SoD. 403 PURCHASE_APPROVAL_HIERARCHY otherwise. 409 STALE_VERSION.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"expected_exchange_rate_history_id\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Request Correction PO",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/request-correction",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "request-correction"
+                  ]
+                },
+                "description": "Requires purchase:po:<category>:approve. 200 PO back to DRAFT. 403 for the creator or submitter (SoD). Position hierarchy (#110): the approver must rank higher than the submitter and sit in the submitter's Division or an ancestor, or hold a cross-division Position; a system account passes the hierarchy but not SoD. 403 PURCHASE_APPROVAL_HIERARCHY otherwise. 409 STALE_VERSION.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"reason\": \"Perlu revisi\",\n  \"corrections\": []\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
             }
           ]
         }

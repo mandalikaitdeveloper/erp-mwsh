@@ -31,7 +31,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Area | Feature | Module | Status | Plan |
 |---|---|---|---|---|
 | Platform | Authentication and sessions (PASETO, refresh cookie) | `auth` | implemented | — (legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`) |
-| Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | — (legacy: `apps/api/docs/application/rbac/`) |
+| Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | [`docs/modules/rbac/`](../modules/rbac/README.md) (legacy: `apps/api/docs/application/rbac/`) |
 | Platform | User management | `user` | implemented | — (legacy: `apps/api/docs/application/user/`) |
 | Platform | Own profile, address, signature | `me` | implemented | — (legacy: `apps/api/docs/application/me/`) |
 | Platform | Activity log | `activity-log` | implemented | — (legacy: `apps/api/docs/application/activity-log/`) |
@@ -45,7 +45,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Planning | Forecast: FG and RM runs, settings, recipes, percentages | `forecast` | implemented | — (legacy: `apps/api/docs/application/forecast/`) |
 | Planning | Anchor groups: Kertas Tester and Kertas Absorb in Recommendation | `forecast` | implemented | [`2026-10-21-rm-anchor-group`](../plans/2026-10-21-rm-anchor-group.md) ([`docs/modules/forecast/anchor-group/`](../modules/forecast/anchor-group/README.md)) |
 | Procurement | Suppliers, fragrance suppliers, import, sheet sync | `suppliers` | implemented | — (legacy: `apps/api/docs/application/suppliers/`) |
-| Procurement | Purchase orders, discrepancies | `purchase` | implemented | — (legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`) |
+| Procurement | Purchase orders, discrepancies | `purchase` | implemented | [`docs/modules/purchase/`](../modules/purchase/README.md) (legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`) |
 | Procurement | Quality control: incoming, issue, handover, attachments | `qc` | implemented | — (legacy: `apps/api/docs/application/qc/`) |
 
 Add a row before the design session starts. Rename nothing after a module folder exists: the
