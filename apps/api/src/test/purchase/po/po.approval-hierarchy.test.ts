@@ -6,6 +6,8 @@ import { DIVISION_TREE } from "../../../lib/rbac/locks.js";
 import {
     approvePurchaseOrder,
     createDraft,
+    detail,
+    listApprovals,
     requestPurchaseOrderCorrection,
     submitPurchaseOrder,
 } from "../../../modules/application/purchase/po/po.service.js";
@@ -214,6 +216,30 @@ describe("decision races (BR5, BR7, N7, L036)", () => {
         await expect(decision).rejects.toMatchObject(HIERARCHY);
         await unchanged(slug);
         await prisma.division.update({ where: { id: ids["div:lokal"]! }, data: { parent_id: ids["div:purchasing"]! } });
+    });
+});
+
+describe("inbox and detail flag (AC9, AC10)", () => {
+    test("the inbox lists only the PO the actor may decide; a system actor sees all", async () => {
+        const mine = await pendingPo("staff-lokal");
+        const other = await pendingPo("mgr-finance", "staff-lokal");
+        const query = { page: 1, take: 50, sort_by: "submitted_at" as const, sort_order: "desc" as const };
+        const list = await listApprovals(query, approver("mgr-purchasing"));
+        const slugs = list.items.map((po) => po.slug);
+        expect(slugs).toContain(mine);
+        expect(slugs).not.toContain(other);
+        const all = (await listApprovals(query, system("sys"))).items.map((po) => po.slug);
+        expect(all).toContain(mine);
+        expect(all).toContain(other);
+    });
+
+    test("the detail flag is true only for an eligible approver while PENDING_APPROVAL", async () => {
+        const slug = await pendingPo("staff-lokal");
+        expect((await detail(slug, approver("mgr-purchasing"))).viewer_can_decide).toBe(true);
+        expect((await detail(slug, approver("mgr-finance"))).viewer_can_decide).toBe(false);
+        expect((await detail(slug, approver("staff-lokal"))).viewer_can_decide).toBe(false);
+        await approve(slug, approver("mgr-purchasing"));
+        expect((await detail(slug, approver("mgr-ops"))).viewer_can_decide).toBe(false);
     });
 });
 

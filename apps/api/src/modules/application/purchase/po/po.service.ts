@@ -68,7 +68,7 @@ import {
     type SupplierCoverageSummary,
 } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { canDecide, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
+import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
 import { DIVISION_TREE, takeSharedLock } from "../../../../lib/rbac/locks.js";
 import { PurchaseOrderCategory } from "@erp/shared/enums";
 import {
@@ -1497,7 +1497,26 @@ export async function resolveDetail(
         })),
         approvals: po.approvals,
     };
-    return mapPurchaseOrderDetail(payload);
+    return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: await viewerCanDecide(po, actor) };
+}
+
+// #110 AC10 (N9): display flag only, from unlocked reads; the decision endpoints stay the authority.
+async function viewerCanDecide(
+    po: { status: string; created_by: string; supplier: Parameters<typeof assertPurchaseOrderPermission>[1]; approvals: Array<{ decision: string; submitted_by: string; submission_no: number }> },
+    actor: RequestUser,
+): Promise<boolean> {
+    if (po.status !== "PENDING_APPROVAL") return false;
+    try {
+        assertPurchaseOrderPermission(actor, po.supplier, "approve");
+    } catch {
+        return false;
+    }
+    const pending = po.approvals.filter((row) => row.decision === "PENDING").sort((a, b) => b.submission_no - a.submission_no)[0];
+    if (!pending) return false;
+    const me = actor.email.trim().toLowerCase();
+    if (pending.submitted_by.trim().toLowerCase() === me || po.created_by.trim().toLowerCase() === me) return false;
+    if (actor.is_system) return true;
+    return prisma.$transaction((tx) => lockDecisionParties(tx, actor.email, pending.submitted_by)).then(canDecide);
 }
 
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
@@ -1880,9 +1899,13 @@ export const listApprovals = async (
     const search = query.search?.trim();
     const categoryWhere = supplierCategoryWhere(categories);
     const actorEmail = actor.email;
+    // #110 AC9 (N8): only PO whose pending submitter the actor may decide; resolved once per request.
+    const eligible = actor.is_system ? { all: true, emails: new Set<string>() } : await eligibleSubmitterEmails(actorEmail);
+    if (!eligible.all && eligible.emails.size === 0) return empty();
     const where: Prisma.PurchaseOrderWhereInput = {
         status: "PENDING_APPROVAL",
         supplier: { is: categoryWhere },
+        ...(eligible.all ? {} : { approvals: { some: { decision: "PENDING", submitted_by: { in: [...eligible.emails], mode: "insensitive" } } } }),
         NOT: [
             { created_by: { equals: actorEmail, mode: "insensitive" } },
             {
