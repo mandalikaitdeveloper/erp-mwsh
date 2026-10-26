@@ -50,3 +50,7 @@ The user asked for a second re-review by another model family. Scope: `daea8f7b.
 ## AGY verification round r2 (`gemini-4-argon-high`, on `22ebbd44`)
 
 Verdict: APPROVED, no finding. The case finding is closed: the request hash, the advisory lock key, the Idempotency-Key check, the uuid column lookup, and the movement keys now all ignore UUID letter case. Approved commit: `22ebbd44`.
+
+## Move of the outlet stock lock (team decision, `f3c40f32`)
+
+The team decided that `src/lib` holds no separate integration file. `lockOutletsForStockWrite` and `integrationManagedLocationError` moved from `apps/api/src/lib/integration-stock-location.ts` (deleted) into `apps/api/src/lib/stock-ledger.ts`, next to `lockStockWarehouse`: both are level 2 of the ledger lock order. The helper stays in `src/lib` because four files in two features use it (inventory FG stock and the integration stock document). Verification: `bun run --cwd apps/api gate` 0 error; `bun test --serial src/test/lib src/test/integration src/test/integration-client src/test/outlet src/test/inventory/fg` 799 pass. Brief review by AGY `gemini-4-argon-high`: APPROVED, no finding (same behavior, every importer updated, no living-doc reference left).
