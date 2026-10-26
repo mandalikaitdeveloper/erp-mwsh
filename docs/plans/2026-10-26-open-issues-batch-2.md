@@ -292,4 +292,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN-r2 | T14 | codex:gpt-6-luna | 47baccfc | same | APPROVED, 0 | `…-design-r2.md` |
 | task | T14 | claude:claude-opus-5-5 | 6acec192 → c5f2818a | `feature-design`: 2 question batches, module docs, board `.design-board/rbac.html` | 0 | user approved the Part B design and BR4 on 2026-10-26 15:53; no lesson |
 | review-PLAN-B-r1 | §B | codex:gpt-6-luna | 7e06a8b3 → ba6feebe | `codex exec -s read-only -m gpt-6-luna` | REVISE, 3 medium | `docs/reviews/2026-10-26-open-issues-batch-2-planB-r1.md`; all accepted |
-| review-PLAN-B-r2 | §B | codex:gpt-6-luna | ba6feebe → (next) | `codex exec -s read-only -m gpt-6-luna` | REVISE, 2 medium | `docs/reviews/2026-10-26-open-issues-batch-2-planB-r2.md`; both accepted |
+| review-PLAN-B-r2 | §B | codex:gpt-6-luna | ba6feebe → 926804e5 | `codex exec -s read-only -m gpt-6-luna` | REVISE, 2 medium | `docs/reviews/2026-10-26-open-issues-batch-2-planB-r2.md`; both accepted |
+| review-PLAN-B-r3 | §B | codex:gpt-6-luna | 926804e5 | `codex exec -s read-only -m gpt-6-luna` | APPROVED, 0 | `docs/reviews/2026-10-26-open-issues-batch-2-planB-r3.md`; mode 1 carries over |
