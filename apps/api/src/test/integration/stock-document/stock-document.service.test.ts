@@ -229,6 +229,18 @@ describe("postStockDocument — refusals (BR4, BR7, BR8, AB5)", () => {
         expect(await goodQty(fg(FG2), fx.outletId, "2026-11")).toBeNull();
     });
 
+    test("uppercase movement ids apply; a reuse in another case gets 422 on the line path (CODE review r1 A-F1)", async () => {
+        const id = crypto.randomUUID();
+        const first = stockDocument({ document_id: crypto.randomUUID().toUpperCase(), lines: [stockLine(FG1, -1, id.toUpperCase())] });
+
+        expect((await post(first)).status).toBe("applied");
+        expect((await post(first)).status).toBe("replayed");
+        const reuse = stockDocument({ lines: [stockLine(FG2, -1), stockLine(FG1, -1, id)] });
+
+        await expect(post(reuse)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["lines", 1, "movement_id"] }] });
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
+    });
+
     test("a balance above the 32-bit range answers 400 STOCK_QTY_OUT_OF_RANGE and writes nothing (security review F1)", async () => {
         await post(stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] }));
         await post(stockDocument({ kind: "receipt", lines: [stockLine(FG1, 1_000_000_000)] }));

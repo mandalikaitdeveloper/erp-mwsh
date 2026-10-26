@@ -80,8 +80,10 @@ const downloadOpenApi = () => {
     URL.revokeObjectURL(url);
 };
 
+type EndpointHeadingProps = { endpoint: DocEndpoint | DocWriteEndpoint; scopes: IntegrationScopeDTO[] };
+
 // Method, path, scope, and a warning when the client lacks the scope; shared by read and write endpoints.
-function EndpointHeading({ endpoint, scopes }: { endpoint: DocEndpoint | DocWriteEndpoint; scopes: IntegrationScopeDTO[] }) {
+function EndpointHeading({ endpoint, scopes }: EndpointHeadingProps) {
     const scope = TAG_SCOPE[endpoint.tag];
     const granted = scope ? scopes.includes(scope) : true;
     const methodTone = endpoint.method === "GET" ? "border-success/25 bg-success/10 text-success" : "border-primary/25 bg-primary/10 text-primary";

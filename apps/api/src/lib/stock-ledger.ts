@@ -278,10 +278,11 @@ async function insertMovements(
     balances: Map<StockPostingEntry, { before: Prisma.Decimal; after: Prisma.Decimal }>,
     context: StockPostingContext,
 ): Promise<Map<StockPostingEntry, number>> {
-    const keyOf = (entry: StockPostingEntry) => entry.idempotency_key ?? context.idempotency?.key ?? null;
+    // PostgreSQL stores and returns a uuid in lowercase: keys are compared and sorted in that form.
+    const keyOf = (entry: StockPostingEntry) => (entry.idempotency_key ?? context.idempotency?.key)?.toLowerCase() ?? null;
     const ordered = context.idempotency_scope === undefined
         ? entries
-        : [...entries].sort((left, right) => compareText(left.idempotency_key!, right.idempotency_key!));
+        : [...entries].sort((left, right) => compareText(keyOf(left)!, keyOf(right)!));
     const created = await tx.stockMovement.createManyAndReturn({
         data: ordered.map((entry) => {
             const delta = deltas.get(entry)!;

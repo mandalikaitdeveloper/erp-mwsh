@@ -57,4 +57,18 @@ describe("postStockDocument — races (AC6, AB2, T07, T08)", () => {
         const loserFgs = applied[0]!.status === "fulfilled" && applied[0]!.value.document_id === first.document_id ? [FG3, FG4] : [FG1, FG2];
         for (const code of loserFgs) expect(await goodQty(fg(code), fx.outletId, "2026-11")).toBeNull();
     }, 30_000);
+
+    test("the same ids in mixed case, [a, B] versus [b, A], end without a deadlock: one applies, one gets 422 (CODE review r1 A-F1)", async () => {
+        const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
+        const first = stockDocument({ lines: [stockLine(FG1, -1, a), stockLine(FG2, -1, b.toUpperCase())] });
+        const second = stockDocument({ lines: [stockLine(FG3, -1, b), stockLine(FG4, -1, a.toUpperCase())] });
+
+        const results = await Promise.allSettled([postStockDocument(fx.client, first), postStockDocument(fx.client, second)]);
+
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+        const refused = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        expect(refused).toHaveLength(1);
+        expect(refused[0]!.reason).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
+        expect(await prisma.stockMovement.count({ where: { idempotency_scope: `integration:${fx.client.id}` } })).toBe(2);
+    }, 30_000);
 });

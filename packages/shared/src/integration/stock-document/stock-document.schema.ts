@@ -63,12 +63,14 @@ const LinesSchema = z.array(LineSchema)
   .min(1, "lines minimal 1 baris")
   .max(INTEGRATION_STOCK_DOCUMENT_MAX_LINES, `lines maksimal ${INTEGRATION_STOCK_DOCUMENT_MAX_LINES} baris`)
   .superRefine((lines, ctx) => {
+    // A UUID is case-insensitive: "A…" and "a…" are the same movement_id.
     const seen = new Set<string>();
     lines.forEach((line, index) => {
-      if (seen.has(line.movement_id)) {
+      const key = line.movement_id.toLowerCase();
+      if (seen.has(key)) {
         ctx.addIssue({ code: "custom", path: [index, "movement_id"], message: "movement_id tidak boleh berulang dalam satu dokumen" });
       }
-      seen.add(line.movement_id);
+      seen.add(key);
     });
   });
 

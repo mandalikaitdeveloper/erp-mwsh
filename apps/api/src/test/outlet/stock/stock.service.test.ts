@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { NotFoundError } from "../../../lib/errors.js";
-import { QueryOutletStockSchema, QueryOutletStockDetailSchema } from "@erp/shared/outlet/stock/stock.schema";
+import { QueryOutletStockSchema, QueryOutletStockDetailSchema, ResponseOutletStockDetailSchema } from "@erp/shared/outlet/stock/stock.schema";
 import * as stockService from "../../../modules/application/outlet/stock/stock.service.js";
 
 const P = "OSTK-";
@@ -120,6 +120,7 @@ describe("stockService.detail", () => {
             const result = await detailOf("ostk-a", { period_month: "2026-11", sortBy: "qty", sortOrder: "asc" });
 
             expect(result.items.map((item) => [item.fg_code, item.qty])).toEqual([[`${P}FG4`, -1], [`${P}FG1`, 7]]);
+            expect(ResponseOutletStockDetailSchema.safeParse(result).success).toBe(true);
         } finally {
             await prisma.fGStock.delete({ where: { id: row.id } });
         }

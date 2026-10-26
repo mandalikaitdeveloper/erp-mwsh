@@ -87,9 +87,10 @@ async function assertMovementIdsUnused(tx: Prisma.TransactionClient, scope: stri
         where: { idempotency_scope: scope, idempotency_key: { in: keys } },
         select: { idempotency_key: true },
     });
+    // PostgreSQL returns a uuid in lowercase; the line may use another case.
     const usedKeys = new Set(used.map((row) => row.idempotency_key));
     const issues = lines.flatMap((line, index) =>
-        line.qty !== 0 && usedKeys.has(line.movement_id) ? [movementIdReused(["lines", index, "movement_id"])] : []);
+        line.qty !== 0 && usedKeys.has(line.movement_id.toLowerCase()) ? [movementIdReused(["lines", index, "movement_id"])] : []);
     if (issues.length > 0) throw invalid(issues);
 }
 

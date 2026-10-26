@@ -35,6 +35,11 @@ export const RMStockBalanceQuantitySchema = z
 export type RMStockBalanceQuantityDTO = z.infer<typeof RMStockBalanceQuantitySchema>;
 export const FGStockBalanceQuantitySchema = z.number().int("Qty FG harus bilangan bulat").min(0).max(Number.MAX_SAFE_INTEGER);
 export type FGStockBalanceQuantityDTO = z.infer<typeof FGStockBalanceQuantitySchema>;
+// GOOD, physical, and available FG balances in read responses: an integration stock document may
+// make GOOD negative (docs/modules/integration/stock-document BR11, BR19). REJECT stays nonnegative.
+export const FGStockSignedBalanceQuantitySchema = z.number().int("Qty FG harus bilangan bulat")
+  .min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+export type FGStockSignedBalanceQuantityDTO = z.infer<typeof FGStockSignedBalanceQuantitySchema>;
 
 const isCalendarDate = (value: string): boolean => {
   const [year, month, day] = value.split("-").map(Number);

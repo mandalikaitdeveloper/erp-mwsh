@@ -188,7 +188,7 @@ Field body dan batasnya ada di `openapi.v1.json` (schema `IntegrationStockDocume
 - `location.type` hanya `outlet`. `location.slug` harus ada di katalog outlet dan tidak terhapus.
 - `lines[].qty` adalah perubahan bertanda. Nilai negatif mengurangi stok. Nilai 0 tidak mengubah stok.
 - `lines[].fg_code` harus code FG yang dikenal. FG yang terhapus tetap diterima.
-- `lines[].movement_id` unik per client di semua dokumen. Pakai ulang → 422.
+- `lines[].movement_id` dengan `qty` selain 0 unik per client di semua dokumen. Pakai ulang → 422. Baris dengan `qty` 0 tidak memesan `movement_id`. Huruf besar dan kecil dianggap sama.
 - ERP menerapkan satu dokumen dalam satu transaksi: semua baris berhasil, atau tidak ada yang berubah.
 - Saldo GOOD boleh negatif. Stok reject tidak berubah.
 - ERP menentukan bulan stok dari `occurred_at` (zona Asia/Jakarta). Dokumen dengan tanggal lama juga mengubah bulan-bulan sesudahnya.

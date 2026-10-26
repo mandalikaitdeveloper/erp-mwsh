@@ -71,6 +71,7 @@ test("a document has 1 to 200 lines (BR16)", () => {
 
 test("a movement_id appears once per document", () => {
   expect(paths({ ...minimal, lines: [line(1), line(2), line(1)] })).toEqual(["lines.2.movement_id"]);
+  expect(paths({ ...minimal, lines: [line(1), { ...line(1), movement_id: uuid(1).replace("b6f5c1e", "B6F5C1E") }] })).toEqual(["lines.1.movement_id"]);
 });
 
 test("qty is a signed integer, zero allowed, bounded like FG adjust", () => {

@@ -2,6 +2,7 @@ import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import {
     QueryFGStockSchema,
     QueryFGStockSummarySchema,
+    ResponseFGStockSchema,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
@@ -370,6 +371,7 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         const good = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "GOOD", location_slug: "STK-COND-O2" }));
 
         expect(good.items.map((row) => row.slug)).toEqual(["stk-test-cond-fg"]);
+        expect(good.items.every((row) => ResponseFGStockSchema.safeParse(row).success)).toBe(true);
     });
 
     test("summary carries every condition into a month without rows", async () => {

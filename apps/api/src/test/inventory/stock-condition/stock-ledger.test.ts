@@ -417,3 +417,27 @@ describe("postStockEntries — FG balance range (security review F1)", () => {
         expect(await fgQty(ids.outlet, "GOOD")).toBe(-2_147_483_648);
     });
 });
+
+describe("postStockEntries — uppercase idempotency keys (CODE review r1 A-F1)", () => {
+    const upper = () => crypto.randomUUID().toUpperCase();
+
+    test("per-entry keys in uppercase post, are stored in lowercase, and keep input order", async () => {
+        const entries = [upper(), upper(), upper()].map((key, index) => ({ ...fgEntry(ids.outlet, "GOOD", index + 1), idempotency_key: key }));
+
+        const result = await post(entries, { ...context(), idempotency_scope: "integration:stock-ledger-test" });
+
+        const movements = await prisma.stockMovement.findMany({ where: { id: { in: result.map((r) => r.movement_id) } } });
+        const keyById = new Map(movements.map((m) => [m.id, m.idempotency_key]));
+        expect(result.map((r) => keyById.get(r.movement_id))).toEqual(entries.map((e) => e.idempotency_key.toLowerCase()));
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(6);
+    });
+
+    test("a single-entry adjustment key in uppercase posts", async () => {
+        const key = upper();
+
+        const [posting] = await post([fgEntry(ids.outlet, "GOOD", 2)], { ...context(), idempotency: { scope: "TEST_SCOPE:actor", key, request_hash: "a".repeat(64) } });
+
+        const movement = await prisma.stockMovement.findUniqueOrThrow({ where: { id: posting!.movement_id } });
+        expect(movement.idempotency_key).toBe(key.toLowerCase());
+    });
+});

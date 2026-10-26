@@ -82,6 +82,20 @@ describe("outlet stock service", () => {
         expect(detailed.summary.available_qty).toBe(1_200_000_000);
     });
 
+    it("parses a negative GOOD balance from a stock document instead of answering 502 (BR19)", async () => {
+        const negative = { total_qty: -1, good_qty: -1, reject_qty: 0, physical_qty: -1, available_qty: -1 };
+        apiFetchMock.mockResolvedValueOnce({
+            outlet: { slug: "a", code: "A", name: "A", type: "RETAIL" }, period_month: "2026-11",
+            summary: { sku_count: 0, ...negative, last_updated_at: null },
+            items: [{ fg_slug: "fg-1", fg_code: "FG-1", fg_name: "FG 1", category_name: null, size: 50, unit_name: "ml", qty: -1, ...negative, updated_at: "2026-11-02T03:00:00.000Z" }],
+            total: 1, page: 1, take: 25,
+        } as never);
+
+        const detailed = await stockService.detail("a", { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
+
+        expect(detailed.items[0]).toMatchObject({ qty: -1, good_qty: -1, available_qty: -1 });
+    });
+
     it("propagates ApiClientError", async () => {
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(404, "Outlet tidak ditemukan"));
         await expect(stockService.detail("x", { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" })).rejects.toBeInstanceOf(ApiClientError);
