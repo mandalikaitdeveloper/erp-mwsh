@@ -130,8 +130,8 @@ Notes:
 - GitHub tracking: `no`
 - Team mode: `solo`
 - `ask`-list commands approved for this session (O3 step 3): `git worktree add/remove`, `createdb`, `git merge`, `git push`, PR create
-- Contract SHA: `PENDING` (T1 commit)
-- Fork SHA: `PENDING` (= contract SHA)
+- Contract SHA: `bcb2fbe6` (T1)
+- Fork SHA: `bcb2fbe6`
 - Base commit: `881cf5fb` (plan approved)
 - Environment per track:
 
@@ -147,3 +147,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| contract | T1 | claude:fable-5-1 (this session) | `ba00dae8` → `bcb2fbe6` | `bun test src/lib/period-month.test.ts` (RED: module missing) → `bun run --cwd packages/shared gate` 923 pass; `apps/api typecheck:heap` 0; `apps/web typecheck:heap` 0; `check:parity` 0/0 | 0 | period-month.test.ts, stock.schema.test.ts (RM, FG) |
