@@ -76,3 +76,4 @@ Scope: the fix diff after `daea8f7b` for the user's PR #171 review (F1–F9, opt
 - Authorization: no new route. `PUT /api/app/outlet/:slug` keeps `requirePerm("outlet:update")`. The integration client routes keep their gates and 401/403 tests.
 - Not changed: FG and RM adjust, reject, and stock-condition keep `location_slug`. These are existing ERP app endpoints on `main`, not the integration contract.
 Findings of this re-review: none. Status of the gate stays PASS.
+- Argon re-review (S11, D14): the stock-document key lock and the Idempotency-Key check now ignore UUID letter case (`95a24669`), so a parallel retry in another case waits on the same lock and replays.

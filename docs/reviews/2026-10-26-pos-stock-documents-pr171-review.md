@@ -39,3 +39,10 @@ Both slices: REVISE. F1–F9 and the code lock closed; new findings:
 ## Re-review r2 (Codex `gpt-6-luna`, effort high, on `ceda4150`)
 
 Verdict: APPROVED, no finding. F10 closed (the rejection holds: `LocationSchema` requires `location.code`, validation runs before the handler, and the stored `request_hash` covers `location.slug`). F11 closed. Approved commit: `ceda4150`.
+
+## Re-review by AGY (`gemini-4-argon-high`, `agy --mode plan`, two slices, on `01a91211`)
+
+The user asked for a second re-review by another model family. Scope: `daea8f7b..01a91211` (25 and 22 files); every earlier disposition re-checked, F10 included.
+- Slice A (contract + API): APPROVED, one low finding. Slice B (web + docs): REVISE, one medium finding. Both slices close F1–F9, F11, and the code lock, and confirm the F10 rejection.
+- Finding (medium in slice B, low in slice A; S11, D14, T08): the F7 fix lowercased the request hash but not the advisory lock key (`stock-document.service.ts`, `pg_advisory_xact_lock(hashtextextended(client id || ':' || document_id))`), and the controller compared `Idempotency-Key` with case. Scenario: request A with an uppercase `document_id` and retry B in lowercase run in parallel, take two different locks, and B can answer 422 "movement_id sudah dipakai dokumen lain" instead of `replayed`.
+  Disposition: accepted, fixed test-first in `95a24669`. The key lock uses the lowercase `document_id`; the header comparison ignores case. The held-lock race test (`stock-document.service.test.ts`, "a retry with the document_id in another case waits on the same key lock") timed out before the fix, because the uppercase request took another lock; the route test answered 422 before the fix.
