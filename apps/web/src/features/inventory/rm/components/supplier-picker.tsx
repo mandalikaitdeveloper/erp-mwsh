@@ -83,7 +83,7 @@ export function SupplierPicker({ value, onChange, suppliers, onInlineCreate, dis
                     <ChevronsUpDown className="h-3.5 w-3.5 opacity-50 shrink-0" />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+            <PopoverContent className="p-0" style={{ width: "var(--radix-popover-trigger-width)" }}>
                 <Command>
                     <CommandInput placeholder="Cari supplier..." className="h-9" />
                     <CommandList>
