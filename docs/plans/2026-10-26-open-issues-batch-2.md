@@ -160,6 +160,17 @@ Notes (only decisions a skill template cannot show):
   filter; the permission registry has 148 keys, 54 with `group`, no dependency map; the only
   capability map is `purchase-capabilities.ts`; "Salin dari Jabatan" exists in the FE only.
 
+## Gates (not tasks, flow §7 and `feature-plan` rule 6)
+
+Order after the last Part A task and again after the last Part B task:
+
+1. `backend-security-review` on the `be` and `contract` diff → `docs/reviews/2026-10-26-open-issues-batch-2-be-security.md`.
+2. `frontend-security-review` on the `fe` diff → `docs/reviews/2026-10-26-open-issues-batch-2-fe-security.md`.
+3. `backend-verify` (bun pin, prisma validate and generate, migrate status dev and test, `apps/api gate`, `packages/shared gate`, serial `bun test`, `test:migration`, `check:parity --strict`, web typecheck, `check:security`).
+4. `frontend-verify` (`apps/web gate`, `test:ui`, `build`, route tree, canonical greps, `check:security`).
+5. CODE review by `codex:gpt-6-luna` of `git diff <base>..HEAD` (slices of at most 30 files, L002), rounds until APPROVED (Execution Context).
+6. `branch-finish`: fresh verify, docs current, push, PR with `Closes #141 #114 #135 #136` (and #110, #111 after Part B).
+
 ## Ownership
 
 Inline run: one session writes every path, in `Depends` order. No parallel tracks.
@@ -206,4 +217,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | review-PLAN-r1 | – | codex:gpt-6-luna | e75c2f0a → 5b1721e6 | `codex exec -s read-only -m gpt-6-luna` | REVISE, 2 medium | `docs/reviews/2026-10-26-open-issues-batch-2-plan-r1.md`; F1 and F2 accepted and fixed in N2 |
-| review-PLAN-r2 | – | codex:gpt-6-luna | 5b1721e6 → (next) | `codex exec -s read-only -m gpt-6-luna` | REVISE, 2 medium 1 low | `docs/reviews/2026-10-26-open-issues-batch-2-plan-r2.md`; F1 backfill prefix, F2 purge service, F3 rule id; all accepted |
+| review-PLAN-r2 | – | codex:gpt-6-luna | 5b1721e6 → 4cdc76e7 | `codex exec -s read-only -m gpt-6-luna` | REVISE, 2 medium 1 low | `docs/reviews/2026-10-26-open-issues-batch-2-plan-r2.md`; F1 backfill prefix, F2 purge service, F3 rule id; all accepted |
+| review-PLAN-r3 | – | codex:gpt-6-luna | 4cdc76e7 → (next) | `codex exec -s read-only -m gpt-6-luna` | REVISE, 1 medium | `docs/reviews/2026-10-26-open-issues-batch-2-plan-r3.md`; F1 accepted as a `## Gates` section (gates stay out of the task table) |
