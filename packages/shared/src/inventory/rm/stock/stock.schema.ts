@@ -1,11 +1,8 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { PeriodMonthSchema } from "../../../lib/period-month.js";
 import { RMStockConditionEnumSchema } from "../../../enums.js";
 import { RMStockBalanceQuantitySchema, RMStockQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
-
-const PeriodMonthSchema = z
-  .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM");
 
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryRMStockSchema = z.object({
@@ -80,8 +77,8 @@ export const QueryRMStockSummarySchema = z.object({
     take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
     sortBy: z.enum(["barcode", "name"]).default("barcode"),
     sortOrder: z.enum(["asc", "desc"]).default("asc"),
-    period_month: z.string().optional(),
-    period_month_to: z.string().optional(),
+    period_month: PeriodMonthSchema.optional(),
+    period_month_to: PeriodMonthSchema.optional(),
 });
 export type QueryRMStockSummaryDTO = z.infer<typeof QueryRMStockSummarySchema>;
 

@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { encodeIntegrationCatalogCursor } from "@erp/shared/integration/catalog/catalog.schema";
+import { currentPeriodMonth as currentBusinessMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
 import { NotFoundError, ServiceUnavailableError, ValidationError } from "../../../lib/errors.js";
 import { isPrismaTransactionStartTimeout } from "../../../lib/prisma-errors.js";
@@ -14,8 +15,8 @@ type LastUpdatedRow = { last_updated_at: Date | null };
 // qty = stok layak jual: hanya baris GOOD. REJECT bukan stok tersedia (stock condition spec §143/§154).
 const GOOD_ONLY = Prisma.sql`s.stock_condition = 'GOOD'`;
 
-// "Saat ini" = hari pertama bulan berjalan UTC, sama dengan default view stok outlet (spec A5).
-const currentPeriodMonth = (now: Date): Date => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+// "Saat ini" = hari pertama bulan bisnis berjalan (Asia/Jakarta), disimpan sebagai tanggal UTC (spec A5, issue #140).
+const currentPeriodMonth = (now: Date): Date => new Date(`${currentBusinessMonth(now)}-01T00:00:00.000Z`);
 
 // Code FG tidak dikenal atau terhapus → 422 yang menyebut code dalam urutan input (spec §6.4).
 const resolveFgIds = async (tx: Prisma.TransactionClient, codes: string[]): Promise<string[]> => {
