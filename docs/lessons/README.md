@@ -57,3 +57,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L038 | 2026-10-26 | process | In the roster question, offer an executor per track with model, cost cap, and permission flag before the plan. | roster, executor, inline, pipeline, agy, budget, start-feature | active |
 | L039 | 2026-10-26 | process | Before a worker launch, check each ownership path in its spec with ls; a wrong path blocks a needed fix. | worker, spec, ownership, path, dispatch, orchestrator | active |
 | L040 | 2026-10-26 | backend | Write test hooks as async functions that await each Prisma call; never return the Prisma query from an arrow. | bun test, beforeEach, afterEach, prisma, thenable, lazy, cleanup | active |
+| L041 | 2026-10-26 | backend | Before adding a database-read authorization check, grep the tests for fake actor emails and seed them first. | authorization, actor, email, fixture, approver, legacy tests, is_system, RequestUser | active |
