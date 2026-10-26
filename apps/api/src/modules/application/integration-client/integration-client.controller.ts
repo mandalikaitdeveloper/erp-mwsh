@@ -5,11 +5,23 @@ import { logActivity } from "../../../lib/activity-logger.js";
 import type { RequestUser } from "../../../types/index.js";
 import * as integrationClientService from "./integration-client.service.js";
 import type {
-    ParamIntegrationApiKeyDTO, ParamIntegrationClientDTO, QueryIntegrationClientDTO,
+    ParamIntegrationApiKeyDTO, ParamIntegrationClientDTO, QueryIntegrationClientDTO, QueryIntegrationStockLocationOptionDTO,
     RequestIntegrationApiKeyDTO, RequestIntegrationClientDTO,
 } from "./integration-client.schema.js";
 
 const actorOf = (c: Context): string => (c.get("user") as RequestUser).email;
+
+// BR18: one summary row per save; the assignment rows hold the full list of outlet changes.
+const outletSummary = ({ added, removed }: { added: string[]; removed: string[] }): string => {
+    if (added.length === 0 && removed.length === 0) return "";
+    const part = (sign: string, codes: string[]) => `${sign}${codes.length}${codes.length > 0 ? ` (${codes.slice(0, 5).join(", ")}${codes.length > 5 ? ", …" : ""})` : ""}`;
+    return `; outlet stok ${part("+", added)} ${part("-", removed)}`;
+};
+
+export const stockLocationOptionsHandler = async (c: Context) => {
+    const query = getValidated<QueryIntegrationStockLocationOptionDTO>(c, "query");
+    return sendSuccess(c, await integrationClientService.stockLocationOptions(query), 200);
+};
 
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryIntegrationClientDTO>(c, "query");
@@ -23,16 +35,16 @@ export const detailHandler = async (c: Context) => {
 
 export const createHandler = async (c: Context) => {
     const body = getValidated<RequestIntegrationClientDTO>(c, "json");
-    const { client } = await integrationClientService.create(body, actorOf(c));
-    await logActivity(c, "CREATE", `Client integrasi: ${client.code}`);
+    const { client, outlets } = await integrationClientService.create(body, actorOf(c));
+    await logActivity(c, "CREATE", `Client integrasi: ${client.code}${outletSummary(outlets)}`);
     return sendSuccess(c, client, 201);
 };
 
 export const updateHandler = async (c: Context) => {
     const { code } = getValidated<ParamIntegrationClientDTO>(c, "param");
     const body = getValidated<integrationClientService.UpdateIntegrationClientInput>(c, "json");
-    const { client } = await integrationClientService.update(code, body, actorOf(c));
-    await logActivity(c, "UPDATE", `Client integrasi: ${code}`);
+    const { client, outlets } = await integrationClientService.update(code, body, actorOf(c));
+    await logActivity(c, "UPDATE", `Client integrasi: ${code}${outletSummary(outlets)}`);
     return sendSuccess(c, client, 200);
 };
 
