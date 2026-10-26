@@ -77,6 +77,7 @@ async function resolveLocation(
     tx: Client,
     type: RequestRejectFGDTO["location_type"],
     slug: string,
+    { lock }: { lock: boolean } = { lock: true },
 ): Promise<{ id: string; type: RequestRejectFGDTO["location_type"]; slug: string; name: string }> {
     if (type === "WAREHOUSE") {
         const warehouse = await tx.warehouse.findFirst({
@@ -85,7 +86,8 @@ async function resolveLocation(
         });
         if (!warehouse) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
         // Lock order (lib/stock-ledger.ts): warehouse share lock, then the role committed at lock time (review r1 F2).
-        const role = await lockStockWarehouse(tx, warehouse.id);
+        // The unlocked read serves only the pre-check before the number allocation; the posting locks again.
+        const role = lock ? await lockStockWarehouse(tx, warehouse.id) : warehouse.stock_role;
         if (role === null) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
         if (role === "QC_INCOMING") {
             throw new BadRequestError("Gudang QC_INCOMING tidak menyimpan stok FG", "WAREHOUSE_STOCK_ROLE_INVALID");
@@ -113,6 +115,33 @@ async function nextDocumentNumber(prefix: "RJF" | "RJR"): Promise<string> {
     `;
     if (!row) throw new ConflictError("Nomor dokumen bulanan sudah habis", "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED");
     return `${prefix}-${periodKey}-${String(row.sequence_value).padStart(5, "0")}`;
+}
+
+const insufficientBalance = () => new BadRequestError("Saldo kondisi stok tidak mencukupi", "STOCK_INSUFFICIENT");
+
+// Necessary, not sufficient: the balance in effect for the period must cover the quantity. The ledger
+// still decides inside the posting transaction; this read only keeps a refused request from using a number.
+async function assertBalanceCovers(
+    fgId: string, locationId: string, condition: "GOOD" | "REJECT", period: Date, qty: number,
+): Promise<void> {
+    const row = await prisma.fGStock.findFirst({
+        where: { fg_id: fgId, location_id: locationId, stock_condition: condition, period_month: { lte: period } },
+        orderBy: { period_month: "desc" },
+        select: { qty: true },
+    });
+    if (!row || row.qty < qty) throw insufficientBalance();
+}
+
+type ReversibleDocument = { operation: string; version: number; status: string; reversed_by: { id: string } | null };
+
+function assertReversible(document: ReversibleDocument, expectedVersion: number): void {
+    if (document.operation !== "RECLASSIFY") {
+        throw new BadRequestError("Dokumen pembalik tidak dapat dibalik lagi", "STOCK_DOCUMENT_STATE_INVALID");
+    }
+    if (document.version !== expectedVersion) throw staleVersion();
+    if (document.status === "REVERSED" || document.reversed_by) {
+        throw new ConflictError("Dokumen reject sudah dibalik", "STOCK_DOCUMENT_REVERSED");
+    }
 }
 
 const toAttachment = (row: AttachmentRow): ResponseDocumentAttachmentDTO =>
@@ -201,7 +230,12 @@ export const create = async (data: RequestRejectFGDTO, actor: RejectActor): Prom
     const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
     if (replay) return { document: replay, replayed: true };
     const { date, period } = resolveOccurredOn(data.occurred_on);
-    // Allocated outside the posting transaction (#135); a replay found below turns it into a gap.
+    // Read-only pre-check: a request that cannot post never uses a number (security review, sequence burn).
+    const target = await prisma.finishGood.findFirst({ where: { slug: data.fg_slug, deleted_at: null }, select: { id: true } });
+    if (!target) throw new NotFoundError("FG tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
+    const targetLocation = await resolveLocation(prisma, data.location_type, data.location_slug, { lock: false });
+    await assertBalanceCovers(target.id, targetLocation.id, "GOOD", period, data.qty);
+    // Allocated outside the posting transaction (#135); only a race or a replay found below leaves a gap.
     const documentNumber = await nextDocumentNumber("RJF");
 
     try {
@@ -247,7 +281,15 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
     const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
     if (replay) return { document: replay, replayed: true };
     const { date, period } = resolveOccurredOn(jakartaCalendar().today);
-    // Allocated outside the posting transaction (#135); a refused reverse leaves a gap.
+    // Read-only pre-check: a reverse that cannot post never uses a number (security review, sequence burn).
+    const target = await prisma.stockConditionDocument.findFirst({
+        where: { slug, entity_type: "FG" },
+        select: { entity_id: true, location_id: true, qty: true, operation: true, version: true, status: true, reversed_by: { select: { id: true } } },
+    });
+    if (!target) throw documentNotFound();
+    assertReversible(target, data.expected_version);
+    await assertBalanceCovers(target.entity_id, target.location_id, "REJECT", period, target.qty.toNumber());
+    // Allocated outside the posting transaction (#135); only a race leaves a gap.
     const documentNumber = await nextDocumentNumber("RJR");
 
     try {
@@ -264,13 +306,7 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
                 where: { id: locked.id },
                 include: { reversed_by: { select: { id: true } } },
             });
-            if (original.operation !== "RECLASSIFY") {
-                throw new BadRequestError("Dokumen pembalik tidak dapat dibalik lagi", "STOCK_DOCUMENT_STATE_INVALID");
-            }
-            if (original.version !== data.expected_version) throw staleVersion();
-            if (original.status === "REVERSED" || original.reversed_by) {
-                throw new ConflictError("Dokumen reject sudah dibalik", "STOCK_DOCUMENT_REVERSED");
-            }
+            assertReversible(original, data.expected_version);
 
             const postingGroupId = randomUUID();
             const reversal = await tx.stockConditionDocument.create({

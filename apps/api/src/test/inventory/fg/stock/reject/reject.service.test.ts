@@ -289,12 +289,23 @@ describe("rejectService — document number sequence (#135)", () => {
         expect(await balance(ids.wh, "REJECT")).toBe(2);
     });
 
-    test("a posting that fails after the allocation leaves a gap; the next create takes the next value", async () => {
-        await expect(rejectService.create(request({ qty: 999 }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
-
+    test("a refused create or reverse consumes no number (security review: sequence burn)", async () => {
+        await expect(rejectService.create(request({ qty: 999 }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        await expect(rejectService.create(request({ fg_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(rejectService.create(request({ location_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
         const { document } = await rejectService.create(request(), ACTOR);
+        const reverse = (expected_version: number) => ({ expected_version, idempotency_key: crypto.randomUUID(), reason: "Uji" });
+        await expect(rejectService.reverse(document.slug, reverse(9), ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        await expect(rejectService.reverse("scd-none", reverse(1), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        const { document: reversal } = await rejectService.reverse(document.slug, reverse(1), ACTOR);
+        await expect(rejectService.reverse(document.slug, reverse(2), ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_DOCUMENT_REVERSED" });
 
-        expect(document.document_number).toBe(`RJF-${head()}-00002`);
+        const { document: next } = await rejectService.create(request(), ACTOR);
+
+        expect(document.document_number).toBe(`RJF-${head()}-00001`);
+        expect(reversal.document_number).toBe(`RJR-${head()}-00001`);
+        expect(next.document_number).toBe(`RJF-${head()}-00002`);
+        expect((await prisma.stockDocumentSequence.findUniqueOrThrow({ where: { document_type_period_key: { document_type: "RJR", period_key: head() } } })).next_value).toBe(2);
     });
 
     test("allocates 99999 and then refuses with STOCK_DOCUMENT_SEQUENCE_EXHAUSTED", async () => {
