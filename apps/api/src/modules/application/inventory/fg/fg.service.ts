@@ -500,12 +500,22 @@ export const clean = async (): Promise<ResponseFGCleanDTO> => {
             ORDER BY fg_id, year, month
             FOR UPDATE
         `;
+        // BR17 (K5): lock the trashed FG rows before reading their history. Every FG writer holds the FG row
+        // lock while it writes a movement, so clean never misses a parallel movement.
+        await tx.$queryRaw`
+            SELECT id FROM finish_goods WHERE id IN (${Prisma.join(trashedIds)}) ORDER BY id FOR UPDATE
+        `;
         const protectedRows = await tx.forecast.findMany({
             where: { fg_id: { in: trashedIds }, status: "FINALIZED" },
             select: { fg_id: true },
             distinct: ["fg_id"],
         });
-        const protectedIds = new Set(protectedRows.map((row) => row.fg_id));
+        const movedRows = await tx.stockMovement.findMany({
+            where: { entity_type: "FG", entity_id: { in: trashedIds } },
+            select: { entity_id: true },
+            distinct: ["entity_id"],
+        });
+        const protectedIds = new Set([...protectedRows.map((row) => row.fg_id), ...movedRows.map((row) => row.entity_id)]);
         const deletable = trashedIds.filter((id) => !protectedIds.has(id));
         const purged = deletable.length > 0
             ? await tx.$queryRaw<Array<{ id: string }>>`
