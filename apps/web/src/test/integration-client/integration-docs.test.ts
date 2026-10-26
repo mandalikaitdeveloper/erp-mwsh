@@ -48,6 +48,31 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
         expect(integrationApiDoc.schemas.Error!.find((f) => f.name === "details")!.required).toBe(false);
     });
 
+    test("a post path parses: the GET list skips it and the write list exposes it", () => {
+        const raw = JSON.parse(INTEGRATION_OPENAPI_RAW) as { paths: Record<string, unknown> };
+        raw.paths["/stock-documents"] = {
+            post: {
+                operationId: "postStockDocument", summary: "Kirim dokumen stok", tags: ["stock-document"],
+                requestBody: { required: true, content: { "application/json": { schema: { type: "object" } } } },
+                responses: { "200": { description: "OK" } },
+            },
+        };
+
+        const parsed = parseIntegrationOpenApi(JSON.stringify(raw));
+
+        expect(parsed.endpoints.map((e) => e.operationId)).toEqual(integrationApiDoc.endpoints.map((e) => e.operationId));
+        expect(parsed.writeEndpoints).toEqual([
+            { method: "POST", path: "/stock-documents", operationId: "postStockDocument", summary: "Kirim dokumen stok", tag: "stock-document" },
+        ]);
+    });
+
+    test("a path without get or post is rejected", () => {
+        const raw = JSON.parse(INTEGRATION_OPENAPI_RAW) as { paths: Record<string, unknown> };
+        raw.paths["/nothing"] = {};
+
+        expect(() => parseIntegrationOpenApi(JSON.stringify(raw))).toThrow();
+    });
+
     test("raw document is valid JSON for download and a malformed document is rejected", () => {
         expect(JSON.parse(INTEGRATION_OPENAPI_RAW).openapi).toBe("3.1.0");
         expect(() => parseIntegrationOpenApi("{}")).toThrow();

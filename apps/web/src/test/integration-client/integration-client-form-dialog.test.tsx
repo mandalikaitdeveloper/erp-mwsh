@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, test, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, createStore } from "jotai";
 import type { ResponseIntegrationClientDTO } from "@erp/shared/integration/client/client.schema";
@@ -35,5 +35,16 @@ describe("IntegrationClientFormDialog (review M8)", () => {
         // refetch: referensi objek baru, last_used_at berubah (POS aktif memanggil API tiap menit)
         rerender(tree({ ...baseClient, last_used_at: new Date("2026-10-15T01:00:00Z"), scopes: [...baseClient.scopes] }));
         expect(name().value).toBe("POS yang sedang diketik");
+    });
+
+    test("shows the stock document write scope as a third check box, unticked for a catalog client", () => {
+        render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}>
+            <IntegrationClientFormDialog client={baseClient} open onOpenChange={() => {}} />
+        </QueryClientProvider></Provider>);
+
+        const boxes = screen.getAllByRole("checkbox");
+        expect(boxes).toHaveLength(3);
+        const write = screen.getByRole("checkbox", { name: /Dokumen stok \(tulis\)/ });
+        expect(write.getAttribute("aria-checked")).toBe("false");
     });
 });

@@ -51,11 +51,21 @@ const OperationSchema = z.object({
     })),
 });
 
+// A write operation (POST) is listed by name only; its body contract lives in the README and the OpenAPI file.
+const WriteOperationSchema = z.object({
+    operationId: z.string(),
+    summary: z.string(),
+    tags: z.array(z.string()).min(1),
+});
+
+const PathItemSchema = z.object({ get: OperationSchema.optional(), post: WriteOperationSchema.optional() })
+    .refine((item) => item.get !== undefined || item.post !== undefined, "OpenAPI: path tanpa operasi get atau post");
+
 const DocumentSchema = z.object({
     openapi: z.string(),
     info: z.object({ title: z.string(), version: z.string(), description: z.string() }),
     servers: z.array(z.object({ url: z.string() })).min(1),
-    paths: z.record(z.string(), z.object({ get: OperationSchema })),
+    paths: z.record(z.string(), PathItemSchema),
     components: z.object({
         schemas: z.record(z.string(), NodeSchema),
         securitySchemes: z.object({ apiKey: z.object({ bearerFormat: z.string() }) }),
@@ -69,9 +79,10 @@ export type DocEndpoint = {
     method: "GET"; path: string; operationId: string; summary: string; tag: string;
     params: DocParam[]; itemSchema: string; envelopeFields: DocField[]; responses: DocResponse[];
 };
+export type DocWriteEndpoint = { method: "POST"; path: string; operationId: string; summary: string; tag: string };
 export type IntegrationApiDoc = {
     title: string; version: string; description: string; serverPath: string; bearerFormat: string;
-    endpoints: DocEndpoint[]; schemas: Record<string, DocField[]>;
+    endpoints: DocEndpoint[]; writeEndpoints: DocWriteEndpoint[]; schemas: Record<string, DocField[]>;
 };
 
 const refName = (ref: string): string => ref.split("/").pop() ?? ref;
@@ -123,8 +134,8 @@ export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
         description: doc.info.description,
         serverPath: doc.servers[0]!.url,
         bearerFormat: doc.components.securitySchemes.apiKey.bearerFormat,
-        endpoints: Object.entries(doc.paths).map(([path, { get }]) => ({
-            method: "GET",
+        endpoints: Object.entries(doc.paths).flatMap(([path, { get }]) => (get ? [{
+            method: "GET" as const,
             path,
             operationId: get.operationId,
             summary: get.summary,
@@ -136,7 +147,10 @@ export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
             itemSchema: itemSchemaOf(get),
             envelopeFields: envelopeFieldsOf(get),
             responses: Object.entries(get.responses).map(([status, response]) => ({ status, description: response.description })),
-        })),
+        }] : [])),
+        writeEndpoints: Object.entries(doc.paths).flatMap(([path, { post }]) => (post ? [{
+            method: "POST" as const, path, operationId: post.operationId, summary: post.summary, tag: post.tags[0]!,
+        }] : [])),
         schemas: Object.fromEntries(Object.entries(doc.components.schemas).map(([name, node]) => [name, fieldsOf(node)])),
     };
 };
