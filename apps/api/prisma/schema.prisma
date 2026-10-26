@@ -135,6 +135,11 @@ enum PurchaseDocumentType {
   RECEIPT
 }
 
+enum StockDocumentSequenceType {
+  RJF
+  RJR
+}
+
 model Division {
   id         String     @id @default(uuid())
   name       String     @db.VarChar(100)
@@ -1507,6 +1512,18 @@ model PurchaseReceiptItem {
   @@index([receipt_id])
   @@index([po_id])
   @@map("purchase_receipt_items")
+}
+
+// Monthly number counter for stock condition documents (#135). One short transaction allocates
+// the number before the posting transaction, so no stock row lock waits on it.
+model StockDocumentSequence {
+  document_type StockDocumentSequenceType
+  period_key    String                    @db.VarChar(6)
+  next_value    Int
+  updated_at    DateTime                  @updatedAt
+
+  @@id([document_type, period_key])
+  @@map("stock_document_sequences")
 }
 
 model PurchaseDocumentSequence {
