@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FGStockSummaryPage } from "../../components/stock-summary";
@@ -53,8 +53,8 @@ describe("FGStockSummaryPage", () => {
             name: "Barang A",
             slug: "fg-01",
             months: [
-                { period_month: "2026-07", total_qty: 100, good_qty: 100, reject_qty: 0, physical_qty: 100, available_qty: 100 },
                 { period_month: "2026-06", total_qty: 150, good_qty: 150, reject_qty: 0, physical_qty: 150, available_qty: 150 },
+                { period_month: "2026-07", total_qty: 100, good_qty: 100, reject_qty: 0, physical_qty: 100, available_qty: 100 },
             ],
         };
 
@@ -68,13 +68,86 @@ describe("FGStockSummaryPage", () => {
         renderComponent();
         expect(screen.getByText("Summary Stok FG")).toBeTruthy();
         expect(screen.getByPlaceholderText(/Cari FG code/i)).toBeTruthy();
-        
+
         await waitFor(() => {
             expect(screen.getByText("FG-01")).toBeTruthy();
             expect(screen.getByText("Barang A")).toBeTruthy();
             expect(screen.getByText("100")).toBeTruthy();
             expect(screen.getByText("150")).toBeTruthy();
         });
+    });
+
+    it("renders exactly two month headers from data with months 2026-06, 2026-07 (ascending)", async () => {
+        const mockData: ResponseFGStockSummaryDTO = {
+            code: "FG-01",
+            name: "Barang A",
+            slug: "fg-01",
+            months: [
+                { period_month: "2026-06", total_qty: 150, good_qty: 150, reject_qty: 0, physical_qty: 150, available_qty: 150 },
+                { period_month: "2026-07", total_qty: 100, good_qty: 100, reject_qty: 0, physical_qty: 100, available_qty: 100 },
+            ],
+        };
+
+        vi.mocked(stockHooks.useFGStockSummaryQuery).mockReturnValue({
+            data: [mockData],
+            meta: { total: 1, page: 1, take: 25 },
+            isLoading: false,
+            isFetching: false,
+        } as any);
+
+        renderComponent();
+
+        await waitFor(() => {
+            expect(screen.getByRole("columnheader", { name: "Jun 2026" })).toBeTruthy();
+            expect(screen.getByRole("columnheader", { name: "Jul 2026" })).toBeTruthy();
+        });
+
+        const headers = screen.getAllByRole("columnheader");
+        const headerTexts = headers.map((h) => h.textContent?.trim());
+        expect(headerTexts).toEqual(["Code", "Jun 2026", "Jul 2026"]);
+    });
+
+    it("renders empty cell when a row has no entry for a period month", async () => {
+        const mockRows: ResponseFGStockSummaryDTO[] = [
+            {
+                code: "FG-01",
+                name: "Barang A",
+                slug: "fg-01",
+                months: [
+                    { period_month: "2026-06", total_qty: 150, good_qty: 150, reject_qty: 0, physical_qty: 150, available_qty: 150 },
+                    { period_month: "2026-07", total_qty: 100, good_qty: 100, reject_qty: 0, physical_qty: 100, available_qty: 100 },
+                ],
+            },
+            {
+                code: "FG-02",
+                name: "Barang B",
+                slug: "fg-02",
+                months: [
+                    { period_month: "2026-07", total_qty: 80, good_qty: 80, reject_qty: 0, physical_qty: 80, available_qty: 80 },
+                ],
+            },
+        ];
+
+        vi.mocked(stockHooks.useFGStockSummaryQuery).mockReturnValue({
+            data: mockRows,
+            meta: { total: 2, page: 1, take: 25 },
+            isLoading: false,
+            isFetching: false,
+        } as any);
+
+        renderComponent();
+
+        await waitFor(() => {
+            expect(screen.getByText("FG-01")).toBeTruthy();
+            expect(screen.getByText("FG-02")).toBeTruthy();
+        });
+
+        const rows = screen.getAllByRole("row");
+        const secondRowCells = within(rows[2]).getAllByRole("cell");
+        expect(within(secondRowCells[1]).queryByText("Fisik")).toBeNull();
+        expect(secondRowCells[1].textContent?.trim()).toBe("");
+        expect(within(secondRowCells[2]).getByText("Fisik")).toBeTruthy();
+        expect(within(secondRowCells[2]).getByText("80")).toBeTruthy();
     });
 
     it("renders loading state", () => {

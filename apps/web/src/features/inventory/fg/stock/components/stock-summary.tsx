@@ -14,9 +14,10 @@ export function FGStockSummaryPage() {
     usePageTitle("Summary Stok FG");
     const table = useFGStockSummaryTableState();
     const { data, meta, isLoading, isFetching } = useFGStockSummaryQuery(table.queryParams);
+    const dataMonths = data[0]?.months;
     const columns = useMemo(
-        () => FGStockSummaryColumns(table.period_month, table.period_month_to),
-        [table.period_month, table.period_month_to],
+        () => FGStockSummaryColumns(dataMonths),
+        [dataMonths],
     );
     const isTableLoading = isLoading || isFetching;
 

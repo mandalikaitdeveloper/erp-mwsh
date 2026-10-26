@@ -1,13 +1,33 @@
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 
-export function last7MonthOptions(): { value: string; label: string }[] {
-    const now = new Date();
+export const MONTH_NAMES = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+] as const;
+
+export function formatPeriodMonthLabel(periodMonth: string): string {
+    const [y, m] = periodMonth.split("-").map(Number);
+    if (!y || !m || m < 1 || m > 12) return periodMonth;
+    return `${MONTH_NAMES[m - 1]} ${y}`;
+}
+
+export function last7MonthOptions(now?: Date): { value: string; label: string }[] {
+    const current = currentPeriodMonth(now);
     return Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const m = d.getMonth();
+        const value = addPeriodMonths(current, -i);
         return {
-            value: `${d.getFullYear()}-${String(m + 1).padStart(2, "0")}`,
-            label: `${MONTH_NAMES[m]!} ${d.getFullYear()}`,
+            value,
+            label: formatPeriodMonthLabel(value),
         };
     });
 }
