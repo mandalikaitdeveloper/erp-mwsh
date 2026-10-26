@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RMStockSummaryPage } from "../../components/stock-summary";
@@ -37,7 +37,9 @@ describe("RMStockSummaryPage", () => {
             sortBy: "barcode",
             sortOrder: "asc",
         };
-        vi.mocked(stockHooks.useRMStockSummaryTableState).mockReturnValue(mockState as any);
+        vi.mocked(stockHooks.useRMStockSummaryTableState).mockReturnValue(
+            mockState as unknown as ReturnType<typeof stockHooks.useRMStockSummaryTableState>,
+        );
     });
 
     const renderComponent = () =>
@@ -60,10 +62,12 @@ describe("RMStockSummaryPage", () => {
 
         vi.mocked(stockHooks.useRMStockSummaryQuery).mockReturnValue({
             data: [mockData],
-            meta: { total: 1, page: 1, take: 25 },
+            meta: { total: 1, page: 1, take: 25 } as unknown as ReturnType<typeof stockHooks.useRMStockSummaryQuery>["meta"],
             isLoading: false,
             isFetching: false,
-        } as any);
+            isError: false,
+            refetch: vi.fn() as unknown as ReturnType<typeof stockHooks.useRMStockSummaryQuery>["refetch"],
+        });
 
         renderComponent();
         expect(screen.getByText("Summary Stok RM")).toBeTruthy();
@@ -90,10 +94,12 @@ describe("RMStockSummaryPage", () => {
 
         vi.mocked(stockHooks.useRMStockSummaryQuery).mockReturnValue({
             data: [mockData],
-            meta: { total: 1, page: 1, take: 25 },
+            meta: { total: 1, page: 1, take: 25 } as unknown as ReturnType<typeof stockHooks.useRMStockSummaryQuery>["meta"],
             isLoading: false,
             isFetching: false,
-        } as any);
+            isError: false,
+            refetch: vi.fn() as unknown as ReturnType<typeof stockHooks.useRMStockSummaryQuery>["refetch"],
+        });
 
         renderComponent();
 
@@ -130,10 +136,12 @@ describe("RMStockSummaryPage", () => {
 
         vi.mocked(stockHooks.useRMStockSummaryQuery).mockReturnValue({
             data: mockRows,
-            meta: { total: 2, page: 1, take: 25 },
+            meta: { total: 2, page: 1, take: 25 } as unknown as ReturnType<typeof stockHooks.useRMStockSummaryQuery>["meta"],
             isLoading: false,
             isFetching: false,
-        } as any);
+            isError: false,
+            refetch: vi.fn() as unknown as ReturnType<typeof stockHooks.useRMStockSummaryQuery>["refetch"],
+        });
 
         renderComponent();
 
@@ -156,9 +164,30 @@ describe("RMStockSummaryPage", () => {
             meta: undefined,
             isLoading: true,
             isFetching: true,
-        } as any);
+            isError: false,
+            refetch: vi.fn() as unknown as ReturnType<typeof stockHooks.useRMStockSummaryQuery>["refetch"],
+        });
 
         const { container } = renderComponent();
         expect(container.querySelector(".animate-pulse")).toBeTruthy();
+    });
+
+    it("renders error state and refetches on button click", () => {
+        const refetch = vi.fn();
+        vi.mocked(stockHooks.useRMStockSummaryQuery).mockReturnValue({
+            data: [],
+            meta: undefined,
+            isLoading: false,
+            isFetching: false,
+            isError: true,
+            refetch: refetch as unknown as ReturnType<typeof stockHooks.useRMStockSummaryQuery>["refetch"],
+        });
+
+        renderComponent();
+        expect(screen.getByText("Gagal memuat data summary stok. Silakan coba lagi.")).toBeTruthy();
+        const retryButton = screen.getByRole("button", { name: "Coba Lagi" });
+        expect(retryButton).toBeTruthy();
+        fireEvent.click(retryButton);
+        expect(refetch).toHaveBeenCalledTimes(1);
     });
 });
