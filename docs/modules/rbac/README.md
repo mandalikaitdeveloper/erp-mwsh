@@ -1,0 +1,88 @@
+# RBAC — permission editor UX and hidden Divisions
+
+Status: planned (docs/plans/2026-10-26-open-issues-batch-2.md §B) for the editor; implemented for hidden Divisions (Part A)
+Owner modules: backend `apps/api/src/modules/application/rbac/`, contract `packages/shared/src/rbac/`, frontend `apps/web/src/features/rbac/`
+Base path: `/api/app/rbac`
+Plans: [2026-10-26-open-issues-batch-2](../../plans/2026-10-26-open-issues-batch-2.md)
+Issues: #111 (editor), #114 (hidden Divisions). Legacy docs: `apps/api/docs/application/rbac/`.
+
+## Purpose
+
+An admin assigns permission keys to a Jabatan (Role). The editor has one checkbox per key
+(148 keys), hidden prerequisites, and no shortcut per feature. This change adds an access level
+per feature and automatic prerequisite keys, so an admin builds a correct Jabatan without
+knowing the key list.
+
+## Codebase findings
+
+- Exists: the registry `CATALOG` (`packages/shared/src/rbac/permissions.ts`), 148 keys, 54 with
+  `group`; no dependency map.
+- Exists: the only prerequisite map, `purchase-capabilities.ts`
+  (`packages/shared/src/rbac/purchase-capabilities.ts`): the draft bundle per PO category.
+- Exists: the editor groups keys into ordered scopes (`apps/web/src/features/rbac/permission/permission-scopes.ts:16`),
+  selection helpers (`apps/web/src/features/rbac/role/permission-selection.ts`), "Salin dari
+  Jabatan" (`use.permission-editor.ts:77-92`, `copy-role-picker.tsx`), and a purchase warning
+  (`permission-change-summary.tsx:14-19`).
+- Exists: `PUT /rbac/roles/:id/permissions` replaces the full list; `assertPermissionsDelegable`
+  refuses keys the actor does not hold (`role.service.ts:126-153`).
+- Not found: an access level concept; a generic dependency map.
+- Recommendation: a pure dependency map in `@erp/shared` (data, tested against the registry), and
+  access levels computed in the frontend from the scope keys. No endpoint or schema change.
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| RBAC admin | Edit the keys of a Jabatan with levels and automatic prerequisites | `system:role:manage` | Delegation rule: only keys the actor holds (`is_system` bypass) | planned |
+
+## Scope
+
+In scope:
+- Access level per scope: "Tidak ada", "Lihat", "Kelola", "Penuh", plus "Kustom" when the selection matches no level.
+- Automatic prerequisite keys when a key is selected, with a notice of what was added.
+- "Salin dari Jabatan" stays as it is (implemented).
+
+Out of scope:
+- Access matrix Jabatan × feature and "who can do X" (user decision 2026-10-26).
+- A backend change to the save contract or the delegation rule.
+
+## Business rules
+
+| ID | Rule | Enforced in | Status |
+|---|---|---|---|
+| BR1 | Each key of a scope has one level: `read` keys are "Lihat"; create, update, write, order, adjust, import, upload, and similar daily actions are "Kelola"; every other key (delete, restore, approve, reverse, export, manage, settings) is "Penuh". | shared map + FE | planned |
+| BR2 | Choosing a level selects every key of that level and of the lower levels in the scope, and clears the higher ones. "Tidak ada" clears the scope. | FE | planned |
+| BR3 | Selecting a key also selects its prerequisites: the scope `read` key for any non-read key, and the entries of the dependency map (for example the PO draft bundle of `purchase-capabilities.ts`). The editor lists the added keys. | shared map + FE | planned |
+| BR4 | Clearing a key that another selected key needs also clears the dependents, and the editor lists them before it applies. | FE | planned |
+| BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | planned |
+| BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
+
+## Acceptance criteria
+
+| ID | Given / when / then | Covered by |
+|---|---|---|
+| AC1 | Given a scope with read, write, and delete keys, when the admin picks "Kelola", then read and write are selected and delete is cleared. | logic test |
+| AC2 | When the admin picks "Penuh", every key of the scope is selected; "Tidak ada" clears all. | logic test |
+| AC3 | Given a custom selection, the scope shows "Kustom". | logic test |
+| AC4 | When the admin selects `purchase:po:local:write`, the read key and the draft bundle keys are added and listed. | logic test |
+| AC5 | When the admin clears `warehouse:read` while a PO draft key needs it, the editor lists the PO keys that will be cleared, and clears them on confirm. | logic + UI test |
+| AC6 | Every key in the dependency map exists in the registry, and the map has no cycle. | shared test |
+| AC7 | Every key maps to exactly one level. | shared test |
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Privilege escalation through auto-add | An admin without `warehouse:read` selects a PO draft key; the editor auto-adds `warehouse:read` | The save is refused by delegation (403); nothing changes | BR5, S14 | existing delegation route test | implemented |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H01 | Dependency map and level map in `packages/shared/src/rbac/` as pure data | One source; the backend may use it later; testable against the registry |
+| H06 | No wire contract change | The save stays `PUT /roles/:id/permissions` with the full list |
+| S14 | Delegation stays the backend authority | Auto-add is UX only |
+
+## Open questions
+
+- ASSUMPTION: BR4 clears dependents instead of blocking the clear. Owner: user. Blocks: T-B rbac UI task.

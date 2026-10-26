@@ -12,7 +12,7 @@ them in full.
 | Module | Status | Purpose | Docs |
 |---|---|---|---|
 | `auth` | implemented | Login, token refresh, logout (PASETO) | legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md` |
-| `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/` |
+| `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX planned, hidden Divisions implemented) |
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
 | `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
 | `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/` |
@@ -24,7 +24,7 @@ them in full.
 | `outlet` | implemented | Outlet sales upload, data view, stock, safety stock | legacy: `apps/api/docs/application/outlet/` |
 | `forecast` | implemented | FG and RM forecast runs, settings, recipes | legacy: `apps/api/docs/application/forecast/`; new features: [`forecast/`](forecast/README.md) |
 | `suppliers` | implemented | Suppliers, fragrance suppliers, import, sheet sync | legacy: `apps/api/docs/application/suppliers/` |
-| `purchase` | implemented | Purchase orders and discrepancies | legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/` |
+| `purchase` | implemented | Purchase orders and discrepancies | legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`; new features: [`purchase/`](purchase/README.md) (approval hierarchy, planned) |
 | `qc` | implemented | Quality control: incoming, issue, handover, attachments | legacy: `apps/api/docs/application/qc/`; new features: [`qc/handover-to-fg/`](qc/handover-to-fg/README.md) (implemented) |
 
 Cross-module docs in this folder:
