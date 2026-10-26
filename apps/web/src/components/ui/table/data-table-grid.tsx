@@ -289,7 +289,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                     </tr>
                 )}
             </tbody>
-            {showFooter && <tfoot className="bg-muted font-bold">
+            {showFooter && <tfoot className="sticky bottom-0 z-20 bg-muted font-bold">
                 {table.getFooterGroups().map((group) => <tr key={group.id}>
                     {group.headers.map((header, index) => <td key={header.id} colSpan={header.colSpan} className={cn("border border-border px-4 py-3 text-sm text-foreground", stickyFirstColumn && index === 0 && "sticky left-0 z-10 bg-muted")}>
                         {header.isPlaceholder ? null : flexRender(header.column.columnDef.footer, header.getContext())}
