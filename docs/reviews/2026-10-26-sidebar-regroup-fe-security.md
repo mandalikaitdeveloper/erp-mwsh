@@ -20,7 +20,7 @@ Re-review: two mechanical comparisons of the old (`a5f3cd07`) and new tree, with
    exactly the removed wrappers, "Forecast" → "Forecast FG" with the same `perm`, and Issuance
    without `inventory:issuance-channel:manage` (plan N1); (b) effective gates (ancestor any-of AND
    leaf) are equal for 51 of 52 leaves once the wrapper key lists are expanded; the one difference is
-   finding 1. `bun run check:security` → see the last line below.
+   finding 1. `bun run check:security` at `d29120fd` → `security-quality: PASS (10 changed files, 1 security scope(s))`.
 Status: PASS
 
 ## Report
