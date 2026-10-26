@@ -195,7 +195,7 @@ describe("FG stock import at an outlet of a client (N5)", () => {
 
         expect(result).toMatchObject({ applied: 1, skipped: 1, unchanged: 1 });
         expect(result.warnings).toHaveLength(1);
-        expect(result.warnings[0]).toContain("dikelola client integrasi");
+        expect(result.warnings).toEqual([`Outlet ${OUTLET_CODE} dikelola client integrasi — baris FG ${P}FG (GOOD) dilewati`]);
         expect(await goodQty()).toBeNull();
         expect(await goodQty(ids.free)).toBe(3);
     });

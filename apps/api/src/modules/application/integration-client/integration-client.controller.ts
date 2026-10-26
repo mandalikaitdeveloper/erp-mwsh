@@ -12,10 +12,12 @@ import type {
 const actorOf = (c: Context): string => (c.get("user") as RequestUser).email;
 
 // BR18: one summary row per save; the assignment rows hold the full list of outlet changes.
+// Both counts come before the codes, so the 255-character truncation of the log cuts only codes.
 const outletSummary = ({ added, removed }: { added: string[]; removed: string[] }): string => {
     if (added.length === 0 && removed.length === 0) return "";
-    const part = (sign: string, codes: string[]) => `${sign}${codes.length}${codes.length > 0 ? ` (${codes.slice(0, 5).join(", ")}${codes.length > 5 ? ", …" : ""})` : ""}`;
-    return `; outlet stok ${part("+", added)} ${part("-", removed)}`;
+    const codes = (sign: string, list: string[]) =>
+        list.length > 0 ? [`${sign}${list.slice(0, 5).join(", ")}${list.length > 5 ? ", …" : ""}`] : [];
+    return `; outlet stok +${added.length} -${removed.length} (${[...codes("+", added), ...codes("-", removed)].join("; ")})`;
 };
 
 export const stockLocationOptionsHandler = async (c: Context) => {

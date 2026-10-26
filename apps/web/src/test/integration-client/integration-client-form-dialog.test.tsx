@@ -83,6 +83,20 @@ describe("IntegrationClientFormDialog (review M8)", () => {
         expect(taken.textContent).toContain("dipakai: pos_uji");
     });
 
+    test("a failed outlet search shows an error with a retry, not an empty result", async () => {
+        optionsMock.mockRejectedValueOnce(new ApiClientError(500, "Request gagal (500)", null));
+        optionsMock.mockResolvedValueOnce({ items: [{ slug: "kemang", code: "MKG", name: "Mandalika Kemang", assigned_client_code: null }], total: 1, page: 1, take: 20 });
+        renderDialog(stockClient);
+
+        fireEvent.click(screen.getByRole("combobox", { name: /Outlet stok/ }));
+
+        expect(await screen.findByText("Gagal memuat outlet.")).toBeTruthy();
+        expect(screen.queryByText("Outlet tidak ditemukan")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(await screen.findByRole("option", { name: /MKG — Mandalika Kemang/ })).toBeTruthy();
+        expect(optionsMock).toHaveBeenCalledTimes(2);
+    });
+
     test("unticking the scope hides the picker and clears the chips", async () => {
         renderDialog(stockClient);
 

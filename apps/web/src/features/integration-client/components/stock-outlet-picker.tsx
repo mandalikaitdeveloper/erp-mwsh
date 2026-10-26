@@ -30,7 +30,7 @@ export function StockOutletPicker({ value, onChange, clientCode, initialOutlets,
     const [search, setSearch] = useState("");
     const debounced = useDebounce(search, 300);
     const [labels, setLabels] = useState(() => new Map(initialOutlets.map((outlet) => [outlet.slug, outlet])));
-    const { options, isLoading } = useIntegrationStockLocationOptions(
+    const { options, isLoading, isError, refetch } = useIntegrationStockLocationOptions(
         open ? { search: debounced.trim() || undefined, page: 1, take: 20 } : null,
     );
 
@@ -67,7 +67,13 @@ export function StockOutletPicker({ value, onChange, clientCode, initialOutlets,
                         <CommandInput placeholder="Cari kode atau nama outlet" value={search} onValueChange={setSearch} />
                         <CommandList>
                             {isLoading && <p className="px-3 py-2 text-sm text-muted-foreground">Memuat outlet...</p>}
-                            {!isLoading && <CommandEmpty>Outlet tidak ditemukan</CommandEmpty>}
+                            {isError && !isLoading && (
+                                <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-sm text-destructive">
+                                    <span>Gagal memuat outlet.</span>
+                                    <Button type="button" variant="ghost" size="sm" onClick={() => void refetch()}>Coba lagi</Button>
+                                </div>
+                            )}
+                            {!isLoading && !isError && <CommandEmpty>Outlet tidak ditemukan</CommandEmpty>}
                             <CommandGroup>
                                 {options.map((option) => (
                                     <CommandItem key={option.slug} value={option.slug} disabled={isTaken(option)} onSelect={() => toggle(option)}>

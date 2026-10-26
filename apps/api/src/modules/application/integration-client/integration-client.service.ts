@@ -117,6 +117,12 @@ async function applyStockOutlets(
         SELECT id, code, deleted_at FROM outlets WHERE id IN (${Prisma.join([...addedIds, ...removedIds])}) ORDER BY id FOR UPDATE
     `;
     const codeById = new Map(locked.map((row) => [row.id, row.code]));
+    // Outlet clean may delete a trashed outlet between the read above and this lock: the lock then skips its row.
+    const gone = addedIds.filter((id) => !codeById.has(id));
+    if (gone.length > 0) {
+        const slugById = new Map(desired.map((outlet) => [outlet.id, outlet.slug]));
+        throw new NotFoundError(`Outlet tidak ditemukan: ${gone.map((id) => slugById.get(id)).slice(0, 5).join(", ")}`);
+    }
     const trashed = locked.filter((row) => addedIds.includes(row.id) && row.deleted_at !== null);
     if (trashed.length > 0) throw new NotFoundError(`Outlet sudah dihapus: ${trashed.map((row) => row.code).slice(0, 5).join(", ")}`);
 

@@ -148,8 +148,35 @@ describe("integration-client routes — stock outlets (BR5, BR18, AB12)", () => 
         expect(data.stock_outlets.map((outlet) => outlet.code)).toEqual(["ICR2-BSD"]);
         const rows = await logs("it_rsl");
         expect(rows.map((row) => row.activity)).toEqual(["CREATE", "UPDATE"]);
-        expect(rows[1]!.description).toContain("+1 (ICR2-BSD)");
-        expect(rows[1]!.description).toContain("-1 (ICR2-MKG)");
+        expect(rows[1]!.description).toContain("outlet stok +1 -1 (+ICR2-BSD; -ICR2-MKG)");
+    });
+
+    test("the summary keeps both counts when long outlet codes reach the 255-character limit", async () => {
+        const long = (side: string, index: number) => `ICR2-${side}${index}-`.padEnd(50, "X");
+        await prisma.outlet.createMany({ data: ["A", "B"].flatMap((side) => [1, 2, 3, 4, 5].map((index) => ({
+            slug: `${PREFIX}${side.toLowerCase()}${index}`, code: long(side, index), name: `${side}${index}`,
+        }))) });
+        const slugs = (side: string) => [1, 2, 3, 4, 5].map((index) => `${PREFIX}${side}${index}`);
+        expect((await post("", manageToken, { code: "it_rsl_long", name: "POS", scopes: ["integration:stock:write"], stock_outlet_slugs: slugs("a") })).status).toBe(201);
+
+        expect((await put("/it_rsl_long", manageToken, { stock_outlet_slugs: slugs("b") })).status).toBe(200);
+
+        const rows = await logs("it_rsl_long");
+        expect(rows[1]!.description).toContain("outlet stok +5 -5");
+        expect(rows[1]!.description.length).toBeLessThanOrEqual(255);
+    });
+
+    test("a save of the outlets needs manage: PUT answers 401 and 403 for read-only, and the outlets stay", async () => {
+        expect((await post("", manageToken, { code: "it_rsl_auth", name: "POS", scopes: ["integration:stock:write"], stock_outlet_slugs: [`${PREFIX}mkg`] })).status).toBe(201);
+        const body = JSON.stringify({ stock_outlet_slugs: [`${PREFIX}bsd`] });
+
+        expect((await app.request(`${BASE}/it_rsl_auth`, { method: "PUT", headers: { "Content-Type": "application/json" }, body })).status).toBe(401);
+        expect((await put("/it_rsl_auth", readToken, { stock_outlet_slugs: [`${PREFIX}bsd`] })).status).toBe(403);
+
+        const active = await prisma.integrationStockLocation.findMany({
+            where: { client: { code: "it_rsl_auth" }, removed_at: null }, select: { outlet: { select: { code: true } } },
+        });
+        expect(active.map((row) => row.outlet.code)).toEqual(["ICR2-MKG"]);
     });
 
     test("a failed save answers 409 and writes no log row", async () => {

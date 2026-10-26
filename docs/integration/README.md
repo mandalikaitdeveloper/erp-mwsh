@@ -214,15 +214,26 @@ Field body dan batasnya ada di `openapi.v1.json` (schema `IntegrationStockDocume
 `{ "status": "success", "data": { "document_id", "status": "applied" | "replayed", "movement_ids": [...] } }`.
 `movement_ids` berisi semua `movement_id`, urut baris, termasuk baris dengan `qty` 0.
 
-### Mulai memakai dokumen stok
+### Mulai memakai dokumen stok (cutover per outlet)
 
-Admin ERP menjalankan langkah ini sebelum backend Anda mengirim dokumen pertama:
+Jalankan langkah ini sekali per outlet, berurutan, sebelum relay mengirim dokumen pertama untuk outlet itu:
 
-1. Centang scope **Dokumen stok (tulis)** di dialog **Ubah Client**.
-2. Pilih outlet Anda di field **Outlet stok**, lalu simpan.
-3. Sejak itu, ERP menolak adjust dan reject stok FG di outlet itu dan melewati baris import stok FG untuk outlet itu.
+1. Backend Anda: pastikan setiap mutasi ledger outlet punya baris outbox, termasuk mutasi sebelum outbox ada. Dokumen `opening` mengurangi semua mutasi itu.
+2. Admin ERP: centang scope **Dokumen stok (tulis)** di dialog **Ubah Client**.
+3. Admin ERP: import stok FG dengan QTY 0 untuk setiap FG yang punya saldo di outlet itu, di bulan berjalan. Jalankan langkah ini sebelum langkah 4. Setelah outlet diatur, ERP melewati baris import untuk outlet itu.
+4. Admin ERP: pilih outlet di field **Outlet stok**, lalu simpan. Sejak itu, ERP menolak adjust dan reject stok FG di outlet itu.
+5. Backend Anda: nyalakan relay. Dokumen boleh tiba dalam urutan apa pun.
+6. Setelah backlog habis, bandingkan `GET /outlets/{code}/stock` dengan stok live POS per FG.
 
-Saat ERP memasang aturan outlet per client, hentikan relay sementara. Dokumen baru menunggu di outbox Anda. Lanjutkan relay setelah admin ERP mengatur outlet Anda.
+Contoh tanpa langkah 3: saldo ERP 42 dan total ledger POS 50 menjadi saldo 92, bukan 50.
+
+### Upgrade ke aturan outlet per client
+
+Outlet yang sudah menerima dokumen sebelum aturan ini sudah melewati langkah 1 dan 3. Untuk outlet itu:
+
+1. Hentikan relay sementara. Dokumen baru menunggu di outbox Anda.
+2. Admin ERP mengatur outlet Anda (langkah 4 di atas).
+3. Lanjutkan relay. Dokumen untuk outlet yang belum diatur mendapat 422.
 
 ## Belum tersedia di v1
 

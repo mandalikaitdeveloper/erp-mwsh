@@ -91,6 +91,7 @@ export async function applyFGStockImport(
   let unchanged = 0;
   let skipped = 0;
   const warnings: string[] = [];
+  const managedRows: BulkFGStockRow[] = [];
 
   const noOpZeroKeys = await findNoOpZeroKeys([...grouped.values()], periodMonth);
   unchanged += noOpZeroKeys.size;
@@ -110,7 +111,7 @@ export async function applyFGStockImport(
         // Plan 2 (BR6, N5): an outlet that an integration client writes is skipped, inside this row transaction.
         if (role === null && (await lockOutletsForStockWrite(tx, [row.location_id])).get(row.location_id)) {
           skipped++;
-          warnings.push(`Outlet ${row.location_id} dikelola client integrasi — baris FG ${row.fg_id} (${row.stock_condition}) dilewati`);
+          managedRows.push(row);
           return;
         }
         await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${row.fg_id} FOR UPDATE`;
@@ -180,5 +181,19 @@ export async function applyFGStockImport(
     }
   }
 
+  warnings.push(...(await managedOutletWarnings(managedRows)));
   return { applied, unchanged, skipped, warnings };
+}
+
+// Plan 2 N5: the warnings name outlet and FG codes, read in two batch queries after the row loop.
+async function managedOutletWarnings(rows: BulkFGStockRow[]): Promise<string[]> {
+  if (rows.length === 0) return [];
+  const [outlets, finishGoods] = await Promise.all([
+    prisma.outlet.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.location_id))] } }, select: { id: true, code: true } }),
+    prisma.finishGood.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.fg_id))] } }, select: { id: true, code: true } }),
+  ]);
+  const outletCode = new Map(outlets.map((outlet) => [outlet.id, outlet.code]));
+  const fgCode = new Map(finishGoods.map((fg) => [fg.id, fg.code]));
+  return rows.map((row) =>
+    `Outlet ${outletCode.get(row.location_id) ?? row.location_id} dikelola client integrasi — baris FG ${fgCode.get(row.fg_id) ?? row.fg_id} (${row.stock_condition}) dilewati`);
 }

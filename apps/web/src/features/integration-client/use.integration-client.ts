@@ -30,7 +30,8 @@ export function useIntegrationClient(code: string) {
 export function useIntegrationStockLocationOptions(params: QueryIntegrationStockLocationOptionDTO | null) {
     const options = integrationClientQueries.stockLocationOptions(params ?? { page: 1, take: 20 });
     const query = useQuery({ ...options, queryFn: params ? options.queryFn : skipToken });
-    return { options: query.data?.items ?? [], isLoading: query.isLoading, isFetching: query.isFetching };
+    // refetch runs only while the picker is open (params set), so it never meets the skipToken query.
+    return { options: query.data?.items ?? [], isLoading: query.isLoading, isFetching: query.isFetching, isError: query.isError, refetch: query.refetch };
 }
 
 function useInvalidateIntegrationClients() {

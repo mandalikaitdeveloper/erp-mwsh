@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, createStore } from "jotai";
 import type { ReactNode } from "react";
 import type { ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
@@ -14,9 +13,13 @@ const client: ResponseIntegrationClientDetailDTO = {
     stock_outlets: [{ slug: "bsd", code: "BSD", name: "Mandalika BSD" }, { slug: "kemang", code: "MKG", name: "Mandalika Kemang" }],
 };
 
-vi.mock("@/features/integration-client/integration-client.service", () => ({
-    list: vi.fn(), detail: vi.fn(() => Promise.resolve(client)), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), activate: vi.fn(),
-    createKey: vi.fn(), revokeKey: vi.fn(), stockLocationOptions: vi.fn(),
+// FQ03: a component test mocks the feature hook module, the boundary below the component.
+const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), isPending: false, data: undefined });
+vi.mock("@/features/integration-client/use.integration-client", () => ({
+    useIntegrationClient: () => ({ client, isLoading: false, isError: false, error: null }),
+    useActionIntegrationClient: () => ({ suspend: mutation(), activate: mutation(), createKey: mutation(), revokeKey: mutation() }),
+    useFormIntegrationClient: () => ({ create: mutation(), update: mutation() }),
+    useIntegrationStockLocationOptions: () => ({ options: [], isLoading: false, isFetching: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -32,9 +35,7 @@ describe("IntegrationClientDetail — outlets of the client (AC10, ui.md)", () =
             id: "reader", email: "reader@test.local", status: "ACTIVE", role: "staff",
             permissions: ["system:integration:read"], is_system: false, profile: { first_name: "Reader", last_name: null, photo: null },
         });
-        render(<Provider store={store}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-            <IntegrationClientDetail code="pos_mandalika" />
-        </QueryClientProvider></Provider>);
+        render(<Provider store={store}><IntegrationClientDetail code="pos_mandalika" /></Provider>);
 
         expect(await screen.findByText("Outlet stok")).toBeTruthy();
         expect(screen.getByText("BSD")).toBeTruthy();

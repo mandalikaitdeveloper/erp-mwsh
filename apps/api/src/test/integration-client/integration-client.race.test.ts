@@ -92,4 +92,28 @@ describe("integration-client.service — parallel saves (AC11, D14)", () => {
         expect(rejected?.reason).toMatchObject({ statusCode: 409, code: "STOCK_LOCATION_ALREADY_ASSIGNED" });
         expect(await prisma.integrationStockLocation.count({ where: { outlet: { slug: `${PREFIX}pvj` }, removed_at: null } })).toBe(1);
     }, 30_000);
+
+    test("a trashed outlet that clean deletes while the save waits on its lock answers 404, not a foreign key error (BR5)", async () => {
+        const { client } = await service.create({ name: "Race gone", code: "it_race_gone", scopes: write }, ACTOR);
+        const gone = await prisma.outlet.create({ data: { slug: `${PREFIX}gone`, code: "ICR-GONE", name: "gone", deleted_at: new Date() } });
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let deleted!: () => void;
+        const deletedInHolder = new Promise<void>((resolve) => { deleted = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${gone.id} FOR UPDATE`;
+            await tx.outlet.delete({ where: { id: gone.id } });
+            deleted();
+            await released;
+        }, { timeout: 20_000 });
+        await deletedInHolder;
+
+        const save = service.update(client.code, { stock_outlet_slugs: [`${PREFIX}gone`] }, ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        release();
+        await holder;
+
+        await expect(save).rejects.toMatchObject({ statusCode: 404 });
+        expect(await prisma.integrationStockLocation.count({ where: { client: { code: client.code } } })).toBe(0);
+    }, 30_000);
 });

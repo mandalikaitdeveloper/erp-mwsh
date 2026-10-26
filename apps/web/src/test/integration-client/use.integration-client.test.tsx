@@ -88,4 +88,20 @@ describe("useIntegrationStockLocationOptions", () => {
         await vi.waitFor(() => expect(result.current.options).toEqual([item]));
         expect(optionsMock.mock.calls).toEqual([[params]]);
     });
+
+    test("a failed request reports isError, and refetch asks again", async () => {
+        optionsMock.mockRejectedValueOnce(new Error("Request gagal (500)"));
+        optionsMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 20 });
+        const { wrapper } = setup();
+        const params = { page: 1, take: 20 };
+
+        const { result } = renderHook(() => useIntegrationStockLocationOptions(params), { wrapper });
+
+        await vi.waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.options).toEqual([]);
+        await act(async () => { await result.current.refetch(); });
+        // TanStack Query notifies observers on its own schedule: wait for the render.
+        await vi.waitFor(() => expect(result.current.isError).toBe(false));
+        expect(optionsMock).toHaveBeenCalledTimes(2);
+    });
 });

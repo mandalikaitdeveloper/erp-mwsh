@@ -27,7 +27,7 @@ role of each account; do not hard-code a division or position name.
 | --- | --- | --- |
 | A1 integration admin | `system:integration:read`, `system:integration:manage` | U-01 to U-04 |
 | A2 integration reader | `system:integration:read` | U-05, U-11 |
-| A3 inventory and outlet admin | `inventory:fg:read`, `inventory:fg-stock:write`, `outlet:read`, `outlet:delete` | U-12, U-13 |
+| A3 inventory and outlet admin | `inventory:fg:read`, `inventory:fg-stock:read`, `inventory:fg-stock:write`, `outlet:read`, `outlet:delete` | U-12, U-13 |
 
 ## Fixtures
 
