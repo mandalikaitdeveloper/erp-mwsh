@@ -10,6 +10,7 @@ import { collapsibleIds, filterTree, toChartNodes, toggleCollapsed } from "../di
 import { useDivisionTree } from "../use.division";
 import { DivisionCreateDialog } from "./division-create-dialog";
 import { DivisionSheet } from "./division-sheet";
+import { HiddenDivisionList } from "./hidden-division-list";
 import { OrgChartCanvas } from "./org-chart-canvas";
 import type { OrgChartNodeHandlers } from "./org-chart-node";
 import { OrgChartToolbar } from "./org-chart-toolbar";
@@ -92,6 +93,8 @@ export function OrgChartPanel({ access }: { access: RbacAccess }) {
                         </div>
                     </>
                 )}
+
+                <HiddenDivisionList canManage={access.canManageDivision} />
 
                 <DivisionSheet
                     tree={tree}
