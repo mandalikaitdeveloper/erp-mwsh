@@ -152,6 +152,16 @@ describe("usePermissionEditor levels and prerequisites (#111)", () => {
         expect(result.current.pendingClear).toBeNull();
     });
 
+    test("a level and select-all add the prerequisites of the keys they add and report them (code review §B r1 F1)", async () => {
+        const result = await ready();
+        act(() => result.current.setScopeLevel(["purchase:po:local:read", "purchase:po:local:write"], "manage"));
+        expect(result.current.selected.has("supplier:read")).toBe(true);
+        expect(result.current.autoAdded.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "supplier:read"]);
+        act(() => result.current.setScopeLevel(["purchase:po:local:read", "purchase:po:local:write"], "none"));
+        act(() => result.current.toggleScope(["purchase:po:local:read", "purchase:po:local:write"]));
+        expect(result.current.selected.has("inventory:rm:read")).toBe(true);
+    });
+
     test("a key without dependents clears at once", async () => {
         const result = await ready();
         act(() => result.current.toggleKey("warehouse:read"));

@@ -80,3 +80,18 @@ export function clearWithDependents(selected: ReadonlySet<string>, key: string):
     }
     return { selected: next, dependents };
 }
+
+/** BR3 for bulk changes: add the prerequisites of every key that `next` gained over `before`. */
+export function withPrerequisites(before: ReadonlySet<string>, next: ReadonlySet<string>): { selected: Set<string>; added: string[] } {
+    const selected = new Set(next);
+    const added: string[] = [];
+    // Walk the prerequisites of each newly added key; `next` already holds the key itself.
+    const stack = [...next].filter((key) => !before.has(key)).flatMap((key) => [...permissionPrerequisites(key)]);
+    for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
+        if (selected.has(current)) continue;
+        selected.add(current);
+        added.push(current);
+        stack.push(...permissionPrerequisites(current));
+    }
+    return { selected, added };
+}

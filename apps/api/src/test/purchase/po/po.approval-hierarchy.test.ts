@@ -243,6 +243,18 @@ describe("inbox and detail flag (AC9, AC10)", () => {
     });
 });
 
+describe("a stale system claim in the token (code review §B r1 F1)", () => {
+    test("the inbox and the detail flag use the Position in the database, not the token is_system", async () => {
+        const slug = await pendingPo("mgr-finance", "staff-lokal");
+        // mgr-purchasing holds a ranked Position in the database; the token still claims is_system.
+        const staleSystem: RequestUser = { ...approver("mgr-purchasing"), is_system: true };
+        const query = { page: 1, take: 50, sort_by: "submitted_at" as const, sort_order: "desc" as const };
+        const slugs = (await listApprovals(query, staleSystem)).items.map((po) => po.slug);
+        expect(slugs).not.toContain(slug);
+        expect((await detail(slug, staleSystem)).viewer_can_decide).toBe(false);
+    });
+});
+
 describe("routes (AC3)", () => {
     test("approve and request-correction by a non-eligible approver return 403 PURCHASE_APPROVAL_HIERARCHY", async () => {
         const slug = await pendingPo("staff-lokal");

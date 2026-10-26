@@ -13,6 +13,7 @@ import {
     replacePermissionSelection,
     selectWithPrerequisites,
     togglePermissionScope,
+    withPrerequisites,
     type ScopeLevel,
 } from "./permission-selection";
 
@@ -69,13 +70,17 @@ export function usePermissionEditor({
     }, [catalog.data, detail.data, open, sessionKey]);
 
     const diff = useMemo(() => permissionDiff(initial, selected), [initial, selected]);
+    // Bulk changes add prerequisites too (BR3, code review §B r1 F1).
     const toggleScope = useCallback((keys: readonly string[]) => {
-        setSelected((current) => togglePermissionScope(current, keys));
-    }, []);
+        const result = withPrerequisites(selected, togglePermissionScope(selected, keys));
+        setSelected(result.selected);
+        setAutoAdded(result.added);
+    }, [selected]);
     const setScopeLevel = useCallback((scopeKeys: readonly string[], level: ScopeLevel) => {
-        setSelected((current) => applyScopeLevel(current, scopeKeys, level));
-        setAutoAdded([]);
-    }, []);
+        const result = withPrerequisites(selected, applyScopeLevel(selected, scopeKeys, level));
+        setSelected(result.selected);
+        setAutoAdded(result.added);
+    }, [selected]);
     const toggleKey = useCallback((key: string) => {
         if (!selected.has(key)) {
             const result = selectWithPrerequisites(selected, key);

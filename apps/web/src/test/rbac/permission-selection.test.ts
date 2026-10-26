@@ -30,7 +30,7 @@ describe("copy from another Role", () => {
 });
 
 // #111: access levels per scope and automatic prerequisites (docs/modules/rbac/README.md BR1-BR4).
-import { applyScopeLevel, clearWithDependents, scopeLevelOf, selectWithPrerequisites } from "@/features/rbac/role/permission-selection";
+import { applyScopeLevel, clearWithDependents, scopeLevelOf, selectWithPrerequisites, withPrerequisites } from "@/features/rbac/role/permission-selection";
 
 describe("access level per scope", () => {
     const warehouse = ["warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete"];
@@ -77,6 +77,22 @@ describe("automatic prerequisites", () => {
     test("clearing a key nobody needs reports no dependents", () => {
         const result = clearWithDependents(new Set(["warehouse:delete", "warehouse:read"]), "warehouse:delete");
         expect(result.dependents).toEqual([]);
+        expect([...result.selected]).toEqual(["warehouse:read"]);
+    });
+});
+
+describe("bulk prerequisites (code review §B r1 F1)", () => {
+    test("adds the prerequisites of every key a bulk change added, once each", () => {
+        const before = new Set(["warehouse:read"]);
+        const next = new Set(["warehouse:read", "purchase:po:local:read", "purchase:po:local:write"]);
+        const result = withPrerequisites(before, next);
+        expect(result.added.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "supplier:read"]);
+        expect(result.selected.has("supplier:read")).toBe(true);
+    });
+
+    test("a bulk change that removes keys adds nothing", () => {
+        const result = withPrerequisites(new Set(["warehouse:read", "warehouse:delete"]), new Set(["warehouse:read"]));
+        expect(result.added).toEqual([]);
         expect([...result.selected]).toEqual(["warehouse:read"]);
     });
 });

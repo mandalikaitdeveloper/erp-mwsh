@@ -1515,7 +1515,7 @@ async function viewerCanDecide(
     if (!pending) return false;
     const me = actor.email.trim().toLowerCase();
     if (pending.submitted_by.trim().toLowerCase() === me || po.created_by.trim().toLowerCase() === me) return false;
-    if (actor.is_system) return true;
+    // canDecide reads the system bypass from the approver's Position in the database (BR5).
     return canDecide(await lockDecisionParties(prisma, actor.email, pending.submitted_by, { lock: false }));
 }
 
@@ -1900,7 +1900,8 @@ export const listApprovals = async (
     const categoryWhere = supplierCategoryWhere(categories);
     const actorEmail = actor.email;
     // #110 AC9 (N8): only PO whose pending submitter the actor may decide; resolved once per request.
-    const eligible = actor.is_system ? { all: true, emails: new Set<string>() } : await eligibleSubmitterEmails(actorEmail);
+    // The system bypass comes from the Position in the database, not the token claim (BR5).
+    const eligible = await eligibleSubmitterEmails(actorEmail);
     if (!eligible.all && eligible.emails.size === 0) return empty();
     const where: Prisma.PurchaseOrderWhereInput = {
         status: "PENDING_APPROVAL",
