@@ -23,17 +23,17 @@ export const detailHandler = async (c: Context) => {
 
 export const createHandler = async (c: Context) => {
     const body = getValidated<RequestIntegrationClientDTO>(c, "json");
-    const data = await integrationClientService.create(body, actorOf(c));
-    await logActivity(c, "CREATE", `Client integrasi: ${data.code}`);
-    return sendSuccess(c, data, 201);
+    const { client } = await integrationClientService.create(body, actorOf(c));
+    await logActivity(c, "CREATE", `Client integrasi: ${client.code}`);
+    return sendSuccess(c, client, 201);
 };
 
 export const updateHandler = async (c: Context) => {
     const { code } = getValidated<ParamIntegrationClientDTO>(c, "param");
     const body = getValidated<integrationClientService.UpdateIntegrationClientInput>(c, "json");
-    const data = await integrationClientService.update(code, body, actorOf(c));
+    const { client } = await integrationClientService.update(code, body, actorOf(c));
     await logActivity(c, "UPDATE", `Client integrasi: ${code}`);
-    return sendSuccess(c, data, 200);
+    return sendSuccess(c, client, 200);
 };
 
 export const suspendHandler = async (c: Context) => {

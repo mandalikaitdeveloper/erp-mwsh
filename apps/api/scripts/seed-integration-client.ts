@@ -16,7 +16,7 @@ const ACTOR = "seed@flamboyan.local";
 
 const client = await detail(code).catch((error: unknown) => {
     if (!(error instanceof NotFoundError)) throw error;
-    return create({ code, name, scopes: [...INTEGRATION_SCOPES] }, ACTOR);
+    return create({ code, name, scopes: [...INTEGRATION_SCOPES] }, ACTOR).then((result) => result.client);
 });
 const key = await createKey(code, { label: `seed ${new Date().toISOString()}` }, ACTOR);
 

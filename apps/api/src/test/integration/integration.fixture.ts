@@ -35,6 +35,9 @@ export async function createIntegrationClientWithKey(opts: FixtureOptions): Prom
 }
 
 export async function cleanupIntegrationClients(): Promise<void> {
+    // Restrict FKs: assignment rows and stock documents go before their clients.
+    await prisma.integrationStockLocation.deleteMany({ where: { client: { code: { startsWith: INTEGRATION_TEST_CODE_PREFIX } } } });
+    await prisma.integrationStockDocument.deleteMany({ where: { client: { code: { startsWith: INTEGRATION_TEST_CODE_PREFIX } } } });
     await prisma.integrationApiKey.deleteMany({ where: { client: { code: { startsWith: INTEGRATION_TEST_CODE_PREFIX } } } });
     await prisma.integrationClient.deleteMany({ where: { code: { startsWith: INTEGRATION_TEST_CODE_PREFIX } } });
 }
