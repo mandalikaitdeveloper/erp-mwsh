@@ -1,0 +1,136 @@
+# Plan: sidebar regroup by workflow
+
+Date: 2026-10-26 · Branch: `feature/sidebar-regroup` (flow §2.0) · Tier: Standard (one track,
+`fe` only; it changes the navigation of every feature and the grouping needed a user decision)
+Modules: none. The sidebar lives in `apps/web/src/components/layout/`, outside a feature folder.
+
+## Change brief
+
+Regroup the sidebar so that each group names one workflow step and holds only that step's menus.
+Today the group labels "Core", "System", and "Personal" do not describe their content, master
+data is spread over four groups, and some menus sit four levels deep. URLs, routes, permission
+keys, and the item titles stay the same (one exception: A1). Only the group a menu belongs to,
+the group order, and the branch nesting change.
+
+Non-goals: new routes or URL changes, permission changes, the profile dropdown in `sidebar.tsx`
+(its "Pengaturan" link to `/settings` keeps its label), item title translations, dark mode, the
+Artifact menu guide (outside the repo; update it after the merge).
+
+User decisions (2026-10-26):
+- D1 **Approach: group by workflow.** Groups follow the flow Forecast → Purchase → QC →
+  stock → outlet. The user rejected department groups and a master-versus-transaction split.
+- D2 **Group labels, in this order:** (no label) Dashboard · `Data master` · `PPIC` ·
+  `Purchasing` · `QC Incoming` · `Inventory` · `Outlet and Sales` · `Personal` ·
+  `Administrasi`. The user chose the names. The groups "Core", "System", and "Pengaturan" go
+  away.
+- D3 **`Data master` sits at the top**, right after Dashboard. This keeps the intent of commit
+  `71df5f2b` (FG and RM master lists near the top).
+- D4 **Akun Saya stays in the sidebar** under `Personal`.
+- D5 Inline run, roster in `## Execution Context`. No GitHub tracking.
+
+Assumptions (the user confirms them with the plan approval):
+- A1 The PPIC branch "Forecast" becomes "Forecast FG", because PPIC › Forecast › Forecast
+  repeats one name. Its children keep their titles.
+- A2 The Issuance child "Channel" moves to `Data master` as "Channel Issuance". A bare
+  "Channel" next to Gudang and Suppliers does not say what it is.
+- A3 `Personal` keeps its place right before `Administrasi`, as today.
+
+Design note — the new tree (titles as shown in the UI; `›` = branch):
+
+| Group | Items |
+|---|---|
+| (none) | Dashboard |
+| Data master | Daftar Produk · Daftar RM · Gudang · Daftar Outlet · Suppliers › General, Fragrance · Satuan UOM · Channel Issuance (A2) · Jenis Biaya PO · Kurs Valuta |
+| PPIC | Forecast FG (A1) › Forecast, Forecast Others, Resep (BOM) · Forecast RM / Rekomendasi › Master RM, FFO, FP Import, FP Local, Kertas Tester · Pengaturan Forecast |
+| Purchasing | Approval PO · Purchase Draft › Fragrance, Import, Local · Purchase Order › Fragrance, Import, Local · Draft Logs · Panduan Purchase |
+| QC Incoming | Incoming · Goods Issue & Pinjaman · Penyerahan RM |
+| Inventory | Produk Jadi (FG) › Stok FG, Summary Stok FG, Import Stok FG · Bahan Baku (RM) › Stok RM, Summary Stok RM, Import Stok RM · Issuance › Finished Good, Raw Material |
+| Outlet and Sales | Stok Outlet · Sales › Sales Outlet, Safety Stock Sales, Upload Sales · Barang Datang › Barang Datang (BARDAT), Upload BARDAT |
+| Personal | Akun Saya › Profil & Password, Daftar Alamat |
+| Administrasi | Manajemen User · Struktur Organisasi · Integrasi API · Log Aktivitas |
+
+Every item keeps its `url`, `perm`, `allOf`, `match`, `icon`, and `rmPlanningGroup`. A branch
+`perm` stays the union of its children's keys (N1). The deepest path drops from four levels
+(Purchasing › Purchase › Purchase Draft › Fragrance) to two below a group label.
+
+Codebase findings (`docs/conventions/discovery.md` §5):
+- Exists: the static tree `SIDEBAR_GROUPS` (`apps/web/src/components/layout/sidebar.config.ts:71`),
+  the permission filter `filterSidebarItems` / `filterSidebarGroups` (`:748`), the dynamic
+  "Rekomendasi" title (`:771`), and the active-path rules `isPathActive` + `BLOCKED_SUBMODULES`
+  (`:661`). The renderer `sidebar-nav.tsx` draws any group, branch, and label from the config;
+  it has no group names in code (`sidebar-nav.tsx:232-236`).
+- Exists: a group without `label` is valid (`SidebarGroupConfig.label?`, `sidebar.config.ts`),
+  so Dashboard needs no heading.
+- Affected: placement assertions in `apps/web/src/test/layout/sidebar.permissions.test.ts:75-123`
+  ("Inventory immediately before PPIC", "FG and RM master lists directly in Core") and the
+  channel tests (`:406-466`); `apps/web/src/test/layout/sidebar-nav.test.tsx:53-82` (the
+  `Forecast` button and the collapsed `Inventory` flyout trigger). `layout.test.ts`,
+  `sidebar.active-path.test.ts`, and `master-unit/rbac.test.ts` assert paths and permissions
+  only; they stay valid. `settings/index.tsx` imports only `SYSTEM_ADMIN_PERMS`.
+- Not found: a written reason for the current placement (commit `71df5f2b` has no body), a
+  sidebar rule in `docs/DESIGN.md` beyond colors and breakpoints, and any doc under
+  `docs/modules/` that names a sidebar path.
+- Practice: use specific, familiar labels and avoid abstract groupings; avoid multilevel
+  cascading menus (NN/g, Menu Design Checklist, https://www.nngroup.com/articles/menu-design/).
+  Categories that are specific and do not overlap are the easiest to understand; validate with
+  tree testing (NN/g, Flat vs. Deep Website Hierarchies,
+  https://www.nngroup.com/articles/flat-vs-deep-hierarchy/). ERP suites group menus by
+  business process (Oracle EBS menu structure, practitioner article,
+  https://www.cleverence.com/amp/articles/oracle-documentation/introduction-to-menu-items-oracle-help-center-3841/).
+- Recommendation: change only the config tree and its tests; keep every leaf object as is, so
+  the permission filter and the active-path rules need no change.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | ui | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`, `apps/web/src/test/layout/sidebar-nav.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FS01, FQ04, FQ05, FU01 | Placement tests for the D2 order, the design-note tree, and A1–A2 fail first: `bun run --cwd apps/web test:logic src/test/layout`. Then green, plus `bun run --cwd apps/web test:ui src/test/layout/sidebar-nav.test.tsx`, `bun run --cwd apps/web typecheck`. Every existing permission assertion keeps its intent (N2). `visual:` sidebar expanded, collapsed, and mobile sheet, for a super-admin and for an `inventory:fg-stock:read`-only user (browser check only after the user says yes) | – |
+| T2 | docs | docs | `docs/DESIGN.md` (sidebar section) | `frontend-ui` | – | The section states the grouping rule (N3); links resolve; runs before the CODE review | T1 |
+
+Notes (only decisions a skill template cannot show):
+- N1: A branch keeps the union of its children's `perm` keys. The Issuance branch drops
+  `inventory:issuance-channel:manage` because Channel Issuance leaves it (A2). The removed
+  "Inventory" wrapper branch and the "Toko / Outlet" wrapper branch take their `perm` lists with
+  them; each moved child keeps its own key. The divider labels "Monitoring" and "BAHAN BAKU"
+  inside the FG and RM branches go away: each branch has three links and its title already
+  names the content. Commented-out entries move with their section and stay commented.
+- N2: Tests that assert a placement the user changed get new assertions for the new placement.
+  Tests that assert a permission (who sees what) keep their checks; only the group or branch
+  path in them changes. No test is skipped or deleted to get green (FQ05).
+- N3: `docs/DESIGN.md` gets a short "Sidebar grouping" rule: groups follow the workflow order
+  of D2; master data goes to `Data master`; at most two levels below a group label; a new menu
+  joins the group of its workflow step. This keeps the next menu from landing in a catch-all
+  group.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| fe | Claude Code (`claude-opus-5-5`), this session | `feature/sidebar-regroup` in `.claude/worktrees/project-onboarding-exploration-699fe6` | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/` | `apps/api/`, `packages/`, `apps/web/src/features/`, `apps/web/src/app/` |
+| docs | plan owner (this session) | `feature/sidebar-regroup`, after T1 | `docs/DESIGN.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: Claude Code (`claude-opus-5-5`), this session
+- Doc reviewer: Codex CLI `gpt-6.1-sol`, effort high
+- Main executor (contract + be): `n/a` (no contract or backend track)
+- Parallel executors: `none`; fe = Claude Code (`claude-opus-5-5`), this session
+- Code reviewer: Codex CLI `gpt-6-luna`, effort medium (whole branch)
+- Review cap: PLAN 2, whole-branch CODE 2
+- Finish: stop before push
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Contract SHA: `n/a` (no contract lock)
+- Fork SHA: `n/a` (one worktree)
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
