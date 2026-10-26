@@ -249,6 +249,15 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Import Stok RM")).toBe(false);
     });
 
+    it("shows Satuan UOM in Data master for a holder of master:unit:read alone", () => {
+        // Security review F1 (2026-10-26): the sidebar matches the route guard and
+        // the backend requirePerm, which need only master:unit:read.
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.master.unitRead]));
+        expect(groupNamed(groups, "Data master")?.items.map((item) => item.title)).toEqual(["Satuan UOM", "Kurs Valuta"]);
+        expect(itemsOf(groups, "Satuan UOM")[0]?.url).toBe("/master/unit");
+        expect(labelsOf(groups)).not.toContain("Inventory");
+    });
+
     it("shows Gudang only for a holder of warehouse:read", () => {
         const can = canFrom([PERMISSIONS.warehouse.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
