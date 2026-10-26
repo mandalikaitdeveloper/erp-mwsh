@@ -138,3 +138,15 @@ test("outlet stock texts say that stock documents change the stock and that nega
     expect(op.description).toContain("bulan-bulan sesudahnya");
     expect(op.description).not.toContain("Penjualan di outlet tidak mengubah stok ERP");
 });
+
+test("stock document texts name the plan-2 rules: client outlet, sign per kind, period window (BR4, BR9, BR12)", () => {
+    const doc = buildIntegrationOpenApi();
+    const op = doc.paths["/stock-documents"].post;
+    const body = doc.components.schemas.IntegrationStockDocument as { properties?: Record<string, { description?: string }> };
+    expect(op.responses["422"].description).toContain("outlet belum diatur untuk client ini");
+    expect(op.responses["422"].description).toContain("tanda qty");
+    expect(op.responses["422"].description).toContain("6 bulan");
+    expect(body.properties?.location?.description).toContain("diatur untuk client ini");
+    expect(body.properties?.occurred_at?.description).toContain("24 jam");
+    expect(body.properties?.lines?.description).toContain("tanda");
+});

@@ -670,7 +670,7 @@
             }
           },
           "422": {
-            "description": "VALIDATION_ERROR. Body tidak valid, header Idempotency-Key berbeda, outlet atau fg_code tidak dikenal, atau movement_id sudah dipakai. Lihat details. ERP tidak mengubah stok.",
+            "description": "VALIDATION_ERROR. Body tidak valid, header Idempotency-Key berbeda, outlet atau fg_code tidak dikenal, atau movement_id sudah dipakai. Juga: outlet belum diatur untuk client ini, atau tanda qty salah untuk kind. Juga: occurred_at lebih dari 6 bulan lalu atau lebih dari 24 jam ke depan. Lihat details. ERP tidak mengubah stok.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1102,13 +1102,13 @@
               "type",
               "slug"
             ],
-            "description": "Outlet tempat stok berubah. Hanya type outlet. Slug harus ada dan tidak terhapus."
+            "description": "Outlet tempat stok berubah. Hanya type outlet. Slug harus ada, tidak terhapus, dan diatur untuk client ini oleh admin ERP."
           },
           "occurred_at": {
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
-            "description": "Waktu kejadian dengan zona waktu. ERP menentukan bulan stok dari nilai ini (Asia/Jakarta)."
+            "description": "Waktu kejadian dengan zona waktu. ERP menentukan bulan stok dari nilai ini (Asia/Jakarta). Maksimal 6 bulan ke belakang dan 24 jam ke depan; waktu di depan memakai bulan server."
           },
           "recorded_at": {
             "type": "string",
@@ -1210,7 +1210,7 @@
                 "qty"
               ]
             },
-            "description": "Baris stok, 1–200. Hanya fg_code dan qty yang mengubah stok. qty adalah perubahan bertanda; 0 tidak mengubah stok."
+            "description": "Baris stok, 1–200. Hanya fg_code dan qty yang mengubah stok. qty adalah perubahan bertanda; 0 tidak mengubah stok. Tanda qty mengikuti kind: sale, transfer_out, dan write_off ≤ 0; refund, transfer_in, transfer_cancel, dan receipt ≥ 0."
           },
           "tenders": {
             "maxItems": 20,
