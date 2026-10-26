@@ -80,7 +80,8 @@ belongs to `frontend-route` and `frontend-auth`.
   (`@/components/providers/page-title`). Call it once in each page component.
 - `main`: `flex-1 overflow-auto p-4 md:p-6`, no max width.
 - Navigation items live in `src/components/layout/sidebar.config.ts` with a `perm:` gate
-  (`frontend-auth`). Hiding is UX only (FS01).
+  (`frontend-auth`). Hiding is UX only (FS01). Place a new menu in the group of its workflow
+  step (DS-L06).
 - `RootProvider` (`@/components/providers`) mounts the jotai provider, `ErrorToastProvider`,
   `NotificationToastProvider`, and `<Toaster />` once. Features set `notificationAtom` /
   `errorAtom` (`@/shared/store`); they do not call `toast` inside feature hooks.

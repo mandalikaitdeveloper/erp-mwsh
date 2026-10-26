@@ -138,6 +138,14 @@
       "message": "Wide tables scroll inside their own container, never the page."
     },
     {
+      "id": "DS-L06",
+      "title": "Sidebar groups follow the workflow",
+      "severity": "error",
+      "scope": ["apps/web/src/components/layout/**"],
+      "enforcement": "review",
+      "message": "Order groups by workflow (Dashboard, Data master, PPIC, Purchasing, QC Incoming, Inventory, Outlet and Sales, Personal, Administrasi). Put a new menu in the group of its workflow step and shared reference lists in Data master. Nest at most one branch level below a group label."
+    },
+    {
       "id": "DS-E01",
       "title": "Flat by default",
       "severity": "error",
