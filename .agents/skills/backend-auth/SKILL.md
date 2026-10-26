@@ -83,7 +83,7 @@ Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded acco
 - [ ] A read-only token on a write route → 403.
 - [ ] Scope: another user's resource → 404; self-action blocked (`Tidak dapat mengelola akun sendiri`) → 403.
 - [ ] A sensitive action (reverse, approve, role change) has its own key, not a generic write (S14).
-- [ ] A new check that reads the actor from the database: grep the tests for fake actor emails and seed them first (L041).
+- [ ] A new check that reads the actor from the database: grep the tests for fake actor emails and seed them first (L051).
 
 ## Common mistakes
 

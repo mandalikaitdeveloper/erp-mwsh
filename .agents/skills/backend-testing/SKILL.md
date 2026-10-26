@@ -125,7 +125,7 @@ Workarounds until a fix:
 - Unique fixture prefix and scoped cleanup in `beforeEach`/`afterEach`; no blanket `deleteMany()`
   on a shared table in a new test.
 - Write a hook as an `async` function that awaits each Prisma call. Bun does not run a Prisma
-  query that an arrow hook only returns (L040).
+  query that an arrow hook only returns (L050).
 - Parse responses with the shared schema (`ResponseXSchema.safeParse`); never declare a mirror type.
 - No exact timestamps, no dependence on file order, no row order without `orderBy`.
 

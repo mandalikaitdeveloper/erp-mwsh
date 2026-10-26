@@ -20,7 +20,7 @@ Routes reviewed: 4 PO routes whose service changed (`POST /:slug/approve`, `POST
 - Data exposure (H04): one additive boolean on the PO detail; no Role, rank, or email of other accounts in a response. The 403 message names no other account.
 - Contract (H01, H06): `viewer_can_decide` optional on the shared schema; list responses omit it. Level and dependency maps are data in `@erp/shared`, tested against the registry.
 - Delegation (S14): the permission editor maps are UX only; `PUT /rbac/roles/:id/permissions` still refuses keys the actor does not hold (existing test).
-- Test-only change: `test/setup.ts` seeds legacy approver emails with the system Role in the `_test` database only (lesson L041).
+- Test-only change: `test/setup.ts` seeds legacy approver emails with the system Role in the `_test` database only (lesson L051).
 
 ### Coverage (owasp.md)
 - Idempotency: n/a — approve and correction keep the existing `expected_version` guard; no new posting.

@@ -1,4 +1,4 @@
-# L040 — Bun test hooks do not run a returned Prisma query
+# L050 — Bun test hooks do not run a returned Prisma query
 
 Date: 2026-10-26 · Area: backend · Source: execution · Status: active
 Keywords: bun test, beforeEach, afterEach, prisma, thenable, lazy, cleanup
