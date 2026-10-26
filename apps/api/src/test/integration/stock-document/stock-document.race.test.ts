@@ -83,7 +83,7 @@ describe("postStockDocument — races (AC6, AB2, T07, T08)", () => {
 
         const [posting, save] = await Promise.allSettled([
             postStockDocument(fx.client, body),
-            clientService.update(fx.client.code, { stock_outlet_slugs: [] }, "race@test.local"),
+            clientService.update(fx.client.code, { stock_outlet_codes: [] }, "race@test.local"),
         ]);
 
         expect(save.status).toBe("fulfilled");

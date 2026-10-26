@@ -10,7 +10,7 @@ const client: ResponseIntegrationClientDetailDTO = {
     code: "pos_mandalika", name: "POS Mandalika", domain: null, description: null, scopes: ["integration:stock:write"], status: "ACTIVE",
     active_key_count: 0, last_used_at: null, created_by: "a@test.local", updated_by: null,
     created_at: new Date("2026-10-15T00:00:00Z"), updated_at: new Date("2026-10-15T00:00:00Z"), api_keys: [],
-    stock_outlets: [{ slug: "bsd", code: "BSD", name: "Mandalika BSD" }, { slug: "kemang", code: "MKG", name: "Mandalika Kemang" }],
+    stock_outlets: [{ code: "BSD", name: "Mandalika BSD" }, { code: "MKG", name: "Mandalika Kemang" }],
 };
 
 // FQ03: a component test mocks the feature hook module, the boundary below the component.

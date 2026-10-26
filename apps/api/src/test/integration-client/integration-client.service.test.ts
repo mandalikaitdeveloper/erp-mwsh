@@ -100,7 +100,7 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
         const rows = await prisma.outlet.findMany({ where: { slug: { in: missing.map((key) => `${PREFIX}${key}`) } }, select: { id: true, slug: true } });
         for (const row of rows) outletIds.set(row.slug.slice(PREFIX.length), row.id);
     };
-    const slugs = (...keys: string[]) => keys.map((key) => `${PREFIX}${key}`);
+    const codes = (...keys: string[]) => keys.map((key) => `ICL-${key.toUpperCase()}`);
     const activeCodes = async (code: string) => (await prisma.integrationStockLocation.findMany({
         where: { client: { code }, removed_at: null }, select: { outlet: { select: { code: true } } }, orderBy: { outlet: { code: "asc" } },
     })).map((row) => row.outlet.code);
@@ -115,7 +115,7 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
     });
 
     test("create with two outlets holds both; the detail parses with the detail schema", async () => {
-        const created = await service.create({ name: "POS", code: "it_sl1", scopes: write, stock_outlet_slugs: slugs("mkg", "bsd") }, ACTOR);
+        const created = await service.create({ name: "POS", code: "it_sl1", scopes: write, stock_outlet_codes: codes("mkg", "bsd") }, ACTOR);
 
         expect(created.client.stock_outlets.map((outlet) => outlet.code)).toEqual(["ICL-BSD", "ICL-MKG"]);
         expect(created.outlets).toEqual({ added: ["ICL-BSD", "ICL-MKG"], removed: [] });
@@ -125,11 +125,11 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
     });
 
     test("a save without the field keeps the set; a new set ends the old rows and inserts the new ones", async () => {
-        await service.create({ name: "POS", code: "it_sl2", scopes: write, stock_outlet_slugs: slugs("mkg", "bsd") }, ACTOR);
+        await service.create({ name: "POS", code: "it_sl2", scopes: write, stock_outlet_codes: codes("mkg", "bsd") }, ACTOR);
 
         await service.update("it_sl2", { name: "POS baru" }, ACTOR);
         expect(await activeCodes("it_sl2")).toEqual(["ICL-BSD", "ICL-MKG"]);
-        const changed = await service.update("it_sl2", { stock_outlet_slugs: slugs("bsd", "pvj") }, "other@test.local");
+        const changed = await service.update("it_sl2", { stock_outlet_codes: codes("bsd", "pvj") }, "other@test.local");
 
         expect(changed.outlets).toEqual({ added: ["ICL-PVJ"], removed: ["ICL-MKG"] });
         expect(await activeCodes("it_sl2")).toEqual(["ICL-BSD", "ICL-PVJ"]);
@@ -139,7 +139,7 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
     });
 
     test("removing the scope ends every outlet", async () => {
-        await service.create({ name: "POS", code: "it_sl3", scopes: [...write, "integration:catalog:read"], stock_outlet_slugs: slugs("mkg") }, ACTOR);
+        await service.create({ name: "POS", code: "it_sl3", scopes: [...write, "integration:catalog:read"], stock_outlet_codes: codes("mkg") }, ACTOR);
 
         const changed = await service.update("it_sl3", { scopes: ["integration:catalog:read"] }, ACTOR);
 
@@ -148,10 +148,10 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
     });
 
     test("an outlet held by another client answers 409 with its code and changes nothing (AB10)", async () => {
-        await service.create({ name: "A", code: "it_sl4a", scopes: write, stock_outlet_slugs: slugs("mkg") }, ACTOR);
-        await service.create({ name: "B", code: "it_sl4b", scopes: write, stock_outlet_slugs: slugs("bsd") }, ACTOR);
+        await service.create({ name: "A", code: "it_sl4a", scopes: write, stock_outlet_codes: codes("mkg") }, ACTOR);
+        await service.create({ name: "B", code: "it_sl4b", scopes: write, stock_outlet_codes: codes("bsd") }, ACTOR);
 
-        const attempt = service.update("it_sl4b", { stock_outlet_slugs: slugs("bsd", "mkg") }, ACTOR);
+        const attempt = service.update("it_sl4b", { stock_outlet_codes: codes("bsd", "mkg") }, ACTOR);
 
         await expect(attempt).rejects.toMatchObject({ statusCode: 409, code: "STOCK_LOCATION_ALREADY_ASSIGNED" });
         await expect(attempt).rejects.toThrow("ICL-MKG");
@@ -159,14 +159,14 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
     });
 
     test("an unknown or trashed outlet answers 404; outlets without the scope answer 422; nothing changes", async () => {
-        await service.create({ name: "POS", code: "it_sl5", scopes: write, stock_outlet_slugs: slugs("mkg") }, ACTOR);
+        await service.create({ name: "POS", code: "it_sl5", scopes: write, stock_outlet_codes: codes("mkg") }, ACTOR);
         await prisma.outlet.update({ where: { slug: `${PREFIX}pvj` }, data: { deleted_at: new Date() } });
 
-        await expect(service.update("it_sl5", { stock_outlet_slugs: slugs("mkg", "nope") }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
-        await expect(service.update("it_sl5", { stock_outlet_slugs: slugs("pvj") }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
-        await expect(service.update("it_sl5", { scopes: ["integration:catalog:read"], stock_outlet_slugs: slugs("mkg") }, ACTOR))
+        await expect(service.update("it_sl5", { stock_outlet_codes: codes("mkg", "nope") }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(service.update("it_sl5", { stock_outlet_codes: codes("pvj") }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(service.update("it_sl5", { scopes: ["integration:catalog:read"], stock_outlet_codes: codes("mkg") }, ACTOR))
             .rejects.toMatchObject({ statusCode: 422 });
-        await expect(service.create({ name: "X", code: "it_sl5x", scopes: ["integration:catalog:read"], stock_outlet_slugs: slugs("bsd") }, ACTOR))
+        await expect(service.create({ name: "X", code: "it_sl5x", scopes: ["integration:catalog:read"], stock_outlet_codes: codes("bsd") }, ACTOR))
             .rejects.toMatchObject({ statusCode: 422 });
         expect(await activeCodes("it_sl5")).toEqual(["ICL-MKG"]);
         expect(await prisma.integrationClient.count({ where: { code: "it_sl5x" } })).toBe(0);
@@ -176,9 +176,9 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
         const first = Array.from({ length: 500 }, (_, i) => `a${i}`);
         const second = Array.from({ length: 500 }, (_, i) => `b${i}`);
         await ensureOutlets([...first, ...second]);
-        await service.create({ name: "Big", code: "it_sl6", scopes: write, stock_outlet_slugs: slugs(...first) }, ACTOR);
+        await service.create({ name: "Big", code: "it_sl6", scopes: write, stock_outlet_codes: codes(...first) }, ACTOR);
 
-        const changed = await service.update("it_sl6", { stock_outlet_slugs: slugs(...second) }, "big@test.local");
+        const changed = await service.update("it_sl6", { stock_outlet_codes: codes(...second) }, "big@test.local");
 
         expect(changed.outlets.added).toHaveLength(500);
         expect(changed.outlets.removed).toHaveLength(500);
@@ -187,7 +187,7 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
     }, 60_000);
 
     test("the outlet search lists outlets not in trash with the holding client, paged by code", async () => {
-        await service.create({ name: "POS", code: "it_sl7", scopes: write, stock_outlet_slugs: slugs("mkg") }, ACTOR);
+        await service.create({ name: "POS", code: "it_sl7", scopes: write, stock_outlet_codes: codes("mkg") }, ACTOR);
         await prisma.outlet.update({ where: { slug: `${PREFIX}pvj` }, data: { deleted_at: new Date() } });
 
         const held = await service.stockLocationOptions({ search: "ICL-MKG", page: 1, take: 20 });
@@ -195,12 +195,12 @@ describe("integration-client.service — stock outlets (BR5, AC10, AC16, AC17)",
         const trashed = await service.stockLocationOptions({ search: "ICL-PVJ", page: 1, take: 20 });
         const paged = await service.stockLocationOptions({ search: "ICL-", page: 1, take: 2 });
 
-        expect(held.items).toEqual([{ slug: `${PREFIX}mkg`, code: "ICL-MKG", name: "ICL mkg", assigned_client_code: "it_sl7" }]);
-        expect(free.items).toEqual([{ slug: `${PREFIX}bsd`, code: "ICL-BSD", name: "ICL bsd", assigned_client_code: null }]);
+        expect(held.items).toEqual([{ code: "ICL-MKG", name: "ICL mkg", assigned_client_code: "it_sl7" }]);
+        expect(free.items).toEqual([{ code: "ICL-BSD", name: "ICL bsd", assigned_client_code: null }]);
         expect(trashed.items).toEqual([]);
-        const codes = paged.items.map((item) => item.code);
-        expect(codes).toHaveLength(2);
-        expect(codes).toEqual([...codes].sort());
+        const pagedCodes = paged.items.map((item) => item.code);
+        expect(pagedCodes).toHaveLength(2);
+        expect(pagedCodes).toEqual([...pagedCodes].sort());
         expect(paged.total).toBeGreaterThan(2);
     });
 

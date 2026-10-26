@@ -68,18 +68,21 @@ test("responses are strict: hashes never pass", () => {
   expect(ResponseIntegrationApiKeyCreatedSchema.safeParse({ ...key, api_key: "erp_x", key_hash: "x" }).success).toBe(false);
 });
 
-test("stock_outlet_slugs is optional, 0 to 500 unique trimmed slugs (BR5)", () => {
-  const slugs = (count: number) => Array.from({ length: count }, (_, i) => `outlet-${i}`);
+test("stock_outlet_codes is optional, 0 to 500 unique trimmed outlet codes (BR5)", () => {
+  const codes = (count: number) => Array.from({ length: count }, (_, i) => `OUT-${i}`);
   expect(MAX_INTEGRATION_STOCK_OUTLETS).toBe(500);
-  expect(RequestIntegrationClientSchema.parse(validClient)).not.toHaveProperty("stock_outlet_slugs");
-  expect(RequestIntegrationClientSchema.parse({ ...validClient, stock_outlet_slugs: [] }).stock_outlet_slugs).toEqual([]);
-  expect(RequestIntegrationClientSchema.parse({ ...validClient, stock_outlet_slugs: [" kemang "] }).stock_outlet_slugs).toEqual(["kemang"]);
-  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_slugs: slugs(500) }).success).toBe(true);
-  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_slugs: slugs(501) }).success).toBe(false);
-  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_slugs: ["a", "a"] }).success).toBe(false);
-  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_slugs: [""] }).success).toBe(false);
+  expect(RequestIntegrationClientSchema.parse(validClient)).not.toHaveProperty("stock_outlet_codes");
+  expect(RequestIntegrationClientSchema.parse({ ...validClient, stock_outlet_codes: [] }).stock_outlet_codes).toEqual([]);
+  expect(RequestIntegrationClientSchema.parse({ ...validClient, stock_outlet_codes: [" MKG "] }).stock_outlet_codes).toEqual(["MKG"]);
+  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_codes: codes(500) }).success).toBe(true);
+  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_codes: codes(501) }).success).toBe(false);
+  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_codes: ["MKG", "MKG"] }).success).toBe(false);
+  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_codes: [""] }).success).toBe(false);
+  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, stock_outlet_codes: ["X".repeat(51)] }).success).toBe(false);
   const update = RequestIntegrationClientSchema.omit({ code: true }).partial();
-  expect(update.parse({ stock_outlet_slugs: ["kemang"] })).toEqual({ stock_outlet_slugs: ["kemang"] });
+  expect(update.parse({ stock_outlet_codes: ["MKG"] })).toEqual({ stock_outlet_codes: ["MKG"] });
+  // The slug field of the first draft is gone: it is stripped like any unknown key.
+  expect(update.parse({ stock_outlet_slugs: ["kemang"] })).toEqual({});
 });
 
 test("the detail response adds stock_outlets and stays strict; the list item does not carry it", () => {
@@ -88,10 +91,11 @@ test("the detail response adds stock_outlets and stays strict; the list item doe
     active_key_count: 0, last_used_at: null, created_by: "a@test.local", updated_by: null,
     created_at: "2026-10-15T00:00:00.000Z", updated_at: "2026-10-15T00:00:00.000Z", api_keys: [],
   };
-  const outlet = { slug: "kemang", code: "MKG", name: "Mandalika Kemang" };
+  const outlet = { code: "MKG", name: "Mandalika Kemang" };
   expect(ResponseIntegrationClientDetailSchema.safeParse({ ...client, stock_outlets: [outlet] }).success).toBe(true);
   expect(ResponseIntegrationClientDetailSchema.safeParse(client).success).toBe(false);
   expect(ResponseIntegrationClientDetailSchema.safeParse({ ...client, stock_outlets: [{ ...outlet, id: "x" }] }).success).toBe(false);
+  expect(ResponseIntegrationClientDetailSchema.safeParse({ ...client, stock_outlets: [{ ...outlet, slug: "kemang" }] }).success).toBe(false);
   expect(ResponseIntegrationClientSchema.safeParse({ ...client, stock_outlets: [outlet] }).success).toBe(false);
 });
 
@@ -101,7 +105,7 @@ test("the outlet option search pages by 20 with take at most 100 (D10, FD04)", (
   expect(Q.parse({ search: " kem ", page: "2", take: "100" })).toEqual({ search: "kem", page: 2, take: 100 });
   expect(Q.safeParse({ take: "101" }).success).toBe(false);
   expect(Q.safeParse({ search: "x".repeat(101) }).success).toBe(false);
-  const option = { slug: "kemang", code: "MKG", name: "Mandalika Kemang", assigned_client_code: null };
+  const option = { code: "MKG", name: "Mandalika Kemang", assigned_client_code: null };
   expect(ResponseIntegrationStockLocationOptionSchema.safeParse(option).success).toBe(true);
   expect(ResponseIntegrationStockLocationOptionSchema.safeParse({ ...option, assigned_client_code: "pos_uji" }).success).toBe(true);
   expect(ResponseIntegrationStockLocationOptionSchema.safeParse({ ...option, id: "x" }).success).toBe(false);

@@ -177,6 +177,20 @@ export const update = async (
     if (!existing) throw new NotFoundError("Outlet tidak ditemukan");
     try {
         const updated = await prisma.$transaction(async (tx) => {
+            // BR20: the outlet code is the integration key. The row lock serializes a code change with a client save.
+            const [locked] = await tx.$queryRaw<Array<{ code: string }>>`
+                SELECT code FROM outlets WHERE id = ${existing.id} FOR UPDATE
+            `;
+            if (!locked) throw new NotFoundError("Outlet tidak ditemukan");
+            if (data.code != null && data.code !== locked.code) {
+                const assigned = await tx.integrationStockLocation.count({ where: { outlet_id: existing.id, removed_at: null } });
+                if (assigned > 0) {
+                    throw new ConflictError(
+                        "Kode outlet terkunci selama outlet dipakai client integrasi untuk dokumen stok",
+                        "OUTLET_CODE_LOCKED_BY_INTEGRATION",
+                    );
+                }
+            }
             if (data.supply_warehouse_slugs !== undefined) {
                 const warehouseIds = await resolveSupplyWarehouses(tx, data.supply_warehouse_slugs);
                 await tx.outletWarehouse.deleteMany({ where: { outlet_id: existing.id } });

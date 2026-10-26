@@ -27,7 +27,7 @@ interface Props {
 
 const STOCK_WRITE_SCOPE = "integration:stock:write";
 const EMPTY: IntegrationClientFormValues = {
-    code: "", name: "", domain: "", description: "", scopes: ["integration:catalog:read"], stock_outlet_slugs: [],
+    code: "", name: "", domain: "", description: "", scopes: ["integration:catalog:read"], stock_outlet_codes: [],
 };
 
 export function IntegrationClientFormDialog({ client, open, onOpenChange }: Props) {
@@ -42,7 +42,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
         if (open && !wasOpen.current) {
             form.reset(client ? {
                 code: client.code, name: client.name, domain: client.domain ?? "", description: client.description ?? "", scopes: client.scopes,
-                stock_outlet_slugs: client.stock_outlets.map((outlet) => outlet.slug),
+                stock_outlet_codes: client.stock_outlets.map((outlet) => outlet.code),
             } : EMPTY);
         }
         wasOpen.current = open;
@@ -61,7 +61,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
         } catch (error) {
             if (handleApiFormError(error, form.setError)) return;
             const outletMessage = stockOutletErrorMessage(error);
-            if (outletMessage) form.setError("stock_outlet_slugs", { type: "server", message: outletMessage });
+            if (outletMessage) form.setError("stock_outlet_codes", { type: "server", message: outletMessage });
             else form.setError("root", { type: "server", message: formErrorMessage(error) });
         }
     };
@@ -97,7 +97,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                                             onCheckedChange={(checked) => {
                                                 field.onChange(checked === true ? [...field.value, scope] : field.value.filter((s) => s !== scope));
                                                 // Unticking the stock write scope clears the outlet chips (ui.md).
-                                                if (scope === STOCK_WRITE_SCOPE && checked !== true) form.setValue("stock_outlet_slugs", []);
+                                                if (scope === STOCK_WRITE_SCOPE && checked !== true) form.setValue("stock_outlet_codes", []);
                                             }}
                                         />
                                         <Label htmlFor={`scope-${scope}`} className="flex flex-col items-start gap-0.5 text-sm font-bold text-foreground">
@@ -113,7 +113,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                     {scopes.includes(STOCK_WRITE_SCOPE) && (
                         <Controller
                             control={form.control}
-                            name="stock_outlet_slugs"
+                            name="stock_outlet_codes"
                             render={({ field, fieldState }) => (
                                 <StockOutletPicker
                                     value={field.value}

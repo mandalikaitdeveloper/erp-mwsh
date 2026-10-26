@@ -78,7 +78,7 @@ export function IntegrationClientDetail({ code }: { code: string }) {
                             {client.stock_outlets.length > 0 ? (
                                 <div className="mt-1 flex flex-wrap gap-1">
                                     {client.stock_outlets.map((outlet) => (
-                                        <span key={outlet.slug} className={cn(pill, "border-border bg-muted text-foreground")}>{outlet.code}</span>
+                                        <span key={outlet.code} className={cn(pill, "border-border bg-muted text-foreground")}>{outlet.code}</span>
                                     ))}
                                 </div>
                             ) : (

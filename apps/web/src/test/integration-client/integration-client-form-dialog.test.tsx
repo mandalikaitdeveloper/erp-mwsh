@@ -26,7 +26,7 @@ const baseClient: ResponseIntegrationClientDetailDTO = {
     created_at: new Date("2026-10-15T00:00:00Z"), updated_at: new Date("2026-10-15T00:00:00Z"), api_keys: [], stock_outlets: [],
 };
 const stockClient: ResponseIntegrationClientDetailDTO = {
-    ...baseClient, scopes: ["integration:stock:write"], stock_outlets: [{ slug: "kemang", code: "MKG", name: "Mandalika Kemang" }],
+    ...baseClient, scopes: ["integration:stock:write"], stock_outlets: [{ code: "MKG", name: "Mandalika Kemang" }],
 };
 
 function renderDialog(client: ResponseIntegrationClientDetailDTO) {
@@ -67,8 +67,8 @@ describe("IntegrationClientFormDialog (review M8)", () => {
 
     test("the outlet picker shows only while the stock write scope is ticked; it loads the first 20 results", async () => {
         optionsMock.mockResolvedValue({ items: [
-            { slug: "kemang", code: "MKG", name: "Mandalika Kemang", assigned_client_code: null },
-            { slug: "bsd", code: "BSD", name: "Mandalika BSD", assigned_client_code: "pos_uji" },
+            { code: "MKG", name: "Mandalika Kemang", assigned_client_code: null },
+            { code: "BSD", name: "Mandalika BSD", assigned_client_code: "pos_uji" },
         ], total: 2, page: 1, take: 20 });
         renderDialog(baseClient);
 
@@ -85,7 +85,7 @@ describe("IntegrationClientFormDialog (review M8)", () => {
 
     test("a failed outlet search shows an error with a retry, not an empty result", async () => {
         optionsMock.mockRejectedValueOnce(new ApiClientError(500, "Request gagal (500)", null));
-        optionsMock.mockResolvedValueOnce({ items: [{ slug: "kemang", code: "MKG", name: "Mandalika Kemang", assigned_client_code: null }], total: 1, page: 1, take: 20 });
+        optionsMock.mockResolvedValueOnce({ items: [{ code: "MKG", name: "Mandalika Kemang", assigned_client_code: null }], total: 1, page: 1, take: 20 });
         renderDialog(stockClient);
 
         fireEvent.click(screen.getByRole("combobox", { name: /Outlet stok/ }));
@@ -116,6 +116,6 @@ describe("IntegrationClientFormDialog (review M8)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => expect(screen.getByText("Outlet sudah dipakai client lain: MKG")).toBeTruthy());
-        expect(updateMock.mock.calls[0]?.[1]).toMatchObject({ stock_outlet_slugs: ["kemang"] });
+        expect(updateMock.mock.calls[0]?.[1]).toMatchObject({ stock_outlet_codes: ["MKG"] });
     });
 });

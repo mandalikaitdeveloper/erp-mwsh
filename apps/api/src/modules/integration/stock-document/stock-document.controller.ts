@@ -22,7 +22,7 @@ export const postHandler = async (c: Context) => {
         await logActivityFor(
             `integration:${client.code}`,
             "CREATE",
-            `Dokumen stok ${body.kind} ${body.document_id} di outlet ${body.location.slug} (${body.lines.length} baris)`,
+            `Dokumen stok ${body.kind} ${body.document_id} di outlet ${body.location.code} (${body.lines.length} baris)`,
         );
     }
     return sendSuccess(c, result, 200);

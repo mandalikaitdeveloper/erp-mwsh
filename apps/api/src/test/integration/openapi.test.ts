@@ -122,6 +122,9 @@ test("stock document operation documents the key header, the body limits, and ev
     expect(body.properties?.lines).toMatchObject({ minItems: 1, maxItems: 200 });
     expect(body.properties?.lines?.items?.required).toEqual(["movement_id", "fg_code", "qty"]);
     expect(body.properties?.location?.properties?.type?.const).toBe("outlet");
+    // The outlet code is the key of a stock document, not the slug (user decision 2026-10-26).
+    expect(Object.keys(body.properties?.location?.properties ?? {})).toEqual(["type", "code"]);
+    expect(body.properties?.location?.required).toEqual(["type", "code"]);
     const result = doc.components.schemas.IntegrationStockDocumentResult as Node;
     expect(result.additionalProperties).toBe(false);
     expect(result.required).toEqual(["document_id", "status", "movement_ids"]);
@@ -147,6 +150,7 @@ test("stock document texts name the plan-2 rules: client outlet, sign per kind, 
     expect(op.responses["422"].description).toContain("tanda qty");
     expect(op.responses["422"].description).toContain("6 bulan");
     expect(body.properties?.location?.description).toContain("diatur untuk client ini");
+    expect(body.properties?.location?.description).toContain("code outlet");
     expect(body.properties?.occurred_at?.description).toContain("24 jam");
     expect(body.properties?.lines?.description).toContain("tanda");
 });

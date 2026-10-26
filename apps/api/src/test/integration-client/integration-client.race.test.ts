@@ -48,8 +48,8 @@ describe("integration-client.service — parallel saves (AC11, D14)", () => {
         await lockTaken;
 
         const saves = [
-            service.update(client.code, { stock_outlet_slugs: [`${PREFIX}mkg`] }, ACTOR),
-            service.update(client.code, { stock_outlet_slugs: [`${PREFIX}bsd`] }, ACTOR),
+            service.update(client.code, { stock_outlet_codes: ["ICR-MKG"] }, ACTOR),
+            service.update(client.code, { stock_outlet_codes: ["ICR-BSD"] }, ACTOR),
         ];
         await waitUntil(async () => (await lockWaiters()) >= 2);
         release();
@@ -81,7 +81,7 @@ describe("integration-client.service — parallel saves (AC11, D14)", () => {
         }, { timeout: 20_000 });
         await lockTaken;
 
-        const saves = [first, second].map((client) => service.update(client.code, { stock_outlet_slugs: [`${PREFIX}pvj`] }, ACTOR));
+        const saves = [first, second].map((client) => service.update(client.code, { stock_outlet_codes: ["ICR-PVJ"] }, ACTOR));
         await waitUntil(async () => (await lockWaiters()) >= 2);
         release();
         await holder;
@@ -108,7 +108,7 @@ describe("integration-client.service — parallel saves (AC11, D14)", () => {
         }, { timeout: 20_000 });
         await deletedInHolder;
 
-        const save = service.update(client.code, { stock_outlet_slugs: [`${PREFIX}gone`] }, ACTOR);
+        const save = service.update(client.code, { stock_outlet_codes: ["ICR-GONE"] }, ACTOR);
         await waitUntil(async () => (await lockWaiters()) >= 1);
         release();
         await holder;

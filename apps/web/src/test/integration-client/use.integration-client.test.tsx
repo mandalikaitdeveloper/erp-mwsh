@@ -78,7 +78,7 @@ describe("useIntegrationStockLocationOptions", () => {
     });
 
     test("an open picker reads the options with its params", async () => {
-        const item = { slug: "kemang", code: "MKG", name: "Kemang", assigned_client_code: null };
+        const item = { code: "MKG", name: "Kemang", assigned_client_code: null };
         optionsMock.mockResolvedValue({ items: [item], total: 1, page: 1, take: 20 });
         const { wrapper } = setup();
         const params = { search: "kem", page: 1, take: 20 };

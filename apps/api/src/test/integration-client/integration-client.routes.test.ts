@@ -136,12 +136,12 @@ describe("integration-client routes — stock outlets (BR5, BR18, AB12)", () => 
 
     test("create and update answer with stock_outlets and write one summary log row with counts and codes", async () => {
         const created = await post("", manageToken, {
-            code: "it_rsl", name: "POS", scopes: ["integration:stock:write"], stock_outlet_slugs: [`${PREFIX}mkg`],
+            code: "it_rsl", name: "POS", scopes: ["integration:stock:write"], stock_outlet_codes: ["ICR2-MKG"],
         });
         expect(created.status).toBe(201);
         expect(ResponseIntegrationClientDetailSchema.safeParse(((await created.json()) as { data: unknown }).data).success).toBe(true);
 
-        const updated = await put("/it_rsl", manageToken, { stock_outlet_slugs: [`${PREFIX}bsd`] });
+        const updated = await put("/it_rsl", manageToken, { stock_outlet_codes: ["ICR2-BSD"] });
 
         expect(updated.status).toBe(200);
         const data = ResponseIntegrationClientDetailSchema.parse(((await updated.json()) as { data: unknown }).data);
@@ -156,10 +156,10 @@ describe("integration-client routes — stock outlets (BR5, BR18, AB12)", () => 
         await prisma.outlet.createMany({ data: ["A", "B"].flatMap((side) => [1, 2, 3, 4, 5].map((index) => ({
             slug: `${PREFIX}${side.toLowerCase()}${index}`, code: long(side, index), name: `${side}${index}`,
         }))) });
-        const slugs = (side: string) => [1, 2, 3, 4, 5].map((index) => `${PREFIX}${side}${index}`);
-        expect((await post("", manageToken, { code: "it_rsl_long", name: "POS", scopes: ["integration:stock:write"], stock_outlet_slugs: slugs("a") })).status).toBe(201);
+        const codes = (side: string) => [1, 2, 3, 4, 5].map((index) => long(side, index));
+        expect((await post("", manageToken, { code: "it_rsl_long", name: "POS", scopes: ["integration:stock:write"], stock_outlet_codes: codes("A") })).status).toBe(201);
 
-        expect((await put("/it_rsl_long", manageToken, { stock_outlet_slugs: slugs("b") })).status).toBe(200);
+        expect((await put("/it_rsl_long", manageToken, { stock_outlet_codes: codes("B") })).status).toBe(200);
 
         const rows = await logs("it_rsl_long");
         expect(rows[1]!.description).toContain("outlet stok +5 -5");
@@ -167,11 +167,11 @@ describe("integration-client routes — stock outlets (BR5, BR18, AB12)", () => 
     });
 
     test("a save of the outlets needs manage: PUT answers 401 and 403 for read-only, and the outlets stay", async () => {
-        expect((await post("", manageToken, { code: "it_rsl_auth", name: "POS", scopes: ["integration:stock:write"], stock_outlet_slugs: [`${PREFIX}mkg`] })).status).toBe(201);
-        const body = JSON.stringify({ stock_outlet_slugs: [`${PREFIX}bsd`] });
+        expect((await post("", manageToken, { code: "it_rsl_auth", name: "POS", scopes: ["integration:stock:write"], stock_outlet_codes: ["ICR2-MKG"] })).status).toBe(201);
+        const body = JSON.stringify({ stock_outlet_codes: ["ICR2-BSD"] });
 
         expect((await app.request(`${BASE}/it_rsl_auth`, { method: "PUT", headers: { "Content-Type": "application/json" }, body })).status).toBe(401);
-        expect((await put("/it_rsl_auth", readToken, { stock_outlet_slugs: [`${PREFIX}bsd`] })).status).toBe(403);
+        expect((await put("/it_rsl_auth", readToken, { stock_outlet_codes: ["ICR2-BSD"] })).status).toBe(403);
 
         const active = await prisma.integrationStockLocation.findMany({
             where: { client: { code: "it_rsl_auth" }, removed_at: null }, select: { outlet: { select: { code: true } } },
@@ -180,11 +180,11 @@ describe("integration-client routes — stock outlets (BR5, BR18, AB12)", () => 
     });
 
     test("a failed save answers 409 and writes no log row", async () => {
-        expect((await post("", manageToken, { code: "it_rsl_a", name: "POS A", scopes: ["integration:stock:write"], stock_outlet_slugs: [`${PREFIX}mkg`] })).status).toBe(201);
+        expect((await post("", manageToken, { code: "it_rsl_a", name: "POS A", scopes: ["integration:stock:write"], stock_outlet_codes: ["ICR2-MKG"] })).status).toBe(201);
         expect((await post("", manageToken, { code: "it_rsl_b", name: "POS B", scopes: ["integration:stock:write"] })).status).toBe(201);
         await prisma.loggingActivity.deleteMany({ where: { email: "ic-manage@test.local" } });
 
-        const res = await put("/it_rsl_b", manageToken, { stock_outlet_slugs: [`${PREFIX}mkg`] });
+        const res = await put("/it_rsl_b", manageToken, { stock_outlet_codes: ["ICR2-MKG"] });
 
         expect(res.status).toBe(409);
         expect(((await res.json()) as { code: string }).code).toBe("STOCK_LOCATION_ALREADY_ASSIGNED");

@@ -7,9 +7,10 @@ import { createIntegrationClientWithKey } from "../integration.fixture.js";
 export const FIXED_NOW = new Date("2026-11-03T00:00:00+07:00");
 
 export const ISD = {
-    outletSlug: "isd-outlet",
-    otherOutletSlug: "isd-outlet-2",
-    trashedOutletSlug: "isd-outlet-trash",
+    // Outlets are keyed by their code in the integration contract (user decision 2026-10-26).
+    outletCode: "ISD-OUT",
+    otherOutletCode: "ISD-OUT-2",
+    trashedOutletCode: "ISD-OUT-T",
     fg: ["ISD-FG-1", "ISD-FG-2", "ISD-FG-3", "ISD-FG-4"] as const,
     trashedFg: "ISD-FG-T",
     clientCode: "isd_pos",
@@ -41,9 +42,9 @@ export async function cleanupStockDocumentFixture(): Promise<void> {
 
 export async function createStockDocumentFixture(): Promise<IsdFixture> {
     await cleanupStockDocumentFixture();
-    const outlet = await prisma.outlet.create({ data: { slug: ISD.outletSlug, code: "ISD-OUT", name: "ISD Outlet" } });
-    const otherOutlet = await prisma.outlet.create({ data: { slug: ISD.otherOutletSlug, code: "ISD-OUT-2", name: "ISD Outlet 2" } });
-    await prisma.outlet.create({ data: { slug: ISD.trashedOutletSlug, code: "ISD-OUT-T", name: "ISD Trash", deleted_at: new Date() } });
+    const outlet = await prisma.outlet.create({ data: { slug: "isd-outlet", code: ISD.outletCode, name: "ISD Outlet" } });
+    const otherOutlet = await prisma.outlet.create({ data: { slug: "isd-outlet-2", code: ISD.otherOutletCode, name: "ISD Outlet 2" } });
+    await prisma.outlet.create({ data: { slug: "isd-outlet-trash", code: ISD.trashedOutletCode, name: "ISD Trash", deleted_at: new Date() } });
     const fgIds = new Map<string, string>();
     for (const code of [...ISD.fg, ISD.trashedFg]) {
         const fg = await prisma.finishGood.create({
@@ -74,7 +75,7 @@ export const stockLine = (fg_code: string, qty: number, movement_id: string = cr
 export const rawStockDocument = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
     document_id: crypto.randomUUID(),
     kind: "sale",
-    location: { type: "outlet", slug: ISD.outletSlug },
+    location: { type: "outlet", code: ISD.outletCode },
     occurred_at: "2026-11-02T10:00:00+07:00",
     lines: [stockLine(ISD.fg[0], -1)],
     ...overrides,

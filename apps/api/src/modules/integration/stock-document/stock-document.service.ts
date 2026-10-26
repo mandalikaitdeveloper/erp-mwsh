@@ -35,8 +35,19 @@ const canonical = (value: unknown): unknown => {
     return Object.fromEntries(Object.keys(record).sort().map((key) => [key, canonical(record[key])]));
 };
 
+// A UUID is case-insensitive (the columns are uuid): hash the ids in lowercase, so a retry in another case replays.
+const hashInputOf = (body: RequestIntegrationStockDocumentDTO): RequestIntegrationStockDocumentDTO => ({
+    ...body,
+    document_id: body.document_id.toLowerCase(),
+    lines: body.lines.map((line) => ({
+        ...line,
+        movement_id: line.movement_id.toLowerCase(),
+        ...(line.refund_of_movement_id ? { refund_of_movement_id: line.refund_of_movement_id.toLowerCase() } : {}),
+    })),
+});
+
 const requestHashOf = (body: RequestIntegrationStockDocumentDTO): string =>
-    createHash("sha256").update(JSON.stringify(canonical(body))).digest("hex");
+    createHash("sha256").update(JSON.stringify(canonical(hashInputOf(body)))).digest("hex");
 
 const JAKARTA_MONTH = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit" });
 
@@ -92,13 +103,16 @@ async function findReplay(
     return { document_id: body.document_id, status: "replayed", movement_ids };
 }
 
-// BR4: the outlet exists, is not in trash, and is set on this client (plan 2: 422, not 404, S05 exception).
+// BR4: the outlet code exists, is not in trash, and is set on this client (plan 2: 422, not 404, S05 exception).
+// One message for every refusal, so a client cannot tell an outlet of another client from an unknown one (S05).
 // The outlet share lock comes before any FG lock (lib/stock-ledger.ts lock order, level 2).
-async function resolveClientOutletId(tx: Prisma.TransactionClient, clientId: string, slug: string): Promise<string> {
-    const outlet = await tx.outlet.findFirst({ where: { slug, deleted_at: null }, select: { id: true } });
-    if (!outlet) throw invalid([issue(["location", "slug"], "Outlet tidak dikenal atau sudah dihapus")]);
+const outletRefused = () => invalid([issue(["location", "code"], "Outlet tidak dikenal atau tidak diatur untuk client ini")]);
+
+async function resolveClientOutletId(tx: Prisma.TransactionClient, clientId: string, code: string): Promise<string> {
+    const outlet = await tx.outlet.findFirst({ where: { code, deleted_at: null }, select: { id: true } });
+    if (!outlet) throw outletRefused();
     const owners = await lockOutletsForStockWrite(tx, [outlet.id]);
-    if (owners.get(outlet.id) !== clientId) throw invalid([issue(["location", "slug"], "Outlet tidak diatur untuk client ini")]);
+    if (owners.get(outlet.id) !== clientId) throw outletRefused();
     return outlet.id;
 }
 
@@ -139,7 +153,7 @@ async function applyStockDocument(
     const concurrent = await findReplay(tx, client.id, body, requestHash);
     if (concurrent) return concurrent;
 
-    const outletId = await resolveClientOutletId(tx, client.id, body.location.slug);
+    const outletId = await resolveClientOutletId(tx, client.id, body.location.code);
     assertLineSigns(body.kind, body.lines);
     const occurredAt = new Date(body.occurred_at);
     const periodMonth = resolvePeriodMonth(occurredAt, new Date());

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IntegrationStockDocumentKindEnumSchema } from "../../enums.js";
+import { integrationOutletCode } from "../catalog/catalog.schema.js";
 
 // Limits of one document (docs/modules/integration/stock-document/README.md BR16).
 export const INTEGRATION_STOCK_DOCUMENT_MAX_LINES = 200;
@@ -26,10 +27,10 @@ const SourceSchema = z.object({
   actor: text("source.actor", 100).optional(),
 });
 
-// Plan 1 accepts only an outlet; a warehouse document answers 422 (BR4).
+// Only an outlet; a warehouse document answers 422 (BR4). The outlet code is the key, not the slug.
 const LocationSchema = z.object({
   type: z.literal("outlet", "location.type harus outlet"),
-  slug: text("location.slug", 255),
+  code: integrationOutletCode("location.code"),
 });
 
 const RefSchema = z.object({

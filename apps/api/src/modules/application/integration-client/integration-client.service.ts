@@ -63,7 +63,7 @@ const toClientDTO = (row: ClientRow): ResponseIntegrationClientDTO => {
 
 // Outlets of a client (docs/modules/integration/stock-document BR5, flow.md → Plan 2: outlets of a client).
 const STOCK_WRITE_SCOPE = "integration:stock:write";
-const OUTLET_SELECT = { slug: true, code: true, name: true } satisfies Prisma.OutletSelect;
+const OUTLET_SELECT = { code: true, name: true } satisfies Prisma.OutletSelect;
 type OutletChanges = { added: string[]; removed: string[] };
 export type IntegrationClientSaveResult = { client: ResponseIntegrationClientDetailDTO; outlets: OutletChanges };
 
@@ -85,26 +85,26 @@ async function applyStockOutlets(
     tx: Prisma.TransactionClient,
     clientId: string,
     scopes: string[],
-    requestedSlugs: string[] | undefined,
+    requestedCodes: string[] | undefined,
     actorEmail: string,
 ): Promise<OutletChanges> {
     const hasScope = scopes.includes(STOCK_WRITE_SCOPE);
-    if (!hasScope && requestedSlugs && requestedSlugs.length > 0) {
+    if (!hasScope && requestedCodes && requestedCodes.length > 0) {
         throw new ValidationError("Validasi gagal", [
-            { code: "custom", path: ["stock_outlet_slugs"], message: "Outlet stok butuh scope Dokumen stok (tulis)" },
+            { code: "custom", path: ["stock_outlet_codes"], message: "Outlet stok butuh scope Dokumen stok (tulis)" },
         ]);
     }
     const current = await tx.integrationStockLocation.findMany({
         where: { client_id: clientId, removed_at: null },
-        select: { outlet_id: true, outlet: { select: { slug: true } } },
+        select: { outlet_id: true, outlet: { select: { code: true } } },
     });
-    const currentSlugs = current.map((row) => row.outlet.slug);
-    const desiredSlugs = !hasScope ? [] : requestedSlugs ?? currentSlugs;
+    const currentCodes = current.map((row) => row.outlet.code);
+    const desiredCodes = !hasScope ? [] : requestedCodes ?? currentCodes;
 
-    const desired = desiredSlugs.length > 0
-        ? await tx.outlet.findMany({ where: { slug: { in: desiredSlugs } }, select: { id: true, slug: true } })
+    const desired = desiredCodes.length > 0
+        ? await tx.outlet.findMany({ where: { code: { in: desiredCodes } }, select: { id: true, code: true } })
         : [];
-    const unknown = desiredSlugs.filter((slug) => !desired.some((outlet) => outlet.slug === slug));
+    const unknown = desiredCodes.filter((code) => !desired.some((outlet) => outlet.code === code));
     if (unknown.length > 0) throw new NotFoundError(`Outlet tidak ditemukan: ${unknown.slice(0, 5).join(", ")}`);
 
     const currentIds = new Set(current.map((row) => row.outlet_id));
@@ -117,11 +117,12 @@ async function applyStockOutlets(
         SELECT id, code, deleted_at FROM outlets WHERE id IN (${Prisma.join([...addedIds, ...removedIds])}) ORDER BY id FOR UPDATE
     `;
     const codeById = new Map(locked.map((row) => [row.id, row.code]));
-    // Outlet clean may delete a trashed outlet between the read above and this lock: the lock then skips its row.
-    const gone = addedIds.filter((id) => !codeById.has(id));
+    // Between the read above and this lock, outlet clean may delete a trashed outlet (the lock skips its row)
+    // or an outlet update may change its code (BR20). Either way the requested code no longer names that outlet.
+    const desiredCodeById = new Map(desired.map((outlet) => [outlet.id, outlet.code]));
+    const gone = addedIds.filter((id) => codeById.get(id) !== desiredCodeById.get(id));
     if (gone.length > 0) {
-        const slugById = new Map(desired.map((outlet) => [outlet.id, outlet.slug]));
-        throw new NotFoundError(`Outlet tidak ditemukan: ${gone.map((id) => slugById.get(id)).slice(0, 5).join(", ")}`);
+        throw new NotFoundError(`Outlet tidak ditemukan: ${gone.map((id) => desiredCodeById.get(id)).slice(0, 5).join(", ")}`);
     }
     const trashed = locked.filter((row) => addedIds.includes(row.id) && row.deleted_at !== null);
     if (trashed.length > 0) throw new NotFoundError(`Outlet sudah dihapus: ${trashed.map((row) => row.code).slice(0, 5).join(", ")}`);
@@ -199,7 +200,7 @@ export const create = async (data: RequestIntegrationClientDTO, actorEmail: stri
                 },
                 include: CLIENT_INCLUDE,
             });
-            const outlets = await applyStockOutlets(tx, row.id, scopes, data.stock_outlet_slugs, actorEmail);
+            const outlets = await applyStockOutlets(tx, row.id, scopes, data.stock_outlet_codes, actorEmail);
             return { client: await toClientDetailDTO(tx, row), outlets };
         });
     } catch (error) {
@@ -218,7 +219,7 @@ export const update = async (code: string, data: UpdateIntegrationClientInput, a
             `;
             if (!locked) throw new NotFoundError(NOT_FOUND);
             const scopes = data.scopes !== undefined ? [...new Set(data.scopes)] : locked.scopes;
-            const outlets = await applyStockOutlets(tx, locked.id, scopes, data.stock_outlet_slugs, actorEmail);
+            const outlets = await applyStockOutlets(tx, locked.id, scopes, data.stock_outlet_codes, actorEmail);
             const row = await tx.integrationClient.update({
                 where: { id: locked.id },
                 data: {
@@ -270,21 +271,21 @@ export const stockLocationOptions = async (
         prisma.outlet.count({ where }),
     ]);
     const items = rows.map((row) => ({
-        slug: row.slug, code: row.code, name: row.name,
+        code: row.code, name: row.name,
         assigned_client_code: row.integration_stock_locations[0]?.client.code ?? null,
     }));
     return { items, total, page: query.page, take, query };
 };
 
 export type StockLocationPreflightRow = {
-    outlet_code: string; outlet_slug: string; client_code: string; last_document_at: Date; last_document_id: string;
+    outlet_code: string; client_code: string; last_document_at: Date; last_document_id: string;
 };
 
 // Deploy of plan 2 (flow.md): per outlet with documents, every client that posted there, latest first. Read only.
 export const stockLocationPreflight = async (): Promise<StockLocationPreflightRow[]> => {
     const rows = await prisma.$queryRaw<StockLocationPreflightRow[]>`
         SELECT DISTINCT ON (d.outlet_id, d.client_id)
-               o.code AS outlet_code, o.slug AS outlet_slug, c.code AS client_code,
+               o.code AS outlet_code, c.code AS client_code,
                d.created_at AS last_document_at, d.id AS last_document_id
         FROM integration_stock_documents d
         JOIN outlets o ON o.id = d.outlet_id

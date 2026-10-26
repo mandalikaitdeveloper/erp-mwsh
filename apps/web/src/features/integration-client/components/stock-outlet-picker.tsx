@@ -14,7 +14,8 @@ import { useIntegrationStockLocationOptions } from "../use.integration-client";
 
 type StockOutletPickerProps = {
     value: string[];
-    onChange: (slugs: string[]) => void;
+    // Outlet codes: the code is the integration key of an outlet (BR20).
+    onChange: (codes: string[]) => void;
     // The edited client; its own outlets stay selectable. null for a new client.
     clientCode: string | null;
     // Chip labels of the outlets the client holds now (detail answer).
@@ -29,7 +30,7 @@ export function StockOutletPicker({ value, onChange, clientCode, initialOutlets,
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState("");
     const debounced = useDebounce(search, 300);
-    const [labels, setLabels] = useState(() => new Map(initialOutlets.map((outlet) => [outlet.slug, outlet])));
+    const [labels, setLabels] = useState(() => new Map(initialOutlets.map((outlet) => [outlet.code, outlet])));
     const { options, isLoading, isError, refetch } = useIntegrationStockLocationOptions(
         open ? { search: debounced.trim() || undefined, page: 1, take: 20 } : null,
     );
@@ -37,12 +38,12 @@ export function StockOutletPicker({ value, onChange, clientCode, initialOutlets,
     const isTaken = (option: ResponseIntegrationStockLocationOptionDTO) =>
         option.assigned_client_code !== null && option.assigned_client_code !== clientCode;
     const toggle = (option: ResponseIntegrationStockLocationOptionDTO) => {
-        if (value.includes(option.slug)) {
-            onChange(value.filter((slug) => slug !== option.slug));
+        if (value.includes(option.code)) {
+            onChange(value.filter((code) => code !== option.code));
             return;
         }
-        setLabels((current) => new Map(current).set(option.slug, option));
-        onChange([...value, option.slug]);
+        setLabels((current) => new Map(current).set(option.code, option));
+        onChange([...value, option.code]);
     };
 
     return (
@@ -76,8 +77,8 @@ export function StockOutletPicker({ value, onChange, clientCode, initialOutlets,
                             {!isLoading && !isError && <CommandEmpty>Outlet tidak ditemukan</CommandEmpty>}
                             <CommandGroup>
                                 {options.map((option) => (
-                                    <CommandItem key={option.slug} value={option.slug} disabled={isTaken(option)} onSelect={() => toggle(option)}>
-                                        <Check className={cn("size-4", value.includes(option.slug) ? "opacity-100" : "opacity-0")} aria-hidden />
+                                    <CommandItem key={option.code} value={option.code} disabled={isTaken(option)} onSelect={() => toggle(option)}>
+                                        <Check className={cn("size-4", value.includes(option.code) ? "opacity-100" : "opacity-0")} aria-hidden />
                                         <span>{outletLabel(option)}</span>
                                         {isTaken(option) && (
                                             <span className="ml-auto text-[11px] text-muted-foreground">dipakai: {option.assigned_client_code}</span>
@@ -91,18 +92,18 @@ export function StockOutletPicker({ value, onChange, clientCode, initialOutlets,
             </Popover>
             {value.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                    {value.map((slug) => {
-                        const outlet = labels.get(slug);
+                    {value.map((code) => {
+                        const outlet = labels.get(code);
                         return (
-                            <Badge key={slug} variant="secondary" className="gap-1 rounded-sm px-2 py-0.5 font-medium">
-                                <span>{outlet ? outletLabel(outlet) : slug}</span>
+                            <Badge key={code} variant="secondary" className="gap-1 rounded-sm px-2 py-0.5 font-medium">
+                                <span>{outlet ? outletLabel(outlet) : code}</span>
                                 <Button
                                     type="button"
                                     variant="ghost"
                                     size="icon"
                                     className="size-4 p-0"
-                                    aria-label={`Hapus ${outlet?.code ?? slug}`}
-                                    onClick={() => onChange(value.filter((item) => item !== slug))}
+                                    aria-label={`Hapus ${code}`}
+                                    onClick={() => onChange(value.filter((item) => item !== code))}
                                 >
                                     <X className="size-3" aria-hidden />
                                 </Button>

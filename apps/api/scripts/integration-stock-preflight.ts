@@ -11,7 +11,7 @@ if (rows.length === 0) {
     console.log("No outlet has stock documents.");
 } else {
     console.table(rows.map((row) => ({
-        outlet: `${row.outlet_code} (${row.outlet_slug})`,
+        outlet: row.outlet_code,
         client: row.client_code,
         last_document_at: row.last_document_at.toISOString(),
         last_document_id: row.last_document_id,

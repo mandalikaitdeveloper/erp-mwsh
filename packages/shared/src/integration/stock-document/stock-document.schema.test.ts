@@ -9,7 +9,7 @@ const S = RequestIntegrationStockDocumentSchema;
 const DOC = "0b6f5c1e-8a0e-4d6c-9a39-6d1f2f0a7c01";
 const uuid = (n: number) => `0b6f5c1e-8a0e-4d6c-9a39-${String(n).padStart(12, "0")}`;
 const line = (n: number, qty = -1) => ({ movement_id: uuid(n), fg_code: "FG-001", qty });
-const minimal: RequestIntegrationStockDocumentDTO = { document_id: DOC, kind: "sale", location: { type: "outlet", slug: "kemang" }, occurred_at: "2026-11-02T10:15:00+07:00", lines: [line(1)] };
+const minimal: RequestIntegrationStockDocumentDTO = { document_id: DOC, kind: "sale", location: { type: "outlet", code: "MKG" }, occurred_at: "2026-11-02T10:15:00+07:00", lines: [line(1)] };
 const paths = (input: unknown) => S.safeParse(input).error?.issues.map((issue) => issue.path.join(".")) ?? [];
 
 test("the kind enum lists the ten wire values in order", () => {
@@ -27,7 +27,7 @@ test("a minimal document parses with only the required fields", () => {
 test("each required field is reported by path when missing", () => {
   expect(paths({})).toEqual(["document_id", "kind", "location", "occurred_at", "lines"]);
   expect(paths({ ...minimal, lines: [{}] })).toEqual(["lines.0.movement_id", "lines.0.fg_code", "lines.0.qty"]);
-  expect(paths({ ...minimal, location: {} })).toEqual(["location.type", "location.slug"]);
+  expect(paths({ ...minimal, location: {} })).toEqual(["location.type", "location.code"]);
 });
 
 test("a full POS document keeps its optional fields", () => {
@@ -49,7 +49,7 @@ test("a full POS document keeps its optional fields", () => {
 test("unknown keys are stripped at every depth (BR15)", () => {
   const parsed = S.parse({
     ...minimal, created_by: "attacker", period_month: "2020-01-01",
-    location: { type: "outlet", slug: "kemang", outlet_id: "x" },
+    location: { type: "outlet", code: "MKG", slug: "kemang", outlet_id: "x" },
     lines: [{ ...line(1), balance: 99 }],
   });
   expect(parsed).toEqual(minimal);
@@ -83,9 +83,13 @@ test("qty is a signed integer, zero allowed, bounded like FG adjust", () => {
   expect(paths({ ...minimal, lines: [{ ...line(1), qty: "1" }] })).toEqual(["lines.0.qty"]);
 });
 
-test("only an outlet location is accepted", () => {
-  expect(paths({ ...minimal, location: { type: "warehouse", slug: "gudang-fg" } })).toEqual(["location.type"]);
-  expect(paths({ ...minimal, location: { type: "outlet", slug: " " } })).toEqual(["location.slug"]);
+test("only an outlet location is accepted, keyed by its code", () => {
+  expect(paths({ ...minimal, location: { type: "warehouse", code: "GDG-FG" } })).toEqual(["location.type"]);
+  expect(paths({ ...minimal, location: { type: "outlet", code: " " } })).toEqual(["location.code"]);
+  expect(paths({ ...minimal, location: { type: "outlet", code: "X".repeat(51) } })).toEqual(["location.code"]);
+  // The outlet slug is not an identifier of the integration contract (user decision 2026-10-26).
+  expect(paths({ ...minimal, location: { type: "outlet", slug: "kemang" } })).toEqual(["location.code"]);
+  expect(S.parse({ ...minimal, location: { type: "outlet", code: " MKG " } }).location).toEqual({ type: "outlet", code: "MKG" });
 });
 
 test("occurred_at and recorded_at are ISO date-times with an offset", () => {

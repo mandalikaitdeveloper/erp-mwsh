@@ -9,11 +9,11 @@ import {
 const STOCK_WRITE_SCOPE = "integration:stock:write";
 
 // Form menyimpan teks kosong; wire memakai null (konversi di boundary form, bukan coerce).
-// stock_outlet_slugs is always present in the form: the dialog sends the full desired set (BR5).
+// stock_outlet_codes is always present in the form: the dialog sends the full desired set (BR5).
 export const IntegrationClientFormSchema = RequestIntegrationClientSchema.extend({
     domain: z.string().trim().max(255, "Domain maksimal 255 karakter"),
     description: z.string().trim().max(500, "Deskripsi maksimal 500 karakter"),
-    stock_outlet_slugs: RequestIntegrationClientSchema.shape.stock_outlet_slugs.unwrap(),
+    stock_outlet_codes: RequestIntegrationClientSchema.shape.stock_outlet_codes.unwrap(),
 });
 export type IntegrationClientFormValues = z.input<typeof IntegrationClientFormSchema>;
 
@@ -22,7 +22,7 @@ export function toIntegrationClientRequest(values: z.output<typeof IntegrationCl
         code: values.code, name: values.name, scopes: values.scopes,
         domain: values.domain === "" ? null : values.domain,
         description: values.description === "" ? null : values.description,
-        stock_outlet_slugs: values.scopes.includes(STOCK_WRITE_SCOPE) ? values.stock_outlet_slugs : [],
+        stock_outlet_codes: values.scopes.includes(STOCK_WRITE_SCOPE) ? values.stock_outlet_codes : [],
     };
 }
 

@@ -57,7 +57,7 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
     },
     IntegrationOutlet: {
         ...COMMON_FIELDS,
-        code: "Kode outlet. Admin ERP dapat mengubah nilai ini. Pakai slug sebagai kunci tetap.",
+        code: "Kode outlet, kunci outlet di dokumen stok. ERP mengunci kode ini selama outlet diatur untuk client integrasi; di luar itu admin ERP dapat mengubahnya.",
         type: "Tipe outlet.",
         phone: "Nomor telepon outlet. Null bila nomor tidak ada.",
         address: "Alamat outlet. Null bila alamat tidak ada.",
@@ -82,7 +82,7 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         kind: "Jenis dokumen. ERP menyimpan nilai ini sebagai reason di setiap movement.",
         part: "Isi hanya bila satu dokumen sumber dipecah menjadi beberapa dokumen. ERP menerapkan setiap part sendiri.",
         source: "Asal dokumen. ERP menyimpan nilai ini sebagai informasi.",
-        location: "Outlet tempat stok berubah. Hanya type outlet. Slug harus ada, tidak terhapus, dan diatur untuk client ini oleh admin ERP.",
+        location: "Outlet tempat stok berubah, dengan code outlet ERP. Hanya type outlet. Code harus ada, tidak terhapus, dan diatur untuk client ini oleh admin ERP.",
         occurred_at: "Waktu kejadian dengan zona waktu. ERP menentukan bulan stok dari nilai ini (Asia/Jakarta). Maksimal 6 bulan ke belakang dan 24 jam ke depan; waktu di depan memakai bulan server.",
         recorded_at: "Waktu aplikasi Anda menerima kejadian. ERP menyimpan nilai ini sebagai informasi.",
         ref: "Dokumen sumber di aplikasi Anda. ERP menyimpan nilai ini sebagai informasi.",

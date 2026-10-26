@@ -171,11 +171,28 @@ describe("postStockDocument — replay and conflict (BR2, BR3, AB3, T08)", () =>
         const body = stockDocument({ lines: [stockLine(FG1, -1)] });
 
         await post(body, fx.client);
-        const other = await post({ ...body, location: { type: "outlet", slug: ISD.otherOutletSlug } }, fx.otherClient);
+        const other = await post({ ...body, location: { type: "outlet", code: ISD.otherOutletCode } }, fx.otherClient);
 
         expect(other.status).toBe("applied");
         expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
         expect(await goodQty(fg(FG1), fx.otherOutletId, "2026-11")).toBe(-1);
+    });
+
+    test("a retry that sends the UUIDs in another letter case answers replayed (S11, review F7)", async () => {
+        const line = stockLine(FG1, -1);
+        const upper = stockDocument({
+            document_id: crypto.randomUUID().toUpperCase(),
+            lines: [{ ...line, movement_id: line.movement_id.toUpperCase() }],
+        });
+        const lower = stockDocument({
+            document_id: upper.document_id.toLowerCase(),
+            lines: [{ ...line, movement_id: line.movement_id.toLowerCase() }],
+        });
+
+        expect((await post(upper)).status).toBe("applied");
+        expect((await post(lower)).status).toBe("replayed");
+
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
     });
 
     test("a header committed between the two replay checks answers replayed, not 422", async () => {
@@ -204,14 +221,17 @@ describe("postStockDocument — replay and conflict (BR2, BR3, AB3, T08)", () =>
 });
 
 describe("postStockDocument — refusals (BR4, BR7, BR8, AB5)", () => {
-    test("an unknown or trashed outlet gets 422 on location.slug and writes nothing", async () => {
-        for (const slug of ["isd-nope", ISD.trashedOutletSlug]) {
-            const body = stockDocument({ location: { type: "outlet", slug } });
-            await expect(post(body)).rejects.toMatchObject({
-                statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["location", "slug"] }],
-            });
+    test("an unknown, trashed, or foreign outlet gets the same 422 on location.code and writes nothing (S05, review F8)", async () => {
+        const messages = new Set<string>();
+        for (const code of ["ISD-NOPE", ISD.trashedOutletCode, ISD.otherOutletCode]) {
+            const body = stockDocument({ location: { type: "outlet", code } });
+            const error = await post(body).then(() => null, (caught: unknown) => caught);
+            expect(error).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["location", "code"] }] });
+            messages.add((error as { details: Array<{ message: string }> }).details[0]!.message);
             expect(await prisma.integrationStockDocument.count({ where: { document_id: body.document_id } })).toBe(0);
         }
+        // One message: a client cannot tell an outlet of another client from an unknown one.
+        expect(messages.size).toBe(1);
     });
 
     test("an unknown fg_code gets 422 with the path of each line", async () => {
@@ -317,10 +337,10 @@ describe("postStockDocument — order independence (BR10, BR13, AC4)", () => {
 });
 
 describe("postStockDocument — plan 2: outlet of the client (BR4, AC12, AB4)", () => {
-    test("an outlet that is not set on the client answers 422 on location.slug and writes nothing", async () => {
-        const body = stockDocument({ location: { type: "outlet", slug: ISD.otherOutletSlug } });
+    test("an outlet that is not set on the client answers 422 on location.code and writes nothing", async () => {
+        const body = stockDocument({ location: { type: "outlet", code: ISD.otherOutletCode } });
 
-        await expect(post(body)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["location", "slug"] }] });
+        await expect(post(body)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["location", "code"] }] });
 
         expect(await prisma.integrationStockDocument.count({ where: { document_id: body.document_id } })).toBe(0);
     });
@@ -332,7 +352,7 @@ describe("postStockDocument — plan 2: outlet of the client (BR4, AC12, AB4)", 
         await prisma.integrationStockLocation.update({ where: { id: row.id }, data: { removed_at: new Date(), removed_by: "test@test.local" } });
         try {
             expect((await post(body)).status).toBe("replayed");
-            await expect(post(stockDocument())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["location", "slug"] }] });
+            await expect(post(stockDocument())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["location", "code"] }] });
         } finally {
             await prisma.integrationStockLocation.update({ where: { id: row.id }, data: { removed_at: null, removed_by: null } });
         }
