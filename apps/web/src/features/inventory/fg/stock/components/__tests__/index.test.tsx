@@ -99,6 +99,8 @@ describe("FGStockList", () => {
         } as any);
 
         render(<RootProvider><FGStockList /></RootProvider>);
+        // #141: the in-page refetch error uses the same RouteError view as a failed route loader.
+        expect(screen.getByRole("heading", { name: "Gagal Memuat Halaman" })).toBeTruthy();
         expect(screen.getByText("Gagal memuat data stok. Silakan coba lagi.")).toBeTruthy();
 
         const retryButton = screen.getByRole("button", { name: "Coba Lagi" });

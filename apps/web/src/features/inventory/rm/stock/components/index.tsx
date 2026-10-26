@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { RouteError } from "@/components/route-error";
 import type { RMStockConditionDTO } from "@erp/shared";
 import { useRMStockQuery, useRMStockTableState, useRMStockLocationOptions } from "../use.stock";
 import { Link } from "@tanstack/react-router";
@@ -13,6 +14,8 @@ import { RMStockColumns } from "./table/columns";
 import { RMStockAdjustDialog } from "./adjust-dialog";
 import { RMStockFilterDialog } from "./stock-filter-dialog";
 import { MonthPicker } from "@/components/ui/form/month-picker";
+
+const STOCK_LOAD_ERROR = new Error("Gagal memuat data stok. Silakan coba lagi.");
 
 export function RMStockList() {
     usePageTitle("Stok RM");
@@ -121,19 +124,8 @@ export function RMStockList() {
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
                     {isError ? (
-                        <div className="flex flex-col items-center justify-center p-8 text-center space-y-3">
-                            <p className="text-sm font-medium text-destructive">
-                                Gagal memuat data stok. Silakan coba lagi.
-                            </p>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => void refetch()}
-                                className="font-bold border-border shadow-none"
-                            >
-                                Coba Lagi
-                            </Button>
-                        </div>
+                        // #141: same error view as a failed route loader; retry refetches in place.
+                        <RouteError error={STOCK_LOAD_ERROR} reset={() => void refetch()} />
                     ) : isTableLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
