@@ -1,0 +1,114 @@
+import { useState } from "react";
+import { Check, ChevronsUpDown, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import { useDebounce } from "@/shared/hooks";
+import type {
+    ResponseIntegrationStockLocationOptionDTO, ResponseIntegrationStockOutletDTO,
+} from "@erp/shared/integration/client/client.schema";
+import { useIntegrationStockLocationOptions } from "../use.integration-client";
+
+type StockOutletPickerProps = {
+    value: string[];
+    onChange: (slugs: string[]) => void;
+    // The edited client; its own outlets stay selectable. null for a new client.
+    clientCode: string | null;
+    // Chip labels of the outlets the client holds now (detail answer).
+    initialOutlets: ResponseIntegrationStockOutletDTO[];
+    error?: string;
+};
+
+const outletLabel = (outlet: ResponseIntegrationStockOutletDTO) => `${outlet.code} — ${outlet.name}`;
+
+// Outlet picker of "Ubah Client": search by code or name, first 20 results (ui.md → List loading mode).
+export function StockOutletPicker({ value, onChange, clientCode, initialOutlets, error }: StockOutletPickerProps) {
+    const [open, setOpen] = useState(false);
+    const [search, setSearch] = useState("");
+    const debounced = useDebounce(search, 300);
+    const [labels, setLabels] = useState(() => new Map(initialOutlets.map((outlet) => [outlet.slug, outlet])));
+    const { options, isLoading } = useIntegrationStockLocationOptions(
+        open ? { search: debounced.trim() || undefined, page: 1, take: 20 } : null,
+    );
+
+    const isTaken = (option: ResponseIntegrationStockLocationOptionDTO) =>
+        option.assigned_client_code !== null && option.assigned_client_code !== clientCode;
+    const toggle = (option: ResponseIntegrationStockLocationOptionDTO) => {
+        if (value.includes(option.slug)) {
+            onChange(value.filter((slug) => slug !== option.slug));
+            return;
+        }
+        setLabels((current) => new Map(current).set(option.slug, option));
+        onChange([...value, option.slug]);
+    };
+
+    return (
+        <div className="flex flex-col gap-1.5">
+            <Label htmlFor="stock-outlet-picker" className="text-[10px] font-extrabold uppercase text-muted-foreground">Outlet stok</Label>
+            <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                    <Button
+                        id="stock-outlet-picker"
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={open}
+                        className={cn("w-full justify-between font-medium", error && "border-destructive")}
+                    >
+                        <span className="text-muted-foreground">Cari kode atau nama outlet</span>
+                        <ChevronsUpDown className="size-4 opacity-50" aria-hidden />
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                    <Command shouldFilter={false}>
+                        <CommandInput placeholder="Cari kode atau nama outlet" value={search} onValueChange={setSearch} />
+                        <CommandList>
+                            {isLoading && <p className="px-3 py-2 text-sm text-muted-foreground">Memuat outlet...</p>}
+                            {!isLoading && <CommandEmpty>Outlet tidak ditemukan</CommandEmpty>}
+                            <CommandGroup>
+                                {options.map((option) => (
+                                    <CommandItem key={option.slug} value={option.slug} disabled={isTaken(option)} onSelect={() => toggle(option)}>
+                                        <Check className={cn("size-4", value.includes(option.slug) ? "opacity-100" : "opacity-0")} aria-hidden />
+                                        <span>{outletLabel(option)}</span>
+                                        {isTaken(option) && (
+                                            <span className="ml-auto text-[11px] text-muted-foreground">dipakai: {option.assigned_client_code}</span>
+                                        )}
+                                    </CommandItem>
+                                ))}
+                            </CommandGroup>
+                        </CommandList>
+                    </Command>
+                </PopoverContent>
+            </Popover>
+            {value.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {value.map((slug) => {
+                        const outlet = labels.get(slug);
+                        return (
+                            <Badge key={slug} variant="secondary" className="gap-1 rounded-sm px-2 py-0.5 font-medium">
+                                <span>{outlet ? outletLabel(outlet) : slug}</span>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="size-4 p-0"
+                                    aria-label={`Hapus ${outlet?.code ?? slug}`}
+                                    onClick={() => onChange(value.filter((item) => item !== slug))}
+                                >
+                                    <X className="size-3" aria-hidden />
+                                </Button>
+                            </Badge>
+                        );
+                    })}
+                </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+                Stok outlet terpilih hanya berubah lewat dokumen dari client ini. Import dan adjust stok FG dari ERP ditolak di outlet ini.
+            </p>
+            {error && <p className="text-[11px] text-destructive">{error}</p>}
+        </div>
+    );
+}

@@ -1,29 +1,46 @@
 /** @vitest-environment jsdom */
-import { describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, createStore } from "jotai";
-import type { ResponseIntegrationClientDTO } from "@erp/shared/integration/client/client.schema";
+import type { ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
+import { ApiClientError } from "@/lib/api";
 
+const optionsMock = vi.fn();
+const updateMock = vi.fn();
 vi.mock("@/features/integration-client/integration-client.service", () => ({
-    list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), activate: vi.fn(), createKey: vi.fn(), revokeKey: vi.fn(),
+    list: vi.fn(), detail: vi.fn(), create: vi.fn(), suspend: vi.fn(), activate: vi.fn(), createKey: vi.fn(), revokeKey: vi.fn(),
+    update: (...args: unknown[]) => updateMock(...args),
+    stockLocationOptions: (...args: unknown[]) => optionsMock(...args),
 }));
 
-// jsdom tidak punya ResizeObserver (dipakai primitif dialog).
+// jsdom tidak punya ResizeObserver (dipakai primitif dialog) dan scrollIntoView (dipakai cmdk).
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+Element.prototype.scrollIntoView ??= () => {};
 
 import { IntegrationClientFormDialog } from "@/features/integration-client/components/integration-client-form-dialog";
 
-const baseClient: ResponseIntegrationClientDTO = {
+const baseClient: ResponseIntegrationClientDetailDTO = {
     code: "pos", name: "POS", domain: null, description: null, scopes: ["integration:catalog:read"], status: "ACTIVE",
     active_key_count: 1, last_used_at: null, created_by: "a@test.local", updated_by: null,
-    created_at: new Date("2026-10-15T00:00:00Z"), updated_at: new Date("2026-10-15T00:00:00Z"), api_keys: [],
+    created_at: new Date("2026-10-15T00:00:00Z"), updated_at: new Date("2026-10-15T00:00:00Z"), api_keys: [], stock_outlets: [],
 };
+const stockClient: ResponseIntegrationClientDetailDTO = {
+    ...baseClient, scopes: ["integration:stock:write"], stock_outlets: [{ slug: "kemang", code: "MKG", name: "Mandalika Kemang" }],
+};
+
+function renderDialog(client: ResponseIntegrationClientDetailDTO) {
+    return render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <IntegrationClientFormDialog client={client} open onOpenChange={() => {}} />
+    </QueryClientProvider></Provider>);
+}
+
+beforeEach(() => { optionsMock.mockReset(); updateMock.mockReset(); });
 
 describe("IntegrationClientFormDialog (review M8)", () => {
     test("a background refetch of the client does not overwrite what the admin is typing", () => {
         const qc = new QueryClient();
-        const tree = (client: ResponseIntegrationClientDTO) => (
+        const tree = (client: ResponseIntegrationClientDetailDTO) => (
             <Provider store={createStore()}><QueryClientProvider client={qc}>
                 <IntegrationClientFormDialog client={client} open onOpenChange={() => {}} />
             </QueryClientProvider></Provider>
@@ -46,5 +63,45 @@ describe("IntegrationClientFormDialog (review M8)", () => {
         expect(boxes).toHaveLength(3);
         const write = screen.getByRole("checkbox", { name: /Dokumen stok \(tulis\)/ });
         expect(write.getAttribute("aria-checked")).toBe("false");
+    });
+
+    test("the outlet picker shows only while the stock write scope is ticked; it loads the first 20 results", async () => {
+        optionsMock.mockResolvedValue({ items: [
+            { slug: "kemang", code: "MKG", name: "Mandalika Kemang", assigned_client_code: null },
+            { slug: "bsd", code: "BSD", name: "Mandalika BSD", assigned_client_code: "pos_uji" },
+        ], total: 2, page: 1, take: 20 });
+        renderDialog(baseClient);
+
+        expect(screen.queryByText("Outlet stok")).toBeNull();
+        fireEvent.click(screen.getByRole("checkbox", { name: /Dokumen stok \(tulis\)/ }));
+        fireEvent.click(await screen.findByRole("combobox", { name: /Outlet stok/ }));
+
+        expect(await screen.findByText("MKG — Mandalika Kemang")).toBeTruthy();
+        expect(optionsMock.mock.calls[0]).toEqual([{ page: 1, take: 20 }]);
+        const taken = await screen.findByRole("option", { name: /BSD — Mandalika BSD/ });
+        expect(taken.getAttribute("aria-disabled")).toBe("true");
+        expect(taken.textContent).toContain("dipakai: pos_uji");
+    });
+
+    test("unticking the scope hides the picker and clears the chips", async () => {
+        renderDialog(stockClient);
+
+        expect(await screen.findByText("MKG — Mandalika Kemang")).toBeTruthy();
+        fireEvent.click(screen.getByRole("checkbox", { name: /Dokumen stok \(tulis\)/ }));
+        expect(screen.queryByText("MKG — Mandalika Kemang")).toBeNull();
+        fireEvent.click(screen.getByRole("checkbox", { name: /Dokumen stok \(tulis\)/ }));
+
+        expect(screen.getByRole("combobox", { name: /Outlet stok/ })).toBeTruthy();
+        expect(screen.queryByText("MKG — Mandalika Kemang")).toBeNull();
+    });
+
+    test("a 409 for a taken outlet shows its message under the outlet picker", async () => {
+        updateMock.mockRejectedValue(new ApiClientError(409, "Outlet sudah dipakai client lain: MKG", { code: "STOCK_LOCATION_ALREADY_ASSIGNED" }));
+        renderDialog(stockClient);
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(screen.getByText("Outlet sudah dipakai client lain: MKG")).toBeTruthy());
+        expect(updateMock.mock.calls[0]?.[1]).toMatchObject({ stock_outlet_slugs: ["kemang"] });
     });
 });

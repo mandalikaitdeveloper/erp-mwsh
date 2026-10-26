@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PlugZap } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,23 +11,30 @@ import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { handleApiFormError } from "@/lib/utils/error";
 import { INTEGRATION_SCOPES } from "@erp/shared/integration/scope";
-import type { ResponseIntegrationClientDTO } from "@erp/shared/integration/client/client.schema";
-import { IntegrationClientFormSchema, formErrorMessage, toIntegrationClientRequest, type IntegrationClientFormValues } from "../integration-client-form.schema";
+import type { ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
+import {
+    IntegrationClientFormSchema, formErrorMessage, stockOutletErrorMessage, toIntegrationClientRequest, type IntegrationClientFormValues,
+} from "../integration-client-form.schema";
 import { INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
 import { useFormIntegrationClient } from "../use.integration-client";
+import { StockOutletPicker } from "./stock-outlet-picker";
 
 interface Props {
-    client: ResponseIntegrationClientDTO | null;
+    client: ResponseIntegrationClientDetailDTO | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }
 
-const EMPTY: IntegrationClientFormValues = { code: "", name: "", domain: "", description: "", scopes: ["integration:catalog:read"] };
+const STOCK_WRITE_SCOPE = "integration:stock:write";
+const EMPTY: IntegrationClientFormValues = {
+    code: "", name: "", domain: "", description: "", scopes: ["integration:catalog:read"], stock_outlet_slugs: [],
+};
 
 export function IntegrationClientFormDialog({ client, open, onOpenChange }: Props) {
     const isEdit = client !== null;
     const { create, update } = useFormIntegrationClient();
     const form = useForm<IntegrationClientFormValues>({ resolver: zodResolver(IntegrationClientFormSchema), defaultValues: EMPTY });
+    const scopes = useWatch({ control: form.control, name: "scopes" });
 
     // Reset hanya saat dialog baru dibuka: refetch di latar (last_used_at berubah tiap menit) tidak boleh menimpa ketikan admin.
     const wasOpen = useRef(false);
@@ -35,6 +42,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
         if (open && !wasOpen.current) {
             form.reset(client ? {
                 code: client.code, name: client.name, domain: client.domain ?? "", description: client.description ?? "", scopes: client.scopes,
+                stock_outlet_slugs: client.stock_outlets.map((outlet) => outlet.slug),
             } : EMPTY);
         }
         wasOpen.current = open;
@@ -51,7 +59,10 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
             }
             onOpenChange(false);
         } catch (error) {
-            if (!handleApiFormError(error, form.setError)) form.setError("root", { type: "server", message: formErrorMessage(error) });
+            if (handleApiFormError(error, form.setError)) return;
+            const outletMessage = stockOutletErrorMessage(error);
+            if (outletMessage) form.setError("stock_outlet_slugs", { type: "server", message: outletMessage });
+            else form.setError("root", { type: "server", message: formErrorMessage(error) });
         }
     };
     const pending = create.isPending || update.isPending;
@@ -83,8 +94,11 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                                             className="mt-0.5"
                                             id={`scope-${scope}`}
                                             checked={field.value.includes(scope)}
-                                            onCheckedChange={(checked) =>
-                                                field.onChange(checked === true ? [...field.value, scope] : field.value.filter((s) => s !== scope))}
+                                            onCheckedChange={(checked) => {
+                                                field.onChange(checked === true ? [...field.value, scope] : field.value.filter((s) => s !== scope));
+                                                // Unticking the stock write scope clears the outlet chips (ui.md).
+                                                if (scope === STOCK_WRITE_SCOPE && checked !== true) form.setValue("stock_outlet_slugs", []);
+                                            }}
                                         />
                                         <Label htmlFor={`scope-${scope}`} className="flex flex-col items-start gap-0.5 text-sm font-bold text-foreground">
                                             <span>{INTEGRATION_SCOPE_LABELS[scope].label}</span>
@@ -96,6 +110,21 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                             </fieldset>
                         )}
                     />
+                    {scopes.includes(STOCK_WRITE_SCOPE) && (
+                        <Controller
+                            control={form.control}
+                            name="stock_outlet_slugs"
+                            render={({ field, fieldState }) => (
+                                <StockOutletPicker
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    clientCode={client?.code ?? null}
+                                    initialOutlets={client?.stock_outlets ?? []}
+                                    error={fieldState.error?.message}
+                                />
+                            )}
+                        />
+                    )}
                     {form.formState.errors.root?.message && <p role="alert" className="text-[11px] text-destructive">{form.formState.errors.root.message}</p>}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
