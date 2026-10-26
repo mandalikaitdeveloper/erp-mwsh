@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RequestDivisionSchema, ResponseDivisionTreeNodeSchema } from "./division.schema.ts";
+import { QueryDivisionSchema, RequestDivisionSchema, ResponseDivisionTreeNodeSchema } from "./division.schema.ts";
 
 describe("RequestDivisionSchema", () => {
   test("trims the name and strips an unknown slug", () => {
@@ -44,4 +44,21 @@ describe("ResponseDivisionTreeNodeSchema", () => {
     });
     expect(node.children[0]?.name).toBe("PPIC");
   });
+});
+
+describe("QueryDivisionSchema visibility", () => {
+    test("defaults to active Divisions only", () => {
+        expect(QueryDivisionSchema.parse({}).visibility).toBe("active");
+    });
+
+    test("accepts hidden and all", () => {
+        expect(QueryDivisionSchema.parse({ visibility: "hidden" }).visibility).toBe("hidden");
+        expect(QueryDivisionSchema.parse({ visibility: "all" }).visibility).toBe("all");
+    });
+
+    test("rejects an unknown visibility with an Indonesian message", () => {
+        const result = QueryDivisionSchema.safeParse({ visibility: "deleted" });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues[0]?.message).toBe("Filter visibilitas tidak valid");
+    });
 });
