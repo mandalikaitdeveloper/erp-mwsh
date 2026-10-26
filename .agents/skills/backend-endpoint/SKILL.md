@@ -38,6 +38,7 @@ or method, or change the meaning of a status code or error `code` (H06).
 - Breaking → tell the user before you implement, and search `apps/web/src/features/<module>/`
   for uses.
 - Safe → add an optional response field, add an optional request field, add an endpoint.
+- A change that relaxes a stored invariant also relaxes the old bound in every `@erp/shared` response schema (L041).
 
 ### 3. Change from the inside out
 

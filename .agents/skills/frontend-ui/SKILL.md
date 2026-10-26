@@ -63,6 +63,7 @@ Token values and the utility map: `references/design-tokens.md`. Short form:
 - Poppins everywhere (`@fontsource/poppins` in `__root.tsx`). `font-mono` is tabular Poppins.
   Comparable numbers use `tabular-nums` (DS-T02).
 - Never call `toLocaleString()` or `Intl.NumberFormat()` without a locale (L017, verify-greps 6h).
+- For a Radix size variable, use `style={{ width: "var(--radix-...)" }}`, not `w-[--x]` (Tailwind 4, L047).
 - Format values with `@/lib/utils` (`formatWib`, `formatNumber`, `formatQuantity`,
   `formatCurrency`) and `@/lib/utils/currency` (`formatCurrencyAmount`, `formatIdr`,
   `formatUnitPrice`) (FD08).
