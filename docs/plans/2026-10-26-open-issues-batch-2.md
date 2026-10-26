@@ -9,7 +9,7 @@ PO approval), web shell and `DataTable` (`apps/web/src/components/ui/table/`)
 
 Close the open GitHub issues on one branch, in the order the user chose (2026-10-26 13:50):
 #141 → DataTable height bug (user report, no issue) → #114 → #135 → #136 → #110 and #111.
-Part A (T1–T14) has no business-rule question and runs from the design notes below. Part B
+Part A (T1–T13) has no business-rule question and runs from the design notes below. T14 is the Part B design step. Part B
 (#110, #111) is Full tier with open business rules: `feature-design` writes
 `docs/modules/rbac/` and the purchase approval section, the user approves them, then a plan
 addendum (§B) adds its tasks. Part B starts only after the Part A tasks are committed.

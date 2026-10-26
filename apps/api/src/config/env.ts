@@ -1,4 +1,11 @@
-import { cleanEnv, str, port, url, num, bool } from "envalid";
+import { cleanEnv, str, port, url, num, bool, makeValidator } from "envalid";
+
+// A whole number of at least 1, for retention windows that must never purge fresh data.
+const positiveInt = makeValidator<number>((input) => {
+    const value = Number(input);
+    if (!Number.isInteger(value) || value < 1) throw new Error("must be a whole number of at least 1");
+    return value;
+});
 
 const _env = cleanEnv(process.env, {
     NODE_ENV: str({ choices: ["development", "test", "production"], default: "development" }),
@@ -45,7 +52,7 @@ const _env = cleanEnv(process.env, {
     S3_PUBLIC_URL: url({ default: "https://cdn.example.com" }),
     S3_PRESIGNED_TTL_SEC: num({ default: 3600 }),
     // Days a deleted stock document attachment keeps its S3 object before the purge job removes it (#136).
-    STOCK_ATTACHMENT_RETENTION_DAYS: num({ default: 30 }),
+    STOCK_ATTACHMENT_RETENTION_DAYS: positiveInt({ default: 30 }),
 
     // Postman
     POSTMAN_API_KEY: str({ default: "" }),

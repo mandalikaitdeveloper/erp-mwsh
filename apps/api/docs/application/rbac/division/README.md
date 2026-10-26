@@ -27,7 +27,6 @@ Modul ini mengelola pohon Divisi. Setiap Division boleh punya satu induk (`paren
 ### Out of scope
 
 - Role dan permission → [`../role/README.md`](../role/README.md).
-- Daftar Division tersembunyi. Tidak ada endpoint yang mengembalikan Division tersembunyi (follow-up #114).
 
 ---
 

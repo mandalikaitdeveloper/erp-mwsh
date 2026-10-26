@@ -436,7 +436,7 @@
                       "key": "visibility",
                       "value": "active",
                       "disabled": true,
-                      "description": "active (default), hidden, or all. hidden and all need system:division:manage, else 403 DIVISION_HIDDEN_FORBIDDEN (#114)."
+                      "description": "active (default), hidden, or all. hidden and all need system:division:manage or a system account, else 403 DIVISION_HIDDEN_FORBIDDEN (#114)."
                     }
                   ]
                 }

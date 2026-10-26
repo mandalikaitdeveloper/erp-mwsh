@@ -16,6 +16,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export async function purgeTombstonedAttachments(
     input: PurgeTombstonedAttachmentsInput,
 ): Promise<PurgeTombstonedAttachmentsResult> {
+    // A zero, negative, or fractional retention would purge objects of attachments deleted moments ago.
+    if (!Number.isInteger(input.olderThanDays) || input.olderThanDays < 1) {
+        throw new RangeError("Stock attachment retention must be a whole number of days, at least 1");
+    }
+    if (!Number.isInteger(input.limit) || input.limit < 1) {
+        throw new RangeError("Stock attachment purge limit must be a whole number, at least 1");
+    }
     const cutoff = new Date(Date.now() - input.olderThanDays * DAY_MS);
     const batch = await prisma.stockDocumentAttachment.findMany({
         where: { deleted_at: { lt: cutoff }, object_purged_at: null },

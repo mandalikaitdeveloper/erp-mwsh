@@ -83,6 +83,16 @@ describe("purgeTombstonedAttachments (#136)", () => {
         expect(await purgedAt(next.id)).toBeInstanceOf(Date);
     });
 
+    test("refuses a retention or limit below 1 before any delete (code review r1 F1)", async () => {
+        await attachment("young", { deletedDaysAgo: 0 });
+
+        await expect(purgeTombstonedAttachments({ olderThanDays: -1, limit: 200 })).rejects.toThrow(RangeError);
+        await expect(purgeTombstonedAttachments({ olderThanDays: 0, limit: 200 })).rejects.toThrow(RangeError);
+        await expect(purgeTombstonedAttachments({ olderThanDays: 1.5, limit: 200 })).rejects.toThrow(RangeError);
+        await expect(purgeTombstonedAttachments({ olderThanDays: 30, limit: 0 })).rejects.toThrow(RangeError);
+        expect(deleteSpy).not.toHaveBeenCalled();
+    });
+
     test("one call handles at most `limit` rows, oldest first", async () => {
         const oldest = await attachment("oldest", { deletedDaysAgo: 50 });
         const middle = await attachment("middle", { deletedDaysAgo: 45 });
