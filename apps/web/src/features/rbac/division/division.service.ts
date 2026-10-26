@@ -18,7 +18,7 @@ const TreeSchema = z.array(ResponseDivisionTreeNodeSchema);
 
 export const list = async (params: QueryDivisionDTO = {}): Promise<ResponseDivisionListDTO> =>
     parseRbacResponse(ResponseDivisionListSchema, await apiFetch<unknown>(BASE, {
-        searchParams: { page: params.page, take: params.take, search: params.search, parent_id: params.parent_id },
+        searchParams: { page: params.page, take: params.take, search: params.search, parent_id: params.parent_id, visibility: params.visibility },
     }));
 
 export const tree = async (): Promise<ResponseDivisionTreeNodeDTO[]> =>

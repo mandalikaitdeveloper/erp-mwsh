@@ -28,7 +28,7 @@ import * as divisionService from "@/features/rbac/division/division.service";
 import * as positionService from "@/features/rbac/position/position.service";
 import * as roleService from "@/features/rbac/role/role.service";
 import * as accountService from "@/features/rbac/account/account.service";
-import { useActionDivision, useFormDivision } from "@/features/rbac/division/use.division";
+import { useActionDivision, useFormDivision, useHiddenDivisions } from "@/features/rbac/division/use.division";
 import { useActionPositionOrder, useFormPosition } from "@/features/rbac/position/use.position";
 import { useActionRole, useFormRole } from "@/features/rbac/role/use.role";
 import { useActionRbacAccount, useRbacAccounts } from "@/features/rbac/account/use.account";
@@ -86,6 +86,28 @@ describe("Division mutations", () => {
         await act(async () => { await result.current.hide.mutateAsync(A); });
         expect(divisionService.changeVisibility).toHaveBeenCalledWith(A, "hide");
         expect(keysOf(invalidate)).toEqual([["rbac.division"], ["rbac.role"], ["rbac.account"], [...ROLE_OPTIONS_QUERY_KEY]]);
+    });
+});
+
+describe("Hidden Divisions (#114)", () => {
+    it("show sends action=show and refreshes the same dependents", async () => {
+        vi.mocked(divisionService.changeVisibility).mockResolvedValue({ message: "ok" });
+        const { invalidate, wrapper } = setup();
+        const { result } = renderHook(() => useActionDivision(), { wrapper });
+        await act(async () => { await result.current.show.mutateAsync(A); });
+        expect(vi.mocked(divisionService.changeVisibility).mock.calls).toEqual([[A, "show"]]);
+        expect(keysOf(invalidate)).toEqual([["rbac.division"], ["rbac.role"], ["rbac.account"], [...ROLE_OPTIONS_QUERY_KEY]]);
+    });
+
+    it("useHiddenDivisions lists hidden Divisions only when enabled", async () => {
+        vi.mocked(divisionService.list).mockResolvedValue({ items: [{ ...division, deleted_at: new Date() }], total: 1, page: 1, take: 100, query: {} });
+        const { wrapper } = setup();
+        const off = renderHook(() => useHiddenDivisions(false), { wrapper });
+        expect(off.result.current.items).toEqual([]);
+        expect(divisionService.list).not.toHaveBeenCalled();
+        const on = renderHook(() => useHiddenDivisions(true), { wrapper });
+        await waitFor(() => expect(on.result.current.items).toHaveLength(1));
+        expect(vi.mocked(divisionService.list).mock.calls).toEqual([[{ visibility: "hidden", take: 100 }]]);
     });
 });
 

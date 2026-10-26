@@ -22,9 +22,18 @@ describe("divisionService", () => {
         apiFetchMock.mockResolvedValueOnce({ items: [division], total: 1, page: 1, take: 20, query: {} } as never);
         const result = await divisionService.list({ page: 1, take: 20, search: "mix", parent_id: PARENT });
         expect(apiFetchMock).toHaveBeenCalledWith(BASE, {
-            searchParams: { page: 1, take: 20, search: "mix", parent_id: PARENT },
+            searchParams: { page: 1, take: 20, search: "mix", parent_id: PARENT, visibility: undefined },
         });
         expect(result.items[0]?.created_at).toBeInstanceOf(Date);
+    });
+
+    it("list sends visibility for the hidden Divisions view (#114)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [{ ...division, deleted_at: ISO }], total: 1, page: 1, take: 100, query: {} } as never);
+        const result = await divisionService.list({ visibility: "hidden", take: 100 });
+        expect(apiFetchMock.mock.calls).toEqual([[BASE, {
+            searchParams: { page: undefined, take: 100, search: undefined, parent_id: undefined, visibility: "hidden" },
+        }]]);
+        expect(result.items[0]?.deleted_at).toBeInstanceOf(Date);
     });
 
     it("tree GETs /rbac/divisions/tree and parses nested nodes", async () => {
