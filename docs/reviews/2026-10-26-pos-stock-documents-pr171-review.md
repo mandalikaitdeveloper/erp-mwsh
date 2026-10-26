@@ -35,3 +35,7 @@ Both slices: REVISE. F1–F9 and the code lock closed; new findings:
 - F10 (medium, both slices): the hash now lowercases UUIDs, so a retry of a document stored before the change with uppercase UUIDs would answer 409.
   Disposition: rejected with evidence. A document stored before this change carries `location.slug` in its body and in its stored hash. The shared schema now requires `location.code` (`stock-document.schema.ts` `LocationSchema`), so a resend of the old body answers 422 before any hash is computed. A resend with `location.code` differs in `location` and answers 409 whatever the UUID case. A fallback to the old hash could never match. The real effect is the contract change itself; it applies to test data only, because no POS relay is live. `flow.md` (after the plan-2 deploy steps) now records it.
 - F11 (low): the lock-order comment in `stock-ledger.ts` did not name the outlet update. Disposition: fixed.
+
+## Re-review r2 (Codex `gpt-6-luna`, effort high, on `ceda4150`)
+
+Verdict: APPROVED, no finding. F10 closed (the rejection holds: `LocationSchema` requires `location.code`, validation runs before the handler, and the stored `request_hash` covers `location.slug`). F11 closed. Approved commit: `ceda4150`.
