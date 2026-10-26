@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
@@ -32,7 +33,8 @@ const forbiddenMessage = "Candidate access is not permitted";
 const workOrderFields = async (rmSlug: string) => {
   const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
   const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } });
-  return { work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026 };
+  // A fresh key per request; replay tests reuse a key on purpose.
+  return { work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026, idempotency_key: randomUUID() };
 };
 const clean = async () => {
   await prisma.loggingActivity.deleteMany({ where: { email: actor } });
@@ -203,6 +205,114 @@ describe("fragrance candidate scoped workflow", () => {
       { percent_of_total: 50, due_date: new Date(dueDate), amount: 6.5 },
       { percent_of_total: 50, due_date: new Date("2026-10-30T00:00:00.000Z"), amount: 6.5 },
     ]);
+  });
+
+  test("compare names the merge draft, and a merge keeps its rate while a new draft takes the entered rate (D4)", async () => {
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    await prisma.supplier.update({ where: { id: supplier.id }, data: { currency: "USD" } });
+    const usd = (supplier_slug: string, qty: number, exchange_rate: number) => ({ supplier_slug, qty, unit_price: 1, currency: "USD" as const, exchange_rate, exchange_rate_date: "2026-10-23" });
+    const compareBefore = SupplierEnvelopeSchema.parse(await (await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateToken) })).json()).data;
+    expect(compareBefore.suppliers.find((row) => row.supplier_slug === fragranceSupplier)?.merge_draft).toBeNull();
+
+    const created = await add(fragranceRm, usd(fragranceSupplier, 2, 15800));
+    expect(created.status).toBe(201);
+    const first = PoEnvelopeSchema.parse(await created.json()).data;
+    expect(first.exchange_rate).toBe(15800);
+
+    const compareAfter = SupplierEnvelopeSchema.parse(await (await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateToken) })).json()).data;
+    expect(compareAfter.suppliers.find((row) => row.supplier_slug === fragranceSupplier)?.merge_draft).toEqual({ slug: first.slug, exchange_rate: 15800 });
+
+    const merged = await add(fragranceRm, usd(fragranceSupplier, 3, 16500));
+    expect(merged.status).toBe(201);
+    const second = PoEnvelopeSchema.parse(await merged.json()).data;
+    expect([second.slug, second.exchange_rate, second.items?.[0]?.ordered_qty]).toEqual([first.slug, 15800, 5]);
+  });
+
+  test("add-to-draft replay with the same key and payload returns the same draft without adding qty again (Codex r1 A-F3)", async () => {
+    const fields = await workOrderFields(fragranceRm);
+    const send = (requestBody: object) => app.request(addPath(fragranceRm), {
+      method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...requestBody }),
+    });
+    const first = await send(body(fragranceSupplier, 4));
+    expect(first.status).toBe(201);
+    const created = PoEnvelopeSchema.parse(await first.json()).data;
+    const replay = await send(body(fragranceSupplier, 4));
+    expect(replay.status).toBe(201);
+    const replayed = PoEnvelopeSchema.parse(await replay.json()).data;
+    expect([replayed.slug, replayed.items?.[0]?.ordered_qty, replayed.version]).toEqual([created.slug, 4, created.version]);
+    expect(await prisma.loggingActivity.count({ where: { email: actor, activity: "CREATE", description: { contains: fragranceRm } } })).toBe(1);
+
+    const conflict = await send(body(fragranceSupplier, 5));
+    expect(conflict.status).toBe(409);
+    expect((await conflict.json()).code).toBe("IDEMPOTENCY_CONFLICT");
+  });
+
+  test("a replay is refused without PO detail once the draft's supplier left the route category (Codex r2 A-F1)", async () => {
+    const fields = await workOrderFields(fragranceRm);
+    const send = () => app.request(addPath(fragranceRm), {
+      method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...body(fragranceSupplier, 2) }),
+    });
+    expect((await send()).status).toBe(201);
+    await prisma.supplier.update({ where: { slug: fragranceSupplier }, data: { is_fragrance: false, source: "IMPORT" } });
+    const replay = await send();
+    expect(replay.status).toBe(403);
+    expect(JSON.stringify(await replay.json())).not.toContain("po_number");
+  });
+
+  test("the same key sent to two suppliers at once gives one draft and one 409 (Codex r2 A-F2)", async () => {
+    const fields = await workOrderFields(fragranceRm);
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: fragranceRm } });
+    const otherSlug = `${prefix}supplier-fragrance-b`;
+    const other = await prisma.supplier.create({ data: { code: "BKT-FRAG-B", slug: otherSlug, name: "fragrance b", source: supplier.source, currency: supplier.currency, is_fragrance: true, updated_by: actor } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: other.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: false } });
+    const send = (supplierSlug: string) => app.request(addPath(fragranceRm), {
+      method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...body(supplierSlug, 2) }),
+    });
+    // Barrier (Codex r3 F1): hold the RM row lock so both requests are in flight together. With the key lock, the
+    // second waits on the key; without it, both would pass the key check and the loser would fail BR-1 (422).
+    const waiting = async (): Promise<number> => {
+      const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      return row?.waiting ?? 0;
+    };
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rm.id} FOR UPDATE`;
+      taken();
+      await released;
+    }, { timeout: 20_000 });
+    let results: Response[] = [];
+    try {
+      await lockTaken;
+      const baseline = await waiting();
+      const pending = Promise.all([send(fragranceSupplier), send(otherSlug)]);
+      for (let attempt = 0; attempt < 250 && await waiting() < baseline + 2; attempt += 1) await Bun.sleep(20);
+      expect(await waiting()).toBeGreaterThanOrEqual(baseline + 2);
+      release();
+      results = await pending;
+    } finally {
+      release();
+      await holder;
+    }
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+    const conflict = results.find((result) => result.status === 409);
+    expect((await conflict?.json())?.code).toBe("IDEMPOTENCY_CONFLICT");
+    expect(await prisma.purchaseOrderItem.count({ where: { rm_id: rm.id, po: { status: "DRAFT" } } })).toBe(1);
+  });
+
+  test("parallel identical add-to-draft requests with one key apply the qty once", async () => {
+    const fields = await workOrderFields(fragranceRm);
+    const send = () => app.request(addPath(fragranceRm), {
+      method: "POST", headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, ...body(fragranceSupplier, 3) }),
+    });
+    const results = await Promise.all([send(), send(), send()]);
+    expect(results.map((result) => result.status)).toEqual([201, 201, 201]);
+    const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { supplier: { slug: fragranceSupplier }, status: "DRAFT" } } });
+    expect(item.ordered_qty.toNumber()).toBe(3);
   });
 
   test("add-to-draft never merges into a draft whose currency differs from the supplier", async () => {
@@ -436,6 +546,7 @@ describe("candidate bucket permissions", () => {
   });
   test("direct general add-to-draft enforces matching RM scope", async () => {
     const localBody = { supplier_slug: `${prefix}supplier-local`, qty: 1, unit_price: 1, currency: "IDR" };
+    // Each call below needs its own key; workOrderFields already returns a fresh one.
     const localWorkOrder = await workOrderFields(`${prefix}local`);
     const importWorkOrder = await workOrderFields(`${prefix}import`);
     const localMatch = await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}local/add-to-draft`, {
@@ -654,7 +765,7 @@ describe("candidate Work Order approval and correction", () => {
         where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
         data: { status: "APPROVED", approved_by: actor, approved_at: new Date(), version: { increment: 1 } },
       });
-    }, () => post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT"));
+    }, async () => post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT"));
     expect(correction.status).toBe(400);
     expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(0);
     expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(historyBefore);
@@ -672,7 +783,7 @@ describe("candidate Work Order approval and correction", () => {
     try {
       const correction = await raceBehindRmLock(rm.id, async (tx) => {
         await tx.rMWorkOrder.create({ data: { rm_id: rm.id, month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
-      }, () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
+      }, async () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
       expect(correction.status).toBe(200);
       const kept = await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } });
       expect(kept.quantity?.toNumber()).toBe(70);

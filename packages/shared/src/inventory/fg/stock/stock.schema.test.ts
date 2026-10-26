@@ -25,6 +25,11 @@ describe("RequestAdjustFGStockSchema", () => {
         expect(ok(RequestAdjustFGStockSchema, { ...adjust, stock_condition: "REJECT" })).toBe(false);
         expect(ok(RequestAdjustFGStockSchema, { ...adjust, qty: 1.5 })).toBe(false);
     });
+
+    test("caps qty at 1,000,000,000 like the other FG stock commands (#143)", () => {
+        expect(ok(RequestAdjustFGStockSchema, { ...adjust, qty: 1_000_000_000 })).toBe(true);
+        expect(ok(RequestAdjustFGStockSchema, { ...adjust, qty: 1_000_000_001 })).toBe(false);
+    });
 });
 
 const location = {

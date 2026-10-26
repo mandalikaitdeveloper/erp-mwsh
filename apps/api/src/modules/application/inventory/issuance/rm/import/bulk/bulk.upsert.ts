@@ -66,7 +66,7 @@ export const applyRMIssuanceImport = async (
 
         const values = Prisma.join(writable.map((row) => Prisma.sql`(
             ${row.rm_id}, ${row.channel_id}, ${row.year}, ${row.month}, ${row.qty},
-            ${actorEmail}, ${actorEmail}, NOW(), NOW()
+            ${actorEmail}, ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
         )`));
         const affected = await prisma.$transaction(async (tx) => {
             return tx.$executeRaw`
@@ -77,7 +77,7 @@ export const applyRMIssuanceImport = async (
                 DO UPDATE SET
                     qty = EXCLUDED.qty,
                     updated_by = EXCLUDED.updated_by,
-                    updated_at = NOW()
+                    updated_at = NOW() AT TIME ZONE 'UTC'
                 WHERE rm_issuances.locked_at IS NULL
             `;
         }, { maxWait: TRANSACTION_MAX_WAIT_MS, timeout: TRANSACTION_TIMEOUT_MS });

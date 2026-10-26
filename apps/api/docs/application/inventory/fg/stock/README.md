@@ -87,6 +87,7 @@ sequenceDiagram
 
 - The target month is `period_month`. If `period_month` is absent, the target month is the current UTC month.
 - The target month must be the current month or one of the 6 months before it.
+- `qty` is a whole number from 1 to 1,000,000,000, the cap of the other FG stock commands (#143). A larger value returns 400 `VALIDATION_ERROR`.
 - `postStockEntries` adds the delta to the target month and to every later month of the same condition.
 - A backdated adjust thus changes the `GOOD` balance of each later month too.
 - If the target month or a later month becomes less than 0, the API returns 400 `STOCK_INSUFFICIENT`. Nothing changes.
@@ -192,7 +193,7 @@ export const RequestAdjustFGStockSchema = z.strictObject({
   location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
   period_month: PeriodMonthSchema.optional(),
   mode: z.enum(["IN", "OUT"]),
-  qty: z.number().int().positive("Qty harus > 0"),
+  qty: z.number().int().positive("Qty harus > 0").max(1_000_000_000, "Qty maksimal 1.000.000.000"),
   reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
   idempotency_key: z.uuid("Idempotency key harus UUID"),
 });

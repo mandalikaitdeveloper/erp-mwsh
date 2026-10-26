@@ -109,7 +109,7 @@ runs anywhere else (`../SKILL.md` → Migration workflow).
 
 ## 7. A reference schema from another repo
 
-A schema from another project is evidence, not a spec. Do not copy it.
+A schema from another project is evidence, not a spec. Do not copy it (L001).
 
 1. For each table and column, ask: does this feature read or write it?
 2. Keep an element only when the answer is yes. Normalize what you keep (section 1).

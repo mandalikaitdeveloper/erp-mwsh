@@ -552,7 +552,7 @@ export const updateOthersSafetyPercentage = async (
                 const chunk = quantities.slice(offset, offset + 500);
                 const written = await tx.$queryRaw<Array<{ year: number; month: number }>>`
                     UPDATE "forecasts" AS f
-                    SET need_produce = v.need_produce, updated_by = ${actorEmail}, updated_at = NOW()
+                    SET need_produce = v.need_produce, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
                     FROM (VALUES ${Prisma.join(chunk.map((row) => Prisma.sql`(${row.year}::int, ${row.month}::int, ${row.needProduce}::numeric)`))}) AS v(year, month, need_produce)
                     WHERE f.fg_id = ${fg.id} AND f.year = v.year AND f.month = v.month AND f.status <> 'FINALIZED'
                     RETURNING f.year, f.month
@@ -562,11 +562,11 @@ export const updateOthersSafetyPercentage = async (
                 if (safetyRows.length === 0) continue;
                 await tx.$executeRaw`
                     INSERT INTO "fg_safety_stocks" (fg_id, year, month, mean_absolute_error, safety_stock_quantity, safety_stock_ratio, z_value_used, additional_ratio, need_produce, created_at, updated_at)
-                    VALUES ${Prisma.join(safetyRows.map((row) => Prisma.sql`(${fg.id}, ${row.year}, ${row.month}, 0, ${row.safetyReserve}, 0, 1.65, 0, ${row.needProduce}, NOW(), NOW())`))}
+                    VALUES ${Prisma.join(safetyRows.map((row) => Prisma.sql`(${fg.id}, ${row.year}, ${row.month}, 0, ${row.safetyReserve}, 0, 1.65, 0, ${row.needProduce}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC')`))}
                     ON CONFLICT (fg_id, month, year) DO UPDATE SET
                         safety_stock_quantity = EXCLUDED.safety_stock_quantity,
                         safety_stock_ratio = 0, additional_ratio = 0,
-                        need_produce = EXCLUDED.need_produce, updated_at = NOW()
+                        need_produce = EXCLUDED.need_produce, updated_at = NOW() AT TIME ZONE 'UTC'
                 `;
             }
         });
@@ -714,7 +714,7 @@ const syncFinalizedNeedProduce = async (
     `;
     await tx.$executeRaw`
         UPDATE "fg_safety_stocks" AS s
-        SET need_produce = v.need_produce, updated_at = now()
+        SET need_produce = v.need_produce, updated_at = NOW() AT TIME ZONE 'UTC'
         FROM (VALUES ${Prisma.join(values)}) AS v(fg_id, need_produce)
         WHERE s.fg_id = v.fg_id AND s.month = ${month} AND s.year = ${year}
     `;
@@ -742,7 +742,7 @@ export const finalizeForecastPeriod = async (
         `;
         const rows = await tx.$queryRaw<FinalizedRow[]>`
             UPDATE "forecasts" AS f
-            SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = now(),
+            SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC',
                 is_others_snapshot = fg.is_others,
                 safety_percentage_snapshot = COALESCE(p.safety_percentage, 0),
                 distribution_percentage_snapshot = CASE WHEN f.model_used = 'PERCENTAGE' THEN COALESCE(p.distribution_percentage, 0) ELSE f.distribution_percentage_snapshot END,
@@ -782,7 +782,7 @@ export const finalizeOthersForecastPeriod = async (
         `;
         const rows = await tx.$queryRaw<FinalizedRow[]>`
             UPDATE "forecasts" AS f
-            SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = now(),
+            SET status = 'FINALIZED', updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC',
                 is_others_snapshot = TRUE,
                 safety_percentage_snapshot = COALESCE(p.safety_percentage, 0)
             FROM "finish_goods" AS fg
@@ -824,7 +824,7 @@ export const unfinalizeForecastPeriod = async (
         return tx.$executeRaw`
             UPDATE "forecasts"
             SET status = CASE WHEN adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
-                is_others_snapshot = NULL, updated_by = ${actorEmail}, updated_at = now()
+                is_others_snapshot = NULL, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
             WHERE month = ${month} AND year = ${year}
               AND status = 'FINALIZED'
         `;
@@ -854,7 +854,7 @@ export const unfinalizeOthersForecastPeriod = async (
         return tx.$executeRaw`
             UPDATE "forecasts" AS f
             SET status = CASE WHEN f.adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
-                is_others_snapshot = NULL, updated_by = ${actorEmail}, updated_at = now()
+                is_others_snapshot = NULL, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
             FROM "finish_goods" AS fg
             WHERE fg.id = f.fg_id
               AND f.month = ${month} AND f.year = ${year}

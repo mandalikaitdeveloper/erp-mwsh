@@ -8,6 +8,7 @@ import { r006 } from "./r006-route-default-export.js";
 import { r007 } from "./r007-single-mutation-catch.js";
 import { r008 } from "./r008-no-unknown-return.js";
 import { r009 } from "./r009-no-coerce.js";
+import { r010 } from "./r010-raw-sql-utc-now.js";
 
-export const rules: ConventionRule[] = [r001, r002, r003, r004, r005, r006, r007, r008, r009];
+export const rules: ConventionRule[] = [r001, r002, r003, r004, r005, r006, r007, r008, r009, r010];
 export type { ConventionRule, Violation, Severity } from "./_shared.js";

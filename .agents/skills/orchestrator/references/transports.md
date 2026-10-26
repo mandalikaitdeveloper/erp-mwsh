@@ -101,7 +101,7 @@ to `CLAUDE_WORKER_TOOLS` (they also match `Bash(bun run *)`).
 file and `tsc` falls back to the `apps/api` sources under the web rules (`noUnusedLocals`,
 `verbatimModuleSyntax`): about 30 false errors in `../api/src/`. Run
 `bun run --cwd apps/api build` once per worktree (after `bun install` and `prisma generate`), and
-again after an API route change, before any web typecheck.
+again after an API route change, before any web typecheck (L024).
 
 ### Workers (write access)
 

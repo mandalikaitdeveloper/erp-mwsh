@@ -91,7 +91,9 @@ require `expected_version`; cancel requires `expected_version` + `reason` +
 **Amend (2026-10-13)** uses its own shared contract
 `RequestPurchaseOrderAmendSchema` (`@erp/shared/purchase/po/amend/amend.schema`):
 `expected_version` + `reason` plus at least one of `expected_delivery_date`,
-`currency` (requires `expected_exchange_rate_history_id`: the latest
+`exchange_rate` (negotiated rate, 2026-10-23; same currency: refused while a
+term is PAID with `AMEND_RATE_PAID_TERM_EXISTS`, IDR must stay 1), `currency`
+(with `exchange_rate`, or else `expected_exchange_rate_history_id`: the latest
 `/master/exchange-rates` `id` for a foreign currency, `null` for IDR),
 `items[]` (`item_slug`, `unit_price`, optional `sync_master_price` — send only
 rows whose price changed), `charges[]` (full replace), and `payment_terms[]`
@@ -287,7 +289,7 @@ export type RequestPurchaseRmCandidateDraftActionDTO = z.input<
 | `unit_price` | `number` | no | Preferred supplier unit price in `currency` |
 | `currency` | `"IDR" \| "USD" \| "CNY" \| "EUR" \| "JPY"` | no | Preferred supplier currency; FE sums `work_order_quantity × unit_price` per currency and shows `≈ IDR` via `GET /master/exchange-rates` when any row is non-IDR |
 | `min_buy` | `number` | yes | Preferred supplier MOQ, shown as the "MOQ" column of the candidate print (Cetak / PDF) |
-| `locked_rate` | `{ rates: { USD, CNY, EUR, JPY }, fetched_at }` | yes | Snapshot locked at Work Order approval. Approval picks the newest `exchange_rate_history` row with all four rates > 0 and records `exchange_rate_fetched_at` in the Work Order history; a quantity edit that demotes the Work Order to DRAFT clears it. FE labels: `kurs terkunci <tanggal>` (locked), `kurs live <tanggal>` (DRAFT), `belum terkunci` (APPROVED without a lock). Add to PO still takes the live rate at add time. |
+| `locked_rate` | `{ rates: { USD, CNY, EUR, JPY }, fetched_at }` | yes | Snapshot locked at Work Order approval. Approval picks the newest `exchange_rate_history` row with all four rates > 0 and records `exchange_rate_fetched_at` in the Work Order history; a quantity edit that demotes the Work Order to DRAFT clears it. FE labels: `kurs terkunci <tanggal>` (locked), `kurs live <tanggal>` (DRAFT), `belum terkunci` (APPROVED without a lock). Add to PO defaults its rate input to this locked rate, else the live rate; the user can change it. |
 
 ### Supplier compare response (`ResponsePurchaseRmSupplierCompareDTO`)
 
@@ -297,7 +299,7 @@ export type RequestPurchaseRmCandidateDraftActionDTO = z.input<
 | `rm_code` | `string \| null` |
 | `rm_name` | `string` |
 | `uom` | `string \| null` |
-| `suppliers[]` | `{ supplier_slug, supplier_code, supplier_name, currency, unit_price, min_buy, lead_time, is_preferred }[]` |
+| `suppliers[]` | `{ supplier_slug, supplier_code, supplier_name, currency, unit_price, min_buy, lead_time, is_preferred, merge_draft }[]`. `merge_draft: { slug, exchange_rate } \| null` (2026-10-23) is the draft Add To PO merges into; a merge keeps that draft's rate |
 
 Within `suppliers[]`, `currency` is `IDR | USD | CNY | EUR`; `min_buy` and `lead_time` are nullable, and all other fields are required.
 
@@ -309,6 +311,7 @@ Within `suppliers[]`, `currency` is `IDR | USD | CNY | EUR`; `min_buy` and `lead
 |---|---|
 | IDR | `{ supplier_slug: string, qty: number, unit_price: number, currency: "IDR" }` |
 | Foreign | `{ supplier_slug: string, qty: number, unit_price: number, currency: "USD" \| "CNY" \| "EUR", exchange_rate: number, exchange_rate_date: ISO date string }` |
+| Both | `idempotency_key: UUID` (2026-10-23), one per dialog open; a replay of the same payload returns the first draft (no qty change), another payload under the key is 409 `IDEMPOTENCY_CONFLICT` |
 
 The 201 response is the complete `ResponsePurchaseOrderDTO`, parsed by `ResponsePurchaseOrderSchema`. Unknown request fields, stringified numbers, missing foreign exchange fields, and exchange fields on the IDR variant are rejected with 400.
 

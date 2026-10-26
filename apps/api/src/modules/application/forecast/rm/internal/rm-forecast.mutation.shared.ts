@@ -457,7 +457,7 @@ export const unfinalizeForecastRmPeriod = async (
         return tx.$executeRaw`
             UPDATE "rm_forecasts"
             SET status = CASE WHEN adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
-                updated_by = ${actorEmail}, updated_at = now()
+                updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
             WHERE month = ${month} AND year = ${year}
               AND status = 'FINALIZED'
         `;

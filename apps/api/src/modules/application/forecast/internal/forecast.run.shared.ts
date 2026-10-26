@@ -537,7 +537,7 @@ export const processRunChunk = async ({
                    base_forecast, final_forecast, model_used, system_ratio, additional_ratio,
                    reference_distribution_percentage_snapshot, distribution_percentage_snapshot, safety_percentage_snapshot,
                    forecast_for, generated_in, is_actionable, absolute_error, mape, need_produce,
-                   ${actorEmail}, now(), now()
+                   ${actorEmail}, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
             FROM input
             ON CONFLICT (fg_id, month, year) DO UPDATE SET
                 trend            = EXCLUDED.trend,
@@ -556,7 +556,7 @@ export const processRunChunk = async ({
                 mape             = EXCLUDED.mape,
                 need_produce     = EXCLUDED.need_produce,
                 updated_by       = EXCLUDED.updated_by,
-                updated_at       = now()
+                updated_at       = NOW() AT TIME ZONE 'UTC'
             WHERE "forecasts".status <> 'FINALIZED'
             RETURNING fg_id, month, year
         `;
@@ -626,7 +626,7 @@ export const processRunChunk = async ({
                 )
                 SELECT fg_id, month, year, mean_absolute_error, safety_stock_quantity,
                        safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
-                       total_forecast, need_produce, additional_ratio, now(), now()
+                       total_forecast, need_produce, additional_ratio, NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
                 FROM input
                 ON CONFLICT (fg_id, month, year) DO UPDATE SET
                     mean_absolute_error   = EXCLUDED.mean_absolute_error,
@@ -638,7 +638,7 @@ export const processRunChunk = async ({
                     total_forecast        = EXCLUDED.total_forecast,
                     need_produce          = EXCLUDED.need_produce,
                     additional_ratio      = EXCLUDED.additional_ratio,
-                    updated_at            = now()
+                    updated_at            = NOW() AT TIME ZONE 'UTC'
             `;
     }
 

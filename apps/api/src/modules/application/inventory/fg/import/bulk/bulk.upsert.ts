@@ -66,7 +66,7 @@ export async function bulkUpsertFG(
                 unit_id     = CAST(v.unit_id AS INTEGER),
                 is_others   = COALESCE(CAST(v.is_others AS BOOLEAN), finish_goods.is_others),
                 updated_by  = v.updated_by,
-                updated_at  = NOW(),
+                updated_at  = NOW() AT TIME ZONE 'UTC',
                 deleted_at  = NULL
             FROM (VALUES ${Prisma.join(updateValues)})
                 AS v(slug, code, name, gender, category_id, size_id, unit_id, is_others, updated_by)
@@ -129,7 +129,7 @@ export async function bulkUpsertFG(
                         finish_goods.is_others
                     ),
                     updated_by  = EXCLUDED.updated_by,
-                    updated_at  = NOW(),
+                    updated_at  = NOW() AT TIME ZONE 'UTC',
                     deleted_at  = NULL
                 RETURNING id, code, slug
             `;
@@ -174,7 +174,7 @@ export async function bulkUpsertFG(
             distribution_percentage = EXCLUDED.distribution_percentage,
             z_value   = COALESCE(EXCLUDED.z_value,   finish_good_forecast_params.z_value),
             lead_time = COALESCE(EXCLUDED.lead_time,  finish_good_forecast_params.lead_time),
-            updated_at = NOW()
+            updated_at = NOW() AT TIME ZONE 'UTC'
     `;
 
     return upserted;

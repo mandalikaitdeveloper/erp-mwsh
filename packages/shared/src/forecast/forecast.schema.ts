@@ -10,6 +10,7 @@ import {
   ForecastTrendEnumSchema,
 } from "../enums.js";
 import { zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
+import { hasMaxDecimals } from "../lib/decimal.js";
 import { ResponseForecastGroupMembershipSchema } from "./settings/group.schema.js";
 import { FORECAST_REPORT_COLUMN_IDS, isForecastReportColumnId } from "./forecast-report.js";
 
@@ -17,7 +18,7 @@ const Decimal18x2Schema = z.number()
   .finite()
   .min(0)
   .max(Number.MAX_SAFE_INTEGER / 100)
-  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, {
+  .refine(hasMaxDecimals(2), {
     message: "Maksimal 2 angka desimal",
   });
 

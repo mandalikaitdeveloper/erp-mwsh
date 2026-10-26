@@ -11,6 +11,8 @@ beforeEach(() => {
     apiFetchMock.mockReset();
 });
 
+const KEY = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+
 describe("candidates.service", () => {
     test("listCandidateByCategory calls the scoped endpoint and parses bucket rows", async () => {
         apiFetchMock.mockResolvedValueOnce([
@@ -36,7 +38,7 @@ describe("candidates.service", () => {
             rm_name: "RM A",
             uom: "KG",
             suppliers: [
-                { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true },
+                { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true, merge_draft: null },
             ],
         });
         const result = await candidatesService.listCandidateSuppliers("LOCAL", "rm-a");
@@ -47,7 +49,7 @@ describe("candidates.service", () => {
     test("fragrance supplier comparison and action stay on scoped endpoints", async () => {
         const compare = {
             rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
-            suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true }],
+            suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true, merge_draft: null }],
         };
         apiFetchMock.mockResolvedValueOnce(compare).mockResolvedValueOnce({
             slug: "po-a", po_number: null, supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" }, category: "FRAGRANCE", source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false, version: 1, po_date: "2026-08-31T00:00:00.000Z", expected_delivery_date: null, notes: null, total_amount: 1000, total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000, subtotal_amount: 1000, subtotal_amount_idr: 1000, payment_status: "UNPAID", ordered_by: null, ordered_at: null, cancelled_by: null, cancelled_at: null, created_by: "buyer@test.local", updated_by: "buyer@test.local", created_at: "2026-08-31T00:00:00.000Z", updated_at: "2026-08-31T00:00:00.000Z", item_count: 1, ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
@@ -56,7 +58,7 @@ describe("candidates.service", () => {
         await candidatesService.listCandidateSuppliers("FRAGRANCE", "rm-a");
         await candidatesService.addCandidateToDraft("FRAGRANCE", "rm-a", {
             supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR",
-            work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026,
+            work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
         });
 
         expect(apiFetchMock).toHaveBeenNthCalledWith(1, "/purchase/po/candidates/fragrance/rm-a/suppliers");
@@ -64,7 +66,7 @@ describe("candidates.service", () => {
             method: "POST",
             json: {
                 supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR",
-                work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026,
+                work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
             },
         });
         expect(apiFetchMock.mock.calls.map(([path]) => path)).not.toContain("/purchase/po");
@@ -83,6 +85,7 @@ describe("candidates.service", () => {
             expected_work_order_version: 1,
             month: 8,
             year: 2026,
+            idempotency_key: KEY,
         })).rejects.toThrow();
     });
 });
@@ -151,6 +154,7 @@ describe("bucket candidate services", () => {
             uom: null,
             month: 8,
             year: 2026,
+            idempotency_key: KEY,
             approved_qty: 10,
             work_order_id: 1,
             work_order_version: 1,

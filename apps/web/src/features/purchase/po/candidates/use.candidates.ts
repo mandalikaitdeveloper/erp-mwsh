@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ApiClientError } from "@/lib/api";
@@ -25,11 +26,35 @@ export function useRmCandidateSuppliers(scope: PurchaseOrderCategoryDTO, rmSlug:
     });
 }
 
-export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO) {
+// Distributes over the currency union, so the hook adds only the key and keeps each currency's fields.
+type AddToPoBody = RequestPurchaseRmCandidateDraftActionDTO extends infer Body
+    ? Body extends RequestPurchaseRmCandidateDraftActionDTO ? Omit<Body, "idempotency_key"> : never
+    : never;
+
+/**
+ * Add To PO with one idempotency key per dialog open (FS10): a retry of the same payload reuses the key, so the
+ * server replays the first draft instead of adding the qty again; a changed payload or a success gets a new key.
+ */
+export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO, open: boolean) {
     const queryClient = useQueryClient();
-    return useMutation<ResponsePurchaseOrderDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateDraftActionDTO }>({
-        mutationFn: ({ rmSlug, body }) => candidatesService.addCandidateToDraft(scope, rmSlug, body),
+    const keyRef = useRef<string>(crypto.randomUUID());
+    const lastPayloadRef = useRef<string | null>(null);
+    const resetKey = useCallback(() => {
+        keyRef.current = crypto.randomUUID();
+        lastPayloadRef.current = null;
+    }, []);
+    useEffect(() => {
+        if (open) resetKey();
+    }, [open, resetKey]);
+    return useMutation<ResponsePurchaseOrderDTO, ApiClientError, { rmSlug: string; body: AddToPoBody }>({
+        mutationFn: ({ rmSlug, body }) => {
+            const payload = JSON.stringify({ rmSlug, body });
+            if (lastPayloadRef.current !== null && lastPayloadRef.current !== payload) keyRef.current = crypto.randomUUID();
+            lastPayloadRef.current = payload;
+            return candidatesService.addCandidateToDraft(scope, rmSlug, { ...body, idempotency_key: keyRef.current });
+        },
         onSuccess: () => {
+            resetKey();
             void Promise.all([
                 queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
                 queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),

@@ -248,25 +248,16 @@
     const sec = $("section", { class: "phase", id: "plan" }, [
       $("h2", {}, [`Plan — ${data.plan.name}`]),
     ]);
-    // Task dependency graph from the task table: "| T1 | ... | Depends |".
-    const lines = data.plan.text.split("\n");
-    const header = lines.findIndex((l) => /^\|\s*#\s*\|/.test(l) && /Depends/.test(l));
-    if (header !== -1) {
-      const cols = lines[header].split("|").map((c) => c.trim());
-      const iTrack = cols.indexOf("Track"), iLayer = cols.indexOf("Layer"), iDep = cols.indexOf("Depends");
-      const edges = [], nodes = [];
-      for (let i = header + 2; i < lines.length && lines[i].startsWith("|"); i += 1) {
-        const c = lines[i].split("|").map((x) => x.trim());
-        const id = c[1];
-        if (!/^T\d+/.test(id)) continue;
-        nodes.push(`  ${id}["${id} ${c[iLayer] || ""}<br/><i>${c[iTrack] || ""}</i>"]`);
-        (c[iDep] || "").split(",").map((s) => s.trim()).filter((s) => /^T\d+/.test(s))
-          .forEach((dep) => edges.push(`  ${dep} --> ${id}`));
+    // Task dependency graph, parsed by scripts/plan-graph.ts at render time (ranges expanded, bad tokens as warnings).
+    const graph = data.plan.graph;
+    if (graph && graph.nodes.length) {
+      const nodes = graph.nodes.map((n) => `  ${n.id}["${n.id} ${n.layer}<br/><i>${n.track}</i>"]`);
+      const edges = graph.edges.map(([from, to]) => `  ${from} --> ${to}`);
+      sec.append($("p", { class: "lead" }, ["Urutan task dari kolom Depends."]));
+      if (graph.warnings.length) {
+        sec.append($("ul", { class: "mermaid-error" }, graph.warnings.map((w) => $("li", {}, [w]))));
       }
-      if (nodes.length) {
-        sec.append($("p", { class: "lead" }, ["Urutan task dari kolom Depends."]));
-        sec.append($("pre", { class: "mermaid" }, [`flowchart LR\n${nodes.join("\n")}\n${edges.join("\n")}`]));
-      }
+      sec.append($("pre", { class: "mermaid" }, [`flowchart LR\n${nodes.join("\n")}\n${edges.join("\n")}`]));
     }
     sec.append($("article", { class: "doc" }, [$("h3", { class: "file" }, [data.plan.name]), md(data.plan.text)]));
     main.append(sec);

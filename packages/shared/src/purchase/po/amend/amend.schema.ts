@@ -3,6 +3,7 @@ import { zDate } from "../../../lib/boundary.js";
 import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { SupplierCurrency } from "../../../enums.js";
 import {
+  PurchaseExchangeRateSchema,
   PurchaseOrderChargeInputSchema,
   PurchasePositiveMoneySchema,
 } from "../po.schema.js";
@@ -35,6 +36,8 @@ export const RequestPurchaseOrderAmendSchema = z.object({
   reason: z.string().trim().min(1, "Alasan amend wajib diisi").max(500),
   expected_delivery_date: zDate.nullable().optional(),
   currency: z.enum(SupplierCurrency).optional(),
+  // Negotiated rate; without it a currency change takes the master rate it previewed.
+  exchange_rate: PurchaseExchangeRateSchema.optional(),
   expected_exchange_rate_history_id: z.string().uuid().nullable().optional(),
   items: z.array(AmendItemSchema).min(1).max(200)
     .superRefine(uniqueBy((row) => row.item_slug, "item_slug", "Item PO tidak boleh duplikat")).optional(),
@@ -42,10 +45,10 @@ export const RequestPurchaseOrderAmendSchema = z.object({
   payment_terms: z.array(AmendPaymentTermSchema).max(20, "Maksimal 20 termin pembayaran")
     .superRefine(uniqueBy((row) => row.slug, "slug", "Identitas termin pembayaran tidak boleh duplikat")).optional(),
 }).strict().superRefine((value, ctx) => {
-  const touched = value.expected_delivery_date !== undefined || value.currency !== undefined
+  const touched = value.expected_delivery_date !== undefined || value.currency !== undefined || value.exchange_rate !== undefined
     || value.items !== undefined || value.charges !== undefined || value.payment_terms !== undefined;
   if (!touched) ctx.addIssue({ code: "custom", path: [], message: "Minimal satu perubahan wajib diisi" });
-  if (value.currency !== undefined && value.expected_exchange_rate_history_id === undefined) {
+  if (value.currency !== undefined && value.exchange_rate === undefined && value.expected_exchange_rate_history_id === undefined) {
     ctx.addIssue({ code: "custom", path: ["expected_exchange_rate_history_id"], message: "Snapshot kurs wajib dikirim saat mengganti mata uang" });
   }
 });

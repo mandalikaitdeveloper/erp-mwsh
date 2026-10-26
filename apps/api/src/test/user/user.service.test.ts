@@ -2,6 +2,7 @@ import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { NotFoundError, ConflictError, ForbiddenError } from "../../lib/errors.js";
 import { verifyPassword } from "../../lib/password.js";
+import { RBAC_GRANT, takeLock } from "../../lib/rbac/locks.js";
 import * as UserService from "../../modules/application/user/user.service.js";
 import * as s3Lib from "../../lib/s3.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
@@ -331,5 +332,59 @@ describe("hardDelete", () => {
 
   test("throws NotFoundError for unknown id", async () => {
     await expect(UserService.hardDelete(MISSING)).rejects.toThrow(NotFoundError);
+  });
+});
+
+// #133: the protected-Role check must hold under RBAC_GRANT. A holder transaction takes the lock and moves
+// the target to a protected Role (the lock and write of changeRole). The operation's pre-check reads the
+// committed, unprotected Role and passes; the operation must then wait on the lock, re-read, and refuse.
+describe("protected Role re-check under RBAC_GRANT (#133)", () => {
+  const WAIT_MS = 300;
+
+  async function raceRoleChange<T>(accountId: string, call: () => Promise<T>): Promise<{ pendingWhileHeld: boolean; outcome: PromiseSettledResult<T> }> {
+    let settled = false;
+    let started: Promise<T> | undefined;
+    let pendingWhileHeld = false;
+    await prisma.$transaction(async (tx) => {
+      await takeLock(tx, RBAC_GRANT);
+      await tx.account.update({ where: { id: accountId }, data: { role_id: protectedRole.roleId } });
+      started = call().finally(() => {
+        settled = true;
+      });
+      started.catch(() => undefined);
+      await Bun.sleep(WAIT_MS);
+      pendingWhileHeld = !settled;
+    });
+    if (!started) throw new Error("service call not started");
+    const [outcome] = await Promise.allSettled([started]);
+    return { pendingWhileHeld, outcome: outcome! };
+  }
+
+  test("changeStatus refuses a target that became protected while it waited", async () => {
+    const acc = await createAccount(`${PREFIX}-race-status@t.com`, regular.roleId);
+    const { pendingWhileHeld, outcome } = await raceRoleChange(acc.id, () => UserService.changeStatus(acc.id, { status: "SUSPENDED" }));
+    expect(pendingWhileHeld).toBe(true);
+    expect(outcome.status).toBe("rejected");
+    expect((outcome as PromiseRejectedResult).reason).toBeInstanceOf(ForbiddenError);
+    expect((await prisma.account.findUniqueOrThrow({ where: { id: acc.id } })).status).toBe("ACTIVE");
+  });
+
+  test("resetPassword refuses a target that became protected while it waited", async () => {
+    const acc = await createAccount(`${PREFIX}-race-reset@t.com`, regular.roleId);
+    const { pendingWhileHeld, outcome } = await raceRoleChange(acc.id, () => UserService.resetPassword(acc.id, "Adm1n$etPass!"));
+    expect(pendingWhileHeld).toBe(true);
+    expect(outcome.status).toBe("rejected");
+    expect((outcome as PromiseRejectedResult).reason).toBeInstanceOf(ForbiddenError);
+    expect((await prisma.account.findUniqueOrThrow({ where: { id: acc.id } })).password).toBe("dummy-hash");
+  });
+
+  test("hardDelete refuses a target that became protected while it waited", async () => {
+    const acc = await createAccount(`${PREFIX}-race-hard@t.com`, regular.roleId);
+    await prisma.account.update({ where: { id: acc.id }, data: { status: "SUSPENDED" } });
+    const { pendingWhileHeld, outcome } = await raceRoleChange(acc.id, () => UserService.hardDelete(acc.id));
+    expect(pendingWhileHeld).toBe(true);
+    expect(outcome.status).toBe("rejected");
+    expect((outcome as PromiseRejectedResult).reason).toBeInstanceOf(ForbiddenError);
+    expect(await prisma.account.findUnique({ where: { id: acc.id } })).not.toBeNull();
   });
 });

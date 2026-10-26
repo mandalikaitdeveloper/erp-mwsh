@@ -28,6 +28,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | R007 single update/delete/upsert has try/catch (warn) | conv | E03 |
 | R008 exported function returns `unknown` (warn) | conv | G02 |
 | R009 no `z.coerce.*` (also in `packages/shared`) | conv | H02 |
+| R010 raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP` (#147, `apps/api/docs/DATABASE.md` → Timestamps in raw SQL) | conv | D04 |
 | L1, L2, L3 layer import direction | arch | A04 |
 | D1 only the service imports `config/prisma.ts` | arch | A04 |
 | B1 `src/lib/**` does not import `src/modules/**` | arch | A08 |
@@ -126,7 +127,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | H03 | MUST take path and query input only through `validate("param"\|"query", Schema)` with `zQueryNumber`/`zQueryBool`; never read `c.req.param()`/`c.req.query()` raw | review |
 | H04 | MUST return DTOs mapped from rows (`mapResponse`), never a raw Prisma row; no credential or token field in a response schema | sec (BSEC004) + review |
 | H05 | MUST return through `sendSuccess(c, data, status)` or `csvResponse`; status codes: 200 read/update, 201 create, 202 job enqueued, 4xx from `AppError` | conv (R004) + test |
-| H06 | MUST NOT make a breaking contract change without telling the user and updating `apps/web` in the same change | verify (`web` typecheck) |
+| H06 | MUST NOT make a breaking contract change without telling the user and updating `apps/web` in the same change. Never add a key to a `.strict()` response schema a deployed client parses; add the data in a new field elsewhere (L034) | verify (`web` typecheck) |
 | H07 | MUST commit the migration (when the schema changes), shared schemas, enums, and permission keys as the contract lock before consumers start; register a route only with its real handler; enum parity green at the lock, module parity (`--strict`) green after the `be` track merges | parity + review |
 
 ## S — Security (detail: `rules/security.md`)

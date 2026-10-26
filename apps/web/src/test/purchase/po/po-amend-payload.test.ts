@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildPurchaseOrderAmendPayload, type AmendSnapshot } from "@/features/purchase/po/po-amend-payload";
 
 const initial: AmendSnapshot = {
-    expectedDeliveryDate: "2026-11-01", currency: "IDR", exchangeRateHistoryId: null,
+    expectedDeliveryDate: "2026-11-01", currency: "IDR", exchangeRate: 1, exchangeRateHistoryId: null,
     items: [{ slug: "poi-1", unitPrice: 1000, syncMasterPrice: false }, { slug: "poi-2", unitPrice: 2000, syncMasterPrice: false }],
     charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: "legacy-other" }],
     terms: [{ slug: "pot-1", amount: 22000, due_date: "2026-12-01" }],
@@ -27,8 +27,24 @@ describe("buildPurchaseOrderAmendPayload", () => {
             payment_terms: [{ slug: "pot-1", amount: 24200, due_date: "2026-12-01" }],
         });
     });
+    it("sends a rate-only change with the rebalanced terms", () => {
+        const usd: AmendSnapshot = { ...initial, currency: "USD", exchangeRate: 15800, items: [{ slug: "poi-1", unitPrice: 0.07, syncMasterPrice: false }], charges: [], terms: [{ slug: "pot-1", amount: 0.7, due_date: "2026-12-01" }] };
+        expect(buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "Kurs", initial: usd, current: { ...usd, exchangeRate: 16000 }, totalChanged: true }))
+            .toEqual({ expected_version: 4, reason: "Kurs", exchange_rate: 16000, payment_terms: [{ slug: "pot-1", amount: 0.7, due_date: "2026-12-01" }] });
+    });
+    it("an unchanged rate sends nothing", () => {
+        const usd: AmendSnapshot = { ...initial, currency: "USD", exchangeRate: 15800 };
+        expect(() => buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "x", initial: usd, current: { ...usd } })).toThrow("Tidak ada perubahan pada amend PO");
+    });
+    it("sends the negotiated rate with a currency change and no snapshot id", () => {
+        const payload = build({ currency: "USD", exchangeRate: 15500,
+            items: [{ slug: "poi-1", unitPrice: 0.07, syncMasterPrice: false }, { slug: "poi-2", unitPrice: 0.13, syncMasterPrice: false }],
+            charges: [], terms: [{ slug: "pot-1", amount: 1.35, due_date: "2026-12-01" }] });
+        expect(payload).toMatchObject({ currency: "USD", exchange_rate: 15500 });
+        expect(payload).not.toHaveProperty("expected_exchange_rate_history_id");
+    });
     it("sends every item, charges and snapshot id on currency change", () => {
-        const payload = build({ currency: "USD", exchangeRateHistoryId: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f",
+        const payload = build({ currency: "USD", exchangeRate: undefined, exchangeRateHistoryId: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f",
             items: [{ slug: "poi-1", unitPrice: 0.07, syncMasterPrice: false }, { slug: "poi-2", unitPrice: 0.13, syncMasterPrice: false }],
             charges: [], terms: [{ slug: "pot-1", amount: 1.35, due_date: "2026-12-01" }] });
         expect(payload).toMatchObject({

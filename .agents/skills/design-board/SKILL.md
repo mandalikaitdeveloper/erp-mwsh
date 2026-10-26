@@ -22,7 +22,7 @@ Run from the repo root. Every input is optional, but pass at least one of the fi
 | `--board <file.json>` | Option cards (`references/board-schema.md`) |
 | `--module <docs/modules/<module>>` | Module docs folder; must exist (Standard tier before its docs: omit it) |
 | `--doc <file.md>` | One extra Markdown doc, for example an ADR in `docs/architecture/`; repeat the flag for more |
-| `--plan <docs/plans/<file>.md>` | Plan; the task graph comes from its `Depends` column |
+| `--plan <docs/plans/<file>.md>` | Plan; the task graph comes from its `Depends` column (`scripts/plan-graph.ts`: ids, ranges such as `T1–T7`; other tokens print a warning, L037) |
 | `--open` | Open the page in the default browser |
 | `--out <file.html>` | Output path inside `.design-board/` at the repo root; default `<topic>.html` there |
 

@@ -37,6 +37,16 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
         expect(screen.queryByText(/ETA:/)).toBeNull();
     });
 
+    test("a rate-only amend shows the rate change in the same currency", () => {
+        render(<PurchaseOrderTimeline timeline={[{
+            type: "AMENDED", reason: "Kurs", actor: "a@x.id", created_at: new Date("2026-10-23"),
+            before: { version: 2, expected_delivery_date: null, currency: "USD", exchange_rate: 15800, total_amount: 1.5 },
+            after: { version: 3, expected_delivery_date: null, currency: "USD", exchange_rate: 16000, total_amount: 1.5 },
+        }]} />);
+        expect(screen.getByText("Kurs: 15.800 → 16.000")).toBeDefined();
+        expect(screen.queryByText(/Mata uang:/)).toBeNull();
+    });
+
     test("renders charge amounts old → new in the PO currency", () => {
         render(<PurchaseOrderTimeline currency="IDR" timeline={[{
             type: "AMENDED", reason: "Ongkir", actor: "a@x.id", created_at: new Date("2026-10-13"),

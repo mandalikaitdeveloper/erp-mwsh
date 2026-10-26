@@ -10,6 +10,8 @@ import {
   ResponsePurchaseRmSupplierCompareSchema,
 } from "./candidates.schema.js";
 
+const KEY = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+
 describe("canonical purchase RM candidate contract", () => {
   test("candidate contract is available from one canonical module", () => {
     expect(QueryPurchaseRmCandidateSchema.parse({ month: "9", year: "2026" })).toEqual({ month: 9, year: 2026 });
@@ -49,55 +51,64 @@ describe("canonical purchase RM candidate contract", () => {
 
   test("candidate add-to-draft accepts a 4-decimal master price and rejects a fifth decimal", () => {
     const action = (unit_price: number) => RequestPurchaseRmCandidateDraftActionSchema.safeParse({
-      supplier_slug: "sup-a", qty: 1, unit_price, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026,
+      supplier_slug: "sup-a", qty: 1, unit_price, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026, idempotency_key: KEY,
     }).success;
     expect(action(0.0035)).toBe(true);
     expect(action(0.00001)).toBe(false);
   });
 
+  test("candidate add-to-draft requires a UUID idempotency_key (Codex r1 A-F3)", () => {
+    const body = { supplier_slug: "sup-a", qty: 1, unit_price: 10, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026 };
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse(body).success).toBe(false);
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({ ...body, idempotency_key: "not-a-uuid" }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({ ...body, idempotency_key: KEY }).success).toBe(true);
+  });
+
   test("candidate add-to-draft remains discriminated by currency", () => {
     expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
       supplier_slug: "sup-a", qty: 1, unit_price: 10, currency: "USD",
-      work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026,
+      work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026, idempotency_key: KEY,
     }).success).toBe(false);
     expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
       supplier_slug: "sup-a", qty: 1, unit_price: 10, currency: "IDR",
       exchange_rate: 1,
-      work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026,
+      work_order_id: 1, expected_work_order_version: 1, month: 9, year: 2026, idempotency_key: KEY,
     }).success).toBe(false);
   });
 
   test("accepts IDR and requires exchange snapshots for foreign currencies", () => {
     expect(RequestPurchaseRmCandidateDraftActionSchema.parse({
       supplier_slug: "supplier-a", qty: 12.5, unit_price: 1_000, currency: "IDR",
-      work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026,
+      work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
     })).toEqual({
       supplier_slug: "supplier-a", qty: 12.5, unit_price: 1_000, currency: "IDR",
-      work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026,
+      work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
     });
     expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
       supplier_slug: "supplier-usd", qty: 10, unit_price: 5, currency: "USD",
-      work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026,
+      work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
     }).success).toBe(false);
     expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse({
       supplier_slug: "supplier-usd", qty: 10, unit_price: 5, currency: "USD",
       exchange_rate: 16_000, exchange_rate_date: "2026-08-31T00:00:00.000Z",
-      work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026,
+      work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
     }).success).toBe(true);
   });
 
   test("rejects coercion, IDR exchange fields, and unknown fields", () => {
-    for (const input of [
-      { supplier_slug: "supplier-a", qty: "10", unit_price: 1_000, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 },
-      { supplier_slug: "supplier-a", qty: 10, unit_price: 1_000, currency: "IDR", exchange_rate: 1, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 },
-      { supplier_slug: "supplier-a", qty: 10, unit_price: 1_000, currency: "IDR", extra: true, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 },
-    ]) expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse(input).success).toBe(false);
+    // Each input is valid except for the one field under test, so the error proves that field is refused (Codex r2 A-F4).
+    const valid = { supplier_slug: "supplier-a", qty: 10, unit_price: 1_000, currency: "IDR", work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY };
+    expect(RequestPurchaseRmCandidateDraftActionSchema.safeParse(valid).success).toBe(true);
+    const issue = (input: object) => RequestPurchaseRmCandidateDraftActionSchema.safeParse(input).error?.issues[0];
+    expect(issue({ ...valid, qty: "10" })?.path).toEqual(["qty"]);
+    expect(issue({ ...valid, exchange_rate: 1 })).toMatchObject({ code: "unrecognized_keys", keys: ["exchange_rate"] });
+    expect(issue({ ...valid, extra: true })).toMatchObject({ code: "unrecognized_keys", keys: ["extra"] });
   });
 
   test("parses a supplier comparison payload and rejects nullable supplier codes", () => {
     const supplier = {
       supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR" as const,
-      unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true,
+      unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true, merge_draft: null,
     };
     expect(ResponsePurchaseRmSupplierCompareSchema.parse({
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [supplier],
@@ -106,6 +117,18 @@ describe("canonical purchase RM candidate contract", () => {
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
       suppliers: [{ ...supplier, supplier_code: null }],
     }).success).toBe(false);
+  });
+
+  test("supplier row names the draft that Add To PO merges into, with its rate", () => {
+    const supplier = {
+      supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "USD" as const,
+      unit_price: 2, min_buy: null, lead_time: null, is_preferred: true,
+    };
+    const payload = (row: object) => ({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [row] });
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse(payload(supplier)).success).toBe(false);
+    expect(ResponsePurchaseRmSupplierCompareSchema.parse(payload({ ...supplier, merge_draft: { slug: "po-1", exchange_rate: 15800 } }))
+      .suppliers[0]?.merge_draft).toEqual({ slug: "po-1", exchange_rate: 15800 });
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse(payload({ ...supplier, merge_draft: { slug: "po-1", exchange_rate: 0 } })).success).toBe(false);
   });
 
   test("validates bucket supplier fields and source", () => {

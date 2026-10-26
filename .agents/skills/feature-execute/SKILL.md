@@ -63,7 +63,11 @@ Stop before any code when one of these fails:
    change.
 
 One controller owns each Postgres database and `REDIS_DB` pair (a test slot). Never run two
-suites against the same pair at the same time, even when the code ownership is disjoint.
+suites against the same pair at the same time, even when the code ownership is disjoint (L031).
+Every `bun test` in `apps/api` counts as a suite, a pure convention or unit test included: the
+preload (`apps/api/bunfig.toml` → `src/test/preload.ts`) resets the test database and Redis first
+(L031, 2026-10-24: a 3-file `r010.test.ts` run during the full suite failed 5 unrelated tests).
+Only `ARCH_ONLY=1` runs and runs of `src/test/migration/` files skip that reset.
 Before you stop a runner, stop its child processes too, and confirm that they exited.
 
 ## 3. Task loop
@@ -82,7 +86,8 @@ Take tasks in `Depends` order. For each task:
    execution rules in `docs/conventions/testing-policy.md`: run the affected tests first, and
    keep the broad gates for `branch-finish`.
 6. Did the task meet an incident (a blocked command, a wrong assumption, a retry, a user
-   correction)? Then write the lesson now (`lessons-learned`). Run `find` first, then `new` or an update.
+   correction, an accepted review finding)? Then write the lesson now (`lessons-learned`): `find`
+   first, then `new` or an update. The ledger row names the lesson or says `no lesson` (L032).
 7. Commit: `<type>(<module>): <T#> <summary>`. One task, one commit. A lesson of the task goes into this commit.
 8. Add a ledger row to the plan (format: `docs/ai-development-flow.md` §7). Commit the row with
    the next task commit, or alone as `docs(<module>): ledger`. The plan's ledger is always

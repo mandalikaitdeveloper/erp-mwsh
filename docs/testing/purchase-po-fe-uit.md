@@ -108,3 +108,27 @@ verification.
 | API 403/422 boundaries | `po.routes.test.ts` integration matrix; 55 tests pass. | PASS (API) |
 | Receipt History after extraction | Live headed Chrome at `/purchase/po/k6-purchase-v15-idempotency`; `Receipt History` visible; 0 page errors and 0 non-auth console errors. Screenshot: `/tmp/erp-browser-evidence/po-detail-live-preview.png`. | PASS (read-only) |
 | 390px post-extraction receipt-history viewport | Not separately re-run after extraction; markup moved without changes. | NOT RUN |
+
+## Negotiated exchange rate (2026-10-23)
+
+Plan: `docs/plans/2026-10-23-po-negotiated-rate.md`. PRD §18.
+
+| # | Screen | Steps | Expected |
+|---|---|---|---|
+| NR1 | Create PO DRAFT, USD supplier | Pick the supplier | "Kurs kesepakatan" shows the master rate; "Kurs master: 1 USD = Rp…" below |
+| NR2 | Same | Type 15.800 | IDR estimates follow 15.800; warning "berbeda dari kurs master"; "Pakai kurs master" resets |
+| NR3 | Edit PO DRAFT with a saved rate | Open the editor | The saved rate stays; master does not overwrite it |
+| NR4 | Create PO DRAFT, master USD missing | Save without a rate, then with a typed rate | First: "Kurs wajib diisi untuk supplier non-IDR"; second: saves |
+| NR5 | Approve dialog, USD PO | Open | "Kurs kesepakatan", "Kurs master", "Selisih vs master" (IDR); approve locks the draft rate |
+| NR6 | Approve dialog, master missing | Open | Notice "tidak tersedia untuk pembanding"; Setujui stays enabled |
+| NR7 | Amend ORDERED USD PO | Change only the rate | IDR summary and terms recompute; timeline shows "Kurs: old → new" |
+| NR8 | Amend with a PAID term | Open | Rate input disabled; "Ada termin lunas — kurs tidak dapat diganti." |
+| NR9 | Add To PO, USD supplier, no draft | Type a rate, Add to PO | IDR estimate uses it; the new draft has that rate |
+| NR10 | Add To PO, supplier with a draft | Open | "Masuk ke draft … · kurs draft … tetap dipakai"; input disabled; merge keeps the draft rate |
+
+| Check | Evidence | Status |
+|---|---|---|
+| NR1–NR10 component behavior | `po-editor.test.tsx`, `approve-dialog.test.tsx`, `po-actions.test.tsx`, `po-timeline.test.tsx`, `rm-supplier-compare-dialog.test.tsx` (test:ui, 2026-10-23) | PASS (component) |
+| NR1–NR4 live browser | 2026-10-24, headless Chromium on the dev database. Fixture `uit-nr-` (maker and approver accounts with their own role, USD supplier, RMs, warehouse, APPROVED Work Order), removed afterwards. Master USD 18.137,24 prefilled; typed 15.800 moved the IDR estimate to Rp790.000; the saved 15.800 stayed on edit; with master hidden, save was refused until a rate was typed (15.900). | PASS |
+| NR5–NR10 live browser | 2026-10-24, same fixture, second run. Approver saw the negotiated 15.800, master, and IDR difference, and approve locked 15.800; with master hidden, the notice showed and approve stayed enabled; a rate-only amend to 16.000 showed "Kurs: 15.800 → 16.000" in Riwayat; after a paid term the amend rate was disabled; Add To PO created a draft at 15.900, and a second Add To PO merged into it at 15.900 (typed 17.000 ignored). | PASS |
+| Browser run notes | The first run failed NR5–NR10 on the script order (draft not submitted; NR4 draft became the merge target), not on the product. The USD master was hidden by one inserted snapshot and restored by deleting it. Screenshots stayed in `/tmp/erp-browser-evidence/` and were removed. | — |

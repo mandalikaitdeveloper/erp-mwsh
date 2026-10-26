@@ -4,7 +4,8 @@
 //   bun .agents/skills/lessons-learned/scripts/lessons.ts new --slug <kebab> --title <t> --area <a> --source <s> --rule <r> --keywords a,b
 //   bun .agents/skills/lessons-learned/scripts/lessons.ts find <keyword> [<keyword> ...]
 //   bun .agents/skills/lessons-learned/scripts/lessons.ts check
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+//   bun .agents/skills/lessons-learned/scripts/lessons.ts audit
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const AREAS = [
@@ -40,7 +41,16 @@ const INDEX = "README.md";
 const ID_RE = /^L(\d{3})$/;
 const ROW_RE = /^\| (L\d{3}) \| ([^|]*) \| ([^|]*) \| ([^|]*) \| ([^|]*) \| ([^|]*) \|$/;
 const SECTIONS = ["Symptom", "Cause", "Rule", "Guard", "Evidence"] as const;
-const MAX_WORDS = 25;
+/** Descriptive sentences: the writing standard limit. The Rule section uses RULE_MAX_WORDS. */
+const MAX_WORDS = 22; // the standard says 25; a stricter count leaves room for tokens a reader may split
+/** The rule is an instruction: 20 words (docs/conventions/writing-standard.md). */
+const RULE_MAX_WORDS = 20;
+/** Above this many active lessons, `check` warns that the fold step is due. */
+export const FOLD_THRESHOLD = 15;
+/** Index status of a lesson whose rule now lives in a skill or rule file; its entry file is deleted. */
+const FOLDED_RE = /^folded → (\S+)$/;
+/** Where a folded rule may live, and where `audit` looks for citations of a lesson id. */
+const CITATION_ROOTS = [".agents", "AGENTS.md", "docs/conventions", "docs/testing", "docs/ai-development-flow.md"];
 
 export function nextId(ids: string[]): string {
     const max = ids
@@ -125,7 +135,6 @@ export function createLesson(dir: string, input: LessonInput): string {
 export function findRows(dir: string, keywords: string[]): IndexRow[] {
     const needles = keywords.map((k) => k.toLowerCase());
     return readIndexRows(dir).filter((row) => {
-        if (row.status === "retired") return false;
         const hay = `${row.area} ${row.rule} ${row.keywords}`.toLowerCase();
         return needles.some((n) => hay.includes(n));
     });
@@ -140,7 +149,13 @@ function sentences(text: string): string[] {
         .filter((s) => s.length > 0);
 }
 
-export function checkLessons(dir: string): { errors: string[]; warnings: string[] } {
+/** True when `text` names `id` as a whole token: `(L001)` matches; `L0010`, `L001a`, `xL001` do not. */
+export function citesId(text: string, id: string): boolean {
+    return new RegExp(`(?<![A-Za-z0-9])${id}(?![A-Za-z0-9])`).test(text);
+}
+
+/** `root` is the repo root; folded destinations are relative to it. */
+export function checkLessons(dir: string, root = join(dir, "..", "..")): { errors: string[]; warnings: string[] } {
     const errors: string[] = [];
     const warnings: string[] = [];
     const rows = readIndexRows(dir);
@@ -149,9 +164,28 @@ export function checkLessons(dir: string): { errors: string[]; warnings: string[
     const rowIds = new Set(rows.map((r) => r.id));
 
     for (const row of rows) {
-        if (!fileIds.has(row.id)) errors.push(`${row.id}: index row without an entry file`);
         if (!(AREAS as readonly string[]).includes(row.area)) errors.push(`${row.id}: unknown area ${row.area}`);
-        if (!["active", "retired"].includes(row.status)) errors.push(`${row.id}: status must be active or retired`);
+        const folded = FOLDED_RE.exec(row.status);
+        if (folded) {
+            if (fileIds.has(row.id)) errors.push(`${row.id}: folded, so delete its entry file`);
+            const target = folded[1] ?? "";
+            const path = join(root, target);
+            if (!existsSync(path)) {
+                errors.push(`${row.id}: folded destination ${target} does not exist`);
+            } else if (!citesId(readFileSync(path, "utf8"), row.id)) {
+                // The id is the trace from the index to the rule; without it an edit can drop the rule unseen.
+                errors.push(`${row.id}: folded destination ${target} does not cite ${row.id}`);
+            }
+            continue;
+        }
+        if (!fileIds.has(row.id)) errors.push(`${row.id}: index row without an entry file`);
+        if (!["active", "retired"].includes(row.status)) {
+            errors.push(`${row.id}: status must be active, retired, or "folded → <path>"`);
+        }
+    }
+    const active = rows.filter((r) => r.status === "active").length;
+    if (active > FOLD_THRESHOLD) {
+        warnings.push(`${active} active lessons (fold threshold ${FOLD_THRESHOLD}): run the fold step (lessons-learned → Fold)`);
     }
     for (const file of files) {
         const id = file.slice(0, 4);
@@ -162,13 +196,58 @@ export function checkLessons(dir: string): { errors: string[]; warnings: string[
             if (!text.includes(`\n## ${section}\n`)) errors.push(`${id}: section "${section}" missing in ${file}`);
         }
         if (/\/Users\/|\/home\//.test(text)) warnings.push(`${id}: private path in ${file}`);
+        const rule = /\n## Rule\n\n([\s\S]*?)\n## Guard\n/.exec(text)?.[1]?.trim() ?? "";
+        const indexed = rows.find((r) => r.id === id);
+        if (indexed && indexed.rule !== rule) errors.push(`${id}: index rule differs from the entry rule in ${file}`);
+        const ruleWords = rule.split(/\s+/).filter(Boolean).length;
+        if (ruleWords > RULE_MAX_WORDS) errors.push(`${id}: rule has ${ruleWords} words (max ${RULE_MAX_WORDS}) in ${file}`);
+        if (rule.includes("\n\n")) errors.push(`${id}: rule must be one paragraph in ${file}`);
         for (const sentence of sentences(text)) {
             if (sentence.startsWith("#") || sentence.startsWith("|") || sentence.startsWith("Date:")) continue;
             const words = sentence.split(/\s+/).length;
-            if (words > MAX_WORDS) warnings.push(`${id}: long sentence (${words} words) in ${file}`);
+            if (words > MAX_WORDS) errors.push(`${id}: long sentence (${words} words) in ${file}`);
         }
     }
     return { errors, warnings };
+}
+
+function listFiles(path: string): string[] {
+    if (!existsSync(path)) return [];
+    if (statSync(path).isFile()) return [path];
+    return readdirSync(path, { recursive: true, encoding: "utf8" })
+        .map((f) => join(path, f))
+        .filter((f) => f.endsWith(".md") && statSync(f).isFile());
+}
+
+/** The `check` result line. It counts index rows, so a fold (entry file deleted) keeps the lesson count. */
+export function checkSummary(dir: string, errorCount = 0): string {
+    if (errorCount > 0) return `lessons: ${errorCount} error(s)`;
+    const rows = readIndexRows(dir);
+    const folded = rows.filter((r) => FOLDED_RE.test(r.status)).length;
+    const active = rows.filter((r) => r.status === "active").length;
+    const retired = rows.filter((r) => r.status === "retired").length;
+    return `lessons: ok (${rows.length} lessons: ${active} active, ${folded} folded, ${retired} retired)`;
+}
+
+export type AuditRow = { id: string; area: string; rule: string; guard: string; citedIn: string[] };
+
+/** One row per active lesson: its guard text and the skill or rule files that cite its id. */
+export function auditLessons(dir: string, root = join(dir, "..", "..")): AuditRow[] {
+    const files = entryFiles(dir);
+    const sources = CITATION_ROOTS.flatMap((r) => listFiles(join(root, r))).map((f) => ({
+        path: f.slice(root.length + 1),
+        text: readFileSync(f, "utf8"),
+    }));
+    return readIndexRows(dir)
+        .filter((row) => row.status === "active")
+        .map((row) => {
+            const file = files.find((f) => f.startsWith(row.id));
+            const text = file ? readFileSync(join(dir, file), "utf8") : "";
+            const guard = /\n## Guard\n\n([\s\S]*?)\n## Evidence\n/.exec(text)?.[1]?.trim().replace(/\s+/g, " ") ?? "";
+            const idRe = new RegExp(`\\b${row.id}\\b`);
+            const citedIn = sources.filter((s) => idRe.test(s.text)).map((s) => s.path);
+            return { id: row.id, area: row.area, rule: row.rule, guard, citedIn };
+        });
 }
 
 function arg(args: string[], name: string): string | undefined {
@@ -199,15 +278,27 @@ if (import.meta.main) {
         }
         const rows = findRows(dir, rest);
         if (rows.length === 0) console.log("lessons: no match");
-        for (const row of rows) console.log(`${row.id} [${row.area}] ${row.rule} (${row.keywords})`);
+        for (const row of rows) {
+            const folded = FOLDED_RE.exec(row.status);
+            const where = folded ? ` → read ${folded[1]}` : "";
+            console.log(`${row.id} [${row.area}] ${row.rule} (${row.keywords})${where}`);
+        }
     } else if (command === "check") {
         const { errors, warnings } = checkLessons(dir);
         for (const w of warnings) console.log(`warning: ${w}`);
         for (const e of errors) console.error(`error: ${e}`);
-        console.log(errors.length === 0 ? `lessons: ok (${entryFiles(dir).length} entries)` : `lessons: ${errors.length} error(s)`);
+        console.log(checkSummary(dir, errors.length));
         process.exit(errors.length === 0 ? 0 : 1);
+    } else if (command === "audit") {
+        const rows = auditLessons(dir);
+        console.log(`lessons: ${rows.length} active (fold threshold ${FOLD_THRESHOLD})`);
+        for (const row of rows) {
+            console.log(`\n${row.id} [${row.area}] ${row.rule}`);
+            console.log(`  guard: ${row.guard || "none"}`);
+            console.log(`  cited in: ${row.citedIn.length > 0 ? row.citedIn.join(", ") : "none"}`);
+        }
     } else {
-        console.error("commands: new | find | check");
+        console.error("commands: new | find | check | audit");
         process.exit(2);
     }
 }

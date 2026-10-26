@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import {
   PurchaseApprovalCorrectionFieldEnumSchema,
@@ -17,18 +18,17 @@ export type RequestPurchaseOrderSubmitDTO = z.input<typeof RequestPurchaseOrderS
 
 export const RequestPurchaseOrderApproveSchema = z.object({
   expected_version: z.number().int().positive(),
-  // Snapshot the approver previewed (null for IDR); the API rejects a moved rate with 409.
-  expected_exchange_rate_history_id: z.string().min(1).nullable(),
+  // Ignored since approve locks the draft rate (2026-10-23); kept optional so an open tab of the
+  // previous web build, which still sends it, is not rejected by .strict().
+  expected_exchange_rate_history_id: z.string().min(1).nullable().optional(),
 }).strict();
 export type RequestPurchaseOrderApproveDTO = z.input<typeof RequestPurchaseOrderApproveSchema>;
 
 // Precision rules mirror po.schema.ts (cannot import it: po.schema imports this file).
-const hasPrecision = (scale: number) => (value: number): boolean =>
-  Math.abs(value * scale - Math.round(value * scale)) < 1e-8;
-const CorrectionQuantity = z.number().finite().min(0.01).max(1_000_000_000).refine(hasPrecision(100), "Maksimal 2 angka desimal");
-const CorrectionMoney = z.number().finite().min(0).max(1_000_000_000).refine(hasPrecision(100), "Maksimal 2 angka desimal");
+const CorrectionQuantity = z.number().finite().min(0.01).max(1_000_000_000).refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
+const CorrectionMoney = z.number().finite().min(0).max(1_000_000_000).refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 const CorrectionPositiveMoney = CorrectionMoney.refine((value) => value > 0, "Nominal wajib lebih dari 0");
-const CorrectionPercent = z.number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100").refine(hasPrecision(100), "Maksimal 2 angka di belakang koma");
+const CorrectionPercent = z.number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100").refine(hasMaxDecimals(2), "Maksimal 2 angka di belakang koma");
 const CorrectionSortOrder = z.number().int().min(0).max(19);
 const CorrectionNote = z.string().trim().min(1).max(500).nullable().optional();
 
@@ -82,7 +82,10 @@ export const ResponsePurchaseOrderApprovalPreviewSchema = z.object({
   // PO version the totals were computed for; the dialog approves only this version.
   version: z.number().int().positive(),
   currency: z.enum(SupplierCurrency),
+  // Negotiated draft rate that approve locks (2026-10-23).
   exchange_rate: z.number().positive(),
+  // Latest master snapshot, stored for comparison only; null when master has no rate for the currency.
+  // The shape stays as before: an open tab of the previous build parses this object with .strict().
   exchange_rate_history_id: z.string().nullable(),
   fetched_at: zDate.nullable(),
   stale: z.boolean(),

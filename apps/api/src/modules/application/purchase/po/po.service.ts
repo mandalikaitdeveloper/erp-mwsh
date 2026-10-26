@@ -639,7 +639,7 @@ export async function lockPurchaseDocumentSequence(
 ): Promise<number> {
     await tx.$executeRaw(Prisma.sql`
         INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
-        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, 1, now())
+        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, 1, NOW() AT TIME ZONE 'UTC')
         ON CONFLICT (document_type, period_key) DO NOTHING
     `);
     const rows = await tx.$queryRaw<Array<{ next_value: number }>>(Prisma.sql`
@@ -661,7 +661,7 @@ export async function lockPurchaseDocumentSequence(
     const value = row.next_value;
     const updated = await tx.$executeRaw(Prisma.sql`
         UPDATE "purchase_document_sequences"
-        SET next_value = ${value + 1}, updated_at = now()
+        SET next_value = ${value + 1}, updated_at = NOW() AT TIME ZONE 'UTC'
         WHERE document_type = ${documentType}::"PurchaseDocumentType"
           AND period_key = ${periodKey}
           AND next_value = ${value}
@@ -2520,7 +2520,7 @@ async function syncMasterPrices(
     // one statement keeps all selected prices in the same locked update set.
     await tx.$executeRaw(Prisma.sql`
         UPDATE supplier_materials AS sm
-        SET unit_price = v.unit_price, updated_at = NOW()
+        SET unit_price = v.unit_price, updated_at = NOW() AT TIME ZONE 'UTC'
         FROM (VALUES ${Prisma.join(writes)}) AS v(id, unit_price)
         WHERE sm.id = v.id
     `);
@@ -2575,11 +2575,18 @@ const assertFgDestinationItems = async (
     }
 };
 
+// Candidate Add To PO hooks, run inside the draft write transaction: `assert` before any write, `afterWrite`
+// after the PO rows are written (it records the idempotency key with the same commit).
+export type CandidateDraftHooks = {
+    assert: (tx: Prisma.TransactionClient) => Promise<void>;
+    afterWrite: (tx: Prisma.TransactionClient, poId: string) => Promise<void>;
+};
+
 export const createDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
         & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
-    candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
+    candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
@@ -2590,7 +2597,7 @@ export const createDraft = async (
         if (lockedSupplier.deleted_at !== null) {
             throw new NotFoundError("Supplier tidak ditemukan");
         }
-        await candidateScopeAssertion?.(tx);
+        await candidateHooks?.assert(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
         await assertFgDestinationItems(tx, destinationWarehouseId, [...rmsBySlug.values()].map((rm) => rm.id));
@@ -2685,6 +2692,7 @@ export const createDraft = async (
 
         await createItemsAndAllocationsBatch(tx, po.id, validated, actorEmail, exchangeRate);
         await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
+        await candidateHooks?.afterWrite(tx, po.id);
     });
 
     return resolveDetail(poSlug, actor, false);
@@ -2836,17 +2844,30 @@ const snapshotRateFor = (snapshot: ApprovalSnapshot, currency: Exclude<PurchaseO
     }
 };
 
-export async function resolveApprovalRate(
+type MasterRate = { rate: Prisma.Decimal; snapshotId: string | null; fetchedAt: Date | null; stale: boolean };
+
+// Latest master snapshot for the currency; null when master has no positive rate for it.
+export async function findMasterRate(
     client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
     currency: PurchaseOrderCurrency,
-): Promise<{ rate: Prisma.Decimal; snapshotId: string | null; fetchedAt: Date | null; stale: boolean }> {
+): Promise<MasterRate | null> {
     if (currency === "IDR") return { rate: new Prisma.Decimal(1), snapshotId: null, fetchedAt: null, stale: false };
     const snapshot = await findLatestSnapshotFor(client, currency);
     const rate = snapshot ? snapshotRateFor(snapshot, currency) : null;
-    if (!snapshot || rate === null) {
+    if (!snapshot || rate === null) return null;
+    return { rate, snapshotId: snapshot.id, fetchedAt: snapshot.fetched_at, stale: isApprovalRateStale(snapshot.fetched_at) };
+}
+
+// Master rate that a currency amend takes when no negotiated rate is sent.
+export async function resolveApprovalRate(
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: PurchaseOrderCurrency,
+): Promise<MasterRate> {
+    const master = await findMasterRate(client, currency);
+    if (!master) {
         throw new BadRequestError(`Kurs master ${currency} tidak tersedia, approval tidak bisa dilakukan`, "PURCHASE_EXCHANGE_RATE_UNAVAILABLE");
     }
-    return { rate, snapshotId: snapshot.id, fetchedAt: snapshot.fetched_at, stale: isApprovalRateStale(snapshot.fetched_at) };
+    return master;
 }
 
 // Recomputes every amount with the locked rate using the same calculators as draft save.
@@ -2868,15 +2889,16 @@ export const previewPurchaseOrderApproval = async (slug: string, actor: RequestU
         if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
         assertPurchaseOrderPermission(actor, po.supplier, "approve");
         if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat dipratinjau");
-        const resolved = await resolveApprovalRate(tx, po.currency);
-        const { totals } = await computeLockedAmounts(tx, po.id, resolved.rate);
+        // Approve locks the negotiated draft rate; the master snapshot is only shown for comparison.
+        const master = await findMasterRate(tx, po.currency);
+        const { totals } = await computeLockedAmounts(tx, po.id, po.exchange_rate);
         return ResponsePurchaseOrderApprovalPreviewSchema.parse({
             version: po.version,
             currency: po.currency,
-            exchange_rate: toNumber(resolved.rate),
-            exchange_rate_history_id: resolved.snapshotId,
-            fetched_at: resolved.fetchedAt,
-            stale: resolved.stale,
+            exchange_rate: toNumber(po.exchange_rate),
+            exchange_rate_history_id: master?.snapshotId ?? null,
+            fetched_at: master?.fetchedAt ?? null,
+            stale: master?.stale ?? false,
             subtotal_amount: toMoneyNumber(totals.subtotalAmount),
             subtotal_amount_idr: toMoneyNumber(totals.subtotalAmountIdr),
             total_amount: toMoneyNumber(totals.totalAmount),
@@ -2911,15 +2933,14 @@ export const approvePurchaseOrder = async (
         }
         const items = await lockPurchaseOrderItems(tx, po.id);
         await assertCommitmentPreconditions(tx, po, items);
-        // Lock currency, price and rate: latest master snapshot for the PO currency, guarded by the
-        // snapshot the approver previewed.
-        const resolved = await resolveApprovalRate(tx, po.currency);
-        if (resolved.snapshotId !== body.expected_exchange_rate_history_id) {
-            throw new ConflictError("Kurs master berubah sejak pratinjau. Muat ulang sebelum menyetujui", "PURCHASE_EXCHANGE_RATE_CHANGED");
-        }
-        const locked = await computeLockedAmounts(tx, po.id, resolved.rate);
+        // Lock currency, price and the negotiated draft rate (2026-10-23). The latest master snapshot is
+        // stored for comparison only; body.expected_exchange_rate_history_id from older builds is ignored.
+        assertPurchaseExchangeRate(po.exchange_rate);
+        const master = await findMasterRate(tx, po.currency);
+        const masterSnapshotId = master?.snapshotId ?? null;
+        const locked = await computeLockedAmounts(tx, po.id, po.exchange_rate);
         await Promise.all(locked.items.map((item) => tx.purchaseOrderItem.update({
-            where: { id: item.id }, data: lineSnapshot(item.ordered_qty, item.unit_price, resolved.rate),
+            where: { id: item.id }, data: lineSnapshot(item.ordered_qty, item.unit_price, po.exchange_rate),
         })));
         // Terms are all UNPAID before ORDERED, so replacing them is safe.
         await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
@@ -2939,12 +2960,12 @@ export const approvePurchaseOrder = async (
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
         await tx.purchaseOrder.update({ where: { id: po.id }, data: {
             status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail,
-            exchange_rate: resolved.rate, exchange_rate_date: resolved.fetchedAt ? jakartaDay(resolved.fetchedAt) : null, exchange_rate_history_id: resolved.snapshotId,
+            exchange_rate_history_id: masterSnapshotId,
             subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
             total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
             supplier_payable_amount: locked.totals.supplierPayableAmount, supplier_payable_amount_idr: locked.totals.supplierPayableAmountIdr,
         } });
-        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber, exchange_rate: resolved.rate.toNumber(), exchange_rate_history_id: resolved.snapshotId }, created_by: actorEmail } });
+        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId }, created_by: actorEmail } });
         if (allocations.length > 0) {
             await tx.rMWorkOrderChange.createMany({
                 data: allocations.map((allocation) => ({
@@ -3342,7 +3363,7 @@ export const cancelPurchaseOrder = async (
             );
             await tx.$executeRaw(Prisma.sql`
                 UPDATE "purchase_order_items" AS poi
-                SET cancelled_qty = v.cancelled_qty, updated_at = NOW()
+                SET cancelled_qty = v.cancelled_qty, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(itemRows)}) AS v(id, cancelled_qty)
                 WHERE poi.id = v.id AND poi.po_id = ${po.id}
             `);
@@ -3354,7 +3375,7 @@ export const cancelPurchaseOrder = async (
             );
             await tx.$executeRaw(Prisma.sql`
                 UPDATE "po_work_order_allocations" AS a
-                SET cancelled_qty = v.cancelled_qty, updated_by = ${actorEmail}, updated_at = NOW()
+                SET cancelled_qty = v.cancelled_qty, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM (VALUES ${Prisma.join(allocationRows)}) AS v(id, cancelled_qty)
                 WHERE a.id = v.id
             `);
@@ -3437,7 +3458,7 @@ export const replaceDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
         & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
-    candidateScopeAssertion: ((tx: Prisma.TransactionClient) => Promise<void>) | undefined,
+    candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
@@ -3479,7 +3500,7 @@ export const replaceDraft = async (
                     [{ path: ["supplier_slug"], message: "Supplier pada draft tidak dapat diubah" }],
                 );
             }
-            await candidateScopeAssertion?.(tx);
+            await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             const poCurrency = body.currency ?? lockedSupplier.currency;
             const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
@@ -3605,6 +3626,7 @@ export const replaceDraft = async (
                 exchangeRate,
             );
             await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
+            await candidateHooks?.afterWrite(tx, po.id);
 
             return po.slug;
         })

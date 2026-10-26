@@ -124,7 +124,8 @@ planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-
       value the user may not change is not in the request body.
 - [ ] Every mutation whose shared request schema has `idempotency_key` sends one: a new key per
       dialog open, a new key when the payload changes, a reset after success
-      (`useFormFGStockAdjust`). A key per click or per `mutate` call is a finding.
+      (`useFormFGStockAdjust`). A key per click or per `mutate` call is a finding. Build the
+      body from user input and fixed values only, never `new Date()` per render (L035).
 - [ ] A disabled submit button is not double-submit protection. The backend check is.
 - [ ] Search params, path segments, and query keys hold ids, slugs, filters, sort, and paging
       only. No names, phone numbers, emails, or addresses in a URL (FS11).

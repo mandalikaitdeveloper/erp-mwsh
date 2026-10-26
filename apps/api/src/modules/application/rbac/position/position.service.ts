@@ -57,7 +57,7 @@ async function writeRanks(tx: Prisma.TransactionClient, ids: readonly string[]):
     const ranks = ids.map((_, index) => index + 1);
     await tx.$executeRaw`
         UPDATE "positions" AS p
-        SET "rank" = v."rank", "updated_at" = NOW()
+        SET "rank" = v."rank", "updated_at" = NOW() AT TIME ZONE 'UTC'
         FROM unnest(${[...ids]}::text[], ${ranks}::int[]) AS v("id", "rank")
         WHERE p."id" = v."id"`;
 }

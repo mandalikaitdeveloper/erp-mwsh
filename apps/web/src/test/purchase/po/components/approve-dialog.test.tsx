@@ -7,11 +7,15 @@ import type { ReactNode } from "react";
 const approveMock = vi.fn();
 const previewMock = vi.fn();
 const detailMock = vi.fn();
+const getRatesMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     approvePurchaseOrder: (...args: unknown[]) => approveMock(...args),
     getPurchaseOrderApprovalPreview: (...args: unknown[]) => previewMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
+}));
+vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
+    getRates: (...args: unknown[]) => getRatesMock(...args),
 }));
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");
@@ -19,7 +23,6 @@ vi.mock("jotai", async () => {
 });
 
 import { ApproveDialog } from "@/features/purchase/po/components/actions/approve-dialog";
-import { ApiClientError } from "@/lib/api";
 import { buildPurchaseOrder } from "../fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -28,27 +31,49 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const pending = { ...buildPurchaseOrder({ status: "PENDING_APPROVAL", currency: "USD", items: [{ rmSlug: "rm-a", qty: 10, price: 3 }] }), version: 2 };
+const masterRates = { id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: { USD: 16245, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false };
 const preview = {
-    version: 2, currency: "USD", exchange_rate: 16245, exchange_rate_history_id: "snap-1", fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false,
-    subtotal_amount: 30, subtotal_amount_idr: 487350, total_amount: 30, total_amount_idr: 487350, supplier_payable_amount: 30, supplier_payable_amount_idr: 487350, draft_total_amount_idr: 480000, third_party_amount: 0, third_party_amount_idr: 0,
+    version: 2, currency: "USD", exchange_rate: 16000, exchange_rate_history_id: "snap-1", fetched_at: new Date("2026-10-12T01:00:00.000Z"), stale: false,
+    subtotal_amount: 30, subtotal_amount_idr: 480000, total_amount: 30, total_amount_idr: 480000, supplier_payable_amount: 30, supplier_payable_amount_idr: 480000, draft_total_amount_idr: 480000, third_party_amount: 0, third_party_amount_idr: 0,
 };
 
 describe("ApproveDialog", () => {
     beforeEach(() => {
         approveMock.mockReset();
         previewMock.mockReset();
+        getRatesMock.mockReset();
+        getRatesMock.mockResolvedValue(masterRates);
     });
 
-    test("shows the rate to lock and sends the previewed snapshot id", async () => {
+    test("shows the negotiated rate to lock next to the master rate and sends no snapshot id", async () => {
         previewMock.mockResolvedValue(preview);
         approveMock.mockResolvedValue({ ...pending, status: "ORDERED", po_number: "PO-1" });
         render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
         const submit = screen.getByRole("button", { name: "Setujui" });
         expect(submit.hasAttribute("disabled")).toBe(true);
-        await screen.findByText(/16\.245/);
+        expect((await screen.findByText("Kurs kesepakatan:")).nextElementSibling?.textContent).toBe("USD 16.000");
+        expect((await screen.findByText("Kurs master:")).nextElementSibling?.textContent).toBe("USD 16.245");
+        // 30 USD × (16.000 − 16.245) = −7.350 IDR against master
+        expect(screen.getByText("Selisih vs master:").nextElementSibling?.textContent?.replace(/\u00a0/g, " ")).toBe("-Rp7.350");
         await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
         fireEvent.click(submit);
-        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2, expected_exchange_rate_history_id: "snap-1" }));
+        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2 }));
+    });
+
+    test("a failed master query (503) is only a notice; approve stays available (Codex r1 B-F4)", async () => {
+        previewMock.mockResolvedValue({ ...preview, exchange_rate_history_id: null, fetched_at: null });
+        getRatesMock.mockRejectedValue(Object.assign(new Error("Kurs belum tersedia"), { status: 503 }));
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        expect(await screen.findByText("Kurs master USD tidak tersedia untuk pembanding.")).toBeDefined();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
+    });
+
+    test("a missing master rate is only a notice; approve stays available", async () => {
+        previewMock.mockResolvedValue({ ...preview, exchange_rate_history_id: null, fetched_at: null });
+        getRatesMock.mockResolvedValue({ ...masterRates, rates: { ...masterRates.rates, USD: 0 } });
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        expect(await screen.findByText("Kurs master USD tidak tersedia untuk pembanding.")).toBeDefined();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false));
     });
 
     test("shows the supplier payable and the third-party amount from the preview", async () => {
@@ -70,33 +95,9 @@ describe("ApproveDialog", () => {
     test("keeps approve disabled while the preview belongs to an older PO version", async () => {
         previewMock.mockResolvedValue({ ...preview, version: 1 });
         render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
-        await screen.findByText(/16\.245/);
+        await screen.findByText("Kurs kesepakatan:");
         expect(screen.getByText(/Pratinjau dibuat untuk versi PO lain/)).toBeDefined();
         expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(true);
-    });
-
-    test("a moved rate shows the rate message and blocks a resend until the new preview arrives", async () => {
-        let resolveSecond: (value: typeof preview) => void = () => {};
-        previewMock
-            .mockResolvedValueOnce(preview)
-            .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
-        approveMock
-            .mockRejectedValueOnce(new ApiClientError(409, "Kurs master berubah sejak pratinjau. Muat ulang sebelum menyetujui", { code: "PURCHASE_EXCHANGE_RATE_CHANGED" }))
-            .mockResolvedValueOnce({ ...pending, status: "ORDERED", po_number: "PO-1" });
-        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
-        const submit = screen.getByRole("button", { name: "Setujui" });
-        await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
-        fireEvent.click(submit);
-
-        expect(await screen.findByText(/Kurs master berubah/)).toBeDefined();
-        expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull();
-        await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(2));
-        expect(submit.hasAttribute("disabled")).toBe(true);
-
-        resolveSecond({ ...preview, exchange_rate: 16300, exchange_rate_history_id: "snap-2" });
-        await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
-        fireEvent.click(submit);
-        await waitFor(() => expect(approveMock).toHaveBeenLastCalledWith("po-new", { expected_version: 2, expected_exchange_rate_history_id: "snap-2" }));
     });
 
     test("a newer server version offers a reload, then approves that version", async () => {
@@ -113,7 +114,7 @@ describe("ApproveDialog", () => {
         await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
         expect(screen.queryByText(/Pratinjau dibuat untuk versi PO lain/)).toBeNull();
         fireEvent.click(submit);
-        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 5, expected_exchange_rate_history_id: "snap-1" }));
+        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 5 }));
     });
 });
 

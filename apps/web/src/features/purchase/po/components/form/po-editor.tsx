@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { PoCurrencySelect } from "./po-currency-select";
 import { PoExchangeRatePanel } from "./po-exchange-rate-panel";
+import { useNegotiatedRate } from "./use-negotiated-rate";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { TextareaForm } from "@/components/ui/form/text.area";
@@ -76,6 +77,11 @@ function useSupplierCurrencySync(
         if (supplier) setSelectedSupplierOption(supplier);
     }, [supplierSlug, suppliers]);
 
+    const { applyMasterRate, markRateTyped, clearRateForNewCurrency } = useNegotiatedRate(form, { isForeignCurrency, masterRate, rates });
+    const changeCurrency = useCallback((next: PurchaseOrderFormValues["currency"]) => {
+        if (next !== form.getValues("currency")) clearRateForNewCurrency();
+        form.setValue("currency", next);
+    }, [clearRateForNewCurrency, form]);
     // Reset to the supplier currency only when the supplier changes; a user-chosen currency survives re-renders.
     const lastSupplierSlug = useRef<string | undefined>(undefined);
     useEffect(() => {
@@ -83,21 +89,8 @@ function useSupplierCurrencySync(
         const isInitialEdit = lastSupplierSlug.current === undefined && form.getValues("supplier_currency") !== undefined;
         lastSupplierSlug.current = selectedSupplier.slug;
         form.setValue("supplier_currency", selectedSupplier.currency);
-        if (!isInitialEdit) form.setValue("currency", selectedSupplier.currency);
-    }, [form, selectedSupplier]);
-    // Clear stale exchange data when the PO currency returns to IDR.
-    useEffect(() => {
-        if (currency !== "IDR") return;
-        form.setValue("exchange_rate", undefined);
-        form.setValue("exchange_rate_date", null);
-    }, [currency, form]);
-
-    useEffect(() => {
-        if (isForeignCurrency && hasMasterRate && rates) {
-            form.setValue("exchange_rate", String(masterRate));
-            form.setValue("exchange_rate_date", new Date(rates.fetched_at).toISOString().slice(0, 10));
-        }
-    }, [form, hasMasterRate, isForeignCurrency, masterRate, rates]);
+        if (!isInitialEdit) changeCurrency(selectedSupplier.currency);
+    }, [changeCurrency, form, selectedSupplier]);
 
     return {
         suppliers,
@@ -114,6 +107,9 @@ function useSupplierCurrencySync(
         isForeignCurrency,
         masterRate,
         hasMasterRate,
+        applyMasterRate,
+        markRateTyped,
+        clearRateForNewCurrency,
     };
 }
 
@@ -146,7 +142,7 @@ export function PurchaseOrderEditor({
     const {
         suppliers, selectedSupplier, suppliersLoading, suppliersError, refetchSuppliers, setSupplierSearch,
         supplierSlug, currency, rates, ratesLoading, ratesError, isForeignCurrency,
-        masterRate, hasMasterRate,
+        masterRate, hasMasterRate, applyMasterRate, markRateTyped, clearRateForNewCurrency,
     } = useSupplierCurrencySync(form, category);
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -178,6 +174,8 @@ export function PurchaseOrderEditor({
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
+    const rateText = useWatch({ control: form.control, name: "exchange_rate" });
+    const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
     const displayCurrency = currency || "IDR";
     const supplierCurrency = form.watch("supplier_currency");
     const currencyMismatch = supplierCurrency !== undefined && currency !== undefined && currency !== supplierCurrency;
@@ -201,8 +199,8 @@ export function PurchaseOrderEditor({
         currency: displayCurrency,
         maximumFractionDigits: 2,
     }).format(grandTotal);
-    const grandTotalIdrDisplay = masterRate !== undefined
-        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(grandTotal * masterRate)
+    const grandTotalIdrDisplay = negotiatedRate !== undefined
+        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(grandTotal * negotiatedRate)
         : null;
 
     const addLine = () => {
@@ -213,10 +211,6 @@ export function PurchaseOrderEditor({
     };
     const onSubmit = async (values: PurchaseOrderFormValues) => {
         if (blockSubmitWhileTransitioning()) return;
-        if (foreignRateUnavailable) {
-            form.setError("exchange_rate", { message: `Kurs master untuk ${currency} tidak tersedia. Tidak dapat menyimpan PO.` });
-            return;
-        }
         const parsed = PurchaseOrderFormSchema.safeParse(values);
         if (!parsed.success) {
             for (const issue of parsed.error.issues) {
@@ -305,7 +299,7 @@ export function PurchaseOrderEditor({
                                     </p>
                                 )}
                             </div>
-                            <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} />
+                            <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
                             <div>
                                 <DatePickerForm
                                     name="po_date"
@@ -347,7 +341,7 @@ export function PurchaseOrderEditor({
                             </div>
                         </div>
 
-                        {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} />}
+                        {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} />}
 
                         <div className="flex flex-col gap-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
@@ -358,7 +352,7 @@ export function PurchaseOrderEditor({
                                     onRemove={fields.length > 1 ? () => removeLine(index) : undefined}
                                     selectedRmSlugs={items.map((item) => item.rm_slug)}
                                     currency={displayCurrency}
-                                    exchangeRate={hasMasterRate ? masterRate : undefined}
+                                    exchangeRate={negotiatedRate}
                                     supplierSlug={supplierSlug || undefined}
                                     isEditing={Boolean(initial)}
                                     lineId={field.id}

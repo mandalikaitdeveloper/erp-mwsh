@@ -31,8 +31,11 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
     }, [open, po]);
 
     const currencyChanged = state.currency !== initial.currency;
-    const rate = currencyChanged ? masterRateFor(rates, state.currency) : source.exchange_rate;
-    const rateUnavailable = currencyChanged && !(typeof rate === "number" && rate > 0);
+    // The typed rate is the negotiated rate (2026-10-23); IDR is always 1.
+    const typedRate = state.currency === "IDR" ? 1 : Number(state.exchangeRate);
+    const rate = state.exchangeRate.trim() !== "" && Number.isFinite(typedRate) && typedRate > 0 ? typedRate : undefined;
+    const rateUnavailable = rate === undefined;
+    const rateChanged = currencyChanged || rate !== source.exchange_rate;
     const before = calculateAmendTotals(initial.lines.map((l) => ({ effectiveQty: l.effectiveQty, unitPrice: l.initialPrice })), chargesFromState(initial.charges), source.exchange_rate);
     const after = calculateAmendTotals(state.lines.map((l) => ({ effectiveQty: l.effectiveQty, unitPrice: Number(l.price) || 0 })), chargesFromState(state.charges), typeof rate === "number" ? rate : 0);
 
@@ -55,9 +58,11 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
         setTermsTouched(false);
         setState((current) => {
         const back = currency === initial.currency;
+        const master = masterRateFor(rates, currency);
         return {
             ...current,
             currency,
+            exchangeRate: back ? String(source.exchange_rate) : master !== undefined && master > 0 ? String(master) : "",
             lines: current.lines.map((line) => ({ ...line, price: back ? String(line.initialPrice) : "", syncMasterPrice: false })),
             ...(back ? { terms: initial.terms } : {}),
         };
@@ -79,11 +84,11 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
     const supplierCurrency = source.supplier.currency;
     return {
         source, initial, state, patch, changeCurrency, updateTerms, reset,
-        currencyChanged, rate, rateUnavailable, before, after,
+        currencyChanged, rate, rateChanged, rateUnavailable, masterRate: masterRateFor(rates, state.currency), before, after,
         // A currency switch always changes the IDR total, even when the numeric total happens to match.
         // The server compares both totals; IDR rounds per part, so it can move while the PO-currency total does not.
-        totalChanged: currencyChanged || after.total !== before.total || after.totalIdr !== before.totalIdr,
-        supplierPayableChanged: currencyChanged || after.supplierPayable !== before.supplierPayable || after.supplierPayableIdr !== before.supplierPayableIdr,
+        totalChanged: rateChanged || after.total !== before.total || after.totalIdr !== before.totalIdr,
+        supplierPayableChanged: rateChanged || after.supplierPayable !== before.supplierPayable || after.supplierPayableIdr !== before.supplierPayableIdr,
         termSummary: summarizeAmendTerms(state.terms, after.supplierPayable),
         categoriesMissing: state.charges.some((charge) => charge.category_slug === ""),
         pricesMissing: state.lines.some((line) => line.price.trim() === "" || !Number.isFinite(Number(line.price))),
