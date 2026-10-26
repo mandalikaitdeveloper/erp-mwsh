@@ -62,7 +62,7 @@ export function StockOutletPicker({ value, onChange, clientCode, initialOutlets,
                         <ChevronsUpDown className="size-4 opacity-50" aria-hidden />
                     </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                <PopoverContent align="start" className="p-0" style={{ width: "var(--radix-popover-trigger-width)" }}>
                     <Command shouldFilter={false}>
                         <CommandInput placeholder="Cari kode atau nama outlet" value={search} onValueChange={setSearch} />
                         <CommandList>

@@ -61,3 +61,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L042 | 2026-10-26 | tooling | When a script appends to a tracked JSON file, keep its escape style; the diff must only add lines. | postman, json, ensure_ascii, escape, diff, collection | active |
 | L043 | 2026-10-26 | backend | After locking ids from an earlier unlocked read, check that every id came back; answer 404 for the missing ones. | FOR UPDATE, deleted, P2003, foreign key, race, read then lock | active |
 | L044 | 2026-10-26 | docs | Before a guide tells an operator to run an ERP action, read its validators; the step must pass them. | runbook, cutover, guide, validator, correction window, import | active |
+| L045 | 2026-10-26 | frontend | For a Radix size variable, use style={{ width: "var(--radix-...)" }} like the shared form components, not w-[--x]. | tailwind 4, popover, radix-popover-trigger-width, arbitrary value, width, css variable | active |
