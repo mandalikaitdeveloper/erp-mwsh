@@ -104,3 +104,58 @@ describe("usePermissionEditor", () => {
         await waitFor(() => expect(result.current.copiedFrom).toBeNull());
     });
 });
+
+describe("usePermissionEditor levels and prerequisites (#111)", () => {
+    const keys = ["warehouse:read", "warehouse:create", "warehouse:delete", "purchase:po:local:read", "purchase:po:local:write", "supplier:read", "inventory:rm:read", "master:charge_category:read"];
+    beforeEach(() => {
+        catalogMock.mockReset().mockResolvedValue(keys.map((key) => ({ key, description: key, module: key.split(":")[0] })));
+        detailMock.mockReset().mockResolvedValue(makeRole("r1", ["warehouse:read"]));
+        mutateMock.mockReset();
+    });
+    const ready = async () => {
+        const hook = renderHook(() => usePermissionEditor({ open: true, role: makeRole("r1", ["warehouse:read"]) }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
+        return hook.result;
+    };
+
+    test("setScopeLevel applies a level to the scope keys", async () => {
+        const result = await ready();
+        act(() => result.current.setScopeLevel(["warehouse:read", "warehouse:create", "warehouse:delete"], "manage"));
+        expect([...result.current.selected].sort()).toEqual(["warehouse:create", "warehouse:read"]);
+    });
+
+    test("toggleKey on an unselected key adds its prerequisites and reports them", async () => {
+        const result = await ready();
+        act(() => result.current.toggleKey("purchase:po:local:write"));
+        expect(result.current.selected.has("purchase:po:local:read")).toBe(true);
+        expect(result.current.autoAdded.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "purchase:po:local:read", "supplier:read"]);
+    });
+
+    test("toggleKey on a needed key asks to confirm, then clears the dependents", async () => {
+        const result = await ready();
+        act(() => result.current.toggleKey("purchase:po:local:write"));
+        act(() => result.current.toggleKey("warehouse:read"));
+        expect(result.current.pendingClear).toEqual({ key: "warehouse:read", dependents: ["purchase:po:local:write"] });
+        expect(result.current.selected.has("warehouse:read")).toBe(true);
+        act(() => result.current.confirmClear());
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
+        expect(result.current.selected.has("purchase:po:local:write")).toBe(false);
+        expect(result.current.pendingClear).toBeNull();
+    });
+
+    test("cancelClear keeps the selection", async () => {
+        const result = await ready();
+        act(() => result.current.toggleKey("purchase:po:local:write"));
+        act(() => result.current.toggleKey("warehouse:read"));
+        act(() => result.current.cancelClear());
+        expect(result.current.selected.has("warehouse:read")).toBe(true);
+        expect(result.current.pendingClear).toBeNull();
+    });
+
+    test("a key without dependents clears at once", async () => {
+        const result = await ready();
+        act(() => result.current.toggleKey("warehouse:read"));
+        expect(result.current.pendingClear).toBeNull();
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
+    });
+});
