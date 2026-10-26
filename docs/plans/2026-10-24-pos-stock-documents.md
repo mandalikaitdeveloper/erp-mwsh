@@ -103,8 +103,8 @@ Inline run: this session owns every track and runs them one after another on one
 - Team mode: solo
 - Contract SHA: `PENDING` (the T2 commit)
 - Fork SHA (track worktrees start here): `n/a` (inline)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `07f5c3c2` (merge of `origin/main` `080bc784` into the plan branch, 2026-10-26)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): one inline checkout for every track. Development `erp_pos_demo` on `127.0.0.1:55440` (Docker), `REDIS_DB` 0 on `127.0.0.1:56390`. Test `erp_pos_demo_test` on `localhost:5432` (Docker, needed by `isLocalTestDatabaseUrl`), `REDIS_DB` 2. API port 3000, Vite port 3001
 
 ## Ledger
 
@@ -112,3 +112,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | – | claude:claude-opus-5-5 | `07f5c3c2` → `07f5c3c2` | `bun run check:bun`; shared gate; api gate; api build + web typecheck; `check:parity`; `bun run test:migration`; `bun run --cwd apps/api test src/test/integration src/test/inventory/stock-condition/stock-ledger.test.ts src/test/inventory/fg/stock src/test/outlet/stock src/test/qc/handover` | 0 except `test:migration` 1 | Gates and parity green; affected suites 247/247. `test:migration` 152 pass, 1 fail: `qc-incoming.migration.test.ts:455` expects 23001 and gets 23503 on PostgreSQL 16.15. Pre-existing: no plan change yet, and `main` CI run 40080424349 (`080bc784`) is red in backend-migration, backend-integration, frontend-ui, sop-gate, and security. Not attributed to this plan; no lesson (not an incident of this branch) |
