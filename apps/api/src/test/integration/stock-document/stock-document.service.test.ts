@@ -1,10 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test, setSystemTime } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { postStockDocument } from "../../../modules/integration/stock-document/stock-document.service.js";
 import {
     ISD, type IsdFixture, cleanupStockDocumentFixture, cleanupStockDocumentRows, createStockDocumentFixture,
     goodQty, rawStockDocument, stockDocument, stockLine,
+    FIXED_NOW,
 } from "./stock-document.fixture.js";
 import { RequestIntegrationStockDocumentSchema } from "../../../modules/integration/stock-document/stock-document.schema.js";
 
@@ -13,10 +14,14 @@ const fg = (code: string) => fx.fgIds.get(code)!;
 const [FG1, FG2] = ISD.fg;
 
 beforeAll(async () => {
+    setSystemTime(FIXED_NOW);
     fx = await createStockDocumentFixture();
 });
 afterEach(cleanupStockDocumentRows);
-afterAll(cleanupStockDocumentFixture);
+afterAll(async () => {
+    setSystemTime();
+    await cleanupStockDocumentFixture();
+});
 
 const post = (body = stockDocument(), client = fx.client) => postStockDocument(client, body);
 
@@ -81,14 +86,14 @@ describe("postStockDocument — apply (AC1, BR11, BR15)", () => {
     });
 
     test("occurred_at 2026-10-31T18:00Z posts in November, Asia/Jakarta (BR12)", async () => {
-        await post(stockDocument({ occurred_at: "2026-10-31T18:00:00Z", lines: [stockLine(FG1, 4)] }));
+        await post(stockDocument({ kind: "receipt", occurred_at: "2026-10-31T18:00:00Z", lines: [stockLine(FG1, 4)] }));
 
         expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(4);
         expect(await goodQty(fg(FG1), fx.outletId, "2026-10")).toBeNull();
     });
 
     test("an October sale lowers October and November (AC5)", async () => {
-        await post(stockDocument({ occurred_at: "2026-11-01T09:00:00+07:00", lines: [stockLine(FG1, 10)] }));
+        await post(stockDocument({ kind: "receipt", occurred_at: "2026-11-01T09:00:00+07:00", lines: [stockLine(FG1, 10)] }));
 
         await post(stockDocument({ occurred_at: "2026-10-20T09:00:00+07:00", lines: [stockLine(FG1, -3)] }));
 
@@ -97,7 +102,7 @@ describe("postStockDocument — apply (AC1, BR11, BR15)", () => {
     });
 
     test("a trashed FG applies (BR7)", async () => {
-        await post(stockDocument({ lines: [stockLine(ISD.trashedFg, 2)] }));
+        await post(stockDocument({ kind: "receipt", lines: [stockLine(ISD.trashedFg, 2)] }));
 
         expect(await goodQty(fg(ISD.trashedFg), fx.outletId, "2026-11")).toBe(2);
     });
@@ -129,7 +134,7 @@ describe("postStockDocument — zero lines (BR9)", () => {
 
 describe("postStockDocument — replay and conflict (BR2, BR3, AB3, T08)", () => {
     test("the same body replays with the stored ids and posts once", async () => {
-        const body = stockDocument({ lines: [stockLine(FG1, -1), stockLine(FG2, 3)] });
+        const body = stockDocument({ kind: "adjust", lines: [stockLine(FG1, -1), stockLine(FG2, 3)] });
         await post(body);
 
         const replay = await post(body);
@@ -166,10 +171,11 @@ describe("postStockDocument — replay and conflict (BR2, BR3, AB3, T08)", () =>
         const body = stockDocument({ lines: [stockLine(FG1, -1)] });
 
         await post(body, fx.client);
-        const other = await post(body, fx.otherClient);
+        const other = await post({ ...body, location: { type: "outlet", slug: ISD.otherOutletSlug } }, fx.otherClient);
 
         expect(other.status).toBe("applied");
-        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-2);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(-1);
+        expect(await goodQty(fg(FG1), fx.otherOutletId, "2026-11")).toBe(-1);
     });
 
     test("a header committed between the two replay checks answers replayed, not 422", async () => {
@@ -209,7 +215,7 @@ describe("postStockDocument — refusals (BR4, BR7, BR8, AB5)", () => {
     });
 
     test("an unknown fg_code gets 422 with the path of each line", async () => {
-        const body = stockDocument({ lines: [stockLine(FG1, -1), stockLine("ISD-NOPE", -1), stockLine("ISD-NOPE", 2)] });
+        const body = stockDocument({ kind: "adjust", lines: [stockLine(FG1, -1), stockLine("ISD-NOPE", -1), stockLine("ISD-NOPE", 2)] });
 
         await expect(post(body)).rejects.toMatchObject({
             statusCode: 422, details: [{ path: ["lines", 1, "fg_code"] }, { path: ["lines", 2, "fg_code"] }],
@@ -219,7 +225,7 @@ describe("postStockDocument — refusals (BR4, BR7, BR8, AB5)", () => {
 
     test("a reused movement_id gets 422 and leaves no header, movement, or balance change (AB5)", async () => {
         const reused = crypto.randomUUID();
-        await post(stockDocument({ lines: [stockLine(FG1, 5, reused)] }));
+        await post(stockDocument({ kind: "receipt", lines: [stockLine(FG1, 5, reused)] }));
         const body = stockDocument({ lines: [stockLine(FG2, -1), stockLine(FG1, -1, reused)] });
 
         await expect(post(body)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["lines", 1, "movement_id"] }] });
@@ -307,5 +313,71 @@ describe("postStockDocument — order independence (BR10, BR13, AC4)", () => {
 
         expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(0);
         expect(await goodQty(fg(FG2), fx.outletId, "2026-11")).toBe(-5);
+    });
+});
+
+describe("postStockDocument — plan 2: outlet of the client (BR4, AC12, AB4)", () => {
+    test("an outlet that is not set on the client answers 422 on location.slug and writes nothing", async () => {
+        const body = stockDocument({ location: { type: "outlet", slug: ISD.otherOutletSlug } });
+
+        await expect(post(body)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["location", "slug"] }] });
+
+        expect(await prisma.integrationStockDocument.count({ where: { document_id: body.document_id } })).toBe(0);
+    });
+
+    test("a replay still answers after the outlet was removed from the client", async () => {
+        const body = stockDocument({ lines: [stockLine(FG1, -1)] });
+        await post(body);
+        const row = await prisma.integrationStockLocation.findFirstOrThrow({ where: { client_id: fx.client.id, removed_at: null } });
+        await prisma.integrationStockLocation.update({ where: { id: row.id }, data: { removed_at: new Date(), removed_by: "test@test.local" } });
+        try {
+            expect((await post(body)).status).toBe("replayed");
+            await expect(post(stockDocument())).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["location", "slug"] }] });
+        } finally {
+            await prisma.integrationStockLocation.update({ where: { id: row.id }, data: { removed_at: null, removed_by: null } });
+        }
+    });
+});
+
+describe("postStockDocument — plan 2: sign per kind (BR9, flow.md → Kinds)", () => {
+    test("a wrong sign answers 422 on each line; zero is allowed; adjust, count, and opening take any sign", async () => {
+        await expect(post(stockDocument({ kind: "sale", lines: [stockLine(FG1, -1), stockLine(FG2, 2)] })))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["lines", 1, "qty"] }] });
+        for (const kind of ["refund", "transfer_in", "transfer_cancel", "receipt"]) {
+            await expect(post(stockDocument({ kind, lines: [stockLine(FG1, -1)] }))).rejects.toMatchObject({ statusCode: 422 });
+        }
+        for (const kind of ["transfer_out", "write_off"]) {
+            await expect(post(stockDocument({ kind, lines: [stockLine(FG1, 1)] }))).rejects.toMatchObject({ statusCode: 422 });
+        }
+
+        expect((await post(stockDocument({ kind: "sale", lines: [stockLine(FG1, 0)] }))).status).toBe("applied");
+        for (const kind of ["adjust", "count", "opening"]) {
+            expect((await post(stockDocument({ kind, lines: [stockLine(FG1, -1), stockLine(FG2, 1)] }))).status).toBe("applied");
+        }
+    });
+});
+
+describe("postStockDocument — plan 2: period window (BR12, AC15, AB11)", () => {
+    test("older than 6 months or more than 24 hours ahead answers 422 on occurred_at", async () => {
+        // Now = 2026-11-03 Jakarta: the earliest period is May 2026.
+        await expect(post(stockDocument({ occurred_at: "2026-04-30T23:00:00+07:00" })))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["occurred_at"] }] });
+        await expect(post(stockDocument({ occurred_at: "2026-11-04T01:00:00+07:00" })))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["occurred_at"] }] });
+
+        expect((await post(stockDocument({ kind: "receipt", occurred_at: "2026-05-01T00:00:00+07:00", lines: [stockLine(FG1, 1)] }))).status).toBe("applied");
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-05")).toBe(1);
+    });
+
+    test("up to 24 hours ahead posts in the month of the server time", async () => {
+        setSystemTime(new Date("2026-11-30T23:00:00+07:00"));
+        try {
+            await post(stockDocument({ kind: "receipt", occurred_at: "2026-12-01T01:00:00+07:00", lines: [stockLine(FG1, 3)] }));
+        } finally {
+            setSystemTime(FIXED_NOW);
+        }
+
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-11")).toBe(3);
+        expect(await goodQty(fg(FG1), fx.outletId, "2026-12")).toBeNull();
     });
 });

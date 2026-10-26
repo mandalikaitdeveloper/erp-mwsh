@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { ConflictError, ValidationError, integrationBusyError } from "../../../lib/errors.js";
+import { lockOutletsForStockWrite } from "../../../lib/integration-stock-location.js";
 import { isPrismaTransactionStartTimeout, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
 import { postStockEntries, type StockPostingEntry } from "../../../lib/stock-ledger.js";
 import type { IntegrationClientContext } from "../../../types/index.js";
@@ -14,6 +15,7 @@ import {
 
 type StockDocumentClient = Pick<IntegrationClientContext, "id" | "code">;
 type StockDocumentLine = RequestIntegrationStockDocumentDTO["lines"][number];
+type StockDocumentKind = RequestIntegrationStockDocumentDTO["kind"];
 type ReplayClient = Pick<Prisma.TransactionClient, "integrationStockDocument">;
 type Issue = { code: "custom"; path: Array<string | number>; message: string };
 
@@ -38,11 +40,40 @@ const requestHashOf = (body: RequestIntegrationStockDocumentDTO): string =>
 
 const JAKARTA_MONTH = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit" });
 
-// BR12: the first day of the month of occurred_at in Asia/Jakarta.
-function periodMonthOf(occurredAt: Date): Date {
-    const parts = JAKARTA_MONTH.formatToParts(occurredAt);
+// BR12: the first day of the month of a time in Asia/Jakarta.
+function periodMonthOf(time: Date): Date {
+    const parts = JAKARTA_MONTH.formatToParts(time);
     const part = (type: "year" | "month") => Number(parts.find((p) => p.type === type)?.value);
     return new Date(Date.UTC(part("year"), part("month") - 1, 1));
+}
+
+const MAX_MONTHS_BACK = 6;
+const MAX_AHEAD_MS = 24 * 60 * 60 * 1000;
+
+// BR12 plan 2: at most 6 months back; more than 24 hours ahead → 422; up to 24 hours ahead → the server month.
+function resolvePeriodMonth(occurredAt: Date, now: Date): Date {
+    if (occurredAt.getTime() > now.getTime() + MAX_AHEAD_MS) {
+        throw invalid([issue(["occurred_at"], "occurred_at lebih dari 24 jam ke depan")]);
+    }
+    const period = periodMonthOf(occurredAt > now ? now : occurredAt);
+    const current = periodMonthOf(now);
+    const earliest = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() - MAX_MONTHS_BACK, 1));
+    if (period < earliest) throw invalid([issue(["occurred_at"], `occurred_at lebih lama dari ${MAX_MONTHS_BACK} bulan`)]);
+    return period;
+}
+
+// BR9 plan 2 (flow.md → Kinds): the sign each kind allows; zero is always allowed.
+const SIGN_BY_KIND: Record<StockDocumentKind, "out" | "in" | "any"> = {
+    sale: "out", refund: "in", transfer_out: "out", transfer_in: "in", transfer_cancel: "in",
+    receipt: "in", adjust: "any", count: "any", opening: "any", write_off: "out",
+};
+
+function assertLineSigns(kind: StockDocumentKind, lines: StockDocumentLine[]): void {
+    const sign = SIGN_BY_KIND[kind];
+    const wrong = (qty: number) => (sign === "out" && qty > 0) || (sign === "in" && qty < 0);
+    const issues = lines.flatMap((line, index) =>
+        wrong(line.qty) ? [issue(["lines", index, "qty"], `qty ${kind} harus ${sign === "out" ? "≤ 0" : "≥ 0"}`)] : []);
+    if (issues.length > 0) throw invalid(issues);
 }
 
 async function findReplay(
@@ -61,10 +92,13 @@ async function findReplay(
     return { document_id: body.document_id, status: "replayed", movement_ids };
 }
 
-// BR4: the outlet must exist and must not be in trash.
-async function resolveOutletId(tx: Prisma.TransactionClient, slug: string): Promise<string> {
+// BR4: the outlet exists, is not in trash, and is set on this client (plan 2: 422, not 404, S05 exception).
+// The outlet share lock comes before any FG lock (lib/stock-ledger.ts lock order, level 2).
+async function resolveClientOutletId(tx: Prisma.TransactionClient, clientId: string, slug: string): Promise<string> {
     const outlet = await tx.outlet.findFirst({ where: { slug, deleted_at: null }, select: { id: true } });
     if (!outlet) throw invalid([issue(["location", "slug"], "Outlet tidak dikenal atau sudah dihapus")]);
+    const owners = await lockOutletsForStockWrite(tx, [outlet.id]);
+    if (owners.get(outlet.id) !== clientId) throw invalid([issue(["location", "slug"], "Outlet tidak diatur untuk client ini")]);
     return outlet.id;
 }
 
@@ -105,14 +139,15 @@ async function applyStockDocument(
     const concurrent = await findReplay(tx, client.id, body, requestHash);
     if (concurrent) return concurrent;
 
-    const outletId = await resolveOutletId(tx, body.location.slug);
+    const outletId = await resolveClientOutletId(tx, client.id, body.location.slug);
+    assertLineSigns(body.kind, body.lines);
+    const occurredAt = new Date(body.occurred_at);
+    const periodMonth = resolvePeriodMonth(occurredAt, new Date());
     const fgIds = await resolveFinishGoodIds(tx, body.lines);
     const scope = idempotencyScopeOf(client.id);
     await assertMovementIdsUnused(tx, scope, body.lines);
 
     // BR15: the server sets the actor, the period, and the posting group; the rest is stored as information.
-    const occurredAt = new Date(body.occurred_at);
-    const periodMonth = periodMonthOf(occurredAt);
     const postingGroupId = crypto.randomUUID();
     await tx.integrationStockDocument.create({
         data: {

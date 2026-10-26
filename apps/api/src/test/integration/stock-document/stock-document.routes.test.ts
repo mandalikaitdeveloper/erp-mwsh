@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test, setSystemTime } from "bun:test";
 import { ResponseIntegrationStockDocumentSchema } from "@erp/shared/integration/stock-document/stock-document.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -9,6 +9,7 @@ import { createIntegrationClientWithKey } from "../integration.fixture.js";
 import {
     ISD, type IsdFixture, cleanupStockDocumentFixture, cleanupStockDocumentRows, createStockDocumentFixture, goodQty,
     rawStockDocument, stockLine,
+    FIXED_NOW,
 } from "./stock-document.fixture.js";
 
 const PATH = "/api/integration/v1/stock-documents";
@@ -35,6 +36,7 @@ const send = (body: Record<string, unknown>, headers: Record<string, string> = {
 const logRows = () => prisma.loggingActivity.findMany({ where: { email: `integration:${fx.client.code}` } });
 
 beforeAll(async () => {
+    setSystemTime(FIXED_NOW);
     fx = await createStockDocumentFixture();
     auth.noScope = (await createIntegrationClientWithKey({ code: "isd_noscope", scopes: ["integration:catalog:read"] })).authHeader;
     auth.suspended = (await createIntegrationClientWithKey({ code: "isd_susp", scopes: ["integration:stock:write"], status: "SUSPENDED" })).authHeader;
@@ -45,7 +47,10 @@ afterEach(async () => {
     await cleanupStockDocumentRows();
     await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: "integration:it_isd" } } });
 });
-afterAll(cleanupStockDocumentFixture);
+afterAll(async () => {
+    setSystemTime();
+    await cleanupStockDocumentFixture();
+});
 
 describe("POST /stock-documents — success (AC1, BR18)", () => {
     test("applies a document, answers 200 with the shared response, and writes one activity log row", async () => {

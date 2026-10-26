@@ -3,8 +3,12 @@ import prisma from "../../../config/prisma.js";
 import { createIntegrationClientWithKey } from "../integration.fixture.js";
 
 // Shared by the service, race, and route tests of POST /stock-documents. Every code starts with ISD.
+// Plan 2 rejects documents more than 24 hours ahead: tests pin "now" with setSystemTime (bun:test).
+export const FIXED_NOW = new Date("2026-11-03T00:00:00+07:00");
+
 export const ISD = {
     outletSlug: "isd-outlet",
+    otherOutletSlug: "isd-outlet-2",
     trashedOutletSlug: "isd-outlet-trash",
     fg: ["ISD-FG-1", "ISD-FG-2", "ISD-FG-3", "ISD-FG-4"] as const,
     trashedFg: "ISD-FG-T",
@@ -14,6 +18,7 @@ export const ISD = {
 
 export type IsdFixture = {
     outletId: string;
+    otherOutletId: string;
     fgIds: Map<string, string>;
     client: { id: string; code: string; authHeader: { Authorization: string } };
     otherClient: { id: string; code: string; authHeader: { Authorization: string } };
@@ -27,6 +32,7 @@ export async function cleanupStockDocumentRows(): Promise<void> {
 
 export async function cleanupStockDocumentFixture(): Promise<void> {
     await cleanupStockDocumentRows();
+    await prisma.integrationStockLocation.deleteMany({ where: { client: { code: { startsWith: "it_isd" } } } });
     await prisma.integrationApiKey.deleteMany({ where: { client: { code: { startsWith: "it_isd" } } } });
     await prisma.integrationClient.deleteMany({ where: { code: { startsWith: "it_isd" } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: "ISD-" } } });
@@ -36,6 +42,7 @@ export async function cleanupStockDocumentFixture(): Promise<void> {
 export async function createStockDocumentFixture(): Promise<IsdFixture> {
     await cleanupStockDocumentFixture();
     const outlet = await prisma.outlet.create({ data: { slug: ISD.outletSlug, code: "ISD-OUT", name: "ISD Outlet" } });
+    const otherOutlet = await prisma.outlet.create({ data: { slug: ISD.otherOutletSlug, code: "ISD-OUT-2", name: "ISD Outlet 2" } });
     await prisma.outlet.create({ data: { slug: ISD.trashedOutletSlug, code: "ISD-OUT-T", name: "ISD Trash", deleted_at: new Date() } });
     const fgIds = new Map<string, string>();
     for (const code of [...ISD.fg, ISD.trashedFg]) {
@@ -47,8 +54,14 @@ export async function createStockDocumentFixture(): Promise<IsdFixture> {
     const scopes = ["integration:stock:write"];
     const client = await createIntegrationClientWithKey({ code: ISD.clientCode, scopes });
     const other = await createIntegrationClientWithKey({ code: ISD.otherClientCode, scopes });
+    // Plan 2: a client posts only at its own outlets (BR4).
+    await prisma.integrationStockLocation.createMany({ data: [
+        { client_id: client.clientId, outlet_id: outlet.id, created_by: "fixture@test.local" },
+        { client_id: other.clientId, outlet_id: otherOutlet.id, created_by: "fixture@test.local" },
+    ] });
     return {
         outletId: outlet.id,
+        otherOutletId: otherOutlet.id,
         fgIds,
         client: { id: client.clientId, code: `it_${ISD.clientCode}`, authHeader: client.authHeader },
         otherClient: { id: other.clientId, code: `it_${ISD.otherClientCode}`, authHeader: other.authHeader },
