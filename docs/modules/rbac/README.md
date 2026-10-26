@@ -50,9 +50,9 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | Each key of a scope has one level: `read` keys are "Lihat"; create, update, write, order, adjust, import, upload, and similar daily actions are "Kelola"; every other key (delete, restore, approve, reverse, export, manage, settings) is "Penuh". | shared map + FE | planned |
+| BR1 | Every registry key has exactly one level, written as data in `packages/shared/src/rbac/permission-levels.ts` (no name heuristic at runtime). Default by the last key segment: `read` and `*-read` → "Lihat"; `create`, `update`, `write`, `*-write`, `order`, `adjust`, `import`, `upload`, `refresh`, `submit`, `receive` → "Kelola"; every other key → "Penuh". The data file lists each key with its level; a shared test checks that every registry key appears once and that each override from the default has a one-line reason. | shared map + FE | planned |
 | BR2 | Choosing a level selects every key of that level and of the lower levels in the scope, and clears the higher ones. "Tidak ada" clears the scope. | FE | planned |
-| BR3 | Selecting a key also selects its prerequisites: the scope `read` key for any non-read key, and the entries of the dependency map (for example the PO draft bundle of `purchase-capabilities.ts`). The editor lists the added keys. | shared map + FE | planned |
+| BR3 | Selecting a key also selects its prerequisites, from one dependency map in `packages/shared/src/rbac/permission-dependencies.ts`. The map lists, per key, the keys it needs: the scope "Lihat" key when the scope has one (for example `system` has none, so `system:role:manage` needs nothing from it), and the PO draft bundle of `purchase-capabilities.ts` for each PO write key. The editor lists the added keys. | shared map + FE | planned |
 | BR4 | Clearing a key that another selected key needs also clears the dependents, and the editor lists them before it applies. | FE | planned |
 | BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | planned |
 | BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
@@ -67,7 +67,7 @@ Out of scope:
 | AC4 | When the admin selects `purchase:po:local:write`, the read key and the draft bundle keys are added and listed. | logic test |
 | AC5 | When the admin clears `warehouse:read` while a PO draft key needs it, the editor lists the PO keys that will be cleared, and clears them on confirm. | logic + UI test |
 | AC6 | Every key in the dependency map exists in the registry, and the map has no cycle. | shared test |
-| AC7 | Every key maps to exactly one level. | shared test |
+| AC7 | Every registry key appears exactly once in the level map; every non-default level has a reason; a scope without a "Lihat" key adds no read prerequisite. | shared test |
 
 ## Abuse cases
 
@@ -79,7 +79,7 @@ Out of scope:
 
 | Rule | Decision | Reason |
 |---|---|---|
-| H01 | Dependency map and level map in `packages/shared/src/rbac/` as pure data | One source; the backend may use it later; testable against the registry |
+| H01 | Level map and dependency map in `packages/shared/src/rbac/` as explicit data per key, tested against the registry | One source; deterministic for all 148 keys; a new key fails the test until it gets a level |
 | H06 | No wire contract change | The save stays `PUT /roles/:id/permissions` with the full list |
 | S14 | Delegation stays the backend authority | Auto-add is UX only |
 

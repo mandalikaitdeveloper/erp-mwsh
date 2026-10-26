@@ -24,7 +24,7 @@ cross-division Position, decides for a lower Position.
   (`schema.prisma:155-169`); `Division.parent_id` tree (`schema.prisma:138-153`);
   `Account.role_id` (`schema.prisma:189-204`).
 - Exists: every PO actor field is an email (`PurchaseApproval.submitted_by`,
-  `PurchaseOrder.created_by`), no account id (`schema.prisma:1127`, `:1399-1419`).
+  `PurchaseOrder.created_by`), no account id (`schema.prisma:1160`, `:1399-1419`).
 - Exists: `assertPurchaseOrderPermission` is the only `is_system` bypass
   (`po.service.ts:151-158`). The creator/submitter check (SoD) applies to system accounts too
   (`po.service.ts:2926-2933`, repeated in `requestPurchaseOrderCorrection` at `:3008-3014`).
@@ -67,7 +67,8 @@ Out of scope:
 | BR2 | X is not the creator and not the submitter of the PO (existing SoD). This holds for system accounts too. | service | implemented |
 | BR3 | A system account (`Position.is_system`) skips BR1. | service | planned |
 | BR4 | Y is the submitter of the latest `PENDING` approval. When Y has no account, no Role, or a Position without a rank, only a system account can decide. | service | planned |
-| BR5 | X's Position, rank, and Division are read from the database inside the decision transaction, never from token claims. | service | planned |
+| BR5 | X's Position, rank, and Division are read from the database inside the decision transaction, never from token claims. After the PO row lock, the transaction takes `FOR SHARE` on the account rows of X and Y (id order), then on their Position rows (id order), and reads the Roles under those locks. A concurrent Role change (`FOR UPDATE` on the account, `role-assignment.ts:72-75`) or rank reorder (writes the Position rows) waits for the decision or makes it wait, so the decision never uses a Role or rank that another transaction is changing. | service | planned |
+| BR7 | The Division ancestry of Y is read in the same transaction from the Division rows. A Division move (`DIVISION_TREE` lock) that commits first is seen; one that starts later does not change a committed decision. | service | planned |
 | BR6 | A refused decision returns 403 `PURCHASE_APPROVAL_HIERARCHY` with "Posisi Anda tidak berwenang memutuskan PO ini" and changes nothing. | service | planned |
 
 ## Acceptance criteria
@@ -91,7 +92,7 @@ Out of scope:
 |---|---|---|---|---|---|---|
 | AB1 | Lateral approval | A Manager of another Division calls approve directly | 403, PO unchanged | BR1, S05 | AC3 test | planned |
 | AB2 | Self approval | The submitter has the approve key and calls approve | 403 (SoD) | BR2, S14 | existing SoD test | implemented |
-| AB3 | Stale hierarchy | The approver's Role changes after the inbox load | The decision reads the current Role in the transaction; 403 when no longer eligible | BR5, D14 | role-change test | planned |
+| AB3 | Stale hierarchy | The approver's Role changes after the inbox load, or a Role change runs at the same time as the decision | The decision reads the current Role under the account row lock; 403 when no longer eligible; a held-lock race test proves the order (L036) | BR5, D14 | role-change race test | planned |
 | AB4 | Forged token claim | A token claims another role or rank | Ignored; the database Role decides | BR5, S20 | covered by AB3 test | planned |
 
 ## SOP decisions
@@ -101,7 +102,7 @@ Out of scope:
 | S05 | Hierarchy scope enforced in the service for approve, correction, inbox, and detail flag | The permission key alone is not enough |
 | S14 | SoD unchanged and still applies to system accounts | Existing behavior; BR3 bypasses only BR1 |
 | H06 | Additive `viewer_can_decide` boolean on the PO detail response | Safe change; the FE stops showing controls that would 403 |
-| D14 | Read actor and submitter access inside the decision transaction after the PO row lock | A Role change cannot race the decision |
+| D14 | Lock order: PO row `FOR UPDATE` → account rows of approver and submitter `FOR SHARE` (id order) → their Position rows `FOR SHARE` (id order) → Division rows read | Row locks conflict with the Role change (`FOR UPDATE` on accounts) and the rank reorder (updates positions) without a global advisory lock that would serialize every approval |
 | D09 | The inbox resolves eligible submitters once per request (one account query and one Division query), then filters PO with `IN` | No query per PO row |
 
 ## Open questions

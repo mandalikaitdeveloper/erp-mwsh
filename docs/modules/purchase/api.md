@@ -2,12 +2,18 @@
 
 Contract source: `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/approval/approval.schema.ts`. Routes: `apps/api/src/modules/application/purchase/po/po.route.ts`.
 
-| Method | Path | Permission | Change | Errors added | Status |
-|---|---|---|---|---|---|
-| POST | `/:slug/approve` | `requireAnyPerm(...approve keys)` + category key in service | BR1–BR6 | 403 `PURCHASE_APPROVAL_HIERARCHY` | planned |
-| POST | `/:slug/request-correction` | same | BR1–BR6 | 403 `PURCHASE_APPROVAL_HIERARCHY` | planned |
-| GET | `/approvals` | same | lists only PO the actor may decide | – | planned |
-| GET | `/:slug` | category `read` | response gains `viewer_can_decide: boolean` (false unless `PENDING_APPROVAL` and BR1–BR4 pass for the caller) | – | planned |
+| Method | Path | Permission | Success | Change | Errors added | Status |
+|---|---|---|---|---|---|---|
+| POST | `/:slug/approve` | `requireAnyPerm(...approve keys)` + category key in service | 200 | BR1–BR7 | 403 `PURCHASE_APPROVAL_HIERARCHY` | planned |
+| POST | `/:slug/request-correction` | same | 200 | BR1–BR7 | 403 `PURCHASE_APPROVAL_HIERARCHY` | planned |
+| GET | `/approvals` | same | 200 | lists only PO the actor may decide | – | planned |
+| GET | `/:slug` | category `read` | 200 | response gains `viewer_can_decide` | – | planned |
 
-No new endpoint, no new permission key, no schema change. Postman: add the 403 code to the
-approve and correction item descriptions, and the field to the detail item description.
+Contract change (H06, additive): `ResponsePurchaseOrderSchema`
+(`packages/shared/src/purchase/po/po.schema.ts:512-540`) is shared by the list and the detail.
+It gains `viewer_can_decide: z.boolean().optional()`. Only `GET /:slug` sets it: `true` when the
+PO is `PENDING_APPROVAL`, the caller holds the category approve key, and BR1–BR4 pass;
+otherwise `false`. List responses omit it. No Prisma schema change and no new permission key.
+
+Postman: add the 403 code to the approve and correction item descriptions, and the field to the
+detail item description.
