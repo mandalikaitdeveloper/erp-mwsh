@@ -1,13 +1,13 @@
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+
 // Period values are already validated as YYYY-MM by the shared schema.
+// The default is the Asia/Jakarta business month (issue #140); the stored value stays the UTC first day.
 export function resolvePeriodMonth(value?: string, now: Date = new Date()): Date {
-    if (value) {
-        const [year, month] = value.split("-").map(Number);
-        // setUTCFullYear keeps years 0000-0099 literal; Date.UTC maps them to 1900-1999.
-        const date = new Date(0);
-        date.setUTCFullYear(year!, month! - 1, 1);
-        return date;
-    }
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const [year, month] = (value ?? currentPeriodMonth(now)).split("-").map(Number);
+    // setUTCFullYear keeps years 0000-0099 literal; Date.UTC maps them to 1900-1999.
+    const date = new Date(0);
+    date.setUTCFullYear(year!, month! - 1, 1);
+    return date;
 }
 
 export function formatPeriodMonth(date: Date): string {
