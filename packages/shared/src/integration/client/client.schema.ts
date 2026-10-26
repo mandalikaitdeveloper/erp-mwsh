@@ -6,6 +6,10 @@ import { IntegrationScopeSchema } from "../scope.js";
 export const INTEGRATION_CLIENT_CODE_REGEX = /^[a-z0-9_]+$/;
 export const MAX_ACTIVE_INTEGRATION_KEYS = 2;
 export const INTEGRATION_API_KEY_STATUS = ["ACTIVE", "EXPIRED", "REVOKED"] as const;
+// Outlets one client writes stock at (docs/modules/integration/stock-document BR5, S22).
+export const MAX_INTEGRATION_STOCK_OUTLETS = 500;
+
+const OutletSlugSchema = z.string().trim().min(1, "Slug outlet wajib diisi").max(255, "Slug outlet maksimal 255 karakter");
 
 const ClientCodeSchema = z.string().trim().min(2, "Kode minimal 2 karakter").max(40, "Kode maksimal 40 karakter")
   .regex(INTEGRATION_CLIENT_CODE_REGEX, "Kode hanya huruf kecil, angka, dan underscore");
@@ -18,6 +22,11 @@ export const RequestIntegrationClientSchema = z.object({
   description: z.string().trim().max(500, "Deskripsi maksimal 500 karakter").nullable().optional(),
   scopes: z.array(IntegrationScopeSchema).min(1, "Pilih minimal 1 scope")
     .refine((scopes) => new Set(scopes).size === scopes.length, "Scope tidak boleh duplikat"),
+  // The full desired set of outlets for integration:stock:write. Absent = keep the current set (BR5).
+  stock_outlet_slugs: z.array(OutletSlugSchema)
+    .max(MAX_INTEGRATION_STOCK_OUTLETS, `Maksimal ${MAX_INTEGRATION_STOCK_OUTLETS} outlet`)
+    .refine((slugs) => new Set(slugs).size === slugs.length, "Outlet tidak boleh duplikat")
+    .optional(),
 });
 export type RequestIntegrationClientDTO = z.input<typeof RequestIntegrationClientSchema>;
 
@@ -84,3 +93,30 @@ export const ResponseIntegrationClientSchema = z.object({
   api_keys: z.array(ResponseIntegrationApiKeySchema),
 }).strict();
 export type ResponseIntegrationClientDTO = z.infer<typeof ResponseIntegrationClientSchema>;
+
+export const ResponseIntegrationStockOutletSchema = z.object({
+  slug: z.string(),
+  code: z.string(),
+  name: z.string(),
+}).strict();
+export type ResponseIntegrationStockOutletDTO = z.infer<typeof ResponseIntegrationStockOutletSchema>;
+
+// Detail, POST, and PUT answers. The list keeps ResponseIntegrationClientSchema (no outlets per row).
+export const ResponseIntegrationClientDetailSchema = ResponseIntegrationClientSchema.extend({
+  stock_outlets: z.array(ResponseIntegrationStockOutletSchema).max(MAX_INTEGRATION_STOCK_OUTLETS),
+}).strict();
+export type ResponseIntegrationClientDetailDTO = z.infer<typeof ResponseIntegrationClientDetailSchema>;
+
+// Outlet picker of the client dialog: search with the first 20 results (user decision 2026-10-24).
+export const QueryIntegrationStockLocationOptionSchema = z.object({
+  search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
+});
+export type QueryIntegrationStockLocationOptionDTO = z.infer<typeof QueryIntegrationStockLocationOptionSchema>;
+
+// assigned_client_code: null = free; another code = held by that client (BR5).
+export const ResponseIntegrationStockLocationOptionSchema = ResponseIntegrationStockOutletSchema.extend({
+  assigned_client_code: z.string().nullable(),
+}).strict();
+export type ResponseIntegrationStockLocationOptionDTO = z.infer<typeof ResponseIntegrationStockLocationOptionSchema>;
