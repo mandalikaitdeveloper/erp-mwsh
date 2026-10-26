@@ -3,6 +3,7 @@
 // The admin confirms the active owner of each outlet and sets it in the "Ubah Client" dialog.
 // Usage (apps/api): bun scripts/integration-stock-preflight.ts
 import prisma from "../src/config/prisma.js";
+import { closeRedisConnection } from "../src/config/redis.js";
 import { stockLocationPreflight } from "../src/modules/application/integration-client/integration-client.service.js";
 
 const rows = await stockLocationPreflight();
@@ -16,4 +17,6 @@ if (rows.length === 0) {
         last_document_id: row.last_document_id,
     })));
 }
+// The service module opens Redis (auth registry); close it so the process ends.
+await closeRedisConnection();
 await prisma.$disconnect();

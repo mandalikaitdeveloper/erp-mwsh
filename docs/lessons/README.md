@@ -57,3 +57,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L038 | 2026-10-26 | backend | Lowercase a UUID before you compare or sort it against a value that PostgreSQL returned. | uuid, case, lowercase, idempotency_key, createManyAndReturn, ledger | active |
 | L039 | 2026-10-26 | backend | When a change relaxes a stored invariant, grep @erp/shared response schemas for the old bound and relax them too. | invariant, negative, min-zero, response, schema, BR19, 502 | active |
 | L040 | 2026-10-26 | backend | In a race test, start a Prisma query with .then() before you wait for its lock. | PrismaPromise, lazy, executeRaw, race, lockWaiters, timed out | active |
+| L041 | 2026-10-26 | tooling | In a script that imports a service, close Redis and Prisma before exit, and run it with a time limit. | script, hang, redis, closeRedisConnection, timeout, macOS, perl alarm | active |
