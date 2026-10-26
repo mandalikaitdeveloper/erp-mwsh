@@ -58,7 +58,7 @@ const itemsQuery = (outletId: string, period: Date, fgIds: string[] | null, quer
         SELECT f.slug AS fg_slug, f.code AS fg_code, f.name AS fg_name, l.qty, l.updated_at
         FROM latest l
         JOIN finish_goods f ON f.id = l.fg_id AND f.deleted_at IS NULL
-        WHERE l.qty > 0 ${after}
+        WHERE l.qty <> 0 ${after}
         ORDER BY f.slug ASC
         LIMIT ${take + 1}
     `;

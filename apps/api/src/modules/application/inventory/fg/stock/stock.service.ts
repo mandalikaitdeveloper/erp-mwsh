@@ -202,7 +202,7 @@ export const list = async (
         : Prisma.empty;
 
     if (query.stock_condition) {
-        // Items with a positive latest balance in the filtered condition; totals still show every condition.
+        // Items with a nonzero latest balance in the filtered condition (BR19: negative GOOD included); totals still show every condition.
         const withCondition = await prisma.$queryRaw<{ fg_id: string }[]>`
             SELECT DISTINCT latest.fg_id
             FROM (
@@ -213,7 +213,7 @@ export const list = async (
                   ${locationFilter}
                 ORDER BY fg_id, location_id, period_month DESC
             ) AS latest
-            WHERE latest.qty > 0
+            WHERE latest.qty <> 0
         `;
         fgWhere.id = { in: withCondition.map((s) => s.fg_id) };
     } else if (resolvedLocationId) {

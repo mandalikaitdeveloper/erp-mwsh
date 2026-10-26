@@ -150,7 +150,8 @@ export const detail = async (
             GROUP BY fg_id
         )`;
     const conditions: Prisma.Sql[] = [Prisma.sql`TRUE`];
-    if (!query.include_zero) conditions.push(Prisma.sql`l.qty > 0`);
+    // BR19 (stock documents): hide only zero rows; a negative balance stays visible.
+    if (!query.include_zero) conditions.push(Prisma.sql`l.qty <> 0`);
     if (query.search) {
         const pattern = likePattern(query.search);
         conditions.push(Prisma.sql`(f.code ILIKE ${pattern} OR f.name ILIKE ${pattern})`);

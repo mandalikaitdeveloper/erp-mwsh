@@ -31,7 +31,7 @@ beforeAll(async () => {
         { fg_id: ids.fg1, location_id: ids.a, period_month: month("2026-12"), qty: 99 },
         { fg_id: ids.fg2, location_id: ids.a, period_month: month("2026-09"), qty: 0 },
         { fg_id: ids.fg3, location_id: ids.a, period_month: month("2026-10"), qty: 50 },
-        // Negative balances are rejected by fg_stocks_qty_nonnegative_check (S01); the zero row keeps include_zero covered.
+        // The zero row keeps include_zero covered; the negative GOOD case (BR19) adds its own row in its test.
         { fg_id: ids.fg4, location_id: ids.a, period_month: month("2026-10"), qty: 0 },
         { fg_id: ids.fg1, location_id: ids.wh, period_month: month("2026-10"), qty: 500 },
         { fg_id: ids.fg1, location_id: ids.d, period_month: month("2026-10"), qty: 20 },
@@ -112,6 +112,17 @@ describe("stockService.detail", () => {
         expect(result.items[0]).toMatchObject({ fg_code: `${P}FG1`, qty: 7, category_name: "OSTK Cat", size: 9050, unit_name: "ml" });
         expect(result.summary).toMatchObject({ sku_count: 1, total_qty: 7 });
         expect(result.total).toBe(1);
+    });
+
+    test("default shows a negative GOOD balance and hides only qty 0 (BR19)", async () => {
+        const row = await prisma.fGStock.create({ data: { fg_id: ids.fg4, location_id: ids.a, period_month: month("2026-11"), qty: -1 } });
+        try {
+            const result = await detailOf("ostk-a", { period_month: "2026-11", sortBy: "qty", sortOrder: "asc" });
+
+            expect(result.items.map((item) => [item.fg_code, item.qty])).toEqual([[`${P}FG4`, -1], [`${P}FG1`, 7]]);
+        } finally {
+            await prisma.fGStock.delete({ where: { id: row.id } });
+        }
     });
 
     test("include_zero shows zero rows but not deleted FG", async () => {

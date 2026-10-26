@@ -364,6 +364,14 @@ describe("stockService readers — condition balances (S04, ST-03/ST-09)", () =>
         expect(good.items).toEqual([]);
     });
 
+    test("GOOD filter keeps an FG whose GOOD balance is negative (BR19)", async () => {
+        await prisma.fGStock.create({ data: { fg_id: ids.fg, location_id: ids.outlet2, stock_condition: "GOOD", period_month: previousMonth, qty: -1 } });
+
+        const good = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-COND", stock_condition: "GOOD", location_slug: "STK-COND-O2" }));
+
+        expect(good.items.map((row) => row.slug)).toEqual(["stk-test-cond-fg"]);
+    });
+
     test("summary carries every condition into a month without rows", async () => {
         const result = await stockService.summary(QueryFGStockSummarySchema.parse({ search: "STK-TEST-COND" }));
         const current = result.items.find((row) => row.slug === "stk-test-cond-fg")!.months.at(-1)!;
