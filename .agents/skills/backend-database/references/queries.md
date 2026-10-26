@@ -162,7 +162,7 @@ const [locked] = await tx.$queryRaw<Array<{ id: string; version: number }>>`
 - Lock order for stock postings: domain and document locks → warehouse (`FOR SHARE`) → item parent
   (`FOR UPDATE`) → balance rows sorted by entity, location, condition, period.
 - `FOR UPDATE SKIP LOCKED` lets several workers take different rows of a queue table.
-- After you lock ids from an earlier unlocked read, check that every id came back; answer 404 for a missing one (L045).
+- After you lock ids from an unlocked read, check that each id came back; else 404 (L045).
 - Lowercase a UUID before you compare or sort it against a value that PostgreSQL returned (L040).
 
 ## Advisory locks
