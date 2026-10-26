@@ -12,7 +12,9 @@ import {
     periodMonthRange,
 } from "@erp/shared/lib/period-month";
 import { AppError, NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
-import { lockStockItem, lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import {
+    integrationManagedLocationError, lockOutletsForStockWrite, lockStockItem, lockStockWarehouse, postStockEntries, stockRequestHash,
+} from "../../../../../lib/stock-ledger.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../types/index.js";
 import type {
     QueryFGStockDTO,
@@ -215,7 +217,7 @@ export const list = async (
         : Prisma.empty;
 
     if (query.stock_condition) {
-        // Items with a positive latest balance in the filtered condition; totals still show every condition.
+        // Items with a nonzero latest balance in the filtered condition (BR19: negative GOOD included); totals still show every condition.
         const withCondition = await prisma.$queryRaw<{ fg_id: string }[]>`
             SELECT DISTINCT latest.fg_id
             FROM (
@@ -226,7 +228,7 @@ export const list = async (
                   ${locationFilter}
                 ORDER BY fg_id, location_id, period_month DESC
             ) AS latest
-            WHERE latest.qty > 0
+            WHERE latest.qty <> 0
         `;
         fgWhere.id = { in: withCondition.map((s) => s.fg_id) };
     } else if (resolvedLocationId) {
@@ -481,6 +483,15 @@ export const adjust = async (
             }
             const locationId = wh?.id ?? outlet!.id;
             const locationCode = wh?.slug ?? outlet!.code;
+            if (!wh) {
+                // Plan 2 N10: outlet share lock, then the replay check, then the guard, so a retry never gets 409.
+                const owners = await lockOutletsForStockWrite(tx, [locationId]);
+                if (owners.get(locationId)) {
+                    const replay = await findAdjustReplay(tx, scope, data.idempotency_key, requestHash);
+                    if (replay) return replay;
+                    throw integrationManagedLocationError();
+                }
+            }
             if (wh) {
                 // Lock order (lib/stock-ledger.ts): warehouse share lock, then the role committed at lock time (review r1 F2).
                 const role = await lockStockWarehouse(tx, wh.id);

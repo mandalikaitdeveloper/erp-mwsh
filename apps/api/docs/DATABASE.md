@@ -471,7 +471,8 @@ Changed models:
 | Table | Constraint | Rule |
 | --- | --- | --- |
 | `rm_stocks` | `rm_stocks_qty_nonnegative_check` | `qty >= 0` |
-| `fg_stocks` | `fg_stocks_qty_nonnegative_check` | `qty >= 0` |
+| `fg_stocks` | `fg_stocks_qty_nonnegative_check` | `qty >= 0 OR stock_condition = 'GOOD'`: only an integration stock document may make GOOD negative (`docs/modules/integration/stock-document/data.md`) |
+| `integration_stock_documents` | `integration_stock_documents_part_check` | `part_index <= part_count` |
 | `fg_stocks` | `fg_stocks_condition_check` | `stock_condition <> 'HOLD'` |
 | `stock_movements` | `stock_movements_fg_condition_check` | FG movement is not `HOLD` |
 | `warehouses` | `warehouses_qc_incoming_type_check` | `QC_INCOMING` requires `RAW_MATERIAL` in `type` |

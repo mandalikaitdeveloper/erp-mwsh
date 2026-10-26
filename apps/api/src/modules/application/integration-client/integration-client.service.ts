@@ -1,16 +1,17 @@
 import { Prisma, type IntegrationClientStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import { BadRequestError, ConflictError, NotFoundError } from "../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../lib/errors.js";
 import { generateIntegrationKey } from "../../../lib/integration-key.js";
 import { bumpIntegrationAuthGeneration } from "../../../lib/integration-auth-registry.js";
-import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../lib/prisma-errors.js";
+import { isPrismaNotFoundError, isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import {
     MAX_ACTIVE_INTEGRATION_KEYS, isIntegrationScope,
-    type IntegrationApiKeyStatusDTO, type QueryIntegrationClientDTO, type RequestIntegrationApiKeyDTO,
-    type RequestIntegrationClientDTO, type ResponseIntegrationApiKeyCreatedDTO, type ResponseIntegrationApiKeyDTO,
-    type ResponseIntegrationClientDTO,
+    type IntegrationApiKeyStatusDTO, type QueryIntegrationClientDTO, type QueryIntegrationStockLocationOptionDTO,
+    type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO, type ResponseIntegrationApiKeyCreatedDTO,
+    type ResponseIntegrationApiKeyDTO, type ResponseIntegrationClientDTO, type ResponseIntegrationClientDetailDTO,
+    type ResponseIntegrationStockLocationOptionDTO, type ResponseIntegrationStockOutletDTO,
 } from "./integration-client.schema.js";
 
 const NOT_FOUND = "Client integrasi tidak ditemukan";
@@ -60,6 +61,107 @@ const toClientDTO = (row: ClientRow): ResponseIntegrationClientDTO => {
     };
 };
 
+// Outlets of a client (docs/modules/integration/stock-document BR5, flow.md → Plan 2: outlets of a client).
+const STOCK_WRITE_SCOPE = "integration:stock:write";
+const OUTLET_SELECT = { code: true, name: true } satisfies Prisma.OutletSelect;
+type OutletChanges = { added: string[]; removed: string[] };
+export type IntegrationClientSaveResult = { client: ResponseIntegrationClientDetailDTO; outlets: OutletChanges };
+
+const byCode = (left: { code: string }, right: { code: string }) => left.code.localeCompare(right.code);
+
+async function activeStockOutlets(db: Prisma.TransactionClient, clientId: string): Promise<ResponseIntegrationStockOutletDTO[]> {
+    const rows = await db.integrationStockLocation.findMany({
+        where: { client_id: clientId, removed_at: null },
+        select: { outlet: { select: OUTLET_SELECT } },
+    });
+    return rows.map((row) => row.outlet).sort(byCode);
+}
+
+/**
+ * Sets the outlets of one client inside the caller's transaction. The caller locked the client row.
+ * Order (flow.md → Lock order): changed outlet rows FOR UPDATE in id order, then the checks, then the writes.
+ */
+async function applyStockOutlets(
+    tx: Prisma.TransactionClient,
+    clientId: string,
+    scopes: string[],
+    requestedCodes: string[] | undefined,
+    actorEmail: string,
+): Promise<OutletChanges> {
+    const hasScope = scopes.includes(STOCK_WRITE_SCOPE);
+    if (!hasScope && requestedCodes && requestedCodes.length > 0) {
+        throw new ValidationError("Validasi gagal", [
+            { code: "custom", path: ["stock_outlet_codes"], message: "Outlet stok butuh scope Dokumen stok (tulis)" },
+        ]);
+    }
+    const current = await tx.integrationStockLocation.findMany({
+        where: { client_id: clientId, removed_at: null },
+        select: { outlet_id: true, outlet: { select: { code: true } } },
+    });
+    const currentCodes = current.map((row) => row.outlet.code);
+    const desiredCodes = !hasScope ? [] : requestedCodes ?? currentCodes;
+
+    const desired = desiredCodes.length > 0
+        ? await tx.outlet.findMany({ where: { code: { in: desiredCodes } }, select: { id: true, code: true } })
+        : [];
+    const unknown = desiredCodes.filter((code) => !desired.some((outlet) => outlet.code === code));
+    if (unknown.length > 0) throw new NotFoundError(`Outlet tidak ditemukan: ${unknown.slice(0, 5).join(", ")}`);
+
+    const currentIds = new Set(current.map((row) => row.outlet_id));
+    const desiredIds = new Set(desired.map((outlet) => outlet.id));
+    const addedIds = [...desiredIds].filter((id) => !currentIds.has(id));
+    const removedIds = [...currentIds].filter((id) => !desiredIds.has(id));
+    if (addedIds.length === 0 && removedIds.length === 0) return { added: [], removed: [] };
+
+    const locked = await tx.$queryRaw<Array<{ id: string; code: string; deleted_at: Date | null }>>`
+        SELECT id, code, deleted_at FROM outlets WHERE id IN (${Prisma.join([...addedIds, ...removedIds])}) ORDER BY id FOR UPDATE
+    `;
+    const codeById = new Map(locked.map((row) => [row.id, row.code]));
+    // Between the read above and this lock, outlet clean may delete a trashed outlet (the lock skips its row)
+    // or an outlet update may change its code (BR20). Either way the requested code no longer names that outlet.
+    const desiredCodeById = new Map(desired.map((outlet) => [outlet.id, outlet.code]));
+    const gone = addedIds.filter((id) => codeById.get(id) !== desiredCodeById.get(id));
+    if (gone.length > 0) {
+        throw new NotFoundError(`Outlet tidak ditemukan: ${gone.map((id) => desiredCodeById.get(id)).slice(0, 5).join(", ")}`);
+    }
+    const trashed = locked.filter((row) => addedIds.includes(row.id) && row.deleted_at !== null);
+    if (trashed.length > 0) throw new NotFoundError(`Outlet sudah dihapus: ${trashed.map((row) => row.code).slice(0, 5).join(", ")}`);
+
+    if (addedIds.length > 0) {
+        // Read after the lock: a save of another client that holds one of these rows has committed or waits.
+        const taken = await tx.integrationStockLocation.findMany({
+            where: { outlet_id: { in: addedIds }, removed_at: null, client_id: { not: clientId } },
+            select: { outlet: { select: { code: true } } },
+        });
+        if (taken.length > 0) {
+            throw new ConflictError(
+                `Outlet sudah dipakai client lain: ${taken.map((row) => row.outlet.code).sort().slice(0, 5).join(", ")}`,
+                "STOCK_LOCATION_ALREADY_ASSIGNED",
+            );
+        }
+    }
+
+    const now = new Date();
+    if (removedIds.length > 0) {
+        await tx.integrationStockLocation.updateMany({
+            where: { client_id: clientId, outlet_id: { in: removedIds }, removed_at: null },
+            data: { removed_at: now, removed_by: actorEmail },
+        });
+    }
+    if (addedIds.length > 0) {
+        await tx.integrationStockLocation.createMany({
+            data: addedIds.map((outletId) => ({ client_id: clientId, outlet_id: outletId, created_by: actorEmail, created_at: now })),
+        });
+    }
+    const codes = (ids: string[]) => ids.map((id) => codeById.get(id)!).sort();
+    return { added: codes(addedIds), removed: codes(removedIds) };
+}
+
+const toClientDetailDTO = async (db: Prisma.TransactionClient, row: ClientRow): Promise<ResponseIntegrationClientDetailDTO> => ({
+    ...toClientDTO(row),
+    stock_outlets: await activeStockOutlets(db, row.id),
+});
+
 const blankToNull = (value: string | null | undefined): string | null | undefined =>
     value === undefined ? undefined : value === null || value.trim() === "" ? null : value.trim();
 
@@ -81,48 +183,119 @@ export const list = async (query: QueryIntegrationClientDTO): Promise<PaginatedR
     return { items: rows.map(toClientDTO), total, page: Number(query.page ?? 1), take, query };
 };
 
-export const detail = async (code: string): Promise<ResponseIntegrationClientDTO> => {
+export const detail = async (code: string): Promise<ResponseIntegrationClientDetailDTO> => {
     const row = await prisma.integrationClient.findUnique({ where: { code }, include: CLIENT_INCLUDE });
     if (!row) throw new NotFoundError(NOT_FOUND);
-    return toClientDTO(row);
+    return toClientDetailDTO(prisma, row);
 };
 
-export const create = async (data: RequestIntegrationClientDTO, actorEmail: string): Promise<ResponseIntegrationClientDTO> => {
+export const create = async (data: RequestIntegrationClientDTO, actorEmail: string): Promise<IntegrationClientSaveResult> => {
+    const scopes = [...new Set(data.scopes)];
     try {
-        const row = await prisma.integrationClient.create({
-            data: {
-                code: data.code, name: data.name.trim(), domain: blankToNull(data.domain) ?? null,
-                description: blankToNull(data.description) ?? null, scopes: [...new Set(data.scopes)], created_by: actorEmail,
-            },
-            include: CLIENT_INCLUDE,
+        return await prisma.$transaction(async (tx) => {
+            const row = await tx.integrationClient.create({
+                data: {
+                    code: data.code, name: data.name.trim(), domain: blankToNull(data.domain) ?? null,
+                    description: blankToNull(data.description) ?? null, scopes, created_by: actorEmail,
+                },
+                include: CLIENT_INCLUDE,
+            });
+            const outlets = await applyStockOutlets(tx, row.id, scopes, data.stock_outlet_codes, actorEmail);
+            return { client: await toClientDetailDTO(tx, row), outlets };
         });
-        return toClientDTO(row);
     } catch (error) {
-        if (isPrismaUniqueError(error)) throw new BadRequestError(DUPLICATE_CODE);
+        if (isPrismaUniqueErrorOn(error, "code")) throw new BadRequestError(DUPLICATE_CODE);
+        if (isPrismaUniqueErrorOn(error, "outlet_id")) throw new ConflictError("Outlet sudah dipakai client lain", "STOCK_LOCATION_ALREADY_ASSIGNED");
         throw error;
     }
 };
 
-export const update = async (code: string, data: UpdateIntegrationClientInput, actorEmail: string): Promise<ResponseIntegrationClientDTO> => {
+export const update = async (code: string, data: UpdateIntegrationClientInput, actorEmail: string): Promise<IntegrationClientSaveResult> => {
     try {
-        const row = await prisma.integrationClient.update({
-            where: { code },
-            data: {
-                ...(data.name !== undefined ? { name: data.name.trim() } : {}),
-                ...(data.domain !== undefined ? { domain: blankToNull(data.domain) } : {}),
-                ...(data.description !== undefined ? { description: blankToNull(data.description) } : {}),
-                ...(data.scopes !== undefined ? { scopes: [...new Set(data.scopes)] } : {}),
-                updated_by: actorEmail,
-            },
-            include: CLIENT_INCLUDE,
+        const result = await prisma.$transaction(async (tx) => {
+            // Saves of one client run one after another; a document header FK check (KEY SHARE) is not blocked.
+            const [locked] = await tx.$queryRaw<Array<{ id: string; scopes: string[] }>>`
+                SELECT id, scopes FROM integration_clients WHERE code = ${code} FOR NO KEY UPDATE
+            `;
+            if (!locked) throw new NotFoundError(NOT_FOUND);
+            const scopes = data.scopes !== undefined ? [...new Set(data.scopes)] : locked.scopes;
+            const outlets = await applyStockOutlets(tx, locked.id, scopes, data.stock_outlet_codes, actorEmail);
+            const row = await tx.integrationClient.update({
+                where: { id: locked.id },
+                data: {
+                    ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+                    ...(data.domain !== undefined ? { domain: blankToNull(data.domain) } : {}),
+                    ...(data.description !== undefined ? { description: blankToNull(data.description) } : {}),
+                    ...(data.scopes !== undefined ? { scopes } : {}),
+                    updated_by: actorEmail,
+                },
+                include: CLIENT_INCLUDE,
+            });
+            return { client: await toClientDetailDTO(tx, row), outlets };
         });
         // Setelah commit: registry generasi lama tidak dibaca lagi (spec §6.2).
         await bumpIntegrationAuthGeneration();
-        return toClientDTO(row);
+        return result;
     } catch (error) {
         if (isPrismaNotFoundError(error)) throw new NotFoundError(NOT_FOUND);
+        if (isPrismaUniqueErrorOn(error, "outlet_id")) throw new ConflictError("Outlet sudah dipakai client lain", "STOCK_LOCATION_ALREADY_ASSIGNED");
         throw error;
     }
+};
+
+// Outlet picker: outlets not in trash with the client that holds each one (null = free), ordered by code then id.
+export const stockLocationOptions = async (
+    query: QueryIntegrationStockLocationOptionDTO,
+): Promise<PaginatedResponse<ResponseIntegrationStockLocationOptionDTO, QueryIntegrationStockLocationOptionDTO>> => {
+    const { skip, take } = GetPagination(query.page, query.take);
+    const where: Prisma.OutletWhereInput = {
+        deleted_at: null,
+        ...(query.search ? {
+            OR: [
+                { code: { contains: query.search, mode: "insensitive" } },
+                { name: { contains: query.search, mode: "insensitive" } },
+            ],
+        } : {}),
+    };
+    const [rows, total] = await Promise.all([
+        prisma.outlet.findMany({
+            where,
+            select: {
+                ...OUTLET_SELECT,
+                integration_stock_locations: { where: { removed_at: null }, select: { client: { select: { code: true } } } },
+            },
+            orderBy: [{ code: "asc" }, { id: "asc" }],
+            skip,
+            take,
+        }),
+        prisma.outlet.count({ where }),
+    ]);
+    const items = rows.map((row) => ({
+        code: row.code, name: row.name,
+        assigned_client_code: row.integration_stock_locations[0]?.client.code ?? null,
+    }));
+    return { items, total, page: query.page, take, query };
+};
+
+export type StockLocationPreflightRow = {
+    outlet_code: string; client_code: string; last_document_at: Date; last_document_id: string;
+};
+
+// Deploy of plan 2 (flow.md): per outlet with documents, every client that posted there, latest first. Read only.
+export const stockLocationPreflight = async (): Promise<StockLocationPreflightRow[]> => {
+    const rows = await prisma.$queryRaw<StockLocationPreflightRow[]>`
+        SELECT DISTINCT ON (d.outlet_id, d.client_id)
+               o.code AS outlet_code, c.code AS client_code,
+               d.created_at AS last_document_at, d.id AS last_document_id
+        FROM integration_stock_documents d
+        JOIN outlets o ON o.id = d.outlet_id
+        JOIN integration_clients c ON c.id = d.client_id
+        ORDER BY d.outlet_id, d.client_id, d.created_at DESC, d.id DESC
+    `;
+    return rows.sort((left, right) =>
+        left.outlet_code.localeCompare(right.outlet_code)
+        || right.last_document_at.getTime() - left.last_document_at.getTime()
+        || right.last_document_id.localeCompare(left.last_document_id));
 };
 
 export const setStatus = async (code: string, status: IntegrationClientStatus, actorEmail: string): Promise<ResponseIntegrationClientDTO> => {

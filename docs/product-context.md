@@ -85,9 +85,28 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   incremental sync), stok outlet saat ini read-only per code outlet (scope
   `integration:outlet-stock:read`), serta admin client/key di
   `/api/app/integration-clients`. Kontrak consumer: `docs/integration/`. Stok
-  berasal dari `fg_stocks` dan berubah hanya saat import atau adjust stok FG;
-  stok ini tidak live. Capability ini tidak mencakup penerimaan transaksi
-  penjualan, stok real-time, reservasi, HRIS, IP allowlist, atau webhook.
+  berasal dari `fg_stocks` dan berubah saat import atau adjust stok FG, serta
+  saat client mengirim dokumen stok (lihat entri berikut); tanpa dokumen stok,
+  stok ini tidak live. Capability ini tidak mencakup transaksi uang penjualan,
+  stok real-time, reservasi, HRIS, IP allowlist, atau webhook.
+
+- Dokumen stok dari client integrasi (plan 1 implemented di branch
+  `feature/pos-stock-documents`, belum di-deploy;
+  `docs/modules/integration/stock-document/`): `POST /api/integration/v1/stock-documents`
+  menerima dokumen stok FG (penjualan, refund, transfer, penerimaan, adjust,
+  opname, saldo awal, write-off) di outlet, dari client dengan scope
+  `integration:stock:write`. Satu dokumen = satu transaksi, idempoten per client
+  dan `document_id`. Posting dokumen boleh membuat saldo GOOD negatif; pembaca
+  stok menampilkan saldo selain 0. Pengelompokan produk bukan tanggung jawab
+  ERP: katalog FG tetap datar, POS mengelompokkan FG dan mencocokkan setiap
+  baris lewat SKU (`code` FG). Capability ini tidak mencakup dokumen gudang,
+  modul transfer, transaksi uang, dan histori penjualan forecast.
+- Dokumen stok, plan 2 (implemented di branch
+  `feature/pos-stock-documents-plan2`, di atas plan 1, belum di-deploy): admin
+  memilih outlet tiap client di dialog client; satu outlet milik satu client.
+  Client hanya memposting di outletnya. Di outlet itu, adjust dan reject stok FG
+  dari ERP ditolak, import stok FG melewati barisnya, dan outlet tidak bisa
+  dihapus. Tanda `qty` per jenis dokumen dan batas waktu `occurred_at` dicek.
 
 - QC Incoming (implemented di branch `feature/qc-incoming-po`, belum di-deploy):
   kedatangan dari PO, penerimaan fisik ke HOLD gudang QC, hitung dan koreksi

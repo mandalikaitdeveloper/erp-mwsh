@@ -2,6 +2,7 @@ import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test
 import prisma from "../../config/prisma.js";
 import { BadRequestError, NotFoundError } from "../../lib/errors.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
+import * as clientService from "../../modules/application/integration-client/integration-client.service.js";
 
 const ACTOR = "outlet.test@test.local";
 
@@ -11,6 +12,7 @@ let rmSlug: string;      // RAW_MATERIAL warehouse
 let trashedFgSlug: string; // soft-deleted FG warehouse
 
 async function cleanupOutlets() {
+    await prisma.integrationStockLocation.deleteMany({}); // Restrict FK to outlets (plan 2)
     await prisma.outlet.deleteMany({}); // dedicated test DB; junction cascades
 }
 
@@ -231,4 +233,182 @@ describe("outletService soft-delete / restore / clean", () => {
         expect(junctions).toBe(0);
         await expect(outletService.clean(ACTOR)).rejects.toThrow("Tidak ada outlet di trash");
     });
+});
+
+describe("outletService — outlets of an integration client (BR6, BR17, AC11, AC13, AC18)", () => {
+    let clientId = "";
+
+    async function lockWaiters(): Promise<number> {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+            SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        return row?.waiting ?? 0;
+    }
+    async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+        for (let attempt = 0; attempt < 250; attempt += 1) {
+            if (await done()) return;
+            await Bun.sleep(20);
+        }
+        throw new Error("race setup timed out");
+    }
+    const outlet = (name: string) => outletService.create({ name, supply_warehouse_slugs: [] }, ACTOR);
+
+    beforeAll(async () => {
+        await prisma.integrationStockLocation.deleteMany({ where: { client: { code: "it_osd" } } });
+        await prisma.integrationClient.deleteMany({ where: { code: "it_osd" } });
+        clientId = (await prisma.integrationClient.create({
+            data: { code: "it_osd", name: "OSD", scopes: ["integration:stock:write"], created_by: ACTOR },
+        })).id;
+    });
+    afterAll(async () => {
+        await prisma.integrationStockLocation.deleteMany({ where: { client_id: clientId } });
+        await prisma.integrationClient.deleteMany({ where: { code: "it_osd" } });
+    });
+
+    test("moving an outlet of a client to trash answers 409 OUTLET_INTEGRATION_ASSIGNED", async () => {
+        const o = await outlet("Outlet Held");
+        await prisma.integrationStockLocation.create({ data: { client_id: clientId, outlet_id: (await prisma.outlet.findUniqueOrThrow({ where: { slug: o.slug } })).id, created_by: ACTOR } });
+
+        await expect(outletService.softDelete(o.slug, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "OUTLET_INTEGRATION_ASSIGNED" });
+
+        expect((await prisma.outlet.findUniqueOrThrow({ where: { slug: o.slug } })).deleted_at).toBeNull();
+    });
+
+    test("an outlet whose assignment ended can go to trash, and clean keeps it; other trashed outlets go", async () => {
+        const kept = await outlet("Outlet Ended");
+        const gone = await outlet("Outlet Gone");
+        const keptId = (await prisma.outlet.findUniqueOrThrow({ where: { slug: kept.slug } })).id;
+        await prisma.integrationStockLocation.create({
+            data: { client_id: clientId, outlet_id: keptId, created_by: ACTOR, removed_at: new Date(), removed_by: ACTOR },
+        });
+
+        await outletService.softDelete(kept.slug, ACTOR);
+        await outletService.softDelete(gone.slug, ACTOR);
+        const res = await outletService.clean(ACTOR);
+
+        expect(res.deleted).toBeGreaterThanOrEqual(1);
+        expect(await prisma.outlet.count({ where: { slug: gone.slug } })).toBe(0);
+        expect(await prisma.outlet.count({ where: { slug: kept.slug } })).toBe(1);
+    });
+
+    test("a save that holds the outlet first wins: the trash waits, then answers 409", async () => {
+        const o = await outlet("Outlet Race Save");
+        const id = (await prisma.outlet.findUniqueOrThrow({ where: { slug: o.slug } })).id;
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let held!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { held = resolve; });
+        const save = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${id} FOR UPDATE`;
+            await tx.integrationStockLocation.create({ data: { client_id: clientId, outlet_id: id, created_by: ACTOR } });
+            held();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        const trash = outletService.softDelete(o.slug, ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        release();
+        await save;
+
+        await expect(trash).rejects.toMatchObject({ statusCode: 409, code: "OUTLET_INTEGRATION_ASSIGNED" });
+    }, 30_000);
+
+    test("a trash that holds the outlet first wins: the client save waits, then answers 404", async () => {
+        const o = await outlet("Outlet Race Trash");
+        const id = (await prisma.outlet.findUniqueOrThrow({ where: { slug: o.slug } })).id;
+        await clientService.update("it_osd", { stock_outlet_codes: [] }, ACTOR);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let held!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { held = resolve; });
+        const trash = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${id} FOR UPDATE`;
+            await tx.outlet.update({ where: { id }, data: { deleted_at: new Date(), updated_by: ACTOR } });
+            held();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        const save = clientService.update("it_osd", { stock_outlet_codes: [o.code] }, ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        release();
+        await trash;
+
+        await expect(save).rejects.toMatchObject({ statusCode: 404 });
+        expect(await prisma.integrationStockLocation.count({ where: { outlet_id: id, removed_at: null } })).toBe(0);
+    }, 30_000);
+
+    const outletId = async (slug: string) => (await prisma.outlet.findUniqueOrThrow({ where: { slug } })).id;
+
+    test("the code of an outlet that a client holds is locked: a change answers 409, other fields save (BR20)", async () => {
+        const o = await outlet("Outlet Code Held");
+        await prisma.integrationStockLocation.create({ data: { client_id: clientId, outlet_id: await outletId(o.slug), created_by: ACTOR } });
+
+        await expect(outletService.update(o.slug, { code: `${o.code}X` }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 409, code: "OUTLET_CODE_LOCKED_BY_INTEGRATION" });
+        const renamed = await outletService.update(o.slug, { code: o.code, name: "Outlet Code Held 2" }, ACTOR);
+
+        expect(renamed).toMatchObject({ code: o.code, name: "Outlet Code Held 2" });
+    });
+
+    test("a free outlet, or one whose assignment ended, can change its code (BR20)", async () => {
+        const free = await outlet("Outlet Code Free");
+        const ended = await outlet("Outlet Code Ended");
+        await prisma.integrationStockLocation.create({
+            data: { client_id: clientId, outlet_id: await outletId(ended.slug), created_by: ACTOR, removed_at: new Date(), removed_by: ACTOR },
+        });
+
+        expect((await outletService.update(free.slug, { code: `${free.code}-N` }, ACTOR)).code).toBe(`${free.code}-N`);
+        expect((await outletService.update(ended.slug, { code: `${ended.code}-N` }, ACTOR)).code).toBe(`${ended.code}-N`);
+    });
+
+    test("a client save that holds the outlet first wins: the code change waits, then answers 409 (BR20)", async () => {
+        const o = await outlet("Outlet Code Race Save");
+        const id = await outletId(o.slug);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let held!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { held = resolve; });
+        const save = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${id} FOR UPDATE`;
+            await tx.integrationStockLocation.create({ data: { client_id: clientId, outlet_id: id, created_by: ACTOR } });
+            held();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        const change = outletService.update(o.slug, { code: `${o.code}-R` }, ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        release();
+        await save;
+
+        await expect(change).rejects.toMatchObject({ statusCode: 409, code: "OUTLET_CODE_LOCKED_BY_INTEGRATION" });
+        expect((await prisma.outlet.findUniqueOrThrow({ where: { id } })).code).toBe(o.code);
+    }, 30_000);
+
+    test("a code change that holds the outlet first wins: a client save by the old code answers 404 (BR20)", async () => {
+        const o = await outlet("Outlet Code Race Change");
+        const id = await outletId(o.slug);
+        await clientService.update("it_osd", { stock_outlet_codes: [] }, ACTOR);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let held!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { held = resolve; });
+        const change = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${id} FOR UPDATE`;
+            await tx.outlet.update({ where: { id }, data: { code: `${o.code}-C`, updated_by: ACTOR } });
+            held();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        const save = clientService.update("it_osd", { stock_outlet_codes: [o.code] }, ACTOR);
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        release();
+        await change;
+
+        await expect(save).rejects.toMatchObject({ statusCode: 404 });
+        expect(await prisma.integrationStockLocation.count({ where: { outlet_id: id, removed_at: null } })).toBe(0);
+    }, 30_000);
 });

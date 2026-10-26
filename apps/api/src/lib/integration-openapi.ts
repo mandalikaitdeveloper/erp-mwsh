@@ -5,13 +5,17 @@ import { ResponseIntegrationOutletSchema } from "@erp/shared/integration/catalog
 import {
     ResponseIntegrationOutletStockItemSchema, ResponseIntegrationOutletStockOutletSchema,
 } from "@erp/shared/integration/outlet-stock/outlet-stock.schema";
+import {
+    RequestIntegrationStockDocumentSchema, ResponseIntegrationStockDocumentSchema,
+} from "@erp/shared/integration/stock-document/stock-document.schema";
 
 type JsonSchema = Record<string, unknown>;
 
 // zDate (union Date | ISO string) → string date-time di wire; tanpa override hasilnya {} (unrepresentable).
-const toSchema = (schema: z.ZodType): JsonSchema => {
+// A request body uses io "input": its objects stay open, so a client may send fields that ERP ignores.
+const toSchema = (schema: z.ZodType, io: "input" | "output" = "output"): JsonSchema => {
     const { $schema: _dialect, ...rest } = z.toJSONSchema(schema, {
-        io: "output",
+        io,
         unrepresentable: "any",
         override: (ctx) => {
             if (ctx.zodSchema === zDate) {
@@ -53,7 +57,7 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
     },
     IntegrationOutlet: {
         ...COMMON_FIELDS,
-        code: "Kode outlet. Admin ERP dapat mengubah nilai ini. Pakai slug sebagai kunci tetap.",
+        code: "Kode outlet, kunci outlet di dokumen stok. ERP mengunci kode ini selama outlet diatur untuk client integrasi; di luar itu admin ERP dapat mengubahnya.",
         type: "Tipe outlet.",
         phone: "Nomor telepon outlet. Null bila nomor tidak ada.",
         address: "Alamat outlet. Null bila alamat tidak ada.",
@@ -70,8 +74,26 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         fg_slug: "ID stabil finished goods. Nilai sama dengan slug di katalog finished goods.",
         fg_code: "Kode SKU finished goods. Nilai tidak berubah.",
         fg_name: "Nama finished goods.",
-        qty: "Stok layak jual saat ini (kondisi GOOD). Stok reject tidak dihitung. Nilai 0 atau kurang berarti stok tidak tersedia.",
+        qty: "Stok layak jual saat ini (kondisi GOOD). Stok reject tidak dihitung. Nilai 0 atau kurang berarti stok tidak tersedia. Nilai negatif berasal dari dokumen stok.",
         updated_at: "Waktu tulis terakhir pada data stok yang menentukan qty. Null bila ERP tidak punya data stok FG ini di outlet ini.",
+    },
+    IntegrationStockDocument: {
+        document_id: "UUID dokumen dari aplikasi Anda. Kunci idempotensi per client. Nilai sama dengan header Idempotency-Key.",
+        kind: "Jenis dokumen. ERP menyimpan nilai ini sebagai reason di setiap movement.",
+        part: "Isi hanya bila satu dokumen sumber dipecah menjadi beberapa dokumen. ERP menerapkan setiap part sendiri.",
+        source: "Asal dokumen. ERP menyimpan nilai ini sebagai informasi.",
+        location: "Outlet tempat stok berubah, dengan code outlet ERP. Hanya type outlet. Code harus ada, tidak terhapus, dan diatur untuk client ini oleh admin ERP.",
+        occurred_at: "Waktu kejadian dengan zona waktu. ERP menentukan bulan stok dari nilai ini (Asia/Jakarta). Maksimal 6 bulan ke belakang dan 24 jam ke depan; waktu di depan memakai bulan server.",
+        recorded_at: "Waktu aplikasi Anda menerima kejadian. ERP menyimpan nilai ini sebagai informasi.",
+        ref: "Dokumen sumber di aplikasi Anda. ERP menyimpan nilai ini sebagai informasi.",
+        lines: "Baris stok, 1–200. Hanya fg_code dan qty yang mengubah stok. qty adalah perubahan bertanda; 0 tidak mengubah stok. Tanda qty mengikuti kind: sale, transfer_out, dan write_off ≤ 0; refund, transfer_in, transfer_cancel, dan receipt ≥ 0.",
+        tenders: "Pembayaran. ERP menyimpan nilai ini sebagai informasi.",
+        customer_ref: "ID pelanggan di aplikasi Anda. ERP menyimpan nilai ini sebagai informasi.",
+    },
+    IntegrationStockDocumentResult: {
+        document_id: "document_id dari request.",
+        status: "applied: ERP menerapkan dokumen sekarang. replayed: ERP sudah menerapkan dokumen ini sebelumnya.",
+        movement_ids: "movement_id semua baris, urut baris. Baris dengan qty 0 juga ada.",
     },
 };
 
@@ -108,6 +130,7 @@ const errorResponse = (description: string) => ({ description, content: { "appli
 const ERROR_400 = errorResponse("INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.");
 const ERROR_401 = errorResponse("INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.");
 const ERROR_403 = errorResponse("INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.");
+const ERROR_503 = { ...errorResponse("INTEGRATION_BUSY. Koneksi database ERP sedang penuh. Tunggu sesuai header Retry-After (detik), lalu ulangi request."), headers: { "Retry-After": { schema: { type: "integer" } } } };
 const ERROR_429 = { ...errorResponse("RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request."), headers: { "Retry-After": { schema: { type: "integer" } } } };
 
 const successResponse = (data: JsonSchema) => ({
@@ -147,7 +170,7 @@ const OUTLET_STOCK_PARAMETERS = [
 const outletStockData = {
     type: "object", additionalProperties: false,
     required: ["outlet", "items", "last_updated_at", "next_cursor", "server_time"],
-    description: "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty lebih dari 0, urut fg_slug. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
+    description: "Stok saat ini di satu outlet. Tanpa fg_codes, ERP mengirim FG dengan qty selain 0 (termasuk negatif), urut fg_slug. Dengan fg_codes, ERP mengirim semua FG yang diminta dalam satu response.",
     properties: {
         outlet: { ...ref("IntegrationOutletStockOutlet"), description: "Outlet dari code di path." },
         items: { type: "array", items: ref("IntegrationOutletStockItem"), description: "Stok per finished goods, urut fg_slug." },
@@ -160,7 +183,7 @@ const outletStockData = {
 const outletStockOperation = {
     operationId: "getOutletStock",
     summary: "Stok outlet saat ini",
-    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Penjualan di outlet tidak mengubah stok ERP. Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.",
+    description: "Stok finished goods saat ini di satu outlet. Stok berubah saat admin ERP melakukan import stok FG atau adjust stok manual. Stok juga berubah saat client mengirim dokumen stok. Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data. Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
     tags: ["outlet-stock"],
     parameters: OUTLET_STOCK_PARAMETERS,
     responses: {
@@ -171,7 +194,29 @@ const outletStockOperation = {
         "404": errorResponse("NOT_FOUND. Code outlet tidak ada, atau ERP sudah menghapus outlet itu."),
         "422": errorResponse("VALIDATION_ERROR. Param atau query tidak valid, atau fg_codes berisi code yang tidak dikenal. Lihat details."),
         "429": ERROR_429,
-        "503": { ...errorResponse("INTEGRATION_BUSY. Koneksi database ERP sedang penuh. Tunggu sesuai header Retry-After (detik), lalu ulangi request."), headers: { "Retry-After": { schema: { type: "integer" } } } },
+        "503": ERROR_503,
+    },
+};
+
+const stockDocumentOperation = {
+    operationId: "postStockDocument",
+    summary: "Kirim dokumen stok",
+    description: "Terapkan satu dokumen stok FG di satu outlet dalam satu transaksi. Kirim ulang dokumen yang sama dengan aman: ERP menjawab replayed dengan movement_ids yang tersimpan. Saldo GOOD boleh negatif. Dokumen dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.",
+    tags: ["stock-document"],
+    parameters: [
+        { name: "Idempotency-Key", in: "header", required: true, description: "Nilai sama dengan document_id di body. Nilai lain atau header kosong mendapat 422.", schema: { type: "string", format: "uuid" } },
+    ],
+    requestBody: { required: true, content: { "application/json": { schema: ref("IntegrationStockDocument") } } },
+    responses: {
+        "200": successResponse(ref("IntegrationStockDocumentResult")),
+        "400": errorResponse("HTTP_EXCEPTION: body bukan JSON yang valid. STOCK_QTY_OUT_OF_RANGE: saldo FG akan melewati batas angka ERP. ERP tidak mengubah stok."),
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "409": errorResponse("IDEMPOTENCY_CONFLICT. document_id sudah dipakai untuk isi dokumen lain. ERP tidak mengubah stok."),
+        "413": errorResponse("PAYLOAD_TOO_LARGE. Body lebih dari 512 KB. Pecah dokumen menjadi beberapa part dengan maksimal 200 baris."),
+        "422": errorResponse("VALIDATION_ERROR. Body tidak valid, header Idempotency-Key berbeda, outlet atau fg_code tidak dikenal, atau movement_id sudah dipakai. Juga: outlet belum diatur untuk client ini, atau tanda qty salah untuk kind. Juga: occurred_at lebih dari 6 bulan lalu atau lebih dari 24 jam ke depan. Lihat details. ERP tidak mengubah stok."),
+        "429": ERROR_429,
+        "503": ERROR_503,
     },
 };
 
@@ -188,6 +233,7 @@ export const buildIntegrationOpenApi = () => ({
         "/catalog/finished-goods": { get: operation("listCatalogFinishedGoods", "Katalog finished goods", "IntegrationFG") },
         "/catalog/outlets": { get: operation("listCatalogOutlets", "Katalog outlet", "IntegrationOutlet") },
         "/outlets/{code}/stock": { get: outletStockOperation },
+        "/stock-documents": { post: stockDocumentOperation },
     },
     components: {
         securitySchemes: { apiKey: { type: "http", scheme: "bearer", bearerFormat: "erp_<prefix>_<secret>" } },
@@ -196,6 +242,8 @@ export const buildIntegrationOpenApi = () => ({
             IntegrationOutlet: withFieldDescriptions("IntegrationOutlet", toSchema(ResponseIntegrationOutletSchema)),
             IntegrationOutletStockOutlet: withFieldDescriptions("IntegrationOutletStockOutlet", toSchema(ResponseIntegrationOutletStockOutletSchema)),
             IntegrationOutletStockItem: withFieldDescriptions("IntegrationOutletStockItem", toSchema(ResponseIntegrationOutletStockItemSchema)),
+            IntegrationStockDocument: withFieldDescriptions("IntegrationStockDocument", toSchema(RequestIntegrationStockDocumentSchema, "input")),
+            IntegrationStockDocumentResult: withFieldDescriptions("IntegrationStockDocumentResult", toSchema(ResponseIntegrationStockDocumentSchema)),
             Error: {
                 type: "object",
                 required: ["success", "error", "message", "code", "requestId"],
@@ -203,7 +251,7 @@ export const buildIntegrationOpenApi = () => ({
                     success: { const: false },
                     error: { type: "string" },
                     message: { type: "string" },
-                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
+                    code: { type: "string", description: "Kode error yang stabil: INVALID_INPUT, INTEGRATION_UNAUTHORIZED, INTEGRATION_CLIENT_SUSPENDED, INTEGRATION_FORBIDDEN_SCOPE, NOT_FOUND, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, HTTP_EXCEPTION, STOCK_QTY_OUT_OF_RANGE, VALIDATION_ERROR, RATE_LIMIT_EXCEEDED, RATE_LIMIT_BLOCKED, INTEGRATION_BUSY." },
                     requestId: { type: "string", description: "ID request. Sertakan ID ini saat Anda melapor masalah." },
                     details: { description: "Daftar masalah per field. Hanya ada pada VALIDATION_ERROR." },
                 },

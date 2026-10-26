@@ -153,3 +153,71 @@ describe("FG clean preserves finalized forecasts", () => {
         expect(await prisma.finishGood.findUnique({ where: { id: purged.id } })).toBeNull();
     });
 });
+
+describe("FG clean keeps FG with an FG stock movement (BR17, AC14, K5)", () => {
+    const P = "FG-CLEAN-MOV-";
+    const movement = (fgId: string) => ({
+        entity_type: "FG" as const, entity_id: fgId, location_id: crypto.randomUUID(), period_month: new Date("2026-11-01T00:00:00.000Z"),
+        type: "IN" as const, qty: 1, qty_before: 0, qty_after: 1, reason: "FG clean test", created_by: ACTOR,
+    });
+    const trashedFg = (suffix: string) => prisma.finishGood.create({
+        data: { code: `${P}${suffix}`, slug: `${P}${suffix}`.toLowerCase(), name: `FG Mov ${suffix}`, deleted_at: new Date(), updated_by: ACTOR },
+    });
+
+    async function cleanupMovementFixtures() {
+        const fgs = await prisma.finishGood.findMany({ where: { code: { startsWith: P } }, select: { id: true } });
+        await prisma.stockMovement.deleteMany({ where: { entity_id: { in: fgs.map((fg) => fg.id) } } });
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
+    }
+    async function lockWaiters(): Promise<number> {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+            SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        return row?.waiting ?? 0;
+    }
+    async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+        for (let attempt = 0; attempt < 250; attempt += 1) {
+            if (await done()) return;
+            await Bun.sleep(20);
+        }
+        throw new Error("race setup timed out");
+    }
+
+    beforeAll(cleanupMovementFixtures);
+    afterAll(cleanupMovementFixtures);
+
+    test("keeps a trashed FG with a movement and purges one without", async () => {
+        const moved = await trashedFg("MOVED");
+        const clean = await trashedFg("CLEAN");
+        await prisma.stockMovement.create({ data: movement(moved.id) });
+
+        const result = await fgService.clean();
+
+        expect(result.skipped_count).toBeGreaterThanOrEqual(1);
+        expect(await prisma.finishGood.count({ where: { id: moved.id } })).toBe(1);
+        expect(await prisma.finishGood.count({ where: { id: clean.id } })).toBe(0);
+    });
+
+    test("an import that holds the FG lock and writes a movement keeps the FG from a parallel clean", async () => {
+        const fg = await trashedFg("RACE");
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let held!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { held = resolve; });
+        const writer = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${fg.id} FOR UPDATE`;
+            await tx.stockMovement.create({ data: movement(fg.id) });
+            held();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+
+        const cleaning = fgService.clean();
+        await waitUntil(async () => (await lockWaiters()) >= 1);
+        release();
+        await writer;
+        await cleaning;
+
+        expect(await prisma.finishGood.count({ where: { id: fg.id } })).toBe(1);
+    }, 30_000);
+});

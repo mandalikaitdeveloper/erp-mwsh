@@ -67,7 +67,7 @@ test("summary row adds GOOD/REJECT, physical, and available balances next to tot
     expect(ResponseOutletStockSchema.parse(row)).toMatchObject({ total_qty: 25, good_qty: 20, reject_qty: 5, available_qty: 20 });
     const { reject_qty: _reject, ...withoutReject } = row;
     expect(ResponseOutletStockSchema.safeParse(withoutReject).success).toBe(false);
-    expect(ResponseOutletStockSchema.safeParse({ ...row, available_qty: -1 }).success).toBe(false);
+    expect(ResponseOutletStockSchema.safeParse({ ...row, reject_qty: -1 }).success).toBe(false);
     expect("hold_qty" in ResponseOutletStockSchema.parse({ ...row, hold_qty: 1 })).toBe(false);
 });
 
@@ -104,4 +104,18 @@ test("summary and detail balances above the command cap parse (aggregates have n
         total: 2, page: 1, take: 25,
     };
     expect(ResponseOutletStockDetailSchema.parse(detail).summary.available_qty).toBe(1_200_000_000);
+});
+
+test("a negative GOOD balance from a stock document parses in summary and detail; REJECT stays nonnegative (BR19)", () => {
+    const negative = { good_qty: -1, reject_qty: 0, physical_qty: -1, available_qty: -1 };
+    const row = { slug: "toko-a", code: "OUT-A", name: "Toko A", type: "RETAIL", sku_count: 0, total_qty: -1, ...negative, last_updated_at: null };
+    expect(ResponseOutletStockSchema.safeParse(row).success).toBe(true);
+    const item = { fg_slug: "fg-1", fg_code: "FG-1", fg_name: "FG 1", category_name: null, size: 50, unit_name: "ml", qty: -1, ...negative, updated_at: "2026-11-02T03:00:00.000Z" };
+    const detail = {
+        outlet: { slug: "toko-a", code: "OUT-A", name: "Toko A", type: "RETAIL" }, period_month: "2026-11",
+        summary: { sku_count: 0, total_qty: -1, ...negative, last_updated_at: null },
+        items: [item], total: 1, page: 1, take: 25,
+    };
+    expect(ResponseOutletStockDetailSchema.safeParse(detail).success).toBe(true);
+    expect(ResponseOutletStockDetailSchema.safeParse({ ...detail, items: [{ ...item, reject_qty: -1 }] }).success).toBe(false);
 });

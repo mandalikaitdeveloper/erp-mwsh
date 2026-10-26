@@ -7,7 +7,9 @@ import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../.
 import { logger } from "../../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../../lib/prisma-errors.js";
 import { deleteObject, presignUrl, putObject } from "../../../../../../lib/s3.js";
-import { lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../../lib/stock-ledger.js";
+import {
+    integrationManagedLocationError, lockOutletsForStockWrite, lockStockWarehouse, postStockEntries, stockRequestHash,
+} from "../../../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";
 import {
@@ -73,6 +75,13 @@ function resolveOccurredOn(value: string): { date: Date; period: Date } {
     return { date, period };
 }
 
+// Plan 2 (BR6): outlet share lock (lock level 2), then 409 when an integration client writes the outlet.
+// Callers check their replay before this, so a retry never gets 409 (plan N10).
+async function assertOutletNotManaged(tx: Client, outletId: string): Promise<void> {
+    const owners = await lockOutletsForStockWrite(tx, [outletId]);
+    if (owners.get(outletId)) throw integrationManagedLocationError();
+}
+
 async function resolveLocation(
     tx: Client,
     type: RequestRejectFGDTO["location_type"],
@@ -94,6 +103,7 @@ async function resolveLocation(
     }
     const outlet = await tx.outlet.findFirst({ where: { slug, deleted_at: null }, select: { id: true, slug: true, name: true } });
     if (!outlet) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
+    await assertOutletNotManaged(tx, outlet.id);
     return { id: outlet.id, type, slug: outlet.slug, name: outlet.name };
 }
 
@@ -265,6 +275,7 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
             if (original.status === "REVERSED" || original.reversed_by) {
                 throw new ConflictError("Dokumen reject sudah dibalik", "STOCK_DOCUMENT_REVERSED");
             }
+            if (original.location_type === "OUTLET") await assertOutletNotManaged(tx, original.location_id);
 
             const postingGroupId = randomUUID();
             const documentNumber = await nextDocumentNumber(tx, "RJR");

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Prisma, type StockCondition } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import { postStockEntries, type StockPostingEntry } from "../../../lib/stock-ledger.js";
+import { postStockEntries, type StockPostingContext, type StockPostingEntry } from "../../../lib/stock-ledger.js";
 
 const ACTOR = "stock-ledger.test@test.local";
 const PREFIX = "SLG-TEST-";
@@ -47,7 +47,7 @@ const rmEntry = (location_id: string, stock_condition: StockCondition, delta: nu
 
 const context = (reason = "Ledger test") => ({ posting_group_id: crypto.randomUUID(), actor: ACTOR, reason });
 
-const post = (entries: StockPostingEntry[], ctx = context()) =>
+const post = (entries: StockPostingEntry[], ctx: StockPostingContext = context()) =>
     prisma.$transaction((tx) => postStockEntries(tx, entries, ctx));
 
 async function fgQty(location_id: string, stock_condition: StockCondition, period = "2026-10"): Promise<number | null> {
@@ -276,5 +276,168 @@ describe("postStockEntries — first-row conflict (SEC-BE-03)", () => {
         })).rejects.toMatchObject({ statusCode: 409, code: "STOCK_POSTING_CONFLICT" });
         expect(await fgQty(ids.whA, "GOOD")).toBeNull();
         expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(0);
+    });
+});
+
+describe("postStockEntries — integration options (stock documents)", () => {
+    const allow = (ctx = context()) => ({ ...ctx, negativeBalance: "allow" as const });
+    const keyed = (entry: StockPostingEntry, key = crypto.randomUUID()): StockPostingEntry => ({ ...entry, idempotency_key: key });
+    const scoped = (ctx = context()) => ({ ...ctx, idempotency_scope: "integration:stock-ledger-test" });
+
+    // Records the stockMovement delegate calls of a real transaction client.
+    function countingTx(tx: Prisma.TransactionClient, calls: string[]): Prisma.TransactionClient {
+        return new Proxy(tx, {
+            get(target, prop) {
+                const value: unknown = Reflect.get(target, prop);
+                if (prop !== "stockMovement" || typeof value !== "object" || value === null) return value;
+                return new Proxy(value, {
+                    get(delegate, method) {
+                        const fn: unknown = Reflect.get(delegate, method);
+                        if (typeof fn !== "function") return fn;
+                        return (...args: unknown[]) => {
+                            calls.push(String(method));
+                            return (fn as (...input: unknown[]) => unknown).apply(delegate, args);
+                        };
+                    },
+                });
+            },
+        });
+    }
+
+    test("lets a GOOD balance go negative only with negativeBalance allow", async () => {
+        await expect(post([fgEntry(ids.outlet, "GOOD", -2)])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        expect(await fgQty(ids.outlet, "GOOD")).toBeNull();
+
+        const [posting] = await post([fgEntry(ids.outlet, "GOOD", -2)], allow());
+
+        expect(posting!.qty_after.toNumber()).toBe(-2);
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(-2);
+        const movement = await prisma.stockMovement.findUniqueOrThrow({ where: { id: posting!.movement_id } });
+        expect([movement.type, movement.qty.toNumber(), movement.qty_before.toNumber(), movement.qty_after.toNumber()]).toEqual(["OUT", 2, 0, -2]);
+    });
+
+    test("an ERP posting that would leave -1 still fails on a negative balance", async () => {
+        await post([fgEntry(ids.outlet, "GOOD", -2)], allow());
+
+        await expect(post([fgEntry(ids.outlet, "GOOD", 1)])).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(-2);
+        await post([fgEntry(ids.outlet, "GOOD", 2)]);
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(0);
+    });
+
+    test("allow keeps REJECT and RM balances nonnegative", async () => {
+        await expect(post([fgEntry(ids.outlet, "REJECT", -1)], allow())).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        await expect(post([rmEntry(ids.whA, "GOOD", -1)], allow())).rejects.toMatchObject({ code: "STOCK_INSUFFICIENT" });
+        expect(await fgQty(ids.outlet, "REJECT")).toBeNull();
+        expect(await rmQty(ids.whA, "GOOD")).toBeNull();
+    });
+
+    test("allow moves a later month below zero with a backdated sale", async () => {
+        await seedFG(ids.outlet, "GOOD", 2, "2026-11");
+
+        await post([fgEntry(ids.outlet, "GOOD", -3, "2026-10")], allow());
+
+        expect(await fgQty(ids.outlet, "GOOD", "2026-10")).toBe(-3);
+        expect(await fgQty(ids.outlet, "GOOD", "2026-11")).toBe(-1);
+    });
+
+    test("stores one idempotency key per entry under the context scope", async () => {
+        const entries = [keyed(fgEntry(ids.outlet, "GOOD", -1)), keyed(fgEntry(ids.outlet, "GOOD", 3))];
+
+        const result = await post(entries, scoped(allow()));
+
+        const movements = await prisma.stockMovement.findMany({ where: { id: { in: result.map((r) => r.movement_id) } } });
+        expect(new Set(movements.map((m) => m.idempotency_key))).toEqual(new Set(entries.map((e) => e.idempotency_key!)));
+        expect(movements.every((m) => m.idempotency_scope === "integration:stock-ledger-test" && m.request_hash === null)).toBe(true);
+    });
+
+    test("refuses keys without a scope, a scope without keys, and both idempotency forms", async () => {
+        const single = { scope: "TEST_SCOPE:actor", key: crypto.randomUUID(), request_hash: "a".repeat(64) };
+        await expect(post([keyed(fgEntry(ids.outlet, "GOOD", 1))])).rejects.toBeInstanceOf(RangeError);
+        await expect(post([fgEntry(ids.outlet, "GOOD", 1)], scoped())).rejects.toBeInstanceOf(RangeError);
+        await expect(post([keyed(fgEntry(ids.outlet, "GOOD", 1))], { ...scoped(), idempotency: single })).rejects.toBeInstanceOf(RangeError);
+        expect(await fgQty(ids.outlet, "GOOD")).toBeNull();
+    });
+
+    test("a reused key fails the posting with a unique error and changes no balance", async () => {
+        const key = crypto.randomUUID();
+        await post([keyed(fgEntry(ids.outlet, "GOOD", 5), key)], scoped());
+
+        await expect(post([keyed(fgEntry(ids.outlet, "GOOD", 1)), keyed(fgEntry(ids.outlet, "GOOD", 2), key)], scoped()))
+            .rejects.toMatchObject({ code: "P2002" });
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(5);
+    });
+
+    test("inserts 200 movements in one call, in key order, and returns them in input order", async () => {
+        const entries = Array.from({ length: 200 }, () => keyed(fgEntry(ids.outlet, "GOOD", 1)));
+        const calls: string[] = [];
+
+        const result = await prisma.$transaction((tx) => postStockEntries(countingTx(tx, calls), entries, scoped()));
+
+        expect(calls).toEqual(["createManyAndReturn"]);
+        expect(result.map((r) => r.entry)).toEqual(entries);
+        expect(result.map((r) => r.qty_after.toNumber())).toEqual(entries.map((_, index) => index + 1));
+        const movements = await prisma.stockMovement.findMany({ where: { id: { in: result.map((r) => r.movement_id) } }, orderBy: { id: "asc" } });
+        const keys = entries.map((e) => e.idempotency_key!);
+        expect(movements.map((m) => m.idempotency_key)).toEqual([...keys].sort());
+        const keyById = new Map(movements.map((m) => [m.id, m.idempotency_key]));
+        expect(result.map((r) => keyById.get(r.movement_id))).toEqual(keys);
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(200);
+    }, 30_000);
+});
+
+describe("postStockEntries — FG balance range (security review F1)", () => {
+    const INT4_MAX = 2_147_483_647;
+    const outOfRange = { statusCode: 400, code: "STOCK_QTY_OUT_OF_RANGE" };
+
+    test("refuses an FG balance above the 32-bit range and keeps the balance", async () => {
+        await seedFG(ids.outlet, "GOOD", INT4_MAX - 1);
+
+        await post([fgEntry(ids.outlet, "GOOD", 1)]);
+        await expect(post([fgEntry(ids.outlet, "GOOD", 1)])).rejects.toMatchObject(outOfRange);
+
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(INT4_MAX);
+    });
+
+    test("refuses a backdated posting that moves a later month out of range", async () => {
+        await seedFG(ids.outlet, "GOOD", INT4_MAX, "2026-11");
+
+        await expect(post([fgEntry(ids.outlet, "GOOD", 1, "2026-10")])).rejects.toMatchObject(outOfRange);
+
+        expect(await fgQty(ids.outlet, "GOOD", "2026-10")).toBeNull();
+        expect(await fgQty(ids.outlet, "GOOD", "2026-11")).toBe(INT4_MAX);
+    });
+
+    test("refuses a negative GOOD balance below the 32-bit range with negativeBalance allow", async () => {
+        const allow = { ...context(), negativeBalance: "allow" as const };
+        await post([fgEntry(ids.outlet, "GOOD", -2_147_483_648)], allow);
+
+        await expect(post([fgEntry(ids.outlet, "GOOD", -1)], { ...context(), negativeBalance: "allow" })).rejects.toMatchObject(outOfRange);
+
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(-2_147_483_648);
+    });
+});
+
+describe("postStockEntries — uppercase idempotency keys (CODE review r1 A-F1)", () => {
+    const upper = () => crypto.randomUUID().toUpperCase();
+
+    test("per-entry keys in uppercase post, are stored in lowercase, and keep input order", async () => {
+        const entries = [upper(), upper(), upper()].map((key, index) => ({ ...fgEntry(ids.outlet, "GOOD", index + 1), idempotency_key: key }));
+
+        const result = await post(entries, { ...context(), idempotency_scope: "integration:stock-ledger-test" });
+
+        const movements = await prisma.stockMovement.findMany({ where: { id: { in: result.map((r) => r.movement_id) } } });
+        const keyById = new Map(movements.map((m) => [m.id, m.idempotency_key]));
+        expect(result.map((r) => keyById.get(r.movement_id))).toEqual(entries.map((e) => e.idempotency_key.toLowerCase()));
+        expect(await fgQty(ids.outlet, "GOOD")).toBe(6);
+    });
+
+    test("a single-entry adjustment key in uppercase posts", async () => {
+        const key = upper();
+
+        const [posting] = await post([fgEntry(ids.outlet, "GOOD", 2)], { ...context(), idempotency: { scope: "TEST_SCOPE:actor", key, request_hash: "a".repeat(64) } });
+
+        const movement = await prisma.stockMovement.findUniqueOrThrow({ where: { id: posting!.movement_id } });
+        expect(movement.idempotency_key).toBe(key.toLowerCase());
     });
 });

@@ -35,4 +35,15 @@ describe("integration-client.service", () => {
         await service.revokeKey("pos", "k7f3a9c2");
         expect(apiFetchMock).toHaveBeenCalledWith("/integration-clients/pos/keys/k7f3a9c2/revoke", { method: "POST" });
     });
+
+    test("the outlet search reads /integration-clients/stock-location-options; update sends stock_outlet_codes", async () => {
+        apiFetchMock.mockResolvedValue({});
+        await service.stockLocationOptions({ search: "kem", page: 1, take: 20 });
+        await service.update("pos", { stock_outlet_codes: ["MKG"] });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/integration-clients/stock-location-options", { searchParams: { search: "kem", page: 1, take: 20 } }],
+            ["/integration-clients/pos", { method: "PUT", json: { stock_outlet_codes: ["MKG"] } }],
+        ]);
+    });
 });
