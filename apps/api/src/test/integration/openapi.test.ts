@@ -7,12 +7,12 @@ test("committed OpenAPI document matches the generator (run `bun run integration
     expect(await Bun.file(DOC_PATH).text()).toBe(serializeIntegrationOpenApi());
 });
 
-test("document is OpenAPI 3.1 with the catalog and outlet stock operations behind bearer auth", () => {
+test("document is OpenAPI 3.1 with the catalog, outlet stock, and stock document operations behind bearer auth", () => {
     const doc = buildIntegrationOpenApi();
     const params = doc.paths["/catalog/finished-goods"].get.parameters.map((param) => param.name);
     expect(params).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
-    expect(Object.keys(doc.paths).sort()).toEqual(["/catalog/finished-goods", "/catalog/outlets", "/outlets/{code}/stock"]);
+    expect(Object.keys(doc.paths).sort()).toEqual(["/catalog/finished-goods", "/catalog/outlets", "/outlets/{code}/stock", "/stock-documents"]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
     expect(doc.security).toEqual([{ apiKey: [] }]);
 });
@@ -101,4 +101,39 @@ test("outlet stock operation documents path code, fg_codes rules, 404, and the d
 test("outlet code is documented as editable, not as a fixed value (spec A9)", () => {
     const outlet = buildIntegrationOpenApi().components.schemas.IntegrationOutlet as { properties?: Record<string, { description?: string }> };
     expect(outlet.properties?.code?.description).toContain("dapat mengubah");
+});
+
+test("stock document operation documents the key header, the body limits, and every answer (BR2, BR16)", () => {
+    const doc = buildIntegrationOpenApi();
+    const op = doc.paths["/stock-documents"].post;
+    expect(op.operationId).toBe("postStockDocument");
+    expect(op.tags).toEqual(["stock-document"]);
+    expect(op.parameters).toEqual([expect.objectContaining({ name: "Idempotency-Key", in: "header", required: true })]);
+    expect(op.requestBody.content["application/json"].schema).toEqual({ $ref: "#/components/schemas/IntegrationStockDocument" });
+    expect(Object.keys(op.responses)).toEqual(["200", "400", "401", "403", "409", "413", "422", "429", "503"]);
+    expect(op.responses["400"].description).toContain("HTTP_EXCEPTION");
+    expect(op.responses["409"].description).toContain("IDEMPOTENCY_CONFLICT");
+    expect(op.responses["413"].description).toContain("512 KB");
+    type Node = { required?: string[]; additionalProperties?: boolean; properties?: Record<string, Node>; items?: Node; minItems?: number; maxItems?: number; const?: unknown };
+    const body = doc.components.schemas.IntegrationStockDocument as Node;
+    expect(body.required).toEqual(["document_id", "kind", "location", "occurred_at", "lines"]);
+    expect(body.additionalProperties).not.toBe(false);
+    expect(body.properties?.lines).toMatchObject({ minItems: 1, maxItems: 200 });
+    expect(body.properties?.lines?.items?.required).toEqual(["movement_id", "fg_code", "qty"]);
+    expect(body.properties?.location?.properties?.type?.const).toBe("outlet");
+    const result = doc.components.schemas.IntegrationStockDocumentResult as Node;
+    expect(result.additionalProperties).toBe(false);
+    expect(result.required).toEqual(["document_id", "status", "movement_ids"]);
+    for (const code of ["IDEMPOTENCY_CONFLICT", "PAYLOAD_TOO_LARGE", "HTTP_EXCEPTION"]) {
+        expect(JSON.stringify(doc.components.schemas.Error)).toContain(code);
+    }
+});
+
+test("outlet stock texts say that stock documents change the stock and that negative rows are listed (BR19)", () => {
+    const op = buildIntegrationOpenApi().paths["/outlets/{code}/stock"].get;
+    const data = op.responses["200"].content["application/json"].schema.properties.data as { description: string };
+    expect(data.description).toContain("qty selain 0");
+    expect(op.description).toContain("dokumen stok");
+    expect(op.description).toContain("bulan-bulan sesudahnya");
+    expect(op.description).not.toContain("Penjualan di outlet tidak mengubah stok ERP");
 });
