@@ -128,6 +128,20 @@ describe("Division routes — behaviour", () => {
         expect((await send("DELETE", `/${div.id}/hard`, divisionToken)).status).toBe(200);
     });
 
+    test("GET ?visibility=hidden|all needs system:division:manage (#114)", async () => {
+        const div = await createDiv("Route Hidden List");
+        await send("PATCH", `/${div.id}/visibility?action=hide`, divisionToken);
+        for (const visibility of ["hidden", "all"]) {
+            expect((await send("GET", `?visibility=${visibility}`, assignOnlyToken)).status).toBe(403);
+            const res = await send("GET", `?visibility=${visibility}&search=${encodeURIComponent(`${PREFIX} Route Hidden`)}`, divisionToken);
+            expect(res.status).toBe(200);
+            const body = (await res.json()) as { data: { items: Array<{ id: string; deleted_at: string | null }> } };
+            expect(body.data.items.map((item) => item.id)).toContain(div.id);
+        }
+        expect((await send("GET", "?visibility=active", assignOnlyToken)).status).toBe(200);
+        expect((await send("GET", "?visibility=deleted", divisionToken)).status).toBe(422);
+    });
+
     test("the System Division cannot be hidden", async () => {
         const system = await prisma.division.findUniqueOrThrow({ where: { slug: "system" } });
         const res = await send("PATCH", `/${system.id}/visibility?action=hide`, superToken);

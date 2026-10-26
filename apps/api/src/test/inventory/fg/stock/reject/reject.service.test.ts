@@ -30,6 +30,8 @@ async function cleanup() {
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: P } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "rjt-" } } });
     await prisma.outlet.deleteMany({ where: { code: { startsWith: P } } });
+    // Each test starts the monthly number at 1 (#135); this file owns the reject sequence rows.
+    await prisma.stockDocumentSequence.deleteMany();
 }
 
 beforeEach(async () => {
@@ -245,6 +247,138 @@ describe("rejectService attachments", () => {
         })) });
         await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_LIMIT_REACHED" });
+    });
+
+    // #136: deleted attachments keep their S3 object until the purge job, so they count toward a total cap.
+    const seedAttachments = (documentId: string, active: number, deleted: number) =>
+        prisma.stockDocumentAttachment.createMany({ data: Array.from({ length: active + deleted }, (_, i) => ({
+            slug: `rjt-tot-${i}-${crypto.randomUUID()}`, document_id: documentId, title: `T${i}`, file_key: `rjt/${crypto.randomUUID()}.pdf`,
+            original_name: "t.pdf", mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR.email,
+            idempotency_key: crypto.randomUUID(), request_hash: "t".repeat(64),
+            ...(i < deleted ? { deleted_at: new Date(), deleted_by: ACTOR.email, delete_reason: "uji" } : {}),
+        })) });
+
+    test("90 rows (61 deleted, 29 active) refuse an upload with DOCUMENT_ATTACHMENT_TOTAL_REACHED (#136)", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const row = await prisma.stockConditionDocument.findUniqueOrThrow({ where: { slug: document.slug } });
+        await seedAttachments(row.id, 29, 61);
+
+        await expect(rejectService.uploadAttachment(document.slug, { title: "X", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "DOCUMENT_ATTACHMENT_TOTAL_REACHED" });
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("89 rows with 29 active still accept one upload (#136)", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const row = await prisma.stockConditionDocument.findUniqueOrThrow({ where: { slug: document.slug } });
+        await seedAttachments(row.id, 29, 60);
+
+        const uploaded = await rejectService.uploadAttachment(document.slug, { title: "Ke-90", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR);
+
+        expect(uploaded.replayed).toBe(false);
+        expect(await prisma.stockDocumentAttachment.count({ where: { document_id: row.id } })).toBe(90);
+    });
+
+    test("a deleted attachment cannot be downloaded (N3)", async () => {
+        const { document } = await rejectService.create(request(), ACTOR);
+        const uploaded = await rejectService.uploadAttachment(document.slug, { title: "Hapus", expected_version: 1, idempotency_key: crypto.randomUUID() }, pdf(), ACTOR);
+        await rejectService.removeAttachment(document.slug, uploaded.attachment.slug, { expected_version: 2, idempotency_key: crypto.randomUUID(), reason: "Salah file" }, ACTOR);
+
+        await expect(rejectService.getAttachmentDownload(document.slug, uploaded.attachment.slug)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("rejectService — document number sequence (#135)", () => {
+    const head = () => {
+        const now = new Date();
+        return `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    };
+    const setSequence = (type: "RJF" | "RJR", next_value: number) =>
+        prisma.stockDocumentSequence.upsert({
+            where: { document_type_period_key: { document_type: type, period_key: head() } },
+            create: { document_type: type, period_key: head(), next_value },
+            update: { next_value },
+        });
+
+    test("continues after the backfilled value of the month and counts reversals apart", async () => {
+        await setSequence("RJF", 42);
+
+        const { document } = await rejectService.create(request(), ACTOR);
+        const { document: reversal } = await rejectService.reverse(document.slug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Salah input" }, ACTOR);
+
+        expect(document.document_number).toBe(`RJF-${head()}-00042`);
+        expect(reversal.document_number).toBe(`RJR-${head()}-00001`);
+    });
+
+    test("10 parallel creates get 10 distinct consecutive numbers", async () => {
+        const settled = await Promise.all(Array.from({ length: 10 }, () => rejectService.create(request({ qty: 1 }), ACTOR)));
+
+        const numbers = settled.map((result) => Number(result.document.document_number.slice(-5))).sort((a, b) => a - b);
+        expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    });
+
+    test("5 parallel creates with one idempotency key post once and replay the rest", async () => {
+        const body = request({ qty: 2 });
+
+        const settled = await Promise.all(Array.from({ length: 5 }, () => rejectService.create(body, ACTOR)));
+
+        expect(new Set(settled.map((result) => result.document.slug)).size).toBe(1);
+        expect(settled.filter((result) => !result.replayed)).toHaveLength(1);
+        expect(await balance(ids.wh, "REJECT")).toBe(2);
+    });
+
+    test("a refused create or reverse consumes no number (security review: sequence burn)", async () => {
+        await expect(rejectService.create(request({ qty: 999 }), ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_INSUFFICIENT" });
+        await expect(rejectService.create(request({ fg_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(rejectService.create(request({ location_slug: "rjt-none" }), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        const { document } = await rejectService.create(request(), ACTOR);
+        const reverse = (expected_version: number) => ({ expected_version, idempotency_key: crypto.randomUUID(), reason: "Uji" });
+        await expect(rejectService.reverse(document.slug, reverse(9), ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        await expect(rejectService.reverse("scd-none", reverse(1), ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        const { document: reversal } = await rejectService.reverse(document.slug, reverse(1), ACTOR);
+        await expect(rejectService.reverse(document.slug, reverse(2), ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_DOCUMENT_REVERSED" });
+
+        const { document: next } = await rejectService.create(request(), ACTOR);
+
+        expect(document.document_number).toBe(`RJF-${head()}-00001`);
+        expect(reversal.document_number).toBe(`RJR-${head()}-00001`);
+        expect(next.document_number).toBe(`RJF-${head()}-00002`);
+        expect((await prisma.stockDocumentSequence.findUniqueOrThrow({ where: { document_type_period_key: { document_type: "RJR", period_key: head() } } })).next_value).toBe(2);
+    });
+
+    test("allocates 99999 and then refuses with STOCK_DOCUMENT_SEQUENCE_EXHAUSTED", async () => {
+        await setSequence("RJF", 99999);
+
+        const { document } = await rejectService.create(request(), ACTOR);
+
+        expect(document.document_number).toBe(`RJF-${head()}-99999`);
+        await expect(rejectService.create(request(), ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED" });
+    });
+
+    test("the posting transaction takes no advisory lock for the number", async () => {
+        const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+        await client.connect();
+        try {
+            // Hold the FG item row lock: a create blocks inside postStockEntries, after its number exists.
+            await client.query("BEGIN");
+            await client.query("SELECT id FROM finish_goods WHERE id = $1 FOR UPDATE", [ids.fg]);
+            const pending = rejectService.create(request(), ACTOR);
+            let advisory = -1;
+            for (let attempt = 0; attempt < 250; attempt += 1) {
+                const waiting = await client.query("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
+                if (waiting.rows[0].n > 0) {
+                    const locks = await client.query("SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype = 'advisory'");
+                    advisory = locks.rows[0].n;
+                    break;
+                }
+                await Bun.sleep(20);
+            }
+            await client.query("ROLLBACK");
+            await pending;
+            expect(advisory).toBe(0);
+        } finally {
+            await client.end();
+        }
     });
 });
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { getAllPermissions } from "@erp/shared/rbac/permissions";
 import { getPermissionScopes } from "@/features/rbac/permission/permission-scopes";
@@ -14,6 +14,8 @@ test("forecast write assignments explain the Master prerequisite and retain orig
         selected={new Set([key])}
         onToggle={onToggle}
         onToggleScope={onToggleScope}
+        onScopeLevel={vi.fn()}
+        delegable={() => true}
     />);
     const checkbox = screen.getByRole("checkbox", { name: /Edit parameter forecast FG/ });
     expect(checkbox.getAttribute("data-state")).toBe("checked");
@@ -22,4 +24,44 @@ test("forecast write assignments explain the Master prerequisite and retain orig
     expect(onToggle).toHaveBeenCalledWith(key);
     fireEvent.click(screen.getByRole("button", { name: "Pilih sisanya" }));
     expect(onToggleScope).toHaveBeenCalledWith(["inventory:fg-forecast:read", key]);
+});
+
+// #111 access level control, auto-added notice, and blocked prerequisites.
+test("the level control sets the scope level and shows the current level", () => {
+    const onScopeLevel = vi.fn();
+    const items = [
+        { key: "warehouse:read", description: "Lihat gudang", module: "warehouse" },
+        { key: "warehouse:create", description: "Tambah gudang", module: "warehouse" },
+        { key: "warehouse:delete", description: "Hapus gudang", module: "warehouse" },
+    ];
+    render(<PermissionScopePanel
+        scopes={getPermissionScopes(items)}
+        selected={new Set(["warehouse:read"])}
+        onToggle={vi.fn()}
+        onToggleScope={vi.fn()}
+        onScopeLevel={onScopeLevel}
+        delegable={() => true}
+    />);
+    const group = screen.getByRole("radiogroup", { name: "Level akses Warehouse" });
+    expect(within(group).getByRole("radio", { name: "Lihat" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(group).getByRole("radio", { name: "Kelola" }));
+    expect(onScopeLevel).toHaveBeenCalledWith(["warehouse:read", "warehouse:create", "warehouse:delete"], "manage");
+});
+
+test("a custom selection shows Kustom and a key the actor cannot delegate shows as blocked", () => {
+    const items = [
+        { key: "warehouse:read", description: "Lihat gudang", module: "warehouse" },
+        { key: "warehouse:delete", description: "Hapus gudang", module: "warehouse" },
+        { key: "warehouse:create", description: "Tambah gudang", module: "warehouse" },
+    ];
+    render(<PermissionScopePanel
+        scopes={getPermissionScopes(items)}
+        selected={new Set(["warehouse:read", "warehouse:delete"])}
+        onToggle={vi.fn()}
+        onToggleScope={vi.fn()}
+        onScopeLevel={vi.fn()}
+        delegable={(key) => key !== "warehouse:delete"}
+    />);
+    expect(screen.getByText("Kustom")).toBeDefined();
+    expect(screen.getByText("Tidak bisa didelegasikan")).toBeDefined();
 });

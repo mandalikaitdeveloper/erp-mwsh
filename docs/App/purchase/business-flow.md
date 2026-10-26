@@ -6,6 +6,9 @@
 >
 > Sumber: dicocokkan dengan basecode pada **2026-09-22** (branch `main`). **[Pasti]** untuk perilaku yang masih tersedia di basecode ini, kecuali diberi label lain.
 
+
+> Approval PO berbasis hierarki Posisi (#110, 2026-10-26): lihat [`docs/modules/purchase/`](../../modules/purchase/README.md).
+
 ---
 
 ## 1. Peta Perjalanan Bisnis

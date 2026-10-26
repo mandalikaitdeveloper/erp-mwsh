@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { useMemo, useState } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
@@ -31,6 +31,13 @@ const catalog = [
     { key: DIVISION_MANAGE, description: "Kelola divisi", module: "SYSTEM" },
 ];
 let latestMutate: ReturnType<typeof vi.fn>;
+// #111: per-test overrides of the editor state the dialog shows.
+const editorState = {
+    autoAdded: [] as string[],
+    pendingClear: null as { key: string; dependents: string[] } | null,
+    confirmClear: vi.fn(),
+    cancelClear: vi.fn(),
+};
 
 function renderDialog() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -56,6 +63,8 @@ function renderDialog() {
 describe("PermissionsDialog", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        editorState.autoAdded = [];
+        editorState.pendingClear = null;
         vi.mocked(usePermissionEditor).mockImplementation(({ onSaved }) => {
             const [selected, setSelected] = useState(() => new Set(role.permissions));
             const initial = useMemo(() => new Set(role.permissions), []);
@@ -96,6 +105,12 @@ describe("PermissionsDialog", () => {
                 copyFrom: vi.fn(),
                 copiedFrom: null,
                 isCopying: false,
+                setScopeLevel: vi.fn(),
+                toggleKey: (key: string) => toggleScope([key]),
+                autoAdded: editorState.autoAdded,
+                pendingClear: editorState.pendingClear,
+                confirmClear: editorState.confirmClear,
+                cancelClear: editorState.cancelClear,
             } as never;
         });
     });
@@ -141,5 +156,23 @@ describe("PermissionsDialog", () => {
             { id: ROLE_ID, body: { permissions: [MANAGE] } },
             expect.any(Object),
         );
+    });
+
+    test("lists automatically added keys after a selection (#111 BR3)", async () => {
+        editorState.autoAdded = [DIVISION_MANAGE];
+        renderDialog();
+        const notice = await screen.findByText(/Ditambahkan otomatis:/);
+        expect(notice.textContent).toBe("Ditambahkan otomatis: Kelola divisi");
+    });
+
+    test("asks to confirm a clear that removes dependents, then calls confirm or cancel (#111 BR4)", async () => {
+        editorState.pendingClear = { key: MANAGE, dependents: [DIVISION_MANAGE] };
+        renderDialog();
+        // Two Radix dialogs are open (editor and confirm); jsdom reports both as aria-hidden while focus moves.
+        const title = await screen.findByText("Hapus izin yang dibutuhkan");
+        const dialog = title.closest("[role='dialog']") as HTMLElement;
+        expect(dialog.textContent).toContain("Kelola divisi");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Hapus semuanya", hidden: true }));
+        expect(editorState.confirmClear).toHaveBeenCalledTimes(1);
     });
 });

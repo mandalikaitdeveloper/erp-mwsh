@@ -68,6 +68,8 @@ import {
     type SupplierCoverageSummary,
 } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
+import { DIVISION_TREE, takeSharedLock } from "../../../../lib/rbac/locks.js";
 import { PurchaseOrderCategory } from "@erp/shared/enums";
 import {
     ResponsePurchaseOrderDeletionAuditSchema,
@@ -1495,7 +1497,26 @@ export async function resolveDetail(
         })),
         approvals: po.approvals,
     };
-    return mapPurchaseOrderDetail(payload);
+    return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: await viewerCanDecide(po, actor) };
+}
+
+// #110 AC10 (N9): display flag only, from unlocked reads; the decision endpoints stay the authority.
+async function viewerCanDecide(
+    po: { status: string; created_by: string; supplier: Parameters<typeof assertPurchaseOrderPermission>[1]; approvals: Array<{ decision: string; submitted_by: string; submission_no: number }> },
+    actor: RequestUser,
+): Promise<boolean> {
+    if (po.status !== "PENDING_APPROVAL") return false;
+    try {
+        assertPurchaseOrderPermission(actor, po.supplier, "approve");
+    } catch {
+        return false;
+    }
+    const pending = po.approvals.filter((row) => row.decision === "PENDING").sort((a, b) => b.submission_no - a.submission_no)[0];
+    if (!pending) return false;
+    const me = actor.email.trim().toLowerCase();
+    if (pending.submitted_by.trim().toLowerCase() === me || po.created_by.trim().toLowerCase() === me) return false;
+    // canDecide reads the system bypass from the approver's Position in the database (BR5).
+    return canDecide(await lockDecisionParties(prisma, actor.email, pending.submitted_by, { lock: false }));
 }
 
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
@@ -1878,9 +1899,14 @@ export const listApprovals = async (
     const search = query.search?.trim();
     const categoryWhere = supplierCategoryWhere(categories);
     const actorEmail = actor.email;
+    // #110 AC9 (N8): only PO whose pending submitter the actor may decide; resolved once per request.
+    // The system bypass comes from the Position in the database, not the token claim (BR5).
+    const eligible = await eligibleSubmitterEmails(actorEmail);
+    if (!eligible.all && eligible.emails.size === 0) return empty();
     const where: Prisma.PurchaseOrderWhereInput = {
         status: "PENDING_APPROVAL",
         supplier: { is: categoryWhere },
+        ...(eligible.all ? {} : { approvals: { some: { decision: "PENDING", submitted_by: { in: [...eligible.emails], mode: "insensitive" } } } }),
         NOT: [
             { created_by: { equals: actorEmail, mode: "insensitive" } },
             {
@@ -2911,6 +2937,15 @@ export const previewPurchaseOrderApproval = async (slug: string, actor: RequestU
         });
     });
 
+const hierarchyRefused = () =>
+    new ForbiddenError("Posisi Anda tidak berwenang memutuskan PO ini", "PURCHASE_APPROVAL_HIERARCHY");
+
+// #110 BR1-BR5: call after the PO row lock and the SoD check. Locks both parties (N7) and refuses
+// a decision the Position hierarchy does not allow. A system approver passes BR1 (BR3), not SoD.
+async function assertDecisionHierarchy(tx: Prisma.TransactionClient, approverEmail: string, submitterEmail: string): Promise<void> {
+    if (!canDecide(await lockDecisionParties(tx, approverEmail, submitterEmail))) throw hierarchyRefused();
+}
+
 export const approvePurchaseOrder = async (
     slug: string,
     body: RequestPurchaseOrderApproveDTO,
@@ -2918,6 +2953,8 @@ export const approvePurchaseOrder = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     const resultSlug = await prisma.$transaction(async (tx) => {
+        // N7: shared DIVISION_TREE first, so a Division move cannot change the tree under the decision.
+        await takeSharedLock(tx, DIVISION_TREE);
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
         if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat disetujui");
@@ -2931,6 +2968,7 @@ export const approvePurchaseOrder = async (
         ) {
             throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
         }
+        await assertDecisionHierarchy(tx, actorEmail, approval.submitted_by);
         const items = await lockPurchaseOrderItems(tx, po.id);
         await assertCommitmentPreconditions(tx, po, items);
         // Lock currency, price and the negotiated draft rate (2026-10-23). The latest master snapshot is
@@ -2997,6 +3035,7 @@ export const requestPurchaseOrderCorrection = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     const resultSlug = await prisma.$transaction(async (tx) => {
+        await takeSharedLock(tx, DIVISION_TREE);
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
         if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat dikoreksi");
@@ -3010,6 +3049,7 @@ export const requestPurchaseOrderCorrection = async (
         ) {
             throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat meminta koreksi pada PO yang sama");
         }
+        await assertDecisionHierarchy(tx, actorEmail, approval.submitted_by);
         // Resolve anchors and snapshot previous values before any write so a rejected request changes nothing.
         const correctionRows = await buildCorrectionRows(tx, po.id, approval.id, body.corrections ?? []);
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "CORRECTION_REQUESTED", decided_by: actorEmail, decided_at: new Date(), reason: body.reason } });

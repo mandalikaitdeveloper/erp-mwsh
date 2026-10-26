@@ -8,6 +8,9 @@
 >
 > **§12 adalah pengecualian:** ia memuat keputusan kontrak yang **belum ada di kode**, mengikat desain v2. Bagian bertanda *(v2)* di §3, §6, §8, dan §10 merujuk ke sana.
 
+
+> Approval PO berbasis hierarki Posisi (#110, 2026-10-26): lihat [`docs/modules/purchase/`](../../modules/purchase/README.md).
+
 ---
 
 ## 1. Ringkasan Produk

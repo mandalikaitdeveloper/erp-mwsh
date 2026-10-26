@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { isValidPermissionKey } from "@erp/shared/rbac/permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { getPermissionScopes, searchPermissionScopes } from "../../permission/permission-scopes";
@@ -34,6 +36,11 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     const isOwnRole = !!role && currentUser?.role === role.slug;
     const manageKey = PERMISSIONS.system.roleManage;
     const isRemovingOwnManage = isOwnRole && detail?.position.is_system === false && detail.permissions.includes(manageKey) && !editor.selected.has(manageKey);
+    // #111 BR5: a key the actor does not hold is shown as blocked; the backend delegation rule decides on save.
+    const { has } = usePermissions();
+    const delegable = (key: string) => isValidPermissionKey(key) && has(key);
+    const descriptions = useMemo(() => new Map(editor.catalog.map((item) => [item.key, item.description])), [editor.catalog]);
+    const describe = (key: string) => descriptions.get(key) ?? key;
 
     useEffect(() => {
         if (!open) {
@@ -44,6 +51,7 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     }, [editor.isInitialized, open, openCopyPicker]);
 
     return (
+        <>
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="flex h-[90dvh] min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
                 <DialogHeader className="shrink-0 border-b border-border p-4 pr-12 text-left sm:p-5 sm:pr-12">
@@ -110,13 +118,18 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                         <div className="flex min-h-0 flex-1 flex-col gap-4 sm:flex-row sm:overflow-hidden">
                             <PermissionNavigation scopes={matchingScopes} selected={editor.selected} activeScope={editor.activeScope} onScopeChange={editor.setActiveScope} />
                             <div className="min-h-0 min-w-0 flex-1 sm:overflow-y-auto sm:pr-1">
-                                <PermissionScopePanel scopes={visibleScopes} selected={editor.selected} onToggle={(key) => editor.toggleScope([key])} onToggleScope={editor.toggleScope} />
+                                <PermissionScopePanel scopes={visibleScopes} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} />
                             </div>
                         </div>
                     )}
                 </div>
 
                 <div className="shrink-0 border-t border-border bg-muted/30 p-4 sm:px-5">
+                    {editor.autoAdded.length > 0 && (
+                        <p role="status" className="mb-3 rounded-md border border-info/25 bg-info/10 px-3 py-2 text-xs text-foreground">
+                            Ditambahkan otomatis: {editor.autoAdded.map(describe).join(", ")}
+                        </p>
+                    )}
                     <PermissionChangeSummary
                         added={editor.diff.added}
                         removed={editor.diff.removed}
@@ -144,5 +157,23 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                 </div>
             </DialogContent>
         </Dialog>
+            <Dialog open={editor.pendingClear !== null} onOpenChange={(next) => { if (!next) editor.cancelClear(); }}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Hapus izin yang dibutuhkan</DialogTitle>
+                        <DialogDescription>
+                            {editor.pendingClear ? `${describe(editor.pendingClear.key)} dibutuhkan oleh izin berikut. Semuanya ikut dihapus.` : ""}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <ul className="flex flex-col gap-1 text-xs text-foreground">
+                        {editor.pendingClear?.dependents.map((key) => <li key={key}>{describe(key)}</li>)}
+                    </ul>
+                    <DialogFooter className="gap-2 sm:gap-2">
+                        <Button variant="outline" size="sm" onClick={editor.cancelClear}>Batal</Button>
+                        <Button variant="destructive" size="sm" onClick={editor.confirmClear}>Hapus semuanya</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }

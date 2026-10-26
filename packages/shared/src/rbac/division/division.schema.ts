@@ -26,11 +26,17 @@ export const ParamDivisionSchema = z.object({
 });
 export type ParamDivisionDTO = z.infer<typeof ParamDivisionSchema>;
 
+// active = visible Divisions (default); hidden and all need system:division:manage (#114).
+export const DIVISION_VISIBILITIES = ["active", "hidden", "all"] as const;
+export const DivisionVisibilitySchema = z.enum(DIVISION_VISIBILITIES, { message: "Filter visibilitas tidak valid" });
+export type DivisionVisibilityDTO = z.infer<typeof DivisionVisibilitySchema>;
+
 export const QueryDivisionSchema = z.object({
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
   search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
   parent_id: DivisionIdSchema.optional(),
+  visibility: DivisionVisibilitySchema.default("active").optional(),
 });
 export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 

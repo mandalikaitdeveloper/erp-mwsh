@@ -12,6 +12,7 @@ import { rbacAccountQueries } from "@/features/rbac/account/account.queries";
 
 it("every RBAC query key starts with its feature root", () => {
     expect(divisionQueries.tree().queryKey).toEqual(["rbac.division", "tree"]);
+    expect(divisionQueries.hidden().queryKey).toEqual(["rbac.division", "hidden"]);
     expect(positionQueries.list({}).queryKey).toEqual(["rbac.position", "list", {}]);
     expect(roleQueries.detail("r1").queryKey).toEqual(["rbac.role", "detail", "r1"]);
     expect(roleQueries.list({ search: "staff" }).queryKey).toEqual(["rbac.role", "list", { search: "staff" }]);

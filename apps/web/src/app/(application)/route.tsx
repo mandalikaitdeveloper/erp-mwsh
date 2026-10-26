@@ -115,7 +115,7 @@ function AppLayout() {
 
     return (
         <div className={cn(
-            "flex h-screen w-full overflow-hidden bg-background [--application-sidebar-width:0px]",
+            "flex h-dvh w-full overflow-hidden bg-background [--application-sidebar-width:0px]",
             collapsed ? "lg:[--application-sidebar-width:4rem]" : "lg:[--application-sidebar-width:16rem]",
         )}>
             {/* Desktop sidebar — fixed column, collapsible to an icon rail (⌘B / Ctrl+B) */}
@@ -140,7 +140,7 @@ function AppLayout() {
                 </SheetContent>
             </Sheet>
 
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <Topbar
                     onMenuClick={() => setMobileOpen(true)}
                     onToggleSidebar={toggleSidebar}

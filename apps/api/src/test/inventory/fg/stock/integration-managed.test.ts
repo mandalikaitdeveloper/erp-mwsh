@@ -154,6 +154,22 @@ describe("FG reject at an outlet of a client", () => {
         expect(await goodQty()).toBe(4);
     });
 
+    test("a refused create or reverse at a managed outlet uses no document number (#135 pre-check)", async () => {
+        await seedGood(5);
+        const { document } = await rejectService.create(rejectInput(), ACTOR);
+        await assign();
+        const counter = async (type: "RJF" | "RJR") =>
+            (await prisma.stockDocumentSequence.findMany({ where: { document_type: type }, select: { next_value: true } })).map((row) => row.next_value);
+        const before = { rjf: await counter("RJF"), rjr: await counter("RJR") };
+
+        await expect(rejectService.create(rejectInput(), ACTOR)).rejects.toMatchObject(managed);
+        await expect(rejectService.reverse(document.slug, { expected_version: document.version, idempotency_key: crypto.randomUUID(), reason: "IGM" }, ACTOR))
+            .rejects.toMatchObject(managed);
+
+        expect(await counter("RJF")).toEqual(before.rjf);
+        expect(await counter("RJR")).toEqual(before.rjr);
+    });
+
     test("a create retry that waits behind a save answers its replay with two movements (N10)", async () => {
         await seedGood(5);
         const key = crypto.randomUUID();

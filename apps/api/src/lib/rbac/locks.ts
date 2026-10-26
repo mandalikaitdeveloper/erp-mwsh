@@ -11,3 +11,8 @@ export type RbacLockKey = typeof DIVISION_TREE | typeof POSITION_ORDER | typeof 
 export async function takeLock(tx: Prisma.TransactionClient, key: RbacLockKey): Promise<void> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${key}::bigint)`;
 }
+
+/** Shared form of the same key: shared holders run together; the exclusive `takeLock` waits for them, and they wait for it. */
+export async function takeSharedLock(tx: Prisma.TransactionClient, key: RbacLockKey): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${key}::bigint)`;
+}

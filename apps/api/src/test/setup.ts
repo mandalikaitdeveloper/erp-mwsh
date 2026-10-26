@@ -5,6 +5,17 @@ import { assertCurrentTestEnvironment } from './test-environment.js';
 
 export const TEST_SUPERADMIN_ID = "aaaaaaaa-0000-0000-0000-000000000001";
 export const TEST_STAFF_ID      = "aaaaaaaa-0000-0000-0000-000000000002";
+export const LEGACY_PO_APPROVER_EMAILS = [
+  "approver@example.test",
+  "third-party@example.test",
+  "kepala@example.com",
+  "approver@test.local",
+  "approver@po-route.test",
+  "po-amend@test.local.approver",
+  "po-payable@test.local.approver",
+  "po-termdoc@test.local.approver",
+  "po-service@test.local.approver",
+] as const;
 export const TEST_DIVISION_SLUG = "test-unit";
 
 export async function resetDatabase(): Promise<void> {
@@ -41,6 +52,7 @@ export async function resetDatabase(): Promise<void> {
   // Charges cascade with their PO; drop test-created categories but keep the migration's system row.
   await prisma.purchaseChargeCategory.deleteMany({ where: { is_system: false } });
   await prisma.purchaseDocumentSequence.deleteMany();
+  await prisma.stockDocumentSequence.deleteMany();
   await prisma.rMWorkOrderChange.deleteMany();
   await prisma.rMRecommendationCorrection.deleteMany();
   await prisma.rMWorkOrder.deleteMany();
@@ -136,6 +148,17 @@ async function seedRbacFixtures(): Promise<void> {
       role_id:  superadminRole.id,
     },
   });
+
+  // #110: a PO decision now reads the approver's Position from the DB (BR4: a submitter without a
+  // ranked account can be decided only by a system account). These are the approver emails of the
+  // purchase tests written before the hierarchy rule; they get the system Role so those tests keep
+  // checking numbering, rates, and corrections. The hierarchy itself is covered by
+  // src/test/purchase/po/po.approval-hierarchy.test.ts with ranked accounts.
+  for (const email of LEGACY_PO_APPROVER_EMAILS) {
+    await prisma.account.create({
+      data: { email, password: 'dummy-not-used-in-token-tests', status: 'ACTIVE', role_id: superadminRole.id },
+    });
+  }
 
   await prisma.account.create({
     data: {

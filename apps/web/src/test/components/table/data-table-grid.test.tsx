@@ -44,6 +44,24 @@ describe("DataTable grid borders", () => {
         expect(table.querySelector("tfoot")?.textContent).toContain("Total halaman");
     });
 
+    test("keeps the footer row and the scroll box inside a short viewport", () => {
+        const withFooter: ColumnDef<Row>[] = [
+            { accessorKey: "code", header: "Kode", footer: "Total halaman" },
+            { accessorKey: "name", header: "Nama", footer: "3" },
+        ];
+        render(<DataTable tableId="footer-view" columns={withFooter} data={[{ code: "FG001", name: "3" }]}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}}
+            enableReorder={false} persistState={false} showFooter />);
+        const tfoot = screen.getByRole("table").querySelector("tfoot");
+        // The footer stays visible at the bottom of the scroll box on a landscape or short screen.
+        expect(tfoot?.className).toContain("sticky");
+        expect(tfoot?.className).toContain("bottom-0");
+        // The scroll box follows the dynamic viewport height instead of a fixed 600px cap.
+        const scrollBox = tfoot?.closest(".overflow-auto");
+        expect(scrollBox?.className).toContain("100dvh");
+        expect(scrollBox?.className).not.toMatch(/(^|\s)max-h-\[600px\](\s|$)/);
+    });
+
     test("a pinned group header takes its side and offset anchor from the leaves of its own segment", async () => {
         type Wide = { code: string };
         const grouped: ColumnDef<Wide>[] = [

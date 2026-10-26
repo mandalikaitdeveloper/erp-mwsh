@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
     DOCUMENT_ATTACHMENT_MAX_ACTIVE,
     DOCUMENT_ATTACHMENT_MAX_BYTES,
+    DOCUMENT_ATTACHMENT_MAX_TOTAL,
     DOCUMENT_ATTACHMENT_MIME_TYPES,
     ParamDocumentAttachmentSchema,
     RequestDocumentAttachmentSchema,
@@ -18,6 +19,11 @@ describe("document attachment limits", () => {
         expect(DOCUMENT_ATTACHMENT_MAX_BYTES).toBe(50 * 1024 * 1024);
         expect(DOCUMENT_ATTACHMENT_MAX_ACTIVE).toBe(30);
         expect([...DOCUMENT_ATTACHMENT_MIME_TYPES]).toEqual(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+    });
+
+    test("cap every row of a document, deleted ones included, at three times the active limit (#136)", () => {
+        expect(DOCUMENT_ATTACHMENT_MAX_TOTAL).toBe(90);
+        expect(DOCUMENT_ATTACHMENT_MAX_TOTAL).toBe(DOCUMENT_ATTACHMENT_MAX_ACTIVE * 3);
     });
 });
 

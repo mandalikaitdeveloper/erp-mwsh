@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useCurrentPageTitle } from "@/components/providers/page-title";
 import { UserAvatar } from "./user-avatar";
+import { NavigationProgress } from "@/components/route-pending";
 
 interface TopbarProps {
     onMenuClick?: () => void;
@@ -29,7 +30,7 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
         : "??";
 
     return (
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/80 px-4 backdrop-blur-sm md:px-6">
+        <header className="relative flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/80 px-4 backdrop-blur-sm md:px-6">
             <div className="flex min-w-0 items-center gap-2">
                 <button
                     type="button"
@@ -103,6 +104,7 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
+            <NavigationProgress />
         </header>
     );
 }

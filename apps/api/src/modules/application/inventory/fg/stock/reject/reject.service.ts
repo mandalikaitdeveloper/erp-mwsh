@@ -14,6 +14,7 @@ import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../../types/index.js";
 import {
     DOCUMENT_ATTACHMENT_MAX_ACTIVE,
+    DOCUMENT_ATTACHMENT_MAX_TOTAL,
     ResponseDocumentAttachmentSchema,
     type QueryRejectFGDTO,
     type RequestRejectFGDTO,
@@ -82,10 +83,18 @@ async function assertOutletNotManaged(tx: Client, outletId: string): Promise<voi
     if (owners.get(outletId)) throw integrationManagedLocationError();
 }
 
+// Same rule without the outlet lock, for the read-only pre-check before the number allocation (#135).
+// The posting transaction repeats the locked check, so this read only keeps a refused request from using a number.
+async function assertOutletNotManagedUnlocked(client: Client, outletId: string): Promise<void> {
+    const active = await client.integrationStockLocation.findFirst({ where: { outlet_id: outletId, removed_at: null }, select: { id: true } });
+    if (active) throw integrationManagedLocationError();
+}
+
 async function resolveLocation(
     tx: Client,
     type: RequestRejectFGDTO["location_type"],
     slug: string,
+    { lock }: { lock: boolean } = { lock: true },
 ): Promise<{ id: string; type: RequestRejectFGDTO["location_type"]; slug: string; name: string }> {
     if (type === "WAREHOUSE") {
         const warehouse = await tx.warehouse.findFirst({
@@ -94,7 +103,8 @@ async function resolveLocation(
         });
         if (!warehouse) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
         // Lock order (lib/stock-ledger.ts): warehouse share lock, then the role committed at lock time (review r1 F2).
-        const role = await lockStockWarehouse(tx, warehouse.id);
+        // The unlocked read serves only the pre-check before the number allocation; the posting locks again.
+        const role = lock ? await lockStockWarehouse(tx, warehouse.id) : warehouse.stock_role;
         if (role === null) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
         if (role === "QC_INCOMING") {
             throw new BadRequestError("Gudang QC_INCOMING tidak menyimpan stok FG", "WAREHOUSE_STOCK_ROLE_INVALID");
@@ -103,23 +113,54 @@ async function resolveLocation(
     }
     const outlet = await tx.outlet.findFirst({ where: { slug, deleted_at: null }, select: { id: true, slug: true, name: true } });
     if (!outlet) throw new NotFoundError("Lokasi tidak ditemukan", "STOCK_LOCATION_NOT_FOUND");
-    await assertOutletNotManaged(tx, outlet.id);
+    if (lock) await assertOutletNotManaged(tx, outlet.id);
+    else await assertOutletNotManagedUnlocked(tx, outlet.id);
     return { id: outlet.id, type, slug: outlet.slug, name: outlet.name };
 }
 
-// Monthly sequence per prefix; the advisory lock serializes the number, the unique key guards it.
-async function nextDocumentNumber(tx: Client, prefix: "RJF" | "RJR"): Promise<string> {
+// Monthly sequence per prefix (#135). One statement allocates the number and commits on its own,
+// before the posting transaction, so a slow posting never blocks the numbers of other documents.
+// A posting that fails after this call leaves a gap; document_number @unique still guards the value.
+async function nextDocumentNumber(prefix: "RJF" | "RJR"): Promise<string> {
     const now = new Date();
-    const head = `${prefix}-${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}-`;
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${head}))`;
-    const [last] = await tx.$queryRaw<Array<{ document_number: string }>>`
-        SELECT document_number FROM stock_condition_documents
-        WHERE document_number LIKE ${`${head}%`}
-        ORDER BY document_number DESC
-        LIMIT 1
+    const periodKey = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const [row] = await prisma.$queryRaw<Array<{ sequence_value: number }>>`
+        INSERT INTO stock_document_sequences (document_type, period_key, next_value, updated_at)
+        VALUES (${prefix}::"StockDocumentSequenceType", ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')
+        ON CONFLICT (document_type, period_key)
+        DO UPDATE SET next_value = stock_document_sequences.next_value + 1, updated_at = NOW() AT TIME ZONE 'UTC'
+        WHERE stock_document_sequences.next_value <= 99999
+        RETURNING next_value - 1 AS sequence_value
     `;
-    const next = last ? Number(last.document_number.slice(head.length)) + 1 : 1;
-    return `${head}${String(next).padStart(5, "0")}`;
+    if (!row) throw new ConflictError("Nomor dokumen bulanan sudah habis", "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED");
+    return `${prefix}-${periodKey}-${String(row.sequence_value).padStart(5, "0")}`;
+}
+
+const insufficientBalance = () => new BadRequestError("Saldo kondisi stok tidak mencukupi", "STOCK_INSUFFICIENT");
+
+// Necessary, not sufficient: the balance in effect for the period must cover the quantity. The ledger
+// still decides inside the posting transaction; this read only keeps a refused request from using a number.
+async function assertBalanceCovers(
+    fgId: string, locationId: string, condition: "GOOD" | "REJECT", period: Date, qty: number,
+): Promise<void> {
+    const row = await prisma.fGStock.findFirst({
+        where: { fg_id: fgId, location_id: locationId, stock_condition: condition, period_month: { lte: period } },
+        orderBy: { period_month: "desc" },
+        select: { qty: true },
+    });
+    if (!row || row.qty < qty) throw insufficientBalance();
+}
+
+type ReversibleDocument = { operation: string; version: number; status: string; reversed_by: { id: string } | null };
+
+function assertReversible(document: ReversibleDocument, expectedVersion: number): void {
+    if (document.operation !== "RECLASSIFY") {
+        throw new BadRequestError("Dokumen pembalik tidak dapat dibalik lagi", "STOCK_DOCUMENT_STATE_INVALID");
+    }
+    if (document.version !== expectedVersion) throw staleVersion();
+    if (document.status === "REVERSED" || document.reversed_by) {
+        throw new ConflictError("Dokumen reject sudah dibalik", "STOCK_DOCUMENT_REVERSED");
+    }
 }
 
 const toAttachment = (row: AttachmentRow): ResponseDocumentAttachmentDTO =>
@@ -208,14 +249,20 @@ export const create = async (data: RequestRejectFGDTO, actor: RejectActor): Prom
     const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
     if (replay) return { document: replay, replayed: true };
     const { date, period } = resolveOccurredOn(data.occurred_on);
+    // Read-only pre-check: a request that cannot post never uses a number (security review, sequence burn).
+    const target = await prisma.finishGood.findFirst({ where: { slug: data.fg_slug, deleted_at: null }, select: { id: true } });
+    if (!target) throw new NotFoundError("FG tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
+    const targetLocation = await resolveLocation(prisma, data.location_type, data.location_slug, { lock: false });
+    await assertBalanceCovers(target.id, targetLocation.id, "GOOD", period, data.qty);
+    // Allocated outside the posting transaction (#135); only a race or a replay found below leaves a gap.
+    const documentNumber = await nextDocumentNumber("RJF");
 
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
             const fg = await tx.finishGood.findFirst({ where: { slug: data.fg_slug, deleted_at: null }, select: { id: true } });
             if (!fg) throw new NotFoundError("FG tidak ditemukan", "STOCK_ITEM_NOT_FOUND");
-            // Lock order (lib/stock-ledger.ts): document-number lock, warehouse share lock, then item and balance rows.
-            const documentNumber = await nextDocumentNumber(tx, "RJF");
-            // The number lock serializes creates; check the replay again before any balance check (review r1 F3).
+            // Lock order (lib/stock-ledger.ts): warehouse share lock, then item and balance rows.
+            // Check the replay again before any balance check: a concurrent identical create may have committed (review r1 F3).
             const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
             if (concurrent) return { replay: concurrent };
             const location = await resolveLocation(tx, data.location_type, data.location_slug);
@@ -253,6 +300,17 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
     const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
     if (replay) return { document: replay, replayed: true };
     const { date, period } = resolveOccurredOn(jakartaCalendar().today);
+    // Read-only pre-check: a reverse that cannot post never uses a number (security review, sequence burn).
+    const target = await prisma.stockConditionDocument.findFirst({
+        where: { slug, entity_type: "FG" },
+        select: { entity_id: true, location_id: true, location_type: true, qty: true, operation: true, version: true, status: true, reversed_by: { select: { id: true } } },
+    });
+    if (!target) throw documentNotFound();
+    assertReversible(target, data.expected_version);
+    if (target.location_type === "OUTLET") await assertOutletNotManagedUnlocked(prisma, target.location_id);
+    await assertBalanceCovers(target.entity_id, target.location_id, "REJECT", period, target.qty.toNumber());
+    // Allocated outside the posting transaction (#135); only a race leaves a gap.
+    const documentNumber = await nextDocumentNumber("RJR");
 
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
@@ -268,17 +326,10 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
                 where: { id: locked.id },
                 include: { reversed_by: { select: { id: true } } },
             });
-            if (original.operation !== "RECLASSIFY") {
-                throw new BadRequestError("Dokumen pembalik tidak dapat dibalik lagi", "STOCK_DOCUMENT_STATE_INVALID");
-            }
-            if (original.version !== data.expected_version) throw staleVersion();
-            if (original.status === "REVERSED" || original.reversed_by) {
-                throw new ConflictError("Dokumen reject sudah dibalik", "STOCK_DOCUMENT_REVERSED");
-            }
+            assertReversible(original, data.expected_version);
             if (original.location_type === "OUTLET") await assertOutletNotManaged(tx, original.location_id);
 
             const postingGroupId = randomUUID();
-            const documentNumber = await nextDocumentNumber(tx, "RJR");
             const reversal = await tx.stockConditionDocument.create({
                 data: {
                     slug: `scd-${randomUUID()}`, document_number: documentNumber, operation: "REVERSAL",
@@ -364,13 +415,24 @@ async function lockDocument(tx: Client, slug: string): Promise<{ id: string; ver
     return locked;
 }
 
-async function hasReachedAttachmentLimit(client: Client, documentId: string): Promise<boolean> {
-    const active = await client.stockDocumentAttachment.count({ where: { document_id: documentId, deleted_at: null } });
-    return active >= DOCUMENT_ATTACHMENT_MAX_ACTIVE;
+// Two caps: active attachments, and every row of the document. A deleted attachment keeps its S3
+// object until the purge job runs, so upload and delete churn counts toward the total (#136).
+async function attachmentLimitError(client: Client, documentId: string): Promise<BadRequestError | null> {
+    const [active, total] = await Promise.all([
+        client.stockDocumentAttachment.count({ where: { document_id: documentId, deleted_at: null } }),
+        client.stockDocumentAttachment.count({ where: { document_id: documentId } }),
+    ]);
+    if (total >= DOCUMENT_ATTACHMENT_MAX_TOTAL) {
+        return new BadRequestError(
+            `Maksimal ${DOCUMENT_ATTACHMENT_MAX_TOTAL} lampiran per dokumen, termasuk yang sudah dihapus`,
+            "DOCUMENT_ATTACHMENT_TOTAL_REACHED",
+        );
+    }
+    if (active >= DOCUMENT_ATTACHMENT_MAX_ACTIVE) {
+        return new BadRequestError(`Maksimal ${DOCUMENT_ATTACHMENT_MAX_ACTIVE} lampiran aktif per dokumen`, "DOCUMENT_LIMIT_REACHED");
+    }
+    return null;
 }
-
-const attachmentLimitReached = () =>
-    new BadRequestError(`Maksimal ${DOCUMENT_ATTACHMENT_MAX_ACTIVE} lampiran aktif per dokumen`, "DOCUMENT_LIMIT_REACHED");
 
 async function findAttachmentReplay(client: Client, documentId: string, key: string, requestHash: string): Promise<ResponseDocumentAttachmentDTO | null> {
     const row = await client.stockDocumentAttachment.findFirst({ where: { document_id: documentId, idempotency_key: key } });
@@ -398,12 +460,13 @@ export const uploadAttachment = async (
     if (replay) return { attachment: replay, replayed: true };
     // Pre-checks outside the lock keep obvious rejections away from S3; the lock repeats the limit check.
     const detected = assertDocumentFile(buffer, file.type, file.size);
-    if (await hasReachedAttachmentLimit(prisma, document.id)) {
+    const limit = await attachmentLimitError(prisma, document.id);
+    if (limit) {
         // A concurrent identical upload can fill the last slot after the first replay lookup:
-        // return its replay instead of DOCUMENT_LIMIT_REACHED, without an S3 upload (review r2 F1).
+        // return its replay instead of the limit error, without an S3 upload (review r2 F1).
         const concurrent = await findAttachmentReplay(prisma, document.id, input.idempotency_key, requestHash);
         if (concurrent) return { attachment: concurrent, replayed: true };
-        throw attachmentLimitReached();
+        throw limit;
     }
 
     // S3 first (outside the document lock); metadata must never point at a missing object.
@@ -416,7 +479,8 @@ export const uploadAttachment = async (
             const concurrent = await findAttachmentReplay(tx, locked.id, input.idempotency_key, requestHash);
             if (concurrent) return { replay: concurrent };
             if (locked.version !== input.expected_version) throw staleVersion();
-            if (await hasReachedAttachmentLimit(tx, locked.id)) throw attachmentLimitReached();
+            const lockedLimit = await attachmentLimitError(tx, locked.id);
+            if (lockedLimit) throw lockedLimit;
             const created = await tx.stockDocumentAttachment.create({ data: {
                 slug: `sda-${randomUUID()}`, document_id: locked.id, title, file_key: key, original_name: originalName,
                 mime_type: detected.mime, size_bytes: file.size, uploaded_by: actor.email,

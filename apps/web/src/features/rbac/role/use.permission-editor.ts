@@ -6,7 +6,16 @@ import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { permissionQueries } from "../permission/permission.queries";
 import { roleQueries } from "./role.queries";
 import { useFormRole } from "./use.role";
-import { permissionDiff, replacePermissionSelection, togglePermissionScope } from "./permission-selection";
+import {
+    applyScopeLevel,
+    clearWithDependents,
+    permissionDiff,
+    replacePermissionSelection,
+    selectWithPrerequisites,
+    togglePermissionScope,
+    withPrerequisites,
+    type ScopeLevel,
+} from "./permission-selection";
 
 export function usePermissionEditor({
     open,
@@ -34,6 +43,9 @@ export function usePermissionEditor({
     const [initial, setInitial] = useState<Set<string>>(new Set());
     const [activeScope, setActiveScope] = useState("all");
     const [search, setSearch] = useState("");
+    // #111 BR3/BR4: keys the last selection added automatically, and a clear that waits for a confirm.
+    const [autoAdded, setAutoAdded] = useState<string[]>([]);
+    const [pendingClear, setPendingClear] = useState<{ key: string; dependents: string[] } | null>(null);
     const initializedKey = useRef<string | null>(null);
     const sessionKey = open && role ? role.id : null;
 
@@ -45,6 +57,8 @@ export function usePermissionEditor({
             setSearch("");
             setActiveScope("all");
             setCopiedFrom(null);
+            setAutoAdded([]);
+            setPendingClear(null);
             return;
         }
         if (sessionKey && initializedKey.current !== sessionKey && detail.data && catalog.data) {
@@ -56,9 +70,39 @@ export function usePermissionEditor({
     }, [catalog.data, detail.data, open, sessionKey]);
 
     const diff = useMemo(() => permissionDiff(initial, selected), [initial, selected]);
+    // Bulk changes add prerequisites too (BR3, code review §B r1 F1).
     const toggleScope = useCallback((keys: readonly string[]) => {
-        setSelected((current) => togglePermissionScope(current, keys));
-    }, []);
+        const result = withPrerequisites(selected, togglePermissionScope(selected, keys));
+        setSelected(result.selected);
+        setAutoAdded(result.added);
+    }, [selected]);
+    const setScopeLevel = useCallback((scopeKeys: readonly string[], level: ScopeLevel) => {
+        const result = withPrerequisites(selected, applyScopeLevel(selected, scopeKeys, level));
+        setSelected(result.selected);
+        setAutoAdded(result.added);
+    }, [selected]);
+    const toggleKey = useCallback((key: string) => {
+        if (!selected.has(key)) {
+            const result = selectWithPrerequisites(selected, key);
+            setSelected(result.selected);
+            setAutoAdded(result.added);
+            return;
+        }
+        const result = clearWithDependents(selected, key);
+        if (result.dependents.length > 0) {
+            setPendingClear({ key, dependents: result.dependents });
+            return;
+        }
+        setSelected(result.selected);
+        setAutoAdded([]);
+    }, [selected]);
+    const confirmClear = useCallback(() => {
+        if (!pendingClear) return;
+        setSelected((current) => clearWithDependents(current, pendingClear.key).selected);
+        setPendingClear(null);
+        setAutoAdded([]);
+    }, [pendingClear]);
+    const cancelClear = useCallback(() => setPendingClear(null), []);
     const save = useCallback(() => {
         if (!role || !detail.data || initializedKey.current !== role.id || catalog.isError || detail.isError || updatePermissions.isPending || (diff.added.length === 0 && diff.removed.length === 0)) return;
         updatePermissions.mutate({ id: role.id, body: { permissions: [...selected] } }, {
@@ -102,6 +146,12 @@ export function usePermissionEditor({
         search,
         setSearch,
         toggleScope,
+        setScopeLevel,
+        toggleKey,
+        autoAdded,
+        pendingClear,
+        confirmClear,
+        cancelClear,
         diff,
         isInitialized: initializedKey.current === sessionKey && sessionKey !== null,
         isLoading: catalog.isLoading || detail.isLoading,

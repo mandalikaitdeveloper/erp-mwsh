@@ -62,7 +62,7 @@ interface DataTableProps<TData, TValue> {
 
 /** Row height estimate until the first row is measured; then that height estimates unseen rows. */
 const VIRTUAL_ROW_ESTIMATE = 41;
-/** Matches the scroll container's max-h-[600px] so the first render already shows a window of rows. */
+/** Matches the scroll container's 600px upper bound so the first render already shows a window of rows. */
 const VIRTUAL_INITIAL_RECT = { width: 0, height: 600 };
 
 const isColumnOrderState = (value: unknown): value is ColumnOrderState =>
@@ -367,7 +367,8 @@ function DataTableView<TData, TValue>({
 
                 <div
                     ref={containerRef}
-                    className="overflow-auto max-h-[600px] scrollbar-thin scrollbar-thumb-border"
+                    // Short or landscape viewports: cap the box below the visible height so the footer and pagination stay reachable.
+                    className="overflow-auto max-h-[min(600px,calc(100dvh-14rem))] min-h-56 scrollbar-thin scrollbar-thumb-border"
                 >
                     <DataTableGrid table={table} columnOrder={columnOrder} enableReorder={enableReorder}
                         setColumnOrder={updateColumnOrder} renderSubComponent={renderSubComponent}

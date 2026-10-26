@@ -537,6 +537,9 @@ export const ResponsePurchaseOrderSchema = z.object({
     submitted_at: zDate,
     submission_no: z.number().int().positive(),
   }).nullable().optional(),
+  // Detail-only (#110): true when the caller may approve or request a correction now
+  // (PENDING_APPROVAL, approve key, Position hierarchy, SoD). The decision endpoints still decide.
+  viewer_can_decide: z.boolean().optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema

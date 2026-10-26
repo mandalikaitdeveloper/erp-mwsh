@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { ConflictError, NotFoundError } from "../../lib/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
 import {
     changeVisibilitiesDivision,
     createDivision,
@@ -62,11 +62,42 @@ describe("listDivisions and getDivision", () => {
         const visible = await createDivision({ name: n("List Visible"), parent_id: parent.id });
         const hidden = await createDivision({ name: n("List Hidden"), parent_id: parent.id });
         await changeVisibilitiesDivision(hidden.id, "hide");
-        const result = await listDivisions({ parent_id: parent.id, page: 1, take: 50 });
+        const result = await listDivisions({ parent_id: parent.id, page: 1, take: 50 }, { perms: [], is_system: true });
         expect(result.items.map((d) => d.id)).toEqual([visible.id]);
         expect(result.total).toBe(1);
         await expect(getDivision(hidden.id)).rejects.toThrow(NotFoundError);
         expect((await getDivision(visible.id)).parent_id).toBe(parent.id);
+    });
+});
+
+describe("listDivisions visibility (#114)", () => {
+    const manager = { perms: ["system:division:manage"], is_system: false };
+    const reader = { perms: ["system:account:assign"], is_system: false };
+    const system = { perms: [], is_system: true };
+
+    test("hidden lists only hidden Divisions and all lists both", async () => {
+        const parent = await createDivision({ name: n("Vis Parent") });
+        const visible = await createDivision({ name: n("Vis Visible"), parent_id: parent.id });
+        const hidden = await createDivision({ name: n("Vis Hidden"), parent_id: parent.id });
+        await changeVisibilitiesDivision(hidden.id, "hide");
+
+        const onlyHidden = await listDivisions({ parent_id: parent.id, visibility: "hidden" }, manager);
+        const both = await listDivisions({ parent_id: parent.id, visibility: "all" }, manager);
+        const active = await listDivisions({ parent_id: parent.id }, reader);
+
+        expect(onlyHidden.items.map((d) => d.id)).toEqual([hidden.id]);
+        expect(onlyHidden.items[0]?.deleted_at).toBeInstanceOf(Date);
+        expect(both.items.map((d) => d.id).sort()).toEqual([hidden.id, visible.id].sort());
+        expect(both.total).toBe(2);
+        expect(active.items.map((d) => d.id)).toEqual([visible.id]);
+    });
+
+    test("hidden and all need system:division:manage; is_system bypasses", async () => {
+        await expect(listDivisions({ visibility: "hidden" }, reader)).rejects.toThrow(ForbiddenError);
+        await expect(listDivisions({ visibility: "all" }, reader)).rejects.toThrow(ForbiddenError);
+        expect((await listDivisions({ visibility: "hidden" }, system)).total).toBeGreaterThanOrEqual(0);
+        expect((await listDivisions({ visibility: "all" }, system)).total).toBeGreaterThanOrEqual(0);
+        expect((await listDivisions({ visibility: "active" }, reader)).total).toBeGreaterThanOrEqual(0);
     });
 });
 

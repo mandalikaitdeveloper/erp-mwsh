@@ -4,17 +4,25 @@ import { Label } from "@/components/ui/label";
 import type { PermissionScope } from "../../permission/permission-scopes";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { scopeLevelOf, type ScopeLevel } from "../permission-selection";
+import { PermissionLevelControl } from "./permission-level-control";
 
 export function PermissionScopePanel({
     scopes,
     selected,
     onToggle,
     onToggleScope,
+    onScopeLevel,
+    delegable,
 }: {
     scopes: readonly PermissionScope[];
     selected: ReadonlySet<string>;
     onToggle: (key: string) => void;
     onToggleScope: (keys: readonly string[]) => void;
+    /** #111 BR2: apply an access level to the keys of one scope. */
+    onScopeLevel: (keys: readonly string[], level: ScopeLevel) => void;
+    /** #111 BR5: false for a key the actor cannot grant; the backend refuses it on save. */
+    delegable: (key: string) => boolean;
 }) {
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -35,6 +43,7 @@ export function PermissionScopePanel({
                                 <p className="text-[10px] text-muted-foreground">{scope.breadcrumb.join(" / ")}</p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
+                                <PermissionLevelControl scopeLabel={scope.label} level={scopeLevelOf(selected, keys)} disabled={keys.length === 0} onChange={(level) => onScopeLevel(keys, level)} />
                                 <span className="text-[10px] tabular-nums text-muted-foreground">{keys.filter((key) => selected.has(key)).length} / {keys.length} dipilih</span>
                                 <Button type="button" variant="outline" size="sm" className="h-8 bg-card text-xs" aria-pressed={allOn} disabled={keys.length === 0} onClick={() => onToggleScope(keys)}>
                                     {allOn ? "Batalkan pilihan" : someOn ? "Pilih sisanya" : "Pilih semua"}
@@ -53,6 +62,7 @@ export function PermissionScopePanel({
                                             <span className="text-xs font-semibold text-foreground">{item.description}</span>
                                             {scope.writeDescription && item.key.endsWith(":write") && <span className="text-xs font-normal text-muted-foreground">{scope.writeDescription}</span>}
                                             <span className="break-all text-[10px] font-normal text-muted-foreground">{item.key}</span>
+                                            {selected.has(item.key) && !delegable(item.key) && <span className="text-[10px] font-semibold text-destructive">Tidak bisa didelegasikan</span>}
                                         </Label>
                                     </div>
                                 );
