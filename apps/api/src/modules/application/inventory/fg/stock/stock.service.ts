@@ -7,6 +7,7 @@ import {
 } from "../../../../../lib/prisma-errors.js";
 import { AppError, NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { lockStockItem, lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../lib/stock-ledger.js";
+import { integrationManagedLocationError, lockOutletsForStockWrite } from "../../../../../lib/integration-stock-location.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../types/index.js";
 import type {
     QueryFGStockDTO,
@@ -466,6 +467,15 @@ export const adjust = async (
             }
             const locationId = wh?.id ?? outlet!.id;
             const locationCode = wh?.slug ?? outlet!.code;
+            if (!wh) {
+                // Plan 2 N10: outlet share lock, then the replay check, then the guard, so a retry never gets 409.
+                const owners = await lockOutletsForStockWrite(tx, [locationId]);
+                if (owners.get(locationId)) {
+                    const replay = await findAdjustReplay(tx, scope, data.idempotency_key, requestHash);
+                    if (replay) return replay;
+                    throw integrationManagedLocationError();
+                }
+            }
             if (wh) {
                 // Lock order (lib/stock-ledger.ts): warehouse share lock, then the role committed at lock time (review r1 F2).
                 const role = await lockStockWarehouse(tx, wh.id);

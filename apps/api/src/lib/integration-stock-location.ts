@@ -1,7 +1,12 @@
 import { Prisma } from "@prisma/client";
+import { ConflictError } from "./errors.js";
 
 // Outlets that an integration client writes stock at (docs/modules/integration/stock-document BR4, BR6).
 // Lock level 2 of the stock lock order in lib/stock-ledger.ts: call it before any FG row lock.
+
+// BR6: ERP FG adjust and reject refuse an outlet that an integration client writes.
+export const integrationManagedLocationError = () =>
+    new ConflictError("Stok outlet ini dikelola client integrasi. Ubah stok lewat dokumen stok client.", "STOCK_LOCATION_INTEGRATION_MANAGED");
 
 /**
  * Locks the outlet rows FOR SHARE in id order, then answers the active client id per outlet (null = free).

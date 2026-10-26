@@ -1,6 +1,7 @@
 import { Prisma, type StockCondition } from "@prisma/client";
 import { prisma } from "../../../../../../../config/prisma.js";
 import { lockStockWarehouse } from "../../../../../../../lib/stock-ledger.js";
+import { lockOutletsForStockWrite } from "../../../../../../../lib/integration-stock-location.js";
 import type { FGStockImportJobResult } from "../import.schema.js";
 
 // QTY sets the absolute balance of this condition only (spec §7.1); other conditions are untouched.
@@ -100,9 +101,16 @@ export async function applyFGStockImport(
       await prisma.$transaction(async (tx) => {
         // Lock order (lib/stock-ledger.ts): warehouse share lock and the role committed at lock time
         // (review r1 F2), then the parent row lock, as in the stock ledger, adjustments, and receipts.
-        if ((await lockStockWarehouse(tx, row.location_id)) === "QC_INCOMING") {
+        const role = await lockStockWarehouse(tx, row.location_id);
+        if (role === "QC_INCOMING") {
           skipped++;
           warnings.push(`Lokasi ${row.location_id} kini gudang QC_INCOMING — baris FG ${row.fg_id} (${row.stock_condition}) dilewati`);
+          return;
+        }
+        // Plan 2 (BR6, N5): an outlet that an integration client writes is skipped, inside this row transaction.
+        if (role === null && (await lockOutletsForStockWrite(tx, [row.location_id])).get(row.location_id)) {
+          skipped++;
+          warnings.push(`Outlet ${row.location_id} dikelola client integrasi — baris FG ${row.fg_id} (${row.stock_condition}) dilewati`);
           return;
         }
         await tx.$queryRaw`SELECT id FROM finish_goods WHERE id = ${row.fg_id} FOR UPDATE`;
