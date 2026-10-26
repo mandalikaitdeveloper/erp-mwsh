@@ -59,6 +59,8 @@ const buildReportWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput =>
 });
 ```
 
+Never pass a request field straight into a Prisma `where`: an undefined value drops the filter and matches any row (L049).
+
 `contains` + `mode: "insensitive"` is `ILIKE '%x%'`: it needs a GIN trigram index on large
 tables (D02). Updates: pass `data` straight through; Prisma skips `undefined` fields and writes
 `null` for an explicit clear. Do not write `...(data.x !== undefined && { x: data.x })` by hand.
@@ -160,6 +162,8 @@ const [locked] = await tx.$queryRaw<Array<{ id: string; version: number }>>`
 - Lock order for stock postings: domain and document locks → warehouse (`FOR SHARE`) → item parent
   (`FOR UPDATE`) → balance rows sorted by entity, location, condition, period.
 - `FOR UPDATE SKIP LOCKED` lets several workers take different rows of a queue table.
+- After you lock ids from an earlier unlocked read, check that every id came back; answer 404 for a missing one (L045).
+- Lowercase a UUID before you compare or sort it against a value that PostgreSQL returned (L040).
 
 ## Advisory locks
 

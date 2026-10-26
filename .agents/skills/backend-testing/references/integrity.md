@@ -45,7 +45,8 @@ for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchOb
 
 Parallel calls can finish in order by luck. Hold the row lock in a test transaction, start the
 calls, wait until Postgres shows them waiting, then release. Prove the test by removing the guard
-once: it must fail (L036, L009). Source:
+once: it must fail (L036, L009). Start a Prisma query with `.then()` before you wait for its lock:
+a stored PrismaPromise never reaches the database (L042). Source:
 `src/test/inventory/fg/stock/stock.service.test.ts`.
 
 ```ts

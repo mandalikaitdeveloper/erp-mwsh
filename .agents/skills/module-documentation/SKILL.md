@@ -64,6 +64,8 @@ create a module folder.
    detail to the plan.
 10. **Never fabricate.** Read the source before you write a fact. An unknown value is
     `TBD <!-- verify -->`.
+11. **Runbook steps pass the API.** A step that tells an operator to run an ERP action must pass
+    that action's validators. Read them before you write the step (L046).
 
 ## Sources — read before writing
 
@@ -83,7 +85,7 @@ These records exist outside `docs/modules/` and stay current with every change:
 
 | Record | Path | Rule |
 |---|---|---|
-| Postman collection | `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | One collection. Structure: root → module folder → feature folder → endpoint items. Variables `base_url`, `access_token`, `refresh_token`; header `Authorization: Bearer {{access_token}}`; no CSRF. Upsert by folder name; never rewrite the root `item` array. Template: `templates/postman-folder.json.tmpl`. Check: `bun run --cwd apps/api postman:validate` |
+| Postman collection | `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | One collection. Structure: root → module folder → feature folder → endpoint items. Variables `base_url`, `access_token`, `refresh_token`; header `Authorization: Bearer {{access_token}}`; no CSRF. Upsert by folder name; never rewrite the root `item` array. Template: `templates/postman-folder.json.tmpl`. Check: `bun run --cwd apps/api postman:validate`. A script that writes the file keeps its `\uXXXX` escape style; the diff only adds lines (L044) |
 | Frontend UIT document | `docs/testing/<scope>-fe-uit.md` (kebab-case) | Required for a scope with a user-facing route, form, table, upload, permission gate, or visual state. Template: `templates/fe-uit.md`. A backend-only scope records `N/A — no user-facing UI` in the plan instead |
 | Global API docs | `apps/api/docs/CONVENTIONS.md`, `ERROR_HANDLING.md`, `AUTH.md`, `DATABASE.md` | Written once for the project: boundary casing (`snake_case` responses), ISO 8601 UTC dates with `zDate`, pagination `page` and `take` (max 100), the error envelope, the PASETO and refresh-cookie flow, the ERD. Link to them; never copy them into a module folder |
 | Legacy module docs | `apps/api/docs/application/<module>/<feature>/README.md`, `frontend-integration.md`, `docs/App/<module>/` | History. Read them as input when a module has no `docs/modules/` folder yet. Do not add new content there |

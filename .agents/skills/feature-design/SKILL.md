@@ -39,6 +39,7 @@ Write the `## Codebase findings` section of the module README from it.
 Do not ask what the findings already answer.
 End the findings with a recommendation and its reason.
 Lead the question batch with that recommendation.
+An integration contract names a record by its business code, and locks that code while a client uses it (L048).
 
 State the session scope in one line: `product` (several modules of one area, designed together
 so their contracts agree) or `module` (one module). `docs/prd/README.md` → Design session
