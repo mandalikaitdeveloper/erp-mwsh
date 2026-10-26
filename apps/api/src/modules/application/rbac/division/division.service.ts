@@ -1,5 +1,5 @@
 import prisma from "../../../../config/prisma.js";
-import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { buildTree, wouldCreateCycle, type TreeNode } from "../../../../lib/rbac/division-tree.js";
 import { DIVISION_TREE, RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
@@ -72,13 +72,28 @@ function compareTreeRoles(
     return (a.position.rank ?? 0) - (b.position.rank ?? 0) || a.position.name.localeCompare(b.position.name);
 }
 
+/** The caller of a visibility-scoped read: permission keys from the token, plus the system bypass. */
+export type DivisionReader = { perms: readonly string[]; is_system: boolean };
+
+const visibilityWhere = (visibility: QueryDivisionDTO["visibility"]): Prisma.DivisionWhereInput => {
+    if (visibility === "hidden") return { deleted_at: { not: null } };
+    if (visibility === "all") return {};
+    return { deleted_at: null };
+};
+
 export async function listDivisions(
     query: QueryDivisionDTO,
+    reader: DivisionReader,
 ): Promise<PaginatedResponse<ResponseDivisionDTO, QueryDivisionDTO>> {
+    const visibility = query.visibility ?? "active";
+    // Any RBAC read key lists active Divisions; hidden ones are a manage-only view (#114, S05).
+    if (visibility !== "active" && !reader.is_system && !reader.perms.includes("system:division:manage")) {
+        throw new ForbiddenError("Hanya pengelola Divisi yang dapat melihat Divisi tersembunyi", "DIVISION_HIDDEN_FORBIDDEN");
+    }
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const where: Prisma.DivisionWhereInput = {
-        deleted_at: null,
+        ...visibilityWhere(visibility),
         ...(query.parent_id && { parent_id: query.parent_id }),
         ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
     };

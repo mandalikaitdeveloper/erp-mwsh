@@ -3,6 +3,7 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as DivisionService from "./division.service.js";
+import type { RequestUser } from "../../../../types/index.js";
 import type {
     ChangeVisibilityQueryDTO,
     ParamDivisionDTO,
@@ -12,7 +13,8 @@ import type {
 
 export async function listDivisionsHandler(c: Context) {
     const query = getValidated<QueryDivisionDTO>(c, "query");
-    return sendSuccess(c, await DivisionService.listDivisions(query));
+    const user = c.get("user") as RequestUser;
+    return sendSuccess(c, await DivisionService.listDivisions(query, user));
 }
 
 export async function getDivisionTreeHandler(c: Context) {
