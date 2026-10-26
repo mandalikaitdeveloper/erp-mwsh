@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebouncedUrlInput } from "@/shared/hooks";
@@ -7,8 +7,9 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import {
     QueryIntegrationClientSchema,
-    type QueryIntegrationClientDTO, type RequestIntegrationApiKeyDTO, type RequestIntegrationClientDTO,
-    type ResponseIntegrationApiKeyCreatedDTO, type ResponseIntegrationClientDTO,
+    type QueryIntegrationClientDTO, type QueryIntegrationStockLocationOptionDTO, type RequestIntegrationApiKeyDTO,
+    type RequestIntegrationClientDTO, type ResponseIntegrationApiKeyCreatedDTO, type ResponseIntegrationClientDTO,
+    type ResponseIntegrationClientDetailDTO,
 } from "@erp/shared/integration/client/client.schema";
 import * as integrationClientService from "./integration-client.service";
 import { INTEGRATION_CLIENT_KEY, integrationClientQueries } from "./integration-client.queries";
@@ -25,6 +26,13 @@ export function useIntegrationClient(code: string) {
     return { client: query.data, isLoading: query.isLoading, isError: query.isError, error: query.error };
 }
 
+// params null = the picker is closed: skipToken, no request (FD10).
+export function useIntegrationStockLocationOptions(params: QueryIntegrationStockLocationOptionDTO | null) {
+    const options = integrationClientQueries.stockLocationOptions(params ?? { page: 1, take: 20 });
+    const query = useQuery({ ...options, queryFn: params ? options.queryFn : skipToken });
+    return { options: query.data?.items ?? [], isLoading: query.isLoading, isFetching: query.isFetching };
+}
+
 function useInvalidateIntegrationClients() {
     const qc = useQueryClient();
     return useCallback(() => qc.invalidateQueries({ queryKey: [INTEGRATION_CLIENT_KEY], type: "all" }), [qc]);
@@ -34,11 +42,11 @@ export function useFormIntegrationClient() {
     const setNotif = useSetAtom(notificationAtom);
     const invalidate = useInvalidateIntegrationClients();
 
-    const create = useMutation<ResponseIntegrationClientDTO, ApiClientError, RequestIntegrationClientDTO>({
+    const create = useMutation<ResponseIntegrationClientDetailDTO, ApiClientError, RequestIntegrationClientDTO>({
         mutationFn: (body) => integrationClientService.create(body),
         onSuccess: () => { setNotif({ title: TITLE, message: "Client berhasil ditambahkan" }); void invalidate(); },
     });
-    const update = useMutation<ResponseIntegrationClientDTO, ApiClientError, { code: string; body: Partial<Omit<RequestIntegrationClientDTO, "code">> }>({
+    const update = useMutation<ResponseIntegrationClientDetailDTO, ApiClientError, { code: string; body: Partial<Omit<RequestIntegrationClientDTO, "code">> }>({
         mutationFn: ({ code, body }) => integrationClientService.update(code, body),
         onSuccess: () => { setNotif({ title: TITLE, message: "Client berhasil diperbarui" }); void invalidate(); },
     });

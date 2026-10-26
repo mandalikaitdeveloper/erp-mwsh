@@ -6,17 +6,19 @@ import type { ReactNode } from "react";
 
 const createKeyMock = vi.fn();
 const revokeKeyMock = vi.fn();
+const optionsMock = vi.fn();
 vi.mock("@/features/integration-client/integration-client.service", () => ({
     list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), activate: vi.fn(),
     createKey: (...args: unknown[]) => createKeyMock(...args),
     revokeKey: (...args: unknown[]) => revokeKeyMock(...args),
+    stockLocationOptions: (...args: unknown[]) => optionsMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
     return { ...actual, useSetAtom: () => vi.fn() };
 });
 
-import { useActionIntegrationClient } from "@/features/integration-client/use.integration-client";
+import { useActionIntegrationClient, useIntegrationStockLocationOptions } from "@/features/integration-client/use.integration-client";
 
 const SECRET = "erp_k7f3a9c2_secretsecretsecretsecretsecretsecretsec";
 
@@ -29,7 +31,7 @@ function setup() {
     return { qc, invalidate, setData, wrapper };
 }
 
-beforeEach(() => { createKeyMock.mockReset(); revokeKeyMock.mockReset(); });
+beforeEach(() => { createKeyMock.mockReset(); revokeKeyMock.mockReset(); optionsMock.mockReset(); });
 
 describe("useActionIntegrationClient", () => {
     test("createKey invalidates the client but never writes the secret into the query cache", async () => {
@@ -61,5 +63,29 @@ describe("useActionIntegrationClient", () => {
         const { result } = renderHook(() => useActionIntegrationClient(), { wrapper });
         await act(async () => { await result.current.revokeKey.mutateAsync({ code: "pos", prefix: "k7f3a9c2" }); });
         expect(revokeKeyMock).toHaveBeenCalledWith("pos", "k7f3a9c2");
+    });
+});
+
+describe("useIntegrationStockLocationOptions", () => {
+    test("skipToken while the picker is closed: no request", async () => {
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useIntegrationStockLocationOptions(null), { wrapper });
+
+        await act(async () => { await Promise.resolve(); });
+
+        expect(optionsMock).not.toHaveBeenCalled();
+        expect(result.current.options).toEqual([]);
+    });
+
+    test("an open picker reads the options with its params", async () => {
+        const item = { slug: "kemang", code: "MKG", name: "Kemang", assigned_client_code: null };
+        optionsMock.mockResolvedValue({ items: [item], total: 1, page: 1, take: 20 });
+        const { wrapper } = setup();
+        const params = { search: "kem", page: 1, take: 20 };
+
+        const { result } = renderHook(() => useIntegrationStockLocationOptions(params), { wrapper });
+
+        await vi.waitFor(() => expect(result.current.options).toEqual([item]));
+        expect(optionsMock.mock.calls).toEqual([[params]]);
     });
 });
