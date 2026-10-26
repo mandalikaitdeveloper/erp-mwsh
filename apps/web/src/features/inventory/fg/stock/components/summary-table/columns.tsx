@@ -4,9 +4,9 @@ import { formatNumber } from "@/lib/utils";
 import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 
 export function FGStockSummaryColumns(
-    months?: { period_month: string }[] | string[],
+    months?: ResponseFGStockSummaryDTO["months"],
 ): ColumnDef<ResponseFGStockSummaryDTO>[] {
-    const monthKeys = (months ?? []).map((m) => (typeof m === "string" ? m : m.period_month));
+    const monthKeys = (months ?? []).map((m) => m.period_month);
 
     return [
         {
@@ -19,13 +19,11 @@ export function FGStockSummaryColumns(
                 </div>
             ),
         },
-        ...monthKeys.map((periodMonth, idx) => ({
+        ...monthKeys.map((periodMonth) => ({
             id: `month-${periodMonth}`,
             header: formatPeriodMonthLabel(periodMonth),
             cell: ({ row }: { row: { original: ResponseFGStockSummaryDTO } }) => {
-                const mon =
-                    row.original.months.find((m) => m.period_month === periodMonth) ??
-                    row.original.months[idx];
+                const mon = row.original.months.find((m) => m.period_month === periodMonth);
                 if (!mon) return null;
                 return (
                     <div className="tabular-nums flex flex-col gap-0.5">

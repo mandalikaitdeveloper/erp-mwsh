@@ -4,9 +4,9 @@ import { formatQuantity } from "@/lib/utils";
 import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 
 export function RMStockSummaryColumns(
-    months?: { period_month: string }[] | string[],
+    months?: ResponseRMStockSummaryDTO["months"],
 ): ColumnDef<ResponseRMStockSummaryDTO>[] {
-    const monthKeys = (months ?? []).map((m) => (typeof m === "string" ? m : m.period_month));
+    const monthKeys = (months ?? []).map((m) => m.period_month);
 
     return [
         {
@@ -19,13 +19,11 @@ export function RMStockSummaryColumns(
                 </div>
             ),
         },
-        ...monthKeys.map((periodMonth, idx) => ({
+        ...monthKeys.map((periodMonth) => ({
             id: `month-${periodMonth}`,
             header: formatPeriodMonthLabel(periodMonth),
             cell: ({ row }: { row: { original: ResponseRMStockSummaryDTO } }) => {
-                const mon =
-                    row.original.months.find((m) => m.period_month === periodMonth) ??
-                    row.original.months[idx];
+                const mon = row.original.months.find((m) => m.period_month === periodMonth);
                 if (!mon) return null;
                 return (
                     <div className="tabular-nums flex flex-col gap-0.5">
