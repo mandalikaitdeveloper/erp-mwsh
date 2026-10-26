@@ -49,8 +49,8 @@ Design note — the new tree (titles as shown in the UI; `›` = branch):
 | Personal | Akun Saya › Profil & Password, Daftar Alamat |
 | Administrasi | Manajemen User · Struktur Organisasi · Integrasi API · Log Aktivitas |
 
-Every item keeps its `url`, `perm`, `allOf`, `match`, `icon`, and `rmPlanningGroup`. A branch
-`perm` stays the union of its children's keys (N1). The deepest path drops from four levels
+Every item keeps its `url`, `perm`, `allOf`, `match`, `icon`, and `rmPlanningGroup`. Every
+branch keeps its current `perm` list (N1). The deepest path drops from four levels
 (Purchasing › Purchase › Purchase Draft › Fragrance) to two below a group label.
 
 Codebase findings (`docs/conventions/discovery.md` §5):
@@ -61,9 +61,11 @@ Codebase findings (`docs/conventions/discovery.md` §5):
   it has no group names in code (`sidebar-nav.tsx:232-236`).
 - Exists: a group without `label` is valid (`SidebarGroupConfig.label?`, `sidebar.config.ts`),
   so Dashboard needs no heading.
-- Affected: placement assertions in `apps/web/src/test/layout/sidebar.permissions.test.ts:75-123`
-  ("Inventory immediately before PPIC", "FG and RM master lists directly in Core") and the
-  channel tests (`:406-466`); `apps/web/src/test/layout/sidebar-nav.test.tsx:53-82` (the
+- Affected: placement assertions in `apps/web/src/test/layout/sidebar.permissions.test.ts`:
+  group order and Core/Inventory/PPIC contents (`:75-123`), the "Toko / Outlet" branch and its
+  Sales/Barang Datang sub-branches (`:195-273`), the Issuance and Channel tests (`:406-466`),
+  "Jenis Biaya PO under Purchasing → Purchase" (`:540-549`), and "Toko / Outlet group for a
+  stock-only user" (`:559-565`); `apps/web/src/test/layout/sidebar-nav.test.tsx:53-82` (the
   `Forecast` button and the collapsed `Inventory` flyout trigger). `layout.test.ts`,
   `sidebar.active-path.test.ts`, and `master-unit/rbac.test.ts` assert paths and permissions
   only; they stay valid. `settings/index.tsx` imports only `SYSTEM_ADMIN_PERMS`.
@@ -84,12 +86,15 @@ Codebase findings (`docs/conventions/discovery.md` §5):
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | ui | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`, `apps/web/src/test/layout/sidebar-nav.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FS01, FQ04, FQ05, FU01 | Placement tests for the D2 order, the design-note tree, and A1–A2 fail first: `bun run --cwd apps/web test:logic src/test/layout`. Then green, plus `bun run --cwd apps/web test:ui src/test/layout/sidebar-nav.test.tsx`, `bun run --cwd apps/web typecheck`. Every existing permission assertion keeps its intent (N2). `visual:` sidebar expanded, collapsed, and mobile sheet, for a super-admin and for an `inventory:fg-stock:read`-only user (browser check only after the user says yes) | – |
+| T1 | fe | ui | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`, `apps/web/src/test/layout/sidebar-nav.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FS01, FQ04, FQ05, FU01 | Placement tests for the D2 order, the design-note tree, and A1–A2 fail first: `bun run --cwd apps/web test:logic src/test/layout`. Then green, plus `bun run --cwd apps/web test:ui src/test/layout/sidebar-nav.test.tsx`, `bun run --cwd apps/web typecheck`. Every existing permission assertion keeps its intent (N2). A new check: an `inventory:fg-stock:write`-only user sees the same items as before the regroup (no Inventory group; N1). `visual:` sidebar expanded, collapsed, and mobile sheet, for a super-admin and for an `inventory:fg-stock:read`-only user (browser check only after the user says yes) | – |
 | T2 | docs | docs | `docs/DESIGN.md` (sidebar section) | `frontend-ui` | – | The section states the grouping rule (N3); links resolve; runs before the CODE review | T1 |
 
 Notes (only decisions a skill template cannot show):
-- N1: A branch keeps the union of its children's `perm` keys. The Issuance branch drops
-  `inventory:issuance-channel:manage` because Channel Issuance leaves it (A2). The removed
+- N1: Every branch keeps its current `perm` list unchanged; the regroup normalizes no branch
+  predicate. Example: the FG branch keeps `inventory:fg:read` / `inventory:fg-stock:read`
+  (`sidebar.config.ts:196`), so an `inventory:fg-stock:write`-only user still sees no FG
+  branch, as today. The only edit: the Issuance branch drops
+  `inventory:issuance-channel:manage`, because Channel Issuance leaves it (A2). The removed
   "Inventory" wrapper branch and the "Toko / Outlet" wrapper branch take their `perm` lists with
   them; each moved child keeps its own key. The divider labels "Monitoring" and "BAHAN BAKU"
   inside the FG and RM branches go away: each branch has three links and its title already
