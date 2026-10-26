@@ -529,3 +529,35 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByRole("button", { name: "Cetak PDF" })).toBeDefined();
     });
 });
+
+describe("PurchaseOrderDetail approval controls (#110)", () => {
+    const pending: ResponsePurchaseOrderDTO = {
+        ...po,
+        status: "PENDING_APPROVAL",
+        po_number: null,
+        created_by: "creator@test.local",
+        pending_submission: { submitted_by: "submitter@test.local", submitted_at: new Date("2026-08-11T00:00:00.000Z"), submission_no: 1 },
+    };
+
+    beforeEach(() => {
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:local:approve");
+    });
+
+    test("shows Setujui PO and Minta Koreksi only when the server says the viewer may decide", () => {
+        render(<PurchaseOrderDetail po={{ ...pending, viewer_can_decide: true }} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Setujui PO" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Minta Koreksi" })).toBeDefined();
+    });
+
+    test("hides the controls for an approver with the key when the hierarchy refuses", () => {
+        render(<PurchaseOrderDetail po={{ ...pending, viewer_can_decide: false }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Setujui PO" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Minta Koreksi" })).toBeNull();
+    });
+
+    test("hides the controls when the flag is missing", () => {
+        render(<PurchaseOrderDetail po={pending} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Setujui PO" })).toBeNull();
+    });
+});

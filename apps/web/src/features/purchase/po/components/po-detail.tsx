@@ -32,7 +32,6 @@ import { printPurchaseOrder } from "./po-print";
 import { formatPoNumberLabel } from "../po-number-label";
 import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { useAuthQuery } from "@/features/auth/use.auth";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute, qcIncomingCreatePermissions } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -86,7 +85,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
     item: PurchaseOrderReceiptItemDTO;
   } | null>(null);
   const { has, hasAll } = usePermissions();
-  const { user } = useAuthQuery();
   const { remove } = useFormPurchaseOrder();
   const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
 
@@ -103,10 +101,9 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const pendingApproval = po.status === "PENDING_APPROVAL";
   const corrected = correctedAnchors(po);
   
-  const currentUserEmail = user?.email?.toLowerCase() ?? "";
-  const isCreator = po.created_by.toLowerCase() === currentUserEmail;
-  const isSubmitter = po.pending_submission?.submitted_by.toLowerCase() === currentUserEmail;
-  const showApprovalControls = pendingApproval && canApprove && !isCreator && !isSubmitter;
+  // #110: the server decides (approve key, SoD, Position hierarchy); the key check keeps a stale
+  // response from showing controls after the key was removed. UX only: the endpoints decide again.
+  const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true;
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
   // New receipts go through QC Incoming; an arrival can take the supplier remainder not yet allocated.
