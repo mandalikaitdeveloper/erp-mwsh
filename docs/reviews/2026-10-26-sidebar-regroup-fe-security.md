@@ -9,18 +9,23 @@ Findings:
    not see Satuan UOM. After the regroup, that user sees it. Every other moved leaf keeps the same
    effective gate: each removed wrapper (Toko / Outlet, Inventory, Purchase, QC) listed every key
    its children need, so wrapper AND child equals the child alone.
-Remediation: accepted by the author as intended, pending the user's go-ahead at this gate. The new
-   visibility matches the route guard (`apps/web/src/app/(application)/master/unit/index.tsx:9`,
+Remediation: accepted by the user (2026-10-26) as intended. The new visibility matches the route
+   guard (`apps/web/src/app/(application)/master/unit/index.tsx:9`,
    `requirePermission(..., PERMISSIONS.master.unitRead)`) and the backend
    (`apps/api/src/modules/application/master/unit/unit.route.ts:25`, `requirePerm(PERMISSIONS.master.unitRead)`).
-   No data or action becomes reachable that the backend did not already allow. Proposed follow-up:
-   a test that pins "Satuan UOM shows for `master:unit:read` alone".
+   No data or action becomes reachable that the backend did not already allow. Commit `dbe11c9d`
+   adds the test "shows Satuan UOM in Data master for a holder of master:unit:read alone"
+   (`apps/web/src/test/layout/sidebar.permissions.test.ts`).
 Re-review: two mechanical comparisons of the old (`a5f3cd07`) and new tree, with stubbed imports:
    (a) every one of the 52 leaves keeps an identical `perm`, `allOf`, and `match`; branch changes are
    exactly the removed wrappers, "Forecast" → "Forecast FG" with the same `perm`, and Issuance
    without `inventory:issuance-channel:manage` (plan N1); (b) effective gates (ancestor any-of AND
    leaf) are equal for 51 of 52 leaves once the wrapper key lists are expanded; the one difference is
    finding 1. `bun run check:security` at `d29120fd` → `security-quality: PASS (10 changed files, 1 security scope(s))`.
+   After the F1 test (`dbe11c9d`): with a temporary `allOf: [inventory:fg:read]` on Satuan UOM the
+   test failed (`expected [ 'Kurs Valuta' ] to deeply equal [ 'Satuan UOM', 'Kurs Valuta' ]`); after
+   the revert, `bun run --cwd apps/web test:logic src/test/layout src/test/master-unit/rbac.test.ts`
+   → 4 files, 61 tests passed.
 Status: PASS
 
 ## Report
