@@ -1,4 +1,4 @@
-# L039 — Relax response schemas with the invariant
+# L041 — Relax response schemas with the invariant
 
 Date: 2026-10-26 · Area: backend · Source: review · Status: active
 Keywords: invariant, negative, min-zero, response, schema, BR19, 502

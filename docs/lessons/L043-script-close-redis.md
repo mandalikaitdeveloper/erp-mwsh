@@ -1,4 +1,4 @@
-# L041 — Close Redis in service scripts
+# L043 — Close Redis in service scripts
 
 Date: 2026-10-26 · Area: tooling · Source: execution · Status: active
 Keywords: script, hang, redis, closeRedisConnection, timeout, macOS, perl alarm

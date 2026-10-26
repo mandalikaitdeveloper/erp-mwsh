@@ -1,11 +1,11 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
 import { applyRMStockImport } from "../../../../../modules/application/inventory/rm/stock/import/bulk/bulk.upsert.js";
 
 const ACTOR = "rm-bulk-test@test.local";
 const ACTOR_USER = { id: "rm-bulk-actor", email: ACTOR };
-const now = new Date();
-const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+const periodMonth = new Date(`${currentPeriodMonth()}-01T00:00:00.000Z`);
 
 async function seedRm(codeSuffix: string) {
   return prisma.rawMaterial.create({

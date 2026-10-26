@@ -1,0 +1,61 @@
+import { describe, expect, test } from "bun:test";
+import {
+  PeriodMonthSchema,
+  addPeriodMonths,
+  currentPeriodMonth,
+  periodMonthDiff,
+  periodMonthRange,
+} from "./period-month.js";
+
+describe("currentPeriodMonth", () => {
+  test("uses the Asia/Jakarta calendar month, not UTC (#140)", () => {
+    // 2026-10-31 17:30 UTC = 2026-11-01 00:30 WIB
+    expect(currentPeriodMonth(new Date("2026-10-31T17:30:00Z"))).toBe("2026-11");
+    // 2026-10-31 16:59 UTC = 2026-10-31 23:59 WIB
+    expect(currentPeriodMonth(new Date("2026-10-31T16:59:00Z"))).toBe("2026-10");
+  });
+  test("crosses the year in Asia/Jakarta", () => {
+    expect(currentPeriodMonth(new Date("2025-12-31T17:00:00Z"))).toBe("2026-01");
+  });
+});
+
+describe("addPeriodMonths", () => {
+  test("subtracts across a year", () => {
+    expect(addPeriodMonths("2026-01", -6)).toBe("2025-07");
+  });
+  test("adds across a year and pads the month", () => {
+    expect(addPeriodMonths("2026-11", 3)).toBe("2027-02");
+    expect(addPeriodMonths("2026-03", 0)).toBe("2026-03");
+  });
+});
+
+describe("periodMonthDiff", () => {
+  test("counts months from `from` to `to` across a year", () => {
+    expect(periodMonthDiff("2025-11", "2026-02")).toBe(3);
+    expect(periodMonthDiff("2026-02", "2025-11")).toBe(-3);
+    expect(periodMonthDiff("2026-05", "2026-05")).toBe(0);
+  });
+});
+
+describe("periodMonthRange", () => {
+  test("returns an ascending inclusive range of 7 months", () => {
+    expect(periodMonthRange("2026-04", "2026-10")).toEqual([
+      "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10",
+    ]);
+  });
+  test("returns one month when from equals to", () => {
+    expect(periodMonthRange("2026-10", "2026-10")).toEqual(["2026-10"]);
+  });
+  test("returns an empty range when from is after to", () => {
+    expect(periodMonthRange("2026-11", "2026-10")).toEqual([]);
+  });
+});
+
+describe("PeriodMonthSchema", () => {
+  test("accepts YYYY-MM and rejects other shapes", () => {
+    expect(PeriodMonthSchema.safeParse("2026-10").success).toBe(true);
+    for (const bad of ["2026-13", "2026-1", "202610", "2026-00", "x"]) {
+      expect(PeriodMonthSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});

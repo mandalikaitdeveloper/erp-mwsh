@@ -1,4 +1,4 @@
-# L038 — Compare UUIDs in lowercase form
+# L040 — Compare UUIDs in lowercase form
 
 Date: 2026-10-26 · Area: backend · Source: review · Status: active
 Keywords: uuid, case, lowercase, idempotency_key, createManyAndReturn, ledger

@@ -5,6 +5,12 @@ import {
     isPrismaNotFoundError,
     isPrismaUniqueError,
 } from "../../../../../lib/prisma-errors.js";
+import {
+    addPeriodMonths,
+    currentPeriodMonth as currentBusinessMonth,
+    periodMonthDiff,
+    periodMonthRange,
+} from "@erp/shared/lib/period-month";
 import { AppError, NotFoundError, BadRequestError, ConflictError } from "../../../../../lib/errors.js";
 import { lockStockItem, lockStockWarehouse, postStockEntries, stockRequestHash } from "../../../../../lib/stock-ledger.js";
 import type { PaginatedResponse, RequestUser } from "../../../../../types/index.js";
@@ -63,9 +69,9 @@ export function parsePeriodMonth(value: string): Date {
     return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1));
 }
 
+// The business month is the Asia/Jakarta month (shared helper); stored months stay the UTC first day.
 function currentPeriodMonth(): Date {
-    const now = new Date();
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    return parsePeriodMonth(currentBusinessMonth());
 }
 
 function formatPeriodMonth(d: Date): string {
@@ -73,10 +79,7 @@ function formatPeriodMonth(d: Date): string {
 }
 
 export function assertWithinCorrectionWindow(target: Date): void {
-    const now = currentPeriodMonth();
-    const monthsBack =
-        (now.getUTCFullYear() - target.getUTCFullYear()) * 12 +
-        (now.getUTCMonth() - target.getUTCMonth());
+    const monthsBack = periodMonthDiff(formatPeriodMonth(target), currentBusinessMonth());
     if (monthsBack < 0 || monthsBack > 6) {
         throw new BadRequestError(
             "Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)",
@@ -84,11 +87,21 @@ export function assertWithinCorrectionWindow(target: Date): void {
     }
 }
 
-function last7Months(): Date[] {
-    const now = currentPeriodMonth();
-    return Array.from({ length: 7 }, (_, i) =>
-        new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (6 - i), 1)),
-    );
+const SUMMARY_DEFAULT_MONTHS_BACK = 6;
+const SUMMARY_MAX_MONTHS = 12;
+
+// Ascending months from `period_month` to `period_month_to` (default: 7 months ending this month).
+function summaryMonths(query: QueryRMStockSummaryDTO): Date[] {
+    const to = query.period_month_to ?? currentBusinessMonth();
+    const from = query.period_month ?? addPeriodMonths(to, -SUMMARY_DEFAULT_MONTHS_BACK);
+    const span = periodMonthDiff(from, to) + 1;
+    if (span < 1) {
+        throw new BadRequestError("Bulan awal tidak boleh setelah bulan akhir");
+    }
+    if (span > SUMMARY_MAX_MONTHS) {
+        throw new BadRequestError(`Rentang bulan maksimal ${SUMMARY_MAX_MONTHS} bulan`);
+    }
+    return periodMonthRange(from, to).map(parsePeriodMonth);
 }
 
 const pivotStocks = (
@@ -315,6 +328,9 @@ export const summary = async (
         ];
     }
 
+    // Validate the range before any query (S09 resource limit).
+    const months = summaryMonths(query);
+
     const sortKey2 = RM_STOCK_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "barcode";
     const sortDir2 = query.sortOrder === "asc" ? "asc" : "desc";
     const orderBy2: Record<string, "asc" | "desc"> = { [sortKey2]: sortDir2 };
@@ -331,7 +347,6 @@ export const summary = async (
     ]);
     const rmIds = rawMaterials.map((r) => r.id);
 
-    const months = last7Months();
     type SummaryStockRow = { rm_id: string; location_id: string; stock_condition: RMStockCondition; qty: Prisma.Decimal };
     const [perMonth, qcIds] = await Promise.all([
         rmIds.length === 0

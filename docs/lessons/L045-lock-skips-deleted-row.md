@@ -1,4 +1,4 @@
-# L043 — A FOR UPDATE lock skips a row deleted while it waited
+# L045 — A FOR UPDATE lock skips a row deleted while it waited
 
 Date: 2026-10-26 · Area: backend · Source: review · Status: active
 Keywords: FOR UPDATE, deleted, P2003, foreign key, race, read then lock

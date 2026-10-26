@@ -154,7 +154,9 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    reviewer, review cap, and finish.
 4. Inline → ask the short roster in the same message as step 2: doc reviewer, code reviewer
    (`agent:model` + effort), review cap, finish (`stop before push` | `push + draft PR + CI
-   check`, `roster.md` §2). Each reviewer's model family must differ from
+   check`, `roster.md` §2), and the executor per track (`this session` or `agent:model`, with
+   the Claude `--max-budget-usd` cap and the AGY flag approval when named; L038). A named
+   executor turns the run into a pipeline: load `orchestrator` before the plan. Each reviewer's model family must differ from
    this session's (`roster.md` §4). Never OpenCode as a reviewer.
 5. GitHub tracking, in the same message for inline runs (a pipeline asks it as roster item 9):
 

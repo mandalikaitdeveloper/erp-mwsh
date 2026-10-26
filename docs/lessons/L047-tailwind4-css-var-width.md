@@ -1,4 +1,4 @@
-# L045 — Tailwind 4 reads w-[--x] as a literal, not a CSS variable
+# L047 — Tailwind 4 reads w-[--x] as a literal, not a CSS variable
 
 Date: 2026-10-26 · Area: frontend · Source: execution · Status: active
 Keywords: tailwind 4, popover, radix-popover-trigger-width, arbitrary value, width, css variable

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import * as warehouseService from "../../../../../modules/application/warehouse/warehouse.service.js";
@@ -7,9 +8,8 @@ import { processRMStockImportJob } from "../../../../../modules/application/inve
 
 // S05 Langkah 2b: CONDITION flows from the preview cache through the worker to the bulk writer.
 const ACTOR = "rm-stock-worker.test@test.local";
-const now = new Date();
-const periodMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-const period = `${periodMonth.getUTCFullYear()}-${String(periodMonth.getUTCMonth() + 1).padStart(2, "0")}`;
+const period = currentPeriodMonth();
+const periodMonth = new Date(`${period}-01T00:00:00.000Z`);
 const ids = { rm: "", wh: "" };
 
 async function cleanup() {

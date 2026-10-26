@@ -35,7 +35,7 @@ Summary (`QueryOutletStockSchema`):
 | --- | --- |
 | `search` | Optional. Trimmed, maximum 100 characters. A blank value is absent. Matches outlet `code` or `name` (ILIKE, literal text). |
 | `type` | Optional `OutletType`: `RETAIL`, `ONLINE`, or `POPUP`. |
-| `period_month` | Optional `YYYY-MM`. The default is the current UTC month. A future month is accepted. |
+| `period_month` | Optional `YYYY-MM`. The default is the current business month (Asia/Jakarta, #140). A future month is accepted. |
 | `page`, `take` | Default `1` and `25`. `take` maximum is `100`. |
 | `sortBy` | `code` (default), `name`, `sku_count`, `total_qty`, `last_updated_at`. |
 | `sortOrder` | `asc` (default) or `desc`. |
@@ -94,7 +94,7 @@ The responses do not include internal IDs (`Outlet.id`, `FinishGood.id`, `locati
 ## 5. Data rules
 
 - **As-of P:** for each `(fg_id, location_id)`, the service reads the newest `fg_stocks` row with `period_month <= P`. A row after P is not read.
-- **P:** the first day of `period_month` in UTC. If `period_month` is absent, P is the first day of the current UTC month.
+- **P:** the first day of `period_month` in UTC. If `period_month` is absent, P is the first day of the current business month (Asia/Jakarta).
 - **FG:** only rows of FG with `finish_goods.deleted_at IS NULL` count. The FG status is not filtered.
 - **Outlet:** only outlets with `outlets.deleted_at IS NULL` show. A trashed outlet returns 404 on the detail route.
 - **Balance limits:** `good_qty`, `reject_qty`, `physical_qty`, and `available_qty` are sums. They use `FGStockBalanceQuantitySchema`: an integer from 0 to `Number.MAX_SAFE_INTEGER`, without the 1,000,000,000 command cap.

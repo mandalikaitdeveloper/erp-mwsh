@@ -1,4 +1,4 @@
-# L040 — Start Prisma promises before waiting
+# L042 — Start Prisma promises before waiting
 
 Date: 2026-10-26 · Area: backend · Source: execution · Status: active
 Keywords: PrismaPromise, lazy, executeRaw, race, lockWaiters, timed out

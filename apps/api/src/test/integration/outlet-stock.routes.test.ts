@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { ResponseIntegrationOutletStockSchema } from "@erp/shared/integration/outlet-stock/outlet-stock.schema";
 import { flushRedis } from "../setup.js";
 import { cleanupIntegrationClients, createIntegrationClientWithKey } from "./integration.fixture.js";
@@ -9,8 +10,8 @@ import { cleanupIntegrationClients, createIntegrationClientWithKey } from "./int
 const PREFIX = "itstk-";
 // '#' wajib di-URL-encode: membuktikan code outlet dibaca dari path yang sudah di-decode.
 const OUTLET_CODE = "ITSTK#1";
-const now = new Date();
-const month = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+const businessMonth = new Date(`${currentPeriodMonth()}-01T00:00:00.000Z`);
+const month = (offset: number) => new Date(Date.UTC(businessMonth.getUTCFullYear(), businessMonth.getUTCMonth() + offset, 1));
 const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds));
 const OTHER_LOCATION = crypto.randomUUID(); // mis. UUID warehouse: location_id tanpa FK
 
@@ -191,6 +192,19 @@ describe("GET /outlets/{code}/stock — with fg_codes (spec U5/U7)", () => {
 
     test("an unknown outlet is 404 before FG codes are checked", async () => {
         expect((await get("fg_codes=ITSTK-Z", "ITSTK-NOPE")).status).toBe(404);
+    });
+});
+
+describe("GET /outlets/{code}/stock — Asia/Jakarta business month (#140)", () => {
+    afterEach(() => { setSystemTime(); });
+
+    test("reads as-of the Jakarta month when UTC is still the previous month", async () => {
+        // 00:30 WIB on the 1st of next month is still the last day of this month in UTC.
+        setSystemTime(new Date(Date.UTC(businessMonth.getUTCFullYear(), businessMonth.getUTCMonth() + 1, 0, 17, 30)));
+        // fg e has a row only in the next month: it counts as stock once the Jakarta month starts.
+        const res = await get("fg_codes=ITSTK-E");
+        expect(res.status).toBe(200);
+        expect(res.body.data.items.map((i) => [i.fg_code, i.qty])).toEqual([["ITSTK-E", 9]]);
     });
 });
 

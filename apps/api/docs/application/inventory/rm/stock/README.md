@@ -26,7 +26,7 @@ Locations: Warehouses with the type `RAW_MATERIAL` only. RM has no outlet locati
 | Feature | Endpoint |
 | --- | --- |
 | Stock list per location, as of one month | `GET /` |
-| Stock summary, 7 months per item | `GET /summary` |
+| Stock summary, a month range per item (default 7 months, max 12) | `GET /summary` |
 | Manual adjust of `GOOD` (IN/OUT) | `POST /adjust` |
 | Import preview (CSV) | `POST /import/preview` |
 | Get the cached preview rows | `GET /import/preview/:import_id` |
@@ -289,7 +289,7 @@ export type ResponseRMStockAdjustDTO = z.infer<typeof ResponseRMStockAdjustSchem
 
 | Field | Meaning |
 | --- | --- |
-| `period_month` (query) | Target month `YYYY-MM` for the list. If absent, the current UTC month. |
+| `period_month` (query) | Target month `YYYY-MM` for the list. If absent, the current business month (Asia/Jakarta, #140). |
 | `stock_condition` (query) | Keep the items with a balance more than 0 in this condition: `GOOD`, `HOLD`, `REJECT`. The totals still show all conditions. |
 | `location_slug` (query) | Only this location. A `RAW_MATERIAL` warehouse slug. An unknown value does not filter. |
 | `good_qty` | Latest `GOOD` balance. |
@@ -300,13 +300,15 @@ export type ResponseRMStockAdjustDTO = z.infer<typeof ResponseRMStockAdjustSchem
 | `total`, `locations[].qty`, `months[].total_qty` | Physical total. |
 | `idempotency_key` (adjust) | Required UUID. |
 | `qty` (adjust) | `RMStockQuantitySchema` (`PurchaseQuantitySchema`): 0.01 to 1,000,000,000, with a maximum of 2 decimals. |
-| `period_month` (adjust) | Optional target month. If absent, the current UTC month. |
+| `period_month` (adjust) | Optional target month. If absent, the current business month (Asia/Jakarta). The correction window counts 6 months back from that month. |
 | `replayed` (adjust response) | `false` on the first request. `true` on an identical retry. |
 | `qty`, `qty_before` (adjust response) | `GOOD` balance of the target month after and before the adjust. |
 
 - The adjust body is a strict object. `stock_condition` and other unknown fields return 422.
-- `QueryRMStockSummarySchema` accepts `period_month` and `period_month_to`. The service does not use them.
-- The summary always returns the 7 months that end at the current UTC month, oldest first.
+- `QueryRMStockSummarySchema` takes `period_month` (from) and `period_month_to` (to), both `YYYY-MM` (422 on another format).
+- The summary returns the months from `from` to `to` inclusive, oldest first. Default `to` = the current business month (Asia/Jakarta); default `from` = `to` minus 6 months (7 columns).
+- `from` after `to`, or a range above 12 months, returns 400. The service runs one balance query per month in the range.
+- The business month is `currentPeriodMonth()` of `@erp/shared/lib/period-month` (issue #140).
 
 ### Import schema
 
@@ -452,7 +454,7 @@ export type RMStockImportJobPayload = z.infer<
 | # | Method | Path | Permission | Body / query | Status | Errors |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `GET` | `/api/app/inventory/rm/stock` | `inventory:rm-stock:read` | query `QueryRMStockSchema` | 200 | 401, 403, 422 |
-| 2 | `GET` | `/api/app/inventory/rm/stock/summary` | `inventory:rm-stock:read` | query `QueryRMStockSummarySchema` | 200 | 401, 403, 422 |
+| 2 | `GET` | `/api/app/inventory/rm/stock/summary` | `inventory:rm-stock:read` | query `QueryRMStockSummarySchema` | 200 | 400 (`from` after `to`, or a range above 12 months), 401, 403, 422 |
 | 3 | `POST` | `/api/app/inventory/rm/stock/adjust` | `inventory:rm-stock:write` | json `RequestAdjustRMStockSchema` | 201, 200 (replay) | 400, 401, 403, 404, 409, 422 |
 | 4 | `POST` | `/api/app/inventory/rm/stock/import/preview` | `inventory:rm-stock:write` | multipart `file` (CSV) | 201 | 400, 401, 403, 413 |
 | 5 | `GET` | `/api/app/inventory/rm/stock/import/preview/:import_id` | `inventory:rm-stock:read` | param `ParamRMStockImportSchema` | 200 | 401, 403, 404, 422 |

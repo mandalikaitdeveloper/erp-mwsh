@@ -21,4 +21,4 @@ Limitations: Pemeriksaan statis berdasarkan berkas tersedia. Tidak menjalankan t
 
 ## Dispositions
 
-- F1 (r2 F1 still open): accepted, fixed in `b72afd54`. Confirmed: `execute` calls `assertWithinCorrectionWindow`, which refuses a month after the current UTC month; FG adjust uses the same check. So no ERP writer creates such a row: it comes only from a stock document dated in a later month (plan 1 had no future limit). The consumer guide and `flow.md` runbook step 4 now check for a later-month row before the outlet is set and stop the cutover when one exists; `flow.md` holds the SQL check. Documentation only. Lesson L044.
+- F1 (r2 F1 still open): accepted, fixed in `b72afd54`. Confirmed: `execute` calls `assertWithinCorrectionWindow`, which refuses a month after the current UTC month; FG adjust uses the same check. So no ERP writer creates such a row: it comes only from a stock document dated in a later month (plan 1 had no future limit). The consumer guide and `flow.md` runbook step 4 now check for a later-month row before the outlet is set and stop the cutover when one exists; `flow.md` holds the SQL check. Documentation only. Lesson L046.

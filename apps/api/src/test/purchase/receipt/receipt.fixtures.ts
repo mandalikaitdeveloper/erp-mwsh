@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -10,10 +11,7 @@ const receiptService = {
   createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string) => receiptServiceModule.createReceipt(slug, data, email, SYSTEM_ACTOR),
 };
 
-export const currentTestPeriod = (): Date => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-};
+export const currentTestPeriod = (): Date => new Date(`${currentPeriodMonth()}-01T00:00:00.000Z`);
 
 export const periodMonthsBack = (months: number): Date => {
   const current = currentTestPeriod();

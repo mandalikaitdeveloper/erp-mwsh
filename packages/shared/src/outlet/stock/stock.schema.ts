@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { OUTLET_TYPE } from "../../enums.js";
 import { FGStockBalanceQuantitySchema, FGStockSignedBalanceQuantitySchema } from "../../inventory/stock-condition/stock-condition.schema.js";
 
-const PeriodMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format bulan YYYY-MM");
 const page = zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1);
 const take = zQueryNumber.pipe(z.number().int("Jumlah per halaman harus bilangan bulat").min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25);
 const search = z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional();

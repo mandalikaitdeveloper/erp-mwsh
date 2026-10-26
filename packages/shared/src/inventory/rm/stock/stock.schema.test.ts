@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
     QueryRMStockSchema,
+    QueryRMStockSummarySchema,
     RequestAdjustRMStockSchema,
     ResponseRMStockAdjustSchema,
     ResponseRMStockSchema,
@@ -102,5 +103,16 @@ describe("QueryRMStockSchema", () => {
     test("filters by RM condition", () => {
         expect(QueryRMStockSchema.parse({ stock_condition: "HOLD" }).stock_condition).toBe("HOLD");
         expect(ok(QueryRMStockSchema, { stock_condition: "DAMAGED" })).toBe(false);
+    });
+});
+
+describe("QueryRMStockSummarySchema period range (#140)", () => {
+    test("accepts YYYY-MM for period_month and period_month_to", () => {
+        const r = QueryRMStockSummarySchema.safeParse({ period_month: "2026-04", period_month_to: "2026-10" });
+        expect(r.success).toBe(true);
+    });
+    test("rejects a bad month format", () => {
+        expect(QueryRMStockSummarySchema.safeParse({ period_month: "2026-13" }).success).toBe(false);
+        expect(QueryRMStockSummarySchema.safeParse({ period_month_to: "202610" }).success).toBe(false);
     });
 });

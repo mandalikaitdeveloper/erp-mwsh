@@ -37,7 +37,7 @@ Constraints:
   - Commit after each task with a Conventional Commit message.
 
 Ownership:
-  - May write: <paths from the plan's ownership row>
+  - May write: <paths from the plan's ownership row; run `ls` on each one before the launch, L039>
   - May write: docs/reviews/<date>-<topic>-<track>-security.md
     (security evidence only; `bun run check:security` reads it there)
   - Must not write: anything else, including the other tracks' paths, apps/api/prisma/ and

@@ -1,14 +1,18 @@
-import { apiFetch } from "@/lib/api";
-import type {
-    QueryFGStockDTO,
-    RequestAdjustFGStockDTO,
-    ResponseFGStockListDTO,
-    QueryFGStockSummaryDTO,
-    ResponseFGStockSummaryListDTO,
-    ResponseFGStockAdjustDTO,
+import { apiFetch, ApiClientError } from "@/lib/api";
+import {
+    ResponseFGStockListSchema,
+    ResponseFGStockSummaryListSchema,
+    ResponseFGStockAdjustSchema,
+    type QueryFGStockDTO,
+    type RequestAdjustFGStockDTO,
+    type ResponseFGStockListDTO,
+    type QueryFGStockSummaryDTO,
+    type ResponseFGStockSummaryListDTO,
+    type ResponseFGStockAdjustDTO,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
 
 const BASE = "/inventory/fg/stock";
+const INVALID = "Respons stok FG tidak valid. Coba lagi.";
 
 const toParams = (q: QueryFGStockDTO): Record<string, string> => {
     const p: Record<string, string> = {};
@@ -26,6 +30,8 @@ const toParams = (q: QueryFGStockDTO): Record<string, string> => {
 const toSummaryParams = (q: QueryFGStockSummaryDTO): Record<string, string> => {
     const p: Record<string, string> = {};
     if (q.search) p.search = q.search;
+    if (q.period_month) p.period_month = q.period_month;
+    if (q.period_month_to) p.period_month_to = q.period_month_to;
     p.page = String(q.page ?? 1);
     p.take = String(q.take ?? 25);
     p.sortBy = (q.sortBy ?? "code") as string;
@@ -33,11 +39,23 @@ const toSummaryParams = (q: QueryFGStockSummaryDTO): Record<string, string> => {
     return p;
 };
 
-export const list = (params: QueryFGStockDTO): Promise<ResponseFGStockListDTO> =>
-    apiFetch(BASE, { searchParams: toParams(params) });
+export const list = async (params: QueryFGStockDTO): Promise<ResponseFGStockListDTO> => {
+    const res = await apiFetch<unknown>(BASE, { searchParams: toParams(params) });
+    const parsed = ResponseFGStockListSchema.safeParse(res);
+    if (!parsed.success) throw new ApiClientError(502, INVALID);
+    return parsed.data;
+};
 
-export const summary = (params: QueryFGStockSummaryDTO): Promise<ResponseFGStockSummaryListDTO> =>
-    apiFetch(`${BASE}/summary`, { searchParams: toSummaryParams(params) });
+export const summary = async (params: QueryFGStockSummaryDTO): Promise<ResponseFGStockSummaryListDTO> => {
+    const res = await apiFetch<unknown>(`${BASE}/summary`, { searchParams: toSummaryParams(params) });
+    const parsed = ResponseFGStockSummaryListSchema.safeParse(res);
+    if (!parsed.success) throw new ApiClientError(502, INVALID);
+    return parsed.data;
+};
 
-export const adjust = (body: RequestAdjustFGStockDTO): Promise<ResponseFGStockAdjustDTO> =>
-    apiFetch(`${BASE}/adjust`, { method: "POST", json: body });
+export const adjust = async (body: RequestAdjustFGStockDTO): Promise<ResponseFGStockAdjustDTO> => {
+    const res = await apiFetch<unknown>(`${BASE}/adjust`, { method: "POST", json: body });
+    const parsed = ResponseFGStockAdjustSchema.safeParse(res);
+    if (!parsed.success) throw new ApiClientError(502, INVALID);
+    return parsed.data;
+};
