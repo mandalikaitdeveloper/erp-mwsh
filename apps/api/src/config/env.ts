@@ -44,6 +44,8 @@ const _env = cleanEnv(process.env, {
     S3_ENDPOINT: str({ default: "" }),
     S3_PUBLIC_URL: url({ default: "https://cdn.example.com" }),
     S3_PRESIGNED_TTL_SEC: num({ default: 3600 }),
+    // Days a deleted stock document attachment keeps its S3 object before the purge job removes it (#136).
+    STOCK_ATTACHMENT_RETENTION_DAYS: num({ default: 30 }),
 
     // Postman
     POSTMAN_API_KEY: str({ default: "" }),

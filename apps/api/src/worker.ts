@@ -22,6 +22,8 @@ import { createRMIssuanceImportWorker } from './modules/application/inventory/is
 import { createForecastRunWorker } from './modules/application/forecast/run/queue/run.worker.js';
 import { createForecastRmRunWorker } from './modules/application/forecast/rm/run/queue/run.worker.js';
 import { createFGRecipeImportWorker } from './modules/application/forecast/recipe/import/queue/recipe-import.worker.js';
+import { createStockAttachmentPurgeWorker } from './modules/application/inventory/fg/stock/reject/purge/purge.worker.js';
+import { bootstrapStockAttachmentPurge } from './modules/application/inventory/fg/stock/reject/purge/purge.queue.js';
 
 const workers: Worker[] = [];
 
@@ -84,6 +86,12 @@ attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC, createSupplierFragranc
 attachWorkerLogging(QUEUES.FORECAST_RUN, createForecastRunWorker());
 attachWorkerLogging(QUEUES.RM_FORECAST_RUN, createForecastRmRunWorker());
 attachWorkerLogging(QUEUES.RECIPE_IMPORT, createFGRecipeImportWorker());
+attachWorkerLogging(QUEUES.STOCK_ATTACHMENT_PURGE, createStockAttachmentPurgeWorker());
+bootstrapStockAttachmentPurge().catch((error: unknown) =>
+  logger.error('Stock attachment purge bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
 
 bootstrapActivityLogCleanup().catch((error: unknown) =>
   logger.error('Activity log cleanup bootstrap failed', {
