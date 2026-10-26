@@ -48,6 +48,9 @@ Request body (names only; types in `@erp/shared`): `document_id`, `kind`, `part`
 `refund_of_movement_id`, `expected_qty`), `tenders[]` (`method`, `amount`), `customer_ref`.
 Only `document_id`, `kind`, `location`, `occurred_at`, `lines[].movement_id`,
 `lines[].fg_code`, and `lines[].qty` are required. Unknown fields are ignored (BR15).
+Limits live in `stock-document.schema.ts`. Two choices of the build: a line `qty` is bounded
+like the FG adjust qty (±1,000,000,000, so `fg_stocks.qty` stays a 32-bit integer), and
+`tenders[].method` is free text, because tenders are information only.
 
 Response `200`: `{ "status": "success", "data": { "document_id", "status": "applied" | "replayed", "movement_ids": [...] } }`.
 `movement_ids` lists the line ids in line order, also for lines with a zero delta.
@@ -56,7 +59,7 @@ Response `200`: `{ "status": "success", "data": { "document_id", "status": "appl
 
 | Status | `code` | When | Plan |
 |---|---|---|---|
-| 400 | `INVALID_INPUT` | Malformed JSON | 1 |
+| 400 | `HTTP_EXCEPTION` | Malformed JSON. The global error handler answers it for every route; the design said `INVALID_INPUT` (corrected at T5) | 1 |
 | 401 | `INTEGRATION_UNAUTHORIZED` | Missing, unknown, revoked, or expired key; a user token (S20) | existing |
 | 403 | `INTEGRATION_CLIENT_SUSPENDED` | Client suspended | existing |
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | No `integration:stock:write` scope | 1 |
@@ -73,6 +76,8 @@ Response `200`: `{ "status": "success", "data": { "document_id", "status": "appl
 | 2xx envelope | `success: true` | `status: "success"` (H05, same as every ERP endpoint) | POS (required; user decision 2026-10-24) |
 | `details[].path` | string | array, `["lines", 2, "fg_code"]` | POS (optional; without it the POS shows "HTTP 422") |
 | Body too large | 400 `INVALID_INPUT` | 413 `PAYLOAD_TOO_LARGE` | none in practice: POS splits at 200 lines |
+| Malformed JSON | 400 `INVALID_INPUT` | 400 `HTTP_EXCEPTION` | none: the status is the same |
+| `tenders[].method` | enum `cash`, `card`, `transfer`, `qris` | free text, 1–30 characters | none |
 | Idempotency scope | `"pos:" + source.brand` | the client of the API key | none |
 | Validation before replay | "validates the whole document first" | replay first, then database checks (BR2) | none |
 | `location.type = warehouse` | accepted | 422 | none: POS holds unmapped warehouse documents |

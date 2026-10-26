@@ -2,7 +2,7 @@
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/integration-client/`.
 Routes: `apps/web/src/app/(application)/integration-client/`. UIT document:
-`docs/testing/integration-stock-document-fe-uit.md` (planned).
+[`docs/testing/integration-stock-document-fe-uit.md`](../../../testing/integration-stock-document-fe-uit.md) (plan 1, not run).
 
 ## Screens
 

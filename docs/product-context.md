@@ -85,9 +85,23 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   incremental sync), stok outlet saat ini read-only per code outlet (scope
   `integration:outlet-stock:read`), serta admin client/key di
   `/api/app/integration-clients`. Kontrak consumer: `docs/integration/`. Stok
-  berasal dari `fg_stocks` dan berubah hanya saat import atau adjust stok FG;
-  stok ini tidak live. Capability ini tidak mencakup penerimaan transaksi
-  penjualan, stok real-time, reservasi, HRIS, IP allowlist, atau webhook.
+  berasal dari `fg_stocks` dan berubah saat import atau adjust stok FG, serta
+  saat client mengirim dokumen stok (lihat entri berikut); tanpa dokumen stok,
+  stok ini tidak live. Capability ini tidak mencakup transaksi uang penjualan,
+  stok real-time, reservasi, HRIS, IP allowlist, atau webhook.
+
+- Dokumen stok dari client integrasi (plan 1 implemented di branch
+  `feature/pos-stock-documents`, belum di-deploy;
+  `docs/modules/integration/stock-document/`): `POST /api/integration/v1/stock-documents`
+  menerima dokumen stok FG (penjualan, refund, transfer, penerimaan, adjust,
+  opname, saldo awal, write-off) di outlet, dari client dengan scope
+  `integration:stock:write`. Satu dokumen = satu transaksi, idempoten per client
+  dan `document_id`. Posting dokumen boleh membuat saldo GOOD negatif; pembaca
+  stok menampilkan saldo selain 0. Pengelompokan produk bukan tanggung jawab
+  ERP: katalog FG tetap datar, POS mengelompokkan FG dan mencocokkan setiap
+  baris lewat SKU (`code` FG). Capability ini tidak mencakup dokumen gudang,
+  modul transfer, transaksi uang, histori penjualan forecast, dan batas outlet
+  per client (plan 2).
 
 - QC Incoming (implemented di branch `feature/qc-incoming-po`, belum di-deploy):
   kedatangan dari PO, penerimaan fisik ke HOLD gudang QC, hitung dan koreksi
@@ -102,18 +116,9 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
 
 - Sales dan produksi: belum ada modul application/shared yang memverifikasi
   capability ini sebagai implemented pada saat dokumen ini ditulis.
-- Dokumen stok dari POS eksternal (planned,
-  `docs/modules/integration/stock-document/`): Integration API v1 menerima
-  dokumen stok FG (penjualan, refund, transfer, penerimaan, adjust, opname,
-  saldo awal, write-off) di outlet, dari client dengan scope
-  `integration:stock:write`. Posting dokumen boleh membuat saldo GOOD negatif.
-  Plan 2 membatasi tiap client ke outlet yang dipilih di dialog client; di
-  outlet itu import, adjust, serta reject stok FG dari ERP ditolak. Capability ini
-  tidak mencakup dokumen gudang, modul transfer, transaksi uang, dan histori
-  penjualan forecast. Pengelompokan produk bukan tanggung jawab ERP: katalog FG
-  tetap datar, POS mengelompokkan FG dan mencocokkan setiap baris lewat SKU
-  (`code` FG). Sampai implemented, stok outlet di Integration API tetap tidak
-  live.
+- Dokumen stok, plan 2 (planned, `docs/modules/integration/stock-document/`):
+  membatasi tiap client ke outlet yang dipilih di dialog client; di outlet itu
+  import, adjust, serta reject stok FG dari ERP ditolak.
 - Batas organisasi/deployment, kepemilikan data, dan isolasi lintas organisasi:
   harus dispesifikasikan dan diimplementasikan secara eksplisit bila diperlukan.
 - Capability lintas domain lain yang belum memiliki module, contract, spec, dan

@@ -51,10 +51,13 @@ Sertakan `requestId` saat Anda melapor masalah.
 | 403 | `INTEGRATION_FORBIDDEN_SCOPE` | Client tidak punya scope untuk endpoint ini. |
 | 404 | `NOT_FOUND` | Code outlet tidak ada, atau ERP sudah menghapus outlet itu (endpoint stok outlet). |
 | 400 | `INVALID_INPUT` | Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi `details`. |
-| 422 | `VALIDATION_ERROR` | Param atau query tidak valid, atau `fg_codes` berisi code FG yang tidak dikenal. Lihat `details`. |
+| 400 | `HTTP_EXCEPTION` | Body bukan JSON yang valid (endpoint dokumen stok). |
+| 409 | `IDEMPOTENCY_CONFLICT` | `document_id` sudah dipakai untuk isi dokumen lain. ERP tidak mengubah stok. |
+| 413 | `PAYLOAD_TOO_LARGE` | Body lebih dari 512 KB (endpoint dokumen stok). |
+| 422 | `VALIDATION_ERROR` | Param, query, atau body tidak valid. Contoh: `fg_codes` atau `lines[].fg_code` tidak dikenal, outlet tidak dikenal, atau `movement_id` sudah dipakai. Lihat `details`. |
 | 429 | `RATE_LIMIT_EXCEEDED` | Client melewati batas request (default 600 per menit). IP tanpa key yang valid juga dapat melewati batas global. Tunggu `Retry-After` detik. |
 | 429 | `RATE_LIMIT_BLOCKED` | ERP memblokir IP sementara karena IP terus melewati batas global. `Retry-After` berisi sisa waktu blokir (detik). |
-| 503 | `INTEGRATION_BUSY` | Koneksi database ERP sedang penuh (endpoint stok outlet). Tunggu `Retry-After` detik, lalu ulangi request. |
+| 503 | `INTEGRATION_BUSY` | Koneksi database ERP sedang penuh (endpoint stok outlet dan dokumen stok). Tunggu `Retry-After` detik, lalu ulangi request. |
 
 ## Katalog
 
@@ -137,9 +140,10 @@ Endpoint (scope `integration:outlet-stock:read`):
 
 ### Arti "stok saat ini"
 
-- ERP mengubah stok hanya saat admin melakukan import stok FG atau adjust stok manual.
-- Penjualan di outlet tidak mengubah stok ERP. Stok ini tidak live.
+- ERP mengubah stok saat admin melakukan import stok FG atau adjust stok manual.
+- ERP juga mengubah stok saat client mengirim dokumen stok (lihat [Dokumen stok](#dokumen-stok)). Tanpa dokumen stok, penjualan di outlet tidak mengubah stok ERP.
 - Koreksi ke bulan lama tidak mengubah stok saat ini bila bulan yang lebih baru sudah punya data.
+- Dokumen stok dengan tanggal lama juga mengubah stok bulan-bulan sesudahnya.
 - Baca `last_updated_at` untuk menilai umur data stok outlet.
 
 ### Request
@@ -153,10 +157,10 @@ Jangan kirim `take` atau `cursor` bersama `fg_codes`. ERP menolak kombinasi ini 
 
 ### Response
 
-- Tanpa `fg_codes`: ERP mengirim finished goods dengan `qty` lebih dari 0, urut `fg_slug`.
+- Tanpa `fg_codes`: ERP mengirim finished goods dengan `qty` selain 0 (termasuk negatif), urut `fg_slug`.
 - Dengan `fg_codes`: ERP mengirim semua finished goods yang diminta dalam satu response, urut `fg_slug`.
 - `qty` hanya menghitung stok layak jual (kondisi GOOD). Stok reject tidak dihitung.
-- `qty` 0 atau kurang berarti stok tidak tersedia.
+- `qty` 0 atau kurang berarti stok tidak tersedia. `qty` negatif berasal dari dokumen stok.
 - `updated_at` null berarti ERP tidak punya data stok finished goods itu di outlet itu.
 - Response tidak berisi periode atau bulan stok.
 
@@ -168,9 +172,43 @@ Admin ERP dapat mengubah `code` outlet. Bila Anda menerima 404, lakukan langkah 
 2. Simpan `code` baru dari katalog.
 3. Ulangi request stok dengan `code` baru.
 
+## Dokumen stok
+
+Endpoint (scope `integration:stock:write`):
+
+- `POST /stock-documents`: terapkan satu dokumen stok FG di satu outlet.
+
+Header wajib: `Authorization`, `Content-Type: application/json`, dan `Idempotency-Key` dengan nilai sama dengan `document_id`.
+Field body dan batasnya ada di `openapi.v1.json` (schema `IntegrationStockDocument`).
+
+### Aturan
+
+- `kind`: `sale`, `refund`, `transfer_out`, `transfer_in`, `transfer_cancel`, `receipt`, `adjust`, `count`, `opening`, atau `write_off`.
+- `location.type` hanya `outlet`. `location.slug` harus ada di katalog outlet dan tidak terhapus.
+- `lines[].qty` adalah perubahan bertanda. Nilai negatif mengurangi stok. Nilai 0 tidak mengubah stok.
+- `lines[].fg_code` harus code FG yang dikenal. FG yang terhapus tetap diterima.
+- `lines[].movement_id` unik per client di semua dokumen. Pakai ulang → 422.
+- ERP menerapkan satu dokumen dalam satu transaksi: semua baris berhasil, atau tidak ada yang berubah.
+- Saldo GOOD boleh negatif. Stok reject tidak berubah.
+- ERP menentukan bulan stok dari `occurred_at` (zona Asia/Jakarta). Dokumen dengan tanggal lama juga mengubah bulan-bulan sesudahnya.
+- Urutan kirim tidak penting. Setiap dokumen berlaku sendiri.
+- Satu dokumen berisi 1–200 baris dan maksimal 512 KB. Pecah dokumen besar menjadi beberapa dokumen dengan `part`.
+- ERP mengabaikan field yang tidak dikenal.
+
+### Kirim ulang
+
+- Kirim ulang dokumen yang sama dengan aman. ERP menjawab 200 dengan `status: "replayed"` dan `movement_ids` yang tersimpan.
+- `document_id` yang sama dengan isi lain mendapat 409 `IDEMPOTENCY_CONFLICT`.
+- Ulangi request setelah 429, 503, atau error jaringan. Jangan ulangi setelah 400, 401, 403, 409, 413, atau 422 tanpa perbaikan.
+
+### Response
+
+`{ "status": "success", "data": { "document_id", "status": "applied" | "replayed", "movement_ids": [...] } }`.
+`movement_ids` berisi semua `movement_id`, urut baris, termasuk baris dengan `qty` 0.
+
 ## Belum tersedia di v1
 
-Fitur ini belum tersedia: stok real-time, stok gudang, reservasi (reserve, commit, release), riwayat mutasi stok, koreksi stok lewat API, allowlist barang atau gudang per client, dan harga jual.
+Fitur ini belum tersedia: stok real-time, stok gudang, dokumen stok gudang, reservasi (reserve, commit, release), riwayat mutasi stok, allowlist barang atau gudang per client, batas outlet per client untuk dokumen stok, dan harga jual.
 ERP saat ini menyimpan stok per bulan. Spec terpisah akan merancang stok real-time.
 
 ## Contoh
