@@ -1,0 +1,189 @@
+# Plan: open issues batch 2
+
+Date: 2026-10-26 · Branch: `feature/open-issues-batch-2` (flow §2.0) · Tier: Full (both tracks,
+three modules, two migrations)
+Modules: `inventory` (FG reject), `rbac` (division; later role and permission), `purchase` (later
+PO approval), web shell and `DataTable` (`apps/web/src/components/ui/table/`)
+
+## Change brief
+
+Close the open GitHub issues on one branch, in the order the user chose (2026-10-26 13:50):
+#141 → DataTable height bug (user report, no issue) → #114 → #135 → #136 → #110 and #111.
+Part A (T1–T14) has no business-rule question and runs from the design notes below. Part B
+(#110, #111) is Full tier with open business rules: `feature-design` writes
+`docs/modules/rbac/` and the purchase approval section, the user approves them, then a plan
+addendum (§B) adds its tasks. Part B starts only after the Part A tasks are committed.
+Non-goals: #131 (needs production data access; stays open), WO candidate approval hierarchy
+(user decision 2026-10-26: WO keeps the permission check only), reject month zone (UTC stays,
+see N4), dark mode.
+
+### Design notes (Part A)
+
+- **#141 pending state** (user choice 2026-10-26: global pending component + top bar).
+  `router.tsx:31-39` sets no `defaultPendingComponent`, `defaultPendingMs`, or
+  `defaultPendingMinMs`; 52 file routes use `loader` + `ensureQueryData`; 10 set their own
+  `pendingComponent`. Fix: `src/components/route-pending.tsx` (`RoutePending`, page skeleton on
+  `Skeleton`), registered as `defaultPendingComponent` with `defaultPendingMs: 300` and
+  `defaultPendingMinMs: 300` (TanStack Router 1.170 options). The topbar shows a 2px progress
+  bar (`bg-primary`, `role="progressbar"`) while `useRouterState({ select: s => s.status })`
+  is `pending`. Error presentation (user choice): the route loader keeps `RouteError`; the
+  in-page refetch error of the RM and FG stock lists renders the same `RouteError` with
+  `reset={refetch}`, so both failures look the same. Per-route pending components stay.
+- **DataTable height bug** (user report 2026-10-26 14:00: on a landscape or short viewport
+  the table footer and pagination are cut off). Causes: `app/(application)/route.tsx:118`
+  shell `h-screen` with `__root.tsx:46` `<html class="overflow-hidden">`, so on a mobile or
+  tablet landscape browser the shell is taller than the visible area and the bottom of `<main>`
+  hides behind the toolbar [Likely]; `components/ui/table/data.tsx:370` scroll box
+  `max-h-[600px]` is taller than `<main>` on a short screen, so the `tfoot`
+  (`data-table-grid.tsx:292`, not sticky) and the pagination below the box need two nested
+  scrolls [Likely]. Fix (N1): shell `h-dvh`, column `min-h-0`; scroll box
+  `max-h-[min(600px,calc(100dvh-14rem))] min-h-56`; `tfoot` `sticky bottom-0 z-20`.
+  `VIRTUAL_INITIAL_RECT` stays 600 (an estimate only).
+- **#114 hidden Divisions.** Hidden = `deleted_at` set (`schema.prisma:138-153`);
+  `listDivisions` (`division.service.ts:75-90`) and the tree always filter `deleted_at: null`;
+  `PATCH /:id/visibility?action=show` exists (`division.route.ts:42-48`) and the FE service has
+  `changeVisibility(id, "show")` (`division.service.ts:33-35`) with no caller. Contract: add
+  `visibility: z.enum(["active","hidden","all"]).default("active")` to `QueryDivisionSchema`
+  (`include_system` pattern, `position.schema.ts:33`); `hidden` and `all` need
+  `system:division:manage` or `is_system`, else 403 (the list route stays on
+  `requireAnyPerm(...RBAC_READ_KEYS)`; the service receives the actor). FE: a "Divisi
+  tersembunyi" section in the org-chart panel (list query `visibility: "hidden"`,
+  `useActionDivision().show`, `<Can perm={divisionManage}>`), invalidates
+  `DIVISION_DEPENDENTS`. Why an enum, not `include_hidden`: the screen lists hidden rows only;
+  a boolean would force a browser filter (FU06).
+- **#135 reject numbering.** `nextDocumentNumber` (`reject.service.ts:100-113`) takes
+  `pg_advisory_xact_lock` inside the posting transaction; the lock lives until commit, after the
+  stock row locks. Fix (N2): table `stock_document_sequences` (`document_type` enum
+  `StockDocumentSequenceType { RJF, RJR }`, `period_key VarChar(6)`, `next_value Int`,
+  `updated_at`, PK `(document_type, period_key)`, CHECK `next_value BETWEEN 1 AND 100000`), the
+  `purchase_document_sequences` pattern (`schema.prisma:1512-1520`,
+  `purchase.coverage.shared.ts:215-227`). The number is allocated in its own short transaction
+  that commits before the posting transaction starts, so no stock lock waits on it. A failed
+  posting leaves a gap; the number stays unique (`document_number @unique`). The migration
+  backfills `next_value` per type and month from the existing `stock_condition_documents`.
+  Format `RJF-YYYYMM-00001` is unchanged.
+- **#136 attachment churn.** `uploadAttachment` (`reject.service.ts:371-432`) caps active rows
+  at 30 (`DOCUMENT_ATTACHMENT_MAX_ACTIVE`); `removeAttachment` (`:446-481`) tombstones and keeps
+  the S3 object. Fix: (a) `DOCUMENT_ATTACHMENT_MAX_TOTAL = 90` in the shared
+  document-attachment schema; the limit check counts every row of the document (active and
+  tombstoned), error `DOCUMENT_ATTACHMENT_TOTAL_REACHED` (400); (b) column
+  `object_purged_at DateTime?` on `stock_document_attachments` with index
+  `(deleted_at, object_purged_at)`; (c) repeatable job `STOCK_ATTACHMENT_PURGE` (daily 02:30
+  Asia/Jakarta, fixed `jobId`, `activity-log` pattern with a Redis `SET NX` lock) that deletes
+  the S3 object of each tombstone older than `STOCK_ATTACHMENT_RETENTION_DAYS` (env, default
+  30) and sets `object_purged_at`; download of a tombstoned attachment already returns 404
+  (verify in T10, N3). No rate limiter: the cap bounds the storage cost.
+
+### Codebase findings
+
+- Exists: `RouteError` (`apps/web/src/components/route-error.tsx:15`), `Skeleton`
+  (`components/ui/skeleton.tsx`), `TableSkeleton`, Radix `Progress`;
+  `zQueryBool` and `include_system` (`position.schema.ts:33`, `position.service.ts:67`);
+  `changeVisibilitiesDivision` rules (`division.service.ts:198-232`); `useActionDivision`
+  (`use.division.ts:52-76`); `nextPurchaseReceiptNumber` allocator; `deleteObject`
+  (`lib/s3.ts:26-32`); `bootstrapActivityLogCleanup` cron with lock
+  (`queues/activity-log.processor.ts:57-67`, `activity-log.queue.ts:36-60`); `rateLimiter`.
+- Reuse: all of the above. No new primitive.
+- Affected: `router.tsx`, `topbar.tsx`, `app/(application)/route.tsx`, `data.tsx`,
+  `data-table-grid.tsx`, RM and FG stock list components and their tests, division shared
+  schema, service, controller, route tests, FE division feature, reject service and tests,
+  `schema.prisma`, `worker.ts`, `config/queue.ts`, `config/env.ts`.
+- Not found: a global navigation indicator; a FE list query for divisions; a sequence table
+  for stock documents; an S3 retention job of any kind.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | ui | `apps/web/src/components/route-pending.tsx`, `apps/web/src/router.tsx`, `apps/web/src/components/layout/topbar.tsx`, `apps/web/src/test/components/route-pending.test.tsx`, `apps/web/src/test/components/topbar-progress.test.tsx` | `frontend-route`, `frontend-ui`, `frontend-testing` | FU04, FU02, FU05, FT05, FQ02 | `bun run --cwd apps/web test:ui src/test/components/route-pending.test.tsx src/test/components/topbar-progress.test.tsx` fails first (missing module; progress bar absent when status `idle`, present when `pending`); then passes; `bun run --cwd apps/web typecheck` | – |
+| T2 | fe | ui | `apps/web/src/features/inventory/rm/stock/components/index.tsx`, `apps/web/src/features/inventory/fg/stock/components/index.tsx`, their `__tests__/index.test.tsx` | `frontend-ui`, `frontend-testing` | FU04, FQ02 | the two component tests fail first on the new text "Gagal Memuat Halaman" and a "Coba Lagi" click that calls `refetch`; then `bun run --cwd apps/web test:ui src/features/inventory` passes | T1 |
+| T3 | fe | ui | `apps/web/src/app/(application)/route.tsx`, `apps/web/src/components/ui/table/data.tsx`, `apps/web/src/components/ui/table/data-table-grid.tsx`, `apps/web/src/test/components/table/data-table-grid.test.tsx` | `frontend-ui`, `frontend-testing` | FU03, FU04, FQ02, DS-xxx | `data-table-grid.test.tsx` fails first on `tfoot` class `sticky bottom-0`; then passes; `bun run --cwd apps/web test:ui src/test/components/table`; visual: RM stock list at 1024×500 and 390×844 (screenshot, footer and pagination visible) | – |
+| T4 | contract | shared contract | `packages/shared/src/rbac/division/division.schema.ts`, `division.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H03 | `cd packages/shared && bun test src/rbac/division` fails first on `visibility: "hidden"` and the default `active`; then passes; `bun run --cwd packages/shared gate` | – |
+| T5 | be | endpoint | `apps/api/src/modules/application/rbac/division/division.{service,controller}.ts`, `apps/api/src/test/rbac/division.service.test.ts`, `division.route.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A04, S01, S05, H04, T01, T02 | service test fails first: `visibility: "hidden"` returns only hidden rows, `"all"` both, actor without `system:division:manage` and `visibility: "hidden"` → 403, `is_system` passes; route test: 401, 403 (`account:assign` token with `visibility=hidden`), 200 with the manage token; then `cd apps/api && NODE_ENV=test bun test --serial src/test/rbac/division.service.test.ts src/test/rbac/division.route.test.ts` passes | T4 |
+| T6 | fe | api-client | `apps/web/src/features/rbac/division/division.{service,queries}.ts`, `use.division.ts`, `apps/web/src/test/rbac/division.service.test.ts`, `rbac.queries.test.ts`, `use.rbac.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FD05, FD10, FQ01, FQ07 | tests fail first: `list({ visibility: "hidden" })` exact call; `divisionQueries.hidden()` key `[...RBAC_KEYS.division, "hidden"]`; `useActionDivision().show` sends `action=show` and invalidates `DIVISION_DEPENDENTS`; then `bun run --cwd apps/web test:logic src/test/rbac` passes | T4 |
+| T7 | fe | ui | `apps/web/src/features/rbac/division/components/hidden-division-list.tsx`, `org-chart-panel.tsx`, `apps/web/src/test/rbac/hidden-division-list.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FU01, FU04, FU08, FS01, FQ02, FQ04 | UI test fails first: hidden rows render with a "Tampilkan" button only for `system:division:manage`; click calls `show(id)`; empty state "Tidak ada Divisi tersembunyi"; then `bun run --cwd apps/web test:ui src/test/rbac` passes | T6 |
+| T8 | contract | migration | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_stock_document_sequences/migration.sql` | `backend-database` | D01, D02, D13 | `bunx prisma migrate dev --create-only --name stock_document_sequences`; SQL reviewed: CHECK constraint and the backfill `INSERT … SELECT` per type and month from `stock_condition_documents` added by hand, no `DROP`; `migrate deploy` on dev and `_test`; `bunx prisma generate`; `bun run --cwd apps/api test:migration` | – |
+| T9 | be | service | `apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts`, `apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts` | `backend-database`, `backend-testing` | D04, D08, D14, S10, T01, T07 | tests fail first: the next number continues after the backfilled max of the month; 10 parallel `create` calls get 10 distinct consecutive numbers (ST-06 extended); a posting that fails after allocation leaves a gap and the next call takes the next value; `pg_locks` shows no advisory lock during `create`; then `cd apps/api && NODE_ENV=test bun test --serial src/test/inventory/fg/stock/reject` passes | T8 |
+| T10 | contract | migration + shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_stock_attachment_object_purged/migration.sql`, `packages/shared/src/inventory/document-attachment/document-attachment.schema.ts`, `document-attachment.schema.test.ts` | `backend-database`, `backend-endpoint` | D01, D02, H01 | `migrate dev --create-only --name stock_attachment_object_purged` (column + index, no `DROP`); deploy dev and `_test`; `generate`; `test:migration`; `cd packages/shared && bun test src/inventory/document-attachment` fails first on `DOCUMENT_ATTACHMENT_MAX_TOTAL === 90`; `bun run --cwd packages/shared gate` | T8 |
+| T11 | be | service | `apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts`, `apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts` | `backend-security-review`, `backend-testing` | S19, E01, T01, T11 | test fails first: a document with 60 tombstones and 30 active rows → upload 400 `DOCUMENT_ATTACHMENT_TOTAL_REACHED`; 89 rows → upload passes; download of a tombstoned attachment → 404 (N3); then the reject suite passes | T10 |
+| T12 | be | jobs | `apps/api/src/config/queue.ts`, `apps/api/src/config/env.ts`, `apps/api/.env.example`, `apps/api/src/queues/stock-attachment-purge.{queue,processor}.ts`, `apps/api/src/worker.ts`, `apps/api/src/test/queues/stock-attachment-purge.test.ts` | `backend-jobs`, `backend-testing` | J01, J03, J05, J07, J09, T04 | test fails first: tombstones older than the retention get `deleteObject` (spyOn) and `object_purged_at`; newer and active rows untouched; a failing `deleteObject` leaves the row for the next run; a held lock skips the run; then `cd apps/api && NODE_ENV=test bun test --serial src/test/queues/stock-attachment-purge.test.ts` passes; `bun run --cwd apps/api typecheck` | T10 |
+| T13 | docs | docs | `apps/api/docs/application/rbac/division/README.md`, `apps/api/docs/application/inventory/fg/stock/reject/`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `apps/api/docs/DATABASE.md`, `README.md` (env var), this plan's ledger | `module-documentation` | – | `visibility` query, the sequence table, the total cap, the purge job and env documented; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T5, T9, T11, T12 |
+| T14 | docs | design | `docs/modules/rbac/`, `docs/modules/purchase/` (approval section), this plan §B addendum | `feature-design`, `module-documentation`, `feature-plan` | – | module docs approved by the user; §B task rows added with `REQUIRED SKILL` and `Verification`; PLAN review of §B (cap per Execution Context) | T13 |
+
+Notes (only decisions a skill template cannot show):
+- N1: Height chain. `h-dvh` on the shell root (`route.tsx:118`), `min-h-0` on the content
+  column (`:143`); `<main>` stays `flex-1 overflow-auto`. DataTable scroll box:
+  `max-h-[min(600px,calc(100dvh-14rem))] min-h-56` (14rem ≈ topbar 3.5rem + page padding +
+  toolbar + pagination). `tfoot`: `sticky bottom-0 z-20`; its `td` keeps `bg-muted` so rows do
+  not show through. `org-chart-canvas.tsx:86` `min-h-[420px]` is out of scope (it is not a
+  DataTable); mention it in the PR.
+- N2: Allocation order in `create` and `reverse`: (1) replay check, (2)
+  `prisma.$transaction` A: `INSERT … ON CONFLICT DO UPDATE … WHERE next_value <= 100000
+  RETURNING next_value - 1`, exhausted → `ConflictError("Nomor dokumen bulanan sudah habis",
+  "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED")`; (3) `prisma.$transaction` B: the existing posting with
+  the number from A; `reverse` keeps its document `FOR UPDATE` as the first lock of B. The
+  idempotency replay inside B stays: a replay found there returns the stored document and the
+  number from A becomes a gap. `nextDocumentNumber` and its advisory lock are removed.
+  Backfill SQL: `INSERT INTO stock_document_sequences SELECT type, substr(document_number, 5, 6),
+  max(substr(document_number, 12)::int) + 1, now() AT TIME ZONE 'UTC' FROM stock_condition_documents
+  … GROUP BY 1, 2` for `RJF` and `RJR` (R010).
+- N3: Download path. `reject.route.ts` GET download reads the attachment by slug; T11 asserts
+  the tombstoned row returns 404 before the purge job exists, so a purged object is never
+  presigned. If the current code returns 200 for a tombstone, T11 fixes it (`deleted_at: null`
+  in the lookup).
+- N4: Reject numbers keep the UTC month (`reject.service.ts:101`); the WIB business-date
+  test at `reject.service.test.ts:251` stays. A month-zone change is a separate decision.
+- N5: Part B design input (discovery 2026-10-26): Role = Jabatan (Division × Position,
+  `schema.prisma:171-187`); `Position.rank Int?` (rank 1 = highest, user decision
+  2026-10-26), `is_cross_division`; every PO actor field stores an email
+  (`PurchaseApproval.submitted_by`, `PurchaseOrder.created_by`); `assertPurchaseOrderPermission`
+  (`po.service.ts:151-158`) is the only `is_system` bypass; SoD at `:2926-2933` and in
+  `requestPurchaseOrderCorrection`; `listApprovals` (`:1858-2000`) must mirror any hierarchy
+  filter; the permission registry has 148 keys, 54 with `group`, no dependency map; the only
+  capability map is `purchase-capabilities.ts`; "Salin dari Jabatan" exists in the FE only.
+
+## Ownership
+
+Inline run: one session writes every path, in `Depends` order. No parallel tracks.
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:claude-fable-5-1 | `feature/open-issues-batch-2` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/rbac/division/`, `packages/shared/src/inventory/document-attachment/` | `apps/web/`, `apps/api/src/` |
+| be | claude:claude-fable-5-1 | `feature/open-issues-batch-2` | `apps/api/src/modules/application/rbac/division/`, `apps/api/src/modules/application/inventory/fg/stock/reject/`, `apps/api/src/queues/`, `apps/api/src/config/`, `apps/api/src/worker.ts`, `apps/api/src/test/`, `apps/api/.env.example` | `apps/web/`, `packages/` |
+| fe | claude:claude-fable-5-1 | `feature/open-issues-batch-2` | `apps/web/src/router.tsx`, `apps/web/src/components/`, `apps/web/src/app/(application)/route.tsx`, `apps/web/src/features/rbac/division/`, `apps/web/src/features/inventory/{rm,fg}/stock/components/`, `apps/web/src/test/` | `apps/api/`, `packages/` |
+| docs | claude:claude-fable-5-1 | `feature/open-issues-batch-2` | `apps/api/docs/`, `docs/modules/`, `docs/reviews/`, `README.md`, this plan | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: inline
+- Orchestrator: none
+- Doc author: claude:claude-fable-5-1 (this session)
+- Doc reviewer: codex:gpt-6-luna (effort medium)
+- Main executor (contract + be + fe): claude:claude-fable-5-1 (this session)
+- Parallel executors: none
+- Code reviewer: codex:gpt-6-luna (effort medium)
+- Review cap: until APPROVED (user 2026-10-26 13:52, overrides the flow §7 cap of 5)
+- Finish: push + PR
+- GitHub tracking: yes (existing issues #141, #114, #135, #136, #110, #111 are the track
+  record; one milestone, no duplicate track issues; see `## GitHub`)
+- Team mode: solo
+- Contract SHA: n/a (inline, contract tasks run in `Depends` order)
+- Fork SHA: n/a
+- Base commit: `PENDING`
+- Environment: `apps/api/.env` → db.prisma.io `postgres` (dev); `.env.test` → local
+  `flamboyan_test`, `REDIS_DB` from `.env.test`; API 3000, Vite 3001; one runner
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: #141 (T1, T2), DataTable bug (T3, no issue), #114 (T4–T7), #135 (T8, T9),
+  #136 (T10–T12), #110 and #111 (§B)
+- Branch cleanup: auto-delete after merge (pattern of PR #167–#170)
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
