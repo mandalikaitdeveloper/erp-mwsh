@@ -1,14 +1,13 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponseFGStockSummaryDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
 import { formatNumber } from "@/lib/utils";
+import { formatPeriodMonthLabel } from "@/shared/period-month-options";
 
-function monthsAgoFromPeriod(periodMonth: string, now: Date): number {
-    const [y, m] = periodMonth.split("-").map(Number);
-    if (!y || m === undefined) return 6;
-    return (now.getFullYear() - y) * 12 + (now.getMonth() - (m - 1));
-}
+export function FGStockSummaryColumns(
+    months?: { period_month: string }[] | string[],
+): ColumnDef<ResponseFGStockSummaryDTO>[] {
+    const monthKeys = (months ?? []).map((m) => (typeof m === "string" ? m : m.period_month));
 
-export function FGStockSummaryColumns(periodMonth?: string, periodMonthTo?: string): ColumnDef<ResponseFGStockSummaryDTO>[] {
     return [
         {
             accessorKey: "code",
@@ -20,46 +19,30 @@ export function FGStockSummaryColumns(periodMonth?: string, periodMonthTo?: stri
                 </div>
             ),
         },
-        ...row0MonthColumns(periodMonth, periodMonthTo),
+        ...monthKeys.map((periodMonth, idx) => ({
+            id: `month-${periodMonth}`,
+            header: formatPeriodMonthLabel(periodMonth),
+            cell: ({ row }: { row: { original: ResponseFGStockSummaryDTO } }) => {
+                const mon =
+                    row.original.months.find((m) => m.period_month === periodMonth) ??
+                    row.original.months[idx];
+                if (!mon) return null;
+                return (
+                    <div className="tabular-nums flex flex-col gap-0.5">
+                        <div className="flex items-center gap-1">
+                            <span className="text-[10px] text-muted-foreground uppercase font-medium">Fisik</span>
+                            <span className="text-sm font-bold text-foreground">{formatNumber(mon.total_qty)}</span>
+                        </div>
+                        <div className="text-[10px] text-muted-foreground font-medium">
+                            Avail: {formatNumber((mon.available_qty ?? mon.good_qty) ?? 0)}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground">
+                            <span className="text-success font-medium">G: {formatNumber(mon.good_qty ?? 0)}</span>
+                            <span className="text-destructive font-medium">R: {formatNumber(mon.reject_qty ?? 0)}</span>
+                        </div>
+                    </div>
+                );
+            },
+        })),
     ];
-}
-
-function row0MonthColumns(periodMonth?: string, periodMonthTo?: string): ColumnDef<ResponseFGStockSummaryDTO>[] {
-    const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-    const now = new Date();
-    const startIdx = periodMonth
-        ? Math.max(0, 6 - monthsAgoFromPeriod(periodMonth, now))
-        : 0;
-    const endIdx = periodMonthTo
-        ? Math.min(6, 6 - monthsAgoFromPeriod(periodMonthTo, now))
-        : 6;
-    const count = Math.max(0, endIdx - startIdx + 1);
-    const months = Array.from({ length: count }, (_, i) => {
-        const idx = startIdx + i;
-        const d = new Date(now.getFullYear(), now.getMonth() - (6 - idx), 1);
-        return { label: `${MONTH_NAMES[d.getMonth()]!} ${d.getFullYear()}`, idx };
-    });
-    return months.map((m) => ({
-        id: `month-${m.idx}`,
-        header: m.label,
-        cell: ({ row }) => {
-            const mon = row.original.months[m.idx];
-            if (!mon) return null;
-            return (
-                <div className="tabular-nums flex flex-col gap-0.5">
-                    <div className="flex items-center gap-1">
-                        <span className="text-[10px] text-muted-foreground uppercase font-medium">Fisik</span>
-                        <span className="text-sm font-bold text-foreground">{formatNumber(mon.total_qty)}</span>
-                    </div>
-                    <div className="text-[10px] text-muted-foreground font-medium">
-                        Avail: {formatNumber((mon.available_qty ?? mon.good_qty) ?? 0)}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground">
-                        <span className="text-success font-medium">G: {formatNumber(mon.good_qty ?? 0)}</span>
-                        <span className="text-destructive font-medium">R: {formatNumber(mon.reject_qty ?? 0)}</span>
-                    </div>
-                </div>
-            );
-        },
-    }));
 }

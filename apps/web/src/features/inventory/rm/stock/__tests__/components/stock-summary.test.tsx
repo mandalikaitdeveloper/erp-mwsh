@@ -53,8 +53,8 @@ describe("RMStockSummaryPage", () => {
             name: "Bahan B",
             slug: "rm-01",
             months: [
-                { period_month: "2026-07", total_qty: 200, good_qty: 200, hold_qty: 0, reject_qty: 0, physical_qty: 200, available_qty: 200 },
                 { period_month: "2026-06", total_qty: 250, good_qty: 250, hold_qty: 0, reject_qty: 0, physical_qty: 250, available_qty: 250 },
+                { period_month: "2026-07", total_qty: 200, good_qty: 200, hold_qty: 0, reject_qty: 0, physical_qty: 200, available_qty: 200 },
             ],
         };
 
@@ -68,13 +68,43 @@ describe("RMStockSummaryPage", () => {
         renderComponent();
         expect(screen.getByText("Summary Stok RM")).toBeTruthy();
         expect(screen.getByPlaceholderText(/Cari RM barcode/i)).toBeTruthy();
-        
+
         await waitFor(() => {
             expect(screen.getByText("RM-01")).toBeTruthy();
             expect(screen.getByText("Bahan B")).toBeTruthy();
             expect(screen.getByText("200")).toBeTruthy();
             expect(screen.getByText("250")).toBeTruthy();
         });
+    });
+
+    it("renders exactly two month headers from data with months 2026-06, 2026-07 (ascending)", async () => {
+        const mockData: ResponseRMStockSummaryDTO = {
+            barcode: "RM-01",
+            name: "Bahan B",
+            slug: "rm-01",
+            months: [
+                { period_month: "2026-06", total_qty: 250, good_qty: 250, hold_qty: 0, reject_qty: 0, physical_qty: 250, available_qty: 250 },
+                { period_month: "2026-07", total_qty: 200, good_qty: 200, hold_qty: 0, reject_qty: 0, physical_qty: 200, available_qty: 200 },
+            ],
+        };
+
+        vi.mocked(stockHooks.useRMStockSummaryQuery).mockReturnValue({
+            data: [mockData],
+            meta: { total: 1, page: 1, take: 25 },
+            isLoading: false,
+            isFetching: false,
+        } as any);
+
+        renderComponent();
+
+        await waitFor(() => {
+            expect(screen.getByRole("columnheader", { name: "Jun 2026" })).toBeTruthy();
+            expect(screen.getByRole("columnheader", { name: "Jul 2026" })).toBeTruthy();
+        });
+
+        const headers = screen.getAllByRole("columnheader");
+        const headerTexts = headers.map((h) => h.textContent?.trim());
+        expect(headerTexts).toEqual(["Code", "Jun 2026", "Jul 2026"]);
     });
 
     it("renders loading state", () => {

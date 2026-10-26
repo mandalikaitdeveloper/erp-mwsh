@@ -14,9 +14,10 @@ export function RMStockSummaryPage() {
     usePageTitle("Summary Stok RM");
     const table = useRMStockSummaryTableState();
     const { data, meta, isLoading, isFetching } = useRMStockSummaryQuery(table.queryParams);
+    const dataMonths = data[0]?.months;
     const columns = useMemo(
-        () => RMStockSummaryColumns(table.period_month, table.period_month_to),
-        [table.period_month, table.period_month_to],
+        () => RMStockSummaryColumns(dataMonths),
+        [dataMonths],
     );
     const isTableLoading = isLoading || isFetching;
 
