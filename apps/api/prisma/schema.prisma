@@ -752,7 +752,8 @@ model Outlet {
   updated_at DateTime   @updatedAt
   deleted_at DateTime?
 
-  supplies OutletWarehouse[]
+  supplies                    OutletWarehouse[]
+  integration_stock_locations IntegrationStockLocation[]
 
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
@@ -1811,6 +1812,7 @@ model IntegrationClient {
 
   api_keys        IntegrationApiKey[]
   stock_documents IntegrationStockDocument[]
+  stock_locations IntegrationStockLocation[]
 
   @@index([status, name])
   @@index([updated_at])
@@ -1882,6 +1884,26 @@ model IntegrationStockDocument {
   @@index([client_id, created_at])
   @@index([ref_type, ref_id])
   @@map("integration_stock_documents")
+}
+
+// One outlet that one integration client writes stock at. removed_at ends the assignment; rows are never
+// deleted, so they are the history of outlet changes. One active row per outlet (partial unique).
+model IntegrationStockLocation {
+  id         String    @id @default(uuid())
+  client_id  String
+  outlet_id  String
+  created_by String    @db.VarChar(100)
+  created_at DateTime  @default(now())
+  removed_by String?   @db.VarChar(100)
+  removed_at DateTime?
+
+  client IntegrationClient @relation(fields: [client_id], references: [id], onDelete: Restrict)
+  outlet Outlet            @relation(fields: [outlet_id], references: [id], onDelete: Restrict)
+
+  @@unique([outlet_id], where: raw("removed_at IS NULL"), map: "integration_stock_locations_one_active_per_outlet")
+  @@index([client_id, removed_at])
+  @@index([outlet_id])
+  @@map("integration_stock_locations")
 }
 
 // ---------------------------------------------------------------------------
