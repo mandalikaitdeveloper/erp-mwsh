@@ -1,16 +1,16 @@
-import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach, setSystemTime } from "bun:test";
 import {
     QueryFGStockSchema,
     QueryFGStockSummarySchema,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
+import { addPeriodMonths, currentPeriodMonth as businessMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
 import * as warehouseService from "../../../../modules/application/warehouse/warehouse.service.js";
 
 const ACTOR = "stock.test@test.local";
 const ACTOR_USER = { id: "fg-stock-actor", email: ACTOR };
-const now = new Date();
-const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+const periodMonth = new Date(`${businessMonth()}-01T00:00:00.000Z`);
 
 function cat(name: string) {
     const slug = name.toLowerCase().replace(/\s+/g, "-");
@@ -186,6 +186,81 @@ describe("stockService.summary", () => {
     });
 });
 
+describe("stockService.summary — period range (#140)", () => {
+    // Months are computed from the Jakarta business month, never literal (T06).
+    const monthAt = (offset: number) => addPeriodMonths(businessMonth(), offset);
+    const monthDate = (period: string) => {
+        const [y, m] = period.split("-").map(Number);
+        return new Date(Date.UTC(y!, m! - 1, 1));
+    };
+    const summaryQuery = (extra: Record<string, unknown> = {}) =>
+        QueryFGStockSummarySchema.parse({ page: 1, take: 25, search: "STK-TEST-RNG", ...extra });
+    let fgId: string;
+    let locId: string;
+
+    beforeEach(async () => {
+        const fg = await prisma.finishGood.create({
+            data: {
+                code: "STK-TEST-RNG", slug: "stk-test-rng", name: "Range FG",
+                category: cat("STK-CAT-RNG"),
+                size: sz(88801),
+                unit: uom("PCS"),
+            },
+        });
+        fgId = fg.id;
+        locId = (await seedWarehouse()).id;
+    });
+
+    afterEach(() => { setSystemTime(); });
+
+    test("returns exactly the requested months, ascending, with the as-of balance", async () => {
+        await prisma.fGStock.create({
+            data: { fg_id: fgId, location_id: locId, period_month: monthDate(monthAt(-2)), qty: 8, qty_before: 0, updated_by: ACTOR },
+        });
+
+        const result = await stockService.summary(summaryQuery({ period_month: monthAt(-3), period_month_to: monthAt(-1) }));
+
+        const months = result.items[0]!.months;
+        expect(months.map((m) => m.period_month)).toEqual([monthAt(-3), monthAt(-2), monthAt(-1)]);
+        expect(months.map((m) => m.total_qty)).toEqual([0, 8, 8]);
+    });
+
+    test("defaults to 7 months ending in the Asia/Jakarta month", async () => {
+        // 00:30 WIB on 1 Nov 2026 is still 31 Oct in UTC.
+        setSystemTime(new Date("2026-10-31T17:30:00.000Z"));
+
+        const result = await stockService.summary(summaryQuery());
+
+        expect(result.items[0]!.months.map((m) => m.period_month)).toEqual([
+            "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11",
+        ]);
+    });
+
+    test("period_month_to alone ends the range there and starts 6 months before", async () => {
+        const result = await stockService.summary(summaryQuery({ period_month_to: monthAt(-1) }));
+
+        const months = result.items[0]!.months.map((m) => m.period_month);
+        expect(months).toHaveLength(7);
+        expect(months[0]).toBe(monthAt(-7));
+        expect(months[6]).toBe(monthAt(-1));
+    });
+
+    test("rejects from after to with 400", async () => {
+        await expect(
+            stockService.summary(summaryQuery({ period_month: monthAt(-1), period_month_to: monthAt(-3) })),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("accepts a 12-month range and rejects a 13-month range with 400", async () => {
+        const ok = await stockService.summary(summaryQuery({ period_month: monthAt(-11), period_month_to: monthAt(0) }));
+        expect(ok.items[0]!.months).toHaveLength(12);
+
+        await expect(
+            stockService.summary(summaryQuery({ period_month: monthAt(-12), period_month_to: monthAt(0) })),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+});
+
 describe("stockService.adjust", () => {
     let fgId: string;
     let fgSlug: string;
@@ -266,6 +341,40 @@ describe("stockService.adjust", () => {
         const mov = await prisma.stockMovement.findUniqueOrThrow({ where: { id: result.movement_id } });
         expect(Number(mov.qty_before)).toBe(12);
         expect(Number(mov.qty_after)).toBe(15);
+    });
+
+    describe("Asia/Jakarta business month (#140)", () => {
+        afterEach(() => { setSystemTime(); });
+
+        // 00:30 WIB on the 1st of the next month is still the last day of this month in UTC.
+        const freezeAtJakartaMonthStart = (): string => {
+            const next = addPeriodMonths(businessMonth(), 1);
+            setSystemTime(new Date(`${next}-01T00:30:00+07:00`));
+            return next;
+        };
+        const adjustAt = (period?: string) =>
+            stockService.adjust(
+                { fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Jakarta", period_month: period, idempotency_key: crypto.randomUUID() },
+                ACTOR_USER,
+            );
+
+        test("stores the default period in the Jakarta month when UTC is still the previous month", async () => {
+            const jakartaMonth = freezeAtJakartaMonthStart();
+
+            const result = await adjustAt();
+
+            expect(result.period_month).toBe(jakartaMonth);
+            const stock = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: fgId, location_id: locId } });
+            expect(stock.period_month).toEqual(new Date(`${jakartaMonth}-01T00:00:00.000Z`));
+        });
+
+        test("keeps the 6-month window from the Jakarta month: -6 passes, -7 and +1 fail", async () => {
+            const jakartaMonth = freezeAtJakartaMonthStart();
+
+            await expect(adjustAt(addPeriodMonths(jakartaMonth, -6))).resolves.toMatchObject({ replayed: false });
+            await expect(adjustAt(addPeriodMonths(jakartaMonth, -7))).rejects.toMatchObject({ statusCode: 400 });
+            await expect(adjustAt(addPeriodMonths(jakartaMonth, 1))).rejects.toMatchObject({ statusCode: 400 });
+        });
     });
 
     test("updates FGStock on subsequent IN", async () => {

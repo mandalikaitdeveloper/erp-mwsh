@@ -4,6 +4,7 @@ import {
   type PrismaClient,
   type PurchaseOrderStatus,
 } from "@prisma/client";
+import { currentPeriodMonth as currentBusinessMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
 import {
   BadRequestError,
@@ -80,7 +81,8 @@ type LockedStockRow = {
 const periodStartUtc = (value: Date): Date =>
   new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), 1));
 
-const currentPeriodMonth = (): Date => periodStartUtc(new Date());
+// The business month is the Asia/Jakarta month (shared helper); stored months stay the UTC first day.
+const currentPeriodMonth = (): Date => new Date(`${currentBusinessMonth()}-01T00:00:00.000Z`);
 
 const MAX_OVER_RECEIPT_TOLERANCE = new Prisma.Decimal("0.10");
 // Legacy receipt and reversal change GOOD only; HOLD and REJECT stay untouched (spec §7).

@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll, afterEach } from "bun:test";
+import { describe, test, expect, beforeAll, beforeEach, afterEach } from "bun:test";
+import { addPeriodMonths, currentPeriodMonth as businessMonth } from "@erp/shared/lib/period-month";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -59,12 +60,57 @@ describe("GET /api/app/inventory/rm/stock", () => {
 });
 
 describe("GET /api/app/inventory/rm/stock/summary", () => {
+    const SUMMARY = "/api/app/inventory/rm/stock/summary";
+    // Months come from the Jakarta business month, never literal (T06).
+    const monthAt = (offset: number) => addPeriodMonths(businessMonth(), offset);
+    type SummaryBody = { data: { items: { months: { period_month: string }[] }[] }; code?: string };
+
+    beforeEach(async () => {
+        await prisma.rawMaterial.create({
+            data: {
+                barcode: "RT-RSTK-SUM", slug: "rt-rstk-sum", name: "Route Summary RM",
+                raw_mat_category: { connectOrCreate: { where: { slug: "rt-rstk-rmcat" }, create: { slug: "rt-rstk-rmcat", name: "RT-RstkRMCat" } } },
+                unit: { connectOrCreate: { where: { slug: "kg" }, create: { slug: "kg", name: "KG" } } },
+            },
+        });
+    });
+
+    test("401 without token", async () => {
+        expect((await app.request(SUMMARY)).status).toBe(401);
+    });
+
+    test("403 without inventory:rm-stock:read", async () => {
+        expect((await app.request(SUMMARY, { headers: auth(noPermToken) })).status).toBe(403);
+    });
+
     test("200 returns summary", async () => {
-        const res = await app.request("/api/app/inventory/rm/stock/summary", { headers: auth(superToken) });
+        const res = await app.request(SUMMARY, { headers: auth(superToken) });
         expect(res.status).toBe(200);
         const body = await res.json() as { data: { items: unknown[]; total: number; page: number; take: number } };
         expect(Array.isArray(body.data.items)).toBe(true);
         expect(typeof body.data.total).toBe("number");
+    });
+
+    test("200 with a range returns exactly those months, ascending", async () => {
+        const res = await app.request(`${SUMMARY}?search=RT-RSTK-SUM&period_month=${monthAt(-2)}&period_month_to=${monthAt(0)}`, { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = await res.json() as SummaryBody;
+        expect(body.data.items[0]!.months.map((m) => m.period_month)).toEqual([monthAt(-2), monthAt(-1), monthAt(0)]);
+    });
+
+    test("422 for a malformed period_month", async () => {
+        const res = await app.request(`${SUMMARY}?period_month=2026-13`, { headers: auth(superToken) });
+        expect(res.status).toBe(422);
+    });
+
+    test("400 when period_month is after period_month_to", async () => {
+        const res = await app.request(`${SUMMARY}?period_month=${monthAt(0)}&period_month_to=${monthAt(-2)}`, { headers: auth(superToken) });
+        expect(res.status).toBe(400);
+    });
+
+    test("400 for a range above 12 months", async () => {
+        const res = await app.request(`${SUMMARY}?period_month=${monthAt(-12)}&period_month_to=${monthAt(0)}`, { headers: auth(superToken) });
+        expect(res.status).toBe(400);
     });
 });
 
