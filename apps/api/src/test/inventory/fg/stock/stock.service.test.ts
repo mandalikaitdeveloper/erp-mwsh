@@ -344,6 +344,40 @@ describe("stockService.adjust", () => {
         expect(Number(mov.qty_after)).toBe(15);
     });
 
+    describe("Asia/Jakarta business month (#140)", () => {
+        afterEach(() => { setSystemTime(); });
+
+        // 00:30 WIB on the 1st of the next month is still the last day of this month in UTC.
+        const freezeAtJakartaMonthStart = (): string => {
+            const next = addPeriodMonths(businessMonth(), 1);
+            setSystemTime(new Date(`${next}-01T00:30:00+07:00`));
+            return next;
+        };
+        const adjustAt = (period?: string) =>
+            stockService.adjust(
+                { fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Jakarta", period_month: period, idempotency_key: crypto.randomUUID() },
+                ACTOR_USER,
+            );
+
+        test("stores the default period in the Jakarta month when UTC is still the previous month", async () => {
+            const jakartaMonth = freezeAtJakartaMonthStart();
+
+            const result = await adjustAt();
+
+            expect(result.period_month).toBe(jakartaMonth);
+            const stock = await prisma.fGStock.findFirstOrThrow({ where: { fg_id: fgId, location_id: locId } });
+            expect(stock.period_month).toEqual(new Date(`${jakartaMonth}-01T00:00:00.000Z`));
+        });
+
+        test("keeps the 6-month window from the Jakarta month: -6 passes, -7 and +1 fail", async () => {
+            const jakartaMonth = freezeAtJakartaMonthStart();
+
+            await expect(adjustAt(addPeriodMonths(jakartaMonth, -6))).resolves.toMatchObject({ replayed: false });
+            await expect(adjustAt(addPeriodMonths(jakartaMonth, -7))).rejects.toMatchObject({ statusCode: 400 });
+            await expect(adjustAt(addPeriodMonths(jakartaMonth, 1))).rejects.toMatchObject({ statusCode: 400 });
+        });
+    });
+
     test("updates FGStock on subsequent IN", async () => {
         await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
         const result = await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Second", idempotency_key: crypto.randomUUID() }, ACTOR_USER);

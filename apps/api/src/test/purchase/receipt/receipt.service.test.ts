@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { detail as purchaseOrderDetailService } from "../../../modules/application/purchase/po/po.service.js";
@@ -891,6 +891,55 @@ describe("reversal behavior", () => {
       where: { id: reversalItem.stock_movement_id! },
     });
     expect(movement.period_month).toEqual(currentTestPeriod());
+  });
+
+  describe("Asia/Jakarta business month (#140)", () => {
+    afterEach(() => { setSystemTime(); });
+
+    // 00:30 WIB on the 1st of the next month is still the last day of this month in UTC.
+    const freezeAtJakartaMonthStart = (period: Date): Date => {
+      const nextMonth = new Date(Date.UTC(period.getUTCFullYear(), period.getUTCMonth() + 1, 1));
+      setSystemTime(new Date(Date.UTC(period.getUTCFullYear(), period.getUTCMonth() + 1, 0, 17, 30)));
+      return nextMonth;
+    };
+
+    test("posts the reversal in the Jakarta month when UTC is still the previous month", async () => {
+      const fixture = await seedReceivedPo();
+      const jakartaMonth = freezeAtJakartaMonthStart(currentTestPeriod());
+
+      const result = await receiptService.reverseReceipt(fixture.receipt_slug, {
+        expected_version: fixture.po_version,
+        idempotency_key: crypto.randomUUID(),
+        receipt_item_slug: fixture.receipt_item_slug,
+        reason: "Koreksi batas bulan Jakarta",
+      }, ACTOR);
+
+      const reversalItem = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { receipt: { slug: result.slug } } });
+      const movement = await prisma.stockMovement.findUniqueOrThrow({ where: { id: reversalItem.stock_movement_id! } });
+      expect(movement.period_month).toEqual(jakartaMonth);
+    });
+
+    test("keeps the 6-month correction window counted from the Jakarta month", async () => {
+      const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+      const realMonth = currentTestPeriod();
+      freezeAtJakartaMonthStart(realMonth);
+      const receive = (period: Date) => receiptService.createReceipt(fixture.po_slug, {
+        expected_version: 1,
+        idempotency_key: crypto.randomUUID(),
+        warehouse_slug: fixture.warehouse_slug,
+        receipt_date: period,
+        items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 1 }],
+        notes: null,
+      }, ACTOR);
+      const monthsBackFromJakarta = (months: number) =>
+        new Date(Date.UTC(realMonth.getUTCFullYear(), realMonth.getUTCMonth() + 1 - months, 1));
+
+      await expect(receive(monthsBackFromJakarta(7))).rejects.toMatchObject({
+        statusCode: 400,
+        code: "PURCHASE_RECEIPT_DATE_OUTSIDE_CORRECTION_WINDOW",
+      });
+      await expect(receive(monthsBackFromJakarta(6))).resolves.toBeDefined();
+    });
   });
 });
 

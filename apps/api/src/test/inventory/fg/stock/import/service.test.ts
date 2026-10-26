@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach, setSystemTime } from "bun:test";
+import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
@@ -256,6 +257,56 @@ describe("stockImportService.execute", () => {
 
     await redisClient.del(`${PREFIX}:lock:${importId}`);
     await ImportCacheService.remove(PREFIX, importId);
+  });
+});
+
+describe("stockImportService.execute — Asia/Jakarta correction window (#140)", () => {
+  afterEach(() => { setSystemTime(); });
+
+  const seedPreview = async (): Promise<string> => {
+    const importId = crypto.randomUUID();
+    const payload: ResponseFGStockImportPreviewDTO = {
+      import_id: importId,
+      total: 1,
+      valid: 1,
+      invalid: 0,
+      createdAt: Date.now(),
+      rows: [{ code: "STKIMP-FG-001", location: "stkimp-wh-fg", condition: "GOOD", qty: 10, errors: [] }],
+    };
+    await ImportCacheService.save(PREFIX, importId, payload, ACTOR);
+    return importId;
+  };
+  const release = async (importId: string) => {
+    await redisClient.del(`${PREFIX}:lock:${importId}`);
+    await ImportCacheService.remove(PREFIX, importId);
+  };
+  // 00:30 WIB on the 1st of the next month is still the last day of this month in UTC.
+  const freezeAtJakartaMonthStart = (): string => {
+    const real = currentPeriodMonth();
+    setSystemTime(new Date(`${addPeriodMonths(real, 1)}-01T00:30:00+07:00`));
+    return addPeriodMonths(real, 1);
+  };
+
+  test("accepts the Jakarta month and 6 months back, rejects 7 months back", async () => {
+    const jakartaMonth = freezeAtJakartaMonthStart();
+
+    for (const period of [jakartaMonth, addPeriodMonths(jakartaMonth, -6)]) {
+      const importId = await seedPreview();
+      await expect(importService.execute(importId, ACTOR, period)).resolves.toMatchObject({ state: "queued" });
+      await release(importId);
+    }
+
+    await expect(
+      importService.execute(await seedPreview(), ACTOR, addPeriodMonths(jakartaMonth, -7)),
+    ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("jangkauan koreksi") });
+  });
+
+  test("rejects the month after the Jakarta month", async () => {
+    const jakartaMonth = freezeAtJakartaMonthStart();
+
+    await expect(
+      importService.execute(await seedPreview(), ACTOR, addPeriodMonths(jakartaMonth, 1)),
+    ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("jangkauan koreksi") });
   });
 });
 
