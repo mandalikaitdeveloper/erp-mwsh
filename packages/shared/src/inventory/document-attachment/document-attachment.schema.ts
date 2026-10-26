@@ -10,6 +10,8 @@ import { StockReasonSchema, StockSlugSchema } from "../stock-condition/stock-con
 // Same limits as the term-document attachments (contract §10).
 export const DOCUMENT_ATTACHMENT_MAX_BYTES = PURCHASE_TERM_DOCUMENT_MAX_BYTES;
 export const DOCUMENT_ATTACHMENT_MAX_ACTIVE = PURCHASE_TERM_DOCUMENT_MAX_ACTIVE;
+// Every row of one document, deleted ones included: bounds upload and delete churn (#136).
+export const DOCUMENT_ATTACHMENT_MAX_TOTAL = DOCUMENT_ATTACHMENT_MAX_ACTIVE * 3;
 export const DOCUMENT_ATTACHMENT_MIME_TYPES = PURCHASE_TERM_DOCUMENT_MIME_TYPES;
 
 // Base request for upload (multipart: title, expected_version, idempotency_key) and
