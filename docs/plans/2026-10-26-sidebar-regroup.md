@@ -116,7 +116,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `2` (Step-by-step; user 2026-10-26, plan approved with A1–A3)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: Claude Code (`claude-opus-5-5`), this session
@@ -130,8 +130,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo`
 - Contract SHA: `n/a` (no contract lock)
 - Fork SHA: `n/a` (one worktree)
-- Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Base commit: `a5f3cd07` (last commit before the approval record)
+- Environment per track: fe = Vitest only (`test:logic`, `test:ui`); no Postgres, no Redis, no API port
 
 ## Ledger
 
