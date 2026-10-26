@@ -55,7 +55,9 @@ see N4), dark mode.
   `pg_advisory_xact_lock` inside the posting transaction; the lock lives until commit, after the
   stock row locks. Fix (N2): table `stock_document_sequences` (`document_type` enum
   `StockDocumentSequenceType { RJF, RJR }`, `period_key VarChar(6)`, `next_value Int`,
-  `updated_at`, PK `(document_type, period_key)`, CHECK `next_value BETWEEN 1 AND 100000`), the
+  `updated_at`, PK `(document_type, period_key)`, CHECK `next_value BETWEEN 1 AND 100000`;
+  the allocator's `WHERE next_value <= 99999` keeps the stored value inside the CHECK, so the
+  last number of a month is `99999` and the next call gets the domain error, PLAN r1 F1), the
   `purchase_document_sequences` pattern (`schema.prisma:1512-1520`,
   `purchase.coverage.shared.ts:215-227`). The number is allocated in its own short transaction
   that commits before the posting transaction starts, so no stock lock waits on it. A failed
@@ -103,10 +105,10 @@ see N4), dark mode.
 | T6 | fe | api-client | `apps/web/src/features/rbac/division/division.{service,queries}.ts`, `use.division.ts`, `apps/web/src/test/rbac/division.service.test.ts`, `rbac.queries.test.ts`, `use.rbac.test.tsx` | `frontend-api-client`, `frontend-testing` | FA02, FD05, FD10, FQ01, FQ07 | tests fail first: `list({ visibility: "hidden" })` exact call; `divisionQueries.hidden()` key `[...RBAC_KEYS.division, "hidden"]`; `useActionDivision().show` sends `action=show` and invalidates `DIVISION_DEPENDENTS`; then `bun run --cwd apps/web test:logic src/test/rbac` passes | T4 |
 | T7 | fe | ui | `apps/web/src/features/rbac/division/components/hidden-division-list.tsx`, `org-chart-panel.tsx`, `apps/web/src/test/rbac/hidden-division-list.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FU01, FU04, FU08, FS01, FQ02, FQ04 | UI test fails first: hidden rows render with a "Tampilkan" button only for `system:division:manage`; click calls `show(id)`; empty state "Tidak ada Divisi tersembunyi"; then `bun run --cwd apps/web test:ui src/test/rbac` passes | T6 |
 | T8 | contract | migration | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_stock_document_sequences/migration.sql` | `backend-database` | D01, D02, D13 | `bunx prisma migrate dev --create-only --name stock_document_sequences`; SQL reviewed: CHECK constraint and the backfill `INSERT … SELECT` per type and month from `stock_condition_documents` added by hand, no `DROP`; `migrate deploy` on dev and `_test`; `bunx prisma generate`; `bun run --cwd apps/api test:migration` | – |
-| T9 | be | service | `apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts`, `apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts` | `backend-database`, `backend-testing` | D04, D08, D14, S10, T01, T07 | tests fail first: the next number continues after the backfilled max of the month; 10 parallel `create` calls get 10 distinct consecutive numbers (ST-06 extended); a posting that fails after allocation leaves a gap and the next call takes the next value; `pg_locks` shows no advisory lock during `create`; then `cd apps/api && NODE_ENV=test bun test --serial src/test/inventory/fg/stock/reject` passes | T8 |
+| T9 | be | service | `apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts`, `apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts` | `backend-database`, `backend-testing` | D04, D08, D14, S10, T01, T07, T08 | tests fail first: the next number continues after the backfilled max of the month; 10 parallel `create` calls get 10 distinct consecutive numbers (ST-06 extended); 5 parallel `create` calls with one `idempotency_key` post once and the others replay (`replayed: true`); a posting that fails after allocation leaves a gap and the next call takes the next value; a sequence row at `99999` allocates `99999` and the next call throws `STOCK_DOCUMENT_SEQUENCE_EXHAUSTED` (409); `pg_locks` shows no advisory lock during `create`; then `cd apps/api && NODE_ENV=test bun test --serial src/test/inventory/fg/stock/reject` passes | T8 |
 | T10 | contract | migration + shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_stock_attachment_object_purged/migration.sql`, `packages/shared/src/inventory/document-attachment/document-attachment.schema.ts`, `document-attachment.schema.test.ts` | `backend-database`, `backend-endpoint` | D01, D02, H01 | `migrate dev --create-only --name stock_attachment_object_purged` (column + index, no `DROP`); deploy dev and `_test`; `generate`; `test:migration`; `cd packages/shared && bun test src/inventory/document-attachment` fails first on `DOCUMENT_ATTACHMENT_MAX_TOTAL === 90`; `bun run --cwd packages/shared gate` | T8 |
 | T11 | be | service | `apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts`, `apps/api/src/test/inventory/fg/stock/reject/reject.service.test.ts` | `backend-security-review`, `backend-testing` | S19, E01, T01, T11 | test fails first: a document with 60 tombstones and 30 active rows → upload 400 `DOCUMENT_ATTACHMENT_TOTAL_REACHED`; 89 rows → upload passes; download of a tombstoned attachment → 404 (N3); then the reject suite passes | T10 |
-| T12 | be | jobs | `apps/api/src/config/queue.ts`, `apps/api/src/config/env.ts`, `apps/api/.env.example`, `apps/api/src/queues/stock-attachment-purge.{queue,processor}.ts`, `apps/api/src/worker.ts`, `apps/api/src/test/queues/stock-attachment-purge.test.ts` | `backend-jobs`, `backend-testing` | J01, J03, J05, J07, J09, T04 | test fails first: tombstones older than the retention get `deleteObject` (spyOn) and `object_purged_at`; newer and active rows untouched; a failing `deleteObject` leaves the row for the next run; a held lock skips the run; then `cd apps/api && NODE_ENV=test bun test --serial src/test/queues/stock-attachment-purge.test.ts` passes; `bun run --cwd apps/api typecheck` | T10 |
+| T12 | be | jobs | `apps/api/src/config/queue.ts`, `apps/api/src/config/env.ts`, `apps/api/.env.example`, `apps/api/src/queues/stock-attachment-purge.{queue,processor}.ts`, `apps/api/src/worker.ts`, `apps/api/src/test/queues/stock-attachment-purge.test.ts` | `backend-jobs`, `backend-testing` | J01, J03, J05, J07, J09, T04 | test fails first: tombstones older than the retention get `deleteObject` (spyOn) and `object_purged_at`; newer and active rows untouched; a failing `deleteObject` leaves the row for the next run; a held lock skips the run; a run stops after 200 rows (N6); then `cd apps/api && NODE_ENV=test bun test --serial src/test/queues/stock-attachment-purge.test.ts` passes; `bun run --cwd apps/api typecheck` | T10 |
 | T13 | docs | docs | `apps/api/docs/application/rbac/division/README.md`, `apps/api/docs/application/inventory/fg/stock/reject/`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `apps/api/docs/DATABASE.md`, `README.md` (env var), this plan's ledger | `module-documentation` | – | `visibility` query, the sequence table, the total cap, the purge job and env documented; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T5, T9, T11, T12 |
 | T14 | docs | design | `docs/modules/rbac/`, `docs/modules/purchase/` (approval section), this plan §B addendum | `feature-design`, `module-documentation`, `feature-plan` | – | module docs approved by the user; §B task rows added with `REQUIRED SKILL` and `Verification`; PLAN review of §B (cap per Execution Context) | T13 |
 
@@ -118,15 +120,25 @@ Notes (only decisions a skill template cannot show):
   not show through. `org-chart-canvas.tsx:86` `min-h-[420px]` is out of scope (it is not a
   DataTable); mention it in the PR.
 - N2: Allocation order in `create` and `reverse`: (1) replay check, (2)
-  `prisma.$transaction` A: `INSERT … ON CONFLICT DO UPDATE … WHERE next_value <= 100000
-  RETURNING next_value - 1`, exhausted → `ConflictError("Nomor dokumen bulanan sudah habis",
-  "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED")`; (3) `prisma.$transaction` B: the existing posting with
+  `prisma.$transaction` A: `INSERT … VALUES (type, period, 2, …) ON CONFLICT DO UPDATE SET
+  next_value = next_value + 1 WHERE stock_document_sequences.next_value <= 99999 RETURNING
+  next_value - 1`; no row → `ConflictError("Nomor dokumen bulanan sudah habis",
+  "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED")` (T9 tests the allocation of `99999` and the error on
+  the call after it); (3) `prisma.$transaction` B: the existing posting with
   the number from A; `reverse` keeps its document `FOR UPDATE` as the first lock of B. The
   idempotency replay inside B stays: a replay found there returns the stored document and the
   number from A becomes a gap. `nextDocumentNumber` and its advisory lock are removed.
   Backfill SQL: `INSERT INTO stock_document_sequences SELECT type, substr(document_number, 5, 6),
   max(substr(document_number, 12)::int) + 1, now() AT TIME ZONE 'UTC' FROM stock_condition_documents
   … GROUP BY 1, 2` for `RJF` and `RJR` (R010).
+  Rollout (PLAN r1 F2): an old API instance that still runs the advisory-lock allocator reads
+  `max(document_number) + 1`, which can equal the number a new instance took from the sequence
+  before its posting committed. The `document_number @unique` constraint then fails one
+  posting. Deploy order: stop the API and the worker, `prisma migrate deploy`, start the new
+  build; never run both builds at once. T13 writes this order into the reject README and the
+  PR body. Residual risk after the deploy: none; the old allocator no longer exists.
+- N6: Purge batch bound (PLAN r1 coverage note): one run handles at most 200 tombstones
+  (`take: 200`, oldest first) and logs the count; the next daily run continues.
 - N3: Download path. `reject.route.ts` GET download reads the attachment by slug; T11 asserts
   the tombstoned row returns 404 before the purge job exists, so a purged object is never
   presigned. If the current code returns 200 for a tombstone, T11 fixes it (`deleted_at: null`
@@ -187,3 +199,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| review-PLAN-r1 | – | codex:gpt-6-luna | e75c2f0a → (next) | `codex exec -s read-only -m gpt-6-luna` | REVISE, 2 medium | `docs/reviews/2026-10-26-open-issues-batch-2-plan-r1.md`; F1 and F2 accepted and fixed in N2 |
