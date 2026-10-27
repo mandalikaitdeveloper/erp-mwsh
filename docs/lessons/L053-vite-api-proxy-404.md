@@ -9,7 +9,7 @@ The login page of a worktree web dev server showed "Auth request gagal (500)". `
 
 ## Cause
 
-With `VITE_API_URL` empty, the browser calls `/api` on the web origin. The `server.proxy` block in `apps/web/vite.config.ts` does not serve that call. The request reaches the app router and gets a 404 [Likely: nitro dev handler]. The running API also listened on IPv6 only and allowed one CORS origin (`CORS_ORIGINS` in its `.env`).
+With `VITE_API_URL` empty, the browser calls `/api` on the web origin (`apps/web/src/lib/ssr.ts:17,22`). The `server.proxy` block in `apps/web/vite.config.ts` does not serve that call. The request reaches the app router and gets a 404 [Likely: nitro dev handler]. The running API also listened on IPv6 only and allowed one CORS origin (`CORS_ORIGINS` in its `.env`).
 
 ## Rule
 
