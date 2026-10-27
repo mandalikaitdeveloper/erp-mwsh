@@ -26,16 +26,19 @@ Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Verifikasi browse
 
 ## Dispositions
 
-- F1 — **valid, open; fix pending the user decision.** The SBR-18 status claims a browser pass for a precondition that
+- F1 — **valid; fixed (user decision 2026-10-27), fix-only round 9 checks it.** The SBR-18 status claims a browser pass for a precondition that
   the browser did not run. The Developer (System) session bypasses every key. Author note: the restored test "shows
   Channel Issuance child only with channel-manage permission" filters with that key alone. The ledger row `verify | N8
   browser` names the Developer session correctly. Proposed fix: state in SBR-18 that the browser did not run this
   permission set, and name the Developer check separately, like SBR-10 to SBR-14.
+  Fix: SBR-18 now says "browser not run for this permission set" and names the Developer check as a separate
+  super-admin check. The N8 recheck line now limits that session to SBR-01 and SBR-02 and corrects the viewport to
+  1024x2700, the value of the ledger row `verify | N8 browser`.
 
 | Stage | Round | Reviewed commit | Verdict | Later changes |
 |---|---|---|---|---|
 | CODE (user decision) | 7 | `f67fcab8` | APPROVED | `86f4e460` record; N8 `2a9500dd` code, `9da34045` docs |
-| CODE (user decision) | 8 | `9da34045` | REVISE (F1 medium, open) | none yet |
+| CODE (user decision) | 8 | `9da34045` | REVISE (F1 medium, fixed) | `2f63da5f` record and L054; `a16a1a3d` ledger; F1 fix |
 
 Merge note: `POLICY.md` → Manual merge rule item 3 needs the PR head to be an approved commit, or later commits that
 only add review records and ledger rows. The last APPROVED round is r7 at `f67fcab8`; N8 came after it. Without a
