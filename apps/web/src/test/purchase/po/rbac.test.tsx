@@ -221,21 +221,22 @@ describe("Purchase PO detail — action visibility by permission", () => {
 
 describe("Purchase PO routes — beforeLoad guard", () => {
     test("forecast:rm:read alone never substitutes for a PO category read on the list route", () => {
-        expectDashboardRedirect(() =>
-            PurchaseOrderListRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
-            ),
-        );
+        expect(() =>
+            PurchaseOrderListRoute.options.beforeLoad?.({
+                ...routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })),
+                search: {},
+            } as never),
+        ).toThrowError(/Permission required/);
     });
 
-    test("category list routes open with the PO category read alone — no supplier master prerequisite", () => {
+    test("legacy category list routes redirect to /purchase/po (AC2)", () => {
         for (const route of [LocalDraftRoute, LocalLifecycleRoute]) {
-            expect(route.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
-            )).toBe(true);
-            expect(() => route.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.supplier.read] })) as never,
-            )).toThrowError(/Permission required: purchase:po:local:read/);
+            try {
+                route.options.beforeLoad?.({ search: {} } as never);
+                expect.fail("Expected redirect");
+            } catch (error) {
+                expect(isRedirect(error)).toBe(true);
+            }
         }
     });
 });

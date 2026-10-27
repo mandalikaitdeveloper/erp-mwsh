@@ -27,16 +27,21 @@ describe("purchase PO server-safe redirect helper", () => {
     });
 
     it.each([
-        [FragranceCandidatesRoute, "/purchase/draft/fragrance"],
-        [ImportCandidatesRoute, "/purchase/draft/import"],
-        [LocalCandidatesRoute, "/purchase/draft/local"],
-    ])("preserves literal legacy candidate redirect", (route, target) => {
+        [FragranceCandidatesRoute, "FRAGRANCE"],
+        [ImportCandidatesRoute, "IMPORT"],
+        [LocalCandidatesRoute, "LOCAL"],
+    ])("redirects legacy candidate route to /purchase/po with category %s and status DRAFT (AC2)", (route, category) => {
         try {
-            route.options.beforeLoad?.({} as never);
+            route.options.beforeLoad?.({ search: { search: "wo-1" } } as never);
             expect.fail("Expected redirect");
         } catch (error) {
             expect(isRedirect(error)).toBe(true);
-            expect(error).toMatchObject({ options: { to: target } });
+            expect(error).toMatchObject({
+                options: {
+                    to: "/purchase/po",
+                    search: { search: "wo-1", category, status: "DRAFT" },
+                },
+            });
         }
     });
 });
