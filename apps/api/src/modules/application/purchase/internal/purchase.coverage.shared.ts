@@ -212,8 +212,12 @@ export function summarizeSupplierCoverage(rows: readonly SupplierCoverageRow[]):
  * Monthly Purchase receipt number (RCV-YYYYMM-0001) from the shared document sequence, for receipts
  * that QC Incoming posts. The sequence row lock serializes the number inside the caller's transaction.
  */
+/** YYYYMM key of a document sequence, from the UTC month of the given date. */
+export const purchasePeriodKey = (date: Date): string =>
+    `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+
 export async function nextPurchaseReceiptNumber(db: SupplierCoverageDb, period: Date): Promise<string> {
-    const periodKey = `${period.getUTCFullYear()}${String(period.getUTCMonth() + 1).padStart(2, "0")}`;
+    const periodKey = purchasePeriodKey(period);
     const [row] = await db.$queryRaw<Array<{ sequence_value: number }>>`
         INSERT INTO purchase_document_sequences (document_type, period_key, next_value, updated_at)
         VALUES ('RECEIPT', ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')

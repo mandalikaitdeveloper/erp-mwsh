@@ -101,15 +101,18 @@ export const purchaseOrderCategoriesForAction = (
     (Object.keys(PURCHASE_ORDER_PERMISSIONS) as PurchaseOrderCategoryDTO[])
         .filter((category) => user.is_system || user.perms.includes(PURCHASE_ORDER_PERMISSIONS[category][action]));
 
+/** Supplier filter of one PO category: fragrance by flag, the others by source. */
+export const supplierCategoryFilter = (
+    category: PurchaseOrderCategoryDTO,
+): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } =>
+    category === "FRAGRANCE"
+        ? { is_fragrance: true }
+        : { is_fragrance: false, source: category === "IMPORT" ? "IMPORT" : "LOCAL" };
+
 export const supplierCategoryWhere = (
     categories: readonly PurchaseOrderCategoryDTO[],
 ): Prisma.SupplierWhereInput => ({
-    OR: categories.map((category): Prisma.SupplierWhereInput =>
-        category === "FRAGRANCE"
-            ? { is_fragrance: true }
-            : category === "IMPORT"
-              ? { is_fragrance: false, source: "IMPORT" }
-              : { is_fragrance: false, source: "LOCAL" }),
+    OR: categories.map((category): Prisma.SupplierWhereInput => supplierCategoryFilter(category)),
 });
 
 export type PurchaseOrderStatusActive = Extract<

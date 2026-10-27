@@ -17,7 +17,7 @@ import type {
 } from "./candidates.schema.js";
 import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import * as poService from "../po.service.js";
-import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryFilter } from "../../internal/purchase-order.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, saveCorrectionWithClient } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
 import type { RequestUser } from "../../../../../types/index.js";
@@ -45,13 +45,7 @@ const assertCategoryPermission = (
   source: category === "IMPORT" ? "IMPORT" : "LOCAL",
 }, action);
 
-const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } => {
-  switch (category) {
-    case "FRAGRANCE": return { is_fragrance: true };
-    case "LOCAL": return { is_fragrance: false, source: "LOCAL" };
-    case "IMPORT": return { is_fragrance: false, source: "IMPORT" };
-  }
-};
+const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } => supplierCategoryFilter(category);
 
 export const listCandidates = async (
   category: CandidateCategory,

@@ -10,10 +10,9 @@ import { canDecide, lockDecisionParties } from "../../../../../lib/rbac/approval
 import { DIVISION_TREE, takeSharedLock } from "../../../../../lib/rbac/locks.js";
 import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, assertCommitmentPreconditions, assertPoDateIsNotInClosedMonth, assertFgDestinationItems } from "../po.service.js";
+import { purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
 import { findMasterRate, isApprovalRateStale, jakartaDay, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
 
-const formatPeriodKey = (date: Date): string =>
-    `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 const transitionDraftPurchaseOrder = async (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
@@ -210,7 +209,7 @@ export const approvePurchaseOrder = async (
             where: { po_item: { po_id: po.id } },
             include: { work_order: true, po_item: { include: { rm: { select: { slug: true } } } } },
         });
-        const periodKey = formatPeriodKey(po.po_date);
+        const periodKey = purchasePeriodKey(po.po_date);
         const poNumber = formatPurchaseDocumentNumber(
             "PO",
             periodKey,

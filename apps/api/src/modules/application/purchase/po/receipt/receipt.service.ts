@@ -1,4 +1,5 @@
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
+import { nextPurchaseReceiptNumber } from "../../internal/purchase.coverage.shared.js";
 import {
   Prisma,
   type PrismaClient,
@@ -523,33 +524,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     };
   });
 
-  const periodKey = `${receiptPeriod.getUTCFullYear()}${String(
-    receiptPeriod.getUTCMonth() + 1,
-  ).padStart(2, "0")}`;
-
-  const sequenceRows = await tx.$queryRaw<Array<{ sequence_value: number }>>`
-    INSERT INTO purchase_document_sequences (
-      document_type, period_key, next_value, updated_at
-    )
-    VALUES ('RECEIPT', ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')
-    ON CONFLICT (document_type, period_key)
-    DO UPDATE SET
-      next_value = purchase_document_sequences.next_value + 1,
-      updated_at = NOW() AT TIME ZONE 'UTC'
-    WHERE purchase_document_sequences.next_value <= 9999
-    RETURNING next_value - 1 AS sequence_value
-  `;
-
-  if (!sequenceRows[0]) {
-    throw new ConflictError(
-      "Nomor receipt bulanan sudah habis",
-      "PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED",
-    );
-  }
-
-  const receiptNumber = `RCV-${periodKey}-${String(
-    sequenceRows[0].sequence_value,
-  ).padStart(4, "0")}`;
+  const receiptNumber = await nextPurchaseReceiptNumber(tx, receiptPeriod);
   const resultingVersion = Number(data.expected_version) + 1;
   const receipt = await tx.purchaseReceipt.create({
     data: {
@@ -991,28 +966,7 @@ const postReversalTransaction = async (
       AND stock.period_month > ${reversalPeriod}
   `;
 
-  const reversalPeriodKey = `${reversalPeriod.getUTCFullYear()}${String(
-    reversalPeriod.getUTCMonth() + 1,
-  ).padStart(2, "0")}`;
-  const reversalSequence = await tx.$queryRaw<Array<{ sequence_value: number }>>`
-    INSERT INTO purchase_document_sequences (
-      document_type, period_key, next_value, updated_at
-    ) VALUES ('RECEIPT', ${reversalPeriodKey}, 2, NOW() AT TIME ZONE 'UTC')
-    ON CONFLICT (document_type, period_key)
-    DO UPDATE SET next_value = purchase_document_sequences.next_value + 1,
-                  updated_at = NOW() AT TIME ZONE 'UTC'
-    WHERE purchase_document_sequences.next_value <= 9999
-    RETURNING next_value - 1 AS sequence_value
-  `;
-  if (!reversalSequence[0]) {
-    throw new ConflictError(
-      "Nomor receipt bulanan sudah habis",
-      "PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED",
-    );
-  }
-  const reversalNumber = `RCV-${reversalPeriodKey}-${String(
-    reversalSequence[0].sequence_value,
-  ).padStart(4, "0")}`;
+  const reversalNumber = await nextPurchaseReceiptNumber(tx, reversalPeriod);
   const reversalSlug = `receipt-${crypto.randomUUID()}`;
   const reversalItemSlug = `receipt-item-${crypto.randomUUID()}`;
 
