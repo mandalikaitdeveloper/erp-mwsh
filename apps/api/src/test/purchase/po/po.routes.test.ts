@@ -181,6 +181,12 @@ describe("purchase PO approval inbox route", () => {
     });
 });
 
+describe("purchase discrepancy report removal", () => {
+    test("GET /api/app/purchase/discrepancy is gone (AC7)", async () => {
+        expect((await app.request("/api/app/purchase/discrepancy", { headers: auth(readToken) })).status).toBe(404);
+    });
+});
+
 describe("purchase PO route auth matrix", () => {
     test("retired supplier-options endpoint is an authenticated 404 tombstone", async () => {
         expect((await app.request("/api/app/purchase/po/supplier-options?category=LOCAL")).status).toBe(401);

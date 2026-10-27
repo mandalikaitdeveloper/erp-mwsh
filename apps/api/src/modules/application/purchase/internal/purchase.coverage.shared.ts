@@ -6,7 +6,7 @@ import {
     type PurchaseOrderCoverageStatus,
 } from "./purchase.coverage.utils.js";
 
-// One supplier coverage reader for Purchase, QC, discrepancy, and forecast open-PO (contract §11).
+// One supplier coverage reader for Purchase, QC, and forecast open-PO (contract §11).
 // Receipts and count corrections are aggregated separately per PO item before any join,
 // so two receipt items and two corrections never multiply each other.
 

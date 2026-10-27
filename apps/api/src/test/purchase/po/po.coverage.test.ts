@@ -8,7 +8,6 @@ import {
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
 import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
-import { listPurchaseOrderDiscrepancies } from "../../../modules/application/purchase/discrepancy/discrepancy.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupReceiptFixtures, seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixtures.js";
 import {
@@ -124,7 +123,7 @@ const receive = async (po: OrderedPoFixture, qty: number, version: number, itemI
 };
 
 describe("loadSupplierCoverage and Purchase readers (DB)", () => {
-    test("count correction -2 reopens 2 on status, detail, list, open lines, and discrepancy", async () => {
+    test("count correction -2 reopens 2 on status, detail, list, and open lines", async () => {
         const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
         const { response, target } = await receive(po, 100, 1);
         expect((await poService.detail(po.po_slug, SYSTEM)).status).toBe("RECEIVED");
@@ -167,11 +166,6 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
         const lines = await poService.listLines({ search: po.po_number, status: "RECEIVED" }, SYSTEM);
         expect(lines.items[0]?.line.open_qty).toBe(2);
         expect(lines.items[0]?.line.net_received_qty).toBe(98);
-
-        const discrepancies = await listPurchaseOrderDiscrepancies({ page: 1, take: 25, sort_by: "missing_value_idr", sort_order: "desc" }, SYSTEM);
-        const discrepancy = discrepancies.items.find((item) => item.po_slug === po.po_slug);
-        expect(discrepancy?.missing_qty).toBe(2);
-        expect(discrepancy?.net_received_qty).toBe(98);
     });
 
     test("two receipt items with two corrections are aggregated before the join", async () => {
