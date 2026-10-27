@@ -75,3 +75,10 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | – | claude:opus-5.5 | d607ff69 | `bun run test src/test/purchase src/test/qc` | 0 | 689 pass, 0 fail |
+| build | T1 | claude:opus-5.5 | d607ff69 → c5f4cd03 | RED: `po.correction.test.ts -t bounded` (61 vs 90, 51 vs 80 queries); GREEN: `bun run test src/test/purchase/po` | 1 → 0 | 491 pass; tsc exit 0; no lesson (fixture `manual_qty` slip, one step) |
+| build | T2 | claude:opus-5.5 | c5f4cd03 → 72c80c6a | `bun run test src/test/purchase/receipt/receipt.routes.test.ts` | 0 | 17 pass; characterization; mutation check fails it (L009); no lesson (envelope `code` slip, one step) |
+| build | T3 | claude:opus-5.5 | 72c80c6a → 4b85bb53 | RED: SEC-QC-03 (2 fail); GREEN: `bun run test src/test/purchase src/test/qc`, arch, tsc | 1 → 0 | 664 pass; arch 23 pass; removed tests mapped in commit; QC cancelled-line test added (N3); no lesson |
+| docs | T4 | claude:opus-5.5 | 4b85bb53 → b6e4ccda | links and FU rows | 0 | FU1–FU3 done; FU2 decision |
+| verify | T5 | claude:opus-5.5 | b6e4ccda | `check:bun`; `apps/api gate`; `apps/api test`; `check:parity` | 0 | 4162 pass, 0 fail; parity 0 |
+| security | – | claude:opus-5.5 | b6e4ccda | `backend-security-review` | 0 | `docs/reviews/2026-10-27-purchase-followups-be-security.md` (no finding) |
