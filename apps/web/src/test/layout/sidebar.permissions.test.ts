@@ -68,7 +68,7 @@ const GATED = [
     "Manajemen User",
     "Log Aktivitas",
 ] as const;
-const UNGATED = ["Dashboard", "Kurs Valuta", "Akun Saya"] as const;
+const UNGATED = ["Dashboard", "Kurs Valuta"] as const;
 
 it("Sales and BARDAT view navigation is independent from upload grants", () => {
     const readerGroups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.salesRead]));
@@ -92,7 +92,6 @@ describe("sidebar permission filtering", () => {
             "QC Incoming",
             "Inventory",
             "Outlet and Sales",
-            "Personal",
             "Administrasi",
         ]);
         expect(SIDEBAR_GROUPS[0]?.items.map((item) => item.title)).toEqual(["Dashboard"]);
@@ -106,7 +105,6 @@ describe("sidebar permission filtering", () => {
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
-            Personal: ["Akun Saya"],
             Administrasi: ["Manajemen User", "Struktur Organisasi", "Integrasi API", "Log Aktivitas"],
         };
         for (const [label, titles] of Object.entries(topLevel)) {
@@ -137,6 +135,20 @@ describe("sidebar permission filtering", () => {
                 }
             }
         }
+    });
+
+    it("keeps own-account pages out of the sidebar; the profile menu holds them", () => {
+        expect(SIDEBAR_GROUPS.some((group) => group.label === "Personal")).toBe(false);
+        expect(itemsOf(SIDEBAR_GROUPS, "Akun Saya")).toHaveLength(0);
+        const urls: string[] = [];
+        const walk = (items: SidebarItemConfig[]) => {
+            for (const item of items) {
+                if (item.url) urls.push(item.url);
+                if (item.items) walk(item.items);
+            }
+        };
+        SIDEBAR_GROUPS.forEach((group) => walk(group.items));
+        expect(urls.filter((url) => url.startsWith("/me"))).toEqual([]);
     });
 
     it("gives every top-level item its own icon for the collapsed rail", () => {
@@ -188,7 +200,7 @@ describe("sidebar permission filtering", () => {
     it("hides every gated section for a user with no permissions (staff)", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([]));
         const titles = titlesOf(groups);
-        expect(labelsOf(groups)).toEqual([undefined, "Data master", "Personal"]);
+        expect(labelsOf(groups)).toEqual([undefined, "Data master"]);
         for (const t of GATED) expect(titles.has(t), `${t} should be hidden`).toBe(false);
         // Sections without a permission key stay visible until BE adds keys.
         for (const t of UNGATED) expect(titles.has(t), `${t} should be visible`).toBe(true);
@@ -232,8 +244,8 @@ describe("sidebar permission filtering", () => {
 
     it("keeps the FG branch predicate: an inventory:fg-stock:write-only user sees no Inventory group", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.fgStockWrite]));
-        expect(labelsOf(groups)).toEqual([undefined, "Data master", "Personal"]);
-        expect([...titlesOf(groups)].sort()).toEqual(["Akun Saya", "Daftar Alamat", "Dashboard", "Kurs Valuta", "Profil & Password"]);
+        expect(labelsOf(groups)).toEqual([undefined, "Data master"]);
+        expect([...titlesOf(groups)].sort()).toEqual(["Dashboard", "Kurs Valuta"]);
     });
 
     it("shows the RM master list in Data master without exposing Inventory operations", () => {

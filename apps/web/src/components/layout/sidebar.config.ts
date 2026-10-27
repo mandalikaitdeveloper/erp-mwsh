@@ -9,8 +9,6 @@ import {
   TruckElectric,
   Store,
   History,
-  MapPin,
-  User,
   ClipboardList,
   PackageSearch,
   FileEdit,
@@ -556,19 +554,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
     ],
   },
-  {
-    label: "Personal",
-    items: [
-      {
-        title: "Akun Saya",
-        icon: User,
-        items: [
-          { title: "Profil & Password", url: "/me", icon: User },
-          { title: "Daftar Alamat", url: "/me/address", icon: MapPin },
-        ],
-      },
-    ],
-  },
+  // Own-account pages (Profil Saya, Daftar Alamat) live in the profile menu
+  // (`account-menu-items.tsx`), not in a sidebar group (DS-L06).
   {
     label: "Administrasi",
     items: [
