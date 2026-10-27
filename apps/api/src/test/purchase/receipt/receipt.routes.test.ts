@@ -27,6 +27,8 @@ const json = (t: string) => ({ ...auth(t), "content-type": "application/json" })
 afterEach(async () => {
   await cleanupQcIncoming();
   await cleanupReceiptFixtures();
+  await prisma.loggingActivity.deleteMany({ where: { email: "receipt-route-other@test.local" } });
+  await prisma.account.deleteMany({ where: { email: "receipt-route-other@test.local" } });
 });
 
 beforeAll(async () => {
@@ -254,8 +256,14 @@ describe("receipt route lifecycle", () => {
   test("a reversal key replays across actors only with the reverse key and the same body", async () => {
     const fixture = await seedReceivedPo();
     const otherActor = "receipt-route-other@test.local";
-    const otherToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:reverse"], is_system: false, email: otherActor });
-    const otherNoKeyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:receive"], is_system: false, email: otherActor });
+    const staffRole = await prisma.role.findUniqueOrThrow({ where: { slug: "staff" } });
+    // A second ACTIVE account: requireActive reads the account by token sub, so the actor id differs too.
+    const other = await prisma.account.create({
+      data: { email: otherActor, password: "dummy-not-used-in-token-tests", status: "ACTIVE", role_id: staffRole.id },
+    });
+    expect(other.id).not.toBe(TEST_STAFF_ID);
+    const otherToken = await encryptAccess({ sub: other.id, role: "staff", perms: ["purchase:po:local:reverse"], is_system: false, email: otherActor });
+    const otherNoKeyToken = await encryptAccess({ sub: other.id, role: "staff", perms: ["purchase:po:local:receive"], is_system: false, email: otherActor });
     const body = {
       expected_version: fixture.po_version,
       idempotency_key: crypto.randomUUID(),
@@ -383,6 +391,44 @@ describe("receipt route lifecycle", () => {
     // The seeded receipt writes no activity; neither replay writes one.
     expect(activityCountAfterFirst).toBe(activityCountBefore);
     expect(activityCountAfterRetry).toBe(activityCountAfterFirst);
+  });
+
+  // A pre-cutover key with another body is a conflict, not a new receipt and not QC_RECEIPT_REQUIRED.
+  test("a receipt key reused with a changed quantity or version returns 409 and changes nothing", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const idempotencyKey = crypto.randomUUID();
+    const body = {
+      expected_version: fixture.version,
+      idempotency_key: idempotencyKey,
+      receipt_date: new Date().toISOString(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
+      notes: null,
+    };
+    await seedLegacyReceipt(fixture, [{ item_index: 0, qty: 5 }], {
+      actor: ACTOR, idempotency_key: idempotencyKey, request_hash: legacyReceiptRequestHash(fixture.po_slug, body),
+    });
+    const before = {
+      po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id }, select: { status: true, version: true } }),
+      receipts: await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } }),
+      activity: await prisma.loggingActivity.count({ where: { email: ACTOR } }),
+    };
+    const post = (payload: object) => app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
+      method: "POST", headers: json(receiptCreateToken), body: JSON.stringify(payload),
+    });
+
+    for (const changed of [
+      { ...body, items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 6 }] },
+      { ...body, expected_version: fixture.version + 1 },
+    ]) {
+      const response = await post(changed);
+      expect(response.status).toBe(409);
+      expect((await response.json() as { code: string }).code).toBe("PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT");
+    }
+    expect({
+      po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id }, select: { status: true, version: true } }),
+      receipts: await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } }),
+      activity: await prisma.loggingActivity.count({ where: { email: ACTOR } }),
+    }).toEqual(before);
   });
 
 });

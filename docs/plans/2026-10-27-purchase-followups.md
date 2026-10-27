@@ -82,3 +82,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | docs | T4 | claude:opus-5.5 | 4b85bb53 → b6e4ccda | links and FU rows | 0 | FU1–FU3 done; FU2 decision |
 | verify | T5 | claude:opus-5.5 | b6e4ccda | `check:bun`; `apps/api gate`; `apps/api test`; `check:parity` | 0 | 4162 pass, 0 fail; parity 0 |
 | security | – | claude:opus-5.5 | b6e4ccda | `backend-security-review` | 0 | `docs/reviews/2026-10-27-purchase-followups-be-security.md` (no finding) |
+| review | CODE r1 | codex:gpt-6.1-sol | 7f7f540f | `codex exec -s read-only` | 0 | REVISE: F1 medium, F2 medium, F3 low, all accepted (`docs/reviews/2026-10-27-purchase-followups-code-branch-r1.md`) |
+| fix | r1 F1–F3 | claude:opus-5.5 | 7f7f540f → (this commit) | `bun run test src/test/purchase/receipt`; tsc; mutation checks | 0 | 32 pass; tsc exit 0; both mutations fail the tests; no lesson (test-gap findings, one step) |
