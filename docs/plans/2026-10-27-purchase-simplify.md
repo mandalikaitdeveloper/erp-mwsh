@@ -49,7 +49,7 @@ Notes:
 | integration | orchestrator (this session) | `refactor/purchase-simplify`, after the tracks merge into it (never `main`) | nothing; runs T15 only | everything |
 | contract | claude:opus-5.5 (this session) | `refactor/purchase-simplify` | `packages/shared/src/purchase/` | `apps/` |
 | be | claude:opus-5.5 (this session) | `refactor/purchase-simplify-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/lib/idempotency.ts`, `apps/api/src/test/purchase/`, `apps/api/src/test/lib/idempotency.test.ts`, `apps/api/src/test/arch/receipt-legacy-writer.arch.test.ts`, `apps/api/src/test/qc/incoming/{incoming.count.test.ts,incoming.fixture.ts,incoming.service.test.ts}` | `apps/web/`, `packages/`, `apps/api/src/modules/application/qc/` |
-| fe | agy:gemini-pro | `refactor/purchase-simplify-fe` | `apps/web/src/features/purchase/`, `apps/web/src/app/(application)/purchase/`, `apps/web/src/test/purchase/`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/components/layout/sidebar.config.ts` (Purchase block only), `apps/web/src/features/qc/incoming/use.incoming.ts` (discrepancy lines only), `apps/web/src/test/qc/qc.render.tsx` (discrepancy mock only) | `apps/api/`, `packages/` |
+| fe | agy:gemini-3.8-flash-high (T9–T12), claude:sonnet medium (T13 + checkpoint; user, 2026-10-27) | `refactor/purchase-simplify-fe` | `apps/web/src/features/purchase/`, `apps/web/src/app/(application)/purchase/`, `apps/web/src/test/purchase/`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/components/layout/sidebar.config.ts` (Purchase block only), `apps/web/src/features/qc/incoming/use.incoming.ts` (discrepancy lines only), `apps/web/src/test/qc/qc.render.tsx` (discrepancy mock only) | `apps/api/`, `packages/` |
 | docs | orchestrator (this session) | `refactor/purchase-simplify`, after the tracks merge into it (never `main`) | `docs/modules/purchase/`, `docs/prd/README.md`, Postman collection, `docs/testing/purchase-simplify-fe-uit.md`, `docs/App/purchase/` (one cross-link line), the ledger | `apps/*/src/`, `packages/` |
 
 ## Execution Context
@@ -60,16 +60,16 @@ Notes:
 - Doc author: claude:opus-5.5 (this session)
 - Doc reviewer: codex:gpt-6-luna, effort medium
 - Main executor (contract + be): claude:opus-5.5 (this session)
-- Parallel executors: fe = agy:gemini-pro, worker allow-list flags only (no broader permission)
+- Parallel executors: fe = agy:gemini-3.8-flash-high with `--dangerously-skip-permissions` (user approval 2026-10-27, fe worktree only) for T9–T12; then claude:sonnet effort medium, `--max-budget-usd 25`, `CLAUDE_WORKER_TOOLS` (user change 2026-10-27) for T13 and the checkpoint
 - Code reviewer: codex:gpt-6-luna, effort medium
 - Review cap: 3
 - Finish: stop before push
 - GitHub tracking: no
 - Team mode: solo
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Contract SHA: d8f8919b
+- Fork SHA (track worktrees start here): d8f8919b
+- Base commit: b258dfe3
+- Environment per track: be = dev `flamboyan_ps_be`, test `flamboyan_ps_be_test`, REDIS_DB 3 (dev) / 4 (test), `../ERP-FLAMBOYAN-purchase-simplify-be`; fe = Vitest only, no database, `../ERP-FLAMBOYAN-purchase-simplify-fe`
 
 ## Ledger
 
@@ -82,3 +82,18 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | PLAN r1 | – | codex:gpt-6-luna medium | 912246e1 | `codex exec -s read-only` | 0 | REVISE, 4 medium 1 low; `docs/reviews/2026-10-27-purchase-simplify-plan-r1.md` |
 | PLAN r2 | – | codex:gpt-6-luna medium | 457b1d9f | `codex exec -s read-only` | 0 | REVISE, 1 medium (T14/T15 order); `docs/reviews/2026-10-27-purchase-simplify-plan-r2.md` |
 | PLAN r3 | – | codex:gpt-6-luna medium | see r3 record | `codex exec -s read-only` | 0 | REVISE, 1 medium (T15 order); cap reached; user decided: T15 before and after CODE review; `docs/reviews/2026-10-27-purchase-simplify-plan-r3.md` |
+| probe | – | agy:gemini-3.8-flash-high, codex:gpt-6-luna | – | O3 worker and reviewer smoke probes | 0 | both pass (AGY with `--dangerously-skip-permissions`; codex write refused) |
+| contract | T1 | claude:opus-5.5 | b258dfe3 → d8f8919b | `bun run --cwd packages/shared gate` | 0 | 955 pass; unused DTO types kept (R005) |
+| be | T7 | claude:opus-5.5 | d8f8919b → 58f3de66 | `bun test --serial src/test/purchase src/test/qc src/test/arch` | 0 | 698 pass; AC7 404 test mutation-checked |
+| be | T2 | claude:opus-5.5 | 58f3de66 → 18e150a7 | same | 0 | 676 + 22 arch pass |
+| be | T3 | claude:opus-5.5 | 18e150a7 → 5ee0b1e0 | same + auth matrix | 0 | 688 pass; 403 mutation-checked |
+| be | T4 | claude:opus-5.5 | 5ee0b1e0 → 899bbcc3 | `idempotency.test.ts` RED → GREEN; receipt + candidates | 0 | 127 pass |
+| be | T5 | claude:opus-5.5 | 899bbcc3 → 36e665eb | purchase + qc + lib | 0 | 692 pass |
+| be | T6 (reduced) | claude:opus-5.5 | 36e665eb → 4e344435 | po.routes | 0 | stubs removed; legacy writer kept (user decision 2026-10-27) |
+| be | T8 | claude:opus-5.5 | 4e344435 → 6034e6e9 | purchase + qc + lib | 0 | 692 pass |
+| be | security | claude:opus-5.5 | 6034e6e9 → cd7b7c75 | backend-security-review | – | PASS, 1 low (F1 legacy writer follow-up) |
+| fe | T9–T12 | agy:gemini-3.8-flash-high | d8f8919b → edfdc979 | worker checks (report not delivered) | – | stopped at T13 on user executor change; WIP stashed |
+| fe | probe | claude:sonnet medium | – | O3 worker smoke probe | 0 | pass |
+| fe | T13 | claude:sonnet medium | edfdc979 → 0252c821 | `test:ui src/test/purchase`; `test:ui src/test/qc` | 0 | 276 + 23 pass; AGY stash reviewed and completed |
+| fe | security | claude:sonnet medium | 0252c821 → db0425e5 | frontend-security-review; `check:security` | 0 | PASS, no findings |
+| fe | fix (orchestrator) | claude:opus-5.5 | db0425e5 → see git log | `vitest sidebar.permissions.test.ts` | 0 | 44 pass; file had no owner in the plan; orchestrator edit disclosed, covered by whole-branch CODE review |
