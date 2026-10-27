@@ -14,7 +14,6 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
 const reverseReceiptMock = vi.fn();
 vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
-    create: vi.fn(),
     reverse: (...args: unknown[]) => reverseReceiptMock(...args),
 }));
 

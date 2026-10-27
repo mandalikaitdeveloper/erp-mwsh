@@ -56,7 +56,6 @@ vi.mock("jotai", async (importOriginal) => {
 
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
 import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
-import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
 import { Route as LocalDraftRoute } from "@/app/(application)/purchase/draft/local/index";
 import { Route as LocalLifecycleRoute } from "@/app/(application)/purchase/po/local/index";
 import { PurchaseOrderAuthReadyGuard, PurchaseOrderCapabilityGuard } from "@/features/purchase/po/po-capability-guard";
@@ -225,14 +224,6 @@ describe("Purchase PO routes — beforeLoad guard", () => {
         expectDashboardRedirect(() =>
             PurchaseOrderListRoute.options.beforeLoad?.(
                 routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
-            ),
-        );
-    });
-
-    test("the legacy generic create route always redirects to category Draft navigation", () => {
-        expectDashboardRedirect(() =>
-            PurchaseOrderCreateRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
             ),
         );
     });

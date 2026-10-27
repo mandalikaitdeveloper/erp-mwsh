@@ -22,7 +22,6 @@ import {
   ShieldCheck,
   PlugZap,
   ShoppingCart,
-  BookOpen,
   CheckCircle2,
   type LucideIcon,
   Logs,
@@ -463,17 +462,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: CheckCircle2,
             perm: anyPurchaseApprovePermission(),
           },
-
-          // {
-          //   title: "Laporan Selisih Terima",
-          //   url: "/purchase/discrepancy",
-          //   icon: ClipboardList,
-          //   perm: [
-          //     PERMISSIONS.purchase.fragranceRead,
-          //     PERMISSIONS.purchase.importRead,
-          //     PERMISSIONS.purchase.localRead,
-          //   ],
-          // },
           {
             title: "Purchase Draft",
             icon: FileEdit,
@@ -547,16 +535,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/master/charge-category",
             icon: Receipt,
             perm: PERMISSIONS.master.chargeCategoryRead,
-          },
-          {
-            title: "Panduan Purchase",
-            url: "/purchase/docs",
-            icon: BookOpen,
-            perm: [
-              PERMISSIONS.purchase.fragranceRead,
-              PERMISSIONS.purchase.importRead,
-              PERMISSIONS.purchase.localRead,
-            ],
           },
         ],
       },

@@ -2,7 +2,6 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
-import { discrepancyKeys } from "@/features/purchase/discrepancy/discrepancy.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
@@ -13,8 +12,8 @@ import { useQCMutation } from "./qc-mutation";
 // The hook owns idempotency_key (see useQCMutation); callers send the rest of the body.
 type Vars<T> = Omit<T, "idempotency_key">;
 
-// Allocation, receipt, and count change the PO: detail, list, open lines, discrepancy, and RM planning (contract §13).
-const PURCHASE_KEYS = [purchasePoKeys.all, discrepancyKeys.all, candidatesKeys.all, forecastRmKeys.all];
+// Allocation, receipt, and count change the PO: detail, list, open lines, and RM planning (contract §13).
+const PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all];
 const own = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
 
 // enabled false (a closed picker dialog) sends no request.

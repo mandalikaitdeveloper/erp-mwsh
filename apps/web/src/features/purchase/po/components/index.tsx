@@ -27,7 +27,6 @@ import { purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permi
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 
 export { PurchaseOrderDetailPage } from "./po-detail-page";
-export { PurchaseOrderEditPage } from "./po-edit";
 
 const LIST_COPY = {
     draft: {

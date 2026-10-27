@@ -10,9 +10,7 @@ import { Route as LocalDraftRoute } from "@/app/(application)/purchase/draft/loc
 import { Route as FragranceOpenRoute } from "@/app/(application)/purchase/po/fragrance/index";
 import { Route as ImportOpenRoute } from "@/app/(application)/purchase/po/import/index";
 import { Route as LocalOpenRoute } from "@/app/(application)/purchase/po/local/index";
-import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
 import { Route as PurchaseOrderDetailRoute } from "@/app/(application)/purchase/po/$slug/index";
-import { Route as PurchaseOrderEditRoute } from "@/app/(application)/purchase/po/$slug/edit";
 import { Route as PurchaseOrderApprovalsRoute } from "@/app/(application)/purchase/po/approvals/index";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -125,19 +123,6 @@ describe("purchase PO route guards", () => {
         }
     });
 
-    it("legacy generic create route redirects because creation lives on category Draft pages", () => {
-        expectDashboardRedirect(() =>
-            PurchaseOrderCreateRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
-            ),
-        );
-        expectDashboardRedirect(() =>
-            PurchaseOrderCreateRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.importWrite] })) as never,
-            ),
-        );
-    });
-
     it("detail route requires a PO category read and nothing else", () => {
         expectPermissionDenied(() =>
             PurchaseOrderDetailRoute.options.beforeLoad?.(
@@ -152,24 +137,6 @@ describe("purchase PO route guards", () => {
         expect(PurchaseOrderDetailRoute.options.beforeLoad?.(
             routeContext(makeUser({ permissions: [PERMISSIONS.purchase.fragranceRead] })) as never,
         )).toBe(true);
-    });
-
-    it("edit route permits metadata lookup on a complete read bundle and checks draft dependencies afterward", () => {
-        expectPermissionDenied(() =>
-            PurchaseOrderEditRoute.options.beforeLoad?.(
-                routeContext(makeUser()) as never,
-            ),
-        );
-        expectPermissionDenied(() =>
-            PurchaseOrderEditRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localWrite] })) as never,
-            ),
-        );
-        expect(() =>
-            PurchaseOrderEditRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read] })) as never,
-            ),
-        ).not.toThrow();
     });
 
     it("preserves an approver-only inbox without granting the generic PO list", () => {

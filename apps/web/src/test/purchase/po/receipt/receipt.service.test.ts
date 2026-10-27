@@ -26,54 +26,6 @@ const receipt = {
 describe("purchaseReceiptService", () => {
     beforeEach(() => apiFetchMock.mockReset());
 
-    test("create() POSTs to /purchase/po/:slug/receipts", async () => {
-        apiFetchMock.mockResolvedValue(receipt as never);
-        await receiptService.create("po-a", {
-            expected_version: 1,
-            idempotency_key: crypto.randomUUID(),
-            receipt_date: "2026-08-11T00:00:00.000Z",
-            items: [{ po_item_slug: "item-1", qty: 5 }],
-        });
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/po-a/receipts",
-            expect.objectContaining({ method: "POST", json: expect.any(Object) }),
-        );
-    });
-
-    test("create() parses the shared response schema", async () => {
-        apiFetchMock.mockResolvedValue(receipt as never);
-        const result = await receiptService.create("po-a", {
-            expected_version: 1,
-            idempotency_key: crypto.randomUUID(),
-            receipt_date: "2026-08-11T00:00:00.000Z",
-            items: [{ po_item_slug: "item-1", qty: 5 }],
-        });
-        expect(result.receipt_number).toBe("RCV-202608-0001");
-    });
-
-    test("create() rejects a malformed success payload", async () => {
-        apiFetchMock.mockResolvedValue({ slug: "x" } as never);
-        await expect(receiptService.create("po-a", {
-            expected_version: 1,
-            idempotency_key: crypto.randomUUID(),
-            receipt_date: "2026-08-11T00:00:00.000Z",
-            items: [{ po_item_slug: "item-1", qty: 5 }],
-        })).rejects.toThrow();
-    });
-
-    test("create() never replaces the caller-provided idempotency key", async () => {
-        const key = crypto.randomUUID();
-        apiFetchMock.mockResolvedValue(receipt as never);
-        await receiptService.create("po-a", {
-            expected_version: 1,
-            idempotency_key: key,
-            receipt_date: "2026-08-11T00:00:00.000Z",
-            items: [{ po_item_slug: "item-1", qty: 5 }],
-        });
-        const call = apiFetchMock.mock.calls[0]![1] as { json: { idempotency_key: string } };
-        expect(call.json.idempotency_key).toBe(key);
-    });
-
     test("reverse() POSTs to /purchase/po/receipts/:receipt_slug/reverse", async () => {
         apiFetchMock.mockResolvedValue({ ...receipt, type: "REVERSAL" } as never);
         await receiptService.reverse("receipt-1", {
