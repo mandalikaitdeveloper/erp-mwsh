@@ -24,9 +24,15 @@ Coverage: Membaca AGENTS.md; aturan frontend; DESIGN.md §DS-L06; frontend-code-
 Limitations: Tidak menjalankan git, skrip pembanding, tes, atau gate sesuai instruksi. Hasil gate yang dilaporkan penulis hanya diperiksa sebagai catatan ledger, bukan dijalankan ulang.
 ## Dispositions
 
-- F1 — **accepted as a conflict for the user.** The rename comes from plan assumption A2 (approved 2026-10-26). The user rule of 2026-10-27 allows only icons and grouping to differ from `main`. Author addition: the branch title "Forecast" → "Forecast FG" (A1) is the same kind of change; it is a branch label, not a menu link, so the leaf comparison did not list it. Pending the user decision.
+- F1 — **accepted as a conflict for the user.** The rename comes from plan assumption A2 (approved 2026-10-26). The user rule of 2026-10-27 allows only icons and grouping to differ from `main`. Author addition: the branch title "Forecast" → "Forecast FG" (A1) is the same kind of change; it is a branch label, not a menu link, so the leaf comparison did not list it.
+  **User decision (2026-10-27): keep both titles** ("Channel Issuance" and "Forecast FG", plan A1 and A2) as an
+  exception to the icons-and-grouping-only rule, with no further review round. F1 is closed as accepted by the user.
 
 | Stage | Round | Reviewed commit | Verdict | Later changes |
 |---|---|---|---|---|
 | CODE (fix-only, user decision) | 5 | `832bca71` | APPROVED | `b4414d2c` record; `7acd22ee` icons; `d7fba91e` N6 |
-| CODE (user decision) | 6 | `d7fba91e` | REVISE (F1 medium) | pending user decision |
+| CODE (user decision) | 6 | `d7fba91e` | REVISE (F1 medium, accepted by the user as an exception) | none in code |
+
+Merge note: `POLICY.md` → Manual merge rule item 3 needs the PR head to be an approved commit, or later commits
+that only add review records and ledger rows. The last APPROVED round is r5 at `832bca71`; `7acd22ee` (code) and
+the N6 plan text came after it. Without a later APPROVED round, item 3 fails for this branch.

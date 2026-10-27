@@ -118,6 +118,8 @@ Notes (only decisions a skill template cannot show):
   berbeda per menu", Fast tier, own evidence `docs/reviews/2026-10-27-sidebar-icons-fe-security.md`) is merged into this
   branch by fast-forward. User rule: only icons and grouping differ from `main`; no menu is lost and no menu permission
   changes. The CODE review approval at `832bca71` does not cover `7acd22ee`.
+  Exception (user 2026-10-27, CODE review r6 F1): the titles "Channel Issuance" (A2) and "Forecast FG" (A1) stay,
+  although they are neither icons nor grouping. No further review round (user decision).
 
 ## Ownership
 
@@ -171,3 +173,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | verify | N6 menus and gates | claude:claude-opus-5-5 | `7acd22ee` | three-way comparison of `SIDEBAR_GROUPS` with stubbed imports (`origin/main`, `b4414d2c`, `7acd22ee`; script `/tmp/sidebar-regroup/final-compare/compare.ts`) | 0 | Menus 52 in `main` and 52 in the head, none missing, none new; `perm`, `allOf`, `match` identical for 52 of 52; one title changed (`/inventory/issuance/channels`: Channel → Channel Issuance, A2); effective gate different for 1 (`/master/unit`, security F1, accepted 2026-10-26); `b4414d2c` → `7acd22ee`: 0 non-icon differences, 9 icon changes. No lesson |
 | verify | N6 gate | claude:claude-opus-5-5 | `7acd22ee` | `bun run --cwd apps/web check` (heap 8192); `test:logic`; `test:ui`; `verify-greps.ts`; route tree status; `bun run check:security`; `bun scripts/check-parity.ts --strict`; `bun run check:bun`; `check-commit-msg.ts --range origin/main..HEAD` | 0 | conventions 0 error 1 warn (pre-existing F003); arch 9 tests; tsc clean; logic 251 files 1829 tests; UI 163 files 1198 tests; greps no hit (536 lines); route tree clean; security PASS (19 files); parity 0 error; Bun 1.3.14; 24 subjects ok. No lesson |
 | review-CODE-r6 | branch | codex:gpt-6-luna (medium) | `d7fba91e` | `codex exec -s read-only` on `832bca71..d7fba91e` (extra round by user decision 2026-10-27) | REVISE, 1 medium open | `docs/reviews/2026-10-26-sidebar-regroup-code-branch-r6.md`: F1 medium (title Channel → Channel Issuance breaks the icons-and-grouping-only rule); pending user decision |
+| review-CODE-r6 | branch | claude:claude-opus-5-5 | `a76e01f3` | – | accepted, 0 open | User decision 2026-10-27: keep A1 and A2 titles as an exception; r6 F1 closed without another round (`docs/reviews/2026-10-26-sidebar-regroup-code-branch-r6.md`). POLICY item 3 fails without a later APPROVED round. No lesson |
