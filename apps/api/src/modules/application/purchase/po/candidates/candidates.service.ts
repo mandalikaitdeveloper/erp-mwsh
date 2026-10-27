@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { Prisma } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
@@ -80,7 +80,7 @@ const draftRequestScope = (category: CandidateCategory, actor: RequestUser): str
   `candidate-draft:${category}:${actor.id}`.slice(0, 64);
 const hashDraftRequest = (rmSlug: string, body: RequestPurchaseRmCandidateDraftActionDTO): string => {
   const { idempotency_key: _key, ...payload } = body;
-  return createHash("sha256").update(JSON.stringify({ rm_slug: rmSlug, ...payload })).digest("hex");
+  return hashRequest({ rm_slug: rmSlug, ...payload });
 };
 
 export const addToDraft = async (
@@ -125,7 +125,7 @@ const findDraftRequest = async (key: DraftRequestKey): Promise<{ slug: string; s
     select: { request_hash: true, po: { select: { slug: true, supplier: { select: { is_fragrance: true, source: true } } } } },
   });
   if (!row) return null;
-  if (row.request_hash !== key.hash) throw new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
+  assertSameRequest(row.request_hash, key.hash, "IDEMPOTENCY_CONFLICT");
   return row.po;
 };
 

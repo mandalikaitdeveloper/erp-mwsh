@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import {
   Prisma,
   type PrismaClient,
@@ -133,9 +133,7 @@ const hashReceiptRequest = (
       ),
   };
 
-  return createHash("sha256")
-    .update(JSON.stringify(canonical))
-    .digest("hex");
+  return hashRequest(canonical);
 };
 
 const receiptResponseInclude = Prisma.validator<Prisma.PurchaseReceiptInclude>()({
@@ -214,12 +212,7 @@ const resolveExistingReceipt = async (
   });
 
   if (!existing) return null;
-  if (existing.request_hash !== requestHash) {
-    throw new ConflictError(
-      "Idempotency key sudah digunakan dengan payload berbeda",
-      "PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT",
-    );
-  }
+  assertSameRequest(existing.request_hash, requestHash, "PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT");
 
   return mapReceiptResponse(existing, existing.po_version);
 };
@@ -779,9 +772,7 @@ const hashReversalRequest = (
     reason: data.reason.trim(),
   };
 
-  return createHash("sha256")
-    .update(JSON.stringify(canonical))
-    .digest("hex");
+  return hashRequest(canonical);
 };
 
 type LockedOriginalItem = {
