@@ -7,7 +7,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view | any `purchase:po:<category>:read` | "+ Buat PO" (write key of the tab category) | planned |
+| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (lifecycle tabs only) | any `purchase:po:<category>:read` | "+ Buat PO" (write key of the tab category) | planned |
 | `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | next action + "⋯" menu (BR5) | planned |
 | `/purchase/po/approvals` | Persetujuan PO | any approve key | approve, request correction | implemented (label change only) |
 | `/purchase/po/deleted-drafts` | Draf Terhapus | any read key | – | implemented (label change only) |
@@ -103,7 +103,7 @@ Status labels come from one map in `apps/web/src/features/purchase/po/`.
 
 | Screen | Mode | Page size | `maxPages` | `staleTime` | Decided |
 |---|---|---|---|---|---|
-| `/purchase/po` (Per PO and Per Item) | infinite + virtual | 25 | 10 | 30 s | 2026-10-27, by user |
+| `/purchase/po` (Per PO; Per Item on lifecycle tabs) | infinite + virtual | 25 | 10 | 30 s | 2026-10-27, by user |
 | `/purchase/po/approvals` | paged (unchanged) | 25 | – | 30 s | unchanged |
 
 ## List state in the URL (FD04)
@@ -115,4 +115,4 @@ Status labels come from one map in `apps/web/src/features/purchase/po/`.
 | `search` | search input | empty |
 | `supplier_slug` | supplier filter | all |
 | `po_month`, `po_year` | period filter | all |
-| `view` | "Per PO" / "Per Item" | stored per user (existing) |
+| `view` | "Per PO" / "Per Item"; hidden on tab Draf | stored per user (existing) |

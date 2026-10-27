@@ -57,7 +57,7 @@ Receipt, amend, term-document, and candidates import the shared file instead of 
 | Legacy receipt writer (`createReceipt`, `postLegacyReceipt`, `postReceiptTransaction`, `assertWithinCorrectionWindow`, `reverseReceipt` wrapper) | tests and fixtures only | removed (planned) |
 | 404 stub routes `supplier-options`, `candidates`, `open-lines`, `open/by-rm/:rm_slug` | none | removed (planned) |
 | `derivePurchaseOrderStatus` | test only | removed (planned) |
-| Discrepancy report (route, service, `@erp/shared/purchase/discrepancy`, web feature, tests) | hidden web page; QC invalidation | removed (planned) |
+| Discrepancy report (route, service, `@erp/shared/purchase/discrepancy`, web feature, tests) | hidden web page; QC invalidation; QC-06 assertion | removed (planned) |
 | Unused barrels `packages/shared/src/purchase/{index,receipt/index,approval/index}.ts` and unused exports | none | removed (planned) |
 
 Each removal runs `rg` for the symbol across `apps/` and `packages/` first; a hit outside tests stops the removal.
