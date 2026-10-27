@@ -88,6 +88,7 @@ Codebase findings (`docs/conventions/discovery.md` §5):
 |---|---|---|---|---|---|---|---|
 | T1 | fe | ui | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`, `apps/web/src/test/layout/sidebar-nav.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FS01, FQ04, FQ05, FU01 | Placement tests for the D2 order, the design-note tree, and A1–A2 fail first: `bun run --cwd apps/web test:logic src/test/layout`. Then green, plus `bun run --cwd apps/web test:ui src/test/layout/sidebar-nav.test.tsx`, `bun run --cwd apps/web typecheck`. Every existing permission assertion keeps its intent (N2). A new check: an `inventory:fg-stock:write`-only user sees the same items as before the regroup (no Inventory group; N1). `visual:` sidebar expanded, collapsed, and mobile sheet, for a super-admin and for an `inventory:fg-stock:read`-only user (browser check only after the user says yes) | – |
 | T2 | docs | docs | `docs/DESIGN.md` (Layout section), `docs/design.rules.json`, `.agents/skills/frontend-ui/SKILL.md` (App shell line on `sidebar.config.ts`) | `frontend-ui` | – | `DS-L06` states the grouping rule (N3) in both `DESIGN.md` and `design.rules.json` (`"enforcement": "review"`); the JSON parses; `bun run --cwd apps/web check:arch` passes (it loads the rules file); the skill line cites `DS-L06`; runs before the CODE review | T1 |
+| T3 | docs | docs | `docs/testing/sidebar-regroup-fe-uit.md` | `frontend-testing` | FQ06 | Every case cites an existing test name or a ledger `verify` row; browser status matches the `verify | browser` row; added after the CODE review (N5) | T1, T2 |
 
 Notes (only decisions a skill template cannot show):
 - N1: Every branch keeps its current `perm` list unchanged; the regroup normalizes no branch
@@ -110,13 +111,16 @@ Notes (only decisions a skill template cannot show):
   new rule to get a new `DS-xxx` id, the same entry in `docs/design.rules.json`, and an aligned
   `frontend-ui` skill. T2 therefore adds `DS-L06` to both files and one reference line to
   `.agents/skills/frontend-ui/SKILL.md`. The whole-branch CODE review covers the skill edit.
+- N5 (plan change, user 2026-10-27, after CODE review r4): `branch-finish` §3 needs a UIT document for a change with UI
+  scope. T3 writes `docs/testing/sidebar-regroup-fe-uit.md` from the browser check and the existing tests. A fix-only
+  CODE review round 5 covers it.
 
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | fe | Claude Code (`claude-opus-5-5`), this session | `feature/sidebar-regroup` in `.claude/worktrees/project-onboarding-exploration-699fe6` | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/` | `apps/api/`, `packages/`, `apps/web/src/features/`, `apps/web/src/app/` |
-| docs | plan owner (this session) | `feature/sidebar-regroup`, after T1 | `docs/DESIGN.md`, `docs/design.rules.json`, `.agents/skills/frontend-ui/SKILL.md` (N4), this plan's ledger | `apps/*/src/`, `packages/` |
+| docs | plan owner (this session) | `feature/sidebar-regroup`, after T1 | `docs/DESIGN.md`, `docs/design.rules.json`, `.agents/skills/frontend-ui/SKILL.md` (N4), `docs/testing/sidebar-regroup-fe-uit.md` (N5), this plan's ledger | `apps/*/src/`, `packages/` |
 
 ## Execution Context
 
