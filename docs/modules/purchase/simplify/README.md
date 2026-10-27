@@ -100,7 +100,7 @@ Out of scope:
 | BR4 | An old category URL redirects to `/purchase/po` with the same category, status, and search. | route | implemented |
 | BR5 | The detail header shows at most two primary actions, chosen by status and permission; the other allowed actions are in "⋯". | component | implemented |
 | BR6 | A repeated idempotency key with a different payload returns 409 with one Indonesian message for candidates and receipt. | `src/lib` helper | implemented |
-| BR7 | Each user-facing message thrown by a purchase service is Indonesian; the error `code` does not change. | service | implemented |
+| BR7 | Each user-facing message thrown by a purchase service is Indonesian; the error `code` does not change. Exception: the `Permission required: <key>` 403 text stays, as in the global middleware; the web client tells it apart from the inactive-account 403 by this text (`apps/web/src/lib/api.ts:68`; user decision 2026-10-27). | service | implemented |
 
 ## Acceptance criteria
 
@@ -136,6 +136,16 @@ The change touches money and stock code paths, so it keeps the existing guards.
 | A01 | `po.service.ts` split into `internal/purchase-order.shared.ts` and `po/{approval,payment-term,deleted-draft}/` feature folders | Approved suffixes only; no cross-feature service import |
 | A08 | Idempotency helper in `apps/api/src/lib/idempotency.ts`, business-agnostic | Second use moves to the shared place |
 | D11 | No data deletion; only code and routes are removed | No Prisma model changes |
+
+## Follow-ups
+
+Found in the CODE review of 2026-10-27. Each existed before this change; this change only moved the code (user decision 2026-10-27: separate issues).
+
+| ID | Item | Where |
+|---|---|---|
+| FU1 | Approval updates each PO item with one query (`Promise.all` over items) and each correction outcome with one query (D09) | `po/approval/approval.service.ts` (was `po.service.ts:2980`) |
+| FU2 | Receipt idempotency is unique per PO and key, not per actor (S11); a fix needs a migration | `prisma/schema.prisma:1479`, `po/receipt/receipt.service.ts` |
+| FU3 | Delete the legacy receipt writer after the receipt fixtures seed through QC incoming (T6 reduced) | `po/receipt/receipt.service.ts`, `src/test/purchase/receipt/receipt.fixtures.ts` |
 
 ## Open questions
 

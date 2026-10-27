@@ -10,7 +10,7 @@ code. PO business behavior does not change (BR1).
 - Screens: one list `/purchase/po` with category and status tabs, infinite + virtual
   ([ui.md](../modules/purchase/simplify/ui.md)); detail header with the next action and "⋯" (BR5); one term list.
 - Removed: discrepancy report (user decision: QC owns it), "Panduan Purchase", create/edit
-  routes, legacy receipt writer, 404 stubs, unused exports ([flow.md#removed](../modules/purchase/simplify/flow.md#removed)).
+  routes, 404 stubs, unused barrels. The legacy receipt writer stays as a test fixture (T6 reduced, user decision 2026-10-27) ([flow.md#removed](../modules/purchase/simplify/flow.md#removed)).
 - Backend: `po.service.ts` split, one helper per duplicate, `src/lib/idempotency.ts`,
   Indonesian service messages ([flow.md#service-split](../modules/purchase/simplify/flow.md#service-split)).
 - Data: no Prisma change; inspected models `PurchaseOrder`, `PurchaseReceipt`, `PurchaseApproval` (flow §6.2 step 1).
@@ -97,3 +97,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fe | T13 | claude:sonnet medium | edfdc979 → 0252c821 | `test:ui src/test/purchase`; `test:ui src/test/qc` | 0 | 276 + 23 pass; AGY stash reviewed and completed |
 | fe | security | claude:sonnet medium | 0252c821 → db0425e5 | frontend-security-review; `check:security` | 0 | PASS, no findings |
 | fe | fix (orchestrator) | claude:opus-5.5 | db0425e5 → see git log | `vitest sidebar.permissions.test.ts` | 0 | 44 pass; file had no owner in the plan; orchestrator edit disclosed, covered by whole-branch CODE review |
+| integration | O7 merge | claude:opus-5.5 | 4e671bfb → c036c85f | `git merge --no-ff` be, fe | 0 | no conflict |
+| docs | T14 | claude:opus-5.5 | c036c85f → 5070058f | `postman:validate` | 0 | UIT written; 2 stub items removed |
+| integration | T15 | claude:opus-5.5 | 5070058f | api test; web gate; test:ui; web build; shared gate; parity --strict; check:security | 0 | 4184 / 1818 / 1184 pass; build ok; PASS. Default-heap `apps/api gate` typecheck OOM; `typecheck:heap` exit 0 |
+| CODE r1 | – | codex:gpt-6-luna medium | 5070058f | 6 slices `codex exec -s read-only` | 0 | 4 REVISE, 2 APPROVED; `docs/reviews/2026-10-27-purchase-simplify-code-r1.md` |
