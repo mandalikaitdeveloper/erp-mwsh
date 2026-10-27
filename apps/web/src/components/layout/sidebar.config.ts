@@ -27,6 +27,15 @@ import {
   Logs,
   Receipt,
   FileText,
+  Tags,
+  Factory,
+  Coins,
+  ClipboardCheck,
+  HandHelping,
+  Container,
+  PackageMinus,
+  PackageOpen,
+  ShoppingBag,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
@@ -77,7 +86,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Daftar Produk",
         url: "/inventory/fg",
-        icon: ClipboardList,
+        icon: Tags,
         perm: PERMISSIONS.inventory.fgRead,
       },
       {
@@ -100,7 +109,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       {
         title: "Suppliers",
-        icon: TruckElectric,
+        icon: Factory,
         perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
         items: [
           {
@@ -135,7 +144,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: Receipt,
         perm: PERMISSIONS.master.chargeCategoryRead,
       },
-      { title: "Kurs Valuta", url: "/master/exchange-rate", icon: TrendingUp },
+      { title: "Kurs Valuta", url: "/master/exchange-rate", icon: Coins },
     ],
   },
   {
@@ -333,7 +342,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Incoming",
         url: "/qc/incoming",
-        icon: TruckElectric,
+        icon: ClipboardCheck,
         perm: PERMISSIONS.qc.incomingRead,
       },
       {
@@ -345,7 +354,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Penyerahan RM",
         url: "/qc/handover",
-        icon: Warehouse,
+        icon: HandHelping,
         perm: PERMISSIONS.qc.handoverRead,
       },
     ],
@@ -383,7 +392,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       {
         title: "Bahan Baku (RM)",
-        icon: Recycle,
+        icon: Container,
         perm: [
           PERMISSIONS.inventory.rmRead,
           PERMISSIONS.inventory.rmStockRead,
@@ -464,7 +473,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       // },
       {
         title: "Issuance",
-        icon: ClipboardList,
+        icon: PackageMinus,
         perm: [
           PERMISSIONS.inventory.fgIssuanceRead,
           PERMISSIONS.inventory.rmIssuanceRead,
@@ -492,12 +501,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Stok Outlet",
         url: "/outlet/stock",
-        icon: Boxes,
+        icon: PackageOpen,
         perm: PERMISSIONS.outlet.stockRead,
       },
       {
         title: "Sales",
-        icon: TrendingUp,
+        icon: ShoppingBag,
         perm: [
           PERMISSIONS.outlet.salesRead,
           PERMISSIONS.outlet.salesUpload,

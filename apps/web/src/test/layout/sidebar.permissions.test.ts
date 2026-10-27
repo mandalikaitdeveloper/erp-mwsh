@@ -139,6 +139,15 @@ describe("sidebar permission filtering", () => {
         }
     });
 
+    it("gives every top-level item its own icon for the collapsed rail", () => {
+        const titlesByIcon = new Map<SidebarItemConfig["icon"], string[]>();
+        for (const item of SIDEBAR_GROUPS.flatMap((group) => group.items)) {
+            expect(item.icon, item.title).toBeDefined();
+            titlesByIcon.set(item.icon, [...(titlesByIcon.get(item.icon) ?? []), item.title ?? ""]);
+        }
+        expect([...titlesByIcon.values()].filter((titles) => titles.length > 1)).toEqual([]);
+    });
+
     it("moves Channel out of Issuance as Channel Issuance in Data master", () => {
         expect(itemsOf(SIDEBAR_GROUPS, "Channel")).toHaveLength(0);
         const dataMaster = groupNamed(SIDEBAR_GROUPS, "Data master");
