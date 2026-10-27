@@ -5,7 +5,9 @@ import { BadRequestError, ConflictError, ValidationError } from "../../../../../
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
 import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
-import { jakartaDay, makeSlug, findMasterRate, resolveApprovalRate, resolveDetail } from "../po.service.js";
+import { jakartaDay, findMasterRate, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
+import { makeSlug } from "../../internal/purchase-order.shared.js";
+import { resolveDetail } from "../po.service.js";
 import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
 import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
 

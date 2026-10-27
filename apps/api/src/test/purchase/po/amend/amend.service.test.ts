@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import {
-    approvePurchaseOrder, cancelPurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, submitPurchaseOrder,
-} from "../../../../modules/application/purchase/po/po.service.js";
+import { approvePurchaseOrder, submitPurchaseOrder } from "../../../../modules/application/purchase/po/approval/approval.service.js";
+import { cancelPurchaseOrder, createDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { payPurchaseOrderPaymentTerm } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 

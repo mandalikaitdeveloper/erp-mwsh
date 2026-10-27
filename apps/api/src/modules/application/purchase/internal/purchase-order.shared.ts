@@ -6,9 +6,10 @@ import type { PurchaseOrderChargeBreakdownDTO, PurchaseOrderChargeInputSchema } 
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
 import { derivePurchaseOrderStatusFromCoverage } from "./purchase.coverage.utils.js";
 import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
+import { randomUUID } from "node:crypto";
 
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
 export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -624,3 +625,85 @@ export const toMoneyNumber = (value: Prisma.Decimal): number => Number(value.toF
 export const toUnitPriceNumber = (value: Prisma.Decimal): number => Number(value.toFixed(UNIT_PRICE_DECIMALS));
 export const toDate = (value: Date | null): Date | null =>
     value ? new Date(value.toISOString()) : null;
+
+const RATE_STALE_MS = 26 * 60 * 60 * 1000; // mirrors exchange-rate.service STALE_THRESHOLD_MS
+// The rate date is a business date: the Asia/Jakarta calendar day of the snapshot (a bootstrap
+// fetch before 07:00 WIB would otherwise land on the previous UTC day).
+const JAKARTA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
+export const jakartaDay = (moment: Date): Date => new Date(`${JAKARTA_DAY.format(moment)}T00:00:00.000Z`);
+export const isApprovalRateStale = (fetchedAt: Date, now: Date = new Date()): boolean =>
+    now.getTime() - fetchedAt.getTime() > RATE_STALE_MS;
+type ApprovalSnapshot = { id: string; fetched_at: Date; usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null };
+// Validity is per currency: another currency being null/0 does not disqualify a snapshot.
+const findLatestSnapshotFor = (
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: Exclude<PurchaseOrderCurrency, "IDR">,
+): Promise<ApprovalSnapshot | null> => {
+    const orderBy = { fetched_at: "desc" as const };
+    switch (currency) {
+        case "USD": return client.exchangeRateHistory.findFirst({ where: { usd_sell: { gt: 0 } }, orderBy });
+        case "CNY": return client.exchangeRateHistory.findFirst({ where: { cny_sell: { gt: 0 } }, orderBy });
+        case "EUR": return client.exchangeRateHistory.findFirst({ where: { eur_sell: { gt: 0 } }, orderBy });
+        case "JPY": return client.exchangeRateHistory.findFirst({ where: { jpy_sell: { gt: 0 } }, orderBy });
+    }
+};
+const snapshotRateFor = (snapshot: ApprovalSnapshot, currency: Exclude<PurchaseOrderCurrency, "IDR">): Prisma.Decimal | null => {
+    switch (currency) {
+        case "USD": return snapshot.usd_sell;
+        case "CNY": return snapshot.cny_sell;
+        case "EUR": return snapshot.eur_sell;
+        case "JPY": return snapshot.jpy_sell;
+    }
+};
+type MasterRate = { rate: Prisma.Decimal; snapshotId: string | null; fetchedAt: Date | null; stale: boolean };
+// Latest master snapshot for the currency; null when master has no positive rate for it.
+export async function findMasterRate(
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: PurchaseOrderCurrency,
+): Promise<MasterRate | null> {
+    if (currency === "IDR") return { rate: new Prisma.Decimal(1), snapshotId: null, fetchedAt: null, stale: false };
+    const snapshot = await findLatestSnapshotFor(client, currency);
+    const rate = snapshot ? snapshotRateFor(snapshot, currency) : null;
+    if (!snapshot || rate === null) return null;
+    return { rate, snapshotId: snapshot.id, fetchedAt: snapshot.fetched_at, stale: isApprovalRateStale(snapshot.fetched_at) };
+}
+// Master rate that a currency amend takes when no negotiated rate is sent.
+export async function resolveApprovalRate(
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: PurchaseOrderCurrency,
+): Promise<MasterRate> {
+    const master = await findMasterRate(client, currency);
+    if (!master) {
+        throw new BadRequestError(`Kurs master ${currency} tidak tersedia, approval tidak bisa dilakukan`, "PURCHASE_EXCHANGE_RATE_UNAVAILABLE");
+    }
+    return master;
+}
+
+export const makeSlug = (prefix: string): string =>
+    `${prefix}-${randomUUID().slice(0, 12)}`;
+export const createChargesAndPaymentTerms = async (
+    tx: Prisma.TransactionClient,
+    poId: string,
+    charges: ResolvedCharge[],
+    terms: ResolvedPaymentTerm[],
+): Promise<void> => {
+    if (charges.length > 0) {
+        await tx.purchaseOrderCharge.createMany({
+            data: charges.map((charge) => ({
+                slug: makeSlug("poc"), po_id: poId, label: charge.label,
+                charge_type: charge.chargeType, percent_value: charge.percentValue,
+                amount: charge.amount, amount_idr: charge.amountIdr, sort_order: charge.sortOrder,
+                category_id: charge.categoryId, treatment: charge.treatment, billed_by: charge.billedBy,
+            })),
+        });
+    }
+    if (terms.length > 0) {
+        await tx.purchaseOrderPaymentTerm.createMany({
+            data: terms.map((term) => ({
+                slug: makeSlug("pot"), po_id: poId, percent_of_total: term.percentOfTotal,
+                due_date: term.dueDate, amount: term.amount, amount_idr: term.amountIdr,
+                sort_order: term.sortOrder,
+            })),
+        });
+    }
+};

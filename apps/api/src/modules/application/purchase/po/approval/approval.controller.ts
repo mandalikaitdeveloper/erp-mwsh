@@ -1,0 +1,43 @@
+import type { Context } from "hono";
+import { sendSuccess } from "../../../../../lib/api.response.js";
+import { getValidated } from "../../../../../lib/validator.js";
+import { logActivity } from "../../../../../lib/activity-logger.js";
+import type { RequestUser } from "../../../../../types/index.js";
+import type { ParamPurchaseOrderDTO } from "../po.schema.js";
+import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "./approval.schema.js";
+import * as approvalService from "./approval.service.js";
+
+type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
+
+export const submitHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderSubmitDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await approvalService.submitPurchaseOrder(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order diajukan untuk approval ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const approveHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderApproveDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await approvalService.approvePurchaseOrder(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order disetujui ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const approvalPreviewHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const data = await approvalService.previewPurchaseOrderApproval(slug, c.get("user"));
+    return sendSuccess(c, data, 200);
+};
+
+export const requestCorrectionHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderCorrectionDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await approvalService.requestPurchaseOrderCorrection(slug, body, actor, actor.email);
+    await logActivity(c, "UPDATE", `Purchase Order diminta koreksi ${slug}`);
+    return sendSuccess(c, data, 200);
+};

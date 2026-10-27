@@ -59,6 +59,12 @@ const endpointAuthCases = [
     { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, destination_warehouse_slug: warehouseSlug, po_date: "2026-09-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "submit", path: () => `/api/app/purchase/po/po-route-detail-a/submit`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
+    { name: "approval-preview", path: () => `/api/app/purchase/po/po-route-detail-a/approval-preview`, method: "GET" as const, denied: () => readToken },
+    { name: "approve", path: () => `/api/app/purchase/po/po-route-detail-a/approve`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
+    { name: "request-correction", path: () => `/api/app/purchase/po/po-route-detail-a/request-correction`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1, note: "Koreksi" }), denied: () => readToken },
+    { name: "pay", path: () => `/api/app/purchase/po/po-route-detail-a/payment-terms/term-a/pay`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
+    { name: "unpay", path: () => `/api/app/purchase/po/po-route-detail-a/payment-terms/term-a/unpay`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1, reason: "Batal bayar" }), denied: () => readToken },
+    { name: "deleted-drafts", path: "/api/app/purchase/po/deleted-drafts", method: "GET" as const, denied: () => noPermToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim" }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
 ] as const;

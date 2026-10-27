@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, spyOn } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
-import { approvePurchaseOrder, createDraft, submitPurchaseOrder } from "../../../../modules/application/purchase/po/po.service.js";
+import { approvePurchaseOrder, submitPurchaseOrder } from "../../../../modules/application/purchase/po/approval/approval.service.js";
+import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 export const ACTOR = "po-termdoc@test.local";
