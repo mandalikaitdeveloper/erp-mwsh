@@ -101,3 +101,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | docs | T14 | claude:opus-5.5 | c036c85f → 5070058f | `postman:validate` | 0 | UIT written; 2 stub items removed |
 | integration | T15 | claude:opus-5.5 | 5070058f | api test; web gate; test:ui; web build; shared gate; parity --strict; check:security | 0 | 4184 / 1818 / 1184 pass; build ok; PASS. Default-heap `apps/api gate` typecheck OOM; `typecheck:heap` exit 0 |
 | CODE r1 | – | codex:gpt-6-luna medium | 5070058f | 6 slices `codex exec -s read-only` | 0 | 4 REVISE, 2 APPROVED; `docs/reviews/2026-10-27-purchase-simplify-code-r1.md` |
+| fe | fix r1 | claude:sonnet medium | 3af50fa5 → 9fb38716 | `apps/web gate`; `test:ui src/test/purchase` | 0 | 6 findings fixed in 4 commits; RED → GREEN for s3a-F1, s3a-F3, s3b-F1; first launch failed (no `git merge` permission), relaunched |
+| fe | fix (orchestrator) | claude:opus-5.5 | 0ba98b4c → b0c60f64 | `test:ui src/test/forecast/rm src/test/purchase` | 0 | 396 pass; forecast dialog reuses the renamed purchase panel; disclosed, reviewed in r2 |
+| CODE r2 | – | codex:gpt-6-luna medium | b0c60f64 | `codex exec -s read-only` on the fix diff | 0 | APPROVED; `docs/reviews/2026-10-27-purchase-simplify-code-r2.md` |
+| integration | T15 rerun | claude:opus-5.5 | b0c60f64 | web gate; test:ui; web build; parity --strict; check:security | 0 | 1818 / 1188 pass; build ok; 0 error; PASS. API suite 4184 pass at 5070058f; no apps/api change after it |
