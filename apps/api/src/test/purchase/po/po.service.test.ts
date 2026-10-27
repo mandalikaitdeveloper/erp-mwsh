@@ -12,6 +12,7 @@ import { assertPurchaseOrderPermission, assertCancellationDistribution, derivePu
 import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../../../modules/application/purchase/internal/purchase-order.mapper.shared.js";
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
+import { seedLegacyReceipt } from "../receipt/receipt.fixtures.js";
 import {
     bulkUpsertRawMaterials,
     bulkUpsertSupplierMaterials,
@@ -286,9 +287,13 @@ const snapshotPurchaseOrder = async (poId: string): Promise<unknown> => {
     });
     return JSON.parse(JSON.stringify(snapshot));
 };
-const receiptService = {
-    createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.createReceipt(slug, data, email, actor),
-    reverseReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.reverseReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.reverseReceipt(slug, data, email, actor),
+const reverseReceipt = async (slug: string, data: receiptServiceModule.ReverseReceiptInput, email: string, actor: RequestUser = systemActor) =>
+    (await receiptServiceModule.reverseReceiptWithReplayInfo(slug, data, email, actor)).data;
+// A direct receipt from before the QC cutover (#179), on a PO created through the service.
+const seedReceiptOn = async (poSlug: string, warehouseId: string, line: { qty: number; missing_qty: number }) => {
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: poSlug }, select: { id: true, items: { select: { id: true, rm_id: true } } } });
+    return seedLegacyReceipt({ po_id: po.id, po_item_ids: [po.items[0]!.id], rm_ids: [po.items[0]!.rm_id], warehouse_id: warehouseId },
+        [{ item_index: 0, ...line }], { actor: ACTOR });
 };
 const localWriteActor = actorWith("purchase:po:local:write", "purchase:po:local:read");
 const fragranceWriteActor = actorWith("purchase:po:fragrance:write", "purchase:po:fragrance:read");
@@ -1772,14 +1777,7 @@ describe("Purchase Order draft lifecycle", () => {
         });
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
-        await receiptService.createReceipt(ordered.slug, {
-            expected_version: ordered.version,
-            idempotency_key: crypto.randomUUID(),
-            warehouse_slug: warehouse.slug,
-            receipt_date: new Date(),
-            items: [{ po_item_slug: ordered.items![0]!.slug, qty: 770, missing_qty: 30 }],
-            notes: null,
-        }, ACTOR);
+        await seedReceiptOn(ordered.slug, warehouse.id, { qty: 770, missing_qty: 30 });
 
         expect(await detail(ordered.slug)).toMatchObject({
             net_received_qty: 770,
@@ -1806,15 +1804,8 @@ describe("Purchase Order draft lifecycle", () => {
         });
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
-        const receipt = await receiptService.createReceipt(ordered.slug, {
-            expected_version: ordered.version,
-            idempotency_key: crypto.randomUUID(),
-            warehouse_slug: warehouse.slug,
-            receipt_date: new Date(),
-            items: [{ po_item_slug: ordered.items![0]!.slug, qty: 770, missing_qty: 30 }],
-            notes: null,
-        }, ACTOR);
-        await receiptService.reverseReceipt(receipt.slug, {
+        const receipt = await seedReceiptOn(ordered.slug, warehouse.id, { qty: 770, missing_qty: 30 });
+        await reverseReceipt(receipt.receipt_slug, {
             expected_version: receipt.po_version,
             idempotency_key: crypto.randomUUID(),
             receipt_item_slug: receipt.items[0]!.slug,
@@ -1842,14 +1833,7 @@ describe("Purchase Order draft lifecycle", () => {
         });
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: ordered.slug }, data: { destination_warehouse_id: warehouse.id } });
-        const receipt = await receiptService.createReceipt(ordered.slug, {
-            expected_version: ordered.version,
-            idempotency_key: crypto.randomUUID(),
-            warehouse_slug: warehouse.slug,
-            receipt_date: new Date(),
-            items: [{ po_item_slug: ordered.items![0]!.slug, qty: 0, missing_qty: 10 }],
-            notes: null,
-        }, ACTOR);
+        const receipt = await seedReceiptOn(ordered.slug, warehouse.id, { qty: 0, missing_qty: 10 });
         await expect(amendPurchaseOrder(ordered.slug, {
             expected_version: receipt.po_version,
             reason: "Tidak dapat mengubah PO selesai",

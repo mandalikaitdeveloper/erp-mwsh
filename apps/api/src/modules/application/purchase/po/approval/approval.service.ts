@@ -197,9 +197,7 @@ export const approvePurchaseOrder = async (
         const master = await findMasterRate(tx, po.currency);
         const masterSnapshotId = master?.snapshotId ?? null;
         const locked = await computeLockedAmounts(tx, po.id, po.exchange_rate);
-        await Promise.all(locked.items.map((item) => tx.purchaseOrderItem.update({
-            where: { id: item.id }, data: lineSnapshot(item.ordered_qty, item.unit_price, po.exchange_rate),
-        })));
+        await writeLineSnapshots(tx, locked.items, po.exchange_rate);
         // Terms are all UNPAID before ORDERED, so replacing them is safe.
         await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
         await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
@@ -300,25 +298,52 @@ async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: stri
             fixed_amount: charge.charge_type === "FIXED" ? toMoneyNumber(charge.amount) : null,
         })),
     };
-    const addressedAt = new Date();
-    // Bounded by the 100-correction contract limit; runs inside the caller's transaction.
-    await Promise.all(open.map((correction) => {
+    const outcomes = open.map((correction) => {
         const target = toCorrectionTarget(correction);
         const previous = correctionScalar(correction.previous_value);
         const suggested = correctionScalar(correction.suggested_value);
         const resolved = target && previous !== null && suggested !== null
             ? resolveCorrectionOutcome({ target, previous_value: previous, suggested_value: suggested }, rows)
             : null;
-        return tx.purchaseApprovalCorrection.update({
-            where: { id: correction.id },
-            data: {
-                status: "ADDRESSED",
-                addressed_at: addressedAt,
-                outcome: resolved?.outcome ?? null,
-                outcome_value: resolved?.outcome_value ?? Prisma.DbNull,
-            },
-        });
-    }));
+        return { id: correction.id, outcome: resolved?.outcome ?? null, outcome_value: resolved?.outcome_value ?? null };
+    });
+    // One statement for every open correction (D09); a null outcome_value stays SQL NULL, as Prisma.DbNull did.
+    await tx.$executeRaw`
+        UPDATE "purchase_approval_corrections" AS "c"
+        SET "status" = 'ADDRESSED'::"PurchaseApprovalCorrectionStatus",
+            "addressed_at" = NOW() AT TIME ZONE 'UTC',
+            "outcome" = "v"."outcome"::"PurchaseApprovalCorrectionOutcome",
+            "outcome_value" = "v"."outcome_value"::jsonb
+        FROM unnest(
+            ${outcomes.map((row) => row.id)}::text[],
+            ${outcomes.map((row) => row.outcome)}::text[],
+            ${outcomes.map((row) => (row.outcome_value === null ? null : JSON.stringify(row.outcome_value)))}::text[]
+        ) AS "v"("id", "outcome", "outcome_value")
+        WHERE "c"."id" = "v"."id"
+    `;
+}
+// Approval locks each line's IDR snapshot at the approved rate in one statement (D09).
+async function writeLineSnapshots(
+    tx: Prisma.TransactionClient,
+    items: Array<{ id: string; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal }>,
+    rate: Prisma.Decimal,
+): Promise<void> {
+    if (items.length === 0) return;
+    const snapshots = items.map((item) => ({ id: item.id, ...lineSnapshot(item.ordered_qty, item.unit_price, rate) }));
+    await tx.$executeRaw`
+        UPDATE "purchase_order_items" AS "i"
+        SET "unit_price_idr" = "v"."unit_price_idr",
+            "line_total" = "v"."line_total",
+            "line_total_idr" = "v"."line_total_idr",
+            "updated_at" = NOW() AT TIME ZONE 'UTC'
+        FROM unnest(
+            ${snapshots.map((row) => row.id)}::text[],
+            ${snapshots.map((row) => row.unit_price_idr.toString())}::numeric[],
+            ${snapshots.map((row) => row.line_total.toString())}::numeric[],
+            ${snapshots.map((row) => row.line_total_idr.toString())}::numeric[]
+        ) AS "v"("id", "unit_price_idr", "line_total", "line_total_idr")
+        WHERE "i"."id" = "v"."id"
+    `;
 }
 const correctionScalar = (value: Prisma.JsonValue): number | string | null =>
     typeof value === "number" || typeof value === "string" ? value : null;

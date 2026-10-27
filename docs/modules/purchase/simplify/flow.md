@@ -54,7 +54,7 @@ Receipt, amend, term-document, and candidates import the shared file instead of 
 
 | Item | Callers today | Status |
 |---|---|---|
-| Legacy receipt writer (`createReceipt`, `postLegacyReceipt`, `postReceiptTransaction`, `reverseReceipt` wrapper) | tests and fixtures only (about 60 tests) | kept; follow-up (user decision 2026-10-27) |
+| Legacy receipt writer (`createReceipt`, `postLegacyReceipt`, `postReceiptTransaction`, `reverseReceipt` wrapper) | tests and fixtures only (about 60 tests) | removed by FU3 (#179); tests seed pre-cutover receipts with `seedLegacyReceipt` |
 | 404 stub routes `supplier-options`, `candidates`, `open-lines`, `open/by-rm/:rm_slug` | none | removed |
 | `derivePurchaseOrderStatus` | `po.service.ts` cancel path | kept (not dead code) |
 | Discrepancy report (route, service, `@erp/shared/purchase/discrepancy`, web feature, tests) | hidden web page; QC invalidation; QC-06 assertion | removed |

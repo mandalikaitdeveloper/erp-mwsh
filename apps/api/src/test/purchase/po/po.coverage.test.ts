@@ -8,9 +8,8 @@ import {
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
 import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
-import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import type { RequestUser } from "../../../types/index.js";
-import { cleanupReceiptFixtures, seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixtures.js";
+import { cleanupReceiptFixtures, seedLegacyReceipt, seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixtures.js";
 import {
     cleanupQcCoverageWarehouses,
     cleanupQcRows,
@@ -102,14 +101,9 @@ describe("derivePurchaseOrderStatusFromCoverage (pure)", () => {
     });
 });
 
-const receive = async (po: OrderedPoFixture, qty: number, version: number, itemIndex = 0) => {
-    const response = await receiptService.createReceipt(po.po_slug, {
-        expected_version: version,
-        idempotency_key: crypto.randomUUID(),
-        receipt_date: new Date(),
-        items: [{ po_item_slug: po.po_item_slugs[itemIndex]!, qty }],
-        notes: null,
-    }, SYSTEM.email, SYSTEM);
+const receive = async (po: OrderedPoFixture, qty: number, itemIndex = 0) => {
+    const seeded = await seedLegacyReceipt(po, [{ item_index: itemIndex, qty }], { actor: SYSTEM.email });
+    const response = { slug: seeded.receipt_slug, po_version: seeded.po_version };
     const receiptItem = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { receipt: { slug: response.slug } } });
     const target: CoverageReceiptTarget = {
         po_id: po.po_id,
@@ -126,7 +120,7 @@ const receive = async (po: OrderedPoFixture, qty: number, version: number, itemI
 describe("loadSupplierCoverage and Purchase readers (DB)", () => {
     test("count correction -2 reopens 2 on status, detail, list, and open lines", async () => {
         const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        const { response, target } = await receive(po, 100, 1);
+        const { target } = await receive(po, 100);
         expect((await poService.detail(po.po_slug, SYSTEM)).status).toBe("RECEIVED");
 
         await seedCountCorrection(target, 98);
@@ -159,7 +153,6 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
         // The receipt keeps its original quantity; the correction is a separate immutable row.
         expect(detail.receipts?.[0]?.items[0]?.qty).toBe(100);
         expect(detail.receipts?.[0]?.items[0]?.count_adjustment_qty).toBe(-2);
-        expect(response.items[0]?.qty).toBe(100);
 
         const list = await poService.list({ search: po.po_number }, SYSTEM);
         expect(list.items.find((item) => item.slug === po.po_slug)?.open_qty).toBe(2);
@@ -171,8 +164,8 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
 
     test("two receipt items with two corrections are aggregated before the join", async () => {
         const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        const first = await receive(po, 60, 1);
-        const second = await receive(po, 40, first.response.po_version);
+        const first = await receive(po, 60);
+        const second = await receive(po, 40);
         await seedCountCorrection(first.target, 58);
         await seedCountCorrection(second.target, 39);
 
@@ -188,7 +181,7 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
 
     test("a reversed count correction restores the coverage once", async () => {
         const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        const { target } = await receive(po, 100, 1);
+        const { target } = await receive(po, 100);
         const seeded = await seedCountCorrection(target, 98);
         await seedCountCorrectionReversal(seeded);
 
@@ -201,7 +194,7 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
 
     test("cancel remainder allows only the reopened shortage", async () => {
         const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        const { target, response } = await receive(po, 100, 1);
+        const { target, response } = await receive(po, 100);
         await seedCountCorrection(target, 98);
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "PARTIALLY_RECEIVED" } });
 
@@ -220,13 +213,7 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
 
     test("legacy missing stays settled coverage and is not used for QC shortages", async () => {
         const po = await seedOrderedPo({ version: 1, ordered_quantities: [100] });
-        await receiptService.createReceipt(po.po_slug, {
-            expected_version: 1,
-            idempotency_key: crypto.randomUUID(),
-            receipt_date: new Date(),
-            items: [{ po_item_slug: po.po_item_slugs[0]!, qty: 60, missing_qty: 40 }],
-            notes: null,
-        }, SYSTEM.email, SYSTEM);
+        await seedLegacyReceipt(po, [{ item_index: 0, qty: 60, missing_qty: 40 }], { actor: SYSTEM.email });
 
         const [row] = await loadSupplierCoverage(prisma, [po.po_id]);
         expect(row?.legacy_missing_qty.toNumber()).toBe(40);
@@ -240,7 +227,7 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
 
     test("accepts a transaction client and a plain client without a cast", async () => {
         const po = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
-        await receive(po, 4, 1);
+        await receive(po, 4);
         const viaTransaction = await prisma.$transaction((tx) => loadSupplierCoverage(tx, [po.po_id]));
         const viaClient = await loadSupplierCoverage(prisma, [po.po_id]);
         expect(viaTransaction.map((row) => row.open_qty.toNumber())).toEqual([6]);

@@ -1,15 +1,12 @@
 import { Prisma } from "@prisma/client";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
-import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
-import type { RequestUser } from "../../../types/index.js";
+import { nextPurchaseReceiptNumber } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
+import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { hashRequest } from "../../../lib/idempotency.js";
 
 export const RECEIPT_PREFIX = "PRCV-TST-";
 const FIXTURE_ACTOR = "purchase-receipt-fixture@test.local";
-const SYSTEM_ACTOR: RequestUser = { id: "test", role: "system", perms: [], email: FIXTURE_ACTOR, is_system: true };
-const receiptService = {
-  createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string) => receiptServiceModule.createReceipt(slug, data, email, SYSTEM_ACTOR),
-};
 
 export const currentTestPeriod = (): Date => new Date(`${currentPeriodMonth()}-01T00:00:00.000Z`);
 
@@ -297,30 +294,135 @@ export type ReceivedPoFixture = {
   warehouse_id: string;
 };
 
+export type LegacyReceiptLine = { item_index: number; qty: number; missing_qty?: number };
+
+/**
+ * The request hash that the deleted writer stored. An exact retry of a receipt from before the cutover
+ * still replays against it (`createReceiptWithReplayInfo`), so this copy pins the canonical form:
+ * a change there breaks the replay of every stored receipt.
+ */
+export const legacyReceiptRequestHash = (poSlug: string, body: {
+  expected_version: number;
+  receipt_date: Date | string;
+  notes?: string | null;
+  items: Array<{ po_item_slug: string; qty: number; missing_qty?: number; over_receipt_reason?: string | null }>;
+}): string => hashRequest({
+  action: "RECEIPT",
+  po_slug: poSlug,
+  expected_version: Number(body.expected_version),
+  receipt_date: new Date(body.receipt_date).toISOString(),
+  notes: body.notes?.trim() || null,
+  items: [...body.items]
+    .map((item) => ({
+      po_item_slug: item.po_item_slug,
+      qty: new Prisma.Decimal(item.qty).toFixed(2),
+      missing_qty: new Prisma.Decimal(item.missing_qty ?? 0).toFixed(2),
+      over_receipt_reason: item.over_receipt_reason?.trim() || null,
+    }))
+    .sort((left, right) => left.po_item_slug.localeCompare(right.po_item_slug)),
+});
+
+export type LegacyReceiptFixture = {
+  receipt_id: string;
+  receipt_slug: string;
+  po_version: number;
+  items: Array<{ id: string; slug: string; qty: number; missing_qty: number; stock_movement_id: number | null }>;
+};
+
+/**
+ * Seeds a direct receipt from before the QC cutover (#179: the legacy writer is deleted, so the rows are
+ * written here). It posts what that writer posted: a RECEIPT row, one GOOD IN movement per received line,
+ * the GOOD balance of the receipt month carried into every later month, the derived PO status, and the
+ * PO version +1. Missing-only lines get no movement.
+ */
+export const seedLegacyReceipt = async (
+  po: Pick<OrderedPoFixture, "po_id" | "po_item_ids" | "rm_ids" | "warehouse_id">,
+  lines: LegacyReceiptLine[],
+  options: { receipt_date?: Date; actor?: string; idempotency_key?: string; request_hash?: string } = {},
+): Promise<LegacyReceiptFixture> => {
+  const receiptDate = options.receipt_date ?? new Date();
+  const period = new Date(Date.UTC(receiptDate.getUTCFullYear(), receiptDate.getUTCMonth(), 1));
+  const actor = options.actor ?? FIXTURE_ACTOR;
+  return prisma.$transaction(async (tx) => {
+    const current = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
+    const poVersion = current.version + 1;
+    const receipt = await tx.purchaseReceipt.create({
+      data: {
+        slug: `receipt-${crypto.randomUUID()}`,
+        receipt_number: await nextPurchaseReceiptNumber(tx, period),
+        po_id: po.po_id,
+        warehouse_id: po.warehouse_id,
+        type: "RECEIPT",
+        receipt_date: receiptDate,
+        idempotency_key: options.idempotency_key ?? crypto.randomUUID(),
+        request_hash: options.request_hash ?? "0".repeat(64),
+        po_version: poVersion,
+        created_by: actor,
+      },
+    });
+    const items: LegacyReceiptFixture["items"] = [];
+    for (const line of lines) {
+      const rmId = po.rm_ids[line.item_index]!;
+      let movementId: number | null = null;
+      if (line.qty > 0) {
+        const where = { rm_id: rmId, location_id: po.warehouse_id, stock_condition: "GOOD" as const };
+        const exact = await tx.rMStock.findUnique({ where: { rm_stock_period_unique: { ...where, period_month: period } } });
+        const prior = exact ?? await tx.rMStock.findFirst({ where: { ...where, period_month: { lt: period } }, orderBy: { period_month: "desc" } });
+        const before = prior?.qty ?? new Prisma.Decimal(0);
+        const after = before.plus(line.qty);
+        await tx.rMStock.upsert({
+          where: { rm_stock_period_unique: { ...where, period_month: period } },
+          create: { ...where, period_month: period, qty: after, qty_before: before, updated_by: actor },
+          update: { qty: after, qty_before: before, updated_by: actor },
+        });
+        await tx.rMStock.updateMany({ where: { ...where, period_month: { gt: period } }, data: { qty: { increment: line.qty }, updated_by: actor } });
+        const movement = await tx.stockMovement.create({
+          data: {
+            entity_type: "RM", entity_id: rmId, location_id: po.warehouse_id, period_month: period, type: "IN",
+            stock_condition: "GOOD", qty: line.qty, qty_before: before, qty_after: after,
+            reason: `Purchase receipt ${receipt.receipt_number}`, created_by: actor,
+          },
+        });
+        movementId = movement.id;
+      }
+      const item = await tx.purchaseReceiptItem.create({
+        data: {
+          slug: `receipt-item-${crypto.randomUUID()}`,
+          receipt_id: receipt.id,
+          po_id: po.po_id,
+          po_item_id: po.po_item_ids[line.item_index]!,
+          type: "RECEIPT",
+          qty: line.qty,
+          missing_qty: line.missing_qty ?? 0,
+          stock_movement_id: movementId,
+          created_by: actor,
+        },
+      });
+      items.push({ id: item.id, slug: item.slug, qty: line.qty, missing_qty: line.missing_qty ?? 0, stock_movement_id: movementId });
+    }
+    await tx.purchaseOrder.update({
+      where: { id: po.po_id },
+      data: { status: await derivePurchaseOrderStatusFromDb(tx, po.po_id), version: poVersion, updated_by: actor },
+    });
+    return { receipt_id: receipt.id, receipt_slug: receipt.slug, po_version: poVersion, items };
+  });
+};
+
+const receivedFixture = (po: OrderedPoFixture, receipt: LegacyReceiptFixture): ReceivedPoFixture => ({
+  po_id: po.po_id,
+  po_version: receipt.po_version,
+  receipt_slug: receipt.receipt_slug,
+  receipt_item_id: receipt.items[0]!.id,
+  receipt_item_slug: receipt.items[0]!.slug,
+  received_qty: receipt.items[0]!.qty,
+  original_movement_id: receipt.items[0]!.stock_movement_id!,
+  rm_id: po.rm_ids[0]!,
+  warehouse_id: po.warehouse_id,
+});
+
 export const seedReceivedPo = async (): Promise<ReceivedPoFixture> => {
   const po = await seedOrderedPo({ version: 1, ordered_quantities: [4] });
-  const response = await receiptService.createReceipt(po.po_slug, {
-    expected_version: 1,
-    idempotency_key: crypto.randomUUID(),
-    warehouse_slug: po.warehouse_slug,
-    receipt_date: new Date(),
-    items: [{ po_item_slug: po.po_item_slugs[0]!, qty: 4 }],
-    notes: null,
-  }, FIXTURE_ACTOR);
-  const item = await prisma.purchaseReceiptItem.findFirstOrThrow({
-    where: { receipt: { slug: response.slug } },
-  });
-  return {
-    po_id: po.po_id,
-    po_version: response.po_version,
-    receipt_slug: response.slug,
-    receipt_item_id: item.id,
-    receipt_item_slug: item.slug,
-    received_qty: Number(item.qty),
-    original_movement_id: item.stock_movement_id!,
-    rm_id: po.rm_ids[0]!,
-    warehouse_id: po.warehouse_id,
-  };
+  return receivedFixture(po, await seedLegacyReceipt(po, [{ item_index: 0, qty: 4 }]));
 };
 
 export const seedBackdatedReceivedPoWithLaterSnapshots = async (): Promise<ReceivedPoFixture> => {
@@ -331,26 +433,5 @@ export const seedBackdatedReceivedPoWithLaterSnapshots = async (): Promise<Recei
     { rm_id: po.rm_ids[0]!, location_id: po.warehouse_id, period_month: periodMonthsBack(1), qty: 15, qty_before: 10, updated_by: FIXTURE_ACTOR },
     { rm_id: po.rm_ids[0]!, location_id: po.warehouse_id, period_month: currentTestPeriod(), qty: 12, qty_before: 15, updated_by: FIXTURE_ACTOR },
   ] });
-  const response = await receiptService.createReceipt(po.po_slug, {
-    expected_version: 1,
-    idempotency_key: crypto.randomUUID(),
-    warehouse_slug: po.warehouse_slug,
-    receipt_date: target,
-    items: [{ po_item_slug: po.po_item_slugs[0]!, qty: 4 }],
-    notes: null,
-  }, FIXTURE_ACTOR);
-  const item = await prisma.purchaseReceiptItem.findFirstOrThrow({
-    where: { receipt: { slug: response.slug } },
-  });
-  return {
-    po_id: po.po_id,
-    po_version: response.po_version,
-    receipt_slug: response.slug,
-    receipt_item_id: item.id,
-    receipt_item_slug: item.slug,
-    original_movement_id: item.stock_movement_id!,
-    received_qty: Number(item.qty),
-    rm_id: po.rm_ids[0]!,
-    warehouse_id: po.warehouse_id,
-  };
+  return receivedFixture(po, await seedLegacyReceipt(po, [{ item_index: 0, qty: 4 }], { receipt_date: target }));
 };

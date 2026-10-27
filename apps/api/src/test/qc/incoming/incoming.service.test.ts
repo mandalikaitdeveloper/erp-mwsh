@@ -101,6 +101,15 @@ describe("QC Incoming create (QC-01)", () => {
             .rejects.toMatchObject({ code: "QC_STATE_INVALID", statusCode: 400 });
     });
 
+    // Replaces the legacy direct-receipt test for spec §7.6 rule 4 (#179).
+    test("a fully cancelled PO line has no remaining quantity to allocate", async () => {
+        const ctx = await seedQcContext({ ordered: [20, 10] });
+        await prisma.purchaseOrderItem.update({ where: { id: ctx.po.po_item_ids[0]! }, data: { cancelled_qty: 20 } });
+        await expect(incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 4 }] }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
+        expect(await activeAllocation(ctx.po.po_id)).toBe(0);
+    });
+
     test("an identical retry returns the first arrival; the same key with another payload is a conflict", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
         const input = createInput(ctx);
