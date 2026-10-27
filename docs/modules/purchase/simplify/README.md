@@ -1,6 +1,6 @@
 # Purchase — Simplify screens, language, and code
 
-Status: planned (docs/plans/2026-10-27-purchase-simplify.md)
+Status: planned ([plan](../../../plans/2026-10-27-purchase-simplify.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/`
 Base path: `/api/app/purchase`
 Related: [approval hierarchy](../README.md) (unchanged by this change)

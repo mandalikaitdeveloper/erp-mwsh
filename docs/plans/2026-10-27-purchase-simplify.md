@@ -54,7 +54,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, 2026-10-27)
 - Transport: `cli`
 - Orchestrator: claude:opus-5.5 (this session)
 - Doc author: claude:opus-5.5 (this session)
