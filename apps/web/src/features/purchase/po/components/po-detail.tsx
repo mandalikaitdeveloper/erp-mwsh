@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, AlertCircle } from "lucide-react";
+import { ArrowLeft, AlertCircle, Printer } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
@@ -36,6 +37,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
 function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO }) {
+  const [printBlocked, setPrintBlocked] = useState(false);
   const fields = [
     ["PO Number", formatPoNumberLabel(po)],
     ["PO Date", new Date(po.po_date).toLocaleDateString("id-ID")],
@@ -60,6 +62,17 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
           ))}
         </CardContent>
       </Card>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+        <Button size="sm" variant="outline" onClick={() => setPrintBlocked(!printPurchaseOrder(po))}>
+          <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+          Cetak PDF
+        </Button>
+      </div>
+      {printBlocked && (
+        <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          Popup diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.
+        </p>
+      )}
     </div>
   );
 }

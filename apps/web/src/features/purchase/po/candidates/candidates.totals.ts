@@ -87,7 +87,7 @@ export const lockStatusLabel = (row: CandidateRateInput): string | null => {
 };
 
 /** Audit #7: a locked or live rate only estimates; the PO takes the master rate when the PO is approved. */
-export const CANDIDATE_RATE_ESTIMATE_NOTE = "Estimasi saja; PO memakai kurs kesepakatan yang diisi saat Add to PO.";
+export const CANDIDATE_RATE_ESTIMATE_NOTE = "Estimasi saja; PO memakai kurs kesepakatan yang diisi saat Tambah ke PO.";
 
 /** "kurs terkunci 9/10/2026", "kurs live 11/10/2026" or "kurs live (belum terkunci) 11/10/2026" for UI and print labels. */
 export const formatRateSourceLabel = (rate: CandidateRowRate): string => {

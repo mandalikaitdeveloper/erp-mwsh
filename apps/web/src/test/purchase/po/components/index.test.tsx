@@ -140,4 +140,28 @@ describe("PurchaseOrderListPage", () => {
         const { queryByRole } = renderList({ category: "LOCAL", status: "DRAFT" });
         expect(queryByRole("button", { name: /muat lagi/i })).toBeNull();
     });
+
+    test("FD04/FU06: infinite feed key and tab patches carry no page or take", () => {
+        renderList({ category: "LOCAL", status: "DRAFT", page: 3, take: 50 });
+        const draftQuery = feedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+        expect(draftQuery).not.toHaveProperty("page");
+        expect(draftQuery).not.toHaveProperty("take");
+
+        cleanup();
+        renderList({ category: "LOCAL", status: "ORDERED", page: 3, take: 50 });
+        const documentQuery = feedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+        expect(documentQuery).not.toHaveProperty("page");
+        expect(documentQuery).not.toHaveProperty("take");
+
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Diterima" }));
+        expect(patchSearchMock).toHaveBeenCalledWith({ status: "RECEIVED" });
+    });
+
+    test("FD04: Per Item feed key carries no page or take", () => {
+        renderList({ category: "LOCAL", status: "ORDERED", page: 3, take: 50 });
+        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
+        const query = linesFeedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+        expect(query).not.toHaveProperty("page");
+        expect(query).not.toHaveProperty("take");
+    });
 });

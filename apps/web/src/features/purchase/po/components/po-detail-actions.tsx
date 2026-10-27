@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useState } from "react";
 import {
     Ban,
     Calculator,
@@ -16,7 +16,14 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderEditorSection } from "./form/po-editor-drawer";
 
@@ -60,7 +67,7 @@ export function PurchaseOrderDetailActions({
     onDeleteDraft,
     isDeletePending,
 }: PurchaseOrderDetailActionsProps) {
-    const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+    const [deleteOpen, setDeleteOpen] = useState(false);
 
     const isDraft = po.status === "DRAFT";
     const isPendingApproval = po.status === "PENDING_APPROVAL";
@@ -162,7 +169,7 @@ export function PurchaseOrderDetailActions({
                         {showMoreDelete && (
                             <DropdownMenuItem
                                 className="text-destructive focus:text-destructive"
-                                onSelect={() => deleteTriggerRef.current?.click()}
+                                onSelect={() => setDeleteOpen(true)}
                             >
                                 <Trash2 className="mr-2 size-4" />
                                 Hapus Draf
@@ -173,15 +180,22 @@ export function PurchaseOrderDetailActions({
             )}
 
             {isDraft && canDelete && (
-                <ConfirmDialog
-                    trigger={<button ref={deleteTriggerRef} className="sr-only" aria-hidden tabIndex={-1} />}
-                    title="Hapus Draf"
-                    description="Draf PO ini akan dihapus dan tidak dapat dikembalikan."
-                    confirmLabel="Ya, Hapus Draf"
-                    variant="destructive"
-                    isPending={isDeletePending}
-                    onConfirm={onDeleteDraft}
-                />
+                <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Hapus Draf</DialogTitle>
+                            <DialogDescription>Draf PO ini akan dihapus dan tidak dapat dikembalikan.</DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter className="gap-2 sm:gap-0">
+                            <Button variant="outline" size="sm" disabled={isDeletePending} onClick={() => setDeleteOpen(false)}>
+                                Batal
+                            </Button>
+                            <Button variant="destructive" size="sm" className="font-bold" disabled={isDeletePending} onClick={() => { setDeleteOpen(false); onDeleteDraft(); }}>
+                                {isDeletePending ? "Memproses..." : "Ya, Hapus Draf"}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             )}
         </div>
     );

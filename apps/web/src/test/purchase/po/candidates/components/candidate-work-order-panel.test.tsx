@@ -54,7 +54,7 @@ describe("CandidateWorkOrderPanel", () => {
         renderPanel({ workOrder: { ...draft, status: "APPROVED", quantity: 10 }, estimate: { unit_price: 2.5, currency: "USD", supplier_name: "Supplier USD", rate: { rate: 15000, source: "locked", fetched_at: new Date("2026-10-09T01:00:00.000Z") }, lockStatus: "kurs terkunci 9/10/2026" } });
         expect(screen.getByText("≈ Rp375.000")).toBeDefined();
         expect(screen.getByText(/kurs terkunci 9\/10\/2026 USD 1 = Rp15\.000/)).toBeDefined();
-        expect(screen.getByText(/PO memakai kurs kesepakatan yang diisi saat Add to PO/)).toBeDefined();
+        expect(screen.getByText(/PO memakai kurs kesepakatan yang diisi saat Tambah ke PO/)).toBeDefined();
     });
 
     test("APPROVED estimate with no rate at all still shows belum terkunci", () => {
@@ -85,7 +85,7 @@ describe("CandidateWorkOrderPanel", () => {
     test("hides Approve and the correction form without the category keys", () => {
         renderPanel();
         expect(screen.getByText("DRAFT")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /Approve Work Order/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Setujui WO/ })).toBeNull();
         expect(screen.queryByLabelText(/Kuantitas koreksi/)).toBeNull();
         expect(screen.getByText(/Belum ada usulan koreksi/)).toBeDefined();
     });
@@ -94,7 +94,7 @@ describe("CandidateWorkOrderPanel", () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateApprove]);
         apiFetchMock.mockResolvedValueOnce({ id: 7, version: 2, status: "APPROVED", quantity: 120, approved_by: "a@b.c", approved_at: null });
         renderPanel();
-        fireEvent.click(screen.getByRole("button", { name: /Approve Work Order/ }));
+        fireEvent.click(screen.getByRole("button", { name: /Setujui WO/ }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/candidates/general/local/rm-a/work-order/approve",
             expect.objectContaining({ method: "POST", json: { work_order_id: 7, expected_version: 1, month: 8, year: 2026 } }),
@@ -105,7 +105,7 @@ describe("CandidateWorkOrderPanel", () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localCandidateCorrection]);
         renderPanel({ workOrder: { ...draft, status: "APPROVED", version: 2 }, correction: { quantity: 100, reason: null, version: 1, updated_by: null, updated_at: null } });
         expect(screen.getByText("APPROVED")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /Approve Work Order/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Setujui WO/ })).toBeNull();
         expect(screen.queryByText(/Usulan Koreksi/)).toBeNull();
         expect(screen.queryByLabelText(/Kuantitas koreksi/)).toBeNull();
     });
@@ -138,7 +138,7 @@ describe("CandidateWorkOrderPanel", () => {
             "/purchase/po/candidates/general/local/rm-a/correction",
             expect.objectContaining({ method: "DELETE", json: { month: 8, year: 2026, expected_version: 1 } }),
         ));
-        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Muat ulang Candidates/));
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Muat ulang Kebutuhan dari WO/));
     });
 
     test("hides Hapus koreksi when no correction exists and never offers Kosongkan", () => {

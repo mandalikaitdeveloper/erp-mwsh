@@ -231,7 +231,7 @@ describe("PO lifecycle dialogs", () => {
         expect(screen.getByLabelText("Alasan Perubahan")).toBeDefined();
         expect(screen.getByLabelText("Perkiraan Pengiriman")).toBeDefined();
         expect(screen.queryByLabelText(/catatan|notes/i)).toBeNull();
-        expect(screen.getByText(/gunakan cancel sisa untuk pengurangan/i)).toBeDefined();
+        expect(screen.getByText(/gunakan batalkan sisa untuk pengurangan/i)).toBeDefined();
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
         expect(screen.getByRole("button", { name: "Perkiraan Pengiriman" }).textContent).toContain("20 September 2026");

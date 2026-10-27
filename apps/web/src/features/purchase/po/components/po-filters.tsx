@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import type { PurchaseOrderTableState } from "../use.po";
-import { purchaseOrderStatusLabel } from "../po-status";
+import { purchaseOrderStatusLabel } from "../po.labels";
 import { POFilterDialog } from "./po-filter-dialog";
 
 export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState }) {

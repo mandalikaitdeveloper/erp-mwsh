@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -32,6 +32,7 @@ export function ReversalDialog({
     const [reason, setReason] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+    const lastReasonRef = useRef<string | null>(null);
     const form = useForm<ReversalForm>({ defaultValues: { reason: "" } });
 
     useEffect(() => {
@@ -40,6 +41,7 @@ export function ReversalDialog({
         form.reset({ reason: "" });
         setError(null);
         setIdempotencyKey(crypto.randomUUID());
+        lastReasonRef.current = null;
     }, [open, form]);
 
     const submit = () => {
@@ -48,18 +50,31 @@ export function ReversalDialog({
             setError(parsed.error.issues[0]?.message ?? "Alasan pembatalan penerimaan wajib diisi");
             return;
         }
+        // Same key only for a retry of the same payload; a changed reason gets a new key.
+        let activeKey = idempotencyKey;
+        if (lastReasonRef.current !== null && lastReasonRef.current !== parsed.data) {
+            activeKey = crypto.randomUUID();
+            setIdempotencyKey(activeKey);
+        }
+        lastReasonRef.current = parsed.data;
         action.reverse.mutate(
             {
                 poSlug,
                 receiptSlug: receipt.slug,
                 body: {
                     expected_version: expectedVersion,
-                    idempotency_key: idempotencyKey,
+                    idempotency_key: activeKey,
                     receipt_item_slug: item.slug,
                     reason: parsed.data,
                 },
             },
-            { onSuccess: () => onOpenChange(false) },
+            {
+                onSuccess: () => {
+                    lastReasonRef.current = null;
+                    setIdempotencyKey(crypto.randomUUID());
+                    onOpenChange(false);
+                },
+            },
         );
     };
 

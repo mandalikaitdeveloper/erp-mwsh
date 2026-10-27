@@ -250,7 +250,7 @@ export function PoLineEditor({
                     <InputForm
                         name={`items.${index}.ordered_qty`}
                         control={control}
-                        label="Qty Order"
+                        label="Qty Pesan"
                         type="number"
                         step="any"
                         min="0.01"

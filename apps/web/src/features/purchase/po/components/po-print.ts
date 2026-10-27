@@ -1,7 +1,7 @@
 import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
-import { purchaseOrderStatusLabel } from "../po-status";
+import { purchaseOrderStatusLabel } from "../po.labels";
 import { brand } from "@/lib/brand";
 
 function escapeHtml(s: string | number | null | undefined): string {

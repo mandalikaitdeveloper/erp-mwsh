@@ -242,7 +242,8 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.queryByText("Baris PO")).toBeNull();
         expect(screen.queryByText("Riwayat Penerimaan")).toBeNull();
         expect(screen.queryByText("Riwayat")).toBeNull();
-        expect(screen.queryByRole("button", { name: /cetak pdf/i })).toBeNull();
+        // ui.md primary-actions table: Cetak PDF is the primary action of a cancelled PO.
+        expect(screen.getByRole("button", { name: /cetak pdf/i })).toBeDefined();
     });
 
     test("shows receipt-history missing quantity in the PO lines table", () => {
@@ -385,6 +386,14 @@ describe("PurchaseOrderDetail", () => {
         const cancelled = { ...po, status: "CANCELLED" as const };
         render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
         expect(screen.queryByRole("button", { name: /ubah po/i })).toBeNull();
+    });
+
+    test("shows Cetak PDF as a primary action on a CANCELLED PO", () => {
+        printMock.mockReturnValue(true);
+        const cancelled = { ...po, status: "CANCELLED" as const, cancelled_at: new Date("2026-08-13T00:00:00.000Z") };
+        render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+        expect(printMock).toHaveBeenCalledWith(cancelled);
     });
 
     test("keeps Amend visible for live published POs (ORDERED and PARTIALLY_RECEIVED)", () => {

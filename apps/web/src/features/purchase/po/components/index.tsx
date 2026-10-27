@@ -73,6 +73,17 @@ const STATUS_TABS = [
 
 type StatusTabValue = (typeof STATUS_TABS)[number]["value"];
 
+function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): Omit<T, "page" | "take"> {
+    const { page, take, ...rest } = query;
+    void page;
+    void take;
+    return rest;
+}
+
+// The shared DataTable always renders its page footer; infinite mode hides it and loads more instead.
+const HIDE_TABLE_PAGINATION = "[&>div>div:last-child]:hidden";
+const noop = () => undefined;
+
 export type PurchaseOrderListPageProps = {
     mode?: "draft" | "lifecycle";
     category?: PurchaseOrderCategory;
@@ -104,7 +115,9 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
 
     const isDraftTab = activeStatus === "DRAFT";
 
-    const handlePatchSearch = (next: Partial<QueryPurchaseOrderDTO>) => {
+    // Infinite lists keep only filters and sort in the URL (FD04 mode 2): drop page and take from every patch.
+    const handlePatchSearch = (patch: Partial<QueryPurchaseOrderDTO>) => {
+        const next = withoutPaging(patch);
         if (props.onPatchSearch) {
             props.onPatchSearch(next);
         } else {
@@ -122,8 +135,6 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
         ...props.search,
         category: activeCategory,
         status: isDraftTab ? "ORDERED" : activeStatus,
-        page: props.search?.page ?? 1,
-        take: props.search?.take ?? 25,
     } as const;
 
     const draftSearch = {
@@ -131,8 +142,6 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
         category: activeCategory,
         scope: "draft" as const,
         status: undefined,
-        page: props.search?.page ?? 1,
-        take: props.search?.take ?? 25,
     };
 
     const draftTable = usePurchaseOrderTableState({
@@ -180,7 +189,7 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
             {readableCategories.length > 0 && (
                 <Tabs
                     value={activeCategory}
-                    onValueChange={(val) => handlePatchSearch({ category: val as PurchaseOrderCategory, page: 1 })}
+                    onValueChange={(val) => handlePatchSearch({ category: val as PurchaseOrderCategory })}
                 >
                     <TabsList>
                         {readableCategories.map((cat) => (
@@ -195,7 +204,7 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
             {/* Status Tabs */}
             <Tabs
                 value={activeStatus}
-                onValueChange={(val) => handlePatchSearch({ status: val as StatusTabValue, page: 1 })}
+                onValueChange={(val) => handlePatchSearch({ status: val as StatusTabValue })}
             >
                 <TabsList>
                     {STATUS_TABS.map((tab) => (
@@ -225,7 +234,6 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
                             onModeChange={(next) => {
                                 if (next !== viewMode) {
                                     setViewMode(next);
-                                    handlePatchSearch({ page: 1 });
                                 }
                             }}
                         />
@@ -264,8 +272,8 @@ function PurchaseOrderInfiniteDocumentList({
     scope: "draft" | "lifecycle";
     table: Exclude<PurchaseOrderTableState, { mode: "open" }>;
 }) {
-    const queryParams: QueryPurchaseOrderDTO = {
-        ...table.queryParams,
+    const queryParams = {
+        ...withoutPaging(table.queryParams),
         category,
         scope,
         status: status === "DRAFT" ? undefined : (status as QueryPurchaseOrderDTO["status"]),
@@ -297,14 +305,14 @@ function PurchaseOrderInfiniteDocumentList({
 
     return (
         <div className="space-y-4">
-            <div className="hidden lg:block">
+            <div className={`hidden lg:block ${HIDE_TABLE_PAGINATION}`}>
                 <PurchaseOrderListTable
                     rows={rows}
-                    total={total}
-                    page={table.page}
+                    total={rows.length}
+                    page={1}
                     pageSize={rows.length || 25}
-                    onPageChange={table.setPage}
-                    onPageSizeChange={table.setTake}
+                    onPageChange={noop}
+                    onPageSizeChange={noop}
                 />
             </div>
             <div className="grid gap-3 lg:hidden">
@@ -340,7 +348,7 @@ function PurchaseOrderInfiniteLineList({
     status: "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
     table: Extract<PurchaseOrderTableState, { mode: "lifecycle" }>;
 }) {
-    const lineQuery = toPurchaseOrderLineQuery({ ...table.queryParams, category }, status);
+    const lineQuery = withoutPaging(toPurchaseOrderLineQuery({ ...table.queryParams, category }, status));
 
     const {
         data,
@@ -368,14 +376,16 @@ function PurchaseOrderInfiniteLineList({
 
     return (
         <div className="space-y-4">
-            <PurchaseOrderItemViewTable
-                rows={rows}
-                total={total}
-                page={table.page}
-                pageSize={rows.length || 25}
-                onPageChange={table.setPage}
-                onPageSizeChange={table.setTake}
-            />
+            <div className={HIDE_TABLE_PAGINATION}>
+                <PurchaseOrderItemViewTable
+                    rows={rows}
+                    total={rows.length}
+                    page={1}
+                    pageSize={rows.length || 25}
+                    onPageChange={noop}
+                    onPageSizeChange={noop}
+                />
+            </div>
             <div className="flex flex-col items-center justify-between gap-4 py-3 sm:flex-row">
                 <p aria-live="polite" className="text-xs text-muted-foreground">
                     Menampilkan <span className="font-bold text-foreground">{rows.length}</span> dari <span className="font-bold text-foreground">{total}</span>

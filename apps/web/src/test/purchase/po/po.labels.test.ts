@@ -4,7 +4,7 @@ import {
     PURCHASE_ORDER_STATUS_LABELS,
     PURCHASE_ORDER_STATUS_STYLES,
     purchaseOrderStatusLabel,
-} from "@/features/purchase/po/po-status";
+} from "@/features/purchase/po/po.labels";
 
 describe("purchaseOrderStatus", () => {
     it("maps every PurchaseOrderStatus to its canonical Indonesian label per ui.md#terms", () => {
