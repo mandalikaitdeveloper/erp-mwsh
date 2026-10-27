@@ -4,28 +4,9 @@ import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
-import {
-    assertPurchaseOrderPermission,
-    assertCancellationDistribution,
-    cancelPurchaseOrder as cancelPurchaseOrderService,
-    createDraft as createDraftService,
-    deleteDraft as deleteDraftService,
-    derivePurchaseOrderSource,
-    derivePurchaseOrderCategory,
-    derivePurchaseOrderStatus,
-    detail as detailService,
-    list as listService,
-    mapPurchaseOrderTimeline,
-    hasSkippedPurchaseOrderTimeline,
-    submitPurchaseOrder as submitPurchaseOrderService,
-    approvePurchaseOrder as approvePurchaseOrderService,
-    requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService,
-    payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService,
-    unpayPurchaseOrderPaymentTerm as unpayPurchaseOrderPaymentTermService,
-    recalculatePaymentStatus,
-    replaceDraft as replaceDraftService,
-    updateDraftFinancials as updateDraftFinancialsService,
-} from "../../../modules/application/purchase/po/po.service.js";
+import { cancelPurchaseOrder as cancelPurchaseOrderService, createDraft as createDraftService, deleteDraft as deleteDraftService, detail as detailService, list as listService, submitPurchaseOrder as submitPurchaseOrderService, approvePurchaseOrder as approvePurchaseOrderService, requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService, payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService, unpayPurchaseOrderPaymentTerm as unpayPurchaseOrderPaymentTermService, replaceDraft as replaceDraftService, updateDraftFinancials as updateDraftFinancialsService } from "../../../modules/application/purchase/po/po.service.js";
+import { assertPurchaseOrderPermission, assertCancellationDistribution, derivePurchaseOrderSource, derivePurchaseOrderCategory, derivePurchaseOrderStatus, recalculatePaymentStatus } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../../../modules/application/purchase/internal/purchase-order.mapper.shared.js";
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import {

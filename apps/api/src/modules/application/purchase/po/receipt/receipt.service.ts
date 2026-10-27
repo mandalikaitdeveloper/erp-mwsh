@@ -18,11 +18,7 @@ import type {
   ResponsePurchaseReceiptDTO,
 } from "./receipt.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import {
-  assertPurchaseOrderPermission,
-  derivePurchaseOrderStatusFromDb,
-  stalePurchaseOrder,
-} from "../po.service.js";
+import { assertPurchaseOrderPermission, derivePurchaseOrderStatusFromDb, stalePurchaseOrder } from "../../internal/purchase-order.shared.js";
 import { loadSupplierCoverageForItems } from "../../internal/purchase.coverage.shared.js";
 
 // QC cutover (contract §11): a new receipt of any receivable PO goes through QC Incoming.

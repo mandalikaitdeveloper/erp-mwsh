@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import { assertPurchaseOrderPermission, detail } from "../../../../modules/application/purchase/po/po.service.js";
+import { detail } from "../../../../modules/application/purchase/po/po.service.js";
+import { assertPurchaseOrderPermission } from "../../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { getTermDocumentDownload, removeTermDocument, uploadTermDocument } from "../../../../modules/application/purchase/po/term-document/term-document.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { ACTOR, orderedWithTerms, system, useTermDocumentFixture } from "./term-document.fixture.js";

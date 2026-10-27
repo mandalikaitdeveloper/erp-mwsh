@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { resolveChargeCategories } from "../../../modules/application/purchase/po/po.service.js";
+import { resolveChargeCategories } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import * as chargeCategoryService from "../../../modules/application/master/charge-category/charge-category.service.js";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 

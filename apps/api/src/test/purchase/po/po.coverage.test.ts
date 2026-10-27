@@ -7,6 +7,7 @@ import {
 } from "../../../modules/application/purchase/internal/purchase.coverage.utils.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
+import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupReceiptFixtures, seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixtures.js";
@@ -139,7 +140,7 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
         expect(row?.in_qc_qty.toNumber()).toBe(98);
         expect(row?.received_qc_qty.toNumber()).toBe(100);
 
-        expect(await prisma.$transaction((tx) => poService.derivePurchaseOrderStatusFromDb(tx, po.po_id))).toBe("PARTIALLY_RECEIVED");
+        expect(await prisma.$transaction((tx) => derivePurchaseOrderStatusFromDb(tx, po.po_id))).toBe("PARTIALLY_RECEIVED");
 
         const detail = await poService.detail(po.po_slug, SYSTEM);
         expect(detail.items?.[0]?.net_received_qty).toBe(98);
@@ -195,7 +196,7 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
         expect(row?.net_correction_qty.toNumber()).toBe(0);
         expect(row?.supplier_received_qty.toNumber()).toBe(100);
         expect(row?.open_qty.toNumber()).toBe(0);
-        expect(await prisma.$transaction((tx) => poService.derivePurchaseOrderStatusFromDb(tx, po.po_id))).toBe("RECEIVED");
+        expect(await prisma.$transaction((tx) => derivePurchaseOrderStatusFromDb(tx, po.po_id))).toBe("RECEIVED");
     });
 
     test("cancel remainder allows only the reopened shortage", async () => {

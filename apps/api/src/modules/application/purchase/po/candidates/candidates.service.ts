@@ -17,6 +17,7 @@ import type {
 } from "./candidates.schema.js";
 import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import * as poService from "../po.service.js";
+import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction } from "../../internal/purchase-order.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, saveCorrectionWithClient } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
 import type { RequestUser } from "../../../../../types/index.js";
@@ -39,7 +40,7 @@ const assertCategoryPermission = (
   category: CandidateCategory,
   action: "read" | "write" | "candidate-approve" | "candidate-correction",
   actor: RequestUser,
-): void => poService.assertPurchaseOrderPermission(actor, {
+): void => assertPurchaseOrderPermission(actor, {
   is_fragrance: category === "FRAGRANCE",
   source: category === "IMPORT" ? "IMPORT" : "LOCAL",
 }, action);
@@ -305,7 +306,7 @@ const visibleActivePo = (
   actor: RequestUser,
 ): ResponsePurchaseRmCandidateBucketDTO["active_po"] => {
   if (!activePo) return null;
-  const readable = poService.purchaseOrderCategoriesForAction(actor, "read").includes(activePo.category);
+  const readable = purchaseOrderCategoriesForAction(actor, "read").includes(activePo.category);
   return readable
     ? { slug: activePo.slug, po_number: activePo.po_number, status: activePo.status, supplier_slug: activePo.supplier_slug }
     : { slug: null, po_number: null, status: activePo.status, supplier_slug: null };
