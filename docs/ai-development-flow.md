@@ -43,9 +43,8 @@ Modes: 1 = Full execution, 2 = Step-by-step
    DESIGN review and no CODE review per track. Full tier keeps the per-track CODE reviews. No
    second reviewer per task.
 8. **Verify in two steps.** Affected tests while you work. The full gate (`backend-verify`,
-   `frontend-verify`) once, when the code is stable. Under the `orchestrator`, the full gate also
-   runs once as an integration baseline before the CODE review, and once more after the approved
-   round when a review round changed code (`orchestrator` O7).
+   `frontend-verify`) once, when the code is stable. The `orchestrator` adds one integration
+   baseline before the CODE review (O7). The final verify is `branch-finish` §2.
 9. **Parallel only with disjoint ownership.** When a frontend track exists, parallel work starts
    only after the contract lock (§6).
 

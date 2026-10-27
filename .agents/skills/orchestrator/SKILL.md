@@ -44,8 +44,8 @@ UNATTENDED — mode 1 (mode 2 stops before each launch)
   O5  fan-out: one worktree per track from the fork SHA; launch tracks in parallel
   O6  per track: security checkpoint → continuation (Full: + CODE review loop per track)
   O7  integration: merge tracks into <branch>; baseline backend-verify + frontend-verify;
-      check:security + check:parity --strict; whole-branch CODE review loop;
-      final verify when a review round changed code (flow §1 principle 8)
+      check:security + check:parity --strict; whole-branch CODE review loop
+      (the final verify is branch-finish §2 in O8)
   O8  finish as the roster says: stop before push, or push + draft PR + CI check
 
 SESSION 2 — with the user
@@ -180,9 +180,8 @@ approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
    tracks before the reviewer reads them.
 2. Run the whole-branch CODE review loop on `git diff <base>..HEAD`. Between rounds, the fix
    owner runs only the affected tests and tsc (L033).
-3. **Final.** When a review round changed code, rerun the steps of the baseline once, after the
-   approved round, for the scopes the fixes touched. Keep the baseline evidence for a scope that
-   no fix touched. When no round changed code, the baseline is the final verify.
+3. **Final.** The final verify is `branch-finish` §2 in O8, on the approved commit. Do not run
+   it twice. A scope that no fix touched keeps its baseline evidence (testing policy).
 
 **O8 — finish.** Run the finish the roster chose (`branch-finish` §5). Without
 "push + draft PR", stop with the branch ready and report.
