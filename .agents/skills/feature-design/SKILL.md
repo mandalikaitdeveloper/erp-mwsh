@@ -50,6 +50,8 @@ all modules, grouped by module, with at most 5 questions per module.
 
 Send all open questions in **one message**. At most 5 (per module for a `product` scope). Each
 question has a recommended default and the reason. The user can answer "default" for any of them.
+Ask each question as a choice of 2–4 options, recommended first, with the CLI choice tool when
+it exists (Claude Code `AskUserQuestion`); otherwise number the options (L052).
 
 Ask only what changes the design. Pick from these topics, in order of impact:
 

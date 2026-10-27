@@ -31,7 +31,9 @@ Modes: 1 = Full execution, 2 = Step-by-step
 3. **Discover before asking.** Read the real code and known practice first
    (`docs/conventions/discovery.md`). Ask only what the findings cannot answer.
 4. **Batch the questions.** Ask the open questions in one message, each with a recommended
-   default. Do not ask one question per message.
+   default. Do not ask one question per message. Each question is a choice of 2–4 options with
+   the recommended option first. Use the CLI choice tool when it exists (Claude Code
+   `AskUserQuestion`); otherwise number the options (L052).
 5. **Approve once.** The user approves the module docs, then the whole plan. Not section by
    section.
 6. **Plans hold decisions, not code.** A task names files, skill, verification, and owner. The

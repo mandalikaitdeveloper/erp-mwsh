@@ -31,6 +31,10 @@ Transport proposal:
 
 ## 2. Ask (one message)
 
+Ask the roster as choices, recommended option first (L052). In Claude Code, use
+`AskUserQuestion`: at most 4 questions per call, so group the lines below into two calls. Other
+CLIs send the text block below with numbered options per line.
+
 ```text
 Pipeline roster for <topic> — answer each line, or "ok" to accept the proposal on that line.
 
