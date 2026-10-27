@@ -1,17 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import {
-    approvePurchaseOrder,
-    createDraft,
-    detail,
-    isApprovalRateStale,
-    list,
-    previewPurchaseOrderApproval,
-    replaceDraft,
-    requestPurchaseOrderCorrection,
-    resolveApprovalRate,
-    submitPurchaseOrder,
-} from "../../../modules/application/purchase/po/po.service.js";
+import { approvePurchaseOrder, previewPurchaseOrderApproval, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { createDraft, detail, list, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { isApprovalRateStale, resolveApprovalRate } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import { calculatePurchaseOrderPaymentTerms } from "../../../modules/application/purchase/po/po.service.js";
+import { calculatePurchaseOrderPaymentTerms } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 
 const d = (value: string): Prisma.Decimal => new Prisma.Decimal(value);
 const dueDate = new Date("2026-10-01T00:00:00.000Z");

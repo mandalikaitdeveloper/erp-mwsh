@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import { Prisma } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ConflictError, ForbiddenError } from "../../../../../lib/errors.js";
@@ -17,6 +17,7 @@ import type {
 } from "./candidates.schema.js";
 import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import * as poService from "../po.service.js";
+import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryFilter } from "../../internal/purchase-order.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, saveCorrectionWithClient } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
 import type { RequestUser } from "../../../../../types/index.js";
@@ -31,7 +32,7 @@ const isValidSnapshot = (s: SnapshotRow): s is SnapshotRow & { jpy_sell: Prisma.
   s.jpy_sell !== null && s.usd_sell.gt(0) && s.cny_sell.gt(0) && s.eur_sell.gt(0) && s.jpy_sell.gt(0);
 const DRAFT_LOCK_NAMESPACE = "purchase:po:candidate-draft";
 const DRAFT_KEY_LOCK_NAMESPACE = "purchase:po:candidate-draft-key";
-const forbiddenMessage = "Candidate access is not permitted";
+const forbiddenMessage = "Anda tidak memiliki akses ke Kebutuhan dari WO ini";
 
 type CandidateCategory = "FRAGRANCE" | "LOCAL" | "IMPORT";
 
@@ -39,18 +40,12 @@ const assertCategoryPermission = (
   category: CandidateCategory,
   action: "read" | "write" | "candidate-approve" | "candidate-correction",
   actor: RequestUser,
-): void => poService.assertPurchaseOrderPermission(actor, {
+): void => assertPurchaseOrderPermission(actor, {
   is_fragrance: category === "FRAGRANCE",
   source: category === "IMPORT" ? "IMPORT" : "LOCAL",
 }, action);
 
-const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } => {
-  switch (category) {
-    case "FRAGRANCE": return { is_fragrance: true };
-    case "LOCAL": return { is_fragrance: false, source: "LOCAL" };
-    case "IMPORT": return { is_fragrance: false, source: "IMPORT" };
-  }
-};
+const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } => supplierCategoryFilter(category);
 
 export const listCandidates = async (
   category: CandidateCategory,
@@ -79,7 +74,7 @@ const draftRequestScope = (category: CandidateCategory, actor: RequestUser): str
   `candidate-draft:${category}:${actor.id}`.slice(0, 64);
 const hashDraftRequest = (rmSlug: string, body: RequestPurchaseRmCandidateDraftActionDTO): string => {
   const { idempotency_key: _key, ...payload } = body;
-  return createHash("sha256").update(JSON.stringify({ rm_slug: rmSlug, ...payload })).digest("hex");
+  return hashRequest({ rm_slug: rmSlug, ...payload });
 };
 
 export const addToDraft = async (
@@ -124,7 +119,7 @@ const findDraftRequest = async (key: DraftRequestKey): Promise<{ slug: string; s
     select: { request_hash: true, po: { select: { slug: true, supplier: { select: { is_fragrance: true, source: true } } } } },
   });
   if (!row) return null;
-  if (row.request_hash !== key.hash) throw new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
+  assertSameRequest(row.request_hash, key.hash, "IDEMPOTENCY_CONFLICT");
   return row.po;
 };
 
@@ -305,7 +300,7 @@ const visibleActivePo = (
   actor: RequestUser,
 ): ResponsePurchaseRmCandidateBucketDTO["active_po"] => {
   if (!activePo) return null;
-  const readable = poService.purchaseOrderCategoriesForAction(actor, "read").includes(activePo.category);
+  const readable = purchaseOrderCategoriesForAction(actor, "read").includes(activePo.category);
   return readable
     ? { slug: activePo.slug, po_number: activePo.po_number, status: activePo.status, supplier_slug: activePo.supplier_slug }
     : { slug: null, po_number: null, status: activePo.status, supplier_slug: null };

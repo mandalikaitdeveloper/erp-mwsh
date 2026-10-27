@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { createDraft, detail, replaceDraft, submitPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { createDraft, detail, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import type { RequestUser } from "../../../types/index.js";
 
 // S05 Langkah 4: a PO destination must be a STANDARD RAW_MATERIAL warehouse; QC_INCOMING is not a destination.

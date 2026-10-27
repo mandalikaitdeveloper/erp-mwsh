@@ -336,7 +336,7 @@ describe("purchase PO candidate service", () => {
       await candidateDraftAction(rm.slug, supplier.slug),
       actorWith(PERMISSIONS.purchase.fragranceWrite),
       actorEmail,
-    )).rejects.toMatchObject({ statusCode: 403, message: "Candidate access is not permitted" });
+    )).rejects.toMatchObject({ statusCode: 403, message: "Anda tidak memiliki akses ke Kebutuhan dari WO ini" });
 
     expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(JSON.parse(JSON.stringify(before)));
   });

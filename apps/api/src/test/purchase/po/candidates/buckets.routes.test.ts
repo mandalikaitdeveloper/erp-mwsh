@@ -29,7 +29,7 @@ const BucketEnvelopeSchema = z.object({
 });
 const SupplierEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseRmSupplierCompareSchema });
 const PoEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
-const forbiddenMessage = "Candidate access is not permitted";
+const forbiddenMessage = "Anda tidak memiliki akses ke Kebutuhan dari WO ini";
 const workOrderFields = async (rmSlug: string) => {
   const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rmSlug } });
   const workOrder = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } } });
@@ -396,7 +396,7 @@ describe("fragrance candidate scoped workflow", () => {
 
   test("add-to-draft rejects general RM, general supplier, and missing create permission", async () => {
     for (const [rmSlug, supplierSlug, token, message] of [
-      [generalRm, generalSupplier, fragranceCreateToken, "Candidate access is not permitted"],
+      [generalRm, generalSupplier, fragranceCreateToken, "Anda tidak memiliki akses ke Kebutuhan dari WO ini"],
       [fragranceRm, generalSupplier, fragranceCreateToken, forbiddenMessage],
       [fragranceRm, fragranceSupplier, fragranceReadOnlyToken, null],
     ] as const) {

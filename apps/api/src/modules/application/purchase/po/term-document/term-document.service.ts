@@ -6,9 +6,8 @@ import { BadRequestError, NotFoundError, PayloadTooLargeError, ValidationError }
 import { logger } from "../../../../../lib/logger.js";
 import { deleteObject, presignUrl, putObject } from "../../../../../lib/s3.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import {
-    assertPurchaseOrderPermission, lockPurchaseOrder, makeSlug, MUTABLE_ORDERED_PO_STATUSES, supplierFromLockedPo,
-} from "../po.service.js";
+import { makeSlug } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, lockPurchaseOrder, MUTABLE_ORDERED_PO_STATUSES, supplierFromLockedPo } from "../../internal/purchase-order.shared.js";
 import {
     PURCHASE_TERM_DOCUMENT_MAX_ACTIVE, PURCHASE_TERM_DOCUMENT_MAX_BYTES,
     type RequestPurchaseOrderTermDocumentDTO, type RequestPurchaseOrderTermDocumentDeleteDTO,

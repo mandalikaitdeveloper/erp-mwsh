@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import {
-    approvePurchaseOrder, cancelPurchaseOrder, createDraft, payPurchaseOrderPaymentTerm, submitPurchaseOrder,
-} from "../../../../modules/application/purchase/po/po.service.js";
+import { approvePurchaseOrder, submitPurchaseOrder } from "../../../../modules/application/purchase/po/approval/approval.service.js";
+import { cancelPurchaseOrder, createDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { payPurchaseOrderPaymentTerm } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -87,7 +87,7 @@ describe("amendPurchaseOrder — ETA", () => {
         const po = await ordered();
         const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { changes: true, payment_terms: true, items: true } });
         await expect(amend(po.slug, { expected_version: po.version, reason: "Tidak berubah", items: [{ item_slug: po.items[0]!.slug, unit_price: 1000 }] }))
-            .rejects.toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada amend PO" });
+            .rejects.toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada PO" });
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { changes: true, payment_terms: true, items: true } })).toEqual(before);
     });
 
@@ -396,7 +396,7 @@ describe("amendPurchaseOrder — negotiated rate", () => {
     test("the same rate is a no-op", async () => {
         const po = await orderedUsd();
         await expect(amend(po.slug, { expected_version: po.version, reason: "Sama", exchange_rate: 15800 }))
-            .rejects.toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada amend PO" });
+            .rejects.toMatchObject({ statusCode: 422, message: "Tidak ada perubahan pada PO" });
     });
 
     test("a rate change is refused while a term is PAID", async () => {

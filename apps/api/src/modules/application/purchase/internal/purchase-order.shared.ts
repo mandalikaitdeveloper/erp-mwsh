@@ -1,0 +1,712 @@
+import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } from "@prisma/client";
+import { PurchaseOrderChangeType, PurchaseOrderSource, PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
+import { z } from "zod";
+import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
+import type { PurchaseOrderChargeBreakdownDTO, PurchaseOrderChargeInputSchema } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
+import type { RequestUser } from "../../../../types/index.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, BadRequestError } from "../../../../lib/errors.js";
+import { derivePurchaseOrderStatusFromCoverage } from "./purchase.coverage.utils.js";
+import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
+import { randomUUID } from "node:crypto";
+
+export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
+export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
+export type PurchaseOrderChangeType =
+    (typeof PurchaseOrderChangeType)[number];
+export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
+export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
+
+export const MUTABLE_ORDERED_PO_STATUSES: readonly PurchaseOrderStatus[] = [
+    "ORDERED",
+    "PARTIALLY_RECEIVED",
+    "RECEIVED",
+];
+
+export const RESERVING_PO_STATUSES: readonly PurchaseOrderStatus[] = [
+    "DRAFT",
+    "PENDING_APPROVAL",
+    "ORDERED",
+    "PARTIALLY_RECEIVED",
+];
+
+export function stalePurchaseOrder(): never {
+    throw new ConflictError(
+        "Versi Purchase Order sudah berubah; muat ulang data",
+        "STALE_PURCHASE_ORDER_VERSION",
+    );
+}
+
+export const recalculatePaymentStatus = (
+    paidCount: number,
+    totalCount: number,
+): "UNPAID" | "PAID" | "PARTIALLY_PAID" =>
+    paidCount === 0 ? "UNPAID" : paidCount === totalCount ? "PAID" : "PARTIALLY_PAID";
+
+export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseOrderAction, PermissionKey>> = {
+    FRAGRANCE: {
+        read: PERMISSIONS.purchase.fragranceRead, write: PERMISSIONS.purchase.fragranceWrite,
+        delete: PERMISSIONS.purchase.fragranceDelete, order: PERMISSIONS.purchase.fragranceOrder,
+        approve: PERMISSIONS.purchase.fragranceApprove,
+        receive: PERMISSIONS.purchase.fragranceReceive, reverse: PERMISSIONS.purchase.fragranceReverse,
+        pay: PERMISSIONS.purchase.fragrancePay,
+        "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove,
+        document: PERMISSIONS.purchase.fragranceDocument,
+        "candidate-correction": PERMISSIONS.purchase.fragranceCandidateCorrection,
+    },
+    IMPORT: {
+        read: PERMISSIONS.purchase.importRead, write: PERMISSIONS.purchase.importWrite,
+        delete: PERMISSIONS.purchase.importDelete, order: PERMISSIONS.purchase.importOrder,
+        approve: PERMISSIONS.purchase.importApprove,
+        receive: PERMISSIONS.purchase.importReceive, reverse: PERMISSIONS.purchase.importReverse,
+        pay: PERMISSIONS.purchase.importPay,
+        "candidate-approve": PERMISSIONS.purchase.importCandidateApprove,
+        document: PERMISSIONS.purchase.importDocument,
+        "candidate-correction": PERMISSIONS.purchase.importCandidateCorrection,
+    },
+    LOCAL: {
+        read: PERMISSIONS.purchase.localRead, write: PERMISSIONS.purchase.localWrite,
+        delete: PERMISSIONS.purchase.localDelete, order: PERMISSIONS.purchase.localOrder,
+        approve: PERMISSIONS.purchase.localApprove,
+        receive: PERMISSIONS.purchase.localReceive, reverse: PERMISSIONS.purchase.localReverse,
+        pay: PERMISSIONS.purchase.localPay,
+        "candidate-approve": PERMISSIONS.purchase.localCandidateApprove,
+        document: PERMISSIONS.purchase.localDocument,
+        "candidate-correction": PERMISSIONS.purchase.localCandidateCorrection,
+    },
+};
+
+export type PurchaseOrderSupplierCategory = { is_fragrance: boolean; source: "LOCAL" | "IMPORT" };
+
+export function derivePurchaseOrderCategory(supplier: PurchaseOrderSupplierCategory): PurchaseOrderCategoryDTO {
+    if (supplier.is_fragrance) return "FRAGRANCE";
+    return supplier.source === "IMPORT" ? "IMPORT" : "LOCAL";
+}
+
+export function assertPurchaseOrderPermission(
+    user: RequestUser,
+    supplier: PurchaseOrderSupplierCategory,
+    action: PurchaseOrderAction,
+): void {
+    const permission = PURCHASE_ORDER_PERMISSIONS[derivePurchaseOrderCategory(supplier)][action];
+    if (user.is_system || user.perms.includes(permission)) return;
+    throw new ForbiddenError(`Permission required: ${permission}`);
+}
+
+export const purchaseOrderCategoriesForAction = (
+    user: RequestUser,
+    action: PurchaseOrderAction,
+): PurchaseOrderCategoryDTO[] =>
+    (Object.keys(PURCHASE_ORDER_PERMISSIONS) as PurchaseOrderCategoryDTO[])
+        .filter((category) => user.is_system || user.perms.includes(PURCHASE_ORDER_PERMISSIONS[category][action]));
+
+/** Supplier filter of one PO category: fragrance by flag, the others by source. */
+export const supplierCategoryFilter = (
+    category: PurchaseOrderCategoryDTO,
+): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } =>
+    category === "FRAGRANCE"
+        ? { is_fragrance: true }
+        : { is_fragrance: false, source: category === "IMPORT" ? "IMPORT" : "LOCAL" };
+
+export const supplierCategoryWhere = (
+    categories: readonly PurchaseOrderCategoryDTO[],
+): Prisma.SupplierWhereInput => ({
+    OR: categories.map((category): Prisma.SupplierWhereInput => supplierCategoryFilter(category)),
+});
+
+export type PurchaseOrderStatusActive = Extract<
+    PurchaseOrderStatus,
+    "ORDERED" | "PARTIALLY_RECEIVED"
+>;
+
+export const MAX_DOCUMENT_TOTAL = new Prisma.Decimal("90000000000000.00");
+
+export const MS_PER_DAY = 86_400_000;
+
+export const supplierFromLockedPo = (po: LockedPurchaseOrderRow): PurchaseOrderSupplierCategory => ({
+    source: po.supplier_source,
+    is_fragrance: po.supplier_is_fragrance,
+});
+
+export function derivePurchaseOrderSource(
+    lines: ReadonlyArray<{
+        ordered: Prisma.Decimal.Value;
+        allocated: Prisma.Decimal.Value;
+    }>,
+): PurchaseOrderSource {
+    if (lines.length === 0) return "MANUAL";
+    const totalAllocated = lines.reduce(
+        (sum, line) => sum.plus(line.allocated),
+        new Prisma.Decimal(0),
+    );
+    const totalOrdered = lines.reduce(
+        (sum, line) => sum.plus(line.ordered),
+        new Prisma.Decimal(0),
+    );
+    if (totalAllocated.equals(0)) return "MANUAL";
+    if (totalAllocated.equals(totalOrdered)) return "FORECAST_WORK_ORDER";
+    return "MIXED";
+}
+
+// Legacy line shape kept for existing callers: netReceived already includes count corrections.
+export function derivePurchaseOrderStatus(
+    lines: ReadonlyArray<{
+        ordered: Prisma.Decimal.Value;
+        cancelled: Prisma.Decimal.Value;
+        netReceived: Prisma.Decimal.Value;
+        missing: Prisma.Decimal.Value;
+    }>,
+): Exclude<PurchaseOrderStatus, "DRAFT"> {
+    return derivePurchaseOrderStatusFromCoverage(lines.map((line) => ({
+        ordered: line.ordered,
+        cancelled: line.cancelled,
+        netReceipts: line.netReceived,
+        netCorrections: 0,
+        legacyMissing: line.missing,
+    })));
+}
+
+/**
+ * Single source of truth for recomputing a PO's status from persisted rows.
+ * Reads the per-item coverage under the caller's transaction, then defers the
+ * decision to derivePurchaseOrderStatus so the receipt/reversal paths and the
+ * order/amend/cancel paths cannot drift apart.
+ */
+export async function derivePurchaseOrderStatusFromDb(
+    tx: Prisma.TransactionClient,
+    poId: string,
+): Promise<Exclude<PurchaseOrderStatus, "DRAFT">> {
+    // Supplier coverage (receipts + count corrections + legacy missing) decides the status (contract §11).
+    return loadPurchaseOrderCoverageStatus(tx, poId);
+}
+
+export function assertCancellationDistribution(input: {
+    itemCancelQty: Prisma.Decimal;
+    allocationCancelQty: Prisma.Decimal;
+    manualCancelQty: Prisma.Decimal;
+}): void {
+    if (
+        !input.itemCancelQty.equals(
+            input.allocationCancelQty.plus(input.manualCancelQty),
+        )
+    ) {
+        throw new ValidationError(
+            "Distribusi pembatalan harus sama dengan pembatalan item",
+        );
+    }
+}
+
+export function calculatePurchaseOrderTotals(
+    lines: ReadonlyArray<{
+        orderedQty: Prisma.Decimal;
+        unitPrice: Prisma.Decimal;
+    }>,
+    exchangeRate: Prisma.Decimal,
+    charges: ChargeInput[] = [],
+): PurchaseOrderTotals {
+    const subtotalAmount = round2(lines.reduce(
+        (sum, line) => sum.plus(line.orderedQty.mul(line.unitPrice)),
+        new Prisma.Decimal(0),
+    ));
+    const subtotalAmountIdr = round2(subtotalAmount.mul(exchangeRate));
+    const resolvedCharges = calculatePurchaseOrderCharges(subtotalAmount, exchangeRate, charges);
+    return {
+        subtotalAmount,
+        subtotalAmountIdr,
+        totalAmount: round2(subtotalAmount.add(resolvedCharges.chargeTotal)),
+        totalAmountIdr: round2(subtotalAmountIdr.add(resolvedCharges.chargeTotalIdr)),
+        supplierPayableAmount: round2(subtotalAmount.add(resolvedCharges.supplierChargeTotal)),
+        supplierPayableAmountIdr: round2(subtotalAmountIdr.add(resolvedCharges.supplierChargeTotalIdr)),
+        thirdPartyAmount: resolvedCharges.thirdPartyTotal,
+        thirdPartyAmountIdr: resolvedCharges.thirdPartyTotalIdr,
+        resolvedCharges: resolvedCharges.charges,
+    };
+}
+
+export const round2 = (value: Prisma.Decimal): Prisma.Decimal =>
+    value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+// Unit prices (PO currency and IDR) carry 4 decimals; every amount derived from them stays at 2.
+export const roundUnitPrice = (value: Prisma.Decimal): Prisma.Decimal =>
+    value.toDecimalPlaces(UNIT_PRICE_DECIMALS, Prisma.Decimal.ROUND_HALF_UP);
+
+// Detail-only accounting view, derived from the treatment/billed_by snapshots on each charge row.
+export const chargeBreakdownFromRows = (
+    rows: ReadonlyArray<{ treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy; amount: Prisma.Decimal; amount_idr: Prisma.Decimal }>,
+    subtotal: Prisma.Decimal,
+    subtotalIdr: Prisma.Decimal,
+): PurchaseOrderChargeBreakdownDTO => {
+    const pair = (predicate: (row: (typeof rows)[number]) => boolean, base = new Prisma.Decimal(0), baseIdr = new Prisma.Decimal(0)) => {
+        const matched = rows.filter(predicate);
+        return {
+            amount: toMoneyNumber(round2(matched.reduce((sum, row) => sum.add(row.amount), base))),
+            amount_idr: toMoneyNumber(round2(matched.reduce((sum, row) => sum.add(row.amount_idr), baseIdr))),
+        };
+    };
+    return {
+        third_party: pair((row) => row.billed_by === "THIRD_PARTY"),
+        landed_cost: pair((row) => row.treatment === "LANDED_COST", subtotal, subtotalIdr),
+        input_vat: pair((row) => row.treatment === "INPUT_VAT"),
+        prepaid_tax: pair((row) => row.treatment === "PREPAID_TAX"),
+        period_expense: pair((row) => row.treatment === "PERIOD_EXPENSE"),
+    };
+};
+
+// Line snapshot persisted on every item write and frozen at approval.
+export const lineSnapshot = (orderedQty: Prisma.Decimal, unitPrice: Prisma.Decimal, rate: Prisma.Decimal): {
+    unit_price_idr: Prisma.Decimal; line_total: Prisma.Decimal; line_total_idr: Prisma.Decimal;
+} => {
+    const lineTotal = round2(orderedQty.mul(unitPrice));
+    return { unit_price_idr: roundUnitPrice(unitPrice.mul(rate)), line_total: lineTotal, line_total_idr: round2(lineTotal.mul(rate)) };
+};
+
+// Amounts are estimates until approval locks the rate.
+export const isRateLocked = (status: PurchaseOrderStatus): boolean => status !== "DRAFT" && status !== "PENDING_APPROVAL";
+
+export type ChargeCategorySnapshot = { id: number; treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy };
+export type ChargeInput = {
+    label: string;
+    charge_type: "PERCENT" | "FIXED";
+    percent_value?: number;
+    fixed_amount?: number;
+    category: ChargeCategorySnapshot;
+};
+export const chargeInputsFromRows = (rows: ReadonlyArray<{
+    label: string;
+    charge_type: "PERCENT" | "FIXED";
+    percent_value: Prisma.Decimal | null;
+    amount: Prisma.Decimal;
+    category_id: number;
+    treatment: PurchaseChargeTreatment;
+    billed_by: PurchaseChargeBilledBy;
+}>): ChargeInput[] => rows.map((row) => ({
+    label: row.label,
+    charge_type: row.charge_type,
+    percent_value: row.percent_value === null ? undefined : row.percent_value.toNumber(),
+    fixed_amount: row.percent_value === null ? row.amount.toNumber() : undefined,
+    category: { id: row.category_id, treatment: row.treatment, billed_by: row.billed_by },
+}));
+
+type ChargeWireInput = z.output<typeof PurchaseOrderChargeInputSchema>;
+
+// Resolves category_slug → snapshot inside the caller's transaction. A category this PO already
+// carries keeps the PO's own snapshot (and may be inactive), so neither a retirement nor a
+// re-classification by Accounting changes a PO that merely resends its charges; other categories
+// take the current master values and must be active.
+export async function resolveChargeCategories(
+    tx: Prisma.TransactionClient,
+    inputs: readonly ChargeWireInput[],
+    poId?: string,
+): Promise<ChargeInput[]> {
+    if (inputs.length === 0) return [];
+    const slugs = [...new Set(inputs.map((input) => input.category_slug))];
+    // Key-share lock: a concurrent master delete waits for this write instead of removing the
+    // category between this read and the charge insert (which would surface as an FK error).
+    await tx.$queryRaw<Array<{ id: number }>>`SELECT id FROM purchase_charge_categories WHERE slug IN (${Prisma.join(slugs)}) FOR KEY SHARE`;
+    const [categories, usedRows] = await Promise.all([
+        tx.purchaseChargeCategory.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true, treatment: true, billed_by: true, is_active: true } }),
+        poId === undefined ? Promise.resolve([]) : tx.purchaseOrderCharge.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { category_id: true, treatment: true, billed_by: true } }),
+    ]);
+    const bySlug = new Map(categories.map((category) => [category.slug, category]));
+    const poSnapshots = new Map<number, Omit<ChargeCategorySnapshot, "id">>();
+    for (const row of usedRows) if (!poSnapshots.has(row.category_id)) poSnapshots.set(row.category_id, { treatment: row.treatment, billed_by: row.billed_by });
+    const issues: Array<{ path: Array<string | number>; message: string }> = [];
+    const resolved = inputs.map((input, index): ChargeInput | null => {
+        const category = bySlug.get(input.category_slug);
+        if (!category) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya tidak ditemukan" }); return null; }
+        const snapshot = poSnapshots.get(category.id);
+        if (!category.is_active && !snapshot) { issues.push({ path: ["charges", index, "category_slug"], message: "Jenis biaya sudah nonaktif" }); return null; }
+        return {
+            label: input.label, charge_type: input.charge_type,
+            ...(input.percent_value === undefined ? {} : { percent_value: input.percent_value }),
+            ...(input.fixed_amount === undefined ? {} : { fixed_amount: input.fixed_amount }),
+            category: { id: category.id, ...(snapshot ?? { treatment: category.treatment, billed_by: category.billed_by }) },
+        };
+    });
+    if (issues.length > 0) throw new ValidationError("Jenis biaya tidak valid", issues);
+    return resolved.filter((charge): charge is ChargeInput => charge !== null);
+}
+
+export type ResolvedCharge = {
+    label: string;
+    chargeType: "PERCENT" | "FIXED";
+    percentValue: Prisma.Decimal | null;
+    amount: Prisma.Decimal;
+    amountIdr: Prisma.Decimal;
+    sortOrder: number;
+    categoryId: number;
+    treatment: PurchaseChargeTreatment;
+    billedBy: PurchaseChargeBilledBy;
+};
+
+type PurchaseOrderTotals = {
+    subtotalAmount: Prisma.Decimal;
+    subtotalAmountIdr: Prisma.Decimal;
+    totalAmount: Prisma.Decimal;
+    totalAmountIdr: Prisma.Decimal;
+    // Goods + charges billed by the supplier: payment-term basis.
+    supplierPayableAmount: Prisma.Decimal;
+    supplierPayableAmountIdr: Prisma.Decimal;
+    thirdPartyAmount: Prisma.Decimal;
+    thirdPartyAmountIdr: Prisma.Decimal;
+    resolvedCharges: ResolvedCharge[];
+};
+
+export const calculatePurchaseOrderCharges = (
+    subtotal: Prisma.Decimal,
+    exchangeRate: Prisma.Decimal,
+    charges: ChargeInput[],
+): {
+    charges: ResolvedCharge[]; chargeTotal: Prisma.Decimal; chargeTotalIdr: Prisma.Decimal;
+    supplierChargeTotal: Prisma.Decimal; supplierChargeTotalIdr: Prisma.Decimal;
+    thirdPartyTotal: Prisma.Decimal; thirdPartyTotalIdr: Prisma.Decimal;
+} => {
+    const resolved = charges.map((charge, sortOrder): ResolvedCharge => {
+        const percentValue = charge.charge_type === "PERCENT" && charge.percent_value !== undefined
+            ? new Prisma.Decimal(charge.percent_value) : null;
+        const amount = round2(percentValue === null
+            ? new Prisma.Decimal(charge.fixed_amount ?? 0)
+            : subtotal.mul(percentValue).div(100));
+        return {
+            label: charge.label.trim(), chargeType: charge.charge_type, percentValue,
+            amount, amountIdr: round2(amount.mul(exchangeRate)), sortOrder,
+            categoryId: charge.category.id, treatment: charge.category.treatment, billedBy: charge.category.billed_by,
+        };
+    });
+    const sumWhere = (predicate: (charge: ResolvedCharge) => boolean, pick: (charge: ResolvedCharge) => Prisma.Decimal) =>
+        round2(resolved.filter(predicate).reduce((sum, charge) => sum.add(pick(charge)), new Prisma.Decimal(0)));
+    return {
+        charges: resolved,
+        chargeTotal: sumWhere(() => true, (c) => c.amount),
+        chargeTotalIdr: sumWhere(() => true, (c) => c.amountIdr),
+        supplierChargeTotal: sumWhere((c) => c.billedBy === "SUPPLIER", (c) => c.amount),
+        supplierChargeTotalIdr: sumWhere((c) => c.billedBy === "SUPPLIER", (c) => c.amountIdr),
+        thirdPartyTotal: sumWhere((c) => c.billedBy === "THIRD_PARTY", (c) => c.amount),
+        thirdPartyTotalIdr: sumWhere((c) => c.billedBy === "THIRD_PARTY", (c) => c.amountIdr),
+    };
+};
+
+export type PaymentTermInput = { percent_of_total: number; due_date: Date };
+export type ResolvedPaymentTerm = {
+    percentOfTotal: Prisma.Decimal; dueDate: Date; amount: Prisma.Decimal;
+    amountIdr: Prisma.Decimal; sortOrder: number;
+};
+
+// The IDR basis is passed in (sum of per-part IDR roundings), never recomputed as round(total × rate):
+// with a fractional rate the two differ by 0.01 and amend equality checks would fail.
+export type PaymentTermBasis = { amount: Prisma.Decimal; amountIdr: Prisma.Decimal };
+export const calculatePurchaseOrderPaymentTerms = (
+    basis: PaymentTermBasis,
+    terms: PaymentTermInput[],
+): ResolvedPaymentTerm[] => {
+    const totalAmount = basis.amount;
+    const totalAmountIdr = basis.amountIdr;
+    let allocated = new Prisma.Decimal(0);
+    let allocatedIdr = new Prisma.Decimal(0);
+    return terms.map((term, sortOrder) => {
+        const percentOfTotal = new Prisma.Decimal(term.percent_of_total);
+        const last = sortOrder === terms.length - 1;
+        const amount = last ? totalAmount.sub(allocated) : Prisma.Decimal.min(
+            round2(totalAmount.mul(percentOfTotal).div(100)), totalAmount.sub(allocated),
+        );
+        const amountIdr = last ? totalAmountIdr.sub(allocatedIdr) : Prisma.Decimal.min(
+            round2(totalAmountIdr.mul(percentOfTotal).div(100)), totalAmountIdr.sub(allocatedIdr),
+        );
+        allocated = allocated.add(amount); allocatedIdr = allocatedIdr.add(amountIdr);
+        return { percentOfTotal, dueDate: term.due_date, amount, amountIdr, sortOrder };
+    });
+};
+
+export const assertPurchaseTotalsWithinBounds = (totals: PurchaseOrderTotals): void => {
+    if (
+        totals.totalAmount.greaterThan(MAX_DOCUMENT_TOTAL) ||
+        totals.totalAmountIdr.greaterThan(MAX_DOCUMENT_TOTAL)
+    ) {
+        throw new ValidationError(
+            "Total Purchase Order melebihi batas yang diizinkan",
+        );
+    }
+};
+
+export const assertPurchaseExchangeRate = (exchangeRate: Prisma.Decimal): void => {
+    if (exchangeRate.lessThanOrEqualTo(0) || exchangeRate.greaterThan(1_000_000)) {
+        throw new ValidationError("Kurs tidak valid");
+    }
+};
+
+export type LockedPurchaseOrderRow = {
+    id: string;
+    slug: string;
+    po_number: string | null;
+    supplier_id: number;
+    source: PurchaseOrderSource;
+    status: PurchaseOrderStatus;
+    currency: PurchaseOrderCurrency;
+    exchange_rate: Prisma.Decimal;
+    exchange_rate_date: Date | null;
+    exchange_rate_history_id: string | null;
+    version: number;
+    po_date: Date;
+    expected_delivery_date: Date | null;
+    notes: string | null;
+    total_amount: Prisma.Decimal;
+    total_amount_idr: Prisma.Decimal;
+    subtotal_amount: Prisma.Decimal;
+    subtotal_amount_idr: Prisma.Decimal;
+    supplier_payable_amount: Prisma.Decimal;
+    supplier_payable_amount_idr: Prisma.Decimal;
+    payment_status: "UNPAID" | "PARTIALLY_PAID" | "PAID";
+    ordered_by: string | null;
+    ordered_at: Date | null;
+    cancelled_by: string | null;
+    cancelled_at: Date | null;
+    created_by: string;
+    supplier_source: "LOCAL" | "IMPORT";
+    supplier_is_fragrance: boolean;
+    destination_warehouse_id: string | null;
+};
+
+export type LockedWorkOrderRow = {
+    id: number;
+    rm_id: string;
+    month: number;
+    year: number;
+    quantity: Prisma.Decimal;
+    status: "DRAFT" | "APPROVED";
+};
+
+export type LockedPurchaseOrderItemRow = {
+    id: string;
+    slug: string;
+    po_id: string;
+    rm_id: string;
+    ordered_qty: Prisma.Decimal;
+    cancelled_qty: Prisma.Decimal;
+    manual_qty: Prisma.Decimal;
+    manual_reason: string | null;
+    unit_price: Prisma.Decimal;
+};
+
+const PURCHASE_ORDER_COLUMNS = `
+    po.id, po.slug, po.po_number, po.supplier_id, po.source, po.status, po.currency,
+    exchange_rate, exchange_rate_date, po.exchange_rate_history_id, version, po_date, expected_delivery_date,
+    notes, total_amount, total_amount_idr, ordered_by, ordered_at,
+    po.cancelled_by, po.cancelled_at, po.subtotal_amount, po.subtotal_amount_idr,
+    po.supplier_payable_amount, po.supplier_payable_amount_idr,
+    po.payment_status, po.destination_warehouse_id, po.created_by, supplier.source AS supplier_source,
+    supplier.is_fragrance AS supplier_is_fragrance
+`;
+
+type LockedPaymentTerm = {
+    id: string; slug: string; po_id: string; percent_of_total: Prisma.Decimal;
+    due_date: Date; amount: Prisma.Decimal; amount_idr: Prisma.Decimal;
+    status: "UNPAID" | "PAID"; paid_at: Date | null; paid_by: string | null; sort_order: number;
+};
+
+export const lockPurchaseOrderPaymentTerm = async (
+    tx: Prisma.TransactionClient,
+    poId: string,
+    termSlug: string,
+): Promise<LockedPaymentTerm | null> => {
+    const rows = await tx.$queryRaw<LockedPaymentTerm[]>(Prisma.sql`
+        SELECT id, slug, po_id, percent_of_total, due_date, amount, amount_idr,
+               status, paid_at, paid_by, sort_order
+        FROM "purchase_order_payment_terms"
+        WHERE po_id = ${poId} AND slug = ${termSlug}
+        FOR UPDATE
+    `);
+    return rows[0] ?? null;
+};
+
+export async function lockPurchaseOrder(
+    tx: Prisma.TransactionClient,
+    slug: string,
+): Promise<LockedPurchaseOrderRow> {
+    const rows = await tx.$queryRaw<LockedPurchaseOrderRow[]>(Prisma.sql`
+        SELECT ${Prisma.raw(PURCHASE_ORDER_COLUMNS)}
+        FROM "purchase_orders" po
+        JOIN "suppliers" supplier ON supplier.id = po.supplier_id
+        WHERE po.slug = ${slug}
+        FOR UPDATE OF po, supplier
+    `);
+    const row = rows[0];
+    if (!row) throw new NotFoundError("Purchase Order tidak ditemukan");
+    return row;
+}
+
+export async function lockWorkOrders(
+    tx: Prisma.TransactionClient,
+    workOrderIds: readonly number[],
+): Promise<LockedWorkOrderRow[]> {
+    const ids = [...new Set(workOrderIds)].sort((a, b) => a - b);
+    if (ids.length === 0) return [];
+
+    const rows = await tx.$queryRaw<LockedWorkOrderRow[]>(Prisma.sql`
+        SELECT id, rm_id, month, year, quantity, status
+        FROM "rm_work_orders"
+        WHERE id IN (${Prisma.join(ids)})
+        ORDER BY id
+        FOR UPDATE
+    `);
+    if (rows.length !== ids.length)
+        throw new NotFoundError("Work Order tidak ditemukan");
+    return rows;
+}
+
+const PURCHASE_ORDER_ITEM_COLUMNS = `
+    id, slug, po_id, rm_id, ordered_qty, cancelled_qty, manual_qty, manual_reason, unit_price
+`;
+
+export async function lockPurchaseOrderItems(
+    tx: Prisma.TransactionClient,
+    poId: string,
+): Promise<LockedPurchaseOrderItemRow[]> {
+    return tx.$queryRaw<LockedPurchaseOrderItemRow[]>(Prisma.sql`
+        SELECT ${Prisma.raw(PURCHASE_ORDER_ITEM_COLUMNS)}
+        FROM "purchase_order_items"
+        WHERE po_id = ${poId}
+        ORDER BY id
+        FOR UPDATE
+    `);
+}
+
+export type PurchaseDocumentType = "PO" | "RECEIPT";
+
+export async function lockPurchaseDocumentSequence(
+    tx: Prisma.TransactionClient,
+    documentType: PurchaseDocumentType,
+    periodKey: string,
+): Promise<number> {
+    await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
+        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, 1, NOW() AT TIME ZONE 'UTC')
+        ON CONFLICT (document_type, period_key) DO NOTHING
+    `);
+    const rows = await tx.$queryRaw<Array<{ next_value: number }>>(Prisma.sql`
+        SELECT next_value
+        FROM "purchase_document_sequences"
+        WHERE document_type = ${documentType}::"PurchaseDocumentType"
+          AND period_key = ${periodKey}
+        FOR UPDATE
+    `);
+    const row = rows[0];
+    if (!row) {
+        throw new ValidationError("Gagal mengalokasikan nomor dokumen");
+    }
+    if (row.next_value > 9999) {
+        throw new ConflictError(
+            "Nomor dokumen bulan ini sudah melebihi batas (9999)",
+        );
+    }
+    const value = row.next_value;
+    const updated = await tx.$executeRaw(Prisma.sql`
+        UPDATE "purchase_document_sequences"
+        SET next_value = ${value + 1}, updated_at = NOW() AT TIME ZONE 'UTC'
+        WHERE document_type = ${documentType}::"PurchaseDocumentType"
+          AND period_key = ${periodKey}
+          AND next_value = ${value}
+    `);
+    if (updated !== 1) {
+        throw new ConflictError(
+            "Terjadi konflik saat mengalokasikan nomor dokumen",
+        );
+    }
+    return value;
+}
+
+export function formatPurchaseDocumentNumber(
+    documentType: PurchaseDocumentType,
+    periodKey: string,
+    sequence: number,
+): string {
+    const prefix = documentType === "PO" ? "PO" : "RCV";
+    return `${prefix}-${periodKey}-${String(sequence).padStart(4, "0")}`;
+}
+
+export const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
+export const toMoneyNumber = (value: Prisma.Decimal): number => Number(value.toFixed(2));
+export const toUnitPriceNumber = (value: Prisma.Decimal): number => Number(value.toFixed(UNIT_PRICE_DECIMALS));
+export const toDate = (value: Date | null): Date | null =>
+    value ? new Date(value.toISOString()) : null;
+
+const RATE_STALE_MS = 26 * 60 * 60 * 1000; // mirrors exchange-rate.service STALE_THRESHOLD_MS
+// The rate date is a business date: the Asia/Jakarta calendar day of the snapshot (a bootstrap
+// fetch before 07:00 WIB would otherwise land on the previous UTC day).
+const JAKARTA_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
+export const jakartaDay = (moment: Date): Date => new Date(`${JAKARTA_DAY.format(moment)}T00:00:00.000Z`);
+export const isApprovalRateStale = (fetchedAt: Date, now: Date = new Date()): boolean =>
+    now.getTime() - fetchedAt.getTime() > RATE_STALE_MS;
+type ApprovalSnapshot = { id: string; fetched_at: Date; usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null };
+// Validity is per currency: another currency being null/0 does not disqualify a snapshot.
+const findLatestSnapshotFor = (
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: Exclude<PurchaseOrderCurrency, "IDR">,
+): Promise<ApprovalSnapshot | null> => {
+    const orderBy = { fetched_at: "desc" as const };
+    switch (currency) {
+        case "USD": return client.exchangeRateHistory.findFirst({ where: { usd_sell: { gt: 0 } }, orderBy });
+        case "CNY": return client.exchangeRateHistory.findFirst({ where: { cny_sell: { gt: 0 } }, orderBy });
+        case "EUR": return client.exchangeRateHistory.findFirst({ where: { eur_sell: { gt: 0 } }, orderBy });
+        case "JPY": return client.exchangeRateHistory.findFirst({ where: { jpy_sell: { gt: 0 } }, orderBy });
+    }
+};
+const snapshotRateFor = (snapshot: ApprovalSnapshot, currency: Exclude<PurchaseOrderCurrency, "IDR">): Prisma.Decimal | null => {
+    switch (currency) {
+        case "USD": return snapshot.usd_sell;
+        case "CNY": return snapshot.cny_sell;
+        case "EUR": return snapshot.eur_sell;
+        case "JPY": return snapshot.jpy_sell;
+    }
+};
+type MasterRate = { rate: Prisma.Decimal; snapshotId: string | null; fetchedAt: Date | null; stale: boolean };
+// Latest master snapshot for the currency; null when master has no positive rate for it.
+export async function findMasterRate(
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: PurchaseOrderCurrency,
+): Promise<MasterRate | null> {
+    if (currency === "IDR") return { rate: new Prisma.Decimal(1), snapshotId: null, fetchedAt: null, stale: false };
+    const snapshot = await findLatestSnapshotFor(client, currency);
+    const rate = snapshot ? snapshotRateFor(snapshot, currency) : null;
+    if (!snapshot || rate === null) return null;
+    return { rate, snapshotId: snapshot.id, fetchedAt: snapshot.fetched_at, stale: isApprovalRateStale(snapshot.fetched_at) };
+}
+// Master rate that a currency amend takes when no negotiated rate is sent.
+export async function resolveApprovalRate(
+    client: Pick<Prisma.TransactionClient, "exchangeRateHistory">,
+    currency: PurchaseOrderCurrency,
+): Promise<MasterRate> {
+    const master = await findMasterRate(client, currency);
+    if (!master) {
+        throw new BadRequestError(`Kurs master ${currency} tidak tersedia, approval tidak bisa dilakukan`, "PURCHASE_EXCHANGE_RATE_UNAVAILABLE");
+    }
+    return master;
+}
+
+export const makeSlug = (prefix: string): string =>
+    `${prefix}-${randomUUID().slice(0, 12)}`;
+export const createChargesAndPaymentTerms = async (
+    tx: Prisma.TransactionClient,
+    poId: string,
+    charges: ResolvedCharge[],
+    terms: ResolvedPaymentTerm[],
+): Promise<void> => {
+    if (charges.length > 0) {
+        await tx.purchaseOrderCharge.createMany({
+            data: charges.map((charge) => ({
+                slug: makeSlug("poc"), po_id: poId, label: charge.label,
+                charge_type: charge.chargeType, percent_value: charge.percentValue,
+                amount: charge.amount, amount_idr: charge.amountIdr, sort_order: charge.sortOrder,
+                category_id: charge.categoryId, treatment: charge.treatment, billed_by: charge.billedBy,
+            })),
+        });
+    }
+    if (terms.length > 0) {
+        await tx.purchaseOrderPaymentTerm.createMany({
+            data: terms.map((term) => ({
+                slug: makeSlug("pot"), po_id: poId, percent_of_total: term.percentOfTotal,
+                due_date: term.dueDate, amount: term.amount, amount_idr: term.amountIdr,
+                sort_order: term.sortOrder,
+            })),
+        });
+    }
+};
