@@ -1,6 +1,6 @@
 # Purchase — Simplify screens, language, and code
 
-Status: planned ([plan](../../../plans/2026-10-27-purchase-simplify.md))
+Status: implemented ([plan](../../../plans/2026-10-27-purchase-simplify.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/`
 Base path: `/api/app/purchase`
 Related: [approval hierarchy](../README.md) (unchanged by this change)
@@ -67,7 +67,7 @@ No permission key changes. Every screen and endpoint keeps its current keys.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchasing staff | See the PO list tab of a category | `purchase:po:<category>:read` | categories the actor holds | planned |
+| Purchasing staff | See the PO list tab of a category | `purchase:po:<category>:read` | categories the actor holds | implemented |
 | Purchasing staff | Create, edit, submit, cancel | existing write and order keys | per category | implemented |
 | Approver | Approve, request correction | `purchase:po:<category>:approve` | hierarchy BR1 in [../README.md](../README.md) | implemented |
 
@@ -79,7 +79,7 @@ In scope:
 - PO detail header: next action buttons plus a "⋯" menu.
 - Removal: dead frontend files, the legacy receipt writer, the 404 stub routes, the edit route,
   the "Laporan Selisih Terima" report (route, endpoint, shared schema, web feature, tests), and
-  the "Panduan Purchase" page.
+  the "Panduan Purchase" page. The legacy receipt writer stays as a test fixture (user decision 2026-10-27, follow-up).
 - Backend: the `po.service.ts` split, the duplicated helpers, a `src/lib/` idempotency helper,
   and Indonesian messages for errors thrown by purchase services.
 
@@ -94,13 +94,13 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | A PO keeps every current rule; each existing purchase test passes unchanged except import paths and removed legacy tests. | tests | planned |
-| BR2 | The list shows only the category tabs whose `read` key the actor holds. A URL category without the key shows the 403 state through the route guard; the API keeps its empty-list answer. | route guard (FA) | planned |
-| BR3 | The "Draf" tab lists DRAFT and PENDING_APPROVAL (`scope=draft`) per PO only; every other tab lists one status and offers "Per PO" / "Per Item". | route search | planned |
-| BR4 | An old category URL redirects to `/purchase/po` with the same category, status, and search. | route | planned |
-| BR5 | The detail header shows at most two primary actions, chosen by status and permission; the other allowed actions are in "⋯". | component | planned |
-| BR6 | A repeated idempotency key with a different payload returns 409 with one Indonesian message for candidates and receipt. | `src/lib` helper | planned |
-| BR7 | Each user-facing message thrown by a purchase service is Indonesian; the error `code` does not change. | service | planned |
+| BR1 | A PO keeps every current rule; each existing purchase test passes unchanged except import paths and removed legacy tests. | tests | implemented |
+| BR2 | The list shows only the category tabs whose `read` key the actor holds. A URL category without the key shows the 403 state through the route guard; the API keeps its empty-list answer. | route guard (FA) | implemented |
+| BR3 | The "Draf" tab lists DRAFT and PENDING_APPROVAL (`scope=draft`) per PO only; every other tab lists one status and offers "Per PO" / "Per Item". | route search | implemented |
+| BR4 | An old category URL redirects to `/purchase/po` with the same category, status, and search. | route | implemented |
+| BR5 | The detail header shows at most two primary actions, chosen by status and permission; the other allowed actions are in "⋯". | component | implemented |
+| BR6 | A repeated idempotency key with a different payload returns 409 with one Indonesian message for candidates and receipt. | `src/lib` helper | implemented |
+| BR7 | Each user-facing message thrown by a purchase service is Indonesian; the error `code` does not change. | service | implemented |
 
 ## Acceptance criteria
 
@@ -121,9 +121,9 @@ The change touches money and stock code paths, so it keeps the existing guards.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Category tab without key | Actor edits the URL to `category=IMPORT` without `purchase:po:import:read` | 403 state on screen; the API returns an empty list | S05, BR2 | existing list service test + route guard test | planned |
-| AB2 | Idempotency replay with a new payload | Same key, changed lines | 409, no second record | S11, BR6 | `idempotency` lib test + existing receipt and candidates tests | planned |
-| AB3 | Removed legacy writer | A caller posts a receipt without QC incoming | No route exists; SEC-QC-03 arch guard is replaced by a test that the export no longer exists | S01 | arch test | planned |
+| AB1 | Category tab without key | Actor edits the URL to `category=IMPORT` without `purchase:po:import:read` | 403 state on screen; the API returns an empty list | S05, BR2 | existing list service test + route guard test | implemented |
+| AB2 | Idempotency replay with a new payload | Same key, changed lines | 409, no second record | S11, BR6 | `idempotency` lib test + existing receipt and candidates tests | implemented |
+| AB3 | Legacy writer | A caller posts a receipt without QC incoming | No route calls it; SEC-QC-03 arch test still blocks a module import. Removal deferred (user decision 2026-10-27) | S01 | `receipt-legacy-writer.arch.test.ts` | implemented (writer kept) |
 | AB4 | Cross-scope read | Actor without the category key requests a PO slug | 403 or 404 as today | S09 | existing `po.routes.test.ts` | implemented |
 
 ## SOP decisions

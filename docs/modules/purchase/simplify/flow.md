@@ -29,14 +29,14 @@ flowchart LR
 
 | Concern (current lines) | Target | Status |
 |---|---|---|
-| Constants, category, permission (86–183) | `internal/purchase-order.shared.ts` | planned |
-| Money math (185–500) | `internal/purchase-order.shared.ts` | planned |
-| Row locks, document numbering (500–688) | `internal/purchase-order.shared.ts` | planned |
-| DTO mappers (690–1185) | `internal/purchase-order.mapper.shared.ts` | planned |
-| Detail, lists, draft create/replace, cancel | stays in `po/po.service.ts` | planned |
-| Submit, preview, approve, correction (2727–3171) | `po/approval/approval.{schema,service,controller,route}.ts` | planned |
-| Payment-term pay/unpay (3172–3276) | `po/payment-term/` | planned |
-| Delete draft, deletion audit (3681–3834) | `po/deleted-draft/` | planned |
+| Constants, category, permission (86–183) | `internal/purchase-order.shared.ts` | implemented |
+| Money math (185–500) | `internal/purchase-order.shared.ts` | implemented |
+| Row locks, document numbering (500–688) | `internal/purchase-order.shared.ts` | implemented |
+| DTO mappers (690–1185) | `internal/purchase-order.mapper.shared.ts` | implemented |
+| Detail, lists, draft create/replace, cancel | stays in `po/po.service.ts` | implemented |
+| Submit, preview, approve, correction (2727–3171) | `po/approval/approval.{schema,service,controller,route}.ts` | implemented |
+| Payment-term pay/unpay (3172–3276) | `po/payment-term/` | implemented |
+| Delete draft, deletion audit (3681–3834) | `po/deleted-draft/` | implemented |
 
 Endpoint paths stay the same: the new routes mount under `po.route.ts` at the same paths.
 Receipt, amend, term-document, and candidates import the shared file instead of `po.service.ts`.
@@ -45,19 +45,19 @@ Receipt, amend, term-document, and candidates import the shared file instead of 
 
 | Helper | Callers after the change | Status |
 |---|---|---|
-| `nextPurchaseReceiptNumber` + one `YYYYMM` period helper | receipt create and reversal, QC incoming (already), PO numbering | planned |
-| `supplierCategoryWhere` / category SQL | po list, candidates (QC copy untouched) | planned |
-| `round2`, decimal `toNumber` | amend, coverage, po | planned |
-| `apps/api/src/lib/idempotency.ts` (hash + replay-or-409) | candidates, receipt reversal | planned |
+| `nextPurchaseReceiptNumber` + one `YYYYMM` period helper | receipt create and reversal, QC incoming (already), PO numbering | implemented |
+| `supplierCategoryWhere` / category SQL | po list, candidates (QC copy untouched) | implemented |
+| `round2` | amend, po | implemented |
+| `apps/api/src/lib/idempotency.ts` (hash + replay-or-409) | candidates, receipt reversal | implemented |
 
 ## Removed
 
 | Item | Callers today | Status |
 |---|---|---|
-| Legacy receipt writer (`createReceipt`, `postLegacyReceipt`, `postReceiptTransaction`, `assertWithinCorrectionWindow`, `reverseReceipt` wrapper) | tests and fixtures only | removed (planned) |
-| 404 stub routes `supplier-options`, `candidates`, `open-lines`, `open/by-rm/:rm_slug` | none | removed (planned) |
-| `derivePurchaseOrderStatus` | test only | removed (planned) |
-| Discrepancy report (route, service, `@erp/shared/purchase/discrepancy`, web feature, tests) | hidden web page; QC invalidation; QC-06 assertion | removed (planned) |
-| Unused barrels `packages/shared/src/purchase/{index,receipt/index,approval/index}.ts` and unused exports | none | removed (planned) |
+| Legacy receipt writer (`createReceipt`, `postLegacyReceipt`, `postReceiptTransaction`, `reverseReceipt` wrapper) | tests and fixtures only (about 60 tests) | kept; follow-up (user decision 2026-10-27) |
+| 404 stub routes `supplier-options`, `candidates`, `open-lines`, `open/by-rm/:rm_slug` | none | removed |
+| `derivePurchaseOrderStatus` | `po.service.ts` cancel path | kept (not dead code) |
+| Discrepancy report (route, service, `@erp/shared/purchase/discrepancy`, web feature, tests) | hidden web page; QC invalidation; QC-06 assertion | removed |
+| Unused barrels `packages/shared/src/purchase/{index,receipt/index,approval/index}.ts` | none | removed; unused DTO types kept (R005) |
 
 Each removal runs `rg` for the symbol across `apps/` and `packages/` first; a hit outside tests stops the removal.

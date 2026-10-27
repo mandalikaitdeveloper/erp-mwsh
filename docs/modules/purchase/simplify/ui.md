@@ -7,14 +7,14 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (lifecycle tabs only) | any `purchase:po:<category>:read` | "+ Buat PO" (write key of the tab category) | planned |
-| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | next action + "⋯" menu (BR5) | planned |
+| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (lifecycle tabs only) | any `purchase:po:<category>:read` | "+ Buat PO" (write key of the tab category) | implemented |
+| `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | next action + "⋯" menu (BR5) | implemented |
 | `/purchase/po/approvals` | Persetujuan PO | any approve key | approve, request correction | implemented (label change only) |
 | `/purchase/po/deleted-drafts` | Draf Terhapus | any read key | – | implemented (label change only) |
-| `/purchase/draft/*`, `/purchase/po/{fragrance,import,local}` | Redirect to `/purchase/po?category=…` | – | – | planned |
-| `/purchase/discrepancy` | Laporan Selisih Terima | – | – | removed (planned) |
-| `/purchase/docs` | Panduan Purchase | – | – | removed (planned) |
-| `/purchase/po/create`, `/purchase/po/$slug/edit` | Unlinked create and edit routes | – | – | removed (planned) |
+| `/purchase/draft/*`, `/purchase/po/{fragrance,import,local}` | Redirect to `/purchase/po?category=…` | – | – | implemented |
+| `/purchase/discrepancy` | Laporan Selisih Terima | – | – | removed |
+| `/purchase/docs` | Panduan Purchase | – | – | removed |
+| `/purchase/po/create`, `/purchase/po/$slug/edit` | Unlinked create and edit routes | – | – | removed |
 
 ## Sidebar
 

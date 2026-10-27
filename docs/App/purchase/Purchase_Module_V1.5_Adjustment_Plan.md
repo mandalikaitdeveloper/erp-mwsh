@@ -781,7 +781,7 @@ Purchase V1.5 dianggap selesai ketika:
 - [ ] manual quantity wajib memiliki reason.
 - [ ] Receipt selalu menggunakan PO warehouse.
 - [ ] Payment term dapat di-unpay dengan audit.
-- [ ] Delivery discrepancy dapat dilaporkan.
+- [ ] Delivery discrepancy dapat dilaporkan. Superseded 2026-10-27: removed from Purchase; QC owns it ([purchase simplify](../../modules/purchase/simplify/README.md)).
 - [ ] Deleted Draft meninggalkan audit record.
 - [ ] optimistic lock error konsisten.
 - [ ] receipt idempotency tetap berfungsi.
