@@ -153,7 +153,7 @@ export function RmSupplierCompareDialog({
         try {
             const po = await addToPo.mutateAsync({ rmSlug, body });
             setNotification({
-                title: "RM ditambahkan ke draft PO",
+                title: "Bahan baku ditambahkan ke draf PO",
                 message: canReadPo ? (
                     <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="underline">
                         Lihat draft {formatPoNumberLabel(po)}
@@ -168,7 +168,7 @@ export function RmSupplierCompareDialog({
                         ? apiErrorCode(error) === "WORK_ORDER_ALLOCATION_OVERFLOW"
                             ? "Qty melebihi sisa Work Order yang belum masuk PO. Kurangi qty sampai sisa Work Order."
                             : error.status === 409
-                                ? "Draft PO berubah oleh proses lain, coba lagi"
+                                ? "Draf PO berubah oleh proses lain, coba lagi"
                                 : error.message
                         : "Gagal menambahkan RM ke PO",
             });
@@ -188,13 +188,13 @@ export function RmSupplierCompareDialog({
                         <div>
                             <SheetTitle className="text-base font-bold text-foreground">
                                 {workOrderStatus === "DRAFT"
-                                    ? "Work Order Menunggu Approval"
+                                    ? "WO Menunggu Persetujuan"
                                     : data ? `${data.rm_name} (${data.rm_code ?? "-"})` : "Bandingkan Supplier"}
                             </SheetTitle>
                             <SheetDescription className="text-[11px] text-muted-foreground">
                                 {workOrderStatus === "DRAFT"
                                     ? "Supplier dapat dipilih setelah Work Order disetujui."
-                                    : "Bandingkan harga, MOQ, dan lead time semua supplier RM ini."}
+                                    : "Bandingkan harga, min. order, dan waktu kirim semua supplier bahan baku ini."}
                             </SheetDescription>
                         </div>
                     </div>
@@ -296,8 +296,8 @@ export function RmSupplierCompareDialog({
                                             <TableHead>Supplier</TableHead>
                                             <TableHead className="border-r border-border/60 text-right">Harga/Unit</TableHead>
                                             <TableHead className="border-r border-border/60 text-right">Total</TableHead>
-                                            <TableHead className="border-r border-border/60 text-right">MOQ</TableHead>
-                                            <TableHead className="border-r border-border/60 text-right">Lead Time</TableHead>
+                                            <TableHead className="border-r border-border/60 text-right">Min. Order</TableHead>
+                                            <TableHead className="border-r border-border/60 text-right">Waktu Kirim</TableHead>
                                             <TableHead className="text-right" aria-label="Aksi" />
                                         </TableRow>
                                     </TableHeader>

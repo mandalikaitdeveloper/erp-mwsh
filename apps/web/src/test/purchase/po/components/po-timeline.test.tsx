@@ -18,7 +18,7 @@ describe("PurchaseOrderTimeline", () => {
         render(<PurchaseOrderTimeline timeline={timeline} />);
 
         expect(screen.getByText("PO Diubah")).toBeDefined();
-        expect(screen.getByText(/ETA:.*12.*2026.*Belum ditentukan/i)).toBeDefined();
+        expect(screen.getByText(/Estimasi Tiba:.*12.*2026.*Belum ditentukan/i)).toBeDefined();
         expect(screen.getByText(/v3 → v4/i)).toBeDefined();
         expect(screen.getByText(/Perubahan jadwal/i)).toBeDefined();
     });
@@ -34,7 +34,7 @@ describe("PurchaseOrderTimeline AMENDED details", () => {
         expect(screen.getByText(/Mata uang: IDR → USD/)).toBeDefined();
         expect(screen.getByText("Ethanol: Rp1.000 → $0,07")).toBeDefined();
         expect(screen.getByText("Total: Rp22.000 → $1,35")).toBeDefined();
-        expect(screen.queryByText(/ETA:/)).toBeNull();
+        expect(screen.queryByText(/Estimasi Tiba:/)).toBeNull();
     });
 
     test("a rate-only amend shows the rate change in the same currency", () => {

@@ -13,7 +13,6 @@ import {
   User,
   ClipboardList,
   PackageSearch,
-  FileEdit,
   TrendingUp,
   TrendingUpDown,
   Users,
@@ -22,7 +21,6 @@ import {
   ShieldCheck,
   PlugZap,
   ShoppingCart,
-  BookOpen,
   CheckCircle2,
   type LucideIcon,
   Logs,
@@ -446,7 +444,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         ],
       },
       {
-        title: "Purchase",
+        title: "Pembelian",
         icon: ShoppingCart,
         perm: [
           PERMISSIONS.purchase.fragranceRead,
@@ -458,82 +456,23 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         ],
         items: [
           {
-            title: "Approval PO",
-            url: "/purchase/po/approvals",
-            icon: CheckCircle2,
-            perm: anyPurchaseApprovePermission(),
-          },
-
-          // {
-          //   title: "Laporan Selisih Terima",
-          //   url: "/purchase/discrepancy",
-          //   icon: ClipboardList,
-          //   perm: [
-          //     PERMISSIONS.purchase.fragranceRead,
-          //     PERMISSIONS.purchase.importRead,
-          //     PERMISSIONS.purchase.localRead,
-          //   ],
-          // },
-          {
-            title: "Purchase Draft",
-            icon: FileEdit,
-            perm: [
-              PERMISSIONS.purchase.fragranceRead,
-              PERMISSIONS.purchase.importRead,
-              PERMISSIONS.purchase.localRead,
-            ],
-            items: [
-              {
-                title: "Fragrance",
-                url: "/purchase/draft/fragrance",
-                icon: FlaskConical,
-                perm: PERMISSIONS.purchase.fragranceRead,
-              },
-              {
-                title: "Import",
-                url: "/purchase/draft/import",
-                icon: TruckElectric,
-                perm: PERMISSIONS.purchase.importRead,
-              },
-              {
-                title: "Local",
-                url: "/purchase/draft/local",
-                icon: Store,
-                perm: PERMISSIONS.purchase.localRead,
-              },
-            ],
-          },
-          {
-            title: "Purchase Order",
+            title: "Pesanan Pembelian (PO)",
+            url: "/purchase/po",
             icon: ClipboardList,
             perm: [
               PERMISSIONS.purchase.fragranceRead,
               PERMISSIONS.purchase.importRead,
               PERMISSIONS.purchase.localRead,
             ],
-            items: [
-              {
-                title: "Fragrance",
-                url: "/purchase/po/fragrance",
-                icon: FlaskConical,
-                perm: PERMISSIONS.purchase.fragranceRead,
-              },
-              {
-                title: "Import",
-                url: "/purchase/po/import",
-                icon: TruckElectric,
-                perm: PERMISSIONS.purchase.importRead,
-              },
-              {
-                title: "Local",
-                url: "/purchase/po/local",
-                icon: Store,
-                perm: PERMISSIONS.purchase.localRead,
-              },
-            ],
           },
           {
-            title: "Draft Logs",
+            title: "Persetujuan PO",
+            url: "/purchase/po/approvals",
+            icon: CheckCircle2,
+            perm: anyPurchaseApprovePermission(),
+          },
+          {
+            title: "Draf Terhapus",
             url: "/purchase/po/deleted-drafts",
             icon: Logs,
             perm: [
@@ -543,20 +482,10 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             ],
           },
           {
-            title: "Jenis Biaya PO",
+            title: "Jenis Biaya",
             url: "/master/charge-category",
             icon: Receipt,
             perm: PERMISSIONS.master.chargeCategoryRead,
-          },
-          {
-            title: "Panduan Purchase",
-            url: "/purchase/docs",
-            icon: BookOpen,
-            perm: [
-              PERMISSIONS.purchase.fragranceRead,
-              PERMISSIONS.purchase.importRead,
-              PERMISSIONS.purchase.localRead,
-            ],
           },
         ],
       },

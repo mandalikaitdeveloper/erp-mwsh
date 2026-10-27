@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createStore } from "jotai";
@@ -56,7 +56,6 @@ vi.mock("jotai", async (importOriginal) => {
 
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
 import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
-import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
 import { Route as LocalDraftRoute } from "@/app/(application)/purchase/draft/local/index";
 import { Route as LocalLifecycleRoute } from "@/app/(application)/purchase/po/local/index";
 import { PurchaseOrderAuthReadyGuard, PurchaseOrderCapabilityGuard } from "@/features/purchase/po/po-capability-guard";
@@ -147,15 +146,6 @@ function routeContext(user: AuthUser) {
     return { context: { store } };
 }
 
-function expectDashboardRedirect(invokeBeforeLoad: () => unknown): void {
-    try {
-        invokeBeforeLoad();
-        expect.fail("Expected route guard to throw a redirect");
-    } catch (error) {
-        expect(isRedirect(error)).toBe(true);
-    }
-}
-
 describe("Purchase PO detail — action visibility by permission", () => {
     beforeEach(() => heldPermissions.clear());
 
@@ -174,7 +164,7 @@ describe("Purchase PO detail — action visibility by permission", () => {
     test("local write alone does not show Edit Draft when master dependencies are missing", () => {
         heldPermissions.add(PERMISSIONS.purchase.localWrite);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
-        expect(screen.queryByRole("button", { name: "Edit Draft" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ubah Draf" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
@@ -188,63 +178,57 @@ describe("Purchase PO detail — action visibility by permission", () => {
             PERMISSIONS.master.chargeCategoryRead,
         ]) heldPermissions.add(permission);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Edit Draft" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Ubah Draf" })).toBeDefined();
     });
 
     test("local order alone does not unlock submit or edit", () => {
         heldPermissions.add(PERMISSIONS.purchase.localOrder);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Ajukan Approval" })).toBeDefined();
-        expect(screen.queryByText("Edit Draft")).toBeNull();
+        expect(screen.getByRole("button", { name: "Ajukan Persetujuan" })).toBeDefined();
+        expect(screen.queryByText("Ubah Draf")).toBeNull();
     });
 
     test("another category's lifecycle permissions do not unlock a local PO", () => {
         heldPermissions.add(PERMISSIONS.purchase.importWrite);
         heldPermissions.add(PERMISSIONS.purchase.fragranceOrder);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
-        expect(screen.queryByText("Edit Draft")).toBeNull();
+        expect(screen.queryByText("Ubah Draf")).toBeNull();
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
-    test("local order shows Amend and Cancel Sisa on an ORDERED PO", () => {
+    test("local order shows Amend and Cancel Sisa on an ORDERED PO", async () => {
         heldPermissions.add(PERMISSIONS.purchase.localOrder);
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Amend" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Cancel Sisa" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Ubah PO" })).toBeDefined();
+        fireEvent.keyDown(screen.getByRole("button", { name: /aksi lainnya/i }), { key: "Enter" });
+        expect(await screen.findByRole("menuitem", { name: "Batalkan Sisa" })).toBeDefined();
     });
 
     test("without local order, Amend and Cancel Sisa stay hidden on an ORDERED PO", () => {
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
-        expect(screen.queryByRole("button", { name: "Amend" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Cancel Sisa" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ubah PO" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Batalkan Sisa" })).toBeNull();
     });
 });
 
 describe("Purchase PO routes — beforeLoad guard", () => {
     test("forecast:rm:read alone never substitutes for a PO category read on the list route", () => {
-        expectDashboardRedirect(() =>
-            PurchaseOrderListRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
-            ),
-        );
+        expect(() =>
+            PurchaseOrderListRoute.options.beforeLoad?.({
+                ...routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })),
+                search: {},
+            } as never),
+        ).toThrowError(/Permission required/);
     });
 
-    test("the legacy generic create route always redirects to category Draft navigation", () => {
-        expectDashboardRedirect(() =>
-            PurchaseOrderCreateRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
-            ),
-        );
-    });
-
-    test("category list routes open with the PO category read alone — no supplier master prerequisite", () => {
+    test("legacy category list routes redirect to /purchase/po (AC2)", () => {
         for (const route of [LocalDraftRoute, LocalLifecycleRoute]) {
-            expect(route.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
-            )).toBe(true);
-            expect(() => route.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.supplier.read] })) as never,
-            )).toThrowError(/Permission required: purchase:po:local:read/);
+            try {
+                route.options.beforeLoad?.({ search: {} } as never);
+                expect.fail("Expected redirect");
+            } catch (error) {
+                expect(isRedirect(error)).toBe(true);
+            }
         }
     });
 });

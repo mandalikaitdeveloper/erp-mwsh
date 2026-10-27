@@ -98,7 +98,7 @@ describe("RmSupplierCompareDialog", () => {
             { wrapper },
         );
 
-        expect(screen.getByRole("heading", { name: /Work Order Menunggu Approval/i })).toBeDefined();
+        expect(screen.getByRole("heading", { name: /WO Menunggu Persetujuan/i })).toBeDefined();
         expect(screen.getByText((_, element) =>
             element?.tagName === "SPAN" && element.textContent?.includes("Work Order masih berstatus DRAFT") === true,
         )).toBeDefined();

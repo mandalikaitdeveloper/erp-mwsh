@@ -394,13 +394,13 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Fragrance")).toBe(true);
     });
 
-    it("shows PO list leaves on the category read alone — supplier master is not a sidebar prerequisite", () => {
-        const local = itemsOf(SIDEBAR_GROUPS, "Local").find((item) => item.url === "/purchase/po/local");
-        expect(local?.allOf).toBeUndefined();
+    it("shows the PO list leaf on the category read alone — supplier master is not a sidebar prerequisite", () => {
+        const list = itemsOf(SIDEBAR_GROUPS, "Pesanan Pembelian (PO)").find((item) => item.url === "/purchase/po");
+        expect(list?.allOf).toBeUndefined();
 
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead])));
-        expect(titles.has("Local")).toBe(true);
-        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.supplier.read]))).has("Local")).toBe(false);
+        expect(titles.has("Pesanan Pembelian (PO)")).toBe(true);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.supplier.read]))).has("Pesanan Pembelian (PO)")).toBe(false);
     });
 
     it("shows Finished Good Issuance child for an FG reader", () => {
@@ -465,84 +465,68 @@ describe("sidebar permission filtering", () => {
         for (const url of oldUrls) expect(urls).not.toContain(url);
     });
 
-    it("shows Purchase navigation for a category read holder", () => {
+    it("shows Pembelian navigation for a category read holder", () => {
         const denied = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([])));
-        expect(denied.has("Purchase")).toBe(false);
-        expect(denied.has("Purchase Order")).toBe(false);
+        expect(denied.has("Pembelian")).toBe(false);
+        expect(denied.has("Pesanan Pembelian (PO)")).toBe(false);
 
-        const granted = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read])));
-        expect(granted.has("Purchase")).toBe(true);
-        expect(granted.has("Purchase Order")).toBe(true);
+        const granted = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead])));
+        expect(granted.has("Pembelian")).toBe(true);
+        expect(granted.has("Pesanan Pembelian (PO)")).toBe(true);
     });
 
-    it("configures Purchase Draft as exactly three category-scoped children", () => {
-        const purchase = SIDEBAR_GROUPS.flatMap((group) => group.items).find((item) => item.title === "Purchase");
-        const drafts = purchase?.items?.find((item) => item.title === "Purchase Draft");
-
-        expect(drafts?.url).toBeUndefined();
-        expect(drafts?.items).toEqual([
-            expect.objectContaining({ title: "Fragrance", url: "/purchase/draft/fragrance", perm: PERMISSIONS.purchase.fragranceRead }),
-            expect.objectContaining({ title: "Import", url: "/purchase/draft/import", perm: PERMISSIONS.purchase.importRead }),
-            expect.objectContaining({ title: "Local", url: "/purchase/draft/local", perm: PERMISSIONS.purchase.localRead }),
+    it("configures Pembelian as four leaves with one PO list and no category submenus (ui.md#sidebar)", () => {
+        const purchase = SIDEBAR_GROUPS.flatMap((group) => group.items).find((item) => item.title === "Pembelian");
+        expect(purchase?.items?.map((item) => [item.title, item.url])).toEqual([
+            ["Pesanan Pembelian (PO)", "/purchase/po"],
+            ["Persetujuan PO", "/purchase/po/approvals"],
+            ["Draf Terhapus", "/purchase/po/deleted-drafts"],
+            ["Jenis Biaya", "/master/charge-category"],
+        ]);
+        expect(purchase?.items?.every((item) => item.items === undefined)).toBe(true);
+        expect(purchase?.items?.find((item) => item.url === "/purchase/po")?.perm).toEqual([
+            PERMISSIONS.purchase.fragranceRead,
+            PERMISSIONS.purchase.importRead,
+            PERMISSIONS.purchase.localRead,
         ]);
     });
 
-    it("configures Purchase Order as exactly three category-scoped children", () => {
-        const purchase = SIDEBAR_GROUPS.flatMap((group) => group.items).find((item) => item.title === "Purchase");
-        const openPo = purchase?.items?.find((item) => item.title === "Purchase Order");
-
-        expect(openPo?.url).toBeUndefined();
-        expect(openPo?.items).toEqual([
-            expect.objectContaining({ title: "Fragrance", url: "/purchase/po/fragrance", perm: PERMISSIONS.purchase.fragranceRead }),
-            expect.objectContaining({ title: "Import", url: "/purchase/po/import", perm: PERMISSIONS.purchase.importRead }),
-            expect.objectContaining({ title: "Local", url: "/purchase/po/local", perm: PERMISSIONS.purchase.localRead }),
-        ]);
+    it("has no removed Purchase entries (draft submenus, discrepancy report, guide)", () => {
+        const urls: string[] = [];
+        const walk = (items: SidebarItemConfig[]) => {
+            for (const item of items) {
+                if (item.url) urls.push(item.url);
+                if (item.items) walk(item.items);
+            }
+        };
+        SIDEBAR_GROUPS.forEach((group) => walk(group.items));
+        for (const url of ["/purchase/draft/fragrance", "/purchase/draft/import", "/purchase/draft/local", "/purchase/po/fragrance", "/purchase/po/import", "/purchase/po/local", "/purchase/discrepancy", "/purchase/docs"]) {
+            expect(urls).not.toContain(url);
+        }
     });
 
-    it("shows only the fragrance Draft child and no standalone candidate group", () => {
-        const titles = titlesOf(filterSidebarGroups(
-            SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.purchase.fragranceRead, PERMISSIONS.supplier.fragranceRead]),
-        ));
-
-        expect(titles.has("Purchase")).toBe(true);
-        expect(titles.has("RM Perlu Diorder")).toBe(false);
-        expect(titles.has("Fragrance")).toBe(true);
-        expect(titles.has("Local")).toBe(false);
-        expect(titles.has("Import")).toBe(false);
-        expect(titles.has("Purchase Draft")).toBe(true);
-        expect(titles.has("Purchase Order")).toBe(true);
+    it("shows only Persetujuan PO to an approver without a read key", () => {
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localApprove])));
+        expect(titles.has("Pembelian")).toBe(true);
+        expect(titles.has("Persetujuan PO")).toBe(true);
+        expect(titles.has("Pesanan Pembelian (PO)")).toBe(false);
+        expect(titles.has("Draf Terhapus")).toBe(false);
     });
 
-    it("shows only the local Draft child and no standalone candidate group", () => {
-        const titles = titlesOf(filterSidebarGroups(
-            SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.purchase.localRead, PERMISSIONS.supplier.read]),
-        ));
-
-        expect(titles.has("Purchase")).toBe(true);
-        expect(titles.has("RM Perlu Diorder")).toBe(false);
-        expect(titles.has("Local")).toBe(true);
-        expect(titles.has("Import")).toBe(false);
-        expect(titles.has("Fragrance")).toBe(false);
-        expect(titles.has("Purchase Draft")).toBe(true);
-        expect(titles.has("Purchase Order")).toBe(true);
-    });
-
-    it("hides Purchase navigation for a forecast-only user", () => {
+    it("hides Pembelian navigation for a forecast-only user", () => {
         const can = canFrom([PERMISSIONS.forecastRm.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
-        expect(titles.has("Purchase")).toBe(false);
-        expect(titles.has("Purchase Order")).toBe(false);
+        expect(titles.has("Pembelian")).toBe(false);
+        expect(titles.has("Pesanan Pembelian (PO)")).toBe(false);
     });
 });
 
-describe("Jenis Biaya PO menu placement", () => {
-    it("lives under Purchasing → Purchase and is reachable with only the charge-category read key", () => {
+describe("Jenis Biaya menu placement", () => {
+    it("lives under Purchasing → Pembelian and is reachable with only the charge-category read key", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.master.chargeCategoryRead]));
         const purchasing = groups.find((group) => group.label === "Purchasing");
-        const purchase = purchasing?.items.find((item) => item.title === "Purchase");
-        expect(purchase?.items?.map((item) => item.title)).toEqual(["Jenis Biaya PO"]);
+        const purchase = purchasing?.items.find((item) => item.title === "Pembelian");
+        expect(purchase?.items?.map((item) => item.title)).toEqual(["Jenis Biaya"]);
         expect(purchase?.items?.[0]?.url).toBe("/master/charge-category");
         expect(groups.find((group) => group.label === "Inventory")).toBeUndefined();
     });

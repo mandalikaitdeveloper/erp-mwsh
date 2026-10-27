@@ -42,11 +42,8 @@ import { Route as applicationOutletSalesIndexRouteImport } from './app/(applicat
 import { Route as applicationOutletSalesSafetyStockRouteImport } from './app/(application)/outlet/sales/safety-stock'
 import { Route as applicationOutletSalesUploadRouteImport } from './app/(application)/outlet/sales/upload'
 import { Route as applicationOutletStockIndexRouteImport } from './app/(application)/outlet/stock/index'
-import { Route as applicationPurchaseDiscrepancyIndexRouteImport } from './app/(application)/purchase/discrepancy/index'
-import { Route as applicationPurchaseDocsIndexRouteImport } from './app/(application)/purchase/docs/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
-import { Route as applicationPurchasePoCreateRouteImport } from './app/(application)/purchase/po/create'
 import { Route as applicationQcHandoverIndexRouteImport } from './app/(application)/qc/handover/index'
 import { Route as applicationQcIncomingIndexRouteImport } from './app/(application)/qc/incoming/index'
 import { Route as applicationQcIssueIndexRouteImport } from './app/(application)/qc/issue/index'
@@ -69,7 +66,6 @@ import { Route as applicationPurchaseDraftFragranceIndexRouteImport } from './ap
 import { Route as applicationPurchaseDraftImportIndexRouteImport } from './app/(application)/purchase/draft/import/index'
 import { Route as applicationPurchaseDraftLocalIndexRouteImport } from './app/(application)/purchase/draft/local/index'
 import { Route as applicationPurchasePoSlugIndexRouteImport } from './app/(application)/purchase/po/$slug/index'
-import { Route as applicationPurchasePoSlugEditRouteImport } from './app/(application)/purchase/po/$slug/edit'
 import { Route as applicationPurchasePoApprovalsIndexRouteImport } from './app/(application)/purchase/po/approvals/index'
 import { Route as applicationPurchasePoDeletedDraftsIndexRouteImport } from './app/(application)/purchase/po/deleted-drafts/index'
 import { Route as applicationPurchasePoDeletedDraftsIdRouteImport } from './app/(application)/purchase/po/deleted-drafts/$id'
@@ -279,18 +275,6 @@ const applicationOutletStockIndexRoute =
     path: '/outlet/stock/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationPurchaseDiscrepancyIndexRoute =
-  applicationPurchaseDiscrepancyIndexRouteImport.update({
-    id: '/purchase/discrepancy/',
-    path: '/purchase/discrepancy/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationPurchaseDocsIndexRoute =
-  applicationPurchaseDocsIndexRouteImport.update({
-    id: '/purchase/docs/',
-    path: '/purchase/docs/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationPurchaseDraftIndexRoute =
   applicationPurchaseDraftIndexRouteImport.update({
     id: '/purchase/draft/',
@@ -301,12 +285,6 @@ const applicationPurchasePoIndexRoute =
   applicationPurchasePoIndexRouteImport.update({
     id: '/purchase/po/',
     path: '/purchase/po/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationPurchasePoCreateRoute =
-  applicationPurchasePoCreateRouteImport.update({
-    id: '/purchase/po/create',
-    path: '/purchase/po/create',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationQcHandoverIndexRoute =
@@ -440,12 +418,6 @@ const applicationPurchasePoSlugIndexRoute =
     path: '/purchase/po/$slug/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationPurchasePoSlugEditRoute =
-  applicationPurchasePoSlugEditRouteImport.update({
-    id: '/purchase/po/$slug/edit',
-    path: '/purchase/po/$slug/edit',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationPurchasePoApprovalsIndexRoute =
   applicationPurchasePoApprovalsIndexRouteImport.update({
     id: '/purchase/po/approvals/',
@@ -576,7 +548,6 @@ export interface FileRoutesByFullPath {
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
-  '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
@@ -589,8 +560,6 @@ export interface FileRoutesByFullPath {
   '/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/outlet/stock/': typeof applicationOutletStockIndexRoute
-  '/purchase/discrepancy/': typeof applicationPurchaseDiscrepancyIndexRoute
-  '/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/qc/handover/': typeof applicationQcHandoverIndexRoute
@@ -600,7 +569,6 @@ export interface FileRoutesByFullPath {
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
   '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
-  '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/inventory/fg/builder/': typeof applicationInventoryFgBuilderIndexRoute
   '/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
@@ -655,7 +623,6 @@ export interface FileRoutesByTo {
   '/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
-  '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/forecast/recipe': typeof applicationForecastRecipeIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
@@ -668,8 +635,6 @@ export interface FileRoutesByTo {
   '/outlet/bardat': typeof applicationOutletBardatIndexRoute
   '/outlet/sales': typeof applicationOutletSalesIndexRoute
   '/outlet/stock': typeof applicationOutletStockIndexRoute
-  '/purchase/discrepancy': typeof applicationPurchaseDiscrepancyIndexRoute
-  '/purchase/docs': typeof applicationPurchaseDocsIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
   '/qc/handover': typeof applicationQcHandoverIndexRoute
@@ -679,7 +644,6 @@ export interface FileRoutesByTo {
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
   '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
-  '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/inventory/fg/builder': typeof applicationInventoryFgBuilderIndexRoute
   '/inventory/fg/import': typeof applicationInventoryFgImportIndexRoute
@@ -737,7 +701,6 @@ export interface FileRoutesById {
   '/(application)/outlet/bardat/upload': typeof applicationOutletBardatUploadRoute
   '/(application)/outlet/sales/safety-stock': typeof applicationOutletSalesSafetyStockRoute
   '/(application)/outlet/sales/upload': typeof applicationOutletSalesUploadRoute
-  '/(application)/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/(application)/forecast/recipe/': typeof applicationForecastRecipeIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
@@ -750,8 +713,6 @@ export interface FileRoutesById {
   '/(application)/outlet/bardat/': typeof applicationOutletBardatIndexRoute
   '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
-  '/(application)/purchase/discrepancy/': typeof applicationPurchaseDiscrepancyIndexRoute
-  '/(application)/purchase/docs/': typeof applicationPurchaseDocsIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/(application)/qc/handover/': typeof applicationQcHandoverIndexRoute
@@ -761,7 +722,6 @@ export interface FileRoutesById {
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
   '/(application)/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
-  '/(application)/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/(application)/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/(application)/inventory/fg/builder/': typeof applicationInventoryFgBuilderIndexRoute
   '/(application)/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
@@ -819,7 +779,6 @@ export interface FileRouteTypes {
     | '/outlet/bardat/upload'
     | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
-    | '/purchase/po/create'
     | '/forecast/recipe/'
     | '/inventory/fg/'
     | '/inventory/issuance/'
@@ -832,8 +791,6 @@ export interface FileRouteTypes {
     | '/outlet/bardat/'
     | '/outlet/sales/'
     | '/outlet/stock/'
-    | '/purchase/discrepancy/'
-    | '/purchase/docs/'
     | '/purchase/draft/'
     | '/purchase/po/'
     | '/qc/handover/'
@@ -843,7 +800,6 @@ export interface FileRouteTypes {
     | '/suppliers/import/'
     | '/warehouse/$slug/'
     | '/forecast/recipe/materials/$rm_slug'
-    | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
     | '/inventory/fg/builder/'
     | '/inventory/fg/import/'
@@ -898,7 +854,6 @@ export interface FileRouteTypes {
     | '/outlet/bardat/upload'
     | '/outlet/sales/safety-stock'
     | '/outlet/sales/upload'
-    | '/purchase/po/create'
     | '/forecast/recipe'
     | '/inventory/fg'
     | '/inventory/issuance'
@@ -911,8 +866,6 @@ export interface FileRouteTypes {
     | '/outlet/bardat'
     | '/outlet/sales'
     | '/outlet/stock'
-    | '/purchase/discrepancy'
-    | '/purchase/docs'
     | '/purchase/draft'
     | '/purchase/po'
     | '/qc/handover'
@@ -922,7 +875,6 @@ export interface FileRouteTypes {
     | '/suppliers/import'
     | '/warehouse/$slug'
     | '/forecast/recipe/materials/$rm_slug'
-    | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
     | '/inventory/fg/builder'
     | '/inventory/fg/import'
@@ -979,7 +931,6 @@ export interface FileRouteTypes {
     | '/(application)/outlet/bardat/upload'
     | '/(application)/outlet/sales/safety-stock'
     | '/(application)/outlet/sales/upload'
-    | '/(application)/purchase/po/create'
     | '/(application)/forecast/recipe/'
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/issuance/'
@@ -992,8 +943,6 @@ export interface FileRouteTypes {
     | '/(application)/outlet/bardat/'
     | '/(application)/outlet/sales/'
     | '/(application)/outlet/stock/'
-    | '/(application)/purchase/discrepancy/'
-    | '/(application)/purchase/docs/'
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/po/'
     | '/(application)/qc/handover/'
@@ -1003,7 +952,6 @@ export interface FileRouteTypes {
     | '/(application)/suppliers/import/'
     | '/(application)/warehouse/$slug/'
     | '/(application)/forecast/recipe/materials/$rm_slug'
-    | '/(application)/purchase/po/$slug/edit'
     | '/(application)/purchase/po/deleted-drafts/$id'
     | '/(application)/inventory/fg/builder/'
     | '/(application)/inventory/fg/import/'
@@ -1277,20 +1225,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationOutletStockIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/purchase/discrepancy/': {
-      id: '/(application)/purchase/discrepancy/'
-      path: '/purchase/discrepancy'
-      fullPath: '/purchase/discrepancy/'
-      preLoaderRoute: typeof applicationPurchaseDiscrepancyIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/purchase/docs/': {
-      id: '/(application)/purchase/docs/'
-      path: '/purchase/docs'
-      fullPath: '/purchase/docs/'
-      preLoaderRoute: typeof applicationPurchaseDocsIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
     '/(application)/purchase/draft/': {
       id: '/(application)/purchase/draft/'
       path: '/purchase/draft'
@@ -1303,13 +1237,6 @@ declare module '@tanstack/react-router' {
       path: '/purchase/po'
       fullPath: '/purchase/po/'
       preLoaderRoute: typeof applicationPurchasePoIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/purchase/po/create': {
-      id: '/(application)/purchase/po/create'
-      path: '/purchase/po/create'
-      fullPath: '/purchase/po/create'
-      preLoaderRoute: typeof applicationPurchasePoCreateRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/qc/handover/': {
@@ -1464,13 +1391,6 @@ declare module '@tanstack/react-router' {
       path: '/purchase/po/$slug'
       fullPath: '/purchase/po/$slug/'
       preLoaderRoute: typeof applicationPurchasePoSlugIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/purchase/po/$slug/edit': {
-      id: '/(application)/purchase/po/$slug/edit'
-      path: '/purchase/po/$slug/edit'
-      fullPath: '/purchase/po/$slug/edit'
-      preLoaderRoute: typeof applicationPurchasePoSlugEditRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/po/approvals/': {
@@ -1640,7 +1560,6 @@ interface applicationRouteRouteChildren {
   applicationOutletBardatUploadRoute: typeof applicationOutletBardatUploadRoute
   applicationOutletSalesSafetyStockRoute: typeof applicationOutletSalesSafetyStockRoute
   applicationOutletSalesUploadRoute: typeof applicationOutletSalesUploadRoute
-  applicationPurchasePoCreateRoute: typeof applicationPurchasePoCreateRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
   applicationInventoryIssuanceIndexRoute: typeof applicationInventoryIssuanceIndexRoute
   applicationInventoryRmIndexRoute: typeof applicationInventoryRmIndexRoute
@@ -1652,8 +1571,6 @@ interface applicationRouteRouteChildren {
   applicationOutletBardatIndexRoute: typeof applicationOutletBardatIndexRoute
   applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
   applicationOutletStockIndexRoute: typeof applicationOutletStockIndexRoute
-  applicationPurchaseDiscrepancyIndexRoute: typeof applicationPurchaseDiscrepancyIndexRoute
-  applicationPurchaseDocsIndexRoute: typeof applicationPurchaseDocsIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
   applicationQcHandoverIndexRoute: typeof applicationQcHandoverIndexRoute
@@ -1662,7 +1579,6 @@ interface applicationRouteRouteChildren {
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
   applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
   applicationWarehouseSlugIndexRoute: typeof applicationWarehouseSlugIndexRoute
-  applicationPurchasePoSlugEditRoute: typeof applicationPurchasePoSlugEditRoute
   applicationPurchasePoDeletedDraftsIdRoute: typeof applicationPurchasePoDeletedDraftsIdRoute
   applicationInventoryFgBuilderIndexRoute: typeof applicationInventoryFgBuilderIndexRoute
   applicationInventoryFgImportIndexRoute: typeof applicationInventoryFgImportIndexRoute
@@ -1719,7 +1635,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletSalesSafetyStockRoute:
     applicationOutletSalesSafetyStockRoute,
   applicationOutletSalesUploadRoute: applicationOutletSalesUploadRoute,
-  applicationPurchasePoCreateRoute: applicationPurchasePoCreateRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,
   applicationInventoryIssuanceIndexRoute:
     applicationInventoryIssuanceIndexRoute,
@@ -1734,9 +1649,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletBardatIndexRoute: applicationOutletBardatIndexRoute,
   applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
   applicationOutletStockIndexRoute: applicationOutletStockIndexRoute,
-  applicationPurchaseDiscrepancyIndexRoute:
-    applicationPurchaseDiscrepancyIndexRoute,
-  applicationPurchaseDocsIndexRoute: applicationPurchaseDocsIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
   applicationQcHandoverIndexRoute: applicationQcHandoverIndexRoute,
@@ -1746,7 +1658,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationSuppliersFragranceIndexRoute,
   applicationSuppliersImportIndexRoute: applicationSuppliersImportIndexRoute,
   applicationWarehouseSlugIndexRoute: applicationWarehouseSlugIndexRoute,
-  applicationPurchasePoSlugEditRoute: applicationPurchasePoSlugEditRoute,
   applicationPurchasePoDeletedDraftsIdRoute:
     applicationPurchasePoDeletedDraftsIdRoute,
   applicationInventoryFgBuilderIndexRoute:

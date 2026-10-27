@@ -22,7 +22,7 @@ export function PurchaseOrderReceiptHistory({
   return (
     <Card className="rounded-md border-border shadow-none">
       <CardHeader>
-        <CardTitle className="text-sm font-bold">Receipt History</CardTitle>
+        <CardTitle className="text-sm font-bold">Riwayat Penerimaan</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {receipts.length === 0 ? (
@@ -61,7 +61,7 @@ export function PurchaseOrderReceiptHistory({
                       </p>
                       {item.missing_qty > 0 && (
                         <p className="font-semibold text-warning">
-                          {item.type === "REVERSAL" ? "Missing QTY dibalik" : "Missing QTY"}: {item.missing_qty} {item.rm.uom ?? ""}
+                          {item.type === "REVERSAL" ? "Qty Kurang dibalik" : "Qty Kurang"}: {item.missing_qty} {item.rm.uom ?? ""}
                         </p>
                       )}
                       {item.qc_lot && <p className="text-muted-foreground">Lot QC: <span className="font-mono">{item.qc_lot.lot_code}</span></p>}
@@ -70,19 +70,19 @@ export function PurchaseOrderReceiptHistory({
                           Koreksi hitung QC: {item.count_adjustment_qty} {item.rm.uom ?? ""}
                         </p>
                       )}
-                      {item.over_receipt_reason && <p className="text-muted-foreground">Over: {item.over_receipt_reason}</p>}
-                      {item.reversal_reason && <p className="text-muted-foreground">Reversal: {item.reversal_reason}</p>}
+                      {item.over_receipt_reason && <p className="text-muted-foreground">Kelebihan Terima: {item.over_receipt_reason}</p>}
+                      {item.reversal_reason && <p className="text-muted-foreground">Pembatalan: {item.reversal_reason}</p>}
                       {item.reversal_of_item_slug && <p className="text-muted-foreground">Membalik: {item.reversal_of_item_slug}</p>}
-                      {item.reversed_by_item_slug && <p className="text-muted-foreground">Direversal oleh: {item.reversed_by_item_slug}</p>}
+                      {item.reversed_by_item_slug && <p className="text-muted-foreground">Dibatalkan oleh: {item.reversed_by_item_slug}</p>}
                     </div>
                     {canReverse && item.is_reversible && (
                       <Button
                         size="sm"
                         variant="outline"
-                        aria-label={`Reverse receipt line ${item.rm.name}`}
+                        aria-label={`Batalkan penerimaan ${item.rm.name}`}
                         onClick={() => onReverse({ receipt, item })}
                       >
-                        Reverse
+                        Batalkan
                       </Button>
                     )}
                   </div>

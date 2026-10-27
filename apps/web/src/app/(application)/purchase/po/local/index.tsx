@@ -1,23 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { currentUserAtom } from "@/features/auth/auth.store";
-import { PurchaseOrderCapabilityGuard, requirePurchaseOrderCapability } from "@/features/purchase/po/po-capability-guard";
-import { PurchaseOrderLifecyclePage, normalizePurchaseOrderLifecycleSearch } from "@/features/purchase/po/components/lifecycle-route";
-import { PurchaseOrderRouteError, PurchaseOrderRoutePending } from "@/features/purchase/po/components/po-route-boundary";
-import { poQueries } from "@/features/purchase/po/po.queries";
-import { readPurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(application)/purchase/po/local/")({
-    validateSearch: (search) => normalizePurchaseOrderLifecycleSearch("LOCAL", search),
-    loaderDeps: ({ search }) => ({ search }),
-    beforeLoad: ({ context }) => requirePurchaseOrderCapability(context.store, "LOCAL", "read"),
-    loader: ({ context, deps }) => {
-        const user = context.store.get(currentUserAtom);
-        // The per-item view fetches its own rows; skip the unused per-PO list prefetch.
-        return user && readPurchaseOrderViewMode(user.id) === "po"
-            ? context.queryClient.ensureQueryData(poQueries.list(deps.search))
-            : undefined;
+    beforeLoad: ({ search }) => {
+        throw redirect({
+            to: "/purchase/po",
+            search: { ...search, category: "LOCAL" },
+        });
     },
-    pendingComponent: PurchaseOrderRoutePending,
-    errorComponent: PurchaseOrderRouteError,
-    component: () => <PurchaseOrderCapabilityGuard category="LOCAL" capability="read"><PurchaseOrderLifecyclePage category="LOCAL" search={Route.useSearch()} /></PurchaseOrderCapabilityGuard>,
 });

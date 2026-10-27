@@ -4,8 +4,8 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { TERM_DOCUMENT_TYPE_LABELS } from "../term-document-files";
 
 const TIMELINE_LABELS: Record<string, string> = {
-    SUBMITTED: "Draft Diajukan",
-    APPROVED: "Approval Disetujui",
+    SUBMITTED: "Draf Diajukan",
+    APPROVED: "Disetujui",
     CORRECTION_REQUESTED: "Koreksi Diminta",
     AMENDED: "PO Diubah",
     REMAINDER_CANCELLED: "Sisa PO Dibatalkan",
@@ -55,7 +55,7 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
                     )}
                     {entry.type === "AMENDED" && (
                         <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                            {formatEta(entry.before.expected_delivery_date) !== formatEta(entry.after.expected_delivery_date) && <p>ETA: {formatEta(entry.before.expected_delivery_date)} → {formatEta(entry.after.expected_delivery_date)}</p>}
+                            {formatEta(entry.before.expected_delivery_date) !== formatEta(entry.after.expected_delivery_date) && <p>Estimasi Tiba: {formatEta(entry.before.expected_delivery_date)} → {formatEta(entry.after.expected_delivery_date)}</p>}
                             {entry.after.currency !== undefined && entry.before.currency !== entry.after.currency && <p>Mata uang: {entry.before.currency} → {entry.after.currency} (kurs {entry.before.exchange_rate === undefined ? "—" : formatExchangeRate(entry.before.exchange_rate)} → {entry.after.exchange_rate === undefined ? "—" : formatExchangeRate(entry.after.exchange_rate)})</p>}
                             {entry.after.exchange_rate !== undefined && entry.before.currency === entry.after.currency && entry.before.exchange_rate !== entry.after.exchange_rate && <p>{`Kurs: ${entry.before.exchange_rate === undefined ? "—" : formatExchangeRate(entry.before.exchange_rate)} → ${formatExchangeRate(entry.after.exchange_rate)}`}</p>}
                             {(entry.after.items ?? []).map((item) => {

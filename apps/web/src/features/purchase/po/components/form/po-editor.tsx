@@ -27,6 +27,9 @@ import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
+import { POChargesEditor } from "./po-charges-editor";
+import { POPaymentTermsEditor } from "./po-payment-terms-editor";
+import type { PurchaseOrderEditorSection } from "./po-editor-drawer";
 import { PoConflictNotice } from "./po-conflict-notice";
 import { PoCorrectionProvider, itemPatchSetter } from "./po-correction-context";
 import { PoCorrectionPanel } from "./po-correction-panel";
@@ -116,10 +119,12 @@ function useSupplierCurrencySync(
 export function PurchaseOrderEditor({
     initial,
     category,
+    section,
     onSaved,
 }: {
     initial?: ResponsePurchaseOrderDTO;
     category?: PurchaseOrderCategory;
+    section?: PurchaseOrderEditorSection;
     onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     const { create, replace } = useFormPurchaseOrder();
@@ -233,7 +238,7 @@ export function PurchaseOrderEditor({
                     body: payload,
                 })
                 : await create.mutateAsync(payload);
-            setNotification({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
+            setNotification({ title: "Pesanan Pembelian (PO)", message: "Draf PO berhasil disimpan" });
             onSaved?.(saved);
         } catch (error) {
             if (error instanceof ApiClientError && error.status === 409) {
@@ -256,6 +261,16 @@ export function PurchaseOrderEditor({
     useEffect(() => () => {
         reloadRequest.current += 1;
     }, []);
+
+    useEffect(() => {
+        if (section === "charges") {
+            document.getElementById("po-editor-charges")?.scrollIntoView({ behavior: "smooth" });
+        } else if (section === "terms") {
+            document.getElementById("po-editor-terms")?.scrollIntoView({ behavior: "smooth" });
+        } else if (section === "items") {
+            document.getElementById("po-editor-items")?.scrollIntoView({ behavior: "smooth" });
+        }
+    }, [section]);
 
     const reloadAfterConflict = async () => {
         if (!initial) return;
@@ -280,99 +295,38 @@ export function PurchaseOrderEditor({
                     <CardContent className="flex flex-col gap-4 p-4 md:p-6">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             <div>
-                                <EnhancedCreatableCombobox
-                                    name="supplier_slug"
-                                    label="Supplier"
-                                    placeholder="Pilih supplier dari master data"
-                                    options={supplierOptions}
-                                    isLoading={suppliersLoading}
-                                    isError={suppliersError}
-                                    refetch={refetchSuppliers}
-                                    onSearchChange={setSupplierSearch}
-                                    allowCreate={false}
-                                    disabled={Boolean(initial)}
-                                    required
-                                />
-                                {form.formState.errors.supplier_slug && (
-                                    <p className="text-xs text-destructive">
-                                        {form.formState.errors.supplier_slug.message}
-                                    </p>
-                                )}
+                                <EnhancedCreatableCombobox name="supplier_slug" label="Supplier" placeholder="Pilih supplier dari master data" options={supplierOptions} isLoading={suppliersLoading} isError={suppliersError} refetch={refetchSuppliers} onSearchChange={setSupplierSearch} allowCreate={false} disabled={Boolean(initial)} required />
+                                {form.formState.errors.supplier_slug && <p className="text-xs text-destructive">{form.formState.errors.supplier_slug.message}</p>}
                             </div>
                             <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
+                            <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" error={form.formState.errors.po_date} required /></div>
+                            <div><DatePickerForm name="expected_delivery_date" control={form.control} label="Perkiraan Pengiriman" placeholder="Pilih tanggal (opsional)" clearable error={form.formState.errors.expected_delivery_date} /></div>
                             <div>
-                                <DatePickerForm
-                                    name="po_date"
-                                    control={form.control}
-                                    label="Tanggal PO"
-                                    error={form.formState.errors.po_date}
-                                    required
-                                />
-                            </div>
-                            <div>
-                                {/* Optional per contract (RequestPurchaseOrderSchema): settable
-                                    at draft time so it does not require a post-publication Amend;
-                                    mirrors the AmendDialog field label. clearable because the
-                                    BE distinguishes absent=keep vs explicit null=clear. */}
-                                <DatePickerForm
-                                    name="expected_delivery_date"
-                                    control={form.control}
-                                    label="Perkiraan Pengiriman"
-                                    placeholder="Pilih tanggal (opsional)"
-                                    clearable
-                                    error={form.formState.errors.expected_delivery_date}
-                                />
-                            </div>
-                            <div>
-                                <EnhancedCreatableCombobox
-                                    name="destination_warehouse_slug"
-                                    label="Gudang Tujuan"
-                                    placeholder="Pilih gudang tujuan"
-                                    options={warehouseOptions}
-                                    isLoading={warehouseQuery.isLoading}
-                                    isError={warehouseQuery.isError}
-                                    refetch={warehouseQuery.refetch}
-                                    allowCreate={false}
-                                    required
-                                />
-                                <p className="mt-1 text-[10px] text-muted-foreground">
-                                    Wajib diisi untuk menyimpan Draft PO. Gudang FG hanya tersedia bila semua item Kertas Tester (punya FG pasangan).
-                                </p>
+                                <EnhancedCreatableCombobox name="destination_warehouse_slug" label="Gudang Tujuan" placeholder="Pilih gudang tujuan" options={warehouseOptions} isLoading={warehouseQuery.isLoading} isError={warehouseQuery.isError} refetch={warehouseQuery.refetch} allowCreate={false} required />
+                                <p className="mt-1 text-[10px] text-muted-foreground">Wajib diisi untuk menyimpan Draf PO. Gudang FG hanya tersedia bila semua item Kertas Tester (punya FG pasangan).</p>
                             </div>
                         </div>
 
                         {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} />}
 
-                        <div className="flex flex-col gap-3">
+                        <div id="po-editor-items" className="flex flex-col gap-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
                             {fields.map((field, index) => (
-                                <PoLineEditor
-                                    key={field.id}
-                                    index={index}
-                                    onRemove={fields.length > 1 ? () => removeLine(index) : undefined}
-                                    selectedRmSlugs={items.map((item) => item.rm_slug)}
-                                    currency={displayCurrency}
-                                    exchangeRate={negotiatedRate}
-                                    supplierSlug={supplierSlug || undefined}
-                                    isEditing={Boolean(initial)}
-                                    lineId={field.id}
-                                    onSupplierRmTransitionChange={onSupplierRmTransitionChange}
-                                    currencyMismatch={currencyMismatch}
-                                />
+                                <PoLineEditor key={field.id} index={index} onRemove={fields.length > 1 ? () => removeLine(index) : undefined} selectedRmSlugs={items.map((item) => item.rm_slug)} currency={displayCurrency} exchangeRate={negotiatedRate} supplierSlug={supplierSlug || undefined} isEditing={Boolean(initial)} lineId={field.id} onSupplierRmTransitionChange={onSupplierRmTransitionChange} currencyMismatch={currencyMismatch} />
                             ))}
-                            <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>
-                                + Tambah Baris
-                            </Button>
+                            <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>+ Tambah Baris</Button>
                             <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
                         </div>
 
-                        <TextareaForm
-                            name="notes"
-                            control={form.control}
-                            label="Catatan"
-                            placeholder="Opsional..."
-                            maxLength={500}
-                        />
+                        <div id="po-editor-charges" className="border-t border-border pt-4">
+                            <POChargesEditor subtotal={subtotal} currency={displayCurrency} />
+                        </div>
+
+                        <div id="po-editor-terms" className="border-t border-border pt-4">
+                            <POPaymentTermsEditor grandTotal={grandTotal} currency={displayCurrency} />
+                        </div>
+
+                        <TextareaForm name="notes" control={form.control} label="Catatan" placeholder="Opsional..." maxLength={500} />
                     </CardContent>
                 </Card>
 
@@ -382,7 +336,7 @@ export function PurchaseOrderEditor({
 
                 <div className="flex items-center justify-end gap-2">
                     <Button type="submit" className="bg-success text-success-foreground hover:bg-success/90" disabled={create.isPending || replace.isPending || conflict}>
-                        {create.isPending || replace.isPending ? "Menyimpan..." : initial ? "Simpan Perubahan" : "Simpan Draft"}
+                        {create.isPending || replace.isPending ? "Menyimpan..." : initial ? "Simpan Perubahan" : "Simpan Draf"}
                     </Button>
                 </div>
             </PoCorrectionProvider>

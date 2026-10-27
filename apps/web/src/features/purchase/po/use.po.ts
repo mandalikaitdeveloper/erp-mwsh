@@ -6,7 +6,7 @@ import type {
 } from "@erp/shared/purchase/po/term-document/term-document.schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import type {
@@ -41,16 +41,40 @@ const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQ
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
 
-/** Blocking, list-first read used by loaders/table pages. */
-export function usePurchaseOrder(query: QueryPurchaseOrderDTO) {
-    const data = useQuery(poQueries.list(query));
+/** Combined list + detail read with skipToken gating per frontend-api-client. */
+export function usePurchaseOrder(query?: QueryPurchaseOrderDTO, slug?: string | null) {
+    const listActive = query !== undefined && !slug;
+    const detailActive = Boolean(slug);
+    const list = useQuery({
+        queryKey: poQueries.list(query ?? {}).queryKey,
+        queryFn: listActive ? poQueries.list(query ?? {}).queryFn : skipToken,
+    });
+    const detail = useQuery({
+        queryKey: poQueries.detail(slug ?? "").queryKey,
+        queryFn: detailActive ? poQueries.detail(slug!).queryFn : skipToken,
+    });
     return {
-        data: data.data,
-        isLoading: data.isLoading,
-        isError: data.isError,
-        isFetching: data.isFetching,
-        refetch: data.refetch,
+        data: listActive ? list.data : detail.data,
+        list: list.data,
+        detail: detail.data,
+        isLoading: list.isLoading || detail.isLoading,
+        isError: list.isError || detail.isError,
+        isFetching: list.isFetching || detail.isFetching,
+        refetch: async () => {
+            if (listActive) await list.refetch();
+            if (detailActive) await detail.refetch();
+        },
     };
+}
+
+/** Infinite scroll queries for Per PO list (AC4). */
+export function usePurchaseOrderInfinite(query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) {
+    return useInfiniteQuery(poQueries.feed(query));
+}
+
+/** Infinite scroll queries for Per Item list (AC4). */
+export function usePurchaseOrderLinesInfinite(query: Omit<QueryPurchaseOrderLineDTO, "page" | "take">) {
+    return useInfiniteQuery(poQueries.linesFeed(query));
 }
 
 /** Rows + pagination envelope for a PO list page. */

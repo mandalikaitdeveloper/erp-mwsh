@@ -220,7 +220,7 @@ describe("PO lifecycle dialogs", () => {
 
     test("amend drawer requires a trimmed reason", async () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText(/alasan amend wajib diisi/i)).toBeDefined();
         expect(amendMock).not.toHaveBeenCalled();
     });
@@ -236,7 +236,7 @@ describe("PO lifecycle dialogs", () => {
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
         expect(screen.getByRole("button", { name: "Perkiraan Pengiriman" }).textContent).toContain("20 September 2026");
         expect(document.querySelector('input[type="date"]')).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
 
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
@@ -247,8 +247,8 @@ describe("PO lifecycle dialogs", () => {
     test("amend drawer blocks a no-op before calling the API", async () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tanpa perubahan" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
-        expect(await screen.findByText("Tidak ada perubahan pada amend PO")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Tidak ada perubahan pada PO")).toBeDefined();
         expect(amendMock).not.toHaveBeenCalled();
     });
 
@@ -280,7 +280,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Kurs kesepakatan baru" } });
         fireEvent.change(rate, { target: { value: "16000" } });
         expect(screen.getByText(/nominal IDR baris, biaya, dan termin ikut dihitung ulang/)).toBeDefined();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
         expect(body).toMatchObject({ exchange_rate: 16000, payment_terms: [{ slug: "term-1", amount: 1000 }] });
@@ -294,7 +294,7 @@ describe("PO lifecycle dialogs", () => {
         render(<AmendDrawer open={open} onOpenChange={setOpen} po={{ ...po, currency: "USD", exchange_rate: 15800, payment_terms: [] }} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Kurs" } });
         fireEvent.change(screen.getByLabelText("Kurs kesepakatan"), { target: { value: "16000" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Kurs PO IDR selalu 1")).toBeDefined();
         expect(screen.getByLabelText("Kurs kesepakatan").getAttribute("aria-invalid")).toBe("true");
     });
@@ -329,7 +329,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Tambah termin" }));
         expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).readOnly).toBe(true);
         expect((screen.getByLabelText("Nominal termin 1") as HTMLInputElement).value).toBe("Rp1.100");
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
         expect(body.charges).toEqual([{ label: "Ongkir", charge_type: "PERCENT", percent_value: 10, category_slug: "legacy-other" }]);
@@ -347,7 +347,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui termin" } });
         await selectAmendDate("Jatuh tempo termin 1", "2026-09-20");
         expect((screen.getByLabelText("Jatuh tempo termin 2") as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
         const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
@@ -365,7 +365,7 @@ describe("PO lifecycle dialogs", () => {
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Lama" } });
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         expect(setOpen).not.toHaveBeenCalledWith(false);
 
@@ -374,7 +374,7 @@ describe("PO lifecycle dialogs", () => {
         await waitFor(() => expect((screen.getByLabelText("Alasan Perubahan") as HTMLTextAreaElement).value).toBe(""));
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Baru" } });
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-21");
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru", expected_delivery_date: "2026-09-21" })));
     });
 
@@ -388,7 +388,7 @@ describe("PO lifecycle dialogs", () => {
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui" } });
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         unmount();
         latest.resolve({ ...po, version: 4 });
@@ -409,7 +409,7 @@ describe("PO lifecycle dialogs", () => {
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         expect(await screen.findByText("Alasan tidak valid")).toBeDefined();
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "PO tidak dapat diamend saat ini" }));
@@ -427,7 +427,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(await screen.findByRole("option", { name: /Biaya lain \(legacy\)/ }));
         fireEvent.change(screen.getByLabelText("Nilai biaya 1"), { target: { value: "10" } });
         fireEvent.click(screen.getByRole("button", { name: "Tambah termin" }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         expect(await screen.findByText("Jenis biaya sudah nonaktif")).toBeDefined();
     });
@@ -440,14 +440,14 @@ describe("PO lifecycle dialogs", () => {
 
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Ubah ETA" } });
         await selectAmendDate("Perkiraan Pengiriman", "2026-09-20");
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
 
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Identitas termin pembayaran tidak boleh duplikat" }));
     });
 
     test("cancel dialog requires a reason", async () => {
         render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         expect(await screen.findByText(/alasan wajib diisi/i)).toBeDefined();
         expect(cancelMock).not.toHaveBeenCalled();
     });
@@ -457,7 +457,7 @@ describe("PO lifecycle dialogs", () => {
         render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi" } });
         fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
             "po-a",
             {
@@ -485,7 +485,7 @@ describe("PO lifecycle dialogs", () => {
 
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi" } });
         fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         expect(setOpen).not.toHaveBeenCalledWith(false);
 
@@ -494,7 +494,7 @@ describe("PO lifecycle dialogs", () => {
         expect((screen.getByLabelText("Alasan") as HTMLTextAreaElement).value).toBe("");
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Data baru" } });
         fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(2\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         await waitFor(() => expect(cancelMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({
             expected_version: 4,
             reason: "Data baru",
@@ -511,7 +511,7 @@ describe("PO lifecycle dialogs", () => {
 
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Lama" } });
         fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
 
@@ -525,7 +525,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Baru" } });
         fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(6\)/i }));
         await waitFor(() => expect(screen.getByRole("checkbox", { name: /batalkan sisa \(6\)/i }).getAttribute("aria-checked")).toBe("true"));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         await waitFor(() => expect(cancelMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({
             expected_version: 7,
             reason: "Baru",
@@ -543,7 +543,7 @@ describe("PO lifecycle dialogs", () => {
 
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi" } });
         fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         unmount();
         latest.resolve({ ...po, version: 4 });
@@ -569,7 +569,7 @@ describe("PO lifecycle dialogs", () => {
         render(<CancelDialog open={open} onOpenChange={setOpen} po={poWithTwoLines} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi satu" } });
         fireEvent.click(screen.getAllByRole("checkbox", { name: /batalkan sisa \(5\)/i })[0]!);
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
             "po-a",
             {
@@ -588,7 +588,7 @@ describe("PO lifecycle dialogs", () => {
     test("cancel dialog renders an accessible error when no line is selected", async () => {
         render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Tidak jadi" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         expect((await screen.findByRole("alert")).textContent).toMatch(/pilih minimal satu baris/i);
         expect(cancelMock).not.toHaveBeenCalled();
     });
@@ -614,7 +614,7 @@ describe("PO lifecycle dialogs", () => {
         render(<CancelDialog open={open} onOpenChange={setOpen} po={poWithAllocation} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi WO" } });
         fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(7\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
         await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
             "po-a",
             {

@@ -35,8 +35,8 @@ export function PurchaseApprovalFilterBar({
                 <SelectContent>
                     <SelectItem value="ALL">Semua Kategori</SelectItem>
                     <SelectItem value="FRAGRANCE">Fragrance</SelectItem>
-                    <SelectItem value="IMPORT">Import</SelectItem>
-                    <SelectItem value="LOCAL">Local</SelectItem>
+                    <SelectItem value="IMPORT">Impor</SelectItem>
+                    <SelectItem value="LOCAL">Lokal</SelectItem>
                 </SelectContent>
             </Select>
         </div>

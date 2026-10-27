@@ -1,17 +1,22 @@
 import { cn } from "@/lib/utils";
 import type { PurchaseOrderTableState } from "../use.po";
+import {
+    PURCHASE_ORDER_STATUS_LABELS,
+    PURCHASE_ORDER_STATUS_TONES,
+    purchaseOrderStatusLabel,
+} from "../po-status";
 
 type LifecycleStatus = Extract<PurchaseOrderTableState, { mode: "lifecycle" }>["status"];
 
 const OPTIONS = [
-    { value: "ORDERED", label: "Ordered", tone: "border-primary text-primary" },
-    { value: "PARTIALLY_RECEIVED", label: "Sebagian Diterima", tone: "border-warning text-warning" },
-    { value: "RECEIVED", label: "Diterima", tone: "border-success text-success" },
-    { value: "CANCELLED", label: "Dibatalkan", tone: "border-destructive text-destructive" },
+    { value: "ORDERED", label: PURCHASE_ORDER_STATUS_LABELS.ORDERED, tone: PURCHASE_ORDER_STATUS_TONES.ORDERED },
+    { value: "PARTIALLY_RECEIVED", label: PURCHASE_ORDER_STATUS_LABELS.PARTIALLY_RECEIVED, tone: PURCHASE_ORDER_STATUS_TONES.PARTIALLY_RECEIVED },
+    { value: "RECEIVED", label: PURCHASE_ORDER_STATUS_LABELS.RECEIVED, tone: PURCHASE_ORDER_STATUS_TONES.RECEIVED },
+    { value: "CANCELLED", label: PURCHASE_ORDER_STATUS_LABELS.CANCELLED, tone: PURCHASE_ORDER_STATUS_TONES.CANCELLED },
 ] as const satisfies ReadonlyArray<{ value: LifecycleStatus; label: string; tone: string }>;
 
 export const lifecycleStatusLabel = (status: LifecycleStatus): string =>
-    OPTIONS.find((option) => option.value === status)?.label ?? status;
+    purchaseOrderStatusLabel(status);
 
 export function PurchaseOrderStatusRadio({
     status,
@@ -22,7 +27,7 @@ export function PurchaseOrderStatusRadio({
 }) {
     return (
         <fieldset className="min-w-0">
-            <legend className="sr-only">Status Purchase Order</legend>
+            <legend className="sr-only">Status Pesanan Pembelian</legend>
             <div className="overflow-x-auto pb-1">
                 <div className="flex min-w-max gap-2">
                     {OPTIONS.map((option) => (

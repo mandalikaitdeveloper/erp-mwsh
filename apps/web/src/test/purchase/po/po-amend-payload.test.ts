@@ -34,7 +34,7 @@ describe("buildPurchaseOrderAmendPayload", () => {
     });
     it("an unchanged rate sends nothing", () => {
         const usd: AmendSnapshot = { ...initial, currency: "USD", exchangeRate: 15800 };
-        expect(() => buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "x", initial: usd, current: { ...usd } })).toThrow("Tidak ada perubahan pada amend PO");
+        expect(() => buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "x", initial: usd, current: { ...usd } })).toThrow("Tidak ada perubahan pada PO");
     });
     it("sends the negotiated rate with a currency change and no snapshot id", () => {
         const payload = build({ currency: "USD", exchangeRate: 15500,
@@ -62,9 +62,9 @@ describe("buildPurchaseOrderAmendPayload", () => {
     });
     it("does not send sync_master_price for an unchanged price (review #2)", () => {
         expect(() => build({ items: [{ slug: "poi-1", unitPrice: 1000, syncMasterPrice: true }, initial.items[1]!] }))
-            .toThrow("Tidak ada perubahan pada amend PO");
+            .toThrow("Tidak ada perubahan pada PO");
     });
     it("throws when nothing changed", () => {
-        expect(() => build({})).toThrow("Tidak ada perubahan pada amend PO");
+        expect(() => build({})).toThrow("Tidak ada perubahan pada PO");
     });
 });

@@ -143,7 +143,7 @@ export function PoLineEditor({
             if (rm && errors?.rm_slug?.type !== "supplier-rm-query") {
                 setError(`items.${index}.rm_slug`, {
                     type: "supplier-rm-query",
-                    message: "Tunggu daftar RM supplier selesai dimuat sebelum menyimpan.",
+                    message: "Tunggu daftar bahan baku supplier selesai dimuat sebelum menyimpan.",
                 });
             }
             return;
@@ -231,7 +231,7 @@ export function PoLineEditor({
                     <EnhancedCreatableCombobox
                         name={`items.${index}.rm_slug`}
                         label={`RM baris ${index + 1}`}
-                        placeholder="Pilih RM dari master data"
+                        placeholder="Pilih bahan baku dari master data"
                         options={rmOptions}
                         isLoading={isLoading}
                         isError={isError}

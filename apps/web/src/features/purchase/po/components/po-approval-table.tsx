@@ -34,7 +34,7 @@ export function PurchaseOrderApprovalTable({
     const columns = useMemo<ColumnDef<Row>[]>(() => [
         {
             id: "po_number",
-            header: "Nomor / Draft",
+            header: "Nomor / Draf",
             cell: ({ row }) => (
                 has(poPermission(row.original.category, "read")) ? <Link
                     to="/purchase/po/$slug"

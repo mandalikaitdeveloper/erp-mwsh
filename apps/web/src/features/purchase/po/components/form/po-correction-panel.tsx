@@ -12,7 +12,7 @@ import { PoCorrectionOutcomeBadge } from "../po-correction-outcomes";
 import { usePoCorrections } from "./po-correction-context";
 
 const EDIT_PLACE: Record<CorrectionFormScope, string> = {
-    PO_ITEM: "Ubah di Edit Draft",
+    PO_ITEM: "Ubah di Ubah Draf",
     PAYMENT_TERM: "Ubah di Termin",
     CHARGE: "Ubah di Biaya",
 };

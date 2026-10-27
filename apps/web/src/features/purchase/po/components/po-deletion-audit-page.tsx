@@ -12,7 +12,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { deletionAuditQueries } from "../po-deletion-audit.queries";
 
 const columns: ColumnDef<ResponsePurchaseOrderDeletionAuditDTO>[] = [
-    { id: "po", header: "Draft PO", cell: ({ row }) => <div className="flex flex-col gap-1">
+    { id: "po", header: "Draf PO", cell: ({ row }) => <div className="flex flex-col gap-1">
         <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/po/deleted-drafts/$id" params={{ id: row.original.id }}>{row.original.po_number ?? row.original.po_slug}</Link>
         <span className="text-[9px] text-muted-foreground">Versi {row.original.po_version} sebelum dihapus</span>
     </div> },
@@ -40,7 +40,7 @@ export function PurchaseOrderDeletionAuditPage({ search }: { search: QueryPurcha
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="flex items-start gap-3">
                 <div className="rounded-md bg-primary/10 p-2.5 text-primary"><History className="size-5" aria-hidden="true" /></div>
-                <div><h1 className="text-2xl font-bold tracking-tight text-foreground">Riwayat Draft PO Terhapus</h1><p className="mt-1 text-sm text-muted-foreground">Jejak penghapusan draft dan isi dokumen sebelum dihapus.</p></div>
+                <div><h1 className="text-2xl font-bold tracking-tight text-foreground">Draf Terhapus</h1><p className="mt-1 text-sm text-muted-foreground">Jejak penghapusan draft dan isi dokumen sebelum dihapus.</p></div>
             </div>
             <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info"><LockKeyhole className="size-3" aria-hidden="true" />Hanya baca</span>
         </div>
