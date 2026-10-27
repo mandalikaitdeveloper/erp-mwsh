@@ -247,6 +247,41 @@ describe("receipt route lifecycle", () => {
     expect(activityCountAfterRetry).toBe(activityCountAfterFirst);
   });
 
+  // #178 (FU2): the key is scoped per PO, not per actor (decision 2026-10-27). Another actor with the
+  // same key and body replays the first result only while it holds the category key itself.
+  test("a reversal key replays across actors only with the reverse key and the same body", async () => {
+    const fixture = await seedReceivedPo();
+    const otherActor = "receipt-route-other@test.local";
+    const otherToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:reverse"], is_system: false, email: otherActor });
+    const otherNoKeyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:receive"], is_system: false, email: otherActor });
+    const body = {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi lintas aktor",
+    };
+    const reverse = (token: string, payload: object) => app.request(
+      `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
+      { method: "POST", headers: json(token), body: JSON.stringify(payload) },
+    );
+
+    const first = await reverse(receiptReverseToken, body);
+    expect(first.status).toBe(201);
+    const firstData = ResponsePurchaseReceiptSchema.parse((await first.json() as { data: unknown }).data);
+
+    expect((await reverse(otherNoKeyToken, body)).status).toBe(403);
+    const changed = await reverse(otherToken, { ...body, reason: "Alasan lain" });
+    expect(changed.status).toBe(409);
+    expect((await changed.json() as { code: string }).code).toBe("PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT");
+
+    const replay = await reverse(otherToken, body);
+    expect(replay.status).toBe(201);
+    expect(ResponsePurchaseReceiptSchema.parse((await replay.json() as { data: unknown }).data)).toEqual(firstData);
+    expect(firstData.created_by).toBe(ACTOR);
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(2);
+    expect(await prisma.loggingActivity.count({ where: { email: otherActor } })).toBe(0);
+  });
+
   test("400 when the request contains a client is_over_receipt flag", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const response = await app.request(
