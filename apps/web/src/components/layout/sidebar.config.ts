@@ -131,12 +131,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: PERMISSIONS.master.unitRead,
       },
       {
-        title: "Channel Issuance",
-        url: "/inventory/issuance/channels",
-        icon: RadioTower as LucideIcon,
-        perm: PERMISSIONS.inventory.issuanceChannelManage,
-      },
-      {
         title: "Jenis Biaya PO",
         url: "/master/charge-category",
         icon: Receipt,
@@ -475,6 +469,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: [
           PERMISSIONS.inventory.fgIssuanceRead,
           PERMISSIONS.inventory.rmIssuanceRead,
+          PERMISSIONS.inventory.issuanceChannelManage,
         ],
         items: [
           {
@@ -488,6 +483,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/inventory/issuance/rm",
             icon: Recycle,
             perm: PERMISSIONS.inventory.rmIssuanceRead,
+          },
+          {
+            title: "Channel",
+            url: "/inventory/issuance/channels",
+            icon: RadioTower as LucideIcon,
+            perm: PERMISSIONS.inventory.issuanceChannelManage,
           },
         ],
       },

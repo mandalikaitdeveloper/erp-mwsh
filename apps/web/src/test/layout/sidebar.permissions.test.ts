@@ -99,7 +99,7 @@ describe("sidebar permission filtering", () => {
 
     it("places every menu in the group of its workflow step", () => {
         const topLevel: Record<string, string[]> = {
-            "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Channel Issuance", "Jenis Biaya PO", "Kurs Valuta"],
+            "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Pengaturan Forecast"],
             Purchasing: ["Approval PO", "Purchase Draft", "Purchase Order", "Draft Logs", "Panduan Purchase"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],
@@ -114,7 +114,7 @@ describe("sidebar permission filtering", () => {
 
     it("keeps every operation link once, inside its workflow group", () => {
         const inventory = groupNamed(SIDEBAR_GROUPS, "Inventory");
-        for (const title of ["Stok FG", "Summary Stok FG", "Import Stok FG", "Stok RM", "Summary Stok RM", "Import Stok RM", "Finished Good", "Raw Material"]) {
+        for (const title of ["Stok FG", "Summary Stok FG", "Import Stok FG", "Stok RM", "Summary Stok RM", "Import Stok RM", "Finished Good", "Raw Material", "Channel"]) {
             const links = itemsOf(SIDEBAR_GROUPS, title);
             expect(links, title).toHaveLength(1);
             expect(itemsOf(inventory ? [inventory] : [], title)).toEqual(links);
@@ -160,12 +160,18 @@ describe("sidebar permission filtering", () => {
         expect([...titlesByIcon.values()].filter((titles) => titles.length > 1)).toEqual([]);
     });
 
-    it("moves Channel out of Issuance as Channel Issuance in Data master", () => {
-        expect(itemsOf(SIDEBAR_GROUPS, "Channel")).toHaveLength(0);
-        const dataMaster = groupNamed(SIDEBAR_GROUPS, "Data master");
-        expect(itemsOf(dataMaster ? [dataMaster] : [], "Channel Issuance")).toEqual([
-            expect.objectContaining({ url: "/inventory/issuance/channels", perm: PERMISSIONS.inventory.issuanceChannelManage }),
+    it("keeps Channel inside Inventory › Issuance with the gate of main", () => {
+        expect(itemsOf(SIDEBAR_GROUPS, "Channel Issuance")).toHaveLength(0);
+        const issuance = itemsOf(SIDEBAR_GROUPS, "Issuance")[0];
+        expect(issuance?.perm).toEqual([
+            PERMISSIONS.inventory.fgIssuanceRead,
+            PERMISSIONS.inventory.rmIssuanceRead,
+            PERMISSIONS.inventory.issuanceChannelManage,
         ]);
+        expect(issuance?.items?.map((item) => item.title)).toEqual(["Finished Good", "Raw Material", "Channel"]);
+        expect(issuance?.items?.[2]).toEqual(
+            expect.objectContaining({ url: "/inventory/issuance/channels", perm: PERMISSIONS.inventory.issuanceChannelManage }),
+        );
     });
 
     it("keeps Inventory and PPIC headings permission-scoped and hides empty groups", () => {
@@ -523,16 +529,15 @@ describe("sidebar permission filtering", () => {
         expect(childUrls).not.toContain("/inventory/issuance/channels");
     });
 
-    it("shows Channel Issuance in Data master only with channel-manage permission", () => {
+    it("shows Channel Issuance child only with channel-manage permission", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.issuanceChannelManage]));
-        expect(itemsOf(groups, "Issuance")).toHaveLength(0);
-        expect(groupNamed(groups, "Data master")?.items.map((item) => item.url)).toEqual([
-            "/inventory/issuance/channels",
-            "/master/exchange-rate",
-        ]);
+        const issuanceItems = itemsOf(groups, "Issuance");
+        expect(issuanceItems).toHaveLength(1);
 
-        const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.fgIssuanceRead]));
-        expect(itemsOf(reader, "Channel Issuance")).toHaveLength(0);
+        const childUrls = issuanceItems[0]!.items!.map((i) => i.url);
+        expect(childUrls).toContain("/inventory/issuance/channels");
+        expect(childUrls).not.toContain("/inventory/issuance/fg");
+        expect(childUrls).not.toContain("/inventory/issuance/rm");
     });
 
     it("hides Issuance without FG read, RM read, or channel manage", () => {
