@@ -39,7 +39,7 @@ removes the dead and duplicated code. Business behavior of a PO does not change.
   redirect routes `candidates/*`, `purchase/draft/index.tsx`, `purchase/po/create.tsx` exist only for old URLs and tests.
 - Dead (backend): `createReceipt`, `postLegacyReceipt`, `postReceiptTransaction`,
   `assertWithinCorrectionWindow`, and the `reverseReceipt` wrapper are called only by tests
-  (`receipt.service.ts:91,262,701,735,1124`). Four routes return 404 on purpose (`po.route.ts:100-108`).
+  (`receipt.service.ts:91,262,701,735,1124`; deleted by FU3, 2026-10-27). Four routes return 404 on purpose (`po.route.ts:100-108`).
   `derivePurchaseOrderStatus` is test-only (`po.service.ts:214-235`).
 - Hidden: "Laporan Selisih Terima" is commented out in the sidebar, but the route, the endpoint
   (`purchase.route.ts:7`), the shared schema, and tests remain. QC incoming invalidates its query
@@ -141,11 +141,26 @@ The change touches money and stock code paths, so it keeps the existing guards.
 
 Found in the CODE review of 2026-10-27. Each existed before this change; this change only moved the code (user decision 2026-10-27: separate issues).
 
-| ID | Item | Where | Issue |
-|---|---|---|---|
-| FU1 | Approval updates each PO item with one query (`Promise.all` over items) and each correction outcome with one query (D09) | `po/approval/approval.service.ts` (was `po.service.ts:2980`) | #177 |
-| FU2 | Receipt idempotency is unique per PO and key, not per actor (S11); a fix needs a migration | `prisma/schema.prisma:1479`, `po/receipt/receipt.service.ts` | #178 |
-| FU3 | Delete the legacy receipt writer after the receipt fixtures seed through QC incoming (T6 reduced) | `po/receipt/receipt.service.ts`, `src/test/purchase/receipt/receipt.fixtures.ts` | #179 |
+| ID | Item | Where | Issue | Status |
+|---|---|---|---|---|
+| FU1 | Approval updates each PO item with one query (`Promise.all` over items) and each correction outcome with one query (D09) | `po/approval/approval.service.ts` (was `po.service.ts:2980`) | #177 | done: one `UPDATE ... FROM unnest(...)` each ([plan](../../../plans/2026-10-27-purchase-followups.md) T1) |
+| FU2 | Receipt idempotency is unique per PO and key, not per actor (S11); a fix needs a migration | `prisma/schema.prisma:1479`, `po/receipt/receipt.service.ts` | #178 | done: scope kept by decision, see [FU2 decision](#fu2-decision) (plan T2) |
+| FU3 | Delete the legacy receipt writer after the receipt fixtures seed through QC incoming (T6 reduced) | `po/receipt/receipt.service.ts`, `src/test/purchase/receipt/receipt.fixtures.ts` | #179 | done: writer deleted; tests seed pre-cutover receipts with `seedLegacyReceipt` (plan T3) |
+
+### FU2 decision
+
+The receipt and reversal idempotency key stays unique per PO and key, not per actor (user decision
+2026-10-27). No migration. Reasons:
+
+- The key is a client UUID v4. Another actor cannot guess it.
+- Every replay checks the category key of the actor again before it returns the stored result
+  (`createReceiptWithReplayInfo`, `postReversalTransaction` in `receipt.service.ts`).
+- The request hash covers the full payload. A changed body is a 409 `PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT`.
+- A replay creates no row and no activity log. It returns the first result with its `created_by`.
+- The other idempotent tables also scope the key by document or scope, not by actor
+  (`schema.prisma`: `stock_movements`, `stock_document_attachments`, `qc_attachments`).
+
+Test: `receipt.routes.test.ts` → "a reversal key replays across actors only with the reverse key and the same body".
 
 ## Open questions
 
