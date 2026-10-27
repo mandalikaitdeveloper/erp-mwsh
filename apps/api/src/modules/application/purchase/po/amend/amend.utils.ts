@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { BadRequestError } from "../../../../../lib/errors.js";
+import { round2 } from "../../internal/purchase-order.shared.js";
 
-const round2 = (value: Prisma.Decimal): Prisma.Decimal => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 const ZERO = new Prisma.Decimal(0);
 
 export type ExistingAmendTerm = {

@@ -60,7 +60,7 @@ export function buildPurchaseOrderAmendPayload(input: {
         }
     }
     const touched = ["expected_delivery_date", "currency", "exchange_rate", "items", "charges", "payment_terms"].some((key) => key in payload);
-    if (!touched) throw new Error("Tidak ada perubahan pada amend PO");
+    if (!touched) throw new Error("Tidak ada perubahan pada PO");
     // Validate the wire body but return the input form so dates stay YYYY-MM-DD strings.
     RequestPurchaseOrderAmendSchema.parse(payload);
     return payload;

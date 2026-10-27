@@ -38,7 +38,7 @@ export function PurchaseOrderLinesTable({
     return (
         <div className="overflow-x-auto rounded-md border border-border">
             <table className="min-w-[980px] w-full table-fixed text-left text-sm">
-                <caption className="sr-only">Rincian baris Purchase Order</caption>
+                <caption className="sr-only">Rincian baris Pesanan Pembelian (PO)</caption>
                 <colgroup>
                     <col className="w-[17%]" /><col className="w-[13%]" />
                     <col className="w-[6%]" /><col className="w-[7%]" /><col className="w-[7%]" />
@@ -49,12 +49,12 @@ export function PurchaseOrderLinesTable({
                 </colgroup>
                 <thead className="bg-muted/50">
                     <tr className="border-b border-border text-[10px] uppercase tracking-wide text-muted-foreground">
-                        <th className="px-3 py-2.5 font-semibold">RM</th>
+                        <th className="px-3 py-2.5 font-semibold">Bahan Baku</th>
                         <th className="px-3 py-2.5 font-semibold">Estimasi Tiba</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Order</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Terima</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Missing</th>
-                        <th className="px-3 py-2.5 text-right font-semibold">Batal</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Pesan</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Diterima</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Qty Kurang</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Dibatalkan</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Open</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Harga</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Subtotal</th>

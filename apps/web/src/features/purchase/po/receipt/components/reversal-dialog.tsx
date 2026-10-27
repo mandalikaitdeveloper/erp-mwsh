@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,7 +8,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useActionPurchaseReceipt } from "../use.receipt";
 
-const reasonSchema = z.string().trim().min(1, "Alasan reversal wajib diisi");
+const reasonSchema = z.string().trim().min(1, "Alasan pembatalan penerimaan wajib diisi");
 type ReversalForm = { reason: string };
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
@@ -32,6 +32,7 @@ export function ReversalDialog({
     const [reason, setReason] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+    const lastReasonRef = useRef<string | null>(null);
     const form = useForm<ReversalForm>({ defaultValues: { reason: "" } });
 
     useEffect(() => {
@@ -40,26 +41,40 @@ export function ReversalDialog({
         form.reset({ reason: "" });
         setError(null);
         setIdempotencyKey(crypto.randomUUID());
+        lastReasonRef.current = null;
     }, [open, form]);
 
     const submit = () => {
         const parsed = reasonSchema.safeParse(reason);
         if (!parsed.success) {
-            setError(parsed.error.issues[0]?.message ?? "Alasan reversal wajib diisi");
+            setError(parsed.error.issues[0]?.message ?? "Alasan pembatalan penerimaan wajib diisi");
             return;
         }
+        // Same key only for a retry of the same payload; a changed reason gets a new key.
+        let activeKey = idempotencyKey;
+        if (lastReasonRef.current !== null && lastReasonRef.current !== parsed.data) {
+            activeKey = crypto.randomUUID();
+            setIdempotencyKey(activeKey);
+        }
+        lastReasonRef.current = parsed.data;
         action.reverse.mutate(
             {
                 poSlug,
                 receiptSlug: receipt.slug,
                 body: {
                     expected_version: expectedVersion,
-                    idempotency_key: idempotencyKey,
+                    idempotency_key: activeKey,
                     receipt_item_slug: item.slug,
                     reason: parsed.data,
                 },
             },
-            { onSuccess: () => onOpenChange(false) },
+            {
+                onSuccess: () => {
+                    lastReasonRef.current = null;
+                    setIdempotencyKey(crypto.randomUUID());
+                    onOpenChange(false);
+                },
+            },
         );
     };
 
@@ -67,30 +82,30 @@ export function ReversalDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Reverse receipt line</DialogTitle>
+                    <DialogTitle>Pembatalan Penerimaan</DialogTitle>
                     <DialogDescription>
-                        Reversal selalu penuh untuk satu line immutable. Stock akan dikoreksi pada periode aktif.
+                        Pembatalan penerimaan selalu penuh untuk satu baris yang tidak dapat diubah. Stok akan dikoreksi pada periode aktif.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <dl className="grid grid-cols-2 gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs">
-                        <dt className="text-muted-foreground">Receipt</dt><dd className="font-mono">{receipt.receipt_number}</dd>
-                        <dt className="text-muted-foreground">RM</dt><dd>{item.rm.name}</dd>
+                        <dt className="text-muted-foreground">Penerimaan</dt><dd className="font-mono">{receipt.receipt_number}</dd>
+                        <dt className="text-muted-foreground">Bahan Baku</dt><dd>{item.rm.name}</dd>
                         <dt className="text-muted-foreground">Gudang</dt><dd>{receipt.warehouse.name}</dd>
                         <dt className="text-muted-foreground">Tanggal asli</dt><dd>{receipt.receipt_date.toLocaleDateString("id-ID")}</dd>
                         <dt className="text-muted-foreground">Qty penuh</dt><dd className="font-mono">{item.qty} {item.rm.uom ?? ""}</dd>
                     </dl>
-                    <p className="text-xs text-muted-foreground">Line ini akan dibalik penuh; qty tidak dapat diedit dan tidak mendukung partial reversal.</p>
+                    <p className="text-xs text-muted-foreground">Baris ini akan dibatalkan penuh; kuantitas tidak dapat diedit dan tidak mendukung pembatalan sebagian.</p>
                     {!item.is_reversible && (
                         <p className="rounded-md border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-warning">
-                            Receipt line ini sudah direversal oleh {item.reversed_by_item_slug ?? "line reversal lain"}.
+                            Baris penerimaan ini sudah dibatalkan oleh {item.reversed_by_item_slug ?? "baris pembatalan lain"}.
                         </p>
                     )}
                     <Form methods={form} className="contents">
                         <TextareaForm
                             name="reason"
                             control={form.control}
-                            label="Alasan reversal"
+                            label="Alasan pembatalan penerimaan"
                             placeholder="Alasan koreksi..."
                             maxLength={500}
                             error={error ? { message: error } : undefined}
@@ -111,7 +126,7 @@ export function ReversalDialog({
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
                     {item.is_reversible && (
                         <Button disabled={action.reverse.isPending} onClick={submit}>
-                            {action.reverse.isPending ? "Memproses..." : "Reverse receipt line"}
+                            {action.reverse.isPending ? "Memproses..." : "Batalkan Penerimaan"}
                         </Button>
                     )}
                 </div>

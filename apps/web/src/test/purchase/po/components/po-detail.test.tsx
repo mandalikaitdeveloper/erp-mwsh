@@ -167,7 +167,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.getByText(/PO-202608-0001/i)).toBeDefined();
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
-        expect(screen.getByText("Approval Disetujui")).toBeDefined();
+        expect(screen.getByText("Disetujui")).toBeDefined();
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
@@ -240,9 +240,10 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Cancelled At")).toBeDefined();
         expect(screen.getAllByText("-")).toHaveLength(1);
         expect(screen.queryByText("Baris PO")).toBeNull();
-        expect(screen.queryByText("Receipt History")).toBeNull();
+        expect(screen.queryByText("Riwayat Penerimaan")).toBeNull();
         expect(screen.queryByText("Riwayat")).toBeNull();
-        expect(screen.queryByRole("button", { name: /cetak pdf/i })).toBeNull();
+        // ui.md primary-actions table: Cetak PDF is the primary action of a cancelled PO.
+        expect(screen.getByRole("button", { name: /cetak pdf/i })).toBeDefined();
     });
 
     test("shows receipt-history missing quantity in the PO lines table", () => {
@@ -262,8 +263,8 @@ describe("PurchaseOrderDetail", () => {
         };
         render(<PurchaseOrderDetail po={coveredPo} />, { wrapper });
 
-        const table = screen.getByRole("table", { name: "Rincian baris Purchase Order" });
-        expect(within(table).getByRole("columnheader", { name: "Missing" })).toBeDefined();
+        const table = screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" });
+        expect(within(table).getByRole("columnheader", { name: "Qty Kurang" })).toBeDefined();
 
         const rows = within(table).getAllByRole("row");
         expect(within(rows[1]).getByText("770")).toBeDefined();
@@ -282,7 +283,7 @@ describe("PurchaseOrderDetail", () => {
         };
         render(<PurchaseOrderDetail po={mixedArrivalPo} />, { wrapper });
 
-        const table = screen.getByRole("table", { name: "Rincian baris Purchase Order" });
+        const table = screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" });
         expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
         expect(within(table).getByText("18/8/2026")).toBeDefined();
         expect(within(table).getByText("-")).toBeDefined();
@@ -319,11 +320,11 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Subtotal IDR")).toBeDefined();
         expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
 
-        const rows = within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getAllByRole("row");
+        const rows = within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
         expect(within(footer).getByText("Total kas keluar")).toBeDefined();
-        expect(within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getByText("Tagihan supplier")).toBeDefined();
+        expect(within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
@@ -349,11 +350,11 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.queryByText("Total IDR")).toBeNull();
         expect(screen.queryByText("Subtotal IDR")).toBeNull();
 
-        const rows = within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getAllByRole("row");
+        const rows = within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
         expect(within(footer).getByText("Total kas keluar")).toBeDefined();
-        expect(within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getByText("Tagihan supplier")).toBeDefined();
+        expect(within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
@@ -363,41 +364,59 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 
-    test("shows lifecycle actions for a publishable status", () => {
+    const openMoreMenu = async () => {
+        const button = screen.getByRole("button", { name: /aksi lainnya/i });
+        fireEvent.keyDown(button, { key: "Enter" });
+    };
+
+    test("shows lifecycle actions for a publishable status", async () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Amend" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Cancel Sisa" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Ubah PO" })).toBeDefined();
+        await openMoreMenu();
+        expect(await screen.findByRole("menuitem", { name: /batalkan sisa/i })).toBeDefined();
     });
 
     test("hides Amend on a fully RECEIVED PO", () => {
         const received = { ...po, status: "RECEIVED" as const };
         render(<PurchaseOrderDetail po={received} />, { wrapper });
-        expect(screen.queryByRole("button", { name: /^amend$/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /ubah po/i })).toBeNull();
     });
 
     test("hides Amend on a CANCELLED PO", () => {
         const cancelled = { ...po, status: "CANCELLED" as const };
         render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
-        expect(screen.queryByRole("button", { name: /^amend$/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /ubah po/i })).toBeNull();
+    });
+
+    test("shows Cetak PDF as a primary action on a CANCELLED PO", () => {
+        printMock.mockReturnValue(true);
+        const cancelled = { ...po, status: "CANCELLED" as const, cancelled_at: new Date("2026-08-13T00:00:00.000Z") };
+        render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+        expect(printMock).toHaveBeenCalledWith(cancelled);
     });
 
     test("keeps Amend visible for live published POs (ORDERED and PARTIALLY_RECEIVED)", () => {
         const ordered = { ...po, status: "ORDERED" as const };
         const { rerender } = render(<PurchaseOrderDetail po={ordered} />, { wrapper });
-        expect(screen.getByRole("button", { name: /^amend$/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: /ubah po/i })).toBeDefined();
 
         rerender(<PurchaseOrderDetail po={po} />);
-        expect(screen.getByRole("button", { name: /^amend$/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: /ubah po/i })).toBeDefined();
     });
 
-    test("gates draft delete action by the PO category delete permission", () => {
+    test("gates draft delete action by the PO category delete permission", async () => {
         const draft = { ...po, status: "DRAFT" as const, po_number: null };
         const { rerender } = render(<PurchaseOrderDetail po={draft} />, { wrapper });
-        expect(screen.queryByRole("button", { name: "Hapus Draft" })).toBeNull();
+        // Without delete permission and without edit/order permission, only Cetak PDF is in more menu
+        await openMoreMenu();
+        expect(screen.queryByRole("menuitem", { name: "Hapus Draf" })).toBeNull();
+        fireEvent.keyDown(document, { key: "Escape" });
 
         heldPermissions.add("purchase:po:local:delete");
         rerender(<PurchaseOrderDetail po={draft} />);
-        expect(screen.getByRole("button", { name: "Hapus Draft" })).toBeDefined();
+        await openMoreMenu();
+        expect(await screen.findByRole("menuitem", { name: "Hapus Draf" })).toBeDefined();
     });
 
     test("back link targets the PO's own category open list for a non-draft PO", () => {
@@ -420,9 +439,10 @@ describe("PurchaseOrderDetail", () => {
         deleteDraftMock.mockResolvedValue({ deleted_slug: draft.slug, matched_version: draft.version });
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Draft" }));
+        await openMoreMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Draf" }));
         expect(deleteDraftMock).not.toHaveBeenCalled();
-        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draft" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draf" }));
         await waitFor(() =>
             expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/draft/local" }),
         );
@@ -434,8 +454,9 @@ describe("PurchaseOrderDetail", () => {
         deleteDraftMock.mockRejectedValue(new Error("Draft sudah digunakan"));
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Draft" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draft" }));
+        await openMoreMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draf" }));
 
         expect((await screen.findByRole("alert")).textContent).toContain("Draft sudah digunakan");
     });
@@ -447,41 +468,41 @@ describe("PurchaseOrderDetail", () => {
 
     test("renders public receipt history fields without stock movement internals", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(screen.getByText("Receipt History")).toBeDefined();
+        expect(screen.getByText("Riwayat Penerimaan")).toBeDefined();
         expect(screen.getByText("RCV-202608-0001")).toBeDefined();
         expect(screen.getByText(/Gudang RM/i)).toBeDefined();
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
         expect(screen.getByText(/5 KG/i)).toBeDefined();
-        expect(screen.getByText(/Missing QTY: 2 KG/i)).toBeDefined();
+        expect(screen.getByText(/Qty Kurang: 2 KG/i)).toBeDefined();
         expect(screen.getByText(/Kelebihan kirim supplier/i)).toBeDefined();
         expect(screen.getAllByText(/receiver@test.local/i).length).toBeGreaterThan(0);
         expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
     });
 
     test("gates arrival and reversal actions by permission and PO status", () => {
-        // New receipts go through QC Incoming: Catat Kedatangan needs the QC create key and the category receive key.
+        // New receipts go through QC Incoming: Terima Barang needs the QC create key and the category receive key.
         heldPermissions.add("qc:incoming:create");
         const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Catat Kedatangan" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Terima Barang" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Catat Penerimaan" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Reverse receipt line RM A" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Batalkan penerimaan RM A" })).toBeDefined();
 
         heldPermissions.delete("qc:incoming:create");
         rerender(<PurchaseOrderDetail po={po} />);
-        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terima Barang" })).toBeNull();
 
         heldPermissions.add("qc:incoming:create");
         heldPermissions.delete("purchase:po:local:receive");
         heldPermissions.delete("purchase:po:local:reverse");
         rerender(<PurchaseOrderDetail po={po} />);
-        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Reverse receipt line RM A" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terima Barang" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Batalkan penerimaan RM A" })).toBeNull();
     });
 
     test("opens arrival and reversal dialogs from detail actions", async () => {
         heldPermissions.add("qc:incoming:create");
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Catat Kedatangan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Terima Barang" }));
         expect(await screen.findByText(/Kedatangan belum menambah stok/i)).toBeDefined();
 
         const notes = screen.getByLabelText("Catatan") as HTMLTextAreaElement;
@@ -491,42 +512,45 @@ describe("PurchaseOrderDetail", () => {
         fireEvent.keyDown(document, { key: "Escape" });
         await waitFor(() => expect(screen.queryByText(/Kedatangan belum menambah stok/i)).toBeNull());
 
-        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line RM A" }));
-        expect(await screen.findByText(/Reversal selalu penuh/i)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan penerimaan RM A" }));
+        expect(await screen.findByText(/Pembatalan penerimaan selalu penuh/i)).toBeDefined();
     });
 
     test("opens the amend dialog with a stale-version-capable submit", async () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Amend" }));
+        fireEvent.click(screen.getByRole("button", { name: "Ubah PO" }));
         const reason = await screen.findByLabelText("Alasan Perubahan");
         expect(reason).toBeDefined();
         void waitFor;
         void detailMock;
     });
 
-    test("prints the PO document when Cetak PDF is clicked", () => {
+    test("prints the PO document when Cetak PDF is clicked", async () => {
         printMock.mockReturnValue(true);
         render(<PurchaseOrderDetail po={po} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+        await openMoreMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Cetak PDF" }));
 
         expect(printMock).toHaveBeenCalledWith(po);
         expect(screen.queryByText(/Popup diblokir/i)).toBeNull();
     });
 
-    test("shows an inline alert when the print popup is blocked", () => {
+    test("shows an inline alert when the print popup is blocked", async () => {
         printMock.mockReturnValue(false);
         render(<PurchaseOrderDetail po={po} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+        await openMoreMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Cetak PDF" }));
 
         expect(screen.getByText(/Popup diblokir/i)).toBeDefined();
     });
 
-    test("shows Cetak PDF for a DRAFT PO too", () => {
+    test("shows Cetak PDF for a DRAFT PO too", async () => {
         const draft = { ...po, status: "DRAFT" as const, po_number: null };
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Cetak PDF" })).toBeDefined();
+        await openMoreMenu();
+        expect(await screen.findByRole("menuitem", { name: "Cetak PDF" })).toBeDefined();
     });
 });
 
@@ -559,5 +583,56 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
     test("hides the controls when the flag is missing", () => {
         render(<PurchaseOrderDetail po={pending} />, { wrapper });
         expect(screen.queryByRole("button", { name: "Setujui PO" })).toBeNull();
+    });
+
+    describe("AC5: Primary actions by status (BR5)", () => {
+        test("Draf shows at most two primary actions ('Ajukan Persetujuan', 'Ubah Draf') and more menu", () => {
+            heldPermissions.add("purchase:po:local:order");
+            heldPermissions.add("purchase:po:local:read");
+            heldPermissions.add("purchase:po:local:write");
+            heldPermissions.add("supplier:read");
+            heldPermissions.add("warehouse:read");
+            heldPermissions.add("inventory:rm:read");
+            heldPermissions.add("master:charge_category:read");
+            heldPermissions.add("purchase:po:local:delete");
+            const draft = { ...po, status: "DRAFT" as const, po_number: null };
+            render(<PurchaseOrderDetail po={draft} />, { wrapper });
+
+            expect(screen.getByRole("button", { name: /ajukan persetujuan/i })).toBeDefined();
+            expect(screen.getByRole("button", { name: /ubah draf/i })).toBeDefined();
+            // Other actions should be inside the more menu ("⋯"), not rendered as top-level buttons
+            expect(screen.queryByRole("button", { name: /^cetak pdf$/i })).toBeNull();
+            expect(screen.queryByRole("button", { name: /^kelola biaya$/i })).toBeNull();
+            expect(screen.queryByRole("button", { name: /^kelola termin$/i })).toBeNull();
+            expect(screen.queryByRole("button", { name: /^hapus draft$/i })).toBeNull();
+            expect(screen.getByRole("button", { name: /aksi lainnya/i })).toBeDefined();
+        });
+
+        test("Ordered shows at most two primary actions ('Terima Barang', 'Ubah PO') and more menu", () => {
+            heldPermissions.add("purchase:po:local:order");
+            heldPermissions.add("purchase:po:local:receive");
+            heldPermissions.add("qc:incoming:create");
+            const ordered = {
+                ...po,
+                status: "ORDERED" as const,
+                items: [{ ...po.items?.[0]!, open_qty: 10, net_received_qty: 0, qc: undefined }],
+            };
+            render(<PurchaseOrderDetail po={ordered} />, { wrapper });
+
+            expect(screen.getByRole("button", { name: /terima barang/i })).toBeDefined();
+            expect(screen.getByRole("button", { name: /ubah po/i })).toBeDefined();
+            expect(screen.queryByRole("button", { name: /^cetak pdf$/i })).toBeNull();
+            expect(screen.queryByRole("button", { name: /^batalkan sisa$/i })).toBeNull();
+            expect(screen.getByRole("button", { name: /aksi lainnya/i })).toBeDefined();
+        });
+
+        test("Received shows only 'Cetak PDF' as primary action", () => {
+            const received = { ...po, status: "RECEIVED" as const, items: [] };
+            render(<PurchaseOrderDetail po={received} />, { wrapper });
+
+            expect(screen.getByRole("button", { name: /cetak pdf/i })).toBeDefined();
+            expect(screen.queryByRole("button", { name: /terima barang/i })).toBeNull();
+            expect(screen.queryByRole("button", { name: /ubah po/i })).toBeNull();
+        });
     });
 });

@@ -1,6 +1,7 @@
 import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
+import { purchaseOrderStatusLabel } from "../po.labels";
 import { brand } from "@/lib/brand";
 
 function escapeHtml(s: string | number | null | undefined): string {
@@ -38,7 +39,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
   const infoRows: Array<[string, string]> = [
     ["No. PO", poLabel],
     ["Tanggal PO", formatPrintDate(po.po_date)],
-    ["Status", po.status],
+    ["Status", purchaseOrderStatusLabel(po.status)],
     ["Supplier", `${po.supplier.name} (${po.supplier.code})`],
     ["Mata Uang", po.currency],
   ];
@@ -226,7 +227,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
 
     <div class="header">
         <div class="header-left">
-            <h1>Purchase Order - ${escapeHtml(brand.name)}</h1>
+            <h1>Pesanan Pembelian (PO) - ${escapeHtml(brand.name)}</h1>
             <p class="subtitle">${escapeHtml(poLabel.toUpperCase())}</p>
         </div>
         <div class="header-right">
@@ -241,9 +242,9 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
         <thead>
             <tr>
                 <th style="width:32px">#</th>
-                <th>RM</th>
-                <th>UOM</th>
-                <th>Qty Order</th>
+                <th>Bahan Baku</th>
+                <th>Satuan</th>
+                <th>Qty Pesan</th>
                 <th>Estimasi Tiba</th>
                 <th>Harga Satuan</th>
                 <th>Subtotal</th>
@@ -268,7 +269,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
         <div class="sig-box">
             <p class="sig-title">Dibuat Oleh:</p>
             <div class="sig-line"></div>
-            <p class="sig-role">( Purchase )</p>
+            <p class="sig-role">( Pembelian )</p>
         </div>
         <div class="sig-box">
             <p class="sig-title">Diketahui Oleh:</p>

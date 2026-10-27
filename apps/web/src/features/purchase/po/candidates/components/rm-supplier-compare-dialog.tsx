@@ -153,7 +153,7 @@ export function RmSupplierCompareDialog({
         try {
             const po = await addToPo.mutateAsync({ rmSlug, body });
             setNotification({
-                title: "RM ditambahkan ke draft PO",
+                title: "Bahan baku ditambahkan ke draf PO",
                 message: canReadPo ? (
                     <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="underline">
                         Lihat draft {formatPoNumberLabel(po)}
@@ -168,7 +168,7 @@ export function RmSupplierCompareDialog({
                         ? apiErrorCode(error) === "WORK_ORDER_ALLOCATION_OVERFLOW"
                             ? "Qty melebihi sisa Work Order yang belum masuk PO. Kurangi qty sampai sisa Work Order."
                             : error.status === 409
-                                ? "Draft PO berubah oleh proses lain, coba lagi"
+                                ? "Draf PO berubah oleh proses lain, coba lagi"
                                 : error.message
                         : "Gagal menambahkan RM ke PO",
             });
@@ -188,13 +188,13 @@ export function RmSupplierCompareDialog({
                         <div>
                             <SheetTitle className="text-base font-bold text-foreground">
                                 {workOrderStatus === "DRAFT"
-                                    ? "Work Order Menunggu Approval"
+                                    ? "WO Menunggu Persetujuan"
                                     : data ? `${data.rm_name} (${data.rm_code ?? "-"})` : "Bandingkan Supplier"}
                             </SheetTitle>
                             <SheetDescription className="text-[11px] text-muted-foreground">
                                 {workOrderStatus === "DRAFT"
                                     ? "Supplier dapat dipilih setelah Work Order disetujui."
-                                    : "Bandingkan harga, MOQ, dan lead time semua supplier RM ini."}
+                                    : "Bandingkan harga, min. order, dan waktu kirim semua supplier bahan baku ini."}
                             </SheetDescription>
                         </div>
                     </div>
@@ -221,7 +221,7 @@ export function RmSupplierCompareDialog({
                         <div className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
                             <AlertTriangle className="size-4 shrink-0" aria-hidden />
                             <span>
-                                Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draft PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED).
+                                Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draf PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED).
                             </span>
                         </div>
                     ) : isLoading ? (
@@ -265,7 +265,7 @@ export function RmSupplierCompareDialog({
                                     <p className="text-xs text-warning">
                                         RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
                                         {activePo.status === "DRAFT"
-                                            ? "Add to PO hanya ke supplier draft tersebut."
+                                            ? "Tambah ke PO hanya ke supplier draft tersebut."
                                             : "Ubah PO tersebut, atau buat PO MANUAL untuk pembelian tambahan."}
                                     </p>
                                 )}
@@ -296,8 +296,8 @@ export function RmSupplierCompareDialog({
                                             <TableHead>Supplier</TableHead>
                                             <TableHead className="border-r border-border/60 text-right">Harga/Unit</TableHead>
                                             <TableHead className="border-r border-border/60 text-right">Total</TableHead>
-                                            <TableHead className="border-r border-border/60 text-right">MOQ</TableHead>
-                                            <TableHead className="border-r border-border/60 text-right">Lead Time</TableHead>
+                                            <TableHead className="border-r border-border/60 text-right">Min. Order</TableHead>
+                                            <TableHead className="border-r border-border/60 text-right">Waktu Kirim</TableHead>
                                             <TableHead className="text-right" aria-label="Aksi" />
                                         </TableRow>
                                     </TableHeader>
@@ -358,7 +358,7 @@ export function RmSupplierCompareDialog({
                                                             <Button
                                                                 size="sm"
                                                                 variant="success"
-                                                                aria-label={`Add to PO ${supplier.supplier_name}`}
+                                                                aria-label={`Tambah ke PO ${supplier.supplier_name}`}
                                                                 disabled={
                                                                     pendingSupplier === supplier.supplier_slug ||
                                                                     qty <= 0 ||
@@ -370,7 +370,7 @@ export function RmSupplierCompareDialog({
                                                             >
                                                                 {pendingSupplier === supplier.supplier_slug
                                                                     ? "Menambahkan..."
-                                                                    : "Add to PO"}
+                                                                    : "Tambah ke PO"}
                                                             </Button>
                                                         )}
                                                     </TableCell>

@@ -34,11 +34,11 @@ const render = (rows: ResponsePurchaseRmCandidateBucketDTO[], rateSnapshot?: Res
 describe("renderCandidatesPrintHtml", () => {
     test("renders the legacy consolidation layout: header, period, columns, zebra table, signatures", () => {
         const html = render([idrRow]);
-        expect(html).toContain("Kandidat RM Work Order - General Import");
+        expect(html).toContain("Kebutuhan dari WO - Impor");
         expect(html).toContain("Oktober 2026");
         expect(html).toContain("Tanggal Cetak:");
         expect(html).toContain(`${escapedBrand} - AUTO GENERATED`);
-        for (const label of ["RM / Barcode", "Supplier", "Kuantitas WO", "MOQ", "Harga/Unit", "Estimasi", "Status WO"]) expect(html).toContain(label);
+        for (const label of ["Bahan Baku / Barcode", "Supplier", "Kuantitas WO", "Min. Order", "Harga/Unit", "Estimasi", "Status WO"]) expect(html).toContain(label);
         expect(html).toContain("tbody tr:nth-child(even) td");
         expect(html).toContain("size: A4 landscape;");
         expect(html).toContain("thead { display: table-header-group; }");
@@ -95,7 +95,7 @@ describe("renderCandidatesPrintHtml", () => {
         expect(html).toContain("kurs live 11/10/2026");
         expect(html).toContain("USD 1 = Rp15.000 · kurs terkunci 9/10/2026");
         expect(html).toContain("USD 1 = Rp16.000 · kurs live 11/10/2026");
-        expect(html).toContain("PO memakai kurs kesepakatan yang diisi saat Add to PO");
+        expect(html).toContain("PO memakai kurs kesepakatan yang diisi saat Tambah ke PO");
     });
 
     test("APPROVED row without a snapshot prints belum terkunci, with or without a live rate", () => {
@@ -140,7 +140,7 @@ describe("renderCandidatesPrintHtml", () => {
 
     test("empty rows still render a document with the empty state", () => {
         const html = render([]);
-        expect(html).toContain("Tidak ada kandidat untuk dicetak");
+        expect(html).toContain("Tidak ada kebutuhan dari WO untuk dicetak");
         expect(html).not.toContain("Grand Total Estimasi");
     });
 });

@@ -3,14 +3,8 @@ import prisma from "../../../config/prisma.js";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { DIVISION_TREE } from "../../../lib/rbac/locks.js";
-import {
-    approvePurchaseOrder,
-    createDraft,
-    detail,
-    listApprovals,
-    requestPurchaseOrderCorrection,
-    submitPurchaseOrder,
-} from "../../../modules/application/purchase/po/po.service.js";
+import { approvePurchaseOrder, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { createDraft, detail, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupRbacFixtures } from "../../fixtures/rbac.js";
 

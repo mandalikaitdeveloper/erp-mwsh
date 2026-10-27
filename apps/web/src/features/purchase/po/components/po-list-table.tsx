@@ -94,12 +94,12 @@ export function PurchaseOrderListTable({
         },
         {
             id: "ordered_qty",
-            header: "Order",
+            header: "Qty Pesan",
             cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.ordered_qty}</span>,
         },
         {
             id: "net_received_qty",
-            header: "Terima",
+            header: "Diterima",
             cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.net_received_qty}</span>,
         },
         {
@@ -109,7 +109,7 @@ export function PurchaseOrderListTable({
         },
         {
             id: "qc",
-            header: "Dalam QC / Sisa Supplier",
+            header: "Sedang Diperiksa / Belum Dikirim",
             cell: ({ row }) => row.original.qc ? (
                 <div className="flex flex-col">
                     <span className="font-mono text-sm font-bold text-foreground">{row.original.qc.in_qc_qty}</span>

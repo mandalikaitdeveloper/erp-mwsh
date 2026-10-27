@@ -57,6 +57,8 @@ Follow docs/ai-development-flow.md. Required:
 
 - Start with what the code and docs already answer ("Known").
 - Ask questions in one batch, each with a default. Never one question per message.
+- Ask each question as a choice of 2–4 options, recommended first. Use the CLI choice tool when
+  it exists (Claude Code `AskUserQuestion`); otherwise number the options (L052).
 - Do not invent requirements. Mark each assumption `ASSUMPTION` under Open questions.
 - If the scope touches an open decision in `AGENTS.md` → Open decisions (organization or tenant
   isolation, list loading mode, dark mode), put it in the batch; do not choose silently.

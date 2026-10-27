@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
+import { nextPurchaseReceiptNumber } from "../../internal/purchase.coverage.shared.js";
 import {
   Prisma,
   type PrismaClient,
@@ -18,11 +19,7 @@ import type {
   ResponsePurchaseReceiptDTO,
 } from "./receipt.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import {
-  assertPurchaseOrderPermission,
-  derivePurchaseOrderStatusFromDb,
-  stalePurchaseOrder,
-} from "../po.service.js";
+import { assertPurchaseOrderPermission, derivePurchaseOrderStatusFromDb, stalePurchaseOrder } from "../../internal/purchase-order.shared.js";
 import { loadSupplierCoverageForItems } from "../../internal/purchase.coverage.shared.js";
 
 // QC cutover (contract §11): a new receipt of any receivable PO goes through QC Incoming.
@@ -137,9 +134,7 @@ const hashReceiptRequest = (
       ),
   };
 
-  return createHash("sha256")
-    .update(JSON.stringify(canonical))
-    .digest("hex");
+  return hashRequest(canonical);
 };
 
 const receiptResponseInclude = Prisma.validator<Prisma.PurchaseReceiptInclude>()({
@@ -218,12 +213,7 @@ const resolveExistingReceipt = async (
   });
 
   if (!existing) return null;
-  if (existing.request_hash !== requestHash) {
-    throw new ConflictError(
-      "Idempotency key sudah digunakan dengan payload berbeda",
-      "PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT",
-    );
-  }
+  assertSameRequest(existing.request_hash, requestHash, "PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT");
 
   return mapReceiptResponse(existing, existing.po_version);
 };
@@ -534,33 +524,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     };
   });
 
-  const periodKey = `${receiptPeriod.getUTCFullYear()}${String(
-    receiptPeriod.getUTCMonth() + 1,
-  ).padStart(2, "0")}`;
-
-  const sequenceRows = await tx.$queryRaw<Array<{ sequence_value: number }>>`
-    INSERT INTO purchase_document_sequences (
-      document_type, period_key, next_value, updated_at
-    )
-    VALUES ('RECEIPT', ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')
-    ON CONFLICT (document_type, period_key)
-    DO UPDATE SET
-      next_value = purchase_document_sequences.next_value + 1,
-      updated_at = NOW() AT TIME ZONE 'UTC'
-    WHERE purchase_document_sequences.next_value <= 9999
-    RETURNING next_value - 1 AS sequence_value
-  `;
-
-  if (!sequenceRows[0]) {
-    throw new ConflictError(
-      "Nomor receipt bulanan sudah habis",
-      "PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED",
-    );
-  }
-
-  const receiptNumber = `RCV-${periodKey}-${String(
-    sequenceRows[0].sequence_value,
-  ).padStart(4, "0")}`;
+  const receiptNumber = await nextPurchaseReceiptNumber(tx, receiptPeriod);
   const resultingVersion = Number(data.expected_version) + 1;
   const receipt = await tx.purchaseReceipt.create({
     data: {
@@ -783,9 +747,7 @@ const hashReversalRequest = (
     reason: data.reason.trim(),
   };
 
-  return createHash("sha256")
-    .update(JSON.stringify(canonical))
-    .digest("hex");
+  return hashRequest(canonical);
 };
 
 type LockedOriginalItem = {
@@ -921,12 +883,12 @@ const postReversalTransaction = async (
     );
   }
   if (originalItem.type !== "RECEIPT") {
-    throw new ValidationError("Reversal tidak dapat dibalik kembali");
+    throw new ValidationError("Pembatalan penerimaan tidak dapat dibatalkan lagi");
   }
   // A receipt item of a QC lot is corrected through the QC Incoming RECEIVE correction (lot dependencies).
   const qcLot = await tx.qCLot.findUnique({ where: { receipt_item_id: originalItem.id }, select: { id: true } });
   if (qcLot) {
-    throw new BadRequestError("Receipt QC dikoreksi melalui koreksi penerimaan Incoming", "QC_RECEIPT_REQUIRED");
+    throw new BadRequestError("Penerimaan dari QC dikoreksi melalui koreksi penerimaan Incoming", "QC_RECEIPT_REQUIRED");
   }
   if (originalItem.qty.eq(0)) {
     throw new ValidationError(
@@ -956,12 +918,12 @@ const postReversalTransaction = async (
   }
 
   if (currentBalance.lessThan(originalItem.qty)) {
-    throw new ValidationError("Reversal membuat stok RM menjadi negatif");
+    throw new ValidationError("Pembatalan penerimaan membuat stok bahan baku negatif");
   }
   if (lockedStocks.some(
     (stock) => stock.period_month > reversalPeriod && stock.qty.lessThan(originalItem.qty),
   )) {
-    throw new ValidationError("Reversal membuat stok RM periode berikutnya menjadi negatif");
+    throw new ValidationError("Pembatalan penerimaan membuat stok bahan baku periode berikutnya negatif");
   }
 
   const reversalBalance = currentBalance.minus(originalItem.qty);
@@ -1004,28 +966,7 @@ const postReversalTransaction = async (
       AND stock.period_month > ${reversalPeriod}
   `;
 
-  const reversalPeriodKey = `${reversalPeriod.getUTCFullYear()}${String(
-    reversalPeriod.getUTCMonth() + 1,
-  ).padStart(2, "0")}`;
-  const reversalSequence = await tx.$queryRaw<Array<{ sequence_value: number }>>`
-    INSERT INTO purchase_document_sequences (
-      document_type, period_key, next_value, updated_at
-    ) VALUES ('RECEIPT', ${reversalPeriodKey}, 2, NOW() AT TIME ZONE 'UTC')
-    ON CONFLICT (document_type, period_key)
-    DO UPDATE SET next_value = purchase_document_sequences.next_value + 1,
-                  updated_at = NOW() AT TIME ZONE 'UTC'
-    WHERE purchase_document_sequences.next_value <= 9999
-    RETURNING next_value - 1 AS sequence_value
-  `;
-  if (!reversalSequence[0]) {
-    throw new ConflictError(
-      "Nomor receipt bulanan sudah habis",
-      "PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED",
-    );
-  }
-  const reversalNumber = `RCV-${reversalPeriodKey}-${String(
-    reversalSequence[0].sequence_value,
-  ).padStart(4, "0")}`;
+  const reversalNumber = await nextPurchaseReceiptNumber(tx, reversalPeriod);
   const reversalSlug = `receipt-${crypto.randomUUID()}`;
   const reversalItemSlug = `receipt-item-${crypto.randomUUID()}`;
 

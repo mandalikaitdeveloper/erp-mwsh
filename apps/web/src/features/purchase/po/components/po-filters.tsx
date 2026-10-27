@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import type { PurchaseOrderTableState } from "../use.po";
+import { purchaseOrderStatusLabel } from "../po.labels";
 import { POFilterDialog } from "./po-filter-dialog";
 
 export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState }) {
@@ -13,10 +14,10 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                         <Search className="h-4 w-4" aria-hidden />
                     </InputGroupAddon>
                     <InputGroupInput
-                        placeholder={table.mode === "draft" ? "Cari draft / RM..." : "Cari nomor PO / RM..."}
+                        placeholder={table.mode === "draft" ? "Cari draf / bahan baku..." : "Cari nomor PO / bahan baku..."}
                         value={table.search}
                         onChange={(e) => table.setSearch(e.target.value)}
-                        aria-label={table.mode === "draft" ? "Cari Draft Purchase Order" : "Cari Purchase Order"}
+                        aria-label={table.mode === "draft" ? "Cari Draf PO" : "Cari Pesanan Pembelian (PO)"}
                     />
                 </InputGroup>
                 <MonthPicker
@@ -28,7 +29,7 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                 <POFilterDialog table={table} />
             </div>
             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                {table.mode === "draft" ? "Hanya draft" : `Status: ${table.status === "ORDERED" ? "Ordered" : table.status === "PARTIALLY_RECEIVED" ? "Sebagian Diterima" : table.status === "RECEIVED" ? "Diterima" : "Dibatalkan"}`}
+                {table.mode === "draft" ? "Hanya draf" : `Status: ${purchaseOrderStatusLabel(table.status)}`}
             </p>
         </div>
     );

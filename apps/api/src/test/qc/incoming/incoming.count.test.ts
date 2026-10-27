@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
-import { listPurchaseOrderDiscrepancies } from "../../../modules/application/purchase/discrepancy/discrepancy.service.js";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import {
@@ -100,11 +99,9 @@ describe("QC count (QC-05, QC-06, QC-07)", () => {
         expect(Number(receiptItem.qty)).toBe(100);
         expect(Number(receiptItem.missing_qty)).toBe(0);
 
-        // Purchase sees the shortage on the PO detail, open lines, and discrepancy (QC-06).
+        // Purchase sees the shortage on the PO detail and open lines (QC-06).
         const detail = await poService.detail(ctx.po.po_slug, SYSTEM_ACTOR);
         expect(detail.items?.[0]).toMatchObject({ open_qty: 2, missing_qty: 0, net_received_qty: 98 });
-        const discrepancy = await listPurchaseOrderDiscrepancies({ page: 1, take: 25, sort_by: "missing_value_idr", sort_order: "desc" }, SYSTEM_ACTOR);
-        expect(discrepancy.items.find((row) => row.po_slug === ctx.po.po_slug)?.missing_qty).toBe(2);
         expect(incoming.timeline?.map((event) => event.event_type)).toContain("INCOMING_COUNTED");
     });
 

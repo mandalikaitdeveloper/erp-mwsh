@@ -52,11 +52,11 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
             {canRead && <div className="mt-2"><PurchaseOrderItemsDialog po={po} /></div>}
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-md border border-border bg-muted/40 p-2">
-                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Order</dt>
+                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Qty Pesan</dt>
                     <dd className="font-mono text-sm font-bold text-foreground">{po.ordered_qty}</dd>
                 </div>
                 <div className="rounded-md border border-border bg-muted/40 p-2">
-                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Terima</dt>
+                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Diterima</dt>
                     <dd className="font-mono text-sm font-bold text-foreground">{po.net_received_qty}</dd>
                 </div>
                 <div className="rounded-md border border-info/25 bg-info/10 p-2">

@@ -14,7 +14,6 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
 const reverseReceiptMock = vi.fn();
 vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
-    create: vi.fn(),
     reverse: (...args: unknown[]) => reverseReceiptMock(...args),
 }));
 
@@ -85,16 +84,16 @@ describe("ReversalDialog", () => {
         expect(screen.getByText("Gudang RM")).toBeDefined();
         expect(screen.getByText(/5 KG/i)).toBeDefined();
         expect(screen.queryByRole("spinbutton")).toBeNull();
-        expect(screen.getByText(/dibalik penuh/i)).toBeDefined();
+        expect(screen.getByText(/dibatalkan penuh/i)).toBeDefined();
     });
 
     test("submits item slug, current version, reason, and stable key", async () => {
         reverseReceiptMock.mockResolvedValue({ slug: "receipt-reversal", po_version: 6 });
         const { onOpenChange } = renderDialog();
-        fireEvent.change(screen.getByLabelText("Alasan reversal"), {
+        fireEvent.change(screen.getByLabelText("Alasan pembatalan penerimaan"), {
             target: { value: "Salah penerimaan" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line" }));
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan Penerimaan" }));
 
         await waitFor(() => expect(reverseReceiptMock).toHaveBeenCalledTimes(1));
         const [receiptSlug, body] = reverseReceiptMock.mock.calls[0] as [
@@ -111,20 +110,45 @@ describe("ReversalDialog", () => {
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
+    test("FS10: new key when the reason changes, same key on retry of the same payload", async () => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            reverseReceiptMock.mockRejectedValueOnce(Object.assign(new Error("Gagal"), { status: 500 }));
+        }
+        renderDialog();
+        const reasonInput = screen.getByLabelText("Alasan pembatalan penerimaan");
+        const submitButton = () => screen.getByRole("button", { name: "Batalkan Penerimaan" });
+        const keyOf = (call: number) => (reverseReceiptMock.mock.calls[call] as [string, { idempotency_key: string }])[1].idempotency_key;
+
+        fireEvent.change(reasonInput, { target: { value: "Salah penerimaan" } });
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(reverseReceiptMock).toHaveBeenCalledTimes(1));
+
+        await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(reverseReceiptMock).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).toBe(keyOf(0));
+
+        await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.change(reasonInput, { target: { value: "Alasan lain" } });
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(reverseReceiptMock).toHaveBeenCalledTimes(3));
+        expect(keyOf(2)).not.toBe(keyOf(0));
+    });
+
     test("marks an already reversed original and removes the reversal action", () => {
         renderDialog({
             ...baseItem,
             is_reversible: false,
             reversed_by_item_slug: "reversal-item-a",
         });
-        expect(screen.getByText(/sudah direversal/i)).toBeDefined();
-        expect(screen.queryByRole("button", { name: "Reverse receipt line" })).toBeNull();
+        expect(screen.getByText(/sudah dibatalkan oleh/i)).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Batalkan Penerimaan" })).toBeNull();
     });
 
     test("rejects empty reason and Escape closes the described dialog", async () => {
         const { onOpenChange } = renderDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line" }));
-        expect(await screen.findByText(/alasan reversal wajib diisi/i)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan Penerimaan" }));
+        expect(await screen.findByText(/alasan pembatalan penerimaan wajib diisi/i)).toBeDefined();
         expect(reverseReceiptMock).not.toHaveBeenCalled();
         fireEvent.keyDown(document, { key: "Escape" });
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -133,10 +157,10 @@ describe("ReversalDialog", () => {
     test("shows a conflict-specific message on a stale-version 409", async () => {
         reverseReceiptMock.mockRejectedValueOnce(Object.assign(new Error("Versi berubah"), { status: 409 }));
         renderDialog();
-        fireEvent.change(screen.getByLabelText("Alasan reversal"), {
+        fireEvent.change(screen.getByLabelText("Alasan pembatalan penerimaan"), {
             target: { value: "Salah penerimaan" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line" }));
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan Penerimaan" }));
         expect(await screen.findByText(/sudah berubah oleh pengguna lain/i)).toBeDefined();
     });
 });

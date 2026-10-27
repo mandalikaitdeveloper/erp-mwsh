@@ -115,6 +115,8 @@ One row per track. A worker writes only its `May write` paths.
 - `docs` belongs to the plan owner on `<branch>`. Its tasks run after the tracks merge and
   before the last CODE review (flow §7), so the approved commit holds the status edits.
 - Two tracks never share a file. If they must, merge the two tasks into one track.
+- Before you write the table, grep tests and screens outside the module for each renamed label or
+  removed symbol. Give each hit an owner row (L055).
 
 ## Checklist
 

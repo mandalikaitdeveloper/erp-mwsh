@@ -5,12 +5,10 @@ import { BadRequestError, ConflictError, ValidationError } from "../../../../../
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
 import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
-import {
-    assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals,
-    chargeInputsFromRows, jakartaDay, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, makeSlug,
-    findMasterRate, recalculatePaymentStatus, resolveApprovalRate, resolveChargeCategories, resolveDetail, stalePurchaseOrder, supplierFromLockedPo,
-    type ChargeInput,
-} from "../po.service.js";
+import { jakartaDay, findMasterRate, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
+import { makeSlug } from "../../internal/purchase-order.shared.js";
+import { resolveDetail } from "../po.service.js";
+import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
 import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
 
 export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string };
@@ -178,7 +176,7 @@ export const amendPurchaseOrder = async (
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
         if (!etaChanged && !rateChanged && pricedLines.length === 0 && !chargesChanged && !termsChanged) {
-            throw new ValidationError("Tidak ada perubahan pada amend PO");
+            throw new ValidationError("Tidak ada perubahan pada PO");
         }
 
         if (snapshotLines.length > 0) {

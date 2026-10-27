@@ -16,11 +16,6 @@ const invalidateReceiptAndForecast = async (queryClient: ReturnType<typeof useQu
     ]);
 };
 
-export type CreateReceiptVariables = {
-    poSlug: string;
-    body: RequestPurchaseReceiptDTO;
-};
-
 export type ReverseReceiptVariables = {
     /** Client-side only — used for conflict invalidation, never sent to the reverse endpoint (which resolves the PO from the receipt itself). */
     poSlug: string;
@@ -45,13 +40,6 @@ export function useActionPurchaseReceipt() {
         [queryClient],
     );
 
-    const create = useMutation<ResponsePurchaseReceiptDTO, ApiClientError, CreateReceiptVariables>({
-        mutationFn: ({ poSlug, body }) => receiptService.create(poSlug, body),
-        onSuccess: () => void invalidate(),
-        onError: (error, { poSlug }) => {
-            if (error.status === 409) onConflict(poSlug);
-        },
-    });
     const reverse = useMutation<ResponsePurchaseReceiptDTO, ApiClientError, ReverseReceiptVariables>({
         mutationFn: ({ receiptSlug, body }) => receiptService.reverse(receiptSlug, body),
         onSuccess: () => void invalidate(),
@@ -60,5 +48,5 @@ export function useActionPurchaseReceipt() {
         },
     });
 
-    return { create, reverse };
+    return { reverse };
 }

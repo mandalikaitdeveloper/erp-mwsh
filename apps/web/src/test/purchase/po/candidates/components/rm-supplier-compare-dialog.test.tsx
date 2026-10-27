@@ -98,7 +98,7 @@ describe("RmSupplierCompareDialog", () => {
             { wrapper },
         );
 
-        expect(screen.getByRole("heading", { name: /Work Order Menunggu Approval/i })).toBeDefined();
+        expect(screen.getByRole("heading", { name: /WO Menunggu Persetujuan/i })).toBeDefined();
         expect(screen.getByText((_, element) =>
             element?.tagName === "SPAN" && element.textContent?.includes("Work Order masih berstatus DRAFT") === true,
         )).toBeDefined();
@@ -108,7 +108,7 @@ describe("RmSupplierCompareDialog", () => {
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
 
-    test("hides Add to PO without the configured create permission", async () => {
+    test("hides Tambah ke PO without the configured create permission", async () => {
         grantedPermissions.clear();
         apiFetchMock.mockImplementation((path) => {
             if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
@@ -117,9 +117,9 @@ describe("RmSupplierCompareDialog", () => {
         });
         render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
         expect(await screen.findByText("Supplier A")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /add to po/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
     });
-    test("keeps Add to PO visible with create permission but without PO read", async () => {
+    test("keeps Tambah ke PO visible with create permission but without PO read", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
         apiFetchMock.mockImplementation((path) => {
             if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
@@ -129,7 +129,7 @@ describe("RmSupplierCompareDialog", () => {
 
         render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
 
-        expect(await screen.findByRole("button", { name: "Add to PO Supplier A" })).toBeDefined();
+        expect(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" })).toBeDefined();
     });
     test("notifies a fragrance creator without PO read using plain draft text", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
@@ -141,26 +141,26 @@ describe("RmSupplierCompareDialog", () => {
         });
         render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
 
-        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
         await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe(`Draft ${fullDraftPoFixture.po_number ?? fullDraftPoFixture.slug} berhasil dibuat`));
     });
-    test("audit #5: a quantity above the Work Order remainder blocks Add to PO and says why", async () => {
+    test("audit #5: a quantity above the Work Order remainder blocks Tambah ke PO and says why", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={784.74} remainingQty={784.74} uom="KG" open onOpenChange={() => {}} />, { wrapper });
 
-        const button = await screen.findByRole("button", { name: /add to po/i });
+        const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect(screen.getByText(/Maksimal 784,74 KG/)).toBeTruthy();
         fireEvent.change(screen.getByLabelText("Qty"), { target: { value: "785.71" } });
         expect(screen.getByText(/melebihi sisa Work Order 784,74 KG/)).toBeTruthy();
         expect(button.hasAttribute("disabled")).toBe(true);
     });
 
-    test("audit review F3: an ordered PO of this month blocks Add to PO and names it (BR-1)", async () => {
+    test("audit review F3: an ordered PO of this month blocks Tambah ke PO and names it (BR-1)", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: "PO/2026/10/001", status: "ORDERED", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
 
-        const button = await screen.findByRole("button", { name: /add to po/i });
+        const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect(screen.getByText(/sudah ada di PO\/2026\/10\/001 \(ORDERED\)/)).toBeTruthy();
         expect(screen.getByText(/buat PO MANUAL/)).toBeTruthy();
         expect(button.hasAttribute("disabled")).toBe(true);
@@ -170,7 +170,7 @@ describe("RmSupplierCompareDialog", () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: null, po_number: null, status: "DRAFT", supplier_slug: null }} open onOpenChange={() => {}} />, { wrapper });
 
-        const button = await screen.findByRole("button", { name: /add to po/i });
+        const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect(screen.getByText(/sudah ada di PO kategori lain \(DRAFT\)/)).toBeTruthy();
         expect(button.hasAttribute("disabled")).toBe(true);
     });
@@ -179,7 +179,7 @@ describe("RmSupplierCompareDialog", () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={6} remainingQty={6} activePo={{ slug: "po-a", po_number: null, status: "DRAFT", supplier_slug: "sup-a" }} open onOpenChange={() => {}} />, { wrapper });
 
-        const button = await screen.findByRole("button", { name: /add to po/i });
+        const button = await screen.findByRole("button", { name: /tambah ke po/i });
         expect(button.hasAttribute("disabled")).toBe(false);
     });
 
@@ -196,7 +196,7 @@ describe("RmSupplierCompareDialog", () => {
         const { errorAtom } = await import("@/shared/store");
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
-        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
         await waitFor(() => expect(getDefaultStore().get(errorAtom)?.message).toContain("melebihi sisa Work Order"));
     });
@@ -211,7 +211,7 @@ describe("RmSupplierCompareDialog", () => {
         });
         render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
 
-        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
         await waitFor(() => {
             const message = getDefaultStore().get(notificationAtom).message;
@@ -227,7 +227,7 @@ describe("RmSupplierCompareDialog", () => {
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
         render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
-        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/add-to-draft", expect.objectContaining({ method: "POST" })));
         expect(apiFetchMock.mock.calls.some(([path]) => path === "/purchase/po")).toBe(false);
         expect(apiFetchMock.mock.calls.some(([path]) => path === "/purchase/po/po-existing")).toBe(false);
@@ -261,7 +261,7 @@ describe("RmSupplierCompareDialog", () => {
         expect(screen.getByText("$50,00")).toBeDefined();
         expect(screen.getByText("≈ Rp80.000")).toBeDefined();
         expect(screen.getByText("≈ Rp800.000")).toBeDefined();
-        expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: /tambah ke po/i })).not.toHaveProperty("disabled", true);
     });
 
     test("sub-rupiah unit price is shown with decimals instead of Rp0", async () => {
@@ -282,10 +282,10 @@ describe("RmSupplierCompareDialog", () => {
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
         expect(await screen.findByText(/kurs terakhir diperbarui/i)).toBeDefined();
-        expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: /tambah ke po/i })).not.toHaveProperty("disabled", true);
     });
 
-    test("a negotiated USD rate drives the IDR estimate and is sent with Add to PO", async () => {
+    test("a negotiated USD rate drives the IDR estimate and is sent with Tambah ke PO", async () => {
         mockCompareData([
             { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false },
         ]);
@@ -296,7 +296,7 @@ describe("RmSupplierCompareDialog", () => {
         expect(await screen.findByText("≈ Rp790.000")).toBeDefined();
 
         apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
-        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/candidates/general/local/rm-a/add-to-draft",
             expect.objectContaining({ json: expect.objectContaining({ currency: "USD", exchange_rate: 15800 }) }),
@@ -321,7 +321,7 @@ describe("RmSupplierCompareDialog", () => {
         expect([shared.disabled, shared.value]).toEqual([false, "16000"]);
     });
 
-    test("Add to PO dates a default rate by its source and a typed one by today, with one key per dialog open (Codex r1 B-F3, A-F3)", async () => {
+    test("Tambah ke PO dates a default rate by its source and a typed one by today, with one key per dialog open (Codex r1 B-F3, A-F3)", async () => {
         mockCompareData([
             { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: true },
         ]);
@@ -332,7 +332,7 @@ describe("RmSupplierCompareDialog", () => {
         await waitFor(() => expect((shared as HTMLInputElement).value).toBe("15000"));
 
         apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
-        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/rm-a/add-to-draft", expect.anything()));
         const firstBody = (addCalls().at(-1)?.[1] as { json: { exchange_rate: number; exchange_rate_date: Date | string; idempotency_key: string } }).json;
         expect([firstBody.exchange_rate, new Date(firstBody.exchange_rate_date).toISOString()]).toEqual([15000, "2026-10-09T01:00:00.000Z"]);
@@ -340,8 +340,8 @@ describe("RmSupplierCompareDialog", () => {
 
         // A retry of the same payload keeps the key, so the server can replay it.
         apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
-        await waitFor(() => expect(screen.getByRole("button", { name: /add to po/i })).toHaveProperty("disabled", false));
-        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        await waitFor(() => expect(screen.getByRole("button", { name: /tambah ke po/i })).toHaveProperty("disabled", false));
+        fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"))).toHaveLength(2));
         const retryBody = (addCalls().at(-1)?.[1] as { json: { idempotency_key: string } }).json;
         expect(retryBody.idempotency_key).toBe(firstBody.idempotency_key);
@@ -360,7 +360,7 @@ describe("RmSupplierCompareDialog", () => {
             await waitFor(() => expect((shared as HTMLInputElement).value).toBe("16000"));
             fireEvent.change(shared, { target: { value: "15800" } });
 
-            for (const name of ["Add to PO Supplier Baru", "Add to PO Supplier Merge"]) {
+            for (const name of ["Tambah ke PO Supplier Baru", "Tambah ke PO Supplier Merge"]) {
                 const before = addCalls().length;
                 apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
                 fireEvent.click(screen.getByRole("button", { name }));
@@ -387,34 +387,34 @@ describe("RmSupplierCompareDialog", () => {
         const shared = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
         await waitFor(() => expect((shared as HTMLInputElement).value).toBe("16000"));
         apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
-        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"))).toHaveLength(1));
         const first = (addCalls().at(-1)?.[1] as { json: { exchange_rate_date: Date | string; idempotency_key: string } }).json;
         expect(new Date(first.exchange_rate_date).toISOString()).toBe("2026-08-15T00:00:00.000Z");
 
         fireEvent.change(shared, { target: { value: "15800" } });
         apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
-        await waitFor(() => expect(screen.getByRole("button", { name: /add to po/i })).toHaveProperty("disabled", false));
-        fireEvent.click(screen.getByRole("button", { name: /add to po/i }));
+        await waitFor(() => expect(screen.getByRole("button", { name: /tambah ke po/i })).toHaveProperty("disabled", false));
+        fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"))).toHaveLength(2));
         const second = (addCalls().at(-1)?.[1] as { json: { exchange_rate_date: Date | string; idempotency_key: string } }).json;
         expect(new Date(second.exchange_rate_date).toDateString()).toBe(new Date().toDateString());
         expect(second.idempotency_key).not.toBe(first.idempotency_key);
     });
 
-    test("a typed rate enables foreign Add to PO when the master rate is unavailable", async () => {
+    test("a typed rate enables foreign Tambah ke PO when the master rate is unavailable", async () => {
         mockCompareData(
             [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
             new Error("rate service unavailable"),
         );
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
-        const add = await screen.findByRole("button", { name: /add to po/i });
+        const add = await screen.findByRole("button", { name: /tambah ke po/i });
         await waitFor(() => expect(add).toHaveProperty("disabled", true));
         fireEvent.change(screen.getByRole("spinbutton", { name: "Kurs kesepakatan USD" }), { target: { value: "15900" } });
         expect(add).toHaveProperty("disabled", false);
     });
 
-    test("disables foreign Add to PO when its exchange rate is unavailable", async () => {
+    test("disables foreign Tambah ke PO when its exchange rate is unavailable", async () => {
         mockCompareData(
             [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false, merge_draft: null }],
             new Error("rate service unavailable"),
@@ -423,7 +423,7 @@ describe("RmSupplierCompareDialog", () => {
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
         expect(await screen.findByText("Kurs tidak tersedia. Isi kurs kesepakatan.")).toBeDefined();
-        expect(screen.getByRole("button", { name: /add to po/i })).toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: /tambah ke po/i })).toHaveProperty("disabled", true);
     });
 
     test("shows IDR original price and total for an IDR supplier", async () => {
@@ -435,18 +435,18 @@ describe("RmSupplierCompareDialog", () => {
 
         expect(await screen.findByText("Rp1.000")).toBeDefined();
         expect(screen.getByText("Rp30.000")).toBeDefined();
-        expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: /tambah ke po/i })).not.toHaveProperty("disabled", true);
     });
 
-    test("labels Add to PO with the supplier name", async () => {
+    test("labels Tambah ke PO with the supplier name", async () => {
         mockCompareData([
             { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null },
         ]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
-        expect(await screen.findByRole("button", { name: "Add to PO Supplier A" })).toBeDefined();
+        expect(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" })).toBeDefined();
     });
 
-    test("Add to PO uses the edited quantity", async () => {
+    test("Tambah ke PO uses the edited quantity", async () => {
         apiFetchMock
             .mockResolvedValueOnce({
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
@@ -461,7 +461,7 @@ describe("RmSupplierCompareDialog", () => {
 
         const qtyInput = await screen.findByRole("spinbutton", { name: /qty/i });
         fireEvent.change(qtyInput, { target: { value: "45" } });
-        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
         // Sequence: suppliers (1), exchange rates (2), scoped add-to-draft (3).
         await waitFor(() => expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(3));
@@ -477,7 +477,7 @@ describe("RmSupplierCompareDialog", () => {
         );
     });
 
-    test("closes after Add to PO succeeds", async () => {
+    test("closes after Tambah ke PO succeeds", async () => {
         const onOpenChange = vi.fn();
         apiFetchMock
             .mockResolvedValueOnce({
@@ -488,7 +488,7 @@ describe("RmSupplierCompareDialog", () => {
             .mockResolvedValueOnce(fullDraftPoFixture);
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={onOpenChange} />, { wrapper });
-        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
 
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     });

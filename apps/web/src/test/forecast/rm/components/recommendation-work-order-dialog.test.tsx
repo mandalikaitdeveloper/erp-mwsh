@@ -43,7 +43,7 @@ describe("RecommendationWorkOrderDialog", () => {
         apiFetchMock.mockResolvedValueOnce({ id: 7, version: 4, status: "APPROVED", quantity: 120, approved_by: "a@b.c", approved_at: null });
         render(<RecommendationWorkOrderDialog row={row} month={8} year={2026} onOpenChange={vi.fn()} />, { wrapper });
         expect(screen.getByRole("dialog", { name: /Review Work Order RM A/ })).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: /Approve Work Order/ }));
+        fireEvent.click(screen.getByRole("button", { name: /Setujui WO/ }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/candidates/general/import/rm-a/work-order/approve",
             expect.objectContaining({ method: "POST", json: { work_order_id: 7, expected_version: 3, month: 8, year: 2026 } }),
@@ -66,7 +66,7 @@ describe("RecommendationWorkOrderDialog", () => {
         granted = new Set([PERMISSIONS.purchase.importCandidateApprove, PERMISSIONS.purchase.importCandidateCorrection]);
         render(<RecommendationWorkOrderDialog row={{ ...row, work_order_status: "APPROVED", work_order_version: 4 }} month={8} year={2026} onOpenChange={vi.fn()} />, { wrapper });
         expect(screen.getByText("APPROVED")).toBeTruthy();
-        expect(screen.queryByRole("button", { name: /Approve Work Order/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Setujui WO/ })).toBeNull();
         expect(screen.queryByLabelText(/Kuantitas koreksi/)).toBeNull();
     });
 
@@ -77,7 +77,7 @@ describe("RecommendationWorkOrderDialog", () => {
         render(<RecommendationWorkOrderDialog row={noWorkOrder} month={8} year={2026} onOpenChange={vi.fn()} />, { wrapper });
         expect(screen.getByRole("dialog", { name: /Koreksi Rekomendasi RM A/ })).toBeTruthy();
         expect(screen.getByText(/Belum ada Work Order/)).toBeTruthy();
-        expect(screen.queryByRole("button", { name: /Approve Work Order/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Setujui WO/ })).toBeNull();
         fireEvent.change(screen.getByLabelText(/Kuantitas koreksi/), { target: { value: "90" } });
         fireEvent.click(screen.getByRole("button", { name: /Simpan koreksi/ }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(

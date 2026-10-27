@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderLineDTO,
@@ -9,7 +9,9 @@ import * as poService from "./po.service";
 export const purchasePoKeys = {
     all: ["purchase-po"] as const,
     list: (query: QueryPurchaseOrderDTO) => [...purchasePoKeys.all, "list", query] as const,
+    feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) => [...purchasePoKeys.all, "feed", query] as const,
     lines: (query: QueryPurchaseOrderLineDTO) => [...purchasePoKeys.all, "lines", query] as const,
+    linesFeed: (query: Omit<QueryPurchaseOrderLineDTO, "page" | "take">) => [...purchasePoKeys.all, "lines-feed", query] as const,
     approvals: (query: QueryPurchaseOrderApprovalDTO) => [...purchasePoKeys.all, "approvals", query] as const,
     detail: (slug: string) => [...purchasePoKeys.all, "detail", slug] as const,
     // Prefix (slug only) for invalidation; the query itself is keyed per PO version.
@@ -31,11 +33,31 @@ export const poQueries = {
             queryFn: () => poService.list(query),
             placeholderData: keepPreviousData,
         }),
+    feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) =>
+        infiniteQueryOptions({
+            queryKey: purchasePoKeys.feed(query),
+            initialPageParam: 1,
+            queryFn: ({ pageParam }) => poService.list({ ...query, page: pageParam as number, take: 25 }),
+            getNextPageParam: (lastPage) =>
+                lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
+            maxPages: 10,
+            staleTime: 30_000,
+        }),
     lines: (query: QueryPurchaseOrderLineDTO) =>
         queryOptions({
             queryKey: purchasePoKeys.lines(query),
             queryFn: () => poService.listLines(query),
             placeholderData: keepPreviousData,
+        }),
+    linesFeed: (query: Omit<QueryPurchaseOrderLineDTO, "page" | "take">) =>
+        infiniteQueryOptions({
+            queryKey: purchasePoKeys.linesFeed(query),
+            initialPageParam: 1,
+            queryFn: ({ pageParam }) => poService.listLines({ ...query, page: pageParam as number, take: 25 }),
+            getNextPageParam: (lastPage) =>
+                lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
+            maxPages: 10,
+            staleTime: 30_000,
         }),
     approvals: (query: QueryPurchaseOrderApprovalDTO) =>
         queryOptions({

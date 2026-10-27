@@ -25,8 +25,8 @@ export type CandidatesPrintOptions = {
 
 const CATEGORY_LABEL: Record<PurchaseOrderCategoryDTO, string> = {
     FRAGRANCE: "Fragrance",
-    LOCAL: "General Local",
-    IMPORT: "General Import",
+    LOCAL: "Lokal",
+    IMPORT: "Impor",
 };
 
 function escapeHtml(value: string | number | null | undefined): string {
@@ -51,7 +51,7 @@ export const formatCandidatePeriod = ({ month, year }: { month: number; year: nu
  * IDR equivalent use the master exchange-rate snapshot, never a fixed rate.
  */
 export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy }: CandidatesPrintOptions): string {
-    const title = `Kandidat RM Work Order - ${CATEGORY_LABEL[category]}`;
+    const title = `Kebutuhan dari WO - ${CATEGORY_LABEL[category]}`;
     const periodLabel = formatCandidatePeriod(period);
     const now = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
     const totals = summarizeCandidateTotals(rows, rateSnapshot);
@@ -98,15 +98,15 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
         : "";
 
     const tableHtml = rows.length === 0
-        ? `<div class="empty">Tidak ada kandidat untuk dicetak pada periode ini.</div>`
+        ? `<div class="empty">Tidak ada kebutuhan dari WO untuk dicetak pada periode ini.</div>`
         : `<table>
         <thead>
             <tr>
                 <th style="width:32px">#</th>
-                <th>RM / Barcode</th>
+                <th>Bahan Baku / Barcode</th>
                 <th>Supplier</th>
                 <th class="num">Kuantitas WO</th>
-                <th class="num">MOQ</th>
+                <th class="num">Min. Order</th>
                 <th class="num">Harga/Unit</th>
                 <th class="num">Estimasi</th>
                 <th>Status WO</th>
@@ -189,7 +189,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
     <div class="header">
         <div class="header-left">
             <h1>${escapeHtml(title)}</h1>
-            <p class="subtitle">Laporan Kandidat Pengadaan Purchasing · harga supplier utama × kuantitas Work Order</p>
+            <p class="subtitle">Laporan Kebutuhan dari WO · harga supplier utama × kuantitas Work Order</p>
             <p class="period">Periode: ${escapeHtml(periodLabel)}</p>
         </div>
         <div class="header-right">
@@ -204,7 +204,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
         <div class="sig-box">
             <p class="sig-title">Dibuat Oleh:</p>
             <div class="sig-line"></div>
-            <p class="sig-role">${escapeHtml(preparedBy?.fullName ?? "( Purchasing )")}</p>
+            <p class="sig-role">${escapeHtml(preparedBy?.fullName ?? "( Pembelian )")}</p>
             <p class="sig-role">${escapeHtml(preparedBy ? `${preparedBy.position} — ${preparedBy.division}` : "")}</p>
         </div>
         <div class="sig-box">

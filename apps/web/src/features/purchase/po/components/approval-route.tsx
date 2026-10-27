@@ -41,7 +41,7 @@ export function PurchaseOrderApprovalPage({ search }: { search: QueryPurchaseOrd
             <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                        Approval Purchase Order
+                        Persetujuan PO
                     </h1>
                     <p className="text-sm text-muted-foreground font-medium">
                         Daftar PO yang menunggu keputusan Anda

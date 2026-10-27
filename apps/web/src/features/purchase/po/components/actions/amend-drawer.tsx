@@ -122,7 +122,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
             <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border p-4 pr-12 text-left md:p-6 md:pr-14">
                 <div className="shrink-0 rounded-md bg-primary/10 p-2.5"><SquarePen className="size-5 text-primary" /></div>
                 <div className="min-w-0">
-                    <SheetTitle className="text-base font-bold text-foreground">Amend PO {formatPoNumberLabel(source)}</SheetTitle>
+                    <SheetTitle className="text-base font-bold text-foreground">Ubah PO {formatPoNumberLabel(source)}</SheetTitle>
                     <SheetDescription className="mt-1 text-[11px] text-muted-foreground">{source.supplier.name} · Versi {currentVersion} · {state.currency}</SheetDescription>
                 </div>
             </SheetHeader>
@@ -131,7 +131,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
                     <Alert role="note" className="rounded-md border-info/25 bg-info/10 text-info">
                         <Info aria-hidden="true" />
-                        <AlertDescription className="text-xs text-info">Qty tidak bisa diubah — gunakan Cancel Sisa untuk pengurangan.</AlertDescription>
+                        <AlertDescription className="text-xs text-info">Qty tidak bisa diubah — gunakan Batalkan Sisa untuk pengurangan.</AlertDescription>
                     </Alert>
                     <Card className="py-0 rounded-md border-border shadow-none"><CardContent className="flex flex-col gap-4 p-4">
                         <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Detail perubahan</h3>
@@ -169,7 +169,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                 <SheetFooter className="mt-0 shrink-0 flex-col-reverse border-t border-border bg-card sm:flex-row sm:justify-end md:px-6">
                     <Button type="button" variant="outline" className="rounded-md shadow-none" onClick={() => onOpenChange(false)}>Batal</Button>
                     <Button type="submit" variant="success" className="rounded-md shadow-none" disabled={amend.isPending || isReloading}>
-                        {amend.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isPending ? "Memproses..." : "Simpan Amend"}
+                        {amend.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{amend.isPending ? "Memproses..." : "Simpan Perubahan"}
                     </Button>
                 </SheetFooter>
             </Form>

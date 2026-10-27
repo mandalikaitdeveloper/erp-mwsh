@@ -189,7 +189,7 @@ export function CancelDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>Cancel Sisa PO</DialogTitle>
+                    <DialogTitle>Batalkan Sisa PO</DialogTitle>
                     <DialogDescription>
                         Batalkan sisa komitmen per baris. Total alokasi + manual harus sama dengan qty batal.
                     </DialogDescription>
@@ -287,7 +287,7 @@ export function CancelDialog({
                             Batal
                         </Button>
                         <Button type="submit" size="sm" disabled={cancel.isPending || isReloading}>
-                            {cancel.isPending ? "Memproses..." : "Simpan Cancel"}
+                            {cancel.isPending ? "Memproses..." : "Simpan Pembatalan"}
                         </Button>
                     </div>
                 </Form>

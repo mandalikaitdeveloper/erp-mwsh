@@ -27,4 +27,4 @@ export const RM_STOCK_KEYS: QueryKey[] = [
     ["forecast-others"],
 ];
 
-export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["purchase-discrepancy"], ["purchase-po-candidates"], ["forecast-rm"]];
+export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["purchase-po-candidates"], ["forecast-rm"]];

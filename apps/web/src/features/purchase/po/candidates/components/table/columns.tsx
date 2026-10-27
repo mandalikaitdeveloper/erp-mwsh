@@ -26,7 +26,7 @@ const formatQty = (value: number): string => value.toLocaleString("id-ID", { max
 export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail }: Props): ColumnDef<Row>[] => [
     {
         id: "rm",
-        header: header("RM / Barcode"),
+        header: header("Bahan Baku / Barcode"),
         meta: { getCellClassName: () => "whitespace-normal min-w-[200px]" },
         cell: ({ row }) => (
             <div className="flex flex-col">
@@ -63,7 +63,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail }: Props
     },
     {
         id: "min_buy",
-        header: header("MOQ"),
+        header: header("Min. Order"),
         cell: ({ row }) => (
             <span className="block text-right font-mono text-sm tabular-nums text-foreground">
                 {row.original.min_buy != null ? formatQty(row.original.min_buy) : "-"}

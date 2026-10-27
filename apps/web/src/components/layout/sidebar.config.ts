@@ -19,7 +19,6 @@ import {
   RadioTower,
   ShieldCheck,
   PlugZap,
-  BookOpen,
   CheckCircle2,
   type LucideIcon,
   Logs,
@@ -310,16 +309,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         title: "Draft Logs",
         url: "/purchase/po/deleted-drafts",
         icon: Logs,
-        perm: [
-          PERMISSIONS.purchase.fragranceRead,
-          PERMISSIONS.purchase.importRead,
-          PERMISSIONS.purchase.localRead,
-        ],
-      },
-      {
-        title: "Panduan Purchase",
-        url: "/purchase/docs",
-        icon: BookOpen,
         perm: [
           PERMISSIONS.purchase.fragranceRead,
           PERMISSIONS.purchase.importRead,

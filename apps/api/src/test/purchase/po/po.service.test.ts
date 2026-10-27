@@ -4,28 +4,12 @@ import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
-import {
-    assertPurchaseOrderPermission,
-    assertCancellationDistribution,
-    cancelPurchaseOrder as cancelPurchaseOrderService,
-    createDraft as createDraftService,
-    deleteDraft as deleteDraftService,
-    derivePurchaseOrderSource,
-    derivePurchaseOrderCategory,
-    derivePurchaseOrderStatus,
-    detail as detailService,
-    list as listService,
-    mapPurchaseOrderTimeline,
-    hasSkippedPurchaseOrderTimeline,
-    submitPurchaseOrder as submitPurchaseOrderService,
-    approvePurchaseOrder as approvePurchaseOrderService,
-    requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService,
-    payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService,
-    unpayPurchaseOrderPaymentTerm as unpayPurchaseOrderPaymentTermService,
-    recalculatePaymentStatus,
-    replaceDraft as replaceDraftService,
-    updateDraftFinancials as updateDraftFinancialsService,
-} from "../../../modules/application/purchase/po/po.service.js";
+import { cancelPurchaseOrder as cancelPurchaseOrderService, createDraft as createDraftService, detail as detailService, list as listService, replaceDraft as replaceDraftService, updateDraftFinancials as updateDraftFinancialsService } from "../../../modules/application/purchase/po/po.service.js";
+import { deleteDraft as deleteDraftService } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
+import { submitPurchaseOrder as submitPurchaseOrderService, approvePurchaseOrder as approvePurchaseOrderService, requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService, unpayPurchaseOrderPaymentTerm as unpayPurchaseOrderPaymentTermService } from "../../../modules/application/purchase/po/payment-term/payment-term.service.js";
+import { assertPurchaseOrderPermission, assertCancellationDistribution, derivePurchaseOrderSource, derivePurchaseOrderCategory, derivePurchaseOrderStatus, recalculatePaymentStatus } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../../../modules/application/purchase/internal/purchase-order.mapper.shared.js";
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import {
@@ -2660,10 +2644,10 @@ describe("Purchase Order amend and cancel", () => {
             expected_version: po.version,
             reason: "Tidak ada perubahan",
             expected_delivery_date: "2026-09-20",
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada PO");
         await expect(amendPurchaseOrder(po.slug, {
             expected_version: po.version, reason: "Alasan saja",
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada PO");
 
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { payment_terms: true, changes: true } });
         expect(after).toEqual(before);
@@ -2682,7 +2666,7 @@ describe("Purchase Order amend and cancel", () => {
             expected_version: ordered.version,
             reason: "Termin identik",
             payment_terms: [{ slug: original.slug, amount: 40000, due_date: original.due_date }],
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada PO");
 
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
         expect(after).toEqual(before);

@@ -137,7 +137,8 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    for c in claude codex agy opencode; do command -v "$c" >/dev/null && "$c" --version; done
    ```
 
-2. Ask in ONE message:
+2. Ask in ONE message, as choices with the recommended option first (L052). In Claude Code, use
+   `AskUserQuestion`; other CLIs number the options:
 
    ```text
    Run shape for <topic>? Detected CLIs: <list with versions>

@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import {
-    calculatePurchaseOrderCharges,
-    calculatePurchaseOrderTotals,
-} from "../../../modules/application/purchase/po/po.service.js";
-import { calculatePurchaseOrderPaymentTerms, chargeBreakdownFromRows } from "../../../modules/application/purchase/po/po.service.js";
+import { calculatePurchaseOrderCharges, calculatePurchaseOrderTotals } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { calculatePurchaseOrderPaymentTerms, chargeBreakdownFromRows } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 
 const d = (value: string): Prisma.Decimal => new Prisma.Decimal(value);
 
@@ -91,7 +88,7 @@ describe("charge scopes", () => {
 
 describe("line snapshot precision", () => {
     test("unit price IDR keeps 4 decimals while line totals stay at 2", async () => {
-        const { lineSnapshot } = await import("../../../modules/application/purchase/po/po.service.js");
+        const { lineSnapshot } = await import("../../../modules/application/purchase/internal/purchase-order.shared.js");
         const snap = lineSnapshot(new Prisma.Decimal(1000), new Prisma.Decimal("0.0035"), new Prisma.Decimal("16250.1234"));
         expect([snap.unit_price_idr.toFixed(), snap.line_total.toFixed(), snap.line_total_idr.toFixed()]).toEqual(["56.8754", "3.5", "56875.43"]);
     });

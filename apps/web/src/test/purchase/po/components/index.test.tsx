@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-const listMock = vi.fn();
+const feedMock = vi.fn();
+const linesFeedMock = vi.fn();
 const patchSearchMock = vi.fn();
 let routeSearch: Record<string, unknown> = {};
 const heldPermissions = new Set<string>();
 
-vi.mock("@/features/purchase/po/po.service", () => ({ list: (...args: unknown[]) => listMock(...args) }));
+vi.mock("@/features/purchase/po/po.service", () => ({ list: vi.fn(), listLines: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/api")>(), apiFetch: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
     Link: (props: { children?: ReactNode; href?: string; to?: string }) => <a href={props.href ?? `/${props.to ?? ""}`}>{props.children}</a>,
@@ -22,24 +23,67 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
 }) }));
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
+let mockHasNextPage = false;
+let mockIsFetchingNextPage = false;
+const fetchNextPageMock = vi.fn();
+
+vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/features/purchase/po/use.po")>();
+    return {
+        ...actual,
+        usePurchaseOrderInfinite: (query: unknown) => {
+            feedMock(query);
+            return {
+                data: { pages: [{ items: [row("a", "DRAFT")], total: 10, page: 1, take: 25 }] },
+                isLoading: false,
+                isError: false,
+                hasNextPage: mockHasNextPage,
+                isFetchingNextPage: mockIsFetchingNextPage,
+                fetchNextPage: fetchNextPageMock,
+                refetch: vi.fn(),
+            };
+        },
+        usePurchaseOrderLinesInfinite: (query: unknown) => {
+            linesFeedMock(query);
+            return {
+                data: { pages: [{ items: [], total: 0, page: 1, take: 25 }] },
+                isLoading: false,
+                isError: false,
+                hasNextPage: false,
+                isFetchingNextPage: false,
+                fetchNextPage: vi.fn(),
+                refetch: vi.fn(),
+            };
+        },
+    };
+});
+
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 
 const row = (slug: string, status: string) => ({
-    slug, po_number: `PO-${slug}`, supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" }, category: "LOCAL", source: "MANUAL", status,
-    currency: "IDR", version: 1, po_date: "2026-08-11T00:00:00.000Z", expected_delivery_date: null, total_amount: 1000, total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
-    subtotal_amount: 1000, subtotal_amount_idr: 1000, payment_status: "UNPAID", created_at: "2026-08-11T00:00:00.000Z", updated_at: "2026-08-11T00:00:00.000Z",
+    slug, po_number: `PO-${slug}`, supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" }, category: "LOCAL" as const, source: "MANUAL" as const, status,
+    currency: "IDR", version: 1, po_date: new Date("2026-08-11T00:00:00.000Z"), expected_delivery_date: null, total_amount: 1000, total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
+    subtotal_amount: 1000, subtotal_amount_idr: 1000, payment_status: "UNPAID", created_at: new Date("2026-08-11T00:00:00.000Z"), updated_at: new Date("2026-08-11T00:00:00.000Z"),
     item_count: 1, ordered_qty: 10, net_received_qty: 0, cancelled_qty: 0, open_qty: 10,
 });
 
-function renderList(mode: "draft" | "lifecycle" = "draft") {
+function renderList(search: Record<string, unknown> = { category: "LOCAL", status: "DRAFT" }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(<QueryClientProvider client={qc}><PurchaseOrderListPage mode={mode} category="LOCAL" onPatchSearch={patchSearchMock} /></QueryClientProvider>);
+    return render(
+        <QueryClientProvider client={qc}>
+            <PurchaseOrderListPage search={search as never} onPatchSearch={patchSearchMock} />
+        </QueryClientProvider>,
+    );
 }
 
 describe("PurchaseOrderListPage", () => {
     beforeEach(() => {
-        listMock.mockReset();
+        feedMock.mockReset();
+        linesFeedMock.mockReset();
         patchSearchMock.mockReset();
+        fetchNextPageMock.mockReset();
+        mockHasNextPage = false;
+        mockIsFetchingNextPage = false;
         routeSearch = {};
         heldPermissions.clear();
         for (const permission of [
@@ -51,34 +95,73 @@ describe("PurchaseOrderListPage", () => {
         ]) heldPermissions.add(permission);
     });
 
-    test("uses one document list for Draft and lifecycle", async () => {
-        listMock.mockResolvedValue({ items: [row("a", "DRAFT")], total: 1, page: 1, take: 25, query: {} });
-        renderList("draft");
-        expect(await screen.findAllByText("Supplier A")).not.toHaveLength(0);
-        expect(listMock).toHaveBeenCalled();
-        expect(screen.getByText(/kandidat rm work order/i)).toBeDefined();
+    test("AC1: category tabs only show categories the user can read", async () => {
+        // User has only local read
+        renderList({ category: "LOCAL", status: "DRAFT" });
+        expect(screen.getByRole("tab", { name: "Lokal" })).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Fragrance" })).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Impor" })).toBeNull();
+
+        // Now grant fragrance read as well
+        cleanup();
+        heldPermissions.add("purchase:po:fragrance:read");
+        renderList({ category: "LOCAL", status: "DRAFT" });
+        expect(screen.getByRole("tab", { name: "Fragrance" })).toBeDefined();
+        expect(screen.getByRole("tab", { name: "Lokal" })).toBeDefined();
+        expect(screen.queryByRole("tab", { name: "Impor" })).toBeNull();
     });
 
-    test("lifecycle renders status radios and no Draft candidates", async () => {
-        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
-        renderList("lifecycle");
-        expect(await screen.findByText(/status: ordered/i)).toBeDefined();
-        expect((screen.getByRole("radio", { name: "Ordered" }) as HTMLInputElement).checked).toBe(true);
-        expect(screen.queryByText(/kandidat rm work order/i)).toBeNull();
+    test("AC3: tab Draf renders WO card and hides view mode toggle", async () => {
+        renderList({ category: "LOCAL", status: "DRAFT" });
+        expect(screen.getByText(/kebutuhan dari wo/i)).toBeDefined();
+        // View mode toggle should not be present
+        expect(screen.queryByRole("button", { name: /per po/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /per item/i })).toBeNull();
     });
 
-    test("status selection patches URL status and resets page", async () => {
-        listMock.mockResolvedValue({ items: [], total: 0, page: 4, take: 25, query: {} });
-        renderList("lifecycle");
-        await screen.findByText(/status: ordered/i);
-        fireEvent.click(screen.getByRole("radio", { name: "Diterima" }));
-        expect(patchSearchMock).toHaveBeenCalledWith({ status: "RECEIVED", page: 1 });
+    test("AC3: lifecycle tab renders view mode toggle and hides WO card", async () => {
+        renderList({ category: "LOCAL", status: "ORDERED" });
+        expect(screen.queryByText(/kebutuhan dari wo/i)).toBeNull();
+        // View mode toggle should be present
+        expect(screen.getByRole("button", { name: /per po/i })).toBeDefined();
     });
 
-    test("renders loading, error, empty, and document rows", async () => {
-        listMock.mockRejectedValueOnce(new Error("Gagal memuat"));
-        renderList();
-        expect(await screen.findByText(/gagal memuat/i)).toBeDefined();
-        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+    test("AC4 & FU04: renders virtual rows and visible 'Muat lagi' button with loading and hide behavior", async () => {
+        mockHasNextPage = true;
+        renderList({ category: "LOCAL", status: "DRAFT" });
+        const loadMoreBtn = screen.getByRole("button", { name: /muat lagi/i });
+        expect(loadMoreBtn).toBeDefined();
+        fireEvent.click(loadMoreBtn);
+        expect(fetchNextPageMock).toHaveBeenCalledTimes(1);
+
+        // When hasNextPage is false, button is hidden
+        cleanup();
+        mockHasNextPage = false;
+        const { queryByRole } = renderList({ category: "LOCAL", status: "DRAFT" });
+        expect(queryByRole("button", { name: /muat lagi/i })).toBeNull();
+    });
+
+    test("FD04/FU06: infinite feed key and tab patches carry no page or take", () => {
+        renderList({ category: "LOCAL", status: "DRAFT", page: 3, take: 50 });
+        const draftQuery = feedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+        expect(draftQuery).not.toHaveProperty("page");
+        expect(draftQuery).not.toHaveProperty("take");
+
+        cleanup();
+        renderList({ category: "LOCAL", status: "ORDERED", page: 3, take: 50 });
+        const documentQuery = feedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+        expect(documentQuery).not.toHaveProperty("page");
+        expect(documentQuery).not.toHaveProperty("take");
+
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Diterima" }));
+        expect(patchSearchMock).toHaveBeenCalledWith({ status: "RECEIVED" });
+    });
+
+    test("FD04: Per Item feed key carries no page or take", () => {
+        renderList({ category: "LOCAL", status: "ORDERED", page: 3, take: 50 });
+        fireEvent.click(screen.getByRole("button", { name: /per item/i }));
+        const query = linesFeedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+        expect(query).not.toHaveProperty("page");
+        expect(query).not.toHaveProperty("take");
     });
 });

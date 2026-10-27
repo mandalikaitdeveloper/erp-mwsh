@@ -101,7 +101,7 @@ describe("sidebar permission filtering", () => {
         const topLevel: Record<string, string[]> = {
             "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Pengaturan Forecast"],
-            Purchasing: ["Approval PO", "Purchase Draft", "Purchase Order", "Draft Logs", "Panduan Purchase"],
+            Purchasing: ["Approval PO", "Purchase Draft", "Purchase Order", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],

@@ -460,8 +460,8 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         expect(await screen.findByText("Gudang tujuan wajib dipilih")).toBeDefined();
         expect(createDraftMock).not.toHaveBeenCalled();
@@ -653,7 +653,7 @@ describe("PurchaseOrderEditor", () => {
         const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
         fireEvent.click(checkbox);
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         const checkedItem = (createDraftMock.mock.calls[0]![0] as {
             items: Array<{ sync_master_price: boolean }>;
@@ -667,7 +667,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ sync_master_price: boolean }> }).items[0]!.sync_master_price).toBe(false);
     });
@@ -699,7 +699,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByLabelText("sync value").textContent).toBe("false");
     });
 
-    test("creates a manual draft from Qty Order without a separate Manual Qty input", async () => {
+    test("creates a manual draft from Qty Pesan without a separate Manual Qty input", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         render(<PurchaseOrderEditor />, { wrapper });
 
@@ -707,11 +707,11 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByPlaceholderText("rm-slug")).toBeNull();
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
+        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1250" } });
 
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         expect(screen.queryByLabelText(/^manual qty$/i)).toBeNull();
 
@@ -732,10 +732,10 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         const button = await screen.findByRole("button", { name: "Menyimpan..." });
         expect((button as HTMLButtonElement).disabled).toBe(true);
@@ -749,13 +749,13 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ slug: "po-1", category: "IMPORT" })));
-        expect(setAtomMock).toHaveBeenCalledWith({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
+        expect(setAtomMock).toHaveBeenCalledWith({ title: "Pesanan Pembelian (PO)", message: "Draf PO berhasil disimpan" });
         expect(setAtomMock.mock.invocationCallOrder[0]).toBeLessThan(onSaved.mock.invocationCallOrder[0]!);
     });
 
@@ -765,11 +765,11 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "12" } });
+        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value: "12" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1250" } });
 
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
     });
 
@@ -777,7 +777,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
 
         expect(await screen.findByText("KG")).toBeDefined();
@@ -789,7 +789,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: String(Number.MAX_VALUE) } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: String(Number.MAX_VALUE) } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "2" } });
 
         expect(screen.queryByText(/infinity/i)).toBeNull();
@@ -801,11 +801,11 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: String(Number.MAX_VALUE) } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: String(Number.MAX_VALUE) } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1" } });
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
         await chooseCombobox(/^rm baris 2$/i, /RM B/i);
-        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[1]!, { target: { value: String(Number.MAX_VALUE) } });
+        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[1]!, { target: { value: String(Number.MAX_VALUE) } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[1]!, { target: { value: "1" } });
 
         expect(screen.queryByText(/infinity/i)).toBeNull();
@@ -822,18 +822,18 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByText(/selected rm:/i)).toBeNull();
     });
 
-    test("clearing a valid manual Qty Order blocks create with the Indonesian required error", async () => {
+    test("clearing a valid manual Qty Pesan blocks create with the Indonesian required error", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        const quantity = screen.getByLabelText(/^qty order$/i);
+        const quantity = screen.getByLabelText(/^qty pesan$/i);
         fireEvent.change(quantity, { target: { value: "10" } });
         fireEvent.change(quantity, { target: { value: "" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
-        expect(await screen.findByText("Qty Order wajib diisi")).toBeDefined();
+        expect(await screen.findByText("Qty Pesan wajib diisi")).toBeDefined();
         expect(screen.queryByText("Too small")).toBeNull();
         expect(createDraftMock).not.toHaveBeenCalled();
     });
@@ -843,11 +843,11 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         const unitPrice = screen.getByLabelText(/^harga satuan$/i);
         fireEvent.change(unitPrice, { target: { value: "1500" } });
         fireEvent.change(unitPrice, { target: { value: "" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         expect(await screen.findByText("Harga Satuan wajib diisi")).toBeDefined();
         expect(createDraftMock).not.toHaveBeenCalled();
@@ -875,14 +875,14 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         const overrideReason = screen.getByLabelText(/alasan override/i);
         fireEvent.change(overrideReason, { target: { value: "Keterangan sementara" } });
         fireEvent.change(overrideReason, { target: { value: "" } });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         const [body] = createDraftMock.mock.calls[0] as [{ items: Array<{ override_reason: string | null }> }];
@@ -895,13 +895,13 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.change(screen.getByLabelText(/alasan kuantitas manual/i), {
             target: { value: "Tambahan stok untuk kebutuhan produksi" },
         });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         const [body] = createDraftMock.mock.calls[0] as [{ items: Array<{ manual_reason: string | null }> }];
@@ -914,12 +914,12 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "0" } });
         fireEvent.change(screen.getByLabelText(/alasan override/i), { target: { value: "Sampel gratis" } });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         const [body] = createDraftMock.mock.calls[0] as [{ items: Array<{ unit_price: number; override_reason: string | null }> }];
@@ -931,9 +931,9 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "1.001" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "1.001" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         expect(await screen.findByText("Maksimal 2 angka desimal")).toBeDefined();
         expect(createDraftMock).not.toHaveBeenCalled();
@@ -944,12 +944,12 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "1000000001" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "1000000001" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(createDraftMock).not.toHaveBeenCalled());
-        expect(screen.getByLabelText(/^qty order$/i)).toHaveProperty("value", "1000000001");
+        expect(screen.getByLabelText(/^qty pesan$/i)).toHaveProperty("value", "1000000001");
     });
 
     test("adds and removes line editors", () => {
@@ -1144,17 +1144,17 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
         const retry = await screen.findByText(/Gagal memuat data/i);
         expect(retry.tagName).toBe("BUTTON");
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         expect(createDraftMock).not.toHaveBeenCalled();
         supplierBShouldFail = false;
         fireEvent.click(retry);
         await waitFor(() => expect(supplierBAttempts).toBe(2));
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/Pilih RM/i));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/Pilih bahan baku/i));
         fireEvent.click(await screen.findByRole("option", { name: /RM B/i }));
         await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-B/));
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ rm_slug: string }> }).items[0]!.rm_slug).toBe("rm-b");
     });
@@ -1212,7 +1212,7 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect(screen.queryByText(/Tunggu daftar RM supplier selesai dimuat/i)).toBeNull());
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ rm_slug: string }> }).items).toEqual([
@@ -1279,7 +1279,7 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(screen.getByRole("button", { name: "Clear supplier" }));
 
         await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent)
-            .toMatch(/Pilih RM dari master data/i));
+            .toMatch(/Pilih bahan baku dari master data/i));
         expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
         expect(screen.getByLabelText("sync value").textContent).toBe("false");
     });
@@ -1406,12 +1406,12 @@ describe("PurchaseOrderEditor", () => {
                     index === 0 ? /RM A/i : /RM B/i,
                 );
             }
-            fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[index]!, { target: { value: qty } });
+            fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[index]!, { target: { value: qty } });
             fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[index]!, { target: { value: "1000" } });
         }
         fireEvent.click(screen.getAllByRole("button", { name: /^hapus baris \d+$/i })[1]!);
 
-        expect(screen.getAllByLabelText(/^qty order$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["10", "30"]);
+        expect(screen.getAllByLabelText(/^qty pesan$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["10", "30"]);
         expect(screen.queryByLabelText(/^manual qty$/i)).toBeNull();
     });
 
@@ -1579,10 +1579,10 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         expect(await screen.findByText("Alasan override wajib diisi")).toBeDefined();
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Minimal satu item diperlukan" }));
@@ -1601,7 +1601,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.click(await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         const errorMessage = await screen.findByText("Supplier belum terdaftar untuk RM ini");
         const checkbox = screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i });
@@ -1695,7 +1695,7 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
+        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1250" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Perkiraan Pengiriman" }));
@@ -1714,7 +1714,7 @@ describe("PurchaseOrderEditor", () => {
         });
 
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
 
         const [body] = createDraftMock.mock.calls[0] as [{ expected_delivery_date?: Date | string | null }];
@@ -1817,7 +1817,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByText((_, element) => element?.textContent?.replace(/\u00a0/g, " ") === "Kurs master: 1 USD = Rp16.000 · 15/8/2026")).toBeDefined();
 
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
+        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
         fireEvent.change(rateInput, { target: { value: "15800" } });
         expect(await screen.findAllByText(/≈ rp\s?158\.000\.000/i)).toHaveLength(2);
@@ -1825,7 +1825,7 @@ describe("PurchaseOrderEditor", () => {
 
         createDraftMock.mockResolvedValue({ slug: "po-usd" });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         const [body] = createDraftMock.mock.calls[0] as [{ currency: string; exchange_rate: number; exchange_rate_date: Date }];
         expect(body.currency).toBe("USD");
@@ -1910,16 +1910,16 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
         expect(await screen.findByText("Kurs master untuk USD tidak tersedia. Isi kurs kesepakatan.")).toBeDefined();
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
         await chooseDestinationWarehouse();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         expect(await screen.findByText("Kurs wajib diisi untuk supplier non-IDR")).toBeDefined();
         expect(createDraftMock).not.toHaveBeenCalled();
 
         createDraftMock.mockResolvedValue({ slug: "po-usd" });
         fireEvent.change(screen.getByRole("spinbutton", { name: /kurs kesepakatan/i }), { target: { value: "15900" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         expect((createDraftMock.mock.calls[0] as [{ exchange_rate: number }])[0].exchange_rate).toBe(15900);
     });
@@ -1947,7 +1947,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByText("Sesuai usulan approver")).toBeDefined();
 
         // Editing back to the old value must bring the pending state back, repeatedly.
-        const qty = screen.getByLabelText(/^qty order$/i);
+        const qty = screen.getByLabelText(/^qty pesan$/i);
         fireEvent.change(qty, { target: { value: "1" } });
         expect(await screen.findByText("1 belum sesuai")).toBeDefined();
         fireEvent.change(qty, { target: { value: "3" } });

@@ -114,12 +114,13 @@ describe("po-print (Purchase Order document print)", () => {
         expect(mockWin.document.close).toHaveBeenCalled();
 
         const html = getHtml();
-        expect(html).toContain("Purchase Order - Brand &lt;Uji&gt; &amp; Co");
+        expect(html).toContain("Pesanan Pembelian (PO) - Brand &lt;Uji&gt; &amp; Co");
         expect(html).toContain("Brand &lt;Uji&gt; &amp; Co - AUTO GENERATED");
         expect(html).not.toContain("<Uji>");
         expect(html).toContain("PO-202609-0001");
         expect(html).toContain("Supplier Aroma");
         expect(html).toContain("Rose Absolute");
+        expect(html).toContain("Dipesan");
         expect(html).toContain("TOTAL");
         expect(html).toContain("Biaya Tambahan");
         expect(html).toContain("PPN");
@@ -127,7 +128,7 @@ describe("po-print (Purchase Order document print)", () => {
         expect(html).toContain("Jatuh Tempo");
         expect(html).toContain("Subtotal IDR");
         expect(html).toContain("Dibuat Oleh:");
-        expect(html).toContain("( Purchase )");
+        expect(html).toContain("( Pembelian )");
         expect(html).toContain("Disetujui Oleh:");
         expect(html).toContain("( Direktur / COO )");
 

@@ -5,7 +5,7 @@ import { ApiClientError } from "@/lib/api";
 import { purchasePoKeys } from "../po.queries";
 
 export function PurchaseOrderRoutePending() {
-    return <div role="status" className="py-16 text-center text-sm text-muted-foreground">Memuat Purchase Order...</div>;
+    return <div role="status" className="py-16 text-center text-sm text-muted-foreground">Memuat Pesanan Pembelian (PO)...</div>;
 }
 
 export function PurchaseOrderRouteError({ error }: ErrorComponentProps) {
@@ -16,7 +16,7 @@ export function PurchaseOrderRouteError({ error }: ErrorComponentProps) {
         await router.invalidate();
     };
     return <div role="alert" className="flex flex-col items-center gap-3 py-16 text-center">
-        <p className="text-sm font-semibold">{error instanceof ApiClientError && error.status === 403 ? "Akses Purchase Order tidak tersedia" : "Gagal memuat Purchase Order"}</p>
+        <p className="text-sm font-semibold">{error instanceof ApiClientError && error.status === 403 ? "Akses Pesanan Pembelian (PO) tidak tersedia" : "Gagal memuat Pesanan Pembelian (PO)"}</p>
         <p className="text-xs text-muted-foreground">
             {error instanceof ApiClientError && error.status === 403
                 ? error.message

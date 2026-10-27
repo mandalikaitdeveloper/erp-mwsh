@@ -36,7 +36,7 @@ const formatQty = (value: number) => value.toLocaleString("id-ID", { maximumFrac
 
 const conflictMessage = (error: unknown, fallback: string) =>
     error instanceof ApiClientError
-        ? error.status === 409 ? "Data berubah oleh proses lain. Muat ulang Candidates lalu coba lagi" : error.message
+        ? error.status === 409 ? "Data berubah oleh proses lain. Muat ulang Kebutuhan dari WO lalu coba lagi" : error.message
         : fallback;
 
 /**
@@ -72,7 +72,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
         if (!workOrder) return;
         try {
             await approve.mutateAsync({ rmSlug, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month, year } });
-            setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk RM ini." });
+            setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk bahan baku ini." });
         } catch (error) {
             setError({ message: conflictMessage(error, "Gagal menyetujui Work Order") });
         }
@@ -161,7 +161,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                 {workOrder?.status === "DRAFT" && (
                     <Can perm={poPermission(scope, "candidate-approve")}>
                         <Button type="button" size="sm" onClick={() => void handleApprove()} disabled={approve.isPending}>
-                            <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Approve Work Order"}
+                            <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Setujui WO"}
                         </Button>
                     </Can>
                 )}
