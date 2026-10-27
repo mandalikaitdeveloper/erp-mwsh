@@ -1,10 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Calculator, CalendarClock, Printer, Send, AlertCircle, Truck } from "lucide-react";
+import { ArrowLeft, AlertCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
@@ -23,8 +21,8 @@ import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { PoTermDialogs } from "./po-term-dialogs";
-import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
-import { PurchaseOrderSubformDrawer } from "./form/po-subform-drawer";
+import { PurchaseOrderEditorDrawer, type PurchaseOrderEditorSection } from "./form/po-editor-drawer";
+import { PurchaseOrderDetailActions } from "./po-detail-actions";
 import { IncomingCreateDialog, PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
 import { arrivalRoom } from "@/features/qc/incoming/incoming-forms";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
@@ -77,7 +75,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [payTarget, setPayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [documentTarget, setDocumentTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [subformMode, setSubformMode] = useState<"charges" | "payment_terms" | null>(null);
+  const [editorSection, setEditorSection] = useState<PurchaseOrderEditorSection | undefined>(undefined);
   const [arrivalOpen, setArrivalOpen] = useState(false);
   const [printBlocked, setPrintBlocked] = useState(false);
   const [reversalTarget, setReversalTarget] = useState<{
@@ -116,9 +114,9 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       { onSuccess: () => void navigate({ to: listRoute }) },
     );
   };
-  const openSubform = (mode: "charges" | "payment_terms") => {
-    setEditOpen(false);
-    setSubformMode(mode);
+  const openEditorWithSection = (section?: PurchaseOrderEditorSection) => {
+    setEditorSection(section);
+    setEditOpen(true);
   };
 
   return (
@@ -158,95 +156,26 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         <CardContent className="flex flex-col gap-4">
           <PurchaseOrderDetailSummary po={po} />
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setPrintBlocked(!printPurchaseOrder(po))}
-            >
-              <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-              Cetak PDF
-            </Button>
-            {editable && canEdit && (
-              <PurchaseOrderDrawerButton
-                open={editOpen}
-                onOpenChange={setEditOpen}
-                initial={po}
-              >
-                Edit Draft
-              </PurchaseOrderDrawerButton>
-            )}
-            {editable && canEdit && (
-              <>
-                <Button size="sm" variant="outline" onClick={() => openSubform("charges")}>
-                  <Calculator className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                  Kelola Biaya
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => openSubform("payment_terms")}>
-                  <CalendarClock className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                  Kelola Termin
-                </Button>
-              </>
-            )}
-            {editable && canDelete && (
-              <ConfirmDialog
-                trigger={
-                  <Button size="sm" variant="destructive" disabled={remove.isPending}>
-                    Hapus Draft
-                  </Button>
-                }
-                title="Hapus Draft"
-                description="Draft purchase order ini akan dihapus dan tidak dapat dikembalikan."
-                confirmLabel="Ya, Hapus Draft"
-                variant="destructive"
-                isPending={remove.isPending}
-                onConfirm={deleteDraft}
-              />
-            )}
-            {editable && canOrder && (
-              <Button size="sm" onClick={() => setOrderOpen(true)}>
-                <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                Ajukan Approval
-              </Button>
-            )}
-            {showApprovalControls && (
-              <>
-                <Button size="sm" variant="destructive" onClick={() => setRequestCorrectionOpen(true)}>
-                  Minta Koreksi
-                </Button>
-                <Button size="sm" onClick={() => setApproveOpen(true)}>
-                  Setujui PO
-                </Button>
-              </>
-            )}
-            {(po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
-              canOrder && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setAmendOpen(true)}
-              >
-                Amend
-              </Button>
-            )}
-            {(po.items ?? []).some((item) => item.open_qty > 0) &&
-              canOrder &&
-              !editable && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setCancelOpen(true)}
-                >
-                  Cancel Sisa
-                </Button>
-              )}
-            {receivable && canRecordArrival && (
-              <Button size="sm" variant="outline" onClick={() => setArrivalOpen(true)}>
-                <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                Catat Kedatangan
-              </Button>
-            )}
-          </div>
+          <PurchaseOrderDetailActions
+            po={po}
+            canEdit={canEdit}
+            canDelete={canDelete}
+            canOrder={canOrder}
+            canApprove={canApprove}
+            showApprovalControls={showApprovalControls}
+            canRecordArrival={canRecordArrival}
+            receivable={receivable}
+            onPrint={() => setPrintBlocked(!printPurchaseOrder(po))}
+            onOpenEditor={openEditorWithSection}
+            onOrder={() => setOrderOpen(true)}
+            onApprove={() => setApproveOpen(true)}
+            onRequestCorrection={() => setRequestCorrectionOpen(true)}
+            onAmend={() => setAmendOpen(true)}
+            onArrival={() => setArrivalOpen(true)}
+            onCancel={() => setCancelOpen(true)}
+            onDeleteDraft={deleteDraft}
+            isDeletePending={remove.isPending}
+          />
           {remove.error && (
             <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {remove.error.message}
@@ -368,14 +297,15 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           expectedVersion={po.version}
         />
       )}
-      {editable && canEdit && subformMode && (
-        <PurchaseOrderSubformDrawer
-          po={po}
-          mode={subformMode}
-          open
+      {editable && canEdit && (
+        <PurchaseOrderEditorDrawer
+          open={editOpen}
           onOpenChange={(open) => {
-            if (!open) setSubformMode(null);
+            setEditOpen(open);
+            if (!open) setEditorSection(undefined);
           }}
+          initial={po}
+          section={editorSection}
         />
       )}
     </div>

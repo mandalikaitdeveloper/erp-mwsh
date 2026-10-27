@@ -13,26 +13,30 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { PurchaseOrderEditor } from "./po-editor";
 
+export type PurchaseOrderEditorSection = "general" | "items" | "charges" | "terms";
+
 export function PurchaseOrderEditorDrawer({
     children,
     open,
     onOpenChange,
     initial,
     category,
+    section,
     onSaved,
 }: {
-    children: ReactNode;
+    children?: ReactNode;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     initial?: ResponsePurchaseOrderDTO;
     category?: PurchaseOrderCategoryDTO;
+    section?: PurchaseOrderEditorSection;
     onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     const editing = Boolean(initial);
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetTrigger asChild>{children}</SheetTrigger>
+            {children ? <SheetTrigger asChild>{children}</SheetTrigger> : null}
             <SheetContent className="w-full overflow-y-auto border-border p-0 sm:max-w-4xl">
                 <SheetHeader className="border-b border-border p-4 pr-12 md:p-6 md:pr-12">
                     <div className="flex items-start gap-3">
@@ -50,7 +54,7 @@ export function PurchaseOrderEditorDrawer({
                     </div>
                 </SheetHeader>
                 <div className="p-4 md:p-6">
-                    <PurchaseOrderEditor initial={initial} category={category} onSaved={(po) => {
+                    <PurchaseOrderEditor initial={initial} category={category} section={section} onSaved={(po) => {
                         onOpenChange(false);
                         onSaved?.(po);
                     }} />
@@ -66,6 +70,7 @@ export function PurchaseOrderDrawerButton({
     onOpenChange,
     initial,
     category,
+    section,
     onSaved,
 }: {
     children: ReactNode;
@@ -73,10 +78,11 @@ export function PurchaseOrderDrawerButton({
     onOpenChange: (open: boolean) => void;
     initial?: ResponsePurchaseOrderDTO;
     category?: PurchaseOrderCategoryDTO;
+    section?: PurchaseOrderEditorSection;
     onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     return (
-        <PurchaseOrderEditorDrawer open={open} onOpenChange={onOpenChange} initial={initial} category={category} onSaved={onSaved}>
+        <PurchaseOrderEditorDrawer open={open} onOpenChange={onOpenChange} initial={initial} category={category} section={section} onSaved={onSaved}>
             <Button size="sm" variant={initial ? "outline" : "default"} className={!initial ? "font-bold" : undefined}>
                 {children}
             </Button>

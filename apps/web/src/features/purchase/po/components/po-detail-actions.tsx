@@ -1,0 +1,188 @@
+import { useRef } from "react";
+import {
+    Ban,
+    Calculator,
+    CalendarClock,
+    MoreHorizontal,
+    Printer,
+    Send,
+    Trash2,
+    Truck,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderEditorSection } from "./form/po-editor-drawer";
+
+export interface PurchaseOrderDetailActionsProps {
+    po: ResponsePurchaseOrderDTO;
+    canEdit: boolean;
+    canDelete: boolean;
+    canOrder: boolean;
+    canApprove: boolean;
+    showApprovalControls: boolean;
+    canRecordArrival: boolean;
+    receivable: boolean;
+    onPrint: () => void;
+    onOpenEditor: (section?: PurchaseOrderEditorSection) => void;
+    onOrder: () => void;
+    onApprove: () => void;
+    onRequestCorrection: () => void;
+    onAmend: () => void;
+    onArrival: () => void;
+    onCancel: () => void;
+    onDeleteDraft: () => void;
+    isDeletePending: boolean;
+}
+
+export function PurchaseOrderDetailActions({
+    po,
+    canEdit,
+    canDelete,
+    canOrder,
+    showApprovalControls,
+    canRecordArrival,
+    receivable,
+    onPrint,
+    onOpenEditor,
+    onOrder,
+    onApprove,
+    onRequestCorrection,
+    onAmend,
+    onArrival,
+    onCancel,
+    onDeleteDraft,
+    isDeletePending,
+}: PurchaseOrderDetailActionsProps) {
+    const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+
+    const isDraft = po.status === "DRAFT";
+    const isPendingApproval = po.status === "PENDING_APPROVAL";
+    const isOrderedOrPartiallyReceived = po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED";
+    const isReceivedOrCancelled = po.status === "RECEIVED" || po.status === "CANCELLED";
+
+    const showPrimaryPrint = isReceivedOrCancelled;
+    const showDraftOrder = isDraft && canOrder;
+    const showDraftEdit = isDraft && canEdit;
+    const showApprove = isPendingApproval && showApprovalControls;
+    const showRequestCorrection = isPendingApproval && showApprovalControls;
+    const showArrival = isOrderedOrPartiallyReceived && receivable && canRecordArrival;
+    const showAmend = isOrderedOrPartiallyReceived && canOrder;
+
+    const showMorePrint = !showPrimaryPrint;
+    const showMoreCharges = isDraft && canEdit;
+    const showMoreTerms = isDraft && canEdit;
+    const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0);
+    const showMoreDelete = isDraft && canDelete;
+
+    const hasMore = showMorePrint || showMoreCharges || showMoreTerms || showMoreCancel || showMoreDelete;
+
+    return (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+            {showDraftOrder && (
+                <Button size="sm" onClick={onOrder}>
+                    <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                    Ajukan Persetujuan
+                </Button>
+            )}
+            {showDraftEdit && (
+                <Button size="sm" variant="outline" onClick={() => onOpenEditor("general")}>
+                    Ubah Draf
+                </Button>
+            )}
+
+            {showApprove && (
+                <Button size="sm" onClick={onApprove}>
+                    Setujui PO
+                </Button>
+            )}
+            {showRequestCorrection && (
+                <Button size="sm" variant="destructive" onClick={onRequestCorrection}>
+                    Minta Koreksi
+                </Button>
+            )}
+
+            {showArrival && (
+                <Button size="sm" variant="outline" onClick={onArrival}>
+                    <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                    Terima Barang
+                </Button>
+            )}
+            {showAmend && (
+                <Button size="sm" variant="outline" onClick={onAmend}>
+                    Ubah PO
+                </Button>
+            )}
+
+            {showPrimaryPrint && (
+                <Button size="sm" variant="outline" onClick={onPrint}>
+                    <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                    Cetak PDF
+                </Button>
+            )}
+
+            {hasMore && (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button size="sm" variant="outline" aria-label="Aksi lainnya">
+                            <MoreHorizontal className="size-4" aria-hidden />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                        {showMorePrint && (
+                            <DropdownMenuItem onSelect={onPrint}>
+                                <Printer className="mr-2 size-4" />
+                                Cetak PDF
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreCharges && (
+                            <DropdownMenuItem onSelect={() => onOpenEditor("charges")}>
+                                <Calculator className="mr-2 size-4" />
+                                Kelola Biaya
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreTerms && (
+                            <DropdownMenuItem onSelect={() => onOpenEditor("terms")}>
+                                <CalendarClock className="mr-2 size-4" />
+                                Kelola Termin
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreCancel && (
+                            <DropdownMenuItem onSelect={onCancel}>
+                                <Ban className="mr-2 size-4" />
+                                Batalkan Sisa
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreDelete && (
+                            <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onSelect={() => deleteTriggerRef.current?.click()}
+                            >
+                                <Trash2 className="mr-2 size-4" />
+                                Hapus Draf
+                            </DropdownMenuItem>
+                        )}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+
+            {isDraft && canDelete && (
+                <ConfirmDialog
+                    trigger={<button ref={deleteTriggerRef} className="sr-only" aria-hidden tabIndex={-1} />}
+                    title="Hapus Draf"
+                    description="Draft purchase order ini akan dihapus dan tidak dapat dikembalikan."
+                    confirmLabel="Ya, Hapus Draf"
+                    variant="destructive"
+                    isPending={isDeletePending}
+                    onConfirm={onDeleteDraft}
+                />
+            )}
+        </div>
+    );
+}
