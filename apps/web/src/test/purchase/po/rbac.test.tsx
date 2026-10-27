@@ -196,7 +196,7 @@ describe("Purchase PO detail — action visibility by permission", () => {
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
-    test("local order shows Amend and Cancel Sisa on an ORDERED PO", async () => {
+    test("local order shows Ubah PO and Batalkan Sisa on an ORDERED PO", async () => {
         heldPermissions.add(PERMISSIONS.purchase.localOrder);
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
         expect(screen.getByRole("button", { name: "Ubah PO" })).toBeDefined();
@@ -204,7 +204,7 @@ describe("Purchase PO detail — action visibility by permission", () => {
         expect(await screen.findByRole("menuitem", { name: "Batalkan Sisa" })).toBeDefined();
     });
 
-    test("without local order, Amend and Cancel Sisa stay hidden on an ORDERED PO", () => {
+    test("without local order, Ubah PO and Batalkan Sisa stay hidden on an ORDERED PO", () => {
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
         expect(screen.queryByRole("button", { name: "Ubah PO" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Batalkan Sisa" })).toBeNull();

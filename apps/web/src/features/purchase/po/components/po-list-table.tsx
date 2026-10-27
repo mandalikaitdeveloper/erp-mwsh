@@ -94,7 +94,7 @@ export function PurchaseOrderListTable({
         },
         {
             id: "ordered_qty",
-            header: "Order",
+            header: "Qty Pesan",
             cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.ordered_qty}</span>,
         },
         {

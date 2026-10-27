@@ -221,7 +221,7 @@ export function RmSupplierCompareDialog({
                         <div className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
                             <AlertTriangle className="size-4 shrink-0" aria-hidden />
                             <span>
-                                Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draft PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED).
+                                Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draf PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED).
                             </span>
                         </div>
                     ) : isLoading ? (
@@ -265,7 +265,7 @@ export function RmSupplierCompareDialog({
                                     <p className="text-xs text-warning">
                                         RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
                                         {activePo.status === "DRAFT"
-                                            ? "Add to PO hanya ke supplier draft tersebut."
+                                            ? "Tambah ke PO hanya ke supplier draft tersebut."
                                             : "Ubah PO tersebut, atau buat PO MANUAL untuk pembelian tambahan."}
                                     </p>
                                 )}
@@ -358,7 +358,7 @@ export function RmSupplierCompareDialog({
                                                             <Button
                                                                 size="sm"
                                                                 variant="success"
-                                                                aria-label={`Add to PO ${supplier.supplier_name}`}
+                                                                aria-label={`Tambah ke PO ${supplier.supplier_name}`}
                                                                 disabled={
                                                                     pendingSupplier === supplier.supplier_slug ||
                                                                     qty <= 0 ||
@@ -370,7 +370,7 @@ export function RmSupplierCompareDialog({
                                                             >
                                                                 {pendingSupplier === supplier.supplier_slug
                                                                     ? "Menambahkan..."
-                                                                    : "Add to PO"}
+                                                                    : "Tambah ke PO"}
                                                             </Button>
                                                         )}
                                                     </TableCell>

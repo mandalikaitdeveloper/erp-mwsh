@@ -131,7 +131,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
                     <Alert role="note" className="rounded-md border-info/25 bg-info/10 text-info">
                         <Info aria-hidden="true" />
-                        <AlertDescription className="text-xs text-info">Qty tidak bisa diubah — gunakan Cancel Sisa untuk pengurangan.</AlertDescription>
+                        <AlertDescription className="text-xs text-info">Qty tidak bisa diubah — gunakan Batalkan Sisa untuk pengurangan.</AlertDescription>
                     </Alert>
                     <Card className="py-0 rounded-md border-border shadow-none"><CardContent className="flex flex-col gap-4 p-4">
                         <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Detail perubahan</h3>

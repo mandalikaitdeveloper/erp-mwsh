@@ -104,7 +104,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            Filter Purchase Order
+                            Filter Pesanan Pembelian (PO)
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
                             Saring berdasarkan supplier

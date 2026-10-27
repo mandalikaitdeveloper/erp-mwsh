@@ -14,7 +14,7 @@ const sharedItem = RequestPurchaseOrderSchema.shape.items.unwrap().element;
 const sharedAllocation = sharedItem.shape.allocations.element;
 
 export const PurchaseOrderFormItemSchema = sharedItem.extend({
-    ordered_qty: numericText("Qty Order wajib diisi"),
+    ordered_qty: numericText("Qty Pesan wajib diisi"),
     manual_qty: numericText("Manual Qty wajib diisi"),
     manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
     unit_price: numericText("Harga Satuan wajib diisi", UNIT_PRICE_DECIMALS),
@@ -66,7 +66,7 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
             && completeNumericText.test(item.master_unit_price)
             && completeNumericText.test(item.unit_price)
             && Number(item.unit_price) !== Number(item.master_unit_price);
-        if (completeNumericText.test(item.ordered_qty) && ordered < allocated) ctx.addIssue({ code: "custom", path: ["items", index, "ordered_qty"], message: "Qty Order tidak boleh lebih kecil dari total alokasi Work Order" });
+        if (completeNumericText.test(item.ordered_qty) && ordered < allocated) ctx.addIssue({ code: "custom", path: ["items", index, "ordered_qty"], message: "Qty Pesan tidak boleh lebih kecil dari total alokasi Work Order" });
         if (item.allocations.length > 0 && completeNumericText.test(item.ordered_qty) && ordered !== allocated && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan override wajib diisi" });
         if (hasPriceOverride && !currencyMismatch && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan override harga wajib diisi" });
         if (currencyMismatch && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan wajib diisi karena mata uang PO berbeda dari supplier" });
