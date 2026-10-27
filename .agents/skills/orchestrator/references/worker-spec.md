@@ -94,5 +94,6 @@ The worker uses them exactly as given.
 | fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed) |
 | docs | links resolve; `git diff --check`; `bun run --cwd apps/api postman:validate` |
 
-The full gates (`backend-verify`, `frontend-verify`, `bun run check:security`,
-`bun scripts/check-parity.ts --strict`) run once, by the orchestrator, in O7.
+Workers never run the full gates (`backend-verify`, `frontend-verify`, `bun run check:security`,
+`bun scripts/check-parity.ts --strict`). The orchestrator runs them as the O7 baseline. The
+final verify is `branch-finish` §2 in O8, on the approved commit.
