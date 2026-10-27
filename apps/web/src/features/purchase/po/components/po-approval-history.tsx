@@ -9,7 +9,7 @@ export function PurchaseOrderApprovalHistory({ po }: { po: ResponsePurchaseOrder
     return (
         <Card className="rounded-md border-border shadow-none">
             <CardHeader>
-                <CardTitle className="text-sm font-bold">Riwayat Approval</CardTitle>
+                <CardTitle className="text-sm font-bold">Riwayat Persetujuan</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
                 {po.approvals.map((approval) => (

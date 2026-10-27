@@ -16,7 +16,7 @@ export function PurchaseOrderViewModeToggle({
     onModeChange: (mode: PurchaseOrderViewMode) => void;
 }) {
     return (
-        <div role="group" aria-label="Tampilan daftar Purchase Order" className="inline-flex w-fit gap-1 rounded-md border border-border bg-card p-1">
+        <div role="group" aria-label="Tampilan daftar Pesanan Pembelian (PO)" className="inline-flex w-fit gap-1 rounded-md border border-border bg-card p-1">
             {OPTIONS.map((option) => {
                 const active = mode === option.value;
                 const Icon = option.icon;

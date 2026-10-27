@@ -49,7 +49,7 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
     <div className="flex flex-col gap-5">
       <Card className="rounded-md border-border shadow-none">
         <CardHeader>
-          <CardTitle className="text-lg font-bold uppercase">Purchase Order</CardTitle>
+          <CardTitle className="text-lg font-bold uppercase">Pesanan Pembelian (PO)</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {fields.map(([label, value]) => (

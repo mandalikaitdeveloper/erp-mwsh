@@ -104,13 +104,13 @@ export function RmCandidatesList({
                     ) : isError ? (
                         <div className="flex flex-col items-center gap-2 py-6 text-center">
                             <AlertTriangle className="h-8 w-8 text-destructive" aria-hidden />
-                            <p className="text-sm font-semibold">Gagal memuat RM candidates</p>
+                            <p className="text-sm font-semibold">Gagal memuat Kebutuhan dari WO</p>
                             <Button variant="outline" size="sm" onClick={() => refetch()}>Coba lagi</Button>
                         </div>
                     ) : candidates.length === 0 ? (
                         <div className="flex flex-col items-center gap-2 py-6 text-center">
                             <PackageSearch className="h-8 w-8 text-muted-foreground" aria-hidden />
-                            <p className="text-sm text-muted-foreground">Tidak ada RM yang perlu di-order bulan ini.</p>
+                            <p className="text-sm text-muted-foreground">Tidak ada bahan baku yang perlu dipesan bulan ini.</p>
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
@@ -120,8 +120,8 @@ export function RmCandidatesList({
                                         <Search className="h-4 w-4 text-muted-foreground" />
                                     </InputGroupAddon>
                                     <InputGroupInput
-                                        placeholder="Cari RM, barcode, atau supplier..."
-                                        aria-label="Cari kandidat"
+                                        placeholder="Cari bahan baku, barcode, atau supplier..."
+                                        aria-label="Cari kebutuhan dari WO"
                                         value={search}
                                         className="h-9 text-xs font-medium"
                                         onChange={(e) => { setSearch(e.target.value); setPage(1); }}

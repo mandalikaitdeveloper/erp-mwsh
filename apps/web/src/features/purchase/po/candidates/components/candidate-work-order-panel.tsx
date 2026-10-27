@@ -72,7 +72,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
         if (!workOrder) return;
         try {
             await approve.mutateAsync({ rmSlug, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month, year } });
-            setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk RM ini." });
+            setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk bahan baku ini." });
         } catch (error) {
             setError({ message: conflictMessage(error, "Gagal menyetujui Work Order") });
         }

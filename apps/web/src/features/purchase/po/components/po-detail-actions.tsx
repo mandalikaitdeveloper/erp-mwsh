@@ -176,7 +176,7 @@ export function PurchaseOrderDetailActions({
                 <ConfirmDialog
                     trigger={<button ref={deleteTriggerRef} className="sr-only" aria-hidden tabIndex={-1} />}
                     title="Hapus Draf"
-                    description="Draft purchase order ini akan dihapus dan tidak dapat dikembalikan."
+                    description="Draf PO ini akan dihapus dan tidak dapat dikembalikan."
                     confirmLabel="Ya, Hapus Draf"
                     variant="destructive"
                     isPending={isDeletePending}

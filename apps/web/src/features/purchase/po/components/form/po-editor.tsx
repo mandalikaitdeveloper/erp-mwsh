@@ -238,7 +238,7 @@ export function PurchaseOrderEditor({
                     body: payload,
                 })
                 : await create.mutateAsync(payload);
-            setNotification({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
+            setNotification({ title: "Pesanan Pembelian (PO)", message: "Draf PO berhasil disimpan" });
             onSaved?.(saved);
         } catch (error) {
             if (error instanceof ApiClientError && error.status === 409) {
@@ -303,7 +303,7 @@ export function PurchaseOrderEditor({
                             <div><DatePickerForm name="expected_delivery_date" control={form.control} label="Perkiraan Pengiriman" placeholder="Pilih tanggal (opsional)" clearable error={form.formState.errors.expected_delivery_date} /></div>
                             <div>
                                 <EnhancedCreatableCombobox name="destination_warehouse_slug" label="Gudang Tujuan" placeholder="Pilih gudang tujuan" options={warehouseOptions} isLoading={warehouseQuery.isLoading} isError={warehouseQuery.isError} refetch={warehouseQuery.refetch} allowCreate={false} required />
-                                <p className="mt-1 text-[10px] text-muted-foreground">Wajib diisi untuk menyimpan Draft PO. Gudang FG hanya tersedia bila semua item Kertas Tester (punya FG pasangan).</p>
+                                <p className="mt-1 text-[10px] text-muted-foreground">Wajib diisi untuk menyimpan Draf PO. Gudang FG hanya tersedia bila semua item Kertas Tester (punya FG pasangan).</p>
                             </div>
                         </div>
 
@@ -336,7 +336,7 @@ export function PurchaseOrderEditor({
 
                 <div className="flex items-center justify-end gap-2">
                     <Button type="submit" className="bg-success text-success-foreground hover:bg-success/90" disabled={create.isPending || replace.isPending || conflict}>
-                        {create.isPending || replace.isPending ? "Menyimpan..." : initial ? "Simpan Perubahan" : "Simpan Draft"}
+                        {create.isPending || replace.isPending ? "Menyimpan..." : initial ? "Simpan Perubahan" : "Simpan Draf"}
                     </Button>
                 </div>
             </PoCorrectionProvider>

@@ -22,7 +22,7 @@ export function useSupplierRmSubmitGuard(
             const index = fields.findIndex((field) => field.id === lineId);
             form.setError(`items.${index}.rm_slug`, {
                 type: "supplier-rm-query",
-                message: "Tunggu daftar RM supplier selesai dimuat sebelum menyimpan.",
+                message: "Tunggu daftar bahan baku supplier selesai dimuat sebelum menyimpan.",
             });
         }
         return true;

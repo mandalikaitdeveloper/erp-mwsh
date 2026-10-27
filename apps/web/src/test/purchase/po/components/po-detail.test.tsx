@@ -167,7 +167,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.getByText(/PO-202608-0001/i)).toBeDefined();
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
-        expect(screen.getByText("Approval Disetujui")).toBeDefined();
+        expect(screen.getByText("Disetujui")).toBeDefined();
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
@@ -240,7 +240,7 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Cancelled At")).toBeDefined();
         expect(screen.getAllByText("-")).toHaveLength(1);
         expect(screen.queryByText("Baris PO")).toBeNull();
-        expect(screen.queryByText("Receipt History")).toBeNull();
+        expect(screen.queryByText("Riwayat Penerimaan")).toBeNull();
         expect(screen.queryByText("Riwayat")).toBeNull();
         expect(screen.queryByRole("button", { name: /cetak pdf/i })).toBeNull();
     });
@@ -262,8 +262,8 @@ describe("PurchaseOrderDetail", () => {
         };
         render(<PurchaseOrderDetail po={coveredPo} />, { wrapper });
 
-        const table = screen.getByRole("table", { name: "Rincian baris Purchase Order" });
-        expect(within(table).getByRole("columnheader", { name: "Missing" })).toBeDefined();
+        const table = screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" });
+        expect(within(table).getByRole("columnheader", { name: "Qty Kurang" })).toBeDefined();
 
         const rows = within(table).getAllByRole("row");
         expect(within(rows[1]).getByText("770")).toBeDefined();
@@ -282,7 +282,7 @@ describe("PurchaseOrderDetail", () => {
         };
         render(<PurchaseOrderDetail po={mixedArrivalPo} />, { wrapper });
 
-        const table = screen.getByRole("table", { name: "Rincian baris Purchase Order" });
+        const table = screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" });
         expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
         expect(within(table).getByText("18/8/2026")).toBeDefined();
         expect(within(table).getByText("-")).toBeDefined();
@@ -319,11 +319,11 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Subtotal IDR")).toBeDefined();
         expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
 
-        const rows = within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getAllByRole("row");
+        const rows = within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
         expect(within(footer).getByText("Total kas keluar")).toBeDefined();
-        expect(within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getByText("Tagihan supplier")).toBeDefined();
+        expect(within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
@@ -349,11 +349,11 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.queryByText("Total IDR")).toBeNull();
         expect(screen.queryByText("Subtotal IDR")).toBeNull();
 
-        const rows = within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getAllByRole("row");
+        const rows = within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getAllByRole("row");
         const footer = rows[rows.length - 1];
         const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
         expect(within(footer).getByText("Total kas keluar")).toBeDefined();
-        expect(within(screen.getByRole("table", { name: "Rincian baris Purchase Order" })).getByText("Tagihan supplier")).toBeDefined();
+        expect(within(screen.getByRole("table", { name: "Rincian baris Pesanan Pembelian (PO)" })).getByText("Tagihan supplier")).toBeDefined();
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("2");
@@ -459,12 +459,12 @@ describe("PurchaseOrderDetail", () => {
 
     test("renders public receipt history fields without stock movement internals", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(screen.getByText("Receipt History")).toBeDefined();
+        expect(screen.getByText("Riwayat Penerimaan")).toBeDefined();
         expect(screen.getByText("RCV-202608-0001")).toBeDefined();
         expect(screen.getByText(/Gudang RM/i)).toBeDefined();
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
         expect(screen.getByText(/5 KG/i)).toBeDefined();
-        expect(screen.getByText(/Missing QTY: 2 KG/i)).toBeDefined();
+        expect(screen.getByText(/Qty Kurang: 2 KG/i)).toBeDefined();
         expect(screen.getByText(/Kelebihan kirim supplier/i)).toBeDefined();
         expect(screen.getAllByText(/receiver@test.local/i).length).toBeGreaterThan(0);
         expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
@@ -476,7 +476,7 @@ describe("PurchaseOrderDetail", () => {
         const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.getByRole("button", { name: "Terima Barang" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Catat Penerimaan" })).toBeNull();
-        expect(screen.getByRole("button", { name: "Reverse receipt line RM A" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Batalkan penerimaan RM A" })).toBeDefined();
 
         heldPermissions.delete("qc:incoming:create");
         rerender(<PurchaseOrderDetail po={po} />);
@@ -487,7 +487,7 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.delete("purchase:po:local:reverse");
         rerender(<PurchaseOrderDetail po={po} />);
         expect(screen.queryByRole("button", { name: "Terima Barang" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Reverse receipt line RM A" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Batalkan penerimaan RM A" })).toBeNull();
     });
 
     test("opens arrival and reversal dialogs from detail actions", async () => {
@@ -503,8 +503,8 @@ describe("PurchaseOrderDetail", () => {
         fireEvent.keyDown(document, { key: "Escape" });
         await waitFor(() => expect(screen.queryByText(/Kedatangan belum menambah stok/i)).toBeNull());
 
-        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line RM A" }));
-        expect(await screen.findByText(/Reversal selalu penuh/i)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan penerimaan RM A" }));
+        expect(await screen.findByText(/Pembatalan penerimaan selalu penuh/i)).toBeDefined();
     });
 
     test("opens the amend dialog with a stale-version-capable submit", async () => {

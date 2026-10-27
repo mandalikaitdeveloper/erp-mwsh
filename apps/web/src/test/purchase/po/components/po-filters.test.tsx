@@ -91,9 +91,9 @@ describe("PurchaseOrderFilters", () => {
 
     test("keeps search inline and describes the document scope", () => {
         render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(screen.getByRole("textbox", { name: /cari purchase order/i })).toBeDefined();
+        expect(screen.getByRole("textbox", { name: /cari pesanan pembelian/i })).toBeDefined();
         expect(screen.getByRole("button", { name: /filter/i })).toBeDefined();
-        expect(screen.getByText(/status: ordered/i)).toBeDefined();
+        expect(screen.getByText(/status: dipesan/i)).toBeDefined();
     });
 
     test("applying deferred filters never touches a status control in lifecycle mode", () => {
@@ -206,11 +206,11 @@ describe("PurchaseOrderFilters", () => {
 
     test("scope label follows the list mode", () => {
         const { unmount } = render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(screen.getByText(/status: ordered/i)).toBeDefined();
+        expect(screen.getByText(/status: dipesan/i)).toBeDefined();
         unmount();
 
         render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
-        expect(screen.getByText(/hanya draft/i)).toBeDefined();
-        expect(screen.queryByText(/status: ordered/i)).toBeNull();
+        expect(screen.getByText(/hanya draf/i)).toBeDefined();
+        expect(screen.queryByText(/status: dipesan/i)).toBeNull();
     });
 });

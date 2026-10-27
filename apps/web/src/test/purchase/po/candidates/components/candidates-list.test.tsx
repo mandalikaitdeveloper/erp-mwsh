@@ -47,9 +47,9 @@ describe("RmCandidatesList", () => {
         render(<StaticPanel row={draftCandidate} />, { wrapper: Wrapper });
         expect(screen.getByText("DRAFT")).toBeDefined();
     });
-    test("calls fragrance endpoint", async () => { apiFetchMock.mockResolvedValueOnce([]); render(<Panel />, { wrapper: Wrapper }); await screen.findByText(/tidak ada rm/i); expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance", { searchParams: { month: 8, year: 2026 } }); });
+    test("calls fragrance endpoint", async () => { apiFetchMock.mockResolvedValueOnce([]); render(<Panel />, { wrapper: Wrapper }); await screen.findByText(/tidak ada bahan baku/i); expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance", { searchParams: { month: 8, year: 2026 } }); });
     test("renders error retry", async () => { apiFetchMock.mockRejectedValueOnce(new Error("network")); render(<Panel />, { wrapper: Wrapper }); expect(await screen.findByRole("button", { name: /coba lagi/i })).toBeDefined(); });
-    test("renders title, subtitle, and explicit empty state", async () => { apiFetchMock.mockResolvedValueOnce([]); render(<Panel />, { wrapper: Wrapper }); expect(screen.getByRole("heading", { name: "RM Fragrance Perlu Diorder" })).toBeDefined(); expect(screen.getByText("RM fragrance dengan Work Order disetujui periode berjalan.")).toBeDefined(); expect(await screen.findByText(/tidak ada rm/i)).toBeDefined(); });
+    test("renders title, subtitle, and explicit empty state", async () => { apiFetchMock.mockResolvedValueOnce([]); render(<Panel />, { wrapper: Wrapper }); expect(screen.getByRole("heading", { name: "RM Fragrance Perlu Diorder" })).toBeDefined(); expect(screen.getByText("RM fragrance dengan Work Order disetujui periode berjalan.")).toBeDefined(); expect(await screen.findByText(/tidak ada bahan baku/i)).toBeDefined(); });
     test("labels each row detail action", async () => { apiFetchMock.mockResolvedValueOnce([candidate]); render(<Panel />, { wrapper: Wrapper }); expect(await screen.findByRole("button", { name: "Detail RM A" })).toBeDefined(); });
     test("fragrance detail uses scoped comparison", async () => {
         apiFetchMock
@@ -180,7 +180,7 @@ describe("RmCandidatesList", () => {
         const second = { ...candidate, rm_slug: "rm-b", rm_code: "RM-B", rm_name: "RM B", supplier_name: "Supplier B", work_order_quantity: 10 };
         render(<StaticPanel rows={[candidate, second]} />, { wrapper: Wrapper });
         expect(screen.getByText("RM B")).toBeDefined();
-        fireEvent.change(screen.getByRole("textbox", { name: "Cari kandidat" }), { target: { value: "supplier b" } });
+        fireEvent.change(screen.getByRole("textbox", { name: "Cari kebutuhan dari WO" }), { target: { value: "supplier b" } });
         expect(screen.queryByText("RM A")).toBeNull();
         expect(screen.getByText("RM B")).toBeDefined();
         expect(screen.getByText(/Akumulasi 1 dari 2 kandidat/)).toBeDefined();

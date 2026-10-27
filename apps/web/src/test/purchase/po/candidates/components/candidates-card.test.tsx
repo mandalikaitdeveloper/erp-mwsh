@@ -51,7 +51,7 @@ describe("PurchaseOrderCandidatesCard", () => {
         fireEvent.click(button);
         expect(openSpy).toHaveBeenCalledTimes(1);
         expect(popup.opener).toBeNull();
-        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Kandidat RM Work Order - General Local"));
+        expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Kebutuhan dari WO - Lokal"));
         expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("RM A"));
         expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Agustus 2026"));
         openSpy.mockRestore();
@@ -85,7 +85,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             <PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />,
             { wrapper },
         );
-        await screen.findByText(/tidak ada rm/i);
+        await screen.findByText(/tidak ada bahan baku/i);
         expect(screen.getByRole("button", { name: /cetak \/ pdf/i })).toHaveProperty("disabled", true);
     });
 
@@ -116,7 +116,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             <PurchaseOrderCandidatesCard category="LOCAL" period={undefined} onPeriodChange={vi.fn()} />,
             { wrapper },
         );
-        expect(await screen.findByText(/tidak ada rm/i)).toBeDefined();
+        expect(await screen.findByText(/tidak ada bahan baku/i)).toBeDefined();
     });
 
     test("renders error state with retry", async () => {
@@ -150,7 +150,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             await recovered;
             await new Promise<void>(resolve => notifyManager.schedule(resolve));
         });
-        expect(screen.getByText(/tidak ada rm/i)).toBeDefined();
+        expect(screen.getByText(/tidak ada bahan baku/i)).toBeDefined();
         expect(apiFetchMock).toHaveBeenCalledTimes(2);
     });
 
@@ -160,7 +160,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             <PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 3, year: 2025 }} onPeriodChange={vi.fn()} />,
             { wrapper },
         );
-        await screen.findByText(/tidak ada rm/i);
+        await screen.findByText(/tidak ada bahan baku/i);
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/candidates/general/local",
             expect.objectContaining({ searchParams: { month: 3, year: 2025 } }),

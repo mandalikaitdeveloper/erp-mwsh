@@ -56,7 +56,7 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
                     <dd className="font-mono text-sm font-bold text-foreground">{po.ordered_qty}</dd>
                 </div>
                 <div className="rounded-md border border-border bg-muted/40 p-2">
-                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Terima</dt>
+                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Diterima</dt>
                     <dd className="font-mono text-sm font-bold text-foreground">{po.net_received_qty}</dd>
                 </div>
                 <div className="rounded-md border border-info/25 bg-info/10 p-2">

@@ -113,7 +113,7 @@ describe("PurchaseOrderListPage", () => {
 
     test("AC3: tab Draf renders WO card and hides view mode toggle", async () => {
         renderList({ category: "LOCAL", status: "DRAFT" });
-        expect(screen.getByText(/kandidat rm work order/i)).toBeDefined();
+        expect(screen.getByText(/kebutuhan dari wo/i)).toBeDefined();
         // View mode toggle should not be present
         expect(screen.queryByRole("button", { name: /per po/i })).toBeNull();
         expect(screen.queryByRole("button", { name: /per item/i })).toBeNull();
@@ -121,7 +121,7 @@ describe("PurchaseOrderListPage", () => {
 
     test("AC3: lifecycle tab renders view mode toggle and hides WO card", async () => {
         renderList({ category: "LOCAL", status: "ORDERED" });
-        expect(screen.queryByText(/kandidat rm work order/i)).toBeNull();
+        expect(screen.queryByText(/kebutuhan dari wo/i)).toBeNull();
         // View mode toggle should be present
         expect(screen.getByRole("button", { name: /per po/i })).toBeDefined();
     });

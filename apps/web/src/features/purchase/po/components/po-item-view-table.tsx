@@ -90,16 +90,16 @@ export function PurchaseOrderItemViewTable({
                     </div>
                 ),
             },
-            { id: "ordered_qty", header: "Order", cell: ({ row }) => qty(row.original.line.ordered_qty) },
-            { id: "net_received_qty", header: "Terima", cell: ({ row }) => qty(row.original.line.net_received_qty) },
-            { id: "missing_qty", header: "Missing", cell: ({ row }) => qty(row.original.line.missing_qty) },
-            { id: "cancelled_qty", header: "Batal", cell: ({ row }) => qty(row.original.line.cancelled_qty) },
+            { id: "ordered_qty", header: "Pesan", cell: ({ row }) => qty(row.original.line.ordered_qty) },
+            { id: "net_received_qty", header: "Diterima", cell: ({ row }) => qty(row.original.line.net_received_qty) },
+            { id: "missing_qty", header: "Qty Kurang", cell: ({ row }) => qty(row.original.line.missing_qty) },
+            { id: "cancelled_qty", header: "Dibatalkan", cell: ({ row }) => qty(row.original.line.cancelled_qty) },
             { id: "open_qty", header: "Open", cell: ({ row }) => qty(row.original.line.open_qty, "text-info") },
             // QC custody and supplier remainder stay separate: sampling does not reopen supplier quantity.
-            { id: "in_qc_qty", header: "Dalam QC", cell: ({ row }) => row.original.line.qc ? qty(row.original.line.qc.in_qc_qty) : <span className="text-xs text-muted-foreground">—</span> },
+            { id: "in_qc_qty", header: "Sedang Diperiksa", cell: ({ row }) => row.original.line.qc ? qty(row.original.line.qc.in_qc_qty) : <span className="text-xs text-muted-foreground">—</span> },
             {
                 id: "supplier_open_qty",
-                header: "Sisa Supplier",
+                header: "Belum Dikirim",
                 cell: ({ row }) => qty(row.original.line.qc?.supplier_open_qty ?? row.original.line.open_qty, "text-info"),
             },
             {
@@ -111,7 +111,7 @@ export function PurchaseOrderItemViewTable({
             },
             {
                 id: "line_total",
-                header: "Total Line",
+                header: "Total Baris",
                 cell: ({ row }) => (
                     <div>
                         <span className="font-mono text-sm font-bold text-foreground">{formatCurrencyAmount(row.original.line.line_total, row.original.po.currency)}</span>
@@ -123,7 +123,7 @@ export function PurchaseOrderItemViewTable({
             },
             {
                 id: "eta",
-                header: "ETA",
+                header: "Estimasi Tiba",
                 cell: ({ row }) => (
                     <span className="text-[9px] font-semibold text-muted-foreground">
                         {formatDate(row.original.line.estimated_arrival_date)}

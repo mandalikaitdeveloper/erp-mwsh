@@ -29,7 +29,7 @@ import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabil
 export { PurchaseOrderDetailPage } from "./po-detail-page";
 
 export function PurchaseOrderEmptyState({
-    title = "Belum ada Purchase Order",
+    title = "Belum ada Pesanan Pembelian (PO)",
     hint = "Buat PO baru atau sesuaikan filter.",
 }: { title?: string; hint?: string } = {}) {
     return (
@@ -289,7 +289,7 @@ function PurchaseOrderInfiniteDocumentList({
     if (rows.length === 0) {
         return (
             <PurchaseOrderEmptyState
-                title={scope === "draft" ? "Belum ada draft atau PO menunggu approval" : `Belum ada Purchase Order berstatus ${status}`}
+                title={scope === "draft" ? "Belum ada draft atau PO menunggu approval" : `Belum ada Pesanan Pembelian (PO) berstatus ${status}`}
                 hint="Buat draft PO baru atau sesuaikan filter."
             />
         );

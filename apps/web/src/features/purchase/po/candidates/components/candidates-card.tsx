@@ -48,8 +48,8 @@ export function PurchaseOrderCandidatesCard({
     return (
         <RmCandidatesList
             scope={category}
-            title="Kandidat RM Work Order"
-            subtitle={printBlocked ? "Pop-up diblokir browser. Izinkan pop-up untuk mencetak laporan." : "RM dengan Work Order disetujui pada periode terpilih yang dapat ditambahkan ke Draft kategori ini."}
+            title="Kebutuhan dari WO"
+            subtitle={printBlocked ? "Pop-up diblokir browser. Izinkan pop-up untuk mencetak laporan." : "Bahan baku dengan WO disetujui pada periode terpilih yang dapat ditambahkan ke draf kategori ini."}
             headerAction={
                 <div className="flex shrink-0 items-center gap-2">
                     <MonthPicker

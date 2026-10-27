@@ -45,7 +45,7 @@ export function PurchaseOrderEditorDrawer({
                         </div>
                         <div>
                             <SheetTitle className="text-base font-bold text-foreground">
-                                {editing ? "Edit Purchase Order" : "Buat Purchase Order"}
+                                {editing ? "Ubah Draf" : "Buat Pesanan Pembelian (PO)"}
                             </SheetTitle>
                             <SheetDescription className="text-[11px] text-muted-foreground">
                                 {editing ? "Perbarui draft PO tanpa pindah halaman." : "Lengkapi PO baru tanpa pindah halaman."}
