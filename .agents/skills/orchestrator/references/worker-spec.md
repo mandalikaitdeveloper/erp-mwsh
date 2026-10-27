@@ -4,7 +4,7 @@ One text block per launch. Write it to a file in the session scratch directory a
 with `transports.md`. Copy task IDs, skills, rules, files, and commands from the plan. Never
 write them from memory.
 Run merges and fast-forwards in the orchestrator before the launch. A spec never asks a worker
-for `git merge`: it is not in `CLAUDE_WORKER_TOOLS` (L054).
+for `git merge`: it is not in `CLAUDE_WORKER_TOOLS` (L056).
 
 ## Template
 

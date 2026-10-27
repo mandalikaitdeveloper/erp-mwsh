@@ -1,4 +1,4 @@
-# L054 — Orchestrator runs git branch steps
+# L056 — Orchestrator runs git branch steps
 
 Date: 2026-10-27 · Area: process · Source: execution · Status: active
 Keywords: worker, spec, git, merge, permission, allowedTools, claude

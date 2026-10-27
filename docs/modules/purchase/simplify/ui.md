@@ -18,16 +18,23 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 
 ## Sidebar
 
+The sidebar follows the flat groups of PR #175 (sidebar regroup) on `main` (user decision 2026-10-27,
+at the merge of `main`). This change only removes the "Panduan Purchase" link, because
+`/purchase/docs` is removed. The other Purchasing links stay; the old category URLs redirect to
+`/purchase/po` (BR4).
+
 ```text
-Pembelian
-├─ Pesanan Pembelian (PO)   /purchase/po
-├─ Persetujuan PO           /purchase/po/approvals
-├─ Draf Terhapus            /purchase/po/deleted-drafts
-└─ Jenis Biaya              /master/charge-category
+Purchasing
+├─ Approval PO        /purchase/po/approvals
+├─ Purchase Draft ▸   /purchase/draft/{fragrance,import,local} → redirect
+├─ Purchase Order ▸   /purchase/po/{fragrance,import,local}    → redirect
+└─ Draft Logs         /purchase/po/deleted-drafts
+Data master
+└─ Jenis Biaya PO     /master/charge-category
 ```
 
-Before: 4 groups, 9 leaves. After: 4 leaves.
-
+Status: implemented (link removal only). The menu labels in this tree keep the `main` text; the
+terms table below applies to the Purchase screens, not to the sidebar.
 ## Wireframes
 
 ### List `/purchase/po`
@@ -67,8 +74,7 @@ One term per meaning on every Purchase screen, print, and toast. Code identifier
 
 | Old text | New text |
 |---|---|
-| Purchase (menu group) | Pembelian |
-| Purchase Order, Purchase Draft | Pesanan Pembelian (PO) |
+| Purchase Order, Purchase Draft (page titles) | Pesanan Pembelian (PO) |
 | Draft Logs, Riwayat Draft PO Terhapus | Draf Terhapus |
 | Approval PO, Approval Purchase Order | Persetujuan PO |
 | Import, Local | Impor, Lokal |

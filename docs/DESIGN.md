@@ -296,6 +296,16 @@ Aturan:
 - **DS-L04** Elemen topbar yang tidak esensial disembunyikan di layar kecil.
 - **DS-L05** Tidak boleh ada horizontal scroll pada level halaman; tabel lebar
   di-scroll di dalam containernya sendiri.
+- **DS-L06** Grup sidebar mengikuti urutan alur kerja: Dashboard (tanpa
+  label) → Data master → PPIC → Purchasing → QC Incoming → Inventory →
+  Outlet and Sales → Administrasi. Menu baru masuk ke grup langkah alur
+  kerjanya. Halaman akun sendiri (Profil Saya, Daftar Alamat) ada di menu
+  profil (avatar sidebar dan topbar), bukan di grup sidebar. Daftar
+  referensi yang dipakai lintas alur masuk `Data master`. Maksimal satu
+  level cabang di bawah label grup. Label grup memakai nama yang dikenal
+  user, bukan label abstrak seperti "Core" atau "System". Sumber: `apps/web/src/components/layout/sidebar.config.ts`;
+  urutan grup dan batas kedalaman dicek di
+  `apps/web/src/test/layout/sidebar.permissions.test.ts`.
 
 ## Elevation & Depth
 

@@ -40,5 +40,5 @@ If a control or a message changes after that commit, mark the case
 | U-06 | A1 | Open an ORDERED PO | Header: "Terima Barang", "Ubah PO"; "⋯" holds "Cetak PDF", "Batalkan Sisa" (AC5, BR5) | Not run |
 | U-07 | A2 | Open the same PO | No write action shows | Not run |
 | U-08 | A1 | Read every Purchase screen and the PO print | No old term from ui.md#terms remains (AC6) | Not run |
-| U-09 | A3 | Read the sidebar | "Pembelian" → "Persetujuan PO" only | Not run |
+| U-09 | A3 | Read the sidebar | Group "Purchasing" shows "Approval PO" only; no "Panduan Purchase" | Not run |
 | U-10 | A1 | Open `/purchase/discrepancy` and `/purchase/docs` | Not found page (AC7) | Not run |

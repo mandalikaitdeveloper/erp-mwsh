@@ -112,7 +112,7 @@ Out of scope:
 | AC4 | Given a long list, when the user scrolls to the end, then the next page loads and only visible rows render. | logic test + visual |
 | AC5 | Given an ORDERED PO and all keys, then the header shows "Terima Barang" and "Ubah PO", and "⋯" holds "Cetak PDF" and "Batalkan Sisa". | UI test |
 | AC6 | Each term in [ui.md](ui.md#terms) replaces its old label on every Purchase screen. | grep in `frontend-verify` + visual |
-| AC7 | `GET /api/app/purchase/discrepancy` returns 404; the sidebar has no "Panduan Purchase". | route test |
+| AC7 | `GET /api/app/purchase/discrepancy` returns 404; the sidebar has no "Panduan Purchase" link. Sidebar labels follow `main` (PR #175). | route test + sidebar test |
 | AC8 | The full API and web suites pass; no purchase test changes its assertions except removed legacy tests and translated messages. | gates |
 
 ## Abuse cases
