@@ -50,22 +50,22 @@ describe("collapsed sidebar navigation", () => {
         state.location = { pathname: "/forecast", search: { horizon, start_year: 2020, start_month: 1 } };
         state.permissions = [PERMISSIONS.forecastRecipe.read];
         render(<SidebarNav />);
-        fireEvent.click(screen.getByRole("button", { name: /^Forecast$/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Forecast FG$/ }));
         expect(screen.getByRole("link", { name: "Resep (BOM)" }).getAttribute("href")).toBe(`/forecast/recipe?horizon=${horizon}`);
     });
     it("does not forward an invalid Forecast horizon", () => {
         state.location = { pathname: "/forecast/others", search: { horizon: 13 } };
         state.permissions = [PERMISSIONS.forecastRecipe.read];
         render(<SidebarNav />);
-        fireEvent.click(screen.getByRole("button", { name: /^Forecast$/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Forecast FG$/ }));
         expect(screen.getByRole("link", { name: "Resep (BOM)" }).getAttribute("href")).toBe("/forecast/recipe");
     });
     it("opens nested navigation filtered by permission and closes after choosing a link", () => {
         const onNavigate = vi.fn();
         render(<SidebarNav collapsed onNavigate={onNavigate} />);
-        fireEvent.click(screen.getByRole("button", { name: "Inventory" }));
-        expect(screen.getByRole("dialog")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Bahan Baku (RM)" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Produk Jadi (FG)" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
         expect(screen.queryByText("Bahan Baku (RM)")).toBeNull();
         expect(screen.getByText("Stok FG")).toBeTruthy();
         expect(screen.queryByText("Import Stok FG")).toBeNull();
@@ -76,7 +76,7 @@ describe("collapsed sidebar navigation", () => {
 
     it("closes the flyout with Escape and returns focus to its trigger", async () => {
         render(<SidebarNav collapsed />);
-        const trigger = screen.getByRole("button", { name: "Inventory" });
+        const trigger = screen.getByRole("button", { name: "Produk Jadi (FG)" });
         fireEvent.click(trigger);
         fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
         expect(screen.queryByRole("dialog")).toBeNull();

@@ -9,8 +9,6 @@ import {
   TruckElectric,
   Store,
   History,
-  MapPin,
-  User,
   ClipboardList,
   PackageSearch,
   FileEdit,
@@ -21,13 +19,21 @@ import {
   RadioTower,
   ShieldCheck,
   PlugZap,
-  ShoppingCart,
   BookOpen,
   CheckCircle2,
   type LucideIcon,
   Logs,
   Receipt,
   FileText,
+  Tags,
+  Factory,
+  Coins,
+  ClipboardCheck,
+  HandHelping,
+  Container,
+  PackageMinus,
+  PackageOpen,
+  ShoppingBag,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
@@ -70,97 +76,15 @@ export type SidebarGroupConfig = {
  */
 export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   {
-    label: "Core",
+    items: [{ title: "Dashboard", url: "/", icon: Home }],
+  },
+  {
+    label: "Data master",
     items: [
-      { title: "Dashboard", url: "/", icon: Home },
-      {
-        title: "Gudang",
-        url: "/warehouse",
-        icon: Warehouse,
-        perm: PERMISSIONS.warehouse.read,
-      },
-      {
-        title: "Toko / Outlet",
-        icon: Store,
-        // Branch shows for any outlet permission; the children do not
-        // require the master outlet:read key (per spec).
-        perm: [
-          PERMISSIONS.outlet.read,
-          PERMISSIONS.outlet.salesRead,
-          PERMISSIONS.outlet.bardatRead,
-          PERMISSIONS.outlet.salesUpload,
-          PERMISSIONS.outlet.bardatUpload,
-          PERMISSIONS.outlet.stockRead,
-        ],
-        items: [
-          {
-            title: "Daftar Outlet",
-            url: "/outlet",
-            icon: Store,
-            perm: PERMISSIONS.outlet.read,
-          },
-          {
-            title: "Stok Outlet",
-            url: "/outlet/stock",
-            icon: Boxes,
-            perm: PERMISSIONS.outlet.stockRead,
-          },
-          {
-            title: "Sales",
-            icon: TrendingUp,
-            perm: [
-              PERMISSIONS.outlet.salesRead,
-              PERMISSIONS.outlet.salesUpload,
-            ],
-            items: [
-              {
-                title: "Sales Outlet",
-                url: "/outlet/sales",
-                icon: ClipboardList,
-                perm: PERMISSIONS.outlet.salesRead,
-              },
-              {
-                title: "Safety Stock Sales",
-                url: "/outlet/sales/safety-stock",
-                icon: PackageSearch,
-                perm: PERMISSIONS.outlet.salesRead,
-              },
-              {
-                title: "Upload Sales",
-                url: "/outlet/sales/upload",
-                icon: Upload,
-                perm: PERMISSIONS.outlet.salesUpload,
-              },
-            ],
-          },
-          {
-            title: "Barang Datang",
-            icon: TruckElectric,
-            perm: [
-              PERMISSIONS.outlet.bardatRead,
-              PERMISSIONS.outlet.bardatUpload,
-            ],
-            items: [
-              {
-                title: "Barang Datang (BARDAT)",
-                url: "/outlet/bardat",
-                icon: ClipboardList,
-                perm: PERMISSIONS.outlet.bardatRead,
-              },
-              {
-                title: "Upload BARDAT",
-                url: "/outlet/bardat/upload",
-                icon: Upload,
-                perm: PERMISSIONS.outlet.bardatUpload,
-              },
-            ],
-          },
-        ],
-      },
       {
         title: "Daftar Produk",
         url: "/inventory/fg",
-        icon: ClipboardList,
+        icon: Tags,
         perm: PERMISSIONS.inventory.fgRead,
       },
       {
@@ -169,182 +93,57 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: Recycle,
         perm: PERMISSIONS.inventory.rmRead,
       },
-    ],
-  },
-  {
-    label: "Inventory",
-    items: [
       {
-        title: "Inventory",
-        icon: Boxes,
-        // Real registry keys only — the legacy inventory:view key never
-        // existed in the BE registry, so gating on it hid this group
-        // from users who actually hold fg/rm read access.
-        perm: [
-          PERMISSIONS.inventory.fgRead,
-          PERMISSIONS.inventory.rmRead,
-          PERMISSIONS.inventory.fgStockRead,
-          PERMISSIONS.inventory.rmStockRead,
-          PERMISSIONS.inventory.fgIssuanceRead,
-          PERMISSIONS.inventory.rmIssuanceRead,
-          PERMISSIONS.inventory.issuanceChannelManage,
-        ],
+        title: "Gudang",
+        url: "/warehouse",
+        icon: Warehouse,
+        perm: PERMISSIONS.warehouse.read,
+      },
+      {
+        title: "Daftar Outlet",
+        url: "/outlet",
+        icon: Store,
+        perm: PERMISSIONS.outlet.read,
+      },
+      {
+        title: "Suppliers",
+        icon: Factory,
+        perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
         items: [
           {
-            title: "Produk Jadi (FG)",
-            icon: Boxes,
-            perm: [
-              PERMISSIONS.inventory.fgRead,
-              PERMISSIONS.inventory.fgStockRead,
-            ],
-            items: [
-              { label: "Monitoring" },
-              {
-                title: "Stok FG",
-                url: "/inventory/fg/stock",
-                icon: Warehouse,
-                perm: PERMISSIONS.inventory.fgStockRead,
-              },
-              {
-                title: "Summary Stok FG",
-                url: "/inventory/fg/stock/summary",
-                icon: TrendingUp,
-                perm: PERMISSIONS.inventory.fgStockRead,
-              },
-              {
-                title: "Import Stok FG",
-                url: "/inventory/fg/stock/import",
-                icon: Upload,
-                perm: PERMISSIONS.inventory.fgStockWrite,
-              },
-            ],
+            title: "General",
+            url: "/suppliers",
+            icon: TruckElectric,
+            perm: PERMISSIONS.supplier.read,
           },
           {
-            title: "Bahan Baku (RM)",
-            icon: Recycle,
-            perm: [
-              PERMISSIONS.inventory.rmRead,
-              PERMISSIONS.inventory.rmStockRead,
-            ],
-            items: [
-              { label: "BAHAN BAKU" },
-              {
-                title: "Stok RM",
-                url: "/inventory/rm/stock",
-                icon: Warehouse,
-                perm: PERMISSIONS.inventory.rmStockRead,
-              },
-              {
-                title: "Summary Stok RM",
-                url: "/inventory/rm/stock/summary",
-                icon: TrendingUp,
-                perm: PERMISSIONS.inventory.rmStockRead,
-              },
-              {
-                title: "Import Stok RM",
-                url: "/inventory/rm/stock/import",
-                icon: Upload,
-                perm: PERMISSIONS.inventory.rmStockWrite,
-              },
-            ],
-          },
-          {
-            title: "Satuan UOM",
-            url: "/master/unit",
-            icon: Database,
-            perm: PERMISSIONS.master.unitRead,
-          },
-          // { label: "Monitoring" },
-          // {
-          //   title: "Stok FG",
-          //   icon: Warehouse,
-          //   perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
-          //   items: [
-          //     { label: "PRODUK JADI" },
-          //     {
-          //       title: "Stok FG",
-          //       url: "/inventory/fg/stock",
-          //       icon: Warehouse,
-          //       perm: PERMISSIONS.inventory.fgRead,
-          //     },
-          //     {
-          //       title: "Summary Stok FG",
-          //       url: "/inventory/fg/stock/summary",
-          //       icon: TrendingUp,
-          //       perm: PERMISSIONS.inventory.fgRead,
-          //     },
-          //     {
-          //       title: "Import Stok FG",
-          //       url: "/inventory/fg/stock/import",
-          //       icon: Upload,
-          //       perm: PERMISSIONS.inventory.fgWrite,
-          //     },
-          //   ],
-          // },
-          // {
-          //   title: "Stok RM",
-          //   icon: Warehouse,
-          //   perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
-          //   items: [
-          //     { label: "BAHAN BAKU" },
-          //     {
-          //       title: "Stok RM",
-          //       url: "/inventory/rm/stock",
-          //       icon: Warehouse,
-          //       perm: PERMISSIONS.inventory.rmRead,
-          //     },
-          //     {
-          //       title: "Summary Stok RM",
-          //       url: "/inventory/rm/stock/summary",
-          //       icon: TrendingUp,
-          //       perm: PERMISSIONS.inventory.rmRead,
-          //     },
-          //     {
-          //       title: "Import Stok RM",
-          //       url: "/inventory/rm/stock/import",
-          //       icon: Upload,
-          //       perm: PERMISSIONS.inventory.rmWrite,
-          //     },
-          //   ],
-          // },
-          {
-            title: "Issuance",
-            icon: ClipboardList,
-            perm: [
-              PERMISSIONS.inventory.fgIssuanceRead,
-              PERMISSIONS.inventory.rmIssuanceRead,
-              PERMISSIONS.inventory.issuanceChannelManage,
-            ],
-            items: [
-              {
-                title: "Finished Good",
-                url: "/inventory/issuance/fg",
-                icon: Boxes,
-                perm: PERMISSIONS.inventory.fgIssuanceRead,
-              },
-              {
-                title: "Raw Material",
-                url: "/inventory/issuance/rm",
-                icon: Recycle,
-                perm: PERMISSIONS.inventory.rmIssuanceRead,
-              },
-              {
-                title: "Channel",
-                url: "/inventory/issuance/channels",
-                icon: RadioTower as LucideIcon,
-                perm: PERMISSIONS.inventory.issuanceChannelManage,
-              },
-            ],
+            title: "Fragrance",
+            url: "/suppliers/fragrance",
+            icon: FlaskConical,
+            perm: PERMISSIONS.supplier.fragranceRead,
           },
         ],
       },
+      {
+        title: "Satuan UOM",
+        url: "/master/unit",
+        icon: Database,
+        perm: PERMISSIONS.master.unitRead,
+      },
+      {
+        title: "Jenis Biaya PO",
+        url: "/master/charge-category",
+        icon: Receipt,
+        perm: PERMISSIONS.master.chargeCategoryRead,
+      },
+      { title: "Kurs Valuta", url: "/master/exchange-rate", icon: Coins },
     ],
   },
   {
     label: "PPIC",
     items: [
       {
-        title: "Forecast",
+        title: "Forecast FG",
         icon: TrendingUp,
         perm: [
           PERMISSIONS.forecast.read,
@@ -421,195 +220,343 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           },
         ],
       },
+      {
+        title: "Pengaturan Forecast",
+        url: "/forecast/settings",
+        icon: Settings,
+        perm: PERMISSIONS.forecast.read,
+      },
     ],
   },
   {
     label: "Purchasing",
     items: [
       {
-        title: "Suppliers",
-        icon: TruckElectric,
-        perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
-        items: [
-          {
-            title: "General",
-            url: "/suppliers",
-            icon: TruckElectric,
-            perm: PERMISSIONS.supplier.read,
-          },
-          {
-            title: "Fragrance",
-            url: "/suppliers/fragrance",
-            icon: FlaskConical,
-            perm: PERMISSIONS.supplier.fragranceRead,
-          },
-        ],
+        title: "Approval PO",
+        url: "/purchase/po/approvals",
+        icon: CheckCircle2,
+        perm: anyPurchaseApprovePermission(),
       },
+
+      // {
+      //   title: "Laporan Selisih Terima",
+      //   url: "/purchase/discrepancy",
+      //   icon: ClipboardList,
+      //   perm: [
+      //     PERMISSIONS.purchase.fragranceRead,
+      //     PERMISSIONS.purchase.importRead,
+      //     PERMISSIONS.purchase.localRead,
+      //   ],
+      // },
       {
-        title: "Purchase",
-        icon: ShoppingCart,
+        title: "Purchase Draft",
+        icon: FileEdit,
         perm: [
           PERMISSIONS.purchase.fragranceRead,
           PERMISSIONS.purchase.importRead,
           PERMISSIONS.purchase.localRead,
-          ...anyPurchaseApprovePermission(),
-          // Accounting may manage charge categories without any PO permission.
-          PERMISSIONS.master.chargeCategoryRead,
         ],
         items: [
           {
-            title: "Approval PO",
-            url: "/purchase/po/approvals",
-            icon: CheckCircle2,
-            perm: anyPurchaseApprovePermission(),
-          },
-
-          // {
-          //   title: "Laporan Selisih Terima",
-          //   url: "/purchase/discrepancy",
-          //   icon: ClipboardList,
-          //   perm: [
-          //     PERMISSIONS.purchase.fragranceRead,
-          //     PERMISSIONS.purchase.importRead,
-          //     PERMISSIONS.purchase.localRead,
-          //   ],
-          // },
-          {
-            title: "Purchase Draft",
-            icon: FileEdit,
-            perm: [
-              PERMISSIONS.purchase.fragranceRead,
-              PERMISSIONS.purchase.importRead,
-              PERMISSIONS.purchase.localRead,
-            ],
-            items: [
-              {
-                title: "Fragrance",
-                url: "/purchase/draft/fragrance",
-                icon: FlaskConical,
-                perm: PERMISSIONS.purchase.fragranceRead,
-              },
-              {
-                title: "Import",
-                url: "/purchase/draft/import",
-                icon: TruckElectric,
-                perm: PERMISSIONS.purchase.importRead,
-              },
-              {
-                title: "Local",
-                url: "/purchase/draft/local",
-                icon: Store,
-                perm: PERMISSIONS.purchase.localRead,
-              },
-            ],
+            title: "Fragrance",
+            url: "/purchase/draft/fragrance",
+            icon: FlaskConical,
+            perm: PERMISSIONS.purchase.fragranceRead,
           },
           {
-            title: "Purchase Order",
-            icon: ClipboardList,
-            perm: [
-              PERMISSIONS.purchase.fragranceRead,
-              PERMISSIONS.purchase.importRead,
-              PERMISSIONS.purchase.localRead,
-            ],
-            items: [
-              {
-                title: "Fragrance",
-                url: "/purchase/po/fragrance",
-                icon: FlaskConical,
-                perm: PERMISSIONS.purchase.fragranceRead,
-              },
-              {
-                title: "Import",
-                url: "/purchase/po/import",
-                icon: TruckElectric,
-                perm: PERMISSIONS.purchase.importRead,
-              },
-              {
-                title: "Local",
-                url: "/purchase/po/local",
-                icon: Store,
-                perm: PERMISSIONS.purchase.localRead,
-              },
-            ],
-          },
-          {
-            title: "Draft Logs",
-            url: "/purchase/po/deleted-drafts",
-            icon: Logs,
-            perm: [
-              PERMISSIONS.purchase.fragranceRead,
-              PERMISSIONS.purchase.importRead,
-              PERMISSIONS.purchase.localRead,
-            ],
-          },
-          {
-            title: "Jenis Biaya PO",
-            url: "/master/charge-category",
-            icon: Receipt,
-            perm: PERMISSIONS.master.chargeCategoryRead,
-          },
-          {
-            title: "Panduan Purchase",
-            url: "/purchase/docs",
-            icon: BookOpen,
-            perm: [
-              PERMISSIONS.purchase.fragranceRead,
-              PERMISSIONS.purchase.importRead,
-              PERMISSIONS.purchase.localRead,
-            ],
-          },
-        ],
-      },
-      {
-        title: "QC",
-        icon: CheckCircle2,
-        perm: [
-          PERMISSIONS.qc.incomingRead,
-          PERMISSIONS.qc.issueRead,
-          PERMISSIONS.qc.handoverRead,
-        ],
-        items: [
-          {
-            title: "Incoming",
-            url: "/qc/incoming",
+            title: "Import",
+            url: "/purchase/draft/import",
             icon: TruckElectric,
-            perm: PERMISSIONS.qc.incomingRead,
+            perm: PERMISSIONS.purchase.importRead,
           },
           {
-            title: "Goods Issue & Pinjaman",
-            url: "/qc/issue",
-            icon: PackageSearch,
-            perm: PERMISSIONS.qc.issueRead,
+            title: "Local",
+            url: "/purchase/draft/local",
+            icon: Store,
+            perm: PERMISSIONS.purchase.localRead,
+          },
+        ],
+      },
+      {
+        title: "Purchase Order",
+        icon: ClipboardList,
+        perm: [
+          PERMISSIONS.purchase.fragranceRead,
+          PERMISSIONS.purchase.importRead,
+          PERMISSIONS.purchase.localRead,
+        ],
+        items: [
+          {
+            title: "Fragrance",
+            url: "/purchase/po/fragrance",
+            icon: FlaskConical,
+            perm: PERMISSIONS.purchase.fragranceRead,
           },
           {
-            title: "Penyerahan RM",
-            url: "/qc/handover",
-            icon: Warehouse,
-            perm: PERMISSIONS.qc.handoverRead,
+            title: "Import",
+            url: "/purchase/po/import",
+            icon: TruckElectric,
+            perm: PERMISSIONS.purchase.importRead,
           },
+          {
+            title: "Local",
+            url: "/purchase/po/local",
+            icon: Store,
+            perm: PERMISSIONS.purchase.localRead,
+          },
+        ],
+      },
+      {
+        title: "Draft Logs",
+        url: "/purchase/po/deleted-drafts",
+        icon: Logs,
+        perm: [
+          PERMISSIONS.purchase.fragranceRead,
+          PERMISSIONS.purchase.importRead,
+          PERMISSIONS.purchase.localRead,
+        ],
+      },
+      {
+        title: "Panduan Purchase",
+        url: "/purchase/docs",
+        icon: BookOpen,
+        perm: [
+          PERMISSIONS.purchase.fragranceRead,
+          PERMISSIONS.purchase.importRead,
+          PERMISSIONS.purchase.localRead,
         ],
       },
     ],
   },
   {
-    label: "Personal",
+    label: "QC Incoming",
     items: [
       {
-        title: "Akun Saya",
-        icon: User,
+        title: "Incoming",
+        url: "/qc/incoming",
+        icon: ClipboardCheck,
+        perm: PERMISSIONS.qc.incomingRead,
+      },
+      {
+        title: "Goods Issue & Pinjaman",
+        url: "/qc/issue",
+        icon: PackageSearch,
+        perm: PERMISSIONS.qc.issueRead,
+      },
+      {
+        title: "Penyerahan RM",
+        url: "/qc/handover",
+        icon: HandHelping,
+        perm: PERMISSIONS.qc.handoverRead,
+      },
+    ],
+  },
+  {
+    label: "Inventory",
+    items: [
+      {
+        title: "Produk Jadi (FG)",
+        icon: Boxes,
+        perm: [
+          PERMISSIONS.inventory.fgRead,
+          PERMISSIONS.inventory.fgStockRead,
+        ],
         items: [
-          { title: "Profil & Password", url: "/me", icon: User },
-          { title: "Daftar Alamat", url: "/me/address", icon: MapPin },
+          {
+            title: "Stok FG",
+            url: "/inventory/fg/stock",
+            icon: Warehouse,
+            perm: PERMISSIONS.inventory.fgStockRead,
+          },
+          {
+            title: "Summary Stok FG",
+            url: "/inventory/fg/stock/summary",
+            icon: TrendingUp,
+            perm: PERMISSIONS.inventory.fgStockRead,
+          },
+          {
+            title: "Import Stok FG",
+            url: "/inventory/fg/stock/import",
+            icon: Upload,
+            perm: PERMISSIONS.inventory.fgStockWrite,
+          },
+        ],
+      },
+      {
+        title: "Bahan Baku (RM)",
+        icon: Container,
+        perm: [
+          PERMISSIONS.inventory.rmRead,
+          PERMISSIONS.inventory.rmStockRead,
+        ],
+        items: [
+          {
+            title: "Stok RM",
+            url: "/inventory/rm/stock",
+            icon: Warehouse,
+            perm: PERMISSIONS.inventory.rmStockRead,
+          },
+          {
+            title: "Summary Stok RM",
+            url: "/inventory/rm/stock/summary",
+            icon: TrendingUp,
+            perm: PERMISSIONS.inventory.rmStockRead,
+          },
+          {
+            title: "Import Stok RM",
+            url: "/inventory/rm/stock/import",
+            icon: Upload,
+            perm: PERMISSIONS.inventory.rmStockWrite,
+          },
+        ],
+      },
+      // { label: "Monitoring" },
+      // {
+      //   title: "Stok FG",
+      //   icon: Warehouse,
+      //   perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+      //   items: [
+      //     { label: "PRODUK JADI" },
+      //     {
+      //       title: "Stok FG",
+      //       url: "/inventory/fg/stock",
+      //       icon: Warehouse,
+      //       perm: PERMISSIONS.inventory.fgRead,
+      //     },
+      //     {
+      //       title: "Summary Stok FG",
+      //       url: "/inventory/fg/stock/summary",
+      //       icon: TrendingUp,
+      //       perm: PERMISSIONS.inventory.fgRead,
+      //     },
+      //     {
+      //       title: "Import Stok FG",
+      //       url: "/inventory/fg/stock/import",
+      //       icon: Upload,
+      //       perm: PERMISSIONS.inventory.fgWrite,
+      //     },
+      //   ],
+      // },
+      // {
+      //   title: "Stok RM",
+      //   icon: Warehouse,
+      //   perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+      //   items: [
+      //     { label: "BAHAN BAKU" },
+      //     {
+      //       title: "Stok RM",
+      //       url: "/inventory/rm/stock",
+      //       icon: Warehouse,
+      //       perm: PERMISSIONS.inventory.rmRead,
+      //     },
+      //     {
+      //       title: "Summary Stok RM",
+      //       url: "/inventory/rm/stock/summary",
+      //       icon: TrendingUp,
+      //       perm: PERMISSIONS.inventory.rmRead,
+      //     },
+      //     {
+      //       title: "Import Stok RM",
+      //       url: "/inventory/rm/stock/import",
+      //       icon: Upload,
+      //       perm: PERMISSIONS.inventory.rmWrite,
+      //     },
+      //   ],
+      // },
+      {
+        title: "Issuance",
+        icon: PackageMinus,
+        perm: [
+          PERMISSIONS.inventory.fgIssuanceRead,
+          PERMISSIONS.inventory.rmIssuanceRead,
+          PERMISSIONS.inventory.issuanceChannelManage,
+        ],
+        items: [
+          {
+            title: "Finished Good",
+            url: "/inventory/issuance/fg",
+            icon: Boxes,
+            perm: PERMISSIONS.inventory.fgIssuanceRead,
+          },
+          {
+            title: "Raw Material",
+            url: "/inventory/issuance/rm",
+            icon: Recycle,
+            perm: PERMISSIONS.inventory.rmIssuanceRead,
+          },
+          {
+            title: "Channel",
+            url: "/inventory/issuance/channels",
+            icon: RadioTower as LucideIcon,
+            perm: PERMISSIONS.inventory.issuanceChannelManage,
+          },
         ],
       },
     ],
   },
   {
-    label: "System",
+    label: "Outlet and Sales",
     items: [
-      { title: "Kurs Valuta", url: "/master/exchange-rate", icon: TrendingUp },
+      {
+        title: "Stok Outlet",
+        url: "/outlet/stock",
+        icon: PackageOpen,
+        perm: PERMISSIONS.outlet.stockRead,
+      },
+      {
+        title: "Sales",
+        icon: ShoppingBag,
+        perm: [
+          PERMISSIONS.outlet.salesRead,
+          PERMISSIONS.outlet.salesUpload,
+        ],
+        items: [
+          {
+            title: "Sales Outlet",
+            url: "/outlet/sales",
+            icon: ClipboardList,
+            perm: PERMISSIONS.outlet.salesRead,
+          },
+          {
+            title: "Safety Stock Sales",
+            url: "/outlet/sales/safety-stock",
+            icon: PackageSearch,
+            perm: PERMISSIONS.outlet.salesRead,
+          },
+          {
+            title: "Upload Sales",
+            url: "/outlet/sales/upload",
+            icon: Upload,
+            perm: PERMISSIONS.outlet.salesUpload,
+          },
+        ],
+      },
+      {
+        title: "Barang Datang",
+        icon: TruckElectric,
+        perm: [
+          PERMISSIONS.outlet.bardatRead,
+          PERMISSIONS.outlet.bardatUpload,
+        ],
+        items: [
+          {
+            title: "Barang Datang (BARDAT)",
+            url: "/outlet/bardat",
+            icon: ClipboardList,
+            perm: PERMISSIONS.outlet.bardatRead,
+          },
+          {
+            title: "Upload BARDAT",
+            url: "/outlet/bardat/upload",
+            icon: Upload,
+            perm: PERMISSIONS.outlet.bardatUpload,
+          },
+        ],
+      },
     ],
   },
+  // Own-account pages (Profil Saya, Daftar Alamat) live in the profile menu
+  // (`account-menu-items.tsx`), not in a sidebar group (DS-L06).
   {
     label: "Administrasi",
     items: [
@@ -643,17 +590,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       // `/iam/*`) was removed: flamboyan is now the sole backend and implements
       // none of those endpoints (all 404). Its live equivalents are Manajemen
       // User (`/user`) and Log Aktivitas (`/activity-log`) above.
-    ],
-  },
-  {
-    label: "Pengaturan",
-    items: [
-      {
-        title: "Pengaturan Forecast",
-        url: "/forecast/settings",
-        icon: Settings,
-        perm: PERMISSIONS.forecast.read,
-      },
     ],
   },
 ];

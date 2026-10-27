@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useCurrentPageTitle } from "@/components/providers/page-title";
 import { UserAvatar } from "./user-avatar";
+import { AccountMenuItems } from "./account-menu-items";
 import { NavigationProgress } from "@/components/route-pending";
 
 interface TopbarProps {
@@ -92,6 +93,8 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
                                 </div>
                             </div>
                         </DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <AccountMenuItems />
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                             variant="destructive"

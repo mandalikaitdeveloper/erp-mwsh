@@ -1,21 +1,18 @@
-import { LogOut, Shield, User, Settings, ChevronsUpDown } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { LogOut, Shield, ChevronsUpDown } from "lucide-react";
 import { SidebarNav } from "./sidebar-nav";
-import { SYSTEM_ADMIN_PERMS } from "./sidebar.config";
+import { AccountMenuItems } from "./account-menu-items";
 import { useActionAuth, useAuthQuery } from "@/features/auth/use.auth";
 import { roleDisplayName } from "@/features/auth/auth-display";
 import { brand } from "@/lib/brand";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { Can } from "@/components/auth/can";
 import { UserAvatar } from "./user-avatar";
 
 /**
@@ -110,22 +107,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem asChild>
-                <Link to="/me" onClick={onNavigate}>
-                  <User />
-                  <span>Profil Saya</span>
-                </Link>
-              </DropdownMenuItem>
-              <Can anyOf={SYSTEM_ADMIN_PERMS}>
-                <DropdownMenuItem asChild>
-                  <Link to="/settings" onClick={onNavigate}>
-                    <Settings />
-                    <span>Pengaturan</span>
-                  </Link>
-                </DropdownMenuItem>
-              </Can>
-            </DropdownMenuGroup>
+            <AccountMenuItems onNavigate={onNavigate} />
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
