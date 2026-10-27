@@ -91,7 +91,7 @@ function resolvePurchaseExchangeRate(input: {
     }
     if (input.fallback) return input.fallback;
     throw new ValidationError(
-        "Exchange rate wajib diisi untuk supplier non-IDR",
+        "Kurs wajib diisi untuk supplier non-IDR",
     );
 }
 export async function resolveDetail(

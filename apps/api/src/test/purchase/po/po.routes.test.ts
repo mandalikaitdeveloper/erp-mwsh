@@ -645,7 +645,7 @@ describe("purchase PO HTTP lifecycle", () => {
         });
 
         expect(response.status).toBe(422);
-        expect(await response.json()).toMatchObject({ message: "Tidak ada perubahan pada amend PO" });
+        expect(await response.json()).toMatchObject({ message: "Tidak ada perubahan pada PO" });
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, include: { payment_terms: true, changes: true } });
         expect(after).toEqual(before);
         expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCount);

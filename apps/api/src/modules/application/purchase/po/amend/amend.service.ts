@@ -176,7 +176,7 @@ export const amendPurchaseOrder = async (
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
         if (!etaChanged && !rateChanged && pricedLines.length === 0 && !chargesChanged && !termsChanged) {
-            throw new ValidationError("Tidak ada perubahan pada amend PO");
+            throw new ValidationError("Tidak ada perubahan pada PO");
         }
 
         if (snapshotLines.length > 0) {

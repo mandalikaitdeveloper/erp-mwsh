@@ -180,7 +180,7 @@ export const approvePurchaseOrder = async (
         if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat disetujui");
         if (po.version !== body.expected_version) stalePurchaseOrder();
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
-        if (!approval) throw new ValidationError("Approval attempt tidak ditemukan");
+        if (!approval) throw new ValidationError("Percobaan persetujuan tidak ditemukan");
         const normalizedActorEmail = actorEmail.trim().toLowerCase();
         if (
             approval.submitted_by.trim().toLowerCase() === normalizedActorEmail
@@ -260,7 +260,7 @@ export const requestPurchaseOrderCorrection = async (
         if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat dikoreksi");
         if (po.version !== body.expected_version) stalePurchaseOrder();
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
-        if (!approval) throw new ValidationError("Approval attempt tidak ditemukan");
+        if (!approval) throw new ValidationError("Percobaan persetujuan tidak ditemukan");
         const normalizedActorEmail = actorEmail.trim().toLowerCase();
         if (
             approval.submitted_by.trim().toLowerCase() === normalizedActorEmail

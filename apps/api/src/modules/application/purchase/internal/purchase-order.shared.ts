@@ -430,7 +430,7 @@ export const assertPurchaseTotalsWithinBounds = (totals: PurchaseOrderTotals): v
 
 export const assertPurchaseExchangeRate = (exchangeRate: Prisma.Decimal): void => {
     if (exchangeRate.lessThanOrEqualTo(0) || exchangeRate.greaterThan(1_000_000)) {
-        throw new ValidationError("Exchange rate tidak valid");
+        throw new ValidationError("Kurs tidak valid");
     }
 };
 

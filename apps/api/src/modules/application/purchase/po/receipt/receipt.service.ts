@@ -883,12 +883,12 @@ const postReversalTransaction = async (
     );
   }
   if (originalItem.type !== "RECEIPT") {
-    throw new ValidationError("Reversal tidak dapat dibalik kembali");
+    throw new ValidationError("Pembatalan penerimaan tidak dapat dibatalkan lagi");
   }
   // A receipt item of a QC lot is corrected through the QC Incoming RECEIVE correction (lot dependencies).
   const qcLot = await tx.qCLot.findUnique({ where: { receipt_item_id: originalItem.id }, select: { id: true } });
   if (qcLot) {
-    throw new BadRequestError("Receipt QC dikoreksi melalui koreksi penerimaan Incoming", "QC_RECEIPT_REQUIRED");
+    throw new BadRequestError("Penerimaan dari QC dikoreksi melalui koreksi penerimaan Incoming", "QC_RECEIPT_REQUIRED");
   }
   if (originalItem.qty.eq(0)) {
     throw new ValidationError(
@@ -918,12 +918,12 @@ const postReversalTransaction = async (
   }
 
   if (currentBalance.lessThan(originalItem.qty)) {
-    throw new ValidationError("Reversal membuat stok RM menjadi negatif");
+    throw new ValidationError("Pembatalan penerimaan membuat stok bahan baku negatif");
   }
   if (lockedStocks.some(
     (stock) => stock.period_month > reversalPeriod && stock.qty.lessThan(originalItem.qty),
   )) {
-    throw new ValidationError("Reversal membuat stok RM periode berikutnya menjadi negatif");
+    throw new ValidationError("Pembatalan penerimaan membuat stok bahan baku periode berikutnya negatif");
   }
 
   const reversalBalance = currentBalance.minus(originalItem.qty);

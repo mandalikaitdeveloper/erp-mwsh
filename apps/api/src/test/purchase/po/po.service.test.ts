@@ -2644,10 +2644,10 @@ describe("Purchase Order amend and cancel", () => {
             expected_version: po.version,
             reason: "Tidak ada perubahan",
             expected_delivery_date: "2026-09-20",
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada PO");
         await expect(amendPurchaseOrder(po.slug, {
             expected_version: po.version, reason: "Alasan saja",
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada PO");
 
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, include: { payment_terms: true, changes: true } });
         expect(after).toEqual(before);
@@ -2666,7 +2666,7 @@ describe("Purchase Order amend and cancel", () => {
             expected_version: ordered.version,
             reason: "Termin identik",
             payment_terms: [{ slug: original.slug, amount: 40000, due_date: original.due_date }],
-        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada amend PO");
+        }, ACTOR)).rejects.toThrow("Tidak ada perubahan pada PO");
 
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
         expect(after).toEqual(before);

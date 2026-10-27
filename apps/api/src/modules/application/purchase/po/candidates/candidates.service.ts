@@ -32,7 +32,7 @@ const isValidSnapshot = (s: SnapshotRow): s is SnapshotRow & { jpy_sell: Prisma.
   s.jpy_sell !== null && s.usd_sell.gt(0) && s.cny_sell.gt(0) && s.eur_sell.gt(0) && s.jpy_sell.gt(0);
 const DRAFT_LOCK_NAMESPACE = "purchase:po:candidate-draft";
 const DRAFT_KEY_LOCK_NAMESPACE = "purchase:po:candidate-draft-key";
-const forbiddenMessage = "Candidate access is not permitted";
+const forbiddenMessage = "Anda tidak memiliki akses ke Kebutuhan dari WO ini";
 
 type CandidateCategory = "FRAGRANCE" | "LOCAL" | "IMPORT";
 
