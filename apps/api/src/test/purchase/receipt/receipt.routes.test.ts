@@ -393,6 +393,43 @@ describe("receipt route lifecycle", () => {
     expect(activityCountAfterRetry).toBe(activityCountAfterFirst);
   });
 
+  // CODE r2 F4: a replay returns the stored po_version, not the current PO version.
+  test("an exact receipt retry after a later PO change returns the stored po_version and changes nothing", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const idempotencyKey = crypto.randomUUID();
+    const body = {
+      expected_version: fixture.version,
+      idempotency_key: idempotencyKey,
+      receipt_date: new Date().toISOString(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 4 }],
+      notes: null,
+    };
+    const seeded = await seedLegacyReceipt(fixture, [{ item_index: 0, qty: 4 }], {
+      actor: ACTOR, idempotency_key: idempotencyKey, request_hash: legacyReceiptRequestHash(fixture.po_slug, body),
+    });
+    expect(seeded.po_version).toBe(2);
+    await prisma.purchaseOrder.update({ where: { id: fixture.po_id }, data: { version: { increment: 1 } } });
+    const state = async () => ({
+      po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id }, select: { status: true, version: true } }),
+      receipts: await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } }),
+      movements: await prisma.stockMovement.count({ where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id } }),
+      stocks: (await prisma.rMStock.findMany({ where: { rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id }, orderBy: { period_month: "asc" } }))
+        .map((row) => [row.period_month.toISOString(), Number(row.qty)]),
+      activity: await prisma.loggingActivity.count({ where: { email: ACTOR } }),
+    });
+    const before = await state();
+    expect(before.po.version).toBe(3);
+
+    const retry = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
+      method: "POST", headers: json(receiptCreateToken), body: JSON.stringify(body),
+    });
+    expect(retry.status).toBe(201);
+    const data = ResponsePurchaseReceiptSchema.parse((await retry.json() as { data: unknown }).data);
+    expect(data.slug).toBe(seeded.receipt_slug);
+    expect(data.po_version).toBe(2);
+    expect(await state()).toEqual(before);
+  });
+
   // A pre-cutover key with another body is a conflict, not a new receipt and not QC_RECEIPT_REQUIRED.
   test("a receipt key reused with a changed quantity or version returns 409 and changes nothing", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });

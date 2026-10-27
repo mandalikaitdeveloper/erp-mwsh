@@ -123,7 +123,7 @@ The change touches money and stock code paths, so it keeps the existing guards.
 |---|---|---|---|---|---|---|
 | AB1 | Category tab without key | Actor edits the URL to `category=IMPORT` without `purchase:po:import:read` | 403 state on screen; the API returns an empty list | S05, BR2 | existing list service test + route guard test | implemented |
 | AB2 | Idempotency replay with a new payload | Same key, changed lines | 409, no second record | S11, BR6 | `idempotency` lib test + existing receipt and candidates tests | implemented |
-| AB3 | Legacy writer | A caller posts a receipt without QC incoming | No route calls it; SEC-QC-03 arch test still blocks a module import. Removal deferred (user decision 2026-10-27) | S01 | `receipt-legacy-writer.arch.test.ts` | implemented (writer kept) |
+| AB3 | Legacy writer | A caller posts a receipt without QC incoming | The writer is deleted (FU3, #179). SEC-QC-03 fails a definition or call in `src/modules/**` and any export other than the two HTTP entries | S01 | `receipt-legacy-writer.arch.test.ts` | implemented (writer deleted) |
 | AB4 | Cross-scope read | Actor without the category key requests a PO slug | 403 or 404 as today | S09 | existing `po.routes.test.ts` | implemented |
 
 ## SOP decisions
