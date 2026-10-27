@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { approvePurchaseOrder, previewPurchaseOrderApproval, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { createDraft, detail, list, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
@@ -67,6 +68,7 @@ type SeedOptions = {
     unitPrice?: number;
     terms?: Array<{ percent_of_total: number; due_date: Date }>;
     charges?: PurchaseOrderChargeInputDTO[];
+    lines?: number;
 };
 
 const seedDraftPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = {}): Promise<string> => {
@@ -76,14 +78,18 @@ const seedDraftPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = 
         data: { code: suffix, slug: suffix.toLowerCase(), name: suffix, source: category, currency, updated_by: creatorEmail },
     });
     createdSupplierIds.push(supplier.id);
-    const rawMaterialId = `${suffix}-RM`;
-    const rawMaterial = await prisma.rawMaterial.create({
-        data: { id: rawMaterialId, slug: rawMaterialId.toLowerCase(), barcode: rawMaterialId, name: rawMaterialId, is_others: false, updated_by: creatorEmail },
-    });
-    createdRawMaterialIds.push(rawMaterial.id);
-    await prisma.supplierMaterial.create({
-        data: { supplier_id: supplier.id, raw_material_id: rawMaterial.id, unit_price: unitPrice, min_buy: 1, lead_time: 7, is_preferred: true },
-    });
+    const rawMaterials = [];
+    for (let line = 0; line < (options.lines ?? 1); line += 1) {
+        const rawMaterialId = line === 0 ? `${suffix}-RM` : `${suffix}-RM${line}`;
+        const rawMaterial = await prisma.rawMaterial.create({
+            data: { id: rawMaterialId, slug: rawMaterialId.toLowerCase(), barcode: rawMaterialId, name: rawMaterialId, is_others: false, updated_by: creatorEmail },
+        });
+        createdRawMaterialIds.push(rawMaterial.id);
+        await prisma.supplierMaterial.create({
+            data: { supplier_id: supplier.id, raw_material_id: rawMaterial.id, unit_price: unitPrice, min_buy: 1, lead_time: 7, is_preferred: true },
+        });
+        rawMaterials.push(rawMaterial);
+    }
     const warehouse = await prisma.warehouse.create({
         data: { slug: `${suffix}-WH`.toLowerCase(), name: `${suffix} warehouse`, type: ["RAW_MATERIAL"], updated_by: creatorEmail },
     });
@@ -93,7 +99,7 @@ const seedDraftPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions = 
         destination_warehouse_slug: warehouse.slug,
         po_date: new Date(),
         ...(currency === "IDR" ? {} : { exchange_rate: exchangeRate, exchange_rate_date: new Date() }),
-        items: [{ rm_slug: rawMaterial.slug, ordered_qty: qty, manual_qty: qty, manual_reason: "Correction fixture", unit_price: unitPrice, allocations: [] }],
+        items: rawMaterials.map((rawMaterial) => ({ rm_slug: rawMaterial.slug, ordered_qty: qty, manual_qty: qty, manual_reason: "Correction fixture", unit_price: unitPrice, allocations: [] })),
         ...(options.charges ? { charges: options.charges } : {}),
         ...(options.terms ? { payment_terms: options.terms } : {}),
     }, systemActor, undefined, creatorEmail);
@@ -402,5 +408,64 @@ describe("PO list correction flag", () => {
         const result = await list({ status: "DRAFT", page: 1, take: 100 }, systemActor);
         expect(result.items.find((item) => item.slug === slug)?.correction_requested).toBe(true);
         expect(result.items.find((item) => item.slug === plain)?.correction_requested).toBe(false);
+    });
+});
+
+// #177: approval and resubmit write PO items and correction outcomes in one statement each, not one per row.
+describe("approval writes stay bounded by the line count", () => {
+    const approver = actor(["purchase:po:local:approve"], approverEmail);
+    // spyOn forwards to the real pg client; no database response is mocked.
+    const countQueries = async (run: () => Promise<unknown>): Promise<number> => {
+        const querySpy = spyOn(Client.prototype, "query");
+        try {
+            await run();
+            return querySpy.mock.calls.length;
+        } finally {
+            querySpy.mockRestore();
+        }
+    };
+    const approveCount = async (lines: number): Promise<{ slug: string; queries: number }> => {
+        const slug = await seedPendingPo("LOCAL", { lines, qty: 3, unitPrice: 1250.5 });
+        // Clear the draft snapshots so the approval write is visible per line.
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug } }, data: { unit_price_idr: null, line_total: null, line_total_idr: null } });
+        return { slug, queries: await countQueries(() => approvePurchaseOrder(slug, { expected_version: 2 }, approver, approverEmail)) };
+    };
+
+    test("approve runs the same number of queries for 1 and 30 lines and writes every line snapshot", async () => {
+        const single = await approveCount(1);
+        const thirty = await approveCount(30);
+        expect(single.queries).toBeGreaterThan(0);
+        expect(thirty.queries).toBe(single.queries);
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: thirty.slug } } });
+        expect(items).toHaveLength(30);
+        expect(new Set(items.map((item) => [item.unit_price_idr?.toFixed(4), item.line_total?.toFixed(2), item.line_total_idr?.toFixed(2)].join("|"))))
+            .toEqual(new Set(["1250.5000|3751.50|3751.50"]));
+    });
+
+    const resubmitCount = async (lines: number): Promise<{ slug: string; queries: number }> => {
+        const slug = await seedPendingPo("LOCAL", { lines, qty: 100 });
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug } }, orderBy: { rm_id: "asc" }, select: { id: true, rm: { select: { slug: true } } } });
+        await requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "x", corrections: items.map((item) => (
+            { scope: "PO_ITEM" as const, rm_slug: item.rm.slug, field: "ordered_qty" as const, suggested_value: 80 }
+        )) }, approver, approverEmail);
+        // Even lines take the suggestion, odd lines keep 100.
+        await prisma.purchaseOrderItem.updateMany({ where: { id: { in: items.filter((_, index) => index % 2 === 0).map((item) => item.id) } }, data: { ordered_qty: 80, manual_qty: 80 } });
+        return { slug, queries: await countQueries(() => submitPurchaseOrder(slug, { expected_version: 3 }, submitterActor, submitterEmail)) };
+    };
+
+    test("resubmit freezes 1 and 30 open corrections with the same number of queries and keeps each outcome", async () => {
+        const single = await resubmitCount(1);
+        const thirty = await resubmitCount(30);
+        expect(single.queries).toBeGreaterThan(0);
+        expect(thirty.queries).toBe(single.queries);
+        const rows = await prisma.purchaseApprovalCorrection.findMany({
+            where: { approval: { purchase_order: { slug: thirty.slug } } }, orderBy: { anchor_rm_id: "asc" },
+        });
+        expect(rows).toHaveLength(30);
+        expect(rows.every((row) => row.status === "ADDRESSED" && row.addressed_at !== null)).toBe(true);
+        expect(new Set(rows.map((row) => row.addressed_at?.getTime())).size).toBe(1);
+        expect(rows.map((row) => [row.outcome, row.outcome_value])).toEqual(
+            Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? ["APPLIED", 80] : ["UNCHANGED", 100])),
+        );
     });
 });
