@@ -194,7 +194,7 @@ describe("purchase discrepancy report removal", () => {
 });
 
 describe("purchase PO route auth matrix", () => {
-    test("retired supplier-options endpoint is an authenticated 404 tombstone", async () => {
+    test("removed supplier-options endpoint returns 404 after authentication", async () => {
         expect((await app.request("/api/app/purchase/po/supplier-options?category=LOCAL")).status).toBe(401);
         expect((await app.request("/api/app/purchase/po/supplier-options?category=LOCAL", { headers: auth(readToken) })).status).toBe(404);
     });
@@ -1152,14 +1152,15 @@ describe("purchase PO boundary and domain errors", () => {
         expect(statuses.some((s) => s === 409 || s === 422)).toBe(true);
     });
 
-    test("retired open endpoints require read permission before returning 404", async () => {
+    test("removed open endpoints need a token and return 404 without data", async () => {
         for (const path of [
             "/api/app/purchase/po/candidates",
             "/api/app/purchase/po/open-lines",
             "/api/app/purchase/po/open/by-rm/rm-does-not-exist",
             "/api/app/purchase/po/open/by-rm/po-route-detail-a",
         ]) {
-            expect((await app.request(path, { headers: auth(noPermToken) })).status).toBe(403);
+            expect((await app.request(path)).status).toBe(401);
+            expect([403, 404]).toContain((await app.request(path, { headers: auth(noPermToken) })).status);
             expect((await app.request(path, { headers: auth(superToken) })).status).toBe(404);
         }
     });

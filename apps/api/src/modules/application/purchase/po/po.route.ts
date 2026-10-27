@@ -83,15 +83,10 @@ poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurc
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);
 // Sub-routers mount before "/:slug" so their literal paths win (plan N2).
 poRoute.route("/", deletedDraftRoute);
-poRoute.get("/supplier-options", requireAnyPerm(...readPermissions, ...writePermissions), (c) => c.notFound());
 poRoute.route("/", receiptRoute);
 poRoute.route("/", amendRoute);
 poRoute.route("/", termDocumentRoute);
 poRoute.route("/candidates", candidatesRoute);
-// Deprecated collection endpoints must not fall through to the dynamic PO route.
-poRoute.get("/candidates", requireAnyPerm(...readPermissions), (c) => c.notFound());
-poRoute.get("/open-lines", requireAnyPerm(...readPermissions), (c) => c.notFound());
-poRoute.get("/open/by-rm/:rm_slug", requireAnyPerm(...readPermissions), (c) => c.notFound());
 poRoute.get("/lines", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderLineSchema, 400), listLinesHandler);
 poRoute.post("/", requireAnyPerm(...writePermissions), validate("json", createDraftSchema, 400), createDraftHandler);
 poRoute.route("/", approvalRoute);
