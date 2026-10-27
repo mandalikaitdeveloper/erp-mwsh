@@ -21,4 +21,4 @@ None yet. Follow-up: fix the dev proxy, or change `frontend-testing` → Browser
 
 ## Evidence
 
-Browser check of `docs/plans/2026-10-26-sidebar-regroup.md` (2026-10-27): web on :3101 with `VITE_API_URL=http://localhost:3000` worked; the ledger `browser` row records the cases.
+Ledger of `docs/plans/2026-10-26-sidebar-regroup.md`, row `verify | dev env probe` (2026-10-27): the curl commands and their results, the listen addresses, and the `CORS_ORIGINS` value. Row `verify | browser`: web on :3101 with `VITE_API_URL=http://localhost:3000` worked. The dev servers were stopped afterwards, so the probe cannot be rerun on the final head.
