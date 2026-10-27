@@ -184,5 +184,5 @@ before you dispatch again or take over its work.
 
 When every task and both gates are closed, report the ledger and go to `branch-finish`.
 Do not run the full verify gates here; `branch-finish` runs them once on the final code.
-Under the `orchestrator`, O7 runs them instead, and `branch-finish` reuses that output if no
-commit followed it.
+Under the `orchestrator`, O7 runs them once as a baseline before the CODE review. The final
+verify is `branch-finish` §2. It reuses the O7 output only when no commit followed the baseline.
