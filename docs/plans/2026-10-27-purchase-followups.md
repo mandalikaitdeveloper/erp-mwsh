@@ -15,6 +15,7 @@ Close the three follow-ups of PR #176 in one branch (user decision 2026-10-27). 
 - Design note: no new endpoint, no permission key, no contract change. Inspected models `PurchaseOrderItem`,
   `PurchaseApprovalCorrection`, `PurchaseReceipt` (flow §6.2 step 1). Tier Standard: transaction code changes (#177).
 - Non-goals: QC Incoming services, the receipt unique key, reversal behavior, error codes.
+- UIT: N/A — no user-facing UI. Postman: no endpoint changed. PRD row: unchanged (`implemented`).
 
 #178 reason (to record in docs): the key is a client UUID v4; every replay checks the category key again
 before it returns (`receipt.service.ts` `createReceiptWithReplayInfo`, `postReversalTransaction`); the
@@ -87,3 +88,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review | CODE r2 | codex:gpt-6.1-sol | da7633b0 | `codex exec -s read-only` (new session) | 0 | REVISE: r1 F1–F3 closed; F4 medium, F5 low accepted, open; cap 2 reached → user decision (`docs/reviews/2026-10-27-purchase-followups-code-branch-r2.md`) |
 | fix | r2 F4–F5 | claude:opus-5.5 | 3c99b4f9 → (this commit) | `bun run test src/test/purchase/receipt`; tsc; mutation check (replay returns current PO version → test fails 2 vs 3) | 0 | user decision 2026-10-27: fix + one fix-only round past the Standard cap; no lesson |
 | review | CODE r3 fix-only | codex:gpt-6.1-sol | 927ca279 | `codex exec -s read-only` (new session) | 0 | APPROVED: F4, F5 closed, no new finding (`docs/reviews/2026-10-27-purchase-followups-code-branch-r3.md`) |
+| verify | final | claude:opus-5.5 | 012b28be | `check:bun`; `apps/api gate`; `apps/api test`; `check-parity --strict`; `check:security`; `migrate status` | 0 | 4164 pass, 0 fail; parity 0/0; security PASS; readiness Ready for PR |
