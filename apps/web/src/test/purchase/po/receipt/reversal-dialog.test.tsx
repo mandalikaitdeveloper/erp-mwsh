@@ -110,6 +110,31 @@ describe("ReversalDialog", () => {
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
+    test("FS10: new key when the reason changes, same key on retry of the same payload", async () => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            reverseReceiptMock.mockRejectedValueOnce(Object.assign(new Error("Gagal"), { status: 500 }));
+        }
+        renderDialog();
+        const reasonInput = screen.getByLabelText("Alasan pembatalan penerimaan");
+        const submitButton = () => screen.getByRole("button", { name: "Batalkan Penerimaan" });
+        const keyOf = (call: number) => (reverseReceiptMock.mock.calls[call] as [string, { idempotency_key: string }])[1].idempotency_key;
+
+        fireEvent.change(reasonInput, { target: { value: "Salah penerimaan" } });
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(reverseReceiptMock).toHaveBeenCalledTimes(1));
+
+        await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(reverseReceiptMock).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).toBe(keyOf(0));
+
+        await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.change(reasonInput, { target: { value: "Alasan lain" } });
+        fireEvent.click(submitButton());
+        await waitFor(() => expect(reverseReceiptMock).toHaveBeenCalledTimes(3));
+        expect(keyOf(2)).not.toBe(keyOf(0));
+    });
+
     test("marks an already reversed original and removes the reversal action", () => {
         renderDialog({
             ...baseItem,

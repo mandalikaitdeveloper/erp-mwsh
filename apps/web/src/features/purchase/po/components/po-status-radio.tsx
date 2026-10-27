@@ -4,7 +4,7 @@ import {
     PURCHASE_ORDER_STATUS_LABELS,
     PURCHASE_ORDER_STATUS_TONES,
     purchaseOrderStatusLabel,
-} from "../po-status";
+} from "../po.labels";
 
 type LifecycleStatus = Extract<PurchaseOrderTableState, { mode: "lifecycle" }>["status"];
 

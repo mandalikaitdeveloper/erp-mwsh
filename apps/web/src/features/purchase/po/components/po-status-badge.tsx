@@ -3,7 +3,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import {
     PURCHASE_ORDER_STATUS_STYLES,
     purchaseOrderStatusLabel,
-} from "../po-status";
+} from "../po.labels";
 
 export function PurchaseOrderStatusBadge({ status }: { status: ResponsePurchaseOrderDTO["status"] }) {
     return (
