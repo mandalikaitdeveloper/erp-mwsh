@@ -80,3 +80,44 @@ describe("purchase PO line queries", () => {
         expect(listLinesMock).toHaveBeenCalledWith({ status: "ORDERED", page: 1, take: 25 });
     });
 });
+
+describe("infinite query options", () => {
+    it("uses page/take 25, getNextPageParam stops at total, maxPages 10 (AC4)", async () => {
+        const query = { category: "LOCAL" as const, status: "ORDERED" as const };
+        const options = poQueries.feed(query);
+
+        expect(options.initialPageParam).toBe(1);
+        expect(options.maxPages).toBe(10);
+        expect(options.staleTime).toBe(30_000);
+        expect(options.queryKey).toEqual(purchasePoKeys.feed(query));
+
+        listMock.mockResolvedValueOnce({ items: [], total: 50, page: 1, take: 25, query } as never);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await qc.fetchInfiniteQuery(options);
+        expect(listMock).toHaveBeenCalledWith({ ...query, page: 1, take: 25 });
+
+        const getNext = options.getNextPageParam;
+        expect(getNext({ page: 1, take: 25, total: 50, items: [], query: {} } as never, [] as never, 1, [1])).toBe(2);
+        expect(getNext({ page: 2, take: 25, total: 50, items: [], query: {} } as never, [] as never, 2, [1, 2])).toBeUndefined();
+        expect(getNext({ page: 1, take: 25, total: 20, items: [], query: {} } as never, [] as never, 1, [1])).toBeUndefined();
+    });
+
+    it("linesFeed uses page/take 25, getNextPageParam stops at total, maxPages 10", async () => {
+        const query = { category: "LOCAL" as const, status: "ORDERED" as const };
+        const options = poQueries.linesFeed(query);
+
+        expect(options.initialPageParam).toBe(1);
+        expect(options.maxPages).toBe(10);
+        expect(options.staleTime).toBe(30_000);
+        expect(options.queryKey).toEqual(purchasePoKeys.linesFeed(query));
+
+        listLinesMock.mockResolvedValueOnce({ items: [], total: 50, page: 1, take: 25, query } as never);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await qc.fetchInfiniteQuery(options);
+        expect(listLinesMock).toHaveBeenCalledWith({ ...query, page: 1, take: 25 });
+
+        const getNext = options.getNextPageParam;
+        expect(getNext({ page: 1, take: 25, total: 50, items: [], query: {} } as never, [] as never, 1, [1])).toBe(2);
+        expect(getNext({ page: 2, take: 25, total: 50, items: [], query: {} } as never, [] as never, 2, [1, 2])).toBeUndefined();
+    });
+});

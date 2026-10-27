@@ -16,12 +16,14 @@ const getTermDocumentDownloadMock = vi.fn();
 const cancelPurchaseOrderMock = vi.fn();
 const unpayPurchaseOrderPaymentTermMock = vi.fn();
 const listMock = vi.fn();
+const listLinesMock = vi.fn();
 const detailMock = vi.fn();
 const approvePurchaseOrderMock = vi.fn();
 const getPurchaseOrderApprovalPreviewMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
+    listLines: (...args: unknown[]) => listLinesMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     createDraft: (...args: unknown[]) => createDraftMock(...args),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
@@ -48,6 +50,8 @@ import {
     useActionPurchaseOrderPayTerm,
     useFormPurchaseOrder,
     usePurchaseOrder,
+    usePurchaseOrderInfinite,
+    usePurchaseOrderLinesInfinite,
     usePurchaseOrderApprovalPreview,
     usePurchaseOrderDetail,
     usePurchaseOrderTableState,
@@ -61,13 +65,55 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("usePurchaseOrder", () => {
-    beforeEach(() => listMock.mockReset());
+    beforeEach(() => {
+        listMock.mockReset();
+        detailMock.mockReset();
+    });
 
     test("reads the list through the shared query option", async () => {
         listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
         const { result } = renderHook(() => usePurchaseOrder({ page: 1, take: 25 }), { wrapper });
         await waitFor(() => expect(result.current.data).toBeDefined());
         expect(listMock).toHaveBeenCalledWith({ page: 1, take: 25 });
+        expect(detailMock).not.toHaveBeenCalled();
+    });
+
+    test("reads detail through shared query option when slug is provided and skips list", async () => {
+        detailMock.mockResolvedValue({ slug: "po-a", version: 1 });
+        const { result } = renderHook(() => usePurchaseOrder(undefined, "po-a"), { wrapper });
+        await waitFor(() => expect(result.current.data).toBeDefined());
+        expect(detailMock).toHaveBeenCalledWith("po-a");
+        expect(listMock).not.toHaveBeenCalled();
+    });
+
+    test("refetch calls only the active query", async () => {
+        detailMock.mockResolvedValue({ slug: "po-a", version: 1 });
+        const { result } = renderHook(() => usePurchaseOrder(undefined, "po-a"), { wrapper });
+        await waitFor(() => expect(result.current.data).toBeDefined());
+        await result.current.refetch();
+        expect(listMock).not.toHaveBeenCalled();
+        expect(detailMock).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("infinite PO hooks", () => {
+    beforeEach(() => {
+        listMock.mockReset();
+        listLinesMock.mockReset();
+    });
+
+    test("usePurchaseOrderInfinite fetches page with feed query options", async () => {
+        listMock.mockResolvedValue({ items: [{ slug: "po-1" }], total: 1, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => usePurchaseOrderInfinite({ category: "LOCAL" }), { wrapper });
+        await waitFor(() => expect(result.current.data).toBeDefined());
+        expect(listMock).toHaveBeenCalledWith({ category: "LOCAL", page: 1, take: 25 });
+    });
+
+    test("usePurchaseOrderLinesInfinite fetches lines with feed query options", async () => {
+        listLinesMock.mockResolvedValue({ items: [{ po: { slug: "po-1" } }], total: 1, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => usePurchaseOrderLinesInfinite({ status: "ORDERED" }), { wrapper });
+        await waitFor(() => expect(result.current.data).toBeDefined());
+        expect(listLinesMock).toHaveBeenCalledWith({ status: "ORDERED", page: 1, take: 25 });
     });
 });
 
