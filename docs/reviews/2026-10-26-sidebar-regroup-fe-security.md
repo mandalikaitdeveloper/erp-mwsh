@@ -1,7 +1,7 @@
 # Frontend security evidence — sidebar regroup by workflow
 
 Skill: frontend-security-review (Standard gate, `docs/plans/2026-10-26-sidebar-regroup.md`, diff `a5f3cd07..62a1acf0`)
-Scope: apps/web/src/components/layout/sidebar.config.ts, apps/web/src/test/layout/sidebar.permissions.test.ts, apps/web/src/test/layout/sidebar-nav.test.tsx
+Scope: apps/web/src/components/layout/sidebar.config.ts, apps/web/src/test/layout/sidebar.permissions.test.ts, apps/web/src/test/layout/sidebar-nav.test.tsx; N7 (2026-10-27): apps/web/src/components/layout/account-menu-items.tsx, apps/web/src/components/layout/sidebar.tsx, apps/web/src/components/layout/topbar.tsx, apps/web/src/test/layout/account-menu-items.test.tsx
 Findings:
 1. low — `apps/web/src/components/layout/sidebar.config.ts` (Data master → Satuan UOM), FS01.
    The removed "Inventory" wrapper branch gated on inventory keys only, not on
@@ -26,6 +26,12 @@ Re-review: two mechanical comparisons of the old (`a5f3cd07`) and new tree, with
    test failed (`expected [ 'Kurs Valuta' ] to deeply equal [ 'Satuan UOM', 'Kurs Valuta' ]`); after
    the revert, `bun run --cwd apps/web test:logic src/test/layout src/test/master-unit/rbac.test.ts`
    → 4 files, 61 tests passed.
+   N7 re-review (2026-10-27, `frontend-security-review` checklist on the N7 diff): the profile menu links go to `/me`,
+   `/me/address` (self-service screens under `(application)/me/`, shell guard only, backend scopes them to the token's
+   account, S01) and `/settings` (gated by `<Can anyOf={SYSTEM_ADMIN_PERMS}>`, the same keys as the route guard
+   `apps/web/src/app/(application)/settings/index.tsx:7`, unchanged). The grep of added lines for `apiFetch`, Web
+   Storage, `navigate(`, `window.location`, `dangerouslySetInnerHTML`, `import.meta.env`, and `isSuperAdmin` hits only a
+   test mock. No finding.
 Status: PASS
 
 ## Report

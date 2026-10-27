@@ -25,7 +25,7 @@ User decisions (2026-10-26):
   away.
 - D3 **`Data master` sits at the top**, right after Dashboard. This keeps the intent of commit
   `71df5f2b` (FG and RM master lists near the top).
-- D4 **Akun Saya stays in the sidebar** under `Personal`.
+- D4 **Akun Saya stays in the sidebar** under `Personal`. Superseded on 2026-10-27 by N7 (user decision).
 - D5 Inline run, roster in `## Execution Context`. No GitHub tracking.
 
 Assumptions (the user confirms them with the plan approval):
@@ -33,7 +33,7 @@ Assumptions (the user confirms them with the plan approval):
   repeats one name. Its children keep their titles.
 - A2 The Issuance child "Channel" moves to `Data master` as "Channel Issuance". A bare
   "Channel" next to Gudang and Suppliers does not say what it is.
-- A3 `Personal` keeps its place right before `Administrasi`, as today.
+- A3 `Personal` keeps its place right before `Administrasi`, as today. Void since N7 removed the group.
 
 Design note — the new tree (titles as shown in the UI; `›` = branch):
 
@@ -46,7 +46,7 @@ Design note — the new tree (titles as shown in the UI; `›` = branch):
 | QC Incoming | Incoming · Goods Issue & Pinjaman · Penyerahan RM |
 | Inventory | Produk Jadi (FG) › Stok FG, Summary Stok FG, Import Stok FG · Bahan Baku (RM) › Stok RM, Summary Stok RM, Import Stok RM · Issuance › Finished Good, Raw Material |
 | Outlet and Sales | Stok Outlet · Sales › Sales Outlet, Safety Stock Sales, Upload Sales · Barang Datang › Barang Datang (BARDAT), Upload BARDAT |
-| Personal | Akun Saya › Profil & Password, Daftar Alamat |
+| Personal | Removed by N7: Profil Saya and Daftar Alamat are in the profile menu (`account-menu-items.tsx`) |
 | Administrasi | Manajemen User · Struktur Organisasi · Integrasi API · Log Aktivitas |
 
 Every item keeps its `url`, `perm`, `allOf`, `match`, `icon`, and `rmPlanningGroup`. Every
@@ -89,6 +89,8 @@ Codebase findings (`docs/conventions/discovery.md` §5):
 | T1 | fe | ui | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/sidebar.permissions.test.ts`, `apps/web/src/test/layout/sidebar-nav.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FS01, FQ04, FQ05, FU01 | Placement tests for the D2 order, the design-note tree, and A1–A2 fail first: `bun run --cwd apps/web test:logic src/test/layout`. Then green, plus `bun run --cwd apps/web test:ui src/test/layout/sidebar-nav.test.tsx`, `bun run --cwd apps/web typecheck`. Every existing permission assertion keeps its intent (N2). A new check: an `inventory:fg-stock:write`-only user sees the same items as before the regroup (no Inventory group; N1). `visual:` sidebar expanded, collapsed, and mobile sheet, for a super-admin and for an `inventory:fg-stock:read`-only user (browser check only after the user says yes) | – |
 | T2 | docs | docs | `docs/DESIGN.md` (Layout section), `docs/design.rules.json`, `.agents/skills/frontend-ui/SKILL.md` (App shell line on `sidebar.config.ts`) | `frontend-ui` | – | `DS-L06` states the grouping rule (N3) in both `DESIGN.md` and `design.rules.json` (`"enforcement": "review"`); the JSON parses; `bun run --cwd apps/web check:arch` passes (it loads the rules file); the skill line cites `DS-L06`; runs before the CODE review | T1 |
 | T3 | docs | docs | `docs/testing/sidebar-regroup-fe-uit.md` | `frontend-testing` | FQ06 | Every case cites an existing test name or a ledger `verify` row; browser status matches the `verify | browser` row; added after the CODE review (N5) | T1, T2 |
+| T4 | fe | ui | `apps/web/src/components/layout/account-menu-items.tsx` (new), `sidebar.tsx`, `topbar.tsx`, `sidebar.config.ts`, `apps/web/src/test/layout/account-menu-items.test.tsx` (new), `apps/web/src/test/layout/sidebar.permissions.test.ts` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FS01, FQ02, FQ04, FT06, FU01 | New tests fail first: `bun run --cwd apps/web test:logic src/test/layout`, `bun run --cwd apps/web test:ui src/test/layout`; then green plus `typecheck`; `visual:` both profile menus and the sidebar without Personal (N7) | T1–T3 |
+| T5 | docs | docs | `docs/DESIGN.md` (DS-L06), `docs/design.rules.json`, `docs/testing/sidebar-regroup-fe-uit.md` | `frontend-ui` | – | DS-L06 names the profile menu and no Personal group; the JSON parses; UIT cases SBR-01, SBR-09, SBR-15–SBR-17 match the tests and the ledger (N7) | T4 |
 
 Notes (only decisions a skill template cannot show):
 - N1: Every branch keeps its current `perm` list unchanged; the regroup normalizes no branch
@@ -120,12 +122,16 @@ Notes (only decisions a skill template cannot show):
   changes. The CODE review approval at `832bca71` does not cover `7acd22ee`.
   Exception (user 2026-10-27, CODE review r6 F1): the titles "Channel Issuance" (A2) and "Forecast FG" (A1) stay,
   although they are neither icons nor grouping. No further review round (user decision).
+- N7 (plan change, user 2026-10-27, after the A1/A2 exception): the `Personal` group goes away. Profil Saya and Daftar
+  Alamat move to one shared profile menu component, used by the sidebar footer and the topbar avatar; Pengaturan stays
+  gated on `SYSTEM_ADMIN_PERMS`. `/me` and `/me/address` keep no permission gate, as before. No icon changes beyond
+  dropping the Akun Saya branch. A new CODE review round is needed for T4 and T5.
 
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| fe | Claude Code (`claude-opus-5-5`), this session | `feature/sidebar-regroup` in `.claude/worktrees/project-onboarding-exploration-699fe6` | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/test/layout/` | `apps/api/`, `packages/`, `apps/web/src/features/`, `apps/web/src/app/` |
+| fe | Claude Code (`claude-opus-5-5`), this session | `feature/sidebar-regroup` in `.claude/worktrees/project-onboarding-exploration-699fe6` | `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/components/layout/{account-menu-items,sidebar,topbar}.tsx` (N7), `apps/web/src/test/layout/` | `apps/api/`, `packages/`, `apps/web/src/features/`, `apps/web/src/app/` |
 | docs | plan owner (this session) | `feature/sidebar-regroup`, after T1 | `docs/DESIGN.md`, `docs/design.rules.json`, `.agents/skills/frontend-ui/SKILL.md` (N4), `docs/testing/sidebar-regroup-fe-uit.md` (N5), this plan's ledger | `apps/*/src/`, `packages/` |
 
 ## Execution Context

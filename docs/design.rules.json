@@ -143,7 +143,7 @@
       "severity": "error",
       "scope": ["apps/web/src/components/layout/**"],
       "enforcement": "review",
-      "message": "Order groups by workflow (Dashboard, Data master, PPIC, Purchasing, QC Incoming, Inventory, Outlet and Sales, Personal, Administrasi). Put a new menu in the group of its workflow step and shared reference lists in Data master. Nest at most one branch level below a group label."
+      "message": "Order groups by workflow (Dashboard, Data master, PPIC, Purchasing, QC Incoming, Inventory, Outlet and Sales, Administrasi). Put a new menu in the group of its workflow step and shared reference lists in Data master. Own-account pages go in the profile menu, not in a sidebar group. Nest at most one branch level below a group label."
     },
     {
       "id": "DS-E01",
