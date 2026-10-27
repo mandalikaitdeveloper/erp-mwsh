@@ -114,6 +114,10 @@ Notes (only decisions a skill template cannot show):
 - N5 (plan change, user 2026-10-27, after CODE review r4): `branch-finish` §3 needs a UIT document for a change with UI
   scope. T3 writes `docs/testing/sidebar-regroup-fe-uit.md` from the browser check and the existing tests. A fix-only
   CODE review round 5 covers it.
+- N6 (plan change, user 2026-10-27): the icon commit `7acd22ee` from `feature/sidebar-icons` (session "Ikon sidebar
+  berbeda per menu", Fast tier, own evidence `docs/reviews/2026-10-27-sidebar-icons-fe-security.md`) is merged into this
+  branch by fast-forward. User rule: only icons and grouping differ from `main`; no menu is lost and no menu permission
+  changes. The CODE review approval at `832bca71` does not cover `7acd22ee`.
 
 ## Ownership
 
@@ -163,3 +167,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-r4 | branch | codex:gpt-6-luna (medium) | `84116956` | `codex exec -s read-only` on `218bf0d8..84116956` (fix-only; second extra round by user decision 2026-10-27) | APPROVED, 0 open | `docs/reviews/2026-10-26-sidebar-regroup-code-branch-r4.md`. No lesson |
 | task | T3 | claude:claude-opus-5-5 | `02df9816` → `dd2b4794` | script: every quoted test name in `docs/testing/sidebar-regroup-fe-uit.md` is searched in the three layout test files | 0 | 16 cited test names, 0 missing. Browser statuses copied from the `verify | browser` row. No lesson |
 | review-CODE-r5 | branch | codex:gpt-6-luna (medium) | `832bca71` | `codex exec -s read-only` on `84116956..832bca71` (fix-only; third extra round by user decision 2026-10-27) | APPROVED, 0 open | `docs/reviews/2026-10-26-sidebar-regroup-code-branch-r5.md`. No lesson |
+| task | N6 merge | claude:claude-opus-5-5 | `b4414d2c` → `7acd22ee` | `git merge --ff-only refs/heads/feature/sidebar-icons` | 0 | Fast-forward; the icon commit changes 9 `icon` values in `sidebar.config.ts`, adds the test "gives every top-level item its own icon for the collapsed rail", and its evidence file. No lesson |
+| verify | N6 menus and gates | claude:claude-opus-5-5 | `7acd22ee` | three-way comparison of `SIDEBAR_GROUPS` with stubbed imports (`origin/main`, `b4414d2c`, `7acd22ee`; script `/tmp/sidebar-regroup/final-compare/compare.ts`) | 0 | Menus 52 in `main` and 52 in the head, none missing, none new; `perm`, `allOf`, `match` identical for 52 of 52; one title changed (`/inventory/issuance/channels`: Channel → Channel Issuance, A2); effective gate different for 1 (`/master/unit`, security F1, accepted 2026-10-26); `b4414d2c` → `7acd22ee`: 0 non-icon differences, 9 icon changes. No lesson |
+| verify | N6 gate | claude:claude-opus-5-5 | `7acd22ee` | `bun run --cwd apps/web check` (heap 8192); `test:logic`; `test:ui`; `verify-greps.ts`; route tree status; `bun run check:security`; `bun scripts/check-parity.ts --strict`; `bun run check:bun`; `check-commit-msg.ts --range origin/main..HEAD` | 0 | conventions 0 error 1 warn (pre-existing F003); arch 9 tests; tsc clean; logic 251 files 1829 tests; UI 163 files 1198 tests; greps no hit (536 lines); route tree clean; security PASS (19 files); parity 0 error; Bun 1.3.14; 24 subjects ok. No lesson |
