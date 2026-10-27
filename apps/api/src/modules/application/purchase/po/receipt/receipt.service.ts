@@ -14,13 +14,9 @@ import {
   ValidationError,
 } from "../../../../../lib/errors.js";
 import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
-import type {
-  RequestPurchaseReceiptDTO,
-  ResponsePurchaseReceiptDTO,
-} from "./receipt.schema.js";
+import type { ResponsePurchaseReceiptDTO } from "./receipt.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { assertPurchaseOrderPermission, derivePurchaseOrderStatusFromDb, stalePurchaseOrder } from "../../internal/purchase-order.shared.js";
-import { loadSupplierCoverageForItems } from "../../internal/purchase.coverage.shared.js";
 
 // QC cutover (contract §11): a new receipt of any receivable PO goes through QC Incoming.
 const qcReceiptRequired = () =>
@@ -37,8 +33,6 @@ type CreateReceiptItemInput = {
 export type CreateReceiptInput = {
   expected_version: number;
   idempotency_key: string;
-  /** @deprecated retained only for legacy direct-service fixtures; never used as authority. */
-  warehouse_slug?: string;
   receipt_date: Date;
   items: CreateReceiptItemInput[];
   notes?: string | null;
@@ -64,7 +58,6 @@ type LockedPoRow = {
   version: number;
   supplier_source: "LOCAL" | "IMPORT";
   supplier_is_fragrance: boolean;
-  destination_warehouse_id: string | null;
 };
 
 type LockedStockRow = {
@@ -75,42 +68,11 @@ type LockedStockRow = {
   qty_before: Prisma.Decimal;
 };
 
-const periodStartUtc = (value: Date): Date =>
-  new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), 1));
-
 // The business month is the Asia/Jakarta month (shared helper); stored months stay the UTC first day.
 const currentPeriodMonth = (): Date => new Date(`${currentBusinessMonth()}-01T00:00:00.000Z`);
 
-const MAX_OVER_RECEIPT_TOLERANCE = new Prisma.Decimal("0.10");
-// Legacy receipt and reversal change GOOD only; HOLD and REJECT stay untouched (spec §7).
+// The legacy reversal changes GOOD only; HOLD and REJECT stay untouched (spec §7).
 const LEGACY_RECEIPT_CONDITION = "GOOD" as const;
-
-const assertWithinCorrectionWindow = (target: Date): void => {
-  const current = currentPeriodMonth();
-  const monthsBack =
-    (current.getUTCFullYear() - target.getUTCFullYear()) * 12
-    + current.getUTCMonth()
-    - target.getUTCMonth();
-
-  if (monthsBack < 0 || monthsBack > 6) {
-    throw new BadRequestError(
-      "Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)",
-      "PURCHASE_RECEIPT_DATE_OUTSIDE_CORRECTION_WINDOW",
-    );
-  }
-};
-
-type PostReceiptTransaction = (
-  tx: Prisma.TransactionClient,
-  poId: string,
-  poSlug: string,
-  requestHash: string,
-  receiptDate: Date,
-  receiptPeriod: Date,
-  data: CreateReceiptInput,
-  actorEmail: string,
-  actor: RequestUser,
-) => Promise<ReceiptPostResult>;
 
 const hashReceiptRequest = (
   poSlug: string,
@@ -218,459 +180,9 @@ const resolveExistingReceipt = async (
   return mapReceiptResponse(existing, existing.po_version);
 };
 
-type SelectedPoItemRow = {
-  id: string;
-  slug: string;
-  rm_id: string;
-  rm_slug: string;
-  rm_code_snapshot: string | null;
-  rm_name_snapshot: string;
-  rm_uom_snapshot: string | null;
-  ordered_qty: Prisma.Decimal;
-  cancelled_qty: Prisma.Decimal;
-  supplier_deleted_at: Date | null;
-  rm_deleted_at: Date | null;
-};
-
-type StockBalance = {
-  rmId: string;
-  before: Prisma.Decimal;
-  after: Prisma.Decimal;
-};
-
-type PreparedReceiptItem = {
-  receiptItemSlug: string;
-  poItemId: string;
-  rmId: string;
-  qty: Prisma.Decimal;
-  missingQty: Prisma.Decimal;
-  qtyBefore: Prisma.Decimal;
-  qtyAfter: Prisma.Decimal;
-  overReceiptReason: string | null;
-};
-
-const postReceiptTransaction: PostReceiptTransaction = async (
-  tx,
-  poId,
-  poSlug,
-  requestHash,
-  receiptDate,
-  receiptPeriod,
-  data,
-  actorEmail,
-  actor,
-): Promise<ReceiptPostResult> => {
-  const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
-    SELECT po.id, po.slug, po.status, po.version,
-      po.destination_warehouse_id,
-      po.destination_warehouse_id,
-      supplier.source AS supplier_source, supplier.is_fragrance AS supplier_is_fragrance
-    FROM purchase_orders po
-    JOIN suppliers supplier ON supplier.id = po.supplier_id
-    WHERE po.id = ${poId}
-    FOR UPDATE OF po, supplier
-  `;
-
-  if (!lockedPo) {
-    throw new NotFoundError("PO tidak ditemukan", "PURCHASE_PO_NOT_FOUND");
-  }
-  assertPurchaseOrderPermission(actor, {
-    source: lockedPo.supplier_source,
-    is_fragrance: lockedPo.supplier_is_fragrance,
-  }, "receive");
-
-  const exactRetry = await resolveExistingReceipt(
-    tx,
-    lockedPo.id,
-    data.idempotency_key,
-    requestHash,
-  );
-  if (exactRetry) return { data: exactRetry, created: false, auditLogged: false };
-
-  if (lockedPo.version !== Number(data.expected_version)) {
-    stalePurchaseOrder();
-  }
-
-  if (!new Set(["ORDERED", "PARTIALLY_RECEIVED"]).has(lockedPo.status)) {
-    throw new ValidationError("Status PO tidak dapat menerima barang");
-  }
-
-  if (!lockedPo.destination_warehouse_id) {
-    throw new ValidationError("PO belum memiliki gudang tujuan", "PURCHASE_PO_DESTINATION_WAREHOUSE_REQUIRED");
-  }
-  const lockedWarehouse = await tx.$queryRaw<Array<{
-    id: string;
-    slug: string;
-    name: string;
-    type: string[];
-  }>>`
-    SELECT id, slug, name, type
-    FROM warehouses
-    WHERE id = ${lockedPo.destination_warehouse_id}
-      AND deleted_at IS NULL
-    FOR UPDATE
-  `;
-
-  if (!lockedWarehouse[0]) {
-    throw new NotFoundError(
-      "Gudang tidak ditemukan atau sudah dihapus",
-      "PURCHASE_RECEIPT_WAREHOUSE_NOT_FOUND",
-    );
-  }
-  if (!lockedWarehouse[0].type.includes("RAW_MATERIAL")) {
-    throw new ValidationError("Gudang tidak mendukung RAW_MATERIAL");
-  }
-
-  const warehouse = lockedWarehouse[0];
-
-  const requestedSlugs = data.items.map((item) => item.po_item_slug);
-  const selectedItems = await tx.$queryRaw<SelectedPoItemRow[]>`
-    SELECT
-      item.id,
-      item.slug,
-      item.rm_id,
-      rm.slug AS rm_slug,
-      item.rm_code_snapshot,
-      item.rm_name_snapshot,
-      item.rm_uom_snapshot,
-      item.ordered_qty,
-      item.cancelled_qty,
-      supplier.deleted_at AS supplier_deleted_at,
-      rm.deleted_at AS rm_deleted_at
-    FROM purchase_order_items AS item
-    JOIN purchase_orders AS po ON po.id = item.po_id
-    JOIN suppliers AS supplier ON supplier.id = po.supplier_id
-    JOIN raw_materials AS rm ON rm.id = item.rm_id
-    WHERE item.po_id = ${lockedPo.id}
-      AND item.slug IN (${Prisma.join(requestedSlugs)})
-    ORDER BY item.id
-  `;
-
-  if (selectedItems.length !== requestedSlugs.length) {
-    throw new NotFoundError(
-      "Satu atau lebih item PO tidak ditemukan",
-      "PURCHASE_PO_ITEM_NOT_FOUND",
-    );
-  }
-  if (selectedItems.some((item) => item.supplier_deleted_at !== null)) {
-    throw new ValidationError("Supplier PO sudah tidak aktif");
-  }
-  if (selectedItems.some((item) => item.rm_deleted_at !== null)) {
-    throw new ValidationError("Raw Material PO sudah tidak aktif");
-  }
-
-  const requestBySlug = new Map(
-    data.items.map((item) => [item.po_item_slug, item]),
-  );
-  // Shared supplier coverage: receipts, count corrections, legacy missing, and active Incoming allocations.
-  const coverageByItem = new Map(
-    (await loadSupplierCoverageForItems(tx, selectedItems.map((item) => item.id)))
-      .map((row) => [row.po_item_id, row]),
-  );
-
-  for (const item of selectedItems) {
-    const requestItem = requestBySlug.get(item.slug)!;
-    const effectiveOrdered = item.ordered_qty.minus(item.cancelled_qty);
-    const coverage = coverageByItem.get(item.id);
-    const remainder = (coverage?.open_qty ?? effectiveOrdered)
-      .minus(coverage?.active_incoming_qty ?? 0);
-    const receivedQty = new Prisma.Decimal(requestItem.qty);
-    if (effectiveOrdered.lte(0) || remainder.lte(0)) {
-      throw new ValidationError("Item PO sudah tidak memiliki sisa yang dapat diterima");
-    }
-    if (receivedQty.gt(remainder)) {
-      if (!requestItem.over_receipt_reason?.trim()) {
-        throw new ValidationError("Alasan over-receipt wajib diisi");
-      }
-      if (receivedQty.gt(remainder.mul(MAX_OVER_RECEIPT_TOLERANCE.plus(1)))) {
-        throw new ValidationError("Qty over-receipt melebihi toleransi 10%");
-      }
-    }
-    const missingQty = new Prisma.Decimal(requestItem.missing_qty ?? 0);
-    if (receivedQty.plus(missingQty).eq(0)) {
-      throw new ValidationError("Qty Terima atau Missing QTY wajib lebih dari 0");
-    }
-    if (missingQty.gt(0) && receivedQty.plus(missingQty).gt(remainder)) {
-      throw new ValidationError("Qty Terima dan Missing QTY tidak boleh melebihi sisa item PO");
-    }
-  }
-
-  const stockItems = selectedItems.filter((item) =>
-    new Prisma.Decimal(requestBySlug.get(item.slug)!.qty).gt(0),
-  );
-  const sortedRmIds = [...new Set(stockItems.map((item) => item.rm_id))]
-    .sort((left, right) => left.localeCompare(right));
-
-  if (sortedRmIds.length > 0) {
-    await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id
-      FROM raw_materials
-      WHERE id IN (${Prisma.join(sortedRmIds)})
-      ORDER BY id
-      FOR UPDATE
-    `;
-  }
-
-  const lockedStocks = sortedRmIds.length === 0 ? [] : await tx.$queryRaw<LockedStockRow[]>`
-    SELECT id, rm_id, period_month, qty, qty_before
-    FROM rm_stocks
-    WHERE location_id = ${warehouse.id}
-      AND stock_condition = 'GOOD' -- legacy receipt posts GOOD only
-      AND rm_id IN (${Prisma.join(sortedRmIds)})
-      AND period_month >= ${receiptPeriod}
-    ORDER BY rm_id, period_month
-    FOR UPDATE
-  `;
-
-  const priorStocks = sortedRmIds.length === 0 ? [] : await tx.$queryRaw<Array<{
-    rm_id: string;
-    qty: Prisma.Decimal;
-  }>>`
-    SELECT DISTINCT ON (rm_id) rm_id, qty
-    FROM rm_stocks
-    WHERE location_id = ${warehouse.id}
-      AND stock_condition = 'GOOD' -- legacy receipt posts GOOD only
-      AND rm_id IN (${Prisma.join(sortedRmIds)})
-      AND period_month < ${receiptPeriod}
-    ORDER BY rm_id, period_month DESC
-  `;
-
-  const deltaByRm = new Map<string, Prisma.Decimal>();
-  for (const item of stockItems) {
-    const qty = new Prisma.Decimal(requestBySlug.get(item.slug)!.qty);
-    deltaByRm.set(item.rm_id, (deltaByRm.get(item.rm_id) ?? new Prisma.Decimal(0)).plus(qty));
-  }
-
-  const exactByRm = new Map(
-    lockedStocks
-      .filter((stock) => stock.period_month.getTime() === receiptPeriod.getTime())
-      .map((stock) => [stock.rm_id, stock]),
-  );
-  const priorByRm = new Map(priorStocks.map((stock) => [stock.rm_id, stock.qty]));
-  const balances: StockBalance[] = sortedRmIds.map((rmId) => {
-    const exact = exactByRm.get(rmId);
-    const before = exact?.qty ?? priorByRm.get(rmId) ?? new Prisma.Decimal(0);
-    return {
-      rmId,
-      before,
-      after: before.plus(deltaByRm.get(rmId)!),
-    };
-  });
-
-  const deltaRows = [...deltaByRm.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([rmId, delta]) =>
-      Prisma.sql`(${rmId}, ${delta.toFixed(2)}::numeric)`,
-    );
-
-  if (deltaRows.length > 0) {
-    await tx.$executeRaw`
-      UPDATE rm_stocks AS stock
-      SET qty = stock.qty + delta.qty,
-          qty_before = stock.qty,
-          updated_by = ${actorEmail},
-          updated_at = NOW() AT TIME ZONE 'UTC'
-      FROM (VALUES ${Prisma.join(deltaRows)}) AS delta(rm_id, qty)
-      WHERE stock.rm_id = delta.rm_id
-        AND stock.location_id = ${warehouse.id}
-        AND stock.stock_condition = 'GOOD' -- legacy receipt posts GOOD only
-        AND stock.period_month > ${receiptPeriod}
-    `;
-  }
-
-  const targetRows = balances
-    .map((balance) => Prisma.sql`(
-      ${balance.rmId},
-      ${warehouse.id},
-      'GOOD'::"StockCondition",
-      ${receiptPeriod}::date,
-      ${balance.after.toFixed(2)}::numeric,
-      ${balance.before.toFixed(2)}::numeric,
-      ${actorEmail},
-      NOW() AT TIME ZONE 'UTC'
-    )`);
-
-  if (targetRows.length > 0) {
-    await tx.$executeRaw`
-      INSERT INTO rm_stocks
-        (rm_id, location_id, stock_condition, period_month, qty, qty_before, updated_by, updated_at)
-      VALUES ${Prisma.join(targetRows)}
-      ON CONFLICT (rm_id, location_id, stock_condition, period_month)
-      DO UPDATE SET
-        qty = rm_stocks.qty + (EXCLUDED.qty - EXCLUDED.qty_before),
-        qty_before = rm_stocks.qty,
-        updated_by = EXCLUDED.updated_by,
-        updated_at = NOW() AT TIME ZONE 'UTC'
-    `;
-  }
-
-  const runningByRm = new Map(balances.map((balance) => [balance.rmId, balance.before]));
-  const preparedItems: PreparedReceiptItem[] = selectedItems.map((item) => {
-    const requestItem = requestBySlug.get(item.slug)!;
-    const qty = new Prisma.Decimal(requestItem.qty);
-    const missingQty = new Prisma.Decimal(requestItem.missing_qty ?? 0);
-    const qtyBefore = runningByRm.get(item.rm_id) ?? new Prisma.Decimal(0);
-    const qtyAfter = qtyBefore.plus(qty);
-    runningByRm.set(item.rm_id, qtyAfter);
-    return {
-      receiptItemSlug: `receipt-item-${crypto.randomUUID()}`,
-      poItemId: item.id,
-      rmId: item.rm_id,
-      qty,
-      missingQty,
-      qtyBefore,
-      qtyAfter,
-      overReceiptReason: requestItem.over_receipt_reason?.trim() || null,
-    };
-  });
-
-  const receiptNumber = await nextPurchaseReceiptNumber(tx, receiptPeriod);
-  const resultingVersion = Number(data.expected_version) + 1;
-  const receipt = await tx.purchaseReceipt.create({
-    data: {
-      slug: `receipt-${crypto.randomUUID()}`,
-      receipt_number: receiptNumber,
-      po_id: lockedPo.id,
-      warehouse_id: warehouse.id,
-      type: "RECEIPT",
-      receipt_date: receiptDate,
-      original_receipt_date: null,
-      original_period_month: null,
-      idempotency_key: data.idempotency_key,
-      request_hash: requestHash,
-      po_version: resultingVersion,
-      notes: data.notes?.trim() || null,
-      created_by: actorEmail,
-    },
-    select: { id: true, slug: true },
-  });
-
-  const movementItems = preparedItems.filter((item) => item.qty.gt(0));
-  const movements = movementItems.length === 0 ? [] : await tx.$queryRaw<Array<{
-    ordinal: number;
-    id: number;
-  }>>`
-    WITH input(
-      ordinal, entity_id, qty, qty_before, qty_after
-    ) AS (
-      SELECT * FROM unnest(
-        ${movementItems.map((item) => preparedItems.indexOf(item))}::int[],
-        ${movementItems.map((item) => item.rmId)}::text[],
-        ${movementItems.map((item) => item.qty.toFixed(2))}::numeric[],
-        ${movementItems.map((item) => item.qtyBefore.toFixed(2))}::numeric[],
-        ${movementItems.map((item) => item.qtyAfter.toFixed(2))}::numeric[]
-      )
-    ),
-    numbered AS (
-      SELECT
-        input.*,
-        nextval(pg_get_serial_sequence('stock_movements', 'id'))::integer AS id
-      FROM input
-      ORDER BY ordinal
-    ),
-    inserted AS (
-      INSERT INTO stock_movements (
-        id, entity_type, entity_id, location_id, period_month, type, stock_condition,
-        qty, qty_before, qty_after, reason, created_by, created_at
-      )
-      SELECT
-        id, 'RM'::"MovementEntityType", entity_id,
-        ${warehouse.id}, ${receiptPeriod}::date, 'IN'::"MovementType", 'GOOD'::"StockCondition",
-        qty, qty_before, qty_after,
-        ${`Purchase receipt ${receiptNumber}`}, ${actorEmail}, NOW() AT TIME ZONE 'UTC'
-      FROM numbered
-      ORDER BY ordinal
-      RETURNING id
-    )
-    SELECT numbered.ordinal, inserted.id
-    FROM numbered
-    JOIN inserted USING (id)
-    ORDER BY numbered.ordinal
-  `;
-
-  const movementIdByOrdinal = new Map(
-    movements.map(({ ordinal, id }) => [ordinal, id]),
-  );
-
-  if (
-    movementIdByOrdinal.size !== movementItems.length
-    || movementItems.some((item) => !movementIdByOrdinal.has(preparedItems.indexOf(item)))
-  ) {
-    throw new ConflictError(
-      "Gagal menghubungkan stock movement ke receipt item",
-      "PURCHASE_RECEIPT_MOVEMENT_LINK_CONFLICT",
-    );
-  }
-
-  await tx.purchaseReceiptItem.createMany({
-    data: preparedItems.map((item, index) => ({
-      slug: item.receiptItemSlug,
-      receipt_id: receipt.id,
-      po_id: lockedPo.id,
-      po_item_id: item.poItemId,
-      type: "RECEIPT",
-      qty: item.qty,
-      missing_qty: item.missingQty,
-      over_receipt_reason: item.overReceiptReason,
-      reversal_of_item_id: null,
-      reversal_reason: null,
-      stock_movement_id: movementIdByOrdinal.get(index) ?? null,
-      created_by: actorEmail,
-    })),
-  });
-
-  const derivedStatus = await derivePurchaseOrderStatusFromDb(tx, lockedPo.id);
-
-  const versionUpdate = await tx.purchaseOrder.updateMany({
-    where: {
-      id: lockedPo.id,
-      version: Number(data.expected_version),
-    },
-    data: {
-      status: derivedStatus,
-      version: { increment: 1 },
-      updated_by: actorEmail,
-    },
-  });
-
-  if (versionUpdate.count !== 1) {
-    stalePurchaseOrder();
-  }
-
-  const persisted = await tx.purchaseReceipt.findUniqueOrThrow({
-    where: { id: receipt.id },
-    include: receiptResponseInclude,
-  });
-  await logActivityForTransaction(
-    tx,
-    actorEmail,
-    "CREATE",
-    `Posted purchase receipt ${persisted.receipt_number} for PO ${persisted.po.slug}`,
-  );
-  return {
-    data: mapReceiptResponse(persisted, resultingVersion),
-    created: true,
-    auditLogged: true,
-  };
-};
-
 export type ReceiptPostResult =
   | { data: ResponsePurchaseReceiptDTO; created: false; auditLogged: false }
   | { data: ResponsePurchaseReceiptDTO; created: true; auditLogged: true };
-
-/**
- * Legacy direct receipt writer. No route calls it after the QC cutover; it remains for the
- * history fixtures of the Purchase tests. The HTTP receipt goes through createReceiptWithReplayInfo.
- */
-export const createReceipt = async (
-  poSlug: string,
-  data: CreateReceiptInput,
-  actorEmail: string,
-  actor: RequestUser,
-): Promise<ResponsePurchaseReceiptDTO> => {
-  const result = await postLegacyReceipt(poSlug, data, actorEmail, actor);
-  return result.data;
-};
 
 /**
  * HTTP receipt entry after the QC cutover: the actor needs the category receive key, an exact retry
@@ -696,44 +208,6 @@ export const createReceiptWithReplayInfo = async (
   throw qcReceiptRequired();
 };
 
-const postLegacyReceipt = async (
-  poSlug: string,
-  data: CreateReceiptInput,
-  actorEmail: string,
-  actor: RequestUser,
-): Promise<ReceiptPostResult> => {
-  const poIdentity = await prisma.purchaseOrder.findUnique({
-    where: { slug: poSlug },
-    select: { id: true },
-  });
-  if (!poIdentity) {
-    throw new NotFoundError("PO tidak ditemukan", "PURCHASE_PO_NOT_FOUND");
-  }
-
-  const poId = poIdentity.id;
-  const requestHash = hashReceiptRequest(poSlug, data);
-  const receiptDate = new Date(data.receipt_date);
-  const receiptPeriod = periodStartUtc(receiptDate);
-  assertWithinCorrectionWindow(receiptPeriod);
-
-  return prisma.$transaction(
-    (tx) => postReceiptTransaction(
-      tx,
-      poId,
-      poSlug,
-      requestHash,
-      receiptDate,
-      receiptPeriod,
-      data,
-      actorEmail,
-      actor,
-    ),
-    {
-      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-      timeout: 30_000,
-    },
-  );
-};
 const hashReversalRequest = (
   receiptSlug: string,
   data: ReverseReceiptInput,
@@ -1060,16 +534,6 @@ const postReversalTransaction = async (
     created: true,
     auditLogged: true,
   };
-};
-
-export const reverseReceipt = async (
-  receiptSlug: string,
-  data: ReverseReceiptInput,
-  actorEmail: string,
-  actor: RequestUser,
-): Promise<ResponsePurchaseReceiptDTO> => {
-  const result = await reverseReceiptWithReplayInfo(receiptSlug, data, actorEmail, actor);
-  return result.data;
 };
 
 export const reverseReceiptWithReplayInfo = async (

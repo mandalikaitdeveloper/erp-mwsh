@@ -27,7 +27,7 @@ idempotent tables also scope by document or scope, not by actor (`schema.prisma:
 |---|---|---|---|---|---|---|---|
 | T1 | be | service | `apps/api/src/modules/application/purchase/po/approval/approval.service.ts`, `apps/api/src/test/purchase/po/` (approval tests) | `backend-database`, `backend-testing` | D03, D09, N1 | New test fails first: approve a PO with 30 lines and resubmit with open corrections; each line snapshot and each outcome equals the per-row result (see N1). Existing approval tests pass unchanged; `rg "Promise.all\(.*\.map" approval.service.ts` → no write in a map | – |
 | T2 | be | service | `apps/api/src/test/purchase/receipt/receipt.service.test.ts` (or `receipt.routes.test.ts`) | `backend-testing`, `backend-security-review` | S11, T08 | Cross-actor test: actor B with the receive key and the same key and payload gets actor A's receipt (200, no new row); actor B without the key gets 403; changed payload gets 409. Passes on the current code (characterization, not RED) | – |
-| T3 | be | service | `po/receipt/receipt.service.ts` (writer removed), `apps/api/src/test/purchase/receipt/receipt.fixtures.ts`, `receipt.service.test.ts`, `receipt.routes.test.ts`, `receipt.fixtures.test.ts`, `apps/api/src/test/purchase/po/po.coverage.test.ts`, `po.service.test.ts`, `apps/api/src/test/qc/incoming/incoming.fixture.ts` (import only), `apps/api/src/test/arch/receipt-legacy-writer.arch.test.ts` | `backend-testing`, `backend-security-review` | S01, T02, N2, N3 | SEC-QC-03 fails first: it asserts `receipt.service.ts` exports no `createReceipt`, `reverseReceipt`, `postLegacyReceipt`, `postReceiptTransaction`. Then `bun run --cwd apps/api test src/test/purchase src/test/qc` green; pass count = baseline minus the removed writer tests listed in the commit message | T2 |
+| T3 | be | service | `po/receipt/receipt.service.ts` (writer removed), `apps/api/src/test/purchase/receipt/receipt.fixtures.ts`, `receipt.service.test.ts`, `receipt.routes.test.ts`, `receipt.fixtures.test.ts`, `apps/api/src/test/purchase/po/po.coverage.test.ts`, `po.service.test.ts`, `apps/api/src/test/qc/incoming/incoming.service.test.ts` (one covering test, N3; added during T3), `apps/api/src/test/arch/receipt-legacy-writer.arch.test.ts` | `backend-testing`, `backend-security-review` | S01, T02, N2, N3 | SEC-QC-03 fails first: it asserts `receipt.service.ts` exports no `createReceipt`, `reverseReceipt`, `postLegacyReceipt`, `postReceiptTransaction`. Then `bun run --cwd apps/api test src/test/purchase src/test/qc` green; pass count = baseline minus the removed writer tests listed in the commit message | T2 |
 | T4 | docs | docs | `docs/modules/purchase/simplify/README.md` (Follow-ups rows → done, FU2 decision), `docs/modules/purchase/` receipt idempotency section if one exists, `docs/lessons/` when a lesson comes up | `module-documentation` | – | Links resolve; FU1–FU3 rows say done with the commit; runs before the whole-branch CODE review | T1, T3 |
 | T5 | integration | verify | whole branch (no file owned) | `backend-verify` | – | `bun run check:bun`; `bun run --cwd apps/api gate`; `bun run --cwd apps/api test` (full serial); `bun run check:parity`; `bun run check:security` with the evidence file; before the CODE review, and again after a review round that changed code (L033) | T4 |
 
@@ -47,12 +47,12 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | claude:opus-5.5 (this session) | `refactor/purchase-followups` | `apps/api/src/modules/application/purchase/`, `apps/api/src/test/purchase/`, `apps/api/src/test/arch/receipt-legacy-writer.arch.test.ts`, `apps/api/src/test/qc/incoming/incoming.fixture.ts` (import only) | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| be | claude:opus-5.5 (this session) | `refactor/purchase-followups` | `apps/api/src/modules/application/purchase/`, `apps/api/src/test/purchase/`, `apps/api/src/test/arch/receipt-legacy-writer.arch.test.ts`, `apps/api/src/test/qc/incoming/incoming.service.test.ts` (one test) | `apps/web/`, `packages/`, `apps/api/prisma/` |
 | docs | claude:opus-5.5 (this session) | `refactor/purchase-followups` | `docs/modules/purchase/`, `docs/lessons/`, this plan's ledger, `docs/reviews/` | `apps/*/src/`, `packages/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution, user 2026-10-27)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
@@ -66,8 +66,8 @@ Notes:
 - Team mode: `solo`
 - Contract SHA: `n/a`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Base commit: `d607ff69`
+- Environment per track: be → main checkout, test DB `flamboyan_test`, `REDIS_DB` 1 (`.env.test`); no API or Vite port (tests only)
 
 ## Ledger
 
