@@ -32,7 +32,7 @@ Assumptions (the user confirms them with the plan approval):
 - A1 The PPIC branch "Forecast" becomes "Forecast FG", because PPIC › Forecast › Forecast
   repeats one name. Its children keep their titles.
 - A2 The Issuance child "Channel" moves to `Data master` as "Channel Issuance". A bare
-  "Channel" next to Gudang and Suppliers does not say what it is.
+  "Channel" next to Gudang and Suppliers does not say what it is. Reverted by N8 (user 2026-10-27).
 - A3 `Personal` keeps its place right before `Administrasi`, as today. Void since N7 removed the group.
 
 Design note — the new tree (titles as shown in the UI; `›` = branch):
@@ -40,11 +40,11 @@ Design note — the new tree (titles as shown in the UI; `›` = branch):
 | Group | Items |
 |---|---|
 | (none) | Dashboard |
-| Data master | Daftar Produk · Daftar RM · Gudang · Daftar Outlet · Suppliers › General, Fragrance · Satuan UOM · Channel Issuance (A2) · Jenis Biaya PO · Kurs Valuta |
+| Data master | Daftar Produk · Daftar RM · Gudang · Daftar Outlet · Suppliers › General, Fragrance · Satuan UOM · Jenis Biaya PO · Kurs Valuta |
 | PPIC | Forecast FG (A1) › Forecast, Forecast Others, Resep (BOM) · Forecast RM / Rekomendasi › Master RM, FFO, FP Import, FP Local, Kertas Tester · Pengaturan Forecast |
 | Purchasing | Approval PO · Purchase Draft › Fragrance, Import, Local · Purchase Order › Fragrance, Import, Local · Draft Logs · Panduan Purchase |
 | QC Incoming | Incoming · Goods Issue & Pinjaman · Penyerahan RM |
-| Inventory | Produk Jadi (FG) › Stok FG, Summary Stok FG, Import Stok FG · Bahan Baku (RM) › Stok RM, Summary Stok RM, Import Stok RM · Issuance › Finished Good, Raw Material |
+| Inventory | Produk Jadi (FG) › Stok FG, Summary Stok FG, Import Stok FG · Bahan Baku (RM) › Stok RM, Summary Stok RM, Import Stok RM · Issuance › Finished Good, Raw Material, Channel (N8) |
 | Outlet and Sales | Stok Outlet · Sales › Sales Outlet, Safety Stock Sales, Upload Sales · Barang Datang › Barang Datang (BARDAT), Upload BARDAT |
 | Personal | Removed by N7: Profil Saya and Daftar Alamat are in the profile menu (`account-menu-items.tsx`) |
 | Administrasi | Manajemen User · Struktur Organisasi · Integrasi API · Log Aktivitas |
@@ -97,7 +97,7 @@ Notes (only decisions a skill template cannot show):
   predicate. Example: the FG branch keeps `inventory:fg:read` / `inventory:fg-stock:read`
   (`sidebar.config.ts:196`), so an `inventory:fg-stock:write`-only user still sees no FG
   branch, as today. The only edit: the Issuance branch drops
-  `inventory:issuance-channel:manage`, because Channel Issuance leaves it (A2). The removed
+  `inventory:issuance-channel:manage`, because Channel Issuance leaves it (A2). N8 reverts this edit. The removed
   "Inventory" wrapper branch and the "Toko / Outlet" wrapper branch take their `perm` lists with
   them; each moved child keeps its own key. The divider labels "Monitoring" and "BAHAN BAKU"
   inside the FG and RM branches go away: each branch has three links and its title already
@@ -121,11 +121,17 @@ Notes (only decisions a skill template cannot show):
   branch by fast-forward. User rule: only icons and grouping differ from `main`; no menu is lost and no menu permission
   changes. The CODE review approval at `832bca71` does not cover `7acd22ee`.
   Exception (user 2026-10-27, CODE review r6 F1): the titles "Channel Issuance" (A2) and "Forecast FG" (A1) stay,
-  although they are neither icons nor grouping. No further review round (user decision).
+  although they are neither icons nor grouping. No further review round (user decision). N8 ends the A2 part.
 - N7 (plan change, user 2026-10-27, after the A1/A2 exception): the `Personal` group goes away. Profil Saya and Daftar
   Alamat move to one shared profile menu component, used by the sidebar footer and the topbar avatar; Pengaturan stays
   gated on `SYSTEM_ADMIN_PERMS`. `/me` and `/me/address` keep no permission gate, as before. No icon changes beyond
   dropping the Akun Saya branch. A new CODE review round is needed for T4 and T5.
+- N8 (plan change, user 2026-10-27, after CODE review r7): Channel goes back to Inventory › Issuance with the title
+  "Channel". Reason: only FG and RM issuance use the channel data, in `inventory/issuance/` of both apps. The Issuance
+  branch gets its `main` perm list again, with `inventory:issuance-channel:manage`. The branch and its children then
+  equal `main` except the icon, and the A2 title exception ends. "Forecast FG" (A1) stays. This matches DS-L06:
+  `Data master` holds reference lists shared across workflows. Jenis Biaya PO is outside N8 and stays in `Data master`.
+  CODE review round 8 covers N8 (user decision).
 
 ## Ownership
 
@@ -186,3 +192,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | verify | N7 gate | claude:claude-opus-5-5 | `bfcb41b9` | `bun run --cwd apps/web check` (heap 8192); `test:logic`; `test:ui`; `verify-greps.ts`; route tree status; `check-parity.ts --strict`; `check-commit-msg.ts --range origin/main..HEAD`; menu comparison script vs `origin/main` | 0 | conventions 0 error 1 warn (pre-existing F003); arch 9; tsc clean; logic 251 files 1830 tests; UI 164 files 1198+2=1200 tests; greps no hit (639 lines); route tree clean; parity 0 error; 29 subjects ok; menus: 50 of 52 stay with identical gates, `/me` and `/me/address` moved to the profile menu. No lesson |
 | verify | N7 browser | claude:claude-opus-5-5 | `bfcb41b9` | in-app browser, web `localhost:3101` (this worktree, `VITE_API_URL=http://localhost:3100`), API `:3100` of the main checkout; seeded test account `kepala-purchasing@flamboyan.local`; viewport 1024x760 | pass | Sidebar shows no Personal group; the sidebar footer menu and the topbar avatar menu both list Profil Saya, Daftar Alamat, Keluar Sistem (no Pengaturan for this role); Daftar Alamat opens `/me/address` with `GET /api/app/me/addresses` 200. The 401s in the console are refresh calls before the sign-in. Screenshots in the session, not committed. No lesson |
 | review-CODE-r7 | branch | codex:gpt-6-luna (medium) | `f67fcab8` | `codex exec -s read-only` on `d7fba91e..f67fcab8` (extra round by user decision 2026-10-27) | APPROVED, 0 open | `docs/reviews/2026-10-26-sidebar-regroup-code-branch-r7.md`. No lesson |
+| task | N8 | claude:claude-opus-5-5 | `86f4e460` → `2a9500dd` | RED and GREEN: `bun run --cwd apps/web test:logic src/test/layout/sidebar.permissions.test.ts`; GREEN also `test:logic src/test/layout`, `test:ui src/test/layout`, `typecheck` | RED 1; GREEN 0 | RED: 4 tests failed (Data master still lists Channel Issuance; no Channel in Issuance). GREEN: logic 3 files 61 tests, UI 2 files 10 tests, tsc clean. No lesson |
+| verify | N8 menus and gates | claude:claude-opus-5-5 | `2a9500dd` | menu comparison with stubbed imports (`origin/main`, `86f4e460`, `2a9500dd`; `/tmp/sidebar-regroup/n8-compare/compare.ts`, `issuance-check.ts`) | 0 | Menus 52 in `main`, 50 in the head (`/me`, `/me/address` in the profile menu); `perm`, `allOf`, `match` identical for 50 of 50; titles changed 0; effective gate different for 1 (`/master/unit`, F1, accepted); Issuance branch and children equal `main` without icons. No lesson |
+| security | N8 | claude:claude-opus-5-5 | `2a9500dd` | `frontend-security-review` checklist on `86f4e460..2a9500dd`; grep of added lines; `bun run check:security` | 0 | No finding: Channel leaf, route guard, and backend `requirePerm` use `inventory:issuance-channel:manage`; `security-quality: PASS (25 changed files, 1 security scope(s))`; evidence `docs/reviews/2026-10-26-sidebar-regroup-fe-security.md` (N8 re-review). No lesson |
+| verify | N8 browser | claude:claude-opus-5-5 | `2a9500dd` | in-app browser, web `localhost:3101` (this worktree, `VITE_API_URL=http://localhost:3100`), API `:3100` of the main checkout; Developer (System) session; viewport 1024x2700; all 10 branches open | pass | Inventory › Issuance lists Finished Good, Raw Material, Channel; Data master has no Channel; 49 sidebar links (Master RM hidden while FG Forecast is active). Screenshots stay out of the repo. No lesson |

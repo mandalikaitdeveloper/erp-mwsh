@@ -1,7 +1,7 @@
 # Frontend security evidence — sidebar regroup by workflow
 
 Skill: frontend-security-review (Standard gate, `docs/plans/2026-10-26-sidebar-regroup.md`, diff `a5f3cd07..62a1acf0`)
-Scope: apps/web/src/components/layout/sidebar.config.ts, apps/web/src/test/layout/sidebar.permissions.test.ts, apps/web/src/test/layout/sidebar-nav.test.tsx; N7 (2026-10-27): apps/web/src/components/layout/account-menu-items.tsx, apps/web/src/components/layout/sidebar.tsx, apps/web/src/components/layout/topbar.tsx, apps/web/src/test/layout/account-menu-items.test.tsx
+Scope: apps/web/src/components/layout/sidebar.config.ts, apps/web/src/test/layout/sidebar.permissions.test.ts, apps/web/src/test/layout/sidebar-nav.test.tsx; N7 (2026-10-27): apps/web/src/components/layout/account-menu-items.tsx, apps/web/src/components/layout/sidebar.tsx, apps/web/src/components/layout/topbar.tsx, apps/web/src/test/layout/account-menu-items.test.tsx; N8 (2026-10-27): apps/web/src/components/layout/sidebar.config.ts, apps/web/src/test/layout/sidebar.permissions.test.ts
 Findings:
 1. low — `apps/web/src/components/layout/sidebar.config.ts` (Data master → Satuan UOM), FS01.
    The removed "Inventory" wrapper branch gated on inventory keys only, not on
@@ -32,6 +32,15 @@ Re-review: two mechanical comparisons of the old (`a5f3cd07`) and new tree, with
    `apps/web/src/app/(application)/settings/index.tsx:7`, unchanged). The grep of added lines for `apiFetch`, Web
    Storage, `navigate(`, `window.location`, `dangerouslySetInnerHTML`, `import.meta.env`, and `isSuperAdmin` hits only a
    test mock. No finding.
+   N8 re-review (2026-10-27, `frontend-security-review` checklist on `86f4e460..2a9500dd`): Channel goes back to
+   Inventory › Issuance. Leaf gate `inventory:issuance-channel:manage` is unchanged. It equals the route guard
+   (`apps/web/src/app/(application)/inventory/issuance/channels/index.tsx:18`) and the backend
+   (`apps/api/src/modules/application/inventory/issuance/channel/channel.route.ts:23`, `requirePerm`). The Issuance
+   branch gets its `main` perm list again (`/tmp/sidebar-regroup/n8-compare/issuance-check.ts`: N8 equals `main`
+   without icons). The menu comparison against `main` shows 0 title changes; the only effective-gate difference is
+   still finding 1. The grep of added lines for `apiFetch`, Web Storage, `navigate(`, `window.location`,
+   `dangerouslySetInnerHTML`, `import.meta.env`, and `isSuperAdmin` has no hit. `bun run check:security` at
+   `2a9500dd` → `security-quality: PASS (25 changed files, 1 security scope(s))`. No finding.
 Status: PASS
 
 ## Report

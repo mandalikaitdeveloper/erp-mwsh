@@ -17,6 +17,9 @@ Recheck on 2026-10-27 after plan N7 (own-account pages moved to the profile menu
 seeded test account `kepala-purchasing@flamboyan.local` on the same servers, viewport 1024x760. Evidence: the
 plan ledger row `verify | N7 browser`.
 
+Recheck on 2026-10-27 after plan N8 (Channel back in Inventory › Issuance): Developer (System) session on the same
+servers, viewport 1024x2680. Evidence: the plan ledger row `verify | N8 browser`.
+
 ## Cases
 
 | ID | Precondition and action | Observable expectation | Status |
@@ -38,6 +41,7 @@ plan ledger row `verify | N7 browser`.
 | SBR-15 | Desktop; collapsed rail | Every top-level item has its own icon | Resolved by the icon commit `7acd22ee` (plan N6); test "gives every top-level item its own icon for the collapsed rail"; browser pass in the icon session (32 buttons, 32 icons) |
 | SBR-16 | Any signed-in user; open the profile menu in the sidebar footer, then the topbar avatar menu | Both list Profil Saya (`/me`) and Daftar Alamat (`/me/address`), then Keluar Sistem; Pengaturan (`/settings`) shows only with a system management key | Browser pass (Kepala Purchasing: both menus without Pengaturan; Daftar Alamat opens `/me/address`, API 200); tests "links every signed-in user to Profil Saya and Daftar Alamat", "adds Pengaturan for a holder of a system management key" |
 | SBR-17 | Any user | The sidebar has no Personal group and no `/me` link | Browser pass (Kepala Purchasing); test "keeps own-account pages out of the sidebar; the profile menu holds them" |
+| SBR-18 | User with `inventory:issuance-channel:manage` only | Inventory › Issuance shows Channel only; Data master has no Channel (plan N8) | Browser pass (Developer: Issuance › Finished Good, Raw Material, Channel); tests "keeps Channel inside Inventory › Issuance with the gate of main", "shows Channel Issuance child only with channel-manage permission" |
 
 ## Runtime browser flow when authorized
 
