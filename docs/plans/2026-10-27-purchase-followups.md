@@ -84,3 +84,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | security | – | claude:opus-5.5 | b6e4ccda | `backend-security-review` | 0 | `docs/reviews/2026-10-27-purchase-followups-be-security.md` (no finding) |
 | review | CODE r1 | codex:gpt-6.1-sol | 7f7f540f | `codex exec -s read-only` | 0 | REVISE: F1 medium, F2 medium, F3 low, all accepted (`docs/reviews/2026-10-27-purchase-followups-code-branch-r1.md`) |
 | fix | r1 F1–F3 | claude:opus-5.5 | 7f7f540f → (this commit) | `bun run test src/test/purchase/receipt`; tsc; mutation checks | 0 | 32 pass; tsc exit 0; both mutations fail the tests; no lesson (test-gap findings, one step) |
+| review | CODE r2 | codex:gpt-6.1-sol | da7633b0 | `codex exec -s read-only` (new session) | 0 | REVISE: r1 F1–F3 closed; F4 medium, F5 low accepted, open; cap 2 reached → user decision (`docs/reviews/2026-10-27-purchase-followups-code-branch-r2.md`) |
