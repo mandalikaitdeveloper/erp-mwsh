@@ -43,8 +43,9 @@ UNATTENDED — mode 1 (mode 2 stops before each launch)
       (migration in two phases: schema → orchestrator migrate dev --create-only → SQL review)
   O5  fan-out: one worktree per track from the fork SHA; launch tracks in parallel
   O6  per track: security checkpoint → continuation (Full: + CODE review loop per track)
-  O7  integration: merge tracks into <branch>; backend-verify + frontend-verify;
-      check:security + check:parity --strict; whole-branch CODE review loop
+  O7  integration: merge tracks into <branch>; baseline backend-verify + frontend-verify;
+      check:security + check:parity --strict; whole-branch CODE review loop;
+      final verify when a review round changed code (flow §1 principle 8)
   O8  finish as the roster says: stop before push, or push + draft PR + CI check
 
 SESSION 2 — with the user
@@ -171,12 +172,17 @@ checks `typeof` or that mocks the unit under test is a finding (ERP pipeline, 20
 `git merge --no-ff <track-branch>`, without `-m`. Git writes its default subject
 `Merge branch '<track-branch>'`, which `scripts/check-commit-msg.ts:27` skips. A custom subject
 such as `merge: be track` is not a Conventional Commits type and fails `branch-finish` §1. A
-merge conflict means the ownership failed: stop and report. Run
-`backend-verify` and `frontend-verify` in full in the feature worktree, then
-`bun run check:security` and `bun scripts/check-parity.ts --strict`. Run the plan's `docs`
-tasks on `<branch>` (the orchestrator is their owner) and commit them: the status edits must be
-in the approved commit (flow §7). Then run the whole-branch CODE review loop on
-`git diff <base>..HEAD`.
+merge conflict means the ownership failed: stop and report. Run the plan's `docs` tasks on
+`<branch>` (the orchestrator is their owner) and commit them: the status edits must be in the
+approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
+1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree, then
+   `bun run check:security` and `bun scripts/check-parity.ts --strict`. This proves the merged
+   tracks before the reviewer reads them.
+2. Run the whole-branch CODE review loop on `git diff <base>..HEAD`. Between rounds, the fix
+   owner runs only the affected tests and tsc (L033).
+3. **Final.** When a review round changed code, rerun the steps of the baseline once, after the
+   approved round, for the scopes the fixes touched. Keep the baseline evidence for a scope that
+   no fix touched. When no round changed code, the baseline is the final verify.
 
 **O8 — finish.** Run the finish the roster chose (`branch-finish` §5). Without
 "push + draft PR", stop with the branch ready and report.

@@ -141,11 +141,11 @@ The change touches money and stock code paths, so it keeps the existing guards.
 
 Found in the CODE review of 2026-10-27. Each existed before this change; this change only moved the code (user decision 2026-10-27: separate issues).
 
-| ID | Item | Where |
-|---|---|---|
-| FU1 | Approval updates each PO item with one query (`Promise.all` over items) and each correction outcome with one query (D09) | `po/approval/approval.service.ts` (was `po.service.ts:2980`) |
-| FU2 | Receipt idempotency is unique per PO and key, not per actor (S11); a fix needs a migration | `prisma/schema.prisma:1479`, `po/receipt/receipt.service.ts` |
-| FU3 | Delete the legacy receipt writer after the receipt fixtures seed through QC incoming (T6 reduced) | `po/receipt/receipt.service.ts`, `src/test/purchase/receipt/receipt.fixtures.ts` |
+| ID | Item | Where | Issue |
+|---|---|---|---|
+| FU1 | Approval updates each PO item with one query (`Promise.all` over items) and each correction outcome with one query (D09) | `po/approval/approval.service.ts` (was `po.service.ts:2980`) | #177 |
+| FU2 | Receipt idempotency is unique per PO and key, not per actor (S11); a fix needs a migration | `prisma/schema.prisma:1479`, `po/receipt/receipt.service.ts` | #178 |
+| FU3 | Delete the legacy receipt writer after the receipt fixtures seed through QC incoming (T6 reduced) | `po/receipt/receipt.service.ts`, `src/test/purchase/receipt/receipt.fixtures.ts` | #179 |
 
 ## Open questions
 
