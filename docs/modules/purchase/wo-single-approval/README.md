@@ -87,6 +87,7 @@ Out of scope:
 | BR11 | `no_additional_charges = true` with any charge row, or `vat_exempt = true` with an `INPUT_VAT` charge, is refused with 422 at draft save and charges-terms edit. | service | planned |
 | BR13 | Submit and approve need an `idempotency_key` (UUID). Scope is the PO and the action; the key, the request hash, and the PO are stored in the same transaction as the status change. A replay returns the stored first response, also after later PO changes; another payload with the same key returns 409 `IDEMPOTENCY_CONFLICT`. | service + unique constraint | planned |
 | BR14 | Amend accepts `no_additional_charges` and `vat_exempt` with the charges, and applies them in the same transaction; BR11 is checked on the result. An amend that adds a charge and leaves its flag `true` is refused with 422. | service | planned |
+| BR15 | The flag turns `false` only in a later deploy, after every API instance runs the gate. The first deploy keeps the flag `true`. | runbook (data.md) | planned |
 | BR12 | Every writer that changes a WO allocation (draft create, replace, delete, remainder cancel, submit, approve) locks the affected WO rows `FOR UPDATE` in id order after the PO row lock. | service | planned |
 | BR10 | The PO header `expected_delivery_date` is required at submit. A line date stays optional and overrides the header for that line. | service (gate) | planned |
 | BR8 | The migration adds `purchase:po:<category>:amend` to each Role that holds `purchase:po:<category>:order`. User decision 2026-10-28. | data migration | planned |
@@ -137,8 +138,8 @@ Out of scope:
 | S05 | Out-of-scope bulk rows return `NOT_FOUND`, the same code and message as a missing id. | A caller cannot tell that a WO of another category exists. |
 | D13 | BR11 has a deferred constraint trigger in addition to the service check ([data.md](data.md)). | The invariant spans two tables, so a `CHECK` cannot hold it. |
 | D09 | Bulk approval is set-based: one locked read per table, one `UPDATE … FROM unnest`, one `createMany` ([flow.md](flow.md#bulk-wo-approval)). Max 100 rows, in the request, no queue. | No query per row; 100 rows fit one request. |
-| E (config) | `PURCHASE_PO_APPROVAL_ENABLED` in `src/config/env.ts` (envalid `bool`, default `true`) and `.env.example`. | User decision: deploy-time switch. |
-| D (data) | Permission migration is SQL on `Role.permissions`, idempotent (`array_append` only when absent). | Existing Roles keep the amend ability. |
+| - (config) | `PURCHASE_PO_APPROVAL_ENABLED` in `src/config/env.ts` (envalid `bool`, default `true`) and `.env.example`. | User decision: deploy-time switch. |
+| - (data migration) | Permission migration is SQL on `Role.permissions`, idempotent (`array_append` only when absent). | Existing Roles keep the amend ability. |
 
 ## Decisions
 

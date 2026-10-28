@@ -10,7 +10,9 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | POST | `/po/:slug/submit` | `purchase:po:<category>:order` | 200; `ORDERED` when the flag is off | + 422 `PO_INCOMPLETE` with `details.missing[]`; request adds `idempotency_key` (BR13); 409 `IDEMPOTENCY_CONFLICT` | changed (planned) |
 | POST | `/po/:slug/approve` | `purchase:po:<category>:approve` | 200 | + 422 `PO_INCOMPLETE`; request adds `idempotency_key` (BR13); 409 `IDEMPOTENCY_CONFLICT` | changed (planned) |
 | PATCH | `/po/:slug/amend` | `purchase:po:<category>:amend` (was `order`) | 200 | 403 without the amend key; request adds optional `no_additional_charges`, `vat_exempt` (BR14); 422 on a flag-charge conflict | changed (planned) |
-| PUT/POST | draft create and replace, charges-terms edit | unchanged | response adds `no_additional_charges`, `vat_exempt` | request adds the same two optional booleans (default `false`) | changed (planned) |
+| POST | `/po` (draft create) | `purchase:po:<category>:write` | 201; response adds `no_additional_charges`, `vat_exempt` | request adds the two optional booleans (default `false`); 422 on a flag-charge conflict (BR11) | changed (planned) |
+| PUT | `/po/:slug` (draft replace) | `purchase:po:<category>:write` | 200; same response fields | same request fields and 422 | changed (planned) |
+| PATCH | `/po/:slug/financials` (charges and terms of a draft) | `purchase:po:<category>:write` | 200; same response fields | same request fields and 422 | changed (planned) |
 | GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `{ po_approval_enabled }` | 401, 403 | planned |
 
 Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`, planned):
@@ -35,9 +37,9 @@ Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`
 gets 400; deploy the API and the web app together. The web app makes one key per dialog open.
 
 Compatibility (H06): the two booleans are optional in the request and always present in the
-response. A client that does not send them saves `false`; the gate then asks for the choice at
-submit. Deploy the API and the web app together; an old web build can still submit a PO that has
-charges and an `INPUT_VAT` charge.
+response. A client that does not send them saves `false`. An old web build can still save a
+draft, but it cannot publish: it sends no `idempotency_key`, so submit and approve return 400.
+Deploy the API and the web app together (README BR15).
 
 Each POST/PATCH handler writes the activity log. The bulk handler writes one entry with the list of
 approved WO ids.
