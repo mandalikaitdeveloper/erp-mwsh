@@ -34,7 +34,8 @@ Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`
 | Status is not DRAFT | `NOT_DRAFT` | "Work Order harus DRAFT untuk di-approve" |
 
 `idempotency_key` on submit and approve is required (S11). An old web build that does not send it
-gets 400; deploy the API and the web app together. The web app makes one key per dialog open.
+gets 400; deploy the API and the web app together. The web app follows FS10: one key per dialog open, a new key when the payload changes, a reset after
+success, and the same key on a retry after a network error (README AC18).
 
 Compatibility (H06): the two booleans are optional in the request and always present in the
 response. A client that does not send them saves `false`. An old web build can still save a
