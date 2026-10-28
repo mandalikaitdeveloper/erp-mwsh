@@ -86,6 +86,11 @@ Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`
 gets 400; deploy the API and the web app together. The web app follows FS10: one key per dialog open, a new key when the payload changes, a reset after
 success, and the same key on a retry after a network error (README AC18).
 
+Omitted flags: on draft create, an omitted flag is `false`. On draft replace, financials, and
+amend, an omitted flag keeps its stored value. BR11 is then checked on the result, so an edit
+that adds a charge without sending `no_additional_charges = false` is refused with 422
+`PO_CHARGE_CHOICE_CONFLICT` when the stored flag is `true`.
+
 Compatibility (H06): the two booleans are optional in the request and always present in the
 response. A client that does not send them saves `false`. An old web build can still save a
 draft, but it cannot publish: it sends no `idempotency_key`, so submit and approve return 400.
