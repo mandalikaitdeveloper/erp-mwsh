@@ -10,7 +10,7 @@ One new model, `PurchaseOrderDecisionRequest`. Source of columns: `apps/api/pris
 | `PurchaseOrder` | Add `vat_exempt` (bool, default false) | Explicit "non-PPN" for the gate | planned |
 | `PurchaseApproval` | Add `auto_published` (bool, default false) | Set `true` only by submit with the flag off ([flow.md](flow.md#submit-with-the-flag-off)); the timeline shows "Terbit tanpa approval" for it | planned |
 | `PurchaseOrderDecisionRequest` (new) | `idempotency_scope` (`po:<po_id>:<submit|approve>:<actor_id>`), `idempotency_key` (UUID), `request_hash`, `po_id`, `response` (JSON: the PO detail returned by the first call), `created_at`; `@@unique([idempotency_scope, idempotency_key])`, `@@index([po_id])`; cascade with the PO. Pattern of `PurchaseCandidateDraftRequest` (`schema.prisma`) | README BR13 (S11) | planned |
-| Trigger `purchase_order_charge_choice_check` | Deferred constraint trigger on `purchase_orders` and `purchase_order_charges`: at commit, refuse a PO with `no_additional_charges` and any charge row, or `vat_exempt` and an `INPUT_VAT` charge | README BR11 (D13) | planned |
+| Trigger `purchase_order_charge_choice_check` | Deferred constraint trigger on `purchase_orders` and `purchase_order_charges`: at commit, it locks the PO row (`SELECT … FOR UPDATE`), then refuses a PO with `no_additional_charges` and any charge row, or `vat_exempt` and an `INPUT_VAT` charge. The lock serializes two transactions that change the flag and the charges of one PO | README BR11 (D13) | planned |
 | `Role.permissions` | Data migration: append `purchase:po:<category>:amend` where `purchase:po:<category>:order` is held | README BR8 | planned |
 
 `PurchaseOrderItem.manual_reason` already exists. Only its rule changes (README BR6).
@@ -24,6 +24,8 @@ One new model, `PurchaseOrderDecisionRequest`. Source of columns: `apps/api/pris
 - A replay returns `response` as stored, also after a later amend, receipt, or cancel. The
   service checks the category key of the actor again before it returns it (pattern of the receipt
   replay, `docs/modules/purchase/simplify/README.md` → AB2).
+- Every service writer of these columns already takes the PO row lock first (`lockPurchaseOrder`),
+  so the service check sees committed state; the trigger lock covers a writer outside the services.
 - The trigger is SQL in the migration (`--create-only`), `DEFERRABLE INITIALLY DEFERRED`, so a
   replace that deletes and recreates charges in one transaction is checked once at commit.
 - Additive columns with defaults, so an old API instance keeps working during `migrate deploy`.
