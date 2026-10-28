@@ -33,5 +33,5 @@ Limitations: Tes, gate, dan browser tidak dijalankan. Skenario jendela terpisah 
 
 | Finding | Severity | Disposition | Planned change |
 |---|---|---|---|
-| F5 | medium | Accepted (`print-host.ts:38`). A Shift+click opens the print tab as a window; the ERP tab stays visible but loses the focus, and a slow window is cancelled as blocked | Opened = the ERP tab became hidden OR lost the focus (`blur`) since the click; blocked only when neither happened within 1.5 s, and the tab had the focus at the click. Regression test: visible all the time, `blur` at 100 ms, `ready` at 3 s → prints. Waits for the user's go-ahead (round 5 over the cap) |
-| F6 | low | Accepted | N2 case list uses the same history criterion as N7 |
+| F5 | medium | Accepted (`print-host.ts:38`). A Shift+click opens the print tab as a window; the ERP tab stays visible but loses the focus, and a slow window is cancelled as blocked | Opened = the ERP tab became hidden OR lost the focus (`blur`) since the click; blocked only when neither happened within 1.5 s, and the tab had the focus at the click. Regression test: visible all the time, `blur` at 100 ms, `ready` at 3 s → prints. User go-ahead 2026-10-28 (round 5 over the cap). **Fixed in `87328b56`**: RED 2 cases on the r4 code, GREEN 456 tests; Chrome: real Shift+click, window held 3 s, ERP visible and blurred → printed, no toast |
+| F6 | low | Accepted. **Fixed in `87328b56`** | N2 case list uses the same history criterion as N7 |
