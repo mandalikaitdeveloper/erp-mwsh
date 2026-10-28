@@ -1,6 +1,6 @@
 # Purchase — One approval at the Work Order, PO completeness gate
 
-Status: designed (plan: TBD)
+Status: planned ([plan](../../../plans/2026-10-28-wo-single-approval.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/` and `apps/api/src/modules/application/forecast/rm/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/` and `apps/web/src/features/forecast/rm/`
 Base path: `/api/app/purchase`
 Related: [approval hierarchy](../README.md) (kept, can be switched off), [simplify](../simplify/README.md)

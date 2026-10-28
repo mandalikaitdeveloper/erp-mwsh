@@ -98,7 +98,7 @@ sidebar inbox entry is the only shared screen, owned by `fe` above.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user 2026-10-28)
 - Transport: `cli` (Orca not installed)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session)
@@ -117,9 +117,9 @@ sidebar inbox entry is the only shared screen, owned by `fe` above.
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #6
+- Issues: contract #186, be #187, fe #188, docs #189
+- Branch cleanup: ask after merge (repo setting not recorded in `POLICY.md`)
 
 ## Ledger
 
