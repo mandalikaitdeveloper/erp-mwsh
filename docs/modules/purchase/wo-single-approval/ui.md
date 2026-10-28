@@ -9,6 +9,9 @@ UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md` (planned).
 - After the call: a toast with "n disetujui, m gagal", and the failed rows keep their checkbox with
   the error in a tooltip-free inline note.
 - Selection holds one category; rows of another category are disabled while a selection exists.
+- Selection holds at most 100 rows, the API limit. At 100, the other checkboxes are disabled and a
+  note says "Maksimal 100 baris per approve". "Pilih semua" selects the first 100 eligible rows of
+  the current view. No automatic batch split.
 
 ```wireframe
 [x] RM-001  Biang A   WO 120  Pending   Lokal

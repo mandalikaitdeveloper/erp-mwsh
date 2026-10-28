@@ -117,6 +117,7 @@ Out of scope:
 | AC21 | With the flag off and no pending PO: the PO detail has no approve or correction control and no "Menunggu persetujuan" step, the sidebar has no approval inbox, and the submit button says "Terbitkan PO". With the flag off and one pending PO: the inbox shows, and an eligible approver sees the approve and correction controls on it. With the flag on: today's screens. | UI test |
 | AC22 | Given the flag off, a Role with `order` but without `publish` submits a complete PO, then 403 and the PO stays DRAFT; with `publish`, it becomes `ORDERED`. With the flag on, `publish` is not needed. | route + service test |
 | AC23 | A submit and an approve by actors with UUID ids store their decision request rows (scope length up to 84). | service test |
+| AC24 | Given 150 eligible rows, when the user selects rows, then at most 100 can be selected, the note shows at 100, and "Pilih semua" selects 100; the request never has more than 100 rows. | UI test |
 | AC12 | Given an approved WO of 100 and another active PO holding 30, when a line of 70 without a reason is submitted, then the gate passes. | service test |
 | AC8 | Given a Role with `order` but not `amend`, when it calls amend, then 403. | route test |
 | AC11 | Given a `PARTIALLY_RECEIVED` PO and a Role with the amend key, when it amends the price of an open line, then it succeeds. | route test |
