@@ -14,7 +14,7 @@ flowchart LR
   GATE -->|ok, flag OFF| ORD[ORDERED + nomor PO]
   PEND -->|approve: gate again| ORD
   PEND -->|minta koreksi| DRAFT
-  ORD -->|amend key| ORD
+  ORD -->|amend key: ORDERED or PARTIALLY_RECEIVED| ORD
 ```
 
 ## PO states
@@ -28,6 +28,7 @@ stateDiagram-v2
   PENDING_APPROVAL --> DRAFT: request correction
   ORDERED --> ORDERED: amend (amend key)
   ORDERED --> PARTIALLY_RECEIVED
+  PARTIALLY_RECEIVED --> PARTIALLY_RECEIVED: amend (amend key)
   PARTIALLY_RECEIVED --> RECEIVED
   ORDERED --> CANCELLED
 ```
@@ -66,15 +67,19 @@ approve both call it inside the transaction, after the PO row lock.
 | `items[i].override_reason` | Price differs from the master price and no reason (existing rule) |
 | `currency` / `exchange_rate` | Non-IDR PO without a valid rate |
 | `destination_warehouse` | Not set |
-| `expected_delivery_date` | Not set on the PO and not on every line |
+| `expected_delivery_date` | Not set on the PO header. A line date is optional and overrides the header for that line. |
 | `payment_terms` | No term, or Σ terms ≠ supplier payable |
 | `charges` | No charge row and the "tanpa biaya tambahan" flag is not set |
 | `vat` | No `INPUT_VAT` charge and the "non-PPN" flag is not set |
 
-ASSUMPTION: the two flags are new nullable booleans on `PurchaseOrder`, written by the draft
-editor (see [data.md](data.md)).
+The two flags are non-null booleans with default `false` on `PurchaseOrder` (see
+[data.md](data.md)). `false` means "no explicit choice". The gate passes `charges` when a charge
+row exists or `no_additional_charges = true`, and `vat` when an `INPUT_VAT` charge exists or
+`vat_exempt = true`. A third state is not needed.
 
 ## Bulk WO approval
+
+Set-based, no query per row (D09). One transaction:
 
 ```mermaid
 sequenceDiagram
@@ -82,17 +87,24 @@ sequenceDiagram
   participant S as candidates.service
   participant DB as Postgres
   U->>S: POST /po/candidates/<category>/work-order/approve-bulk (rows[])
-  loop each row (sorted by work_order_id)
-    S->>DB: savepoint
-    S->>S: bucket scope + approveWorkOrderWithClient
-    alt ok
-      S->>DB: release savepoint
-    else error
-      S->>DB: rollback to savepoint, keep error code
-    end
-  end
+  S->>DB: RM rows of the category bucket, FOR UPDATE, id order (one query)
+  S->>DB: WO rows by id, FOR UPDATE, id order (one query)
+  S->>DB: period status for the (rm, month, year) set (one query)
+  S->>DB: latest valid exchange-rate snapshot (one query)
+  S->>S: classify each row in memory: ok, or error code
+  S->>DB: UPDATE rm_work_orders FROM unnest(ok ids, versions) WHERE status = DRAFT AND version = expected
+  S->>DB: createMany change rows APPROVED for the updated ids
   S-->>U: results[] (approved | error code + message)
 ```
 
-One transaction with a savepoint per row. Rows are sorted by id so two bulk calls lock in the same
-order. ASSUMPTION: continue per row (README BR2).
+- Classification codes per row: `NOT_IN_SCOPE` (403), `NOT_FOUND`, `STALE_RM_WORK_ORDER`,
+  `NOT_DRAFT`, `RM_PERIOD_FINALIZED`. They match the single-row errors
+  (`forecast/rm/internal/rm-work-order.shared.ts:47-88`). The single-row path does not refuse a
+  WO with an open correction, so the bulk path does not either; the UI only offers rows without one.
+- The `UPDATE … WHERE version = expected` returns the ids it changed; a row missing from that set
+  is reported `STALE_RM_WORK_ORDER`. The pattern is the PO approval batch update of #177
+  (`po/approval/approval.service.ts`).
+- Rows lock in id order, the same order as the single-row path, so two calls cannot deadlock.
+- The single-row endpoint keeps `approveWorkOrderWithClient`. Both paths share the period
+  predicate and the snapshot query, so the rules cannot drift.
+- Partial success (README BR2): failed rows are not written; valid rows are written in the same batch.

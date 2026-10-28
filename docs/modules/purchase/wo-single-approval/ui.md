@@ -48,8 +48,9 @@ missing key to its form field.
 ## PO detail and print
 
 - Each line with `manual_reason` shows it under the quantity. `po-print.ts` prints it in the line notes.
-- When the flag is off: no approve or correction controls, no "Menunggu persetujuan" step, and the
-  approval inbox menu is hidden unless a PO is still pending.
+- When the flag is off: a DRAFT PO shows no approval step. A PO in `PENDING_APPROVAL` keeps the
+  approve and correction controls for an eligible approver (`viewer_can_decide`, README BR4).
+  The approval inbox menu shows only while at least one PO is pending.
 - "Ubah PO" shows only with the `amend` key.
 
 ## List mode
