@@ -40,7 +40,7 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | submit, approve | 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs | existing |
 | submit, approve | 422 | `VALIDATION_ERROR` | Wrong status for the action | existing |
 | submit, approve | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
-| submit, approve | 503/422 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | No valid rate snapshot | existing |
+| submit, approve | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | No valid rate snapshot | existing |
 | approve | 403 | `PURCHASE_APPROVAL_HIERARCHY` | Hierarchy BR1 refuses | existing |
 | approve | 403 | `FORBIDDEN` | Approver created or submitted the PO (SoD) | existing |
 | amend | 403 | `FORBIDDEN` | No `purchase:po:<category>:amend` (BR7) | planned |
