@@ -56,7 +56,7 @@ new amend key can change it after.
 |---|---|---|---|---|
 | Planner / approver | Approve one WO or many WOs | `purchase:po:<category>:candidate-approve` | RM bucket of the category | planned |
 | Purchasing staff | Create and edit a draft; submit it for approval when the flag is on | `purchase:po:<category>:write`, `purchase:po:<category>:order` | category | implemented; gate planned |
-| Approver | Approve or request a correction of a PO | `purchase:po:<category>:approve` | hierarchy BR1 in [../README.md](../README.md) | implemented; hidden when off |
+| Approver | Approve or request a correction of a PO | `purchase:po:<category>:approve` | hierarchy BR1 in [../README.md](../README.md) | implemented; when off, hidden unless a PO is still pending (BR4, BR9) |
 | Publisher | Submit a PO when the PO approval is off (publish without approval) | `purchase:po:<category>:publish` (new) and `purchase:po:<category>:order` | category | planned |
 | PO editor | Amend a published PO ("Ubah PO") | `purchase:po:<category>:amend` (new) | category | planned |
 | Purchasing staff | Cancel the remainder | `purchase:po:<category>:order` | category | implemented, unchanged |
@@ -71,7 +71,7 @@ In scope:
 - A required reason per line when the PO quantity differs from the open WO quantity (BR6); the
   reason shows on the PO detail and in the PO print.
 - The `amend` key per category; amend moves from `order` to `amend`.
-- `manual_reason` in the PO detail (`item_extras`, [api.md](api.md)), the mapper, and the candidate add-to-draft rebuild.
+- `manual_reason` in the PO detail (`item_extras`, [api.md](api.md)), the mapper, the candidate add-to-draft rebuild, and the web editor defaults. Today the editor reads `item.manual_reason` (`apps/web/src/features/purchase/po/components/form/po-editor-defaults.ts:42`), which the response never has, and sends `null` (`po-form-payload.ts:55`); a save from the editor clears a stored reason.
 
 Out of scope:
 - Removing the PO approval code, `PurchaseApproval`, the inbox, or hierarchy BR1.
@@ -133,9 +133,11 @@ Out of scope:
 | AC30 | Given a line saved with `manual_reason`, then `GET /po/:slug` returns it in `item_extras`; after a candidate add-to-draft on the same draft, it is still stored and returned; the print shows it. | service + route test, print test |
 | AC31 | Given a non-IDR DRAFT with a negotiated rate inside the valid bounds and no master snapshot, when it is submitted with the flag off, then it becomes `ORDERED` with `exchange_rate_history_id = null`. Given the same PO in `PENDING_APPROVAL`, when an eligible approver approves, then the same. | service test |
 | AC32 | A new detail, list, approvals inbox, and save response parses with the `@erp/shared` schema of `main` before this change (old web build) and with the new one. | shared contract test |
-| AC33 | A flag-only request is valid: financials with only `no_additional_charges = true` on a DRAFT without charges saves; amend with only `vat_exempt = true` on an ORDERED PO without an `INPUT_VAT` charge saves and is not refused as "Tidak ada perubahan". The same flag-only request against a stored conflicting charge returns 422 `PO_CHARGE_CHOICE_CONFLICT`, not 400. | service + route test |
+| AC33 | A flag-only request is valid: financials with only `no_additional_charges = true` on a DRAFT without charges saves; amend with only `vat_exempt = true` on an ORDERED PO with `vat_exempt = false` and no `INPUT_VAT` charge saves and is not refused as "Tidak ada perubahan". The same flag-only request against a stored conflicting charge returns 422 `PO_CHARGE_CHOICE_CONFLICT`, not 400. Amend that sends only `vat_exempt = true` when it is already `true` stays 422 "Tidak ada perubahan pada PO". | service + route test |
 | AC34 | Given an ORDERED PO with `vat_exempt = false`, when amend sets it `true` (with or without a price change), then the `AMENDED` change row and the activity log hold before `false` and after `true`, and the detail lists it in `amend_choice_changes`. | service test |
 | AC35 | Given a DRAFT with items A and B where the detail lists B first and A has the lower id, when only A misses `manual_reason`, then the 422 names `items[<A slug>].manual_reason` and the form marks row A. | service + UI test |
+| AC36 | Given a DRAFT line with a stored `manual_reason`, when the user opens the editor, changes only the line notes, and saves, then the reason is still stored and returned in `item_extras`. | UI test + route test |
+| AC37 | Bulk races, held-lock tests: two bulk calls with overlapping WO ids; a single-row approve against a bulk call on the same WO; a period finalize against a bulk call. Each WO gets one `APPROVED` transition and one `APPROVED` change row; the loser gets `STALE_RM_WORK_ORDER`, `NOT_DRAFT`, or `RM_PERIOD_FINALIZED`; no deadlock. | race test |
 | AC12 | Given an approved WO of 100 and another active PO holding 30, when a line of 70 without a reason is submitted, then the gate passes. | service test |
 | AC8 | Given a Role with `order` but not `amend`, when it calls amend, then 403. | route test |
 | AC11 | Given a `PARTIALLY_RECEIVED` PO and a Role with the amend key, when it amends the price of an open line, then it succeeds. | route test |

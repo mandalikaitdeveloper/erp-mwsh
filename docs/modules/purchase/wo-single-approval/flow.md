@@ -7,9 +7,9 @@ flowchart LR
   REC[Recommendation / Purchase Draft] -->|select rows| BULK[Approve terpilih]
   BULK --> WOA[WO APPROVED]
   WOA -->|Tambah ke PO| DRAFT[PO DRAFT]
-  DRAFT -->|edit qty: extra manual qty needs reason| DRAFT
+  DRAFT -->|edit quantity| DRAFT
   DRAFT -->|Terbitkan / Ajukan| GATE{Completeness gate}
-  GATE -->|missing| E422[422 PO_INCOMPLETE]
+  GATE -->|missing, incl. qty reason BR6| E422[422 PO_INCOMPLETE]
   GATE -->|ok, flag ON| PEND[PENDING_APPROVAL]
   GATE -->|ok, flag OFF| ORD[ORDERED + nomor PO]
   PEND -->|approve: gate again| ORD
@@ -75,7 +75,7 @@ The supplier check (`:1127-1132`) and the warehouse check (`approval.service.ts:
 the gate, so all missing fields come back in one 422.
 
 Error order: permission (403) → PO row lock (404) → idempotency replay or 409 → status (409
-`PURCHASE_ORDER_INVALID_STATUS`) → version (409 `STALE_PURCHASE_ORDER_VERSION`) → flag-off
+`PURCHASE_ORDER_INVALID_STATUS`) → version (409 `STALE_PURCHASE_ORDER_VERSION`) → closed month (422 `VALIDATION_ERROR`) → flag-off
 `publish` key (403) → lock step → gate (422 `PO_INCOMPLETE`) → FG destination (422
 `PO_FG_DESTINATION_ITEM`) → commitment check (422 or 409) → hierarchy on approve (403).
 

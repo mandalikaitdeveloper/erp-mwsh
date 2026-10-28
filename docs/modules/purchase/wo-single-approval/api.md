@@ -58,13 +58,15 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | amend | 404 | `NOT_FOUND` | PO slug does not exist (`lockPurchaseOrder`, `internal/purchase-order.shared.ts:533`) | existing |
 | amend | 400 | `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_PAYMENT_TERMS_REQUIRED`, `PAYMENT_TERM_HAS_DOCUMENTS` | Legacy amend rules (`docs/App/purchase/business-flow.md` §6, `po/amend/amend.service.ts`) | existing |
 | amend | 400 | `PAID_PAYMENT_TERM_LOCKED`, `PAID_PAYMENT_TERM_AMOUNT_LOCKED`, `AMEND_TOTAL_BELOW_PAID`, `PAYMENT_TERMS_TOTAL_MISMATCH`, `PAYMENT_TERMS_EXCEED_TOTAL` | Paid-term and term-total rules (`po/amend/amend.utils.ts:49-82`) | existing |
-| amend | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | No valid rate snapshot for a currency or rate change (`po/amend/amend.service.ts:63-69`) | existing |
+| amend | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | Currency change without a negotiated rate and no valid master snapshot (`po/amend/amend.service.ts:63-69`). A rate-only change does not read a snapshot (`:75-80`) | existing |
 | amend | 409 | `PURCHASE_EXCHANGE_RATE_CHANGED` | Previewed rate snapshot changed | existing |
 | amend | 422 | `VALIDATION_ERROR` | Wrong status, term sum, or price rules | existing |
 | draft create, replace, financials | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge (BR11) | planned |
 | draft create, replace, financials | 422 | `VALIDATION_ERROR` | Draft rules today (price reason, quantity sum, terms) | existing |
 | draft create, replace | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
-| draft create | 404 | `NOT_FOUND` | Supplier deleted (`po/po.service.ts:1395-1396`) | existing |
+| draft create, replace | 404 | `NOT_FOUND` | Supplier deleted (`po/po.service.ts:1395-1396`, `:1742-1743`) | existing |
+| draft create, replace | 404 | `NOT_FOUND` | A WO id of an allocation does not exist (`internal/purchase-order.shared.ts:551-552`) | existing |
+| submit, approve | 422 | `VALIDATION_ERROR` | PO date is in a closed month (`assertPoDateIsNotInClosedMonth`, `approval.service.ts:34`) | existing |
 | draft create, replace | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule | existing |
 | replace, financials | 409 | `STALE_PURCHASE_ORDER_VERSION` | Version differs | existing |
 | replace, financials | 404 | `NOT_FOUND` | PO slug does not exist | existing |
@@ -101,6 +103,7 @@ New response fields of `ResponsePurchaseOrderSchema` (not `.strict()`, so they a
 | `published_without_approval` | PO | `auto_published` of the approval row that ordered the PO | `false` when not ordered or ordered by an approver |
 | `completeness_missing` | PO, detail only | the gate function, read-only | `null` on list and on a PO past `PENDING_APPROVAL` |
 | `item_extras` | PO, detail only | Map from item slug to `{ manual_reason, wo_open_qty }`. `manual_reason` is the column (H04: today not mapped). `wo_open_qty` is Σ over the line's WOs of (WO quantity − reserved by other active POs), from one batched `fetchReservedByWorkOrder` call per detail (D09) | `null` on list; `wo_open_qty` is `null` for a line with no allocation |
+| `amend_choice_changes` | PO, detail only | `PurchaseOrderChange` rows of type `AMENDED` whose `after` holds a flag change: `{ change_created_at, field, before, after }` (BR17) | `[]` when none; `null` on list |
 
 The item schema (`PurchaseOrderItemResponseSchema`, `packages/shared/src/purchase/po/po.schema.ts:285-322`)
 is `.strict()`, and a deployed web build parses detail and save responses with it
@@ -108,7 +111,6 @@ is `.strict()`, and a deployed web build parses detail and save responses with i
 the strict approval schema, or to the strict amend audit schema; every new field sits on the
 non-strict PO level. A test parses a new response with the schema of `main` before this change.
 
-| `amend_choice_changes` | PO, detail only | `PurchaseOrderChange` rows of type `AMENDED` whose `after` holds a flag change: `{ change_created_at, field, before, after }` (BR17) | `[]` when none; `null` on list |
 
 The nested `ResponsePurchaseApprovalSchema` is `.strict()`; it does not change. The timeline keeps
 its union; the UI reads `published_without_approval` to label the `APPROVED` entry.
@@ -141,4 +143,8 @@ Permission registry: add `fragrancePublish`, `importPublish`, `localPublish` ("T
 `packages/shared/src/rbac/permissions.ts` with Indonesian descriptions ("Ubah PO terbit …"). Change the three `*Order` descriptions from
 "Order, amend, dan cancel …" to "Order dan cancel …" (`permissions.ts:125,135,145`).
 
-Postman: add the bulk endpoints and `GET /po/settings` under Purchase → PO.
+Postman (`apps/api/docs/postman/erp-flamboyan.postman_collection.json`): add the three bulk endpoints
+and `GET /po/settings`; add `idempotency_key` to the existing "Submit PO" and "Approve PO" requests
+(today "Approve PO" has none, `:11703`); add the two flags to the create, replace, financials, and
+amend examples; add example responses for `PO_INCOMPLETE`, `PO_CHARGE_CHOICE_CONFLICT`,
+`IDEMPOTENCY_CONFLICT`, and `PURCHASE_ORDER_INVALID_STATUS`; note the `amend` and `publish` keys.
