@@ -1,4 +1,4 @@
-# L057 — Sidebar redirects need activeOn
+# L060 — Sidebar redirects need activeOn
 
 Date: 2026-10-28 · Area: frontend · Source: user · Status: active
 Keywords: sidebar, active, aria-current, redirect, activeOn, menu, route, purchase

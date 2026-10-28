@@ -23,7 +23,7 @@ export function purchaseOrderLifecycleStatus(search: unknown) {
 }
 
 /**
- * Sidebar active rule for the old category links that redirect to `/purchase/po` (L057):
+ * Sidebar active rule for the old category links that redirect to `/purchase/po` (L060):
  * active when the list shows `category` on a tab of `stage`.
  */
 export function purchaseOrderActiveOn(category: PurchaseOrderCategory, stage: PurchaseOrderListStage) {

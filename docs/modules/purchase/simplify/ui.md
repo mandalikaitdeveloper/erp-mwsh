@@ -36,7 +36,7 @@ Data master
 Status: implemented (link removal only). The menu labels in this tree keep the `main` text; the
 terms table below applies to the Purchase screens, not to the sidebar.
 
-Active state (L057): the six category links redirect, so each declares `activeOn` for `/purchase/po`
+Active state (L060): the six category links redirect, so each declares `activeOn` for `/purchase/po`
 (`features/purchase/po/po-navigation.ts`). The `category` param and the tab half pick one link: Draf
 (any status that is not a lifecycle status) or the lifecycle tabs (`ORDERED`, `PARTIALLY_RECEIVED`,
 `RECEIVED`, `CANCELLED`).

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Guard for L057: every sidebar link opens a real route, and a link whose route redirects
+// Guard for L060: every sidebar link opens a real route, and a link whose route redirects
 // to another path stays the one active item at the redirect target.
 import { createStore } from "jotai";
 import { isRedirect } from "@tanstack/react-router";
@@ -29,7 +29,7 @@ function redirectTargets(source: string): string[] {
 
 const cases = sidebarLeaves.map((item) => [item.url ?? "", item] as const);
 
-describe("sidebar links and their routes (L057)", () => {
+describe("sidebar links and their routes (L060)", () => {
     it.each(cases)("%s has a route file", (url) => {
         expect(routeFile(url)).toBeDefined();
     });

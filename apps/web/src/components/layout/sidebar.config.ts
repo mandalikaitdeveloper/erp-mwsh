@@ -54,7 +54,7 @@ export type SidebarItemConfig = {
   /** Extra path prefixes that also mark this item active (e.g. sibling tabs). */
   match?: string[];
   /**
-   * Required when `url` redirects to another path (L057): the item is also active on
+   * Required when `url` redirects to another path (L060): the item is also active on
    * `path` when `search` accepts the URL search. `sidebar.redirect-active.test.ts` checks it.
    */
   activeOn?: { path: string; search: (search: unknown) => boolean };
