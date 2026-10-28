@@ -1,4 +1,4 @@
-# L059 — Fit every new lock into one global order
+# L061 — Fit every new lock into one global order
 
 Date: 2026-10-28 · Area: database · Source: review · Status: active
 Keywords: lock, deadlock, D14, writer, order, advisory, review

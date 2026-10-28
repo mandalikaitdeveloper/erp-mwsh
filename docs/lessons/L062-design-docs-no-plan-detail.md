@@ -1,4 +1,4 @@
-# L060 — Keep plan detail out of design docs
+# L062 — Keep plan detail out of design docs
 
 Date: 2026-10-28 · Area: process · Source: user · Status: active
 Keywords: design, review, loop, rounds, module-docs, plan, detail, error-table
