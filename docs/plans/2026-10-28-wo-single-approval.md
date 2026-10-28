@@ -103,8 +103,8 @@ sidebar inbox entry is the only shared screen, owned by `fe` above.
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session)
 - Doc reviewer: `codex:gpt-6.1-sol`, effort `high`, exhaustive prompt (user switched from `gpt-6-luna` at design r24)
-- Main executor (contract + be): `claude:claude-opus-5-5`, `--max-budget-usd 25` per launch
-- Parallel executors: `fe = claude:claude-sonnet-5-5`, `--max-budget-usd 25` per launch
+- Main executor (contract + be): `claude:opus` (CLI alias; the CLI 2.1.311 rejects `claude-opus-5-5`), `--max-budget-usd 25` per launch
+- Parallel executors: `fe = claude:sonnet` (CLI alias), `--max-budget-usd 25` per launch
 - Code reviewer: `codex:gpt-6.1-sol`, effort `high`
 - Review cap: unlimited until `APPROVED` (user override of flow §7 cap 5)
 - Finish: push + draft PR + CI check (CI is billing-blocked; local verify is the evidence)
@@ -112,8 +112,19 @@ sidebar inbox entry is the only shared screen, owned by `fe` above.
 - Team mode: `solo` (`docs/team.md`)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (orchestrator O3)
+- Base commit: `24fbd597`
+- Environment per track (orchestrator O3, 2026-10-28):
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` | Scope |
+  |---|---|---|---|---|---|
+  | contract | `../ERP-FLAMBOYAN-wosa-contract` (`feature/wo-single-approval-contract`) | `flamboyan_wosa_contract` | `flamboyan_wosa_contract_test` | 3 | migration, `packages/shared`, typechecks |
+  | be | `../ERP-FLAMBOYAN-wosa-be` (`feature/wo-single-approval-be`, created at the contract SHA) | `flamboyan_wosa_be` | `flamboyan_wosa_be_test` | 4 | API tests |
+  | fe | `../ERP-FLAMBOYAN-wosa-fe` (`feature/wo-single-approval-fe`) | none | none | none | Vitest only |
+  | orchestrator (O7) | the feature checkout | local, not `apps/api/.env` (it points at a remote `db.prisma.io` database) | the `be` slot after `be` settles | 4 | baseline verify |
+
+  The contract track runs in its own worktree, not the feature checkout, so no Prisma command uses
+  the remote database of the feature checkout `.env` (user decision 2026-10-28).
+- Permission prompts: the user answers each prompt (`git worktree`, `git merge`, `prisma migrate dev --create-only`, `git push`, `pr create`) when it appears.
 
 ## GitHub
 
@@ -133,3 +144,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | PLAN r1 | – | `codex:gpt-6.1-sol` high | `c3cc8517` | `codex exec -s read-only` | 0 | `docs/reviews/2026-10-28-wo-single-approval-plan-r1.md` REVISE (2 high, 9 medium, 2 low) |
 | PLAN r2 | – | `codex:gpt-6.1-sol` high | `e4510e0c` | `codex exec -s read-only` | 0 | `-plan-r2.md` REVISE (2 medium, 1 low) |
 | PLAN r3 | – | `codex:gpt-6.1-sol` high | `2c47d20c` | `codex exec -s read-only` | 0 | `-plan-r3.md` APPROVED |
+| O3 smoke | – | `claude:opus` 2.1.311, `claude:sonnet` 2.1.311 | `24fbd597` | `claude -p --permission-mode acceptEdits --allowedTools … --max-budget-usd 2` in a throwaway worktree | 0, 0 | both: probe file committed and removed, `pg_isready` and `redis-cli ping` ok; `--model claude-opus-5-5` was rejected ("may not exist"), the aliases pass |
