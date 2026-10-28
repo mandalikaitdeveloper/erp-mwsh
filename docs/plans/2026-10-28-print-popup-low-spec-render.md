@@ -97,19 +97,34 @@ Notes (only decisions a skill template cannot show):
   - Job id: `crypto.randomUUID()`, one per print click, in the URL hash only.
   - Channel: one `BroadcastChannel` per job, named `erp-print:<job id>`. No message carries the id,
     so a listener must already know the URL hash to join (review F2).
-  - Host → ERP: `{ type: "ready" }`, once, after the host opens the channel.
-  - ERP → host, only after `ready` arrived (review F1):
-    - `{ type: "report", html }`, once, when the report is rendered.
-    - `{ type: "fail" }` on an empty report or a request error, also when the error came before
-      `ready`.
-  - The host accepts only `report` with a string `html`, or `fail`. It ignores every other message
-    and handles the first valid one only. It removes the hash with `history.replaceState` before
-    `document.open()`. It closes itself on `fail`.
-  - Host timeout: no `report` and no `fail` within 90 s after `ready` (API timeout 60 s plus
-    margin) → the host shows "Laporan gagal dimuat. Tutup tab ini lalu coba lagi." This covers an
-    ERP tab that was closed or reloaded during the request.
-  - Blocked popup: with `noopener`, `window.open` always returns `null`. The ERP tab waits for
-    `ready` for at most 10 s. No `ready` → "Izinkan pop-up untuk mencetak laporan".
+  - Messages:
+    - Host → ERP: `{ type: "ready" }`, once, after the host opens the channel.
+    - ERP → host: `{ type: "ack" }`, at once, when `ready` arrives while the ERP tab still waits.
+    - ERP → host, only after `ready` arrived (review F1): `{ type: "report", html }` when the report
+      is rendered, or `{ type: "fail" }` on an empty report or a request error (also an error
+      that came before `ready`).
+    - Host → ERP: `{ type: "expired" }`, when the host gives up (below).
+  - Host states: `waiting-ack` → `waiting-report` → one terminal state (`printed`, `failed`, or
+    `expired`). In a terminal state the host closes its channel, so a later message cannot change
+    it (review F7).
+  - The host accepts only `ack`, `report` with a string `html`, and `fail`, each in its own state.
+    It ignores every other message. Before the write, it removes the hash with
+    `history.replaceState`, then calls `document.open()`. On `fail` it closes the tab.
+  - Host deadlines:
+    - No `ack` within 5 s after `ready` → `expired`. The host shows "Tab ERP tidak merespons. Tutup
+      tab ini lalu coba lagi." This covers a host that opened after the ERP tab stopped waiting.
+    - No `report` and no `fail` within 90 s after `ack` → the host sends `expired`, then shows
+      "Waktu menyiapkan laporan habis. Tutup tab ini lalu coba lagi." 90 s is longer than the API
+      timeout (60 s); a refresh and a retry in `apiFetch` can still pass it, so `expired` decides.
+  - ERP terminal states (review F7):
+    - No `ready` within 10 s → the ERP tab closes the channel and rejects with "Izinkan pop-up untuk
+      mencetak laporan". A late `ready` gets no `ack`, so that host expires after 5 s.
+    - `expired` from the host → the ERP tab closes the channel, ignores the report when it comes,
+      and rejects with "Waktu menyiapkan laporan habis. Coba lagi."
+    - Every rejection goes to the error atom. The `finally` of `useActionTableReport` releases the
+      busy ref and the pending state, as today.
+  - Blocked popup: with `noopener`, `window.open` always returns `null`, so only the missing
+    `ready` shows a blocked popup.
   - An empty report → "Tidak ada data untuk dicetak". A request error → its message. Both go to
     the error atom, as today.
   - A second click while a print runs opens no second host: the busy ref of
@@ -119,19 +134,24 @@ Notes (only decisions a skill template cannot show):
     context (ERP runs on HTTPS; `localhost` counts as secure) (review F5).
   - Capability check before the open: without `BroadcastChannel` or `crypto.randomUUID`, the RM
     print uses the current `printTableReport` path. The print still works, with the old freeze.
-  - Host page cases (T1):
-    - It ignores a message of another type and a `report` without a string `html`.
-    - It handles the first valid message only.
-    - It shows "Menyiapkan laporan…" before the write, drops the hash, and closes on `fail`.
-    - It shows the timeout text after 90 s without a message (fake timers).
+  - Host page cases (T1, fake timers):
+    - It ignores a message of another type, a message in the wrong state, and a `report` without
+      a string `html`.
+    - It handles the first valid `report` or `fail` only.
+    - It shows "Menyiapkan laporan…" before the write, drops the hash, and closes the tab on `fail`.
+    - No `ack` within 5 s → the no-response text.
+    - No `report` within 90 s after `ack` → it sends `expired` and shows the timeout text. A
+      `report` at 95 s changes nothing.
     - Two hosts with two job ids do not see each other's messages.
-  - ERP-side cases (T2):
+  - ERP-side cases (T2, fake timers):
     - It opens `/print-host.html#<uuid>` with `noopener` in the same task as the click.
-    - It posts `report` only after both `ready` and the report, also when `ready` comes late.
+    - It sends `ack` on `ready`, and `report` only after both `ready` and the report.
     - A request error before `ready` → `fail` after `ready`.
-    - No `ready` within 10 s → the popup error (fake timers).
+    - No `ready` within 10 s → the popup error; a `ready` at 11 s gets no `ack`.
+    - `expired` before the report → the timeout error; the late report is not posted.
     - Without the capabilities → the `printTableReport` fallback.
     - It closes the channel on every path.
+  - T3 case: after a host timeout, the busy ref is free and a new print click opens a new host.
 - **N3 Footer URL.** Chrome prints the document URL in its default footer.
   - Today the footer shows `about:blank`. With the host, it shows `https://<erp host>/print-host.html`.
   - The report body does not change.
