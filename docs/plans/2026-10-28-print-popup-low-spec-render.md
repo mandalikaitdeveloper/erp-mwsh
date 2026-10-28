@@ -70,6 +70,7 @@ its inline scripts run. The UIT case in T5 checks this after the deploy.
 | T3 | fe | api-client | `apps/web/src/hooks/use-table-report-actions.ts`, `apps/web/src/features/forecast/rm/use.planning-report.ts`, `apps/web/src/test/hooks/use-table-report-actions.test.tsx`, `apps/web/src/test/forecast/rm/use.planning-report.test.tsx` | `print-report`, `frontend-api-client`, `frontend-testing` | FD03, FD10, FQ01, FQ03, FQ07 | `bun run --cwd apps/web test:logic src/test/forecast/rm/use.planning-report.test.tsx` and `bun run --cwd apps/web test:ui src/test/hooks/use-table-report-actions.test.tsx` (the hook test is in the UI suite; corrected during T3). The RM host case, the second-click case, and the custom-printer case fail first; the default-printer cases stay green | T2 |
 | T4 | fe | ui | `apps/web/src/features/forecast/components/forecast-print.ts`, `apps/web/src/test/forecast/components/forecast-print.test.ts` | `print-report`, `frontend-ui`, `frontend-testing` | FS03 | `bun run --cwd apps/web test:logic src/test/forecast` (the RM trigger case fails first; a case shows that the FG and Others HTML keeps the current trigger); parity probe N4 | – |
 | T5 | docs | docs | `docs/lessons/L057-print-popup-shares-opener.md`, `docs/lessons/README.md`, `.agents/skills/print-report/SKILL.md`, `.agents/skills/print-report/references/frontend.md`, `docs/modules/table-reports.md`, `docs/testing/table-export-print-fe-uit.md` | `lessons-learned`, `print-report`, `module-documentation` | – | `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; links resolve; runs before the CODE review | T3, T4 |
+| T6 | fe | api-client | `apps/web/public/print-host.html`, `apps/web/src/features/forecast/components/print-host.ts`, `apps/web/src/test/forecast/components/print-host-page.test.ts`, `apps/web/src/test/forecast/components/print-host.test.ts`, `apps/web/src/test/forecast/rm/use.planning-report.test.tsx`, plan N2 and N7, `.agents/skills/print-report/references/frontend.md`, `docs/testing/table-export-print-fe-uit.md` | `print-report`, `frontend-api-client`, `frontend-testing` | FD03, FU08, FQ01, FQ03 | `bun run --cwd apps/web test:logic src/test/forecast` (the blocked-popup, unresponsive-tab, 15 s, and text cases fail first); `typecheck`; Chrome check of a blocked popup (N7) | T5 |
 
 Notes (only decisions a skill template cannot show):
 
@@ -183,6 +184,20 @@ Notes (only decisions a skill template cannot show):
   - Report data stays in the browser. The job id holds no personal data (FS11).
   - T5 adds a UIT case for production: open the RM print and check that the host page loads and
     prints (the header ASSUMPTION in the Codebase findings).
+- **N7 Error texts and deadlines** (user, 2026-10-28, after the CODE gate; added as T6).
+  - Goal: the failure text tells the user what happened and what to do next.
+  - Blocked popup: with `noopener`, `window.open` returns `null` in both cases. Chrome moves the
+    focus to a print tab that opens; a blocked popup leaves it on the ERP tab. If the ERP tab still
+    has focus and is visible 1.5 s after the click, and no `ready` came, the ERP tab rejects with
+    "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."
+  - No `ready` within 15 s otherwise (for example a 404 or a very slow print tab) → "Tab cetak tidak
+    merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin."
+  - The host waits 15 s for `ack` (was 5 s). Its text: "Tab ERP tidak merespons. Tutup tab ini,
+    kembali ke ERP, lalu klik Print PDF lagi."
+  - The ERP timeout text: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi."
+  - Unchanged: the empty-report text, the request error text, the 90 s report deadline, and the
+    10 s receipt deadline.
+  - The user approved one CODE review round over the cap of 2 for this change.
 - **N6 Browser check** after T3 and T4. FQ06: the user approved it on 2026-10-28.
   - Run the freeze probe against the dev web app on `/forecast/rm`.
   - The ERP tab heartbeat runs, and its reload finishes, while the print dialog is open.
