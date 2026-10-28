@@ -111,6 +111,7 @@ Out of scope:
 | AC17 | Given an ORDERED PO with `no_additional_charges = true`, when amend adds a charge and sends `no_additional_charges = false`, then it succeeds; without the flag change, 422. Same for `vat_exempt` and an `INPUT_VAT` charge. | service test |
 | AC18 | The submit and approve dialogs make one `idempotency_key` per open, a new key when the payload (`expected_version`) changes, and a new key after a success; a retry after a network error reuses the key. | logic test (hook) |
 | AC19 | Given a `PENDING_APPROVAL` PO that became incomplete (for example its payment terms no longer match), when an eligible approver approves, then 422 `PO_INCOMPLETE`; the PO stays `PENDING_APPROVAL` with no PO number, the approval row stays `PENDING`, and no decision request row exists. | service + route test |
+| AC20 | Route tests per new or changed path: each of the three bulk paths returns 401 without a token, 403 without its `candidate-approve` key, and 200 with it; `GET /po/settings` returns 401 without a token, 403 without any `read` key, and 200 with one; submit and approve return 409 `PURCHASE_ORDER_INVALID_STATUS` on a wrong status; amend returns 403 with `order` only. | route test |
 | AC12 | Given an approved WO of 100 and another active PO holding 30, when a line of 70 without a reason is submitted, then the gate passes. | service test |
 | AC8 | Given a Role with `order` but not `amend`, when it calls amend, then 403. | route test |
 | AC11 | Given a `PARTIALLY_RECEIVED` PO and a Role with the amend key, when it amends the price of an open line, then it succeeds. | route test |
@@ -134,6 +135,7 @@ Out of scope:
 | Rule | Decision | Reason |
 |---|---|---|
 | S14 (SoD) | With the flag off, the PO has no second person. Accepted by the user (2026-10-28). | Same Position approved WO and PO; the WO approval is the decision. Risk: a submitter can publish price and term choices alone. |
+| D12 | Submit and approve return 409 `PURCHASE_ORDER_INVALID_STATUS` on a wrong status, not 422. | Rule D12; both paths are rewritten here. The web app shows the message; it does not branch on 422 for this case. |
 | H06 | Additive response fields and a new bulk endpoint. Two request changes are breaking: `idempotency_key` is required on submit and approve, and amend needs the new permission key `purchase:po:<category>:amend`. | An old web build can read and save drafts, but cannot submit or approve (400). API and web deploy together (BR15). |
 | D11 | No delete change. | — |
 | S11 | Submit and approve get an `idempotency_key`, because both can publish a PO (a document with a number). Storage: a new `PurchaseOrderDecisionRequest` table, unique on scope + key, with `apps/api/src/lib/idempotency.ts`. | Replay after a lost response must return the first result, not a version conflict. |

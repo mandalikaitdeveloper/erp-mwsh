@@ -38,7 +38,7 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | submit, approve | 404 | `NOT_FOUND` | PO slug does not exist | existing |
 | submit, approve | 403 | `FORBIDDEN` | No key of the PO category | existing |
 | submit, approve | 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs | existing |
-| submit, approve | 422 | `VALIDATION_ERROR` | Wrong status for the action | existing |
+| submit, approve | 409 | `PURCHASE_ORDER_INVALID_STATUS` | Wrong status for the action (D12). Today 422 `VALIDATION_ERROR` (`po/approval/approval.service.ts:27,180`); the route tests that pin 422 change with it. Preview and correction keep 422: they are outside this change | planned |
 | submit, approve | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
 | submit, approve | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | No valid rate snapshot | existing |
 | approve | 403 | `PURCHASE_APPROVAL_HIERARCHY` | Hierarchy BR1 refuses | existing |
