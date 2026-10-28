@@ -1,0 +1,126 @@
+# Plan: One approval at the Work Order, PO completeness gate
+
+Date: 2026-10-28 · Branch: `feature/wo-single-approval` (flow §2.0) · Tier: Full
+Modules: [purchase / wo-single-approval](../modules/purchase/wo-single-approval/README.md) (design approved by the user 2026-10-28 at `1b5187c3`; DESIGN review r32 APPROVED)
+
+## Change brief
+
+- The WO approval becomes the one quantity decision; a planner approves many WOs at once
+  ([README](../modules/purchase/wo-single-approval/README.md) BR1–BR2, [flow](../modules/purchase/wo-single-approval/flow.md#bulk-wo-approval)).
+- `PURCHASE_PO_APPROVAL_ENABLED=false` makes submit publish the PO with the `publish` key (BR3, BR4, BR16).
+- A completeness gate guards submit and approve, with one 422 `PO_INCOMPLETE` (BR5, BR6, BR10, [flow](../modules/purchase/wo-single-approval/flow.md#completeness-gate)).
+- Explicit "Tanpa biaya tambahan" and "Non-PPN" choices, with a DB trigger (BR11, BR14, BR17).
+- Amend moves to the `amend` key; submit and approve get idempotency (BR7, BR8, BR13).
+- Integrity fixes the design found: WO locks in every allocation writer (BR12), the
+  `SUPPLIER_CATEGORY` advisory lock (BR18), the lost `manual_reason` read path (README Codebase findings).
+- Non-goals: removing the PO approval code, a UI setting for the flag, editing quantity after publish
+  (README → Scope).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | migration | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_wo_single_approval/migration.sql`, `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/` | `backend-database` | D01, D02, D07, D13, D14 | Two phases (`orchestrator` O4): schema edit → `migrate dev --create-only` by the main session → SQL reviewed, then hand-added: trigger `purchase_order_charge_choice_check` (N1) and the Role grant (N2). From `apps/api`: `migrate deploy`, `migrate status`, `bunx prisma generate`, test DB `migrate deploy`, `bun run test:migration` (trigger refuses a direct conflicting insert at commit, AC14 DB part; grant is idempotent) | – |
+| T2 | contract | shared contract | `packages/shared/src/purchase/` (approval, po, amend, candidates, new `po/settings.schema.ts`, their `.schema.test.ts`), `packages/shared/src/rbac/permissions.ts`, `apps/api/prisma/seed-data/rbac.ts` | `backend-module`, `backend-auth` | H01, H06, S01, S11 | `cd packages/shared && bun test src/purchase src/rbac` (fails first): new fields and codes (N3), omitted flags have no default, financials and amend accept a flag-only change (AC33 schema part), bulk 1–100 rows and no duplicate id (AB2), AC32 compat test parses new sample responses with a frozen copy of the `main` schemas; `bun run --cwd packages/shared gate`; `bun run check:parity` | T1 |
+| T3 | be | config + endpoint | `apps/api/src/config/env.ts`, `apps/api/.env.example`, `apps/api/src/lib/locks.ts` (new, `SUPPLIER_CATEGORY` beside the RBAC keys pattern), `apps/api/src/modules/application/purchase/po/settings/`, `po.route.ts`, `apps/api/src/test/purchase/po/settings/` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, H01 | `bun run --cwd apps/api test src/test/purchase/po/settings` (fails first): `GET /po/settings` 401, 403 without any `read` key, 200 with `po_approval_enabled` (AC20 settings row) | T2 |
+| T4 | be | service | `apps/api/src/modules/application/suppliers/` (`supplier.service.ts`, `fragrance/fragrance.service.ts`, `import/bulk/bulk.upsert.ts`, `fragrance/import/bulk/bulk.upsert.ts`), `apps/api/src/modules/application/inventory/shared/{supplier-resolve,rm-write}.shared.ts`, `apps/api/src/modules/application/inventory/rm/import/bulk/bulk.upsert.ts`, `apps/api/src/test/suppliers/`, `apps/api/src/test/inventory/` | `backend-database`, `backend-testing` | D14, T07 | BR18: each of the seven writers takes `SUPPLIER_CATEGORY` exclusive as its first statement; `bun run --cwd apps/api test src/test/suppliers src/test/inventory` (existing suites green; a lock-order test per writer asserts the advisory lock is the first statement) | T3 |
+| T5 | be | service | `apps/api/src/modules/application/purchase/po/po.service.ts` (replace, cancel), `po/deleted-draft/deleted-draft.service.ts`, `apps/api/src/test/purchase/po/` | `backend-database`, `backend-testing` | D12, D14, T07 | BR12: replace, delete, remainder cancel lock the affected WO rows after the PO row; `bun run --cwd apps/api test src/test/purchase/po` with held-lock race tests for replace, delete, cancel (AC15 writer rows, fail first) | T2 |
+| T6 | be | service + endpoint | `apps/api/src/modules/application/purchase/po/approval/` (incl. new `completeness.ts`), `po/po.service.ts` (lock step / commitment check split, `assertFgDestinationItems` on locked rows), `internal/purchase-order.shared.ts`, `apps/api/src/test/purchase/po/` | `backend-endpoint`, `backend-database`, `backend-testing` | H01, E01, D12, D14, T02, T07 | Gate, error order, flag-on path (N4): `bun run --cwd apps/api test src/test/purchase/po` (fail first) — AC6, AC7, AC12, AC19, AC27, AC35 (service), AC38, AC39, AC40, AC42, AC44, AC15 (submit, approve rows), AB3, AB4, 409 `PURCHASE_ORDER_INVALID_STATUS` (AC20 rows); updated existing 422-status assertions | T5 |
+| T7 | be | service + endpoint | `po/approval/`, new `po/approval/decision-request.ts`, `apps/api/src/test/purchase/po/` | `backend-endpoint`, `backend-auth`, `backend-testing` | S11, T08, S14, A01 | Flag-off publish and idempotency (N5): tests (fail first) for AC4, AC5, AC16, AC22, AC23, AC29 (service), AC31, AB7, BR4, replay `replayed: true` and no activity log, scope per actor, 400 without key, 409 `IDEMPOTENCY_CONFLICT`; AC20 rows for submit and approve (401, 403, success, each planned error row) | T6 |
+| T8 | be | service + endpoint | `po/po.service.ts` (create, replace, financials), `po/po.route.ts` (shared financials schema), `po/amend/` (route key, service, audit), `apps/api/src/test/purchase/po/`, `apps/api/src/test/purchase/po/amend/` | `backend-endpoint`, `backend-auth`, `backend-testing` | H01, H06, D13, S14, S02 | Flags and amend key: tests (fail first) for AC8, AC11, AC14 (service, race), AC17, AC26, AC33, AC34, AB5, `PO_CHARGE_CHOICE_CONFLICT` rows; AC20 rows for amend, draft create, replace, financials (401, 403, success, each planned error row) | T6 |
+| T9 | be | service | `po/po.service.ts` (detail, list, approvals mapping), `internal/purchase-order.mapper.shared.ts`, `po/candidates/candidates.service.ts` (rebuild keeps `manual_reason`), `apps/api/src/test/purchase/po/` | `backend-endpoint`, `backend-database`, `backend-testing` | H01, H04, H06, D09 | Response fields (N3): tests (fail first) for AC28 (service, one batched reserved query), AC29 (field), AC30, AC34 (`amend_choice_changes`), AC20 rows for `GET /po`, `GET /po/:slug`, `GET /po/approvals` (parse with `ResponsePurchaseOrderSchema`) | T7, T8 |
+| T10 | be | endpoint | `po/candidates/` (bulk route ×3, controller, service), `apps/api/src/modules/application/forecast/rm/internal/rm-work-order.shared.ts` (shared period predicate and snapshot query), `apps/api/src/test/purchase/po/candidates/` | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | D09, D12, D14, S05, A01, T07 | Bulk set-based (flow → Bulk WO approval): tests (fail first) for AC1, AC2, AC3, AC13, AC37, AC41, AC43, AB1, AB2, AC20 bulk rows (401, 403, 200 per path); one activity log entry per call | T4, T9 |
+| T11 | fe | api-client | `apps/web/src/features/purchase/po/{po.service,po.queries,use.po}.ts`, `apps/web/src/features/purchase/po/candidates/`, `apps/web/src/features/forecast/rm/` (bulk hook), `apps/web/src/test/purchase/`, `apps/web/src/test/forecast/rm/` | `frontend-api-client`, `frontend-testing` | FA02, FS10, FQ01, FT02 | `bun run --cwd apps/web test:logic src/test/purchase src/test/forecast/rm` (fail first): bulk and settings services with exact `apiFetch` calls, submit and approve key lifecycle (AC18), flag payload converter sends a changed flag only | T2 |
+| T12 | fe | ui | `apps/web/src/features/forecast/rm/components/` (Recommendation selection), `apps/web/src/features/purchase/po/candidates/components/candidate-work-order-panel.tsx`, tests under `apps/web/src/test/` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FU, FS, DS-N01–N04 | `bun run --cwd apps/web test:ui src/test/forecast/rm src/test/purchase` (fail first): AC24, AC25 in both screens; `visual: /forecast/rm Rekomendasi`, `visual: Purchase Draft kandidat` | T11 |
+| T13 | fe | form | `apps/web/src/features/purchase/po/components/form/` (editor switches, `item_extras` reason, slug error mapping), `apps/web/src/features/purchase/po/components/` submit dialog, tests | `frontend-forms`, `frontend-auth`, `frontend-testing` | FF, FF06, FA03, FS10 | `bun run --cwd apps/web test:ui src/test/purchase` (fail first): AC10, AC28 (UI), AC35 (UI), AC36, AC22 (button gating), editor switch turns off on a conflicting charge | T11 |
+| T14 | fe | form | `apps/web/src/features/purchase/po/components/actions/` (amend drawer, `amend-form.ts`), `apps/web/src/features/purchase/po/po-amend-payload.ts`, tests | `frontend-forms`, `frontend-testing` | FF, FQ02 | `bun run --cwd apps/web test:ui src/test/purchase` and `test:logic` (fail first): AC45, "Ubah PO" only with `amend` | T11 |
+| T15 | fe | ui + route | `apps/web/src/features/purchase/po/components/` (detail, timeline, `po-print.ts`), `apps/web/src/components/layout/sidebar.config.ts` (inbox gating), `apps/web/src/features/rbac/permission/permission-scopes.ts`, tests | `frontend-ui`, `frontend-auth`, `print-report`, `frontend-testing` | FU, FS, DS-P01 | `bun run --cwd apps/web test:ui src/test/purchase src/test/layout` and `test:logic src/test/rbac/permission-scopes.test.ts` (fail first): AC9, AC21, AC29 (UI); `visual: PO detail + print` | T13, T14 |
+| T16 | docs | docs | `docs/modules/purchase/wo-single-approval/` (status `implemented`), `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/purchase-wo-single-approval-fe-uit.md` (new) | `module-documentation` | – | links resolve; Postman scope of api.md; `bun run --cwd apps/api postman:validate`; UIT covers AC9, AC10, AC21, AC24, AC25, AC28, AC36, AC45; runs before the last CODE review | T10, T15 |
+| T17 | docs | release | `docs/modules/purchase/wo-single-approval/data.md` (runbook), PR body checklist | `module-documentation`, `branch-finish` | – | BR15 runbook: deploy 1 stop-start of API and worker with the flag `true`; deploy 2 flag `false`. The deployer confirms the stop-start and the release check before merge (asked in O9) | T16 |
+
+Notes (decisions a skill template cannot show):
+- N1: Trigger `purchase_order_charge_choice_check` is `DEFERRABLE INITIALLY DEFERRED` on
+  `purchase_orders` and `purchase_order_charges`; it locks the PO row before its check ([data.md](../modules/purchase/wo-single-approval/data.md)).
+- N2: Role grant SQL appends `purchase:po:<category>:amend` and `:publish` where `:order` is held,
+  only when absent, for `fragrance`, `import`, `local` (BR8, BR16).
+- N3: New response fields sit on the non-strict PO level only: `no_additional_charges`,
+  `vat_exempt`, `published_without_approval`, `completeness_missing`, `item_extras`,
+  `amend_choice_changes`. Item, approval, and amend-audit schemas stay unchanged ([api.md](../modules/purchase/wo-single-approval/api.md)).
+- N4: Error order and lock step are in [flow.md → Completeness gate](../modules/purchase/wo-single-approval/flow.md#completeness-gate);
+  the global lock order is README SOP D14. T6 keeps the flag-on path behavior except the gate and
+  the 409 status code.
+- N5: Flag-off submit and approve call one shared publish function, so their steps cannot drift
+  ([flow.md → Submit with the flag off](../modules/purchase/wo-single-approval/flow.md#submit-with-the-flag-off)).
+- N6: The `be` track runs T3–T10 in one worktree, in order; the `fe` track starts at the contract
+  SHA (after T2) and runs T11–T15. The `fe` track uses `bun run check:parity` without `--strict`
+  until the merge.
+
+## Rule and acceptance map (L007)
+
+Every BR, AC, and AB of the README maps to one task Verification.
+
+| Task | Business rules | Acceptance / abuse |
+|---|---|---|
+| T1 | BR8, BR11 (DB), BR16 (grant) | AC14 (DB), AC23 (column size) |
+| T2 | BR13 (contract), BR14 (contract) | AC32, AC33 (schema), AB2 |
+| T3 | BR9 (flag read) | AC20 (settings) |
+| T4 | BR18 | AC41 (writer side) |
+| T5 | BR12 | AC15 (replace, delete, cancel) |
+| T6 | BR5, BR6, BR10, BR12 (submit, approve) | AC6, AC7, AC12, AC15, AC19, AC27, AC35, AC38, AC39, AC40, AC42, AC44, AB3, AB4 |
+| T7 | BR3, BR4, BR13, BR16 | AC4, AC5, AC16, AC20 (submit, approve), AC22, AC23, AC29, AC31, AB6 (accepted risk recorded), AB7 |
+| T8 | BR7, BR11, BR14, BR17 | AC8, AC11, AC14, AC17, AC20 (amend, create, replace, financials), AC26, AC33, AC34, AB5 |
+| T9 | BR6 (read path) | AC28, AC29, AC30, AC34, AC20 (GET rows) |
+| T10 | BR1, BR2 | AC1, AC2, AC3, AC13, AC37, AC41, AC43, AB1, AB2, AC20 (bulk rows) |
+| T11 | BR13 (client) | AC18 |
+| T12 | BR2 (UI) | AC24, AC25 |
+| T13 | BR5, BR6, BR16 (UI) | AC10, AC22 (UI), AC28, AC35, AC36 |
+| T14 | BR7, BR14 (UI) | AC45 |
+| T15 | BR9 | AC9, AC21, AC29 (UI) |
+| T17 | BR15 | release check |
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | `claude:claude-opus-5-5` | `feature/wo-single-approval` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/prisma/seed-data/rbac.ts`, `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/`, `packages/shared/src/purchase/`, `packages/shared/src/rbac/permissions.ts` (no route, flow §6.2) | `apps/web/`, `apps/api/src/modules/` |
+| be | `claude:claude-opus-5-5` | `feature/wo-single-approval-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/modules/application/suppliers/`, `apps/api/src/modules/application/inventory/shared/`, `apps/api/src/modules/application/inventory/rm/import/bulk/`, `apps/api/src/modules/application/forecast/rm/internal/rm-work-order.shared.ts`, `apps/api/src/config/env.ts`, `apps/api/src/lib/locks.ts`, `apps/api/.env.example`, `apps/api/src/test/purchase/`, `apps/api/src/test/suppliers/`, `apps/api/src/test/inventory/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | `claude:claude-sonnet-5-5` | `feature/wo-single-approval-fe` | `apps/web/src/features/purchase/`, `apps/web/src/features/forecast/rm/`, `apps/web/src/app/(application)/purchase/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/test/purchase/`, `apps/web/src/test/forecast/rm/`, `apps/web/src/test/layout/`, `apps/web/src/test/rbac/`, `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
+| docs | orchestrator (this session) | `feature/wo-single-approval`, after the tracks merge | `docs/modules/purchase/wo-single-approval/`, `docs/modules/README.md`, `docs/prd/README.md`, Postman collection, `docs/testing/purchase-wo-single-approval-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+L055 check: the design changes no UI label outside the purchase and forecast RM features; the
+sidebar inbox entry is the only shared screen, owned by `fe` above.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli` (Orca not installed)
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5` (this session)
+- Doc reviewer: `codex:gpt-6.1-sol`, effort `high`, exhaustive prompt (user switched from `gpt-6-luna` at design r24)
+- Main executor (contract + be): `claude:claude-opus-5-5`, `--max-budget-usd 25` per launch
+- Parallel executors: `fe = claude:claude-sonnet-5-5`, `--max-budget-usd 25` per launch
+- Code reviewer: `codex:gpt-6.1-sol`, effort `high`
+- Review cap: unlimited until `APPROVED` (user override of flow §7 cap 5)
+- Finish: push + draft PR + CI check (CI is billing-blocked; local verify is the evidence)
+- GitHub tracking: `yes`
+- Team mode: `solo` (`docs/team.md`)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (orchestrator O3)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| DESIGN r1–r23 | – | `codex:gpt-6-luna` high | `b29a0122` → `46a7a2d0` | `codex exec -s read-only` | 0 | `docs/reviews/2026-10-28-wo-single-approval-design-r1.md` … `-r23.md` (REVISE each) |
+| DESIGN r24–r31 | – | `codex:gpt-6.1-sol` high | `46a7a2d0` → `1b5187c3` | `codex exec -s read-only` | 0 | `-r24.md` … `-r31.md` (REVISE each; r31 first run stalled, retried) |
+| DESIGN r32 | – | `codex:gpt-6.1-sol` high | `1b5187c3` | `codex exec -s read-only` | 0 | `-r32.md` APPROVED; user approved the docs 2026-10-28 |
