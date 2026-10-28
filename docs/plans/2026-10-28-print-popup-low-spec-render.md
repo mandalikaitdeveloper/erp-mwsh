@@ -157,7 +157,7 @@ Notes (only decisions a skill template cannot show):
   - The report body does not change.
   - Decided: the user accepted this footer change with the plan approval (2026-10-28).
 - **N4 Parity probe** (review F4).
-  - Fixture: the N1 synthetic Rekomendasi FP Local report. It has 35 columns: name, MOQ, 3 safety
+  - Fixture: the N1 synthetic Rekomendasi FP Local report. It has 33 columns (corrected during T4; the earlier count was wrong): name, MOQ, 3 safety
     columns, net stock, stock, Di QC, stock + open PO, 3 sales months, lead time, 8 need months,
     total need, recommendation, 8 PO months, total PO, and work order. Run it with 126 and with
     500 rows.
@@ -232,3 +232,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | build | T1 | claude:claude-opus-5-5 | 0e83c34d → b76402e6 | RED and GREEN: `bun run --cwd apps/web test:logic src/test/forecast/components/print-host-page.test.ts` | 1 → 0 | RED: ENOENT (no host page); GREEN 8 pass. Mutation (ack not required) first survived; test strengthened, then it failed the mutant (L009). Fixture added, Files corrected. No lesson: one-step test gap |
 | fix | T1 | claude:claude-opus-5-5 | b76402e6 → edc434f1 | `bun run --cwd apps/web typecheck` | 2 → 0 | TS7016: `jsdom` has no type declarations; the test now uses `DOMParser` and runs the host script per page. The ack mutant still fails it. No lesson: L033 already says run tsc while fixing |
 | build | T2 | claude:claude-opus-5-5 | edc434f1 → a85f34c0 | RED and GREEN: `bun run --cwd apps/web test:logic src/test/forecast/components/print-host.test.ts`; `typecheck`; `check:arch`; `check:conventions` | 1 → 0 | RED: module missing; GREEN 7 pass; tsc 0; arch 9 pass; conventions 0 error. Mutation (no `fail` message) fails 2 tests. No lesson |
+| build | T3 | claude:claude-opus-5-5 | a85f34c0 → a369742f | RED and GREEN: `bun run --cwd apps/web test:logic src/test/forecast/rm/use.planning-report.test.tsx`; `bun run --cwd apps/web test:ui src/test/hooks/use-table-report-actions.test.tsx`; `typecheck`; `check:arch`; `check:conventions` | 1 → 0 | RED: 3 RM cases and the custom-printer case failed; GREEN 6 and 4 pass; tsc 0 after typing the mock as `typeof printTableReport`; arch 9 pass. The hook test is in the UI suite, Verification corrected. No lesson |
