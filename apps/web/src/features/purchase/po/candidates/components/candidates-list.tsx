@@ -14,6 +14,9 @@ import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
+import { candidateBulkCandidate } from "../candidates.bulk";
+import { useBulkApproveSelection } from "../use.candidates";
+import { BulkApproveBar, type BulkApproveColumnState } from "./bulk-approve";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 import { RmCandidateColumns } from "./table/columns";
 
@@ -81,9 +84,20 @@ export function RmCandidatesList({
     const resetFilters = () => { setSearch(""); setStatus("ALL"); setPage(1); };
     const showDetail = detailPerm === undefined || has(detailPerm);
     const rateSnapshot = rateQuery.data;
+    const bulkApprove = useBulkApproveSelection();
+    const { selection, failures, toggle, selectAll, deselect } = bulkApprove;
+    // "Pilih semua" works on the rows of the page on screen, which holds at most 100.
+    const viewCandidates = useMemo(
+        () => pageRows.flatMap((row) => candidateBulkCandidate(row, scope) ?? []),
+        [pageRows, scope],
+    );
+    const bulk = useMemo<BulkApproveColumnState>(
+        () => ({ selection, failures, viewCandidates, onToggle: toggle, onSelectAll: selectAll, onDeselect: deselect }),
+        [selection, failures, viewCandidates, toggle, selectAll, deselect],
+    );
     const columns = useMemo(
-        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedSlug }),
-        [rateSnapshot, showDetail],
+        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedSlug, scope, bulk }),
+        [rateSnapshot, showDetail, scope, bulk],
     );
 
     if (!has(readPerm)) return null;
@@ -143,6 +157,7 @@ export function RmCandidatesList({
                                     </Button>
                                 )}
                             </div>
+                            <BulkApproveBar selection={selection} isPending={bulkApprove.isPending} onApprove={() => void bulkApprove.approve()} onClear={bulkApprove.clear} />
                             <DataTable
                                 tableId="rm-wo-candidates"
                                 columns={columns}

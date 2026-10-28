@@ -1,7 +1,22 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom, setNotificationAtom } from "@/shared/store";
+import {
+    EMPTY_BULK_SELECTION,
+    bulkApproveToast,
+    bulkSelectionCategory,
+    deselectRows,
+    retainFailedRows,
+    selectEligibleRows,
+    summarizeBulkApprove,
+    toBulkRequest,
+    toggleBulkRow,
+    type BulkApproveCandidate,
+    type BulkSelection,
+} from "./candidates.bulk";
 import { candidatesKeys, candidatesQueries } from "./candidates.queries";
 import { purchasePoKeys } from "../po.queries";
 import * as candidatesService from "./candidates.service";
@@ -86,12 +101,49 @@ export function useActionApproveCandidateWorkOrder(scope: PurchaseOrderCategoryD
  * Bulk Work Order approval for both screens (Recommendation and Purchase Draft). A 200 can hold failed rows,
  * so the caller reads the per-row result (`summarizeBulkApprove`); both caches refresh after any 200.
  */
-export function useActionBulkApproveWorkOrders(scope: PurchaseOrderCategoryDTO) {
+export function useActionBulkApproveWorkOrders() {
     const invalidate = useInvalidateCandidateWorkOrder();
-    return useMutation<ResponsePurchaseRmCandidateBulkApproveDTO, ApiClientError, RequestPurchaseRmCandidateBulkApproveDTO>({
-        mutationFn: (body) => candidatesService.approveCandidateWorkOrderBulk(scope, body),
+    // The category comes from the selection, so it travels with the call and not with the hook.
+    return useMutation<ResponsePurchaseRmCandidateBulkApproveDTO, ApiClientError, { scope: PurchaseOrderCategoryDTO; body: RequestPurchaseRmCandidateBulkApproveDTO }>({
+        mutationFn: ({ scope, body }) => candidatesService.approveCandidateWorkOrderBulk(scope, body),
         onSuccess: invalidate,
     });
+}
+
+/**
+ * Selection state of the bulk approve on one screen (AC24, AC25): ticked rows, the per-row failure notes of the last
+ * call, and the approve action. Approved rows leave the selection; failed rows keep their checkbox with their note.
+ */
+export function useBulkApproveSelection() {
+    const mutation = useActionBulkApproveWorkOrders();
+    const setNotification = useSetAtom(setNotificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const [selection, setSelection] = useState<BulkSelection>(EMPTY_BULK_SELECTION);
+    const [failures, setFailures] = useState<ReadonlyMap<number, string>>(new Map());
+
+    const toggle = useCallback((candidate: BulkApproveCandidate) => setSelection((current) => toggleBulkRow(current, candidate)), []);
+    const selectAll = useCallback((candidates: readonly BulkApproveCandidate[]) => setSelection((current) => selectEligibleRows(current, candidates)), []);
+    const deselect = useCallback((candidates: readonly BulkApproveCandidate[]) => setSelection((current) => deselectRows(current, candidates)), []);
+    const clear = useCallback(() => {
+        setSelection(EMPTY_BULK_SELECTION);
+        setFailures(new Map());
+    }, []);
+
+    const approve = async (): Promise<void> => {
+        const scope = bulkSelectionCategory(selection);
+        if (scope === null || mutation.isPending) return;
+        try {
+            const response = await mutation.mutateAsync({ scope, body: toBulkRequest(selection) });
+            const summary = summarizeBulkApprove(response);
+            setNotification({ title: "Approve Work Order", message: bulkApproveToast(response) });
+            setSelection(retainFailedRows(selection, summary.failedIds));
+            setFailures(summary.failureById);
+        } catch (error) {
+            setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyetujui Work Order" });
+        }
+    };
+
+    return { selection, failures, isPending: mutation.isPending, toggle, selectAll, deselect, clear, approve };
 }
 
 export function useActionDeleteCandidateCorrection(scope: PurchaseOrderCategoryDTO) {
