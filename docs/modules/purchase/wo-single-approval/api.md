@@ -13,7 +13,7 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | POST | `/po` (draft create) | `purchase:po:<category>:write` | 201 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
 | PUT | `/po/:slug` (draft replace) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
 | PATCH | `/po/:slug/financials` (charges and terms of a draft) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
-| GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `{ po_approval_enabled }` | 401, 403 | planned |
+| GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `ResponsePurchaseSettingsSchema` (`purchase/po/settings.schema.ts`, planned): `po_approval_enabled` | 401 `UNAUTHORIZED`, 403 `FORBIDDEN` | planned |
 
 Request and response changes of the changed endpoints. Only new fields are listed; every
 other field and every existing error stays as the code has it today.
@@ -24,23 +24,39 @@ other field and every existing error stays as the code has it today.
 | approve | `RequestPurchaseOrderApproveSchema` (same file): `expected_version` | `idempotency_key` (UUID, required) | same |
 | amend | `RequestPurchaseOrderAmendSchema` (`purchase/po/amend/amend.schema.ts`) | `no_additional_charges`, `vat_exempt` (optional booleans) | same |
 | draft create, replace | `RequestPurchaseOrderSchema` picks (`purchase/po/po.schema.ts`, route `po/po.route.ts:44,57`) | `no_additional_charges`, `vat_exempt` (optional, default `false`) | same |
-| financials | local `financialsSchema` (`po/po.route.ts:71`), built from shared charge and term schemas | `no_additional_charges`, `vat_exempt` (optional) | same |
+| financials | `RequestPurchaseOrderFinancialsSchema` (`purchase/po/po.schema.ts`, planned). It moves the local `financialsSchema` (`po/po.route.ts:71-75`) into `@erp/shared` with the same fields | `no_additional_charges`, `vat_exempt` (optional) | same |
 
-New errors of the changed endpoints:
+Errors per changed endpoint. Codes come from `apps/api/src/lib/errors.ts` (class default) or the
+named code. Every endpoint also returns 401 `UNAUTHORIZED` without a token, 403 `FORBIDDEN`
+without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 
-| Endpoint | HTTP | `code` | When |
-|---|---|---|---|
-| submit, approve | 400 | `VALIDATION_ERROR` | No `idempotency_key` |
-| submit, approve | 409 | `IDEMPOTENCY_CONFLICT` | Same key and actor, another payload (BR13) |
-| submit, approve | 422 | `PO_INCOMPLETE` | Gate fails; `details.missing[]` holds the field keys of [flow.md](flow.md#completeness-gate) |
-| amend | 403 | (permission middleware) | No `purchase:po:<category>:amend` (BR7) |
-| amend, draft create, replace, financials | 422 | `PO_CHARGE_CHOICE_CONFLICT` | A flag and a conflicting charge in the result (BR11, BR14) |
+| Endpoint | HTTP | `code` | When | Status |
+|---|---|---|---|---|
+| submit, approve | 400 | `VALIDATION_ERROR` | No `idempotency_key` | planned |
+| submit, approve | 409 | `IDEMPOTENCY_CONFLICT` | Same key and actor, another payload (BR13) | planned |
+| submit, approve | 422 | `PO_INCOMPLETE` | Gate fails; `details.missing[]` holds the field keys of [flow.md](flow.md#completeness-gate) | planned |
+| submit, approve | 404 | `NOT_FOUND` | PO slug does not exist | existing |
+| submit, approve | 403 | `FORBIDDEN` | No key of the PO category | existing |
+| submit, approve | 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs | existing |
+| submit, approve | 422 | `VALIDATION_ERROR` | Wrong status for the action | existing |
+| submit, approve | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
+| submit, approve | 503/422 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | No valid rate snapshot | existing |
+| approve | 403 | `PURCHASE_APPROVAL_HIERARCHY` | Hierarchy BR1 refuses | existing |
+| approve | 403 | `FORBIDDEN` | Approver created or submitted the PO (SoD) | existing |
+| amend | 403 | `FORBIDDEN` | No `purchase:po:<category>:amend` (BR7) | planned |
+| amend | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge in the result (BR14) | planned |
+| amend | 409 | `STALE_PURCHASE_ORDER_VERSION` | Version differs | existing |
+| amend | 400 | `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_PAYMENT_TERMS_REQUIRED`, `PAYMENT_TERM_HAS_DOCUMENTS` | Legacy amend rules (`docs/App/purchase/business-flow.md` §6) | existing |
+| amend | 409 | `PURCHASE_EXCHANGE_RATE_CHANGED` | Previewed rate snapshot changed | existing |
+| amend | 422 | `VALIDATION_ERROR` | Wrong status, term sum, or price rules | existing |
+| draft create, replace, financials | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge (BR11) | planned |
+| draft create, replace, financials | 422 | `VALIDATION_ERROR` | Draft rules today (price reason, quantity sum, terms) | existing |
+| draft create, replace | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
+| draft create, replace | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule | existing |
+| replace, financials | 409 | `STALE_PURCHASE_ORDER_VERSION` | Version differs | existing |
+| replace, financials | 404 | `NOT_FOUND` | PO slug does not exist | existing |
 
-Existing errors that stay, from the services today: submit and approve `STALE_PURCHASE_ORDER_VERSION`,
-`WORK_ORDER_ALLOCATION_OVERFLOW`, `PURCHASE_EXCHANGE_RATE_UNAVAILABLE`; approve
-`PURCHASE_APPROVAL_HIERARCHY` (flag on, and pending POs when off); amend `AMEND_*`,
-`PAYMENT_TERM_HAS_DOCUMENTS`, `PURCHASE_EXCHANGE_RATE_CHANGED`. The plan copies the full list from
-the code when it writes the route tests.
+The HTTP status of an existing code is the one its error class sets today; the route tests of the plan assert each row.
 
 Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`, planned):
 
@@ -69,7 +85,8 @@ response. A client that does not send them saves `false`. An old web build can s
 draft, but it cannot publish: it sends no `idempotency_key`, so submit and approve return 400.
 Deploy the API and the web app together (README BR15).
 
-Each POST/PATCH handler writes the activity log. The bulk handler writes one entry with the list of
+Each POST/PATCH handler writes the activity log for a new effect. A replay of submit or approve
+writes no activity log, no change row, and no decision request row; it returns the stored response. The bulk handler writes one entry with the list of
 approved WO ids.
 
 Permission registry: add `fragranceAmend`, `importAmend`, `localAmend` to
