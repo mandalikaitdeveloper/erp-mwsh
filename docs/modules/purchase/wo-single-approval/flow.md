@@ -50,7 +50,7 @@ sequenceDiagram
   S->>DB: PO row FOR UPDATE
   S->>DB: decision request by (scope, key): replay → first result, other hash → 409
   S->>S: status DRAFT, version
-  S->>DB: lock step: warehouse, RM, paired FG, WO rows (fixed order), reserved quantity of other POs
+  S->>DB: lock step: RM, warehouse, paired FG, WO rows (fixed order), reserved quantity of other POs
   S->>S: completeness gate, with the same locked rows and reserved map
   S->>S: FG destination check, then commitment check (unapproved WO, overflow)
   S->>DB: approval row (auto_published = true, read by detail as published_without_approval, decision = APPROVED, submitted_by = decided_by = actor, submitted_at = decided_at = now)
@@ -68,12 +68,13 @@ One pure function in the approval feature returns the list of missing fields. Su
 and off) and approve call it inside the transaction. `assertCommitmentPreconditions`
 (`po/po.service.ts:1122-1176`) splits in two:
 
-1. A lock step: it locks the destination warehouse row `FOR SHARE`, then the RM rows of the PO
-   items `FOR UPDATE` in id order (`:1135-1144`), then, for an FG destination, the paired FG rows
+1. A lock step: it locks the RM rows of the PO items `FOR UPDATE` in id order (`:1135-1144`),
+   then the destination warehouse row `FOR SHARE`, then, for an FG destination, the paired FG rows
    `FOR SHARE` in id order,
    then the WO rows `FOR UPDATE` in id order, and reads the reserved quantity of other POs
-   (`:1152`, `:1158`). RM before WO is the bulk order. The warehouse trash writer locks only its
-   warehouse row, and the FG soft delete (`inventory/fg/fg.service.ts:446-454`) writes only its FG
+   (`:1152`, `:1158`). RM → warehouse is the order of draft create and replace
+   (`po/po.service.ts:1043-1048` then `:1335-1340`; replace `:1740-1748`), and RM before WO is the
+   bulk order. The warehouse trash writer locks only its warehouse row, and the FG soft delete (`inventory/fg/fg.service.ts:446-454`) writes only its FG
    row, so these locks form no cycle. `assertFgDestinationItems` then reads the locked FG rows, so
    an FG cannot move to trash between the check and the commit. It throws nothing about completeness.
 2. A commitment check after the gate: unapproved WO and `WORK_ORDER_ALLOCATION_OVERFLOW`.
@@ -129,8 +130,8 @@ the user adds such a charge.
 ## Bulk WO approval
 
 Set-based, no query per row (D09). One transaction. The lock order is the single-row order
-(`candidates.service.ts:351-375`, then `rm-work-order.shared.ts:35-58`): RM row `FOR UPDATE`,
-period `FOR SHARE`, WO `FOR UPDATE`.
+(`candidates.service.ts:351-375`, then `rm-work-order.shared.ts:35-58`): RM rows `FOR UPDATE`,
+period rows `FOR SHARE`, WO rows `FOR UPDATE`. Bulk adds no lock to that order.
 
 ```mermaid
 sequenceDiagram
@@ -139,8 +140,8 @@ sequenceDiagram
   participant DB as Postgres
   U->>S: POST /po/candidates/<category>/work-order/approve-bulk (rows[])
   S->>DB: 1. WO ids → rm_id, month, year (plain read, all sent ids)
-  S->>DB: 2. preferred supplier rows of those RMs, FOR SHARE, id order (one query)
-  S->>DB: 3. RM rows of those rm_ids, FOR UPDATE, id order; re-check the preferred supplier
+  S->>DB: 2. RM rows of those rm_ids, FOR UPDATE, id order
+  S->>DB: 3. preferred supplier link and supplier category of those RMs (plain read, one query)
   S->>DB: 4. rm_forecasts for the (rm, month, year) set, FOR SHARE, ORDER BY rm_id
   S->>DB: 5. WO rows by id, FOR UPDATE, id order
   S->>DB: 6. latest valid exchange-rate snapshot (one query)
@@ -163,14 +164,15 @@ Classification, in this order, per sent row:
 
 - Step 1 loads every sent id. A WO of another category gets the same `NOT_FOUND` code and message
   as a missing id, so the response does not show that it exists.
-- Step 2 locks the preferred supplier rows `FOR SHARE` before step 3 locks the RM rows. Supplier
-  before RM is the order of every PO writer: draft resources (`po/po.service.ts:1032-1048`) and the
-  PO row lock with its supplier (`internal/purchase-order.shared.ts:525-530`) before the commitment
-  RM lock. A supplier update or deactivation (`suppliers/supplier.service.ts:138-162`, which can
-  change `source`) takes the supplier row lock, so it waits for the bulk call, or the bulk call reads
-  the committed category. After step 3 the service re-reads the preferred supplier link, so a link
-  change between step 2 and step 3 is caught.
-- Steps 2, 3, and 5 lock in id order. Step 4 locks in `rm_id` order, the order of the period
+- Bulk takes no supplier lock, so it stays out of the supplier lock order of the PO writers
+  (draft replace locks the PO supplier, then the related suppliers in id order,
+  `po/po.service.ts:1727,1026-1037`). The category read in step 3 runs after the RM lock.
+- A supplier update or deactivation (`suppliers/supplier.service.ts:138-162`, which can change
+  `source`) locks its supplier row, then the RM rows of its supplier materials `FOR UPDATE` in id
+  order, before it writes (BR18). Supplier → RM is the order of every PO writer. So a supplier
+  change either commits before bulk locks the RM, and step 3 reads the new category, or waits until
+  bulk commits. Bulk holds no supplier lock, so this forms no cycle.
+- Steps 2 and 5 lock in id order. Step 4 locks in `rm_id` order, the order of the period
   finalize and reopen writers (`forecast/rm/internal/rm-forecast.mutation.shared.ts:424-429,450-455`),
   so a bulk call and a finalize cannot hold two periods in opposite order. A single-row call locks one RM, then its period, then its
   WO, so it cannot form a cycle with a bulk call. Two bulk calls lock in the same order.
