@@ -82,6 +82,8 @@ belongs to `frontend-route` and `frontend-auth`.
 - Navigation items live in `src/components/layout/sidebar.config.ts` with a `perm:` gate
   (`frontend-auth`). Hiding is UX only (FS01). Place a new menu in the group of its workflow
   step (DS-L06).
+- Give every sidebar item whose url redirects to another path an `activeOn` rule for the target path (L057).
+  `src/test/layout/sidebar.redirect-active.test.ts` checks every link.
 - `RootProvider` (`@/components/providers`) mounts the jotai provider, `ErrorToastProvider`,
   `NotificationToastProvider`, and `<Toaster />` once. Features set `notificationAtom` /
   `errorAtom` (`@/shared/store`); they do not call `toast` inside feature hooks.

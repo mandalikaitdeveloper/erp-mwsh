@@ -168,6 +168,7 @@ state, and an error state (FU04).
 
 - [ ] `beforeLoad` calls `requirePermission` with the read key; write controls use `<Can>`; the
       sidebar entry has `perm:` (FS01, `frontend-auth`).
+- [ ] A route that redirects to another path: its sidebar entry has `activeOn` for that path (L057).
 - [ ] `validateSearch` uses the shared query schema; no local wire schema, no `z.coerce` (FT02, FF04).
 - [ ] `loaderDeps` returns the search; the loader and the hook use the same factory call.
 - [ ] New or changed loader lines use `context.queryClient.query` / `infiniteQuery` (FD05, FD07).
