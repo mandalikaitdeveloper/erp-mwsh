@@ -1,24 +1,26 @@
+/** @vitest-environment jsdom */
 import { readFileSync } from "node:fs";
-import { JSDOM } from "jsdom";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBroadcastChannel } from "./broadcast-channel.fixtures";
 
 // Plan 2026-10-28-print-popup-low-spec-render N2: the static host that the ERP tab opens with noopener.
-const hostHtml = readFileSync(new URL("../../../../public/print-host.html", import.meta.url), "utf8");
+const hostHtml = readFileSync(join(process.cwd(), "public/print-host.html"), "utf8");
+const hostScript = new DOMParser().parseFromString(hostHtml, "text/html").querySelector("script")?.textContent ?? "";
 const JOB = "0b7c5e1a-3f4d-4c2b-9a8e-1d2f3a4b5c6d";
 
+/** Runs the inline host script once per page, with that page's own document, URL, and channel class. */
 function openHost(jobId = JOB) {
     const calls = { open: vi.fn(), write: vi.fn(), close: vi.fn(), closeTab: vi.fn() };
-    const dom = new JSDOM(hostHtml, {
-        url: `https://erp.test/print-host.html#${jobId}`,
-        runScripts: "dangerously",
-        beforeParse(window) {
-            Object.assign(window, { BroadcastChannel: FakeBroadcastChannel, setTimeout, clearTimeout, close: calls.closeTab });
-            Object.assign(window.document, { open: calls.open, write: calls.write, close: calls.close });
-        },
-    });
-    const status = () => dom.window.document.getElementById("status")?.textContent;
-    return { dom, calls, status };
+    const page = new DOMParser().parseFromString(hostHtml, "text/html");
+    Object.assign(page, { open: calls.open, write: calls.write, close: calls.close });
+    const url = new URL(`https://erp.test/print-host.html#${jobId}`);
+    const location = { get hash() { return url.hash; }, get pathname() { return url.pathname; } };
+    const history = { replaceState: (_state: unknown, _title: string, next: string) => { url.href = new URL(next, url).href; } };
+    const run = new Function("location", "document", "history", "window", "BroadcastChannel", "setTimeout", "clearTimeout", hostScript);
+    run(location, page, history, { close: calls.closeTab }, FakeBroadcastChannel, setTimeout, clearTimeout);
+    const status = () => page.getElementById("status")?.textContent;
+    return { page, url, calls, status };
 }
 
 function erpPeer(jobId = JOB) {
@@ -41,7 +43,7 @@ describe("print host page", () => {
         const host = openHost();
         await vi.advanceTimersByTimeAsync(0);
         expect(host.status()).toBe("Menyiapkan laporan…");
-        expect(host.dom.window.document.title).toBe("Menyiapkan laporan…");
+        expect(host.page.title).toBe("Menyiapkan laporan…");
         expect(received).toEqual([{ type: "ready" }]);
     });
 
@@ -56,7 +58,7 @@ describe("print host page", () => {
         expect(host.calls.open).toHaveBeenCalledOnce();
         expect(host.calls.write.mock.calls).toEqual([["<p>Rekomendasi</p>"]]);
         expect(host.calls.close).toHaveBeenCalledOnce();
-        expect(host.dom.window.location.href).toBe("https://erp.test/print-host.html");
+        expect(host.url.href).toBe("https://erp.test/print-host.html");
         expect(FakeBroadcastChannel.channels.find((channel) => channel !== peer)?.closed).toBe(true);
     });
 
