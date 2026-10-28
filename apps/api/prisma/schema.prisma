@@ -1158,6 +1158,9 @@ model PurchaseOrder {
   supplier_payable_amount     Decimal                    @db.Decimal(18, 2)
   supplier_payable_amount_idr Decimal                    @db.Decimal(18, 2)
   payment_status              PurchaseOrderPaymentStatus @default(UNPAID)
+  // Explicit submit choices; the deferred trigger purchase_order_charge_choice_check enforces them.
+  no_additional_charges       Boolean                    @default(false)
+  vat_exempt                  Boolean                    @default(false)
   created_by                  String                     @db.VarChar(100)
   updated_by                  String                     @db.VarChar(100)
   ordered_by                  String?                    @db.VarChar(100)
@@ -1179,6 +1182,7 @@ model PurchaseOrder {
   exchange_rate_history    ExchangeRateHistory?               @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
   qc_incomings             QCIncoming[]
   candidate_draft_requests PurchaseCandidateDraftRequest[]
+  decision_requests        PurchaseOrderDecisionRequest[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -1211,6 +1215,24 @@ model PurchaseCandidateDraftRequest {
   @@unique([idempotency_scope, idempotency_key])
   @@index([po_id])
   @@map("purchase_candidate_draft_requests")
+}
+
+// Idempotency for PO submit and approve: one row per (po:<po_id>:<action>:<actor_id>, key), written in
+// the decision transaction with the PO detail of the first call. A replay returns `response`; another payload is 409.
+model PurchaseOrderDecisionRequest {
+  id                String   @id @default(uuid())
+  idempotency_scope String   @db.VarChar(100)
+  idempotency_key   String   @db.Uuid
+  request_hash      String   @db.VarChar(64)
+  po_id             String
+  response          Json
+  created_at        DateTime @default(now())
+
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade)
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@index([po_id])
+  @@map("purchase_order_decision_requests")
 }
 
 model PurchaseOrderDeletionAudit {
@@ -1416,6 +1438,8 @@ model PurchaseApproval {
   decided_by        String?                  @db.VarChar(100)
   decided_at        DateTime?
   reason            String?                  @db.VarChar(500)
+  // True only when submit published the PO with the approval flag off.
+  auto_published    Boolean                  @default(false)
   created_at        DateTime                 @default(now())
 
   purchase_order PurchaseOrder                @relation(fields: [purchase_order_id], references: [id], onDelete: Restrict)
