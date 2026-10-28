@@ -14,7 +14,7 @@ One new model, `PurchaseOrderDecisionRequest`. Source of columns: `apps/api/pris
 | `Role.permissions` | Data migration: append `purchase:po:<category>:amend` and `purchase:po:<category>:publish` where `purchase:po:<category>:order` is held | README BR8, BR16 | planned |
 
 `PurchaseOrderItem.manual_reason` already exists. Its rule changes (README BR6), and its read path
-is added: the detail item payload, the mapper, and the candidate add-to-draft rebuild keep it
+is added: the detail returns it in `item_extras`, and the mapper and the candidate add-to-draft rebuild keep it
 (README Codebase findings, AC30).
 
 ## Migration notes

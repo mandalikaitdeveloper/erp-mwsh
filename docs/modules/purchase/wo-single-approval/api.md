@@ -15,19 +15,21 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | PATCH | `/po/:slug/financials` (charges and terms of a draft) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
 | GET | `/po` (list) | any `purchase:po:<category>:read` | 200; each item of `ResponsePurchaseOrderSchema` adds the PO-level fields of the table below; detail-only fields are `null` (one schema for list and detail, `packages/shared/src/purchase/po/po.schema.ts:512-514`) | unchanged | changed (planned) |
 | GET | `/po/:slug` (detail) | any `purchase:po:<category>:read` | 200 `ResponsePurchaseOrderSchema` with every new field of the table below | unchanged | changed (planned) |
+| GET | `/po/approvals` (inbox) | any `purchase:po:<category>:approve` | 200; each item of `ResponsePurchaseOrderSchema` (own mapping, `po/po.service.ts:672-675,774-820`) adds the PO-level fields; detail-only fields `null` | unchanged | changed (planned) |
 | GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `ResponsePurchaseSettingsSchema` (`purchase/po/settings.schema.ts`, planned): `po_approval_enabled` | 401 `UNAUTHORIZED`, 403 `FORBIDDEN` | planned |
 
 Request and response changes of the changed endpoints. Only new fields are listed; every
-other field stays as the code has it today. Every existing error stays too, with one exception:
-a wrong status on submit and approve changes from 422 to 409 (see the error table, D12).
+other field stays as the code has it today. Every existing error stays too, with these exceptions on submit and approve: a wrong status
+changes from 422 to 409 `PURCHASE_ORDER_INVALID_STATUS` (D12); an inactive supplier, a missing
+warehouse, and a rate outside the bounds change from 422 `VALIDATION_ERROR` to 422 `PO_INCOMPLETE`.
 
 | Endpoint | Request schema (`@erp/shared`) | New request fields | Response change |
 |---|---|---|---|
-| submit | `RequestPurchaseOrderSubmitSchema` (`purchase/approval/approval.schema.ts`): `expected_version` | `idempotency_key` (UUID, required) | `ResponsePurchaseOrderSchema` adds `no_additional_charges`, `vat_exempt`, `published_without_approval`, `completeness_missing`; its item adds `manual_reason`, `wo_open_qty` (see below) |
+| submit | `RequestPurchaseOrderSubmitSchema` (`purchase/approval/approval.schema.ts`): `expected_version` | `idempotency_key` (UUID, required) | `ResponsePurchaseOrderSchema` adds `no_additional_charges`, `vat_exempt`, `published_without_approval`, `completeness_missing`, `item_extras`, `amend_choice_changes` (see below) |
 | approve | `RequestPurchaseOrderApproveSchema` (same file): `expected_version` | `idempotency_key` (UUID, required) | same |
-| amend | `RequestPurchaseOrderAmendSchema` (`purchase/po/amend/amend.schema.ts`) | `no_additional_charges`, `vat_exempt` (optional booleans) | same |
+| amend | `RequestPurchaseOrderAmendSchema` (`purchase/po/amend/amend.schema.ts`). Its `touched` predicate (`:48-50`) and the service no-change guard (`po/amend/amend.service.ts:178-179`) count a flag change as a change | `no_additional_charges`, `vat_exempt` (optional booleans) | same |
 | draft create, replace | `RequestPurchaseOrderSchema` picks (`purchase/po/po.schema.ts`, route `po/po.route.ts:44,57`) | `no_additional_charges`, `vat_exempt` (optional, no schema default) | same |
-| financials | `RequestPurchaseOrderFinancialsSchema` (`purchase/po/po.schema.ts`, planned). It moves the local `financialsSchema` (`po/po.route.ts:71-75`) into `@erp/shared` with the same fields | `no_additional_charges`, `vat_exempt` (optional) | same |
+| financials | `RequestPurchaseOrderFinancialsSchema` (`purchase/po/po.schema.ts`, planned). It moves the local `financialsSchema` (`po/po.route.ts:71-75`) into `@erp/shared`. Its refine accepts a request with charges, terms, or a flag; a flag alone is a valid change | `no_additional_charges`, `vat_exempt` (optional) | same |
 
 Errors per changed endpoint. Codes come from `apps/api/src/lib/errors.ts` (class default) or the
 named code. Every endpoint also returns 401 `UNAUTHORIZED` without a token, 403 `FORBIDDEN`
@@ -44,7 +46,9 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | submit, approve | 409 | `PURCHASE_ORDER_INVALID_STATUS` | Wrong status for the action (D12). Today 422 `VALIDATION_ERROR` (`po/approval/approval.service.ts:27,180`); the route tests that pin 422 change with it. Preview and correction keep 422: they are outside this change | planned |
 | submit, approve | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
 | submit, approve | 422 | `PO_INCOMPLETE` (`exchange_rate`) | Rate outside the valid bounds; today 422 `VALIDATION_ERROR` "Kurs tidak valid" (`internal/purchase-order.shared.ts:431-435`). No master snapshot is not an error | planned |
-| submit | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule (`approval.service.ts:40`) | existing |
+| submit, approve | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule (`approval.service.ts:40`; flow.md error order) | existing |
+| submit, approve | 422 | `VALIDATION_ERROR` | A WO of the PO is not APPROVED (`po/po.service.ts:1155`) | existing |
+| submit (flag off), approve | 409 | `CONFLICT` | Monthly document number passes 9999 (`internal/purchase-order.shared.ts:596-599`) | existing |
 | approve | 403 | `PURCHASE_APPROVAL_HIERARCHY` | Hierarchy BR1 refuses | existing |
 | approve | 403 | `FORBIDDEN` | Approver created or submitted the PO (SoD) | existing |
 | submit | 403 | `FORBIDDEN` | Flag off and no `purchase:po:<category>:publish` (BR16) | planned |
@@ -96,11 +100,23 @@ New response fields of `ResponsePurchaseOrderSchema` (not `.strict()`, so they a
 | `no_additional_charges`, `vat_exempt` | PO | columns | never null |
 | `published_without_approval` | PO | `auto_published` of the approval row that ordered the PO | `false` when not ordered or ordered by an approver |
 | `completeness_missing` | PO, detail only | the gate function, read-only | `null` on list and on a PO past `PENDING_APPROVAL` |
-| `manual_reason` | item | column (H04: today not mapped) | `null` when none |
-| `wo_open_qty` | item, detail only | Σ over the line's WOs of (WO quantity − reserved by other active POs), one batched `fetchReservedByWorkOrder` call per detail (D09) | `null` for a line with no allocation, and on list |
+| `item_extras` | PO, detail only | Map from item slug to `{ manual_reason, wo_open_qty }`. `manual_reason` is the column (H04: today not mapped). `wo_open_qty` is Σ over the line's WOs of (WO quantity − reserved by other active POs), from one batched `fetchReservedByWorkOrder` call per detail (D09) | `null` on list; `wo_open_qty` is `null` for a line with no allocation |
+
+The item schema (`PurchaseOrderItemResponseSchema`, `packages/shared/src/purchase/po/po.schema.ts:285-322`)
+is `.strict()`, and a deployed web build parses detail and save responses with it
+(`apps/web/src/features/purchase/po/po.service.ts:117-127`). So no field is added to an item, to
+the strict approval schema, or to the strict amend audit schema; every new field sits on the
+non-strict PO level. A test parses a new response with the schema of `main` before this change.
+
+| `amend_choice_changes` | PO, detail only | `PurchaseOrderChange` rows of type `AMENDED` whose `after` holds a flag change: `{ change_created_at, field, before, after }` (BR17) | `[]` when none; `null` on list |
 
 The nested `ResponsePurchaseApprovalSchema` is `.strict()`; it does not change. The timeline keeps
 its union; the UI reads `published_without_approval` to label the `APPROVED` entry.
+
+Error paths for items: the gate and the commitment check report an item error as
+`items[<item slug>].<field>`, not by index. The detail, the gate, and the form can order items
+differently (`po/po.service.ts:107-130` has no `orderBy`; the lock reads `ORDER BY id`,
+`internal/purchase-order.shared.ts:560-569`), so an index could mark the wrong row.
 
 Omitted flags: the shared schema declares both flags optional with no Zod default, so the service
 can tell an omitted flag from an explicit one. On draft create, the service writes `false` for an

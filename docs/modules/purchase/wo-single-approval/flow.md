@@ -90,15 +90,16 @@ of the allocations it changes, `FOR UPDATE` in id order, after the PO row lock a
 allocation write (`lockWorkOrders`). Every reservation writer then takes PO → WO in the same
 order, so the gate's reserved map cannot change before the commit (D14, README BR12).
 
-With the flag on, submit also runs `assertCommitmentPreconditions` before the gate, so BR6 is
-checked at submit and again at approve.
+Submit with the flag on, submit with the flag off, and approve all run the same order: lock step
+→ gate → commitment check. No path calls the old `assertCommitmentPreconditions` before the gate.
+BR6 is checked at submit and again at approve.
 
 | Field key | Missing when |
 |---|---|
 | `supplier` | Supplier inactive or missing (moved from `assertCommitmentPreconditions`) |
 | `items` | No item, or a line with `ordered_qty ≤ 0` or `unit_price ≤ 0` |
-| `items[i].manual_reason` | BR6: WO line whose quantity differs from the open WO quantity, and no reason. The open quantity uses the reserved-quantity query of the allocation guard (`po/po.service.ts:1158`), read once for all lines. |
-| `items[i].override_reason` | Price differs from the master price and no reason (existing rule) |
+| `items[<slug>].manual_reason` | BR6: WO line whose quantity differs from the open WO quantity, and no reason. The open quantity uses the reserved-quantity query of the allocation guard (`po/po.service.ts:1158`), read once for all lines. |
+| `items[<slug>].override_reason` | Price differs from the master price and no reason (existing rule) |
 | `exchange_rate` | Rate outside the bounds of `assertPurchaseExchangeRate` (`internal/purchase-order.shared.ts:431-435`). A missing master snapshot is not a gap: the master rate is stored for comparison only (`po/approval/approval.service.ts:194-199`) |
 | `destination_warehouse` | Not set (moved from `approval.service.ts:37-38`) |
 | `expected_delivery_date` | Not set on the PO header. A line date is optional and overrides the header for that line. |
