@@ -24,7 +24,8 @@ Same checkbox and "Approve terpilih" action in `candidate-work-order-panel.tsx`,
 
 ## PO editor
 
-- Line editor: when a WO line has extra manual quantity, the "Alasan qty beda WO" field shows and is required.
+- Line editor: when a WO line quantity differs from the open WO quantity (more or less), the
+  "Alasan qty beda WO" field shows. The submit checklist marks it missing while empty (README BR6).
 - Charges section: a "Tanpa biaya tambahan" switch, enabled only when the PO has no charge rows.
 - Tax: a "Non-PPN" switch, enabled only when the PO has no `INPUT_VAT` charge.
 

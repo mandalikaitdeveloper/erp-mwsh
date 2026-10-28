@@ -10,9 +10,18 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | POST | `/po/:slug/submit` | `purchase:po:<category>:order` | 200; `ORDERED` when the flag is off | + 422 `PO_INCOMPLETE` with `details.missing[]` | changed (planned) |
 | POST | `/po/:slug/approve` | `purchase:po:<category>:approve` | 200 | + 422 `PO_INCOMPLETE` | changed (planned) |
 | PATCH | `/po/:slug/amend` | `purchase:po:<category>:amend` (was `order`) | 200 | 403 without the amend key | changed (planned) |
-| PUT/POST | draft create and replace | unchanged | unchanged | + 422 on `items[i].manual_reason` (BR6) | changed (planned) |
 | PUT/POST | draft create and replace, charges-terms edit | unchanged | response adds `no_additional_charges`, `vat_exempt` | request adds the same two optional booleans (default `false`) | changed (planned) |
 | GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `{ po_approval_enabled }` | 401, 403 | planned |
+
+Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`, planned):
+
+- `RequestPurchaseRmCandidateBulkApproveSchema`: `rows`, 1–100 items of `work_order_id` and
+  `expected_version`; a duplicate `work_order_id` is a 400. Month and year come from the WO row.
+- `ResponsePurchaseRmCandidateBulkApproveSchema`: `approved_count`, `failed_count`, and `results`
+  in the order of the request. Each result has `work_order_id`, `status` (`APPROVED` | `FAILED`),
+  `code` and `message` (null when approved), and `work_order` (the single-row
+  `ResponsePurchaseRmCandidateWorkOrderSchema`, null when failed).
+- The call returns 200 when at least the schema passed, also when every row failed.
 
 Compatibility (H06): the two booleans are optional in the request and always present in the
 response. A client that does not send them saves `false`; the gate then asks for the choice at

@@ -41,8 +41,9 @@ new amend key can change it after.
   delivery date, or no warehouse, because the approver was the check.
 - Recommendation: keep the PO approval code, and add an env switch that makes submit run the
   approve path in one transaction. Put a server completeness gate in front of both paths. Make
-  `manual_reason` required for a line with extra manual quantity. Add one bulk WO endpoint that
-  reuses `approveWorkOrderWithClient` per row. Add an `amend` key per category.
+  `manual_reason` required at the gate for a WO line whose quantity differs from the open WO quantity. Add one set-based bulk WO endpoint
+  that shares the period and snapshot rules of `approveWorkOrderWithClient`
+  ([flow.md](flow.md#bulk-wo-approval)). Add an `amend` key per category.
 
 ## Actors and permissions
 
@@ -81,10 +82,10 @@ Out of scope:
 | BR3 | When `PURCHASE_PO_APPROVAL_ENABLED=false`, submit runs the gate (BR5), then the approve path in the same transaction: snapshots, rate lock, PO number, `ORDERED`. The approval row is written as decided by the submitter with the note "approval nonaktif". | service | planned |
 | BR4 | A PO already in `PENDING_APPROVAL` when the flag turns off stays decidable by an approver, with BR1 of [../README.md](../README.md). Nothing changes it automatically. | service | planned |
 | BR5 | Submit and approve refuse an incomplete PO with 422 `PO_INCOMPLETE` and the list of missing fields. Checks: see [flow.md](flow.md#completeness-gate). | service | planned |
-| BR6 | A line with `manual_qty > 0` and at least one WO allocation needs `manual_reason`. A line with no allocation (source `MANUAL`) keeps today's rule. | service + shared schema | planned |
+| BR6 | A line with at least one WO allocation needs `manual_reason` when its `ordered_qty` differs from the open WO quantity: Σ over its WOs of (WO quantity − quantity reserved by other active POs). This covers extra manual quantity (120 of 100) and a partial take (80 of 100). A line with no allocation (source `MANUAL`) keeps today's rule. User decision 2026-10-28. Checked by the completeness gate at submit and approve, not at draft save, so "Tambah ke PO" with a partial quantity keeps working. | service (gate) | planned |
 | BR7 | Amend needs `purchase:po:<category>:amend`. The `order` key no longer allows amend. The amend states do not change: `ORDERED` and `PARTIALLY_RECEIVED`. | route + service | planned |
 | BR10 | The PO header `expected_delivery_date` is required at submit. A line date stays optional and overrides the header for that line. | service (gate) | planned |
-| BR8 | The migration adds `purchase:po:<category>:amend` to each Role that holds `purchase:po:<category>:order`. ASSUMPTION: the same people amend today. | data migration | planned |
+| BR8 | The migration adds `purchase:po:<category>:amend` to each Role that holds `purchase:po:<category>:order`. User decision 2026-10-28. | data migration | planned |
 | BR9 | The approval controls, the inbox menu, and the "Menunggu persetujuan" step are hidden when the flag is off and no PO is pending. The API reads the flag; the web app gets it from a read endpoint, never from a `VITE_` variable. | API + UI | planned |
 
 ## Acceptance criteria
@@ -97,7 +98,8 @@ Out of scope:
 | AC4 | Given the flag off and a complete DRAFT PO, when submit runs, then the PO is `ORDERED` with a PO number, and the timeline shows "approval nonaktif". | service + route test |
 | AC5 | Given the flag off and a PO in `PENDING_APPROVAL`, when an eligible approver approves, then it becomes `ORDERED`. | service test |
 | AC6 | Given a DRAFT PO with no payment term and no delivery date, when submit runs, then 422 `PO_INCOMPLETE` lists `payment_terms` and `expected_delivery_date`; nothing changes. | service + route test |
-| AC7 | Given a WO-sourced line with `manual_qty = 20` and no `manual_reason`, when the draft is saved, then 422 on `items[i].manual_reason`. | shared schema + service test |
+| AC7 | Given an approved WO of 100 and no other PO, when the PO is submitted with a line of 120 (manual 20) or 80 and no `manual_reason`, then 422 `PO_INCOMPLETE` lists `items[i].manual_reason`; with 100 it passes. The draft save itself succeeds. | service test |
+| AC12 | Given an approved WO of 100 and another active PO holding 30, when a line of 70 without a reason is submitted, then the gate passes. | service test |
 | AC8 | Given a Role with `order` but not `amend`, when it calls amend, then 403. | route test |
 | AC11 | Given a `PARTIALLY_RECEIVED` PO and a Role with the amend key, when it amends the price of an open line, then it succeeds. | route test |
 | AC9 | The PO detail and the print show the manual-quantity reason for each line that has one. | UI test + visual |
@@ -110,7 +112,7 @@ Out of scope:
 | AB1 | Cross-scope bulk | Send a WO of another category in a bulk call | That row 403, no change to it | S05, BR2 | bulk service test |
 | AB2 | Oversized bulk | Send 10 000 rows | 400 from the schema (max 100) | H03 | route test |
 | AB3 | Incomplete publish | Call submit by API, bypassing the UI checklist | 422 `PO_INCOMPLETE` | BR5 | route test |
-| AB4 | Quantity padding | Add `manual_qty` to a WO line without a reason | 422 | BR6 | service test |
+| AB4 | Quantity padding or split | Add `manual_qty`, or take less than the open WO quantity, without a reason | 422 | BR6 | service test |
 | AB5 | Amend with old key | A Role with only `order` amends a published PO | 403 | BR7 | route test |
 | AB6 | Self publish without control | With the flag off, the submitter publishes alone | Allowed by design; the gate, the reason rules, the timeline, and the activity log are the controls | BR3 | accepted risk (see SOP decisions) |
 | AB7 | Double submit | Two submits at the same time with the flag off | One `ORDERED`, the other 409 version conflict | D-lock (PO row `FOR UPDATE`) | race test |
@@ -126,10 +128,16 @@ Out of scope:
 | E (config) | `PURCHASE_PO_APPROVAL_ENABLED` in `src/config/env.ts` (envalid `bool`, default `true`) and `.env.example`. | User decision: deploy-time switch. |
 | D (data) | Permission migration is SQL on `Role.permissions`, idempotent (`array_append` only when absent). | Existing Roles keep the amend ability. |
 
+## Decisions
+
+User decisions 2026-10-28, from the design questions and review r1–r2:
+
+- BR8: every Role with `order` gets `amend` in the migration.
+- Charges and VAT are explicit choices: "Tanpa biaya tambahan" and "Non-PPN" flags on `PurchaseOrder`.
+- BR10: the header delivery date is required at submit.
+- BR2: bulk approval continues per row; it is not all-or-nothing.
+- BR6: the reason is required whenever the line quantity differs from the open WO quantity.
+
 ## Open questions
 
-- ASSUMPTION: BR8 grants `amend` to every Role with `order`. Answer "no" if amend must start with no holders.
-- ASSUMPTION: "Biaya tambahan" and "PPN" are explicit choices on the draft (a "tanpa biaya
-  tambahan" and a "non-PPN" flag), stored on `PurchaseOrder`. See [flow.md](flow.md#completeness-gate).
-- ASSUMPTION: BR10 requires the header delivery date (design review r1 F4).
-- ASSUMPTION: bulk approval is all-or-continue per row (BR2), not all-or-nothing.
+None.

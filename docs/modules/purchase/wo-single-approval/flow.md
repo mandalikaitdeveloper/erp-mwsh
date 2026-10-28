@@ -63,7 +63,7 @@ approve both call it inside the transaction, after the PO row lock.
 |---|---|
 | `supplier` | Supplier inactive or missing |
 | `items` | No item, or a line with `ordered_qty ≤ 0` or `unit_price ≤ 0` |
-| `items[i].manual_reason` | BR6 (WO line with extra manual quantity and no reason) |
+| `items[i].manual_reason` | BR6: WO line whose quantity differs from the open WO quantity, and no reason. The open quantity uses the reserved-quantity query of the allocation guard (`po/po.service.ts:1158`), read once for all lines. |
 | `items[i].override_reason` | Price differs from the master price and no reason (existing rule) |
 | `currency` / `exchange_rate` | Non-IDR PO without a valid rate |
 | `destination_warehouse` | Not set |
@@ -79,7 +79,9 @@ row exists or `no_additional_charges = true`, and `vat` when an `INPUT_VAT` char
 
 ## Bulk WO approval
 
-Set-based, no query per row (D09). One transaction:
+Set-based, no query per row (D09). One transaction. The lock order is the single-row order
+(`candidates.service.ts:351-375`, then `rm-work-order.shared.ts:35-58`): RM row `FOR UPDATE`,
+period `FOR SHARE`, WO `FOR UPDATE`.
 
 ```mermaid
 sequenceDiagram
@@ -87,24 +89,34 @@ sequenceDiagram
   participant S as candidates.service
   participant DB as Postgres
   U->>S: POST /po/candidates/<category>/work-order/approve-bulk (rows[])
-  S->>DB: RM rows of the category bucket, FOR UPDATE, id order (one query)
-  S->>DB: WO rows by id, FOR UPDATE, id order (one query)
-  S->>DB: period status for the (rm, month, year) set (one query)
-  S->>DB: latest valid exchange-rate snapshot (one query)
-  S->>S: classify each row in memory: ok, or error code
-  S->>DB: UPDATE rm_work_orders FROM unnest(ok ids, versions) WHERE status = DRAFT AND version = expected
-  S->>DB: createMany change rows APPROVED for the updated ids
-  S-->>U: results[] (approved | error code + message)
+  S->>DB: 1. WO ids → rm_id, month, year (plain read, all sent ids)
+  S->>DB: 2. RM rows of those rm_ids, FOR UPDATE, id order
+  S->>DB: 3. preferred supplier of those RMs (one query)
+  S->>DB: 4. rm_forecasts for the (rm, month, year) set, FOR SHARE, id order
+  S->>DB: 5. WO rows by id, FOR UPDATE, id order
+  S->>DB: 6. latest valid exchange-rate snapshot (one query)
+  S->>S: classify each row in memory
+  S->>DB: 7. UPDATE rm_work_orders FROM unnest(ok ids, versions) WHERE status = DRAFT AND version = expected RETURNING id
+  S->>DB: 8. createMany change rows APPROVED for the returned ids
+  S-->>U: results[] per sent row
 ```
 
-- Classification codes per row: `NOT_IN_SCOPE` (403), `NOT_FOUND`, `STALE_RM_WORK_ORDER`,
-  `NOT_DRAFT`, `RM_PERIOD_FINALIZED`. They match the single-row errors
-  (`forecast/rm/internal/rm-work-order.shared.ts:47-88`). The single-row path does not refuse a
-  WO with an open correction, so the bulk path does not either; the UI only offers rows without one.
-- The `UPDATE … WHERE version = expected` returns the ids it changed; a row missing from that set
-  is reported `STALE_RM_WORK_ORDER`. The pattern is the PO approval batch update of #177
-  (`po/approval/approval.service.ts`).
-- Rows lock in id order, the same order as the single-row path, so two calls cannot deadlock.
+Classification, in this order, per sent row:
+
+| Check | Result code | Source of the rule |
+|---|---|---|
+| WO id not found in step 1 | `NOT_FOUND` | single-row 404 |
+| RM deleted, or its preferred supplier is not exactly one supplier of the route category | `NOT_IN_SCOPE` (403) | `assertCandidateScope` |
+| Period `FINALIZED` | `RM_PERIOD_FINALIZED` | `assertWorkOrderPeriodOpen` |
+| `version ≠ expected_version` | `STALE_RM_WORK_ORDER` | single-row 409 |
+| `status ≠ DRAFT` | `NOT_DRAFT` | single-row 400 |
+| Not returned by the step 7 update | `STALE_RM_WORK_ORDER` | concurrent change |
+
+- Step 1 loads every sent id, so a WO of another category is `NOT_IN_SCOPE`, not `NOT_FOUND`.
+- Steps 2, 4, and 5 lock in id order. A single-row call locks one RM, then its period, then its
+  WO, so it cannot form a cycle with a bulk call. Two bulk calls lock in the same order.
+- The single-row path does not refuse a WO with an open correction, so the bulk path does not
+  either; the UI only offers rows without one.
 - The single-row endpoint keeps `approveWorkOrderWithClient`. Both paths share the period
-  predicate and the snapshot query, so the rules cannot drift.
+  predicate and the snapshot query in `rm-work-order.shared.ts`, so the rules cannot drift.
 - Partial success (README BR2): failed rows are not written; valid rows are written in the same batch.
