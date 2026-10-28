@@ -4,6 +4,9 @@ import { createDraft, detail, resolveDetail } from "../../../modules/application
 import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { completeDraftForGate } from "./po-gate.fixture.js";
+import app from "../../../app.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_SUPERADMIN_ID } from "../../setup.js";
 
 // T6: the completeness gate at submit and approve (BR5, BR6, BR10), its error order, and the
 // 409 status code (D12). AC6, AC7, AC12, AC19, AC27, AC35, AC39, AC40, AC42, AB3, AB4.
@@ -154,6 +157,35 @@ describe("completeness gate at submit", () => {
         await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { manual_reason: "WO turun" } });
 
         await expect(submit(draft.slug)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
+    });
+});
+
+describe("item keys and the route (AC35, AB3)", () => {
+    test("AC35: only the line without a reason is named, by its slug", async () => {
+        const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_B, month: 8, year: 2026, quantity: 50, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        const draft = await draftOf([
+            woLine(80),
+            { rm_slug: RM_B, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: woB.id, allocated_qty: 40 }] },
+        ]);
+        await completeDraftForGate(draft.slug);
+        const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, select: { slug: true, rm_id: true } });
+        const lineA = items.find((item) => item.rm_id === RM_A);
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug }, rm_id: RM_A }, data: { manual_reason: null } });
+
+        expect(await missingOf(submit(draft.slug))).toEqual([`items[${lineA?.slug}].manual_reason`]);
+    });
+
+    test("AB3: POST /submit on an incomplete draft returns 422 PO_INCOMPLETE through the route", async () => {
+        const draft = await draftOf([woLine(100)]);
+        const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, email: "admin@test.local", role: "admin", position_id: 1, is_system: true, perms: [] });
+
+        const response = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+            method: "POST", headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ expected_version: 1 }),
+        });
+
+        expect(response.status).toBe(422);
+        expect(await response.json()).toMatchObject({ code: "PO_INCOMPLETE" });
     });
 });
 
