@@ -1,6 +1,6 @@
 # One approval at the WO — data
 
-No new model. Source of columns: `apps/api/prisma/schema.prisma`.
+One new model, `PurchaseOrderDecisionRequest`. Source of columns: `apps/api/prisma/schema.prisma`.
 
 ## Changes
 
@@ -9,12 +9,16 @@ No new model. Source of columns: `apps/api/prisma/schema.prisma`.
 | `PurchaseOrder` | Add `no_additional_charges` (bool, default false) | Explicit "tanpa biaya tambahan" for the gate | planned |
 | `PurchaseOrder` | Add `vat_exempt` (bool, default false) | Explicit "non-PPN" for the gate | planned |
 | `PurchaseApproval` | Add `auto_published` (bool, default false) | Set `true` only by submit with the flag off ([flow.md](flow.md#submit-with-the-flag-off)); the timeline shows "Terbit tanpa approval" for it | planned |
+| `PurchaseOrderDecisionRequest` (new) | `idempotency_scope` (`po:<po_id>:submit` or `po:<po_id>:approve`), `idempotency_key` (UUID), `request_hash`, `po_id`, `created_at`; `@@unique([idempotency_scope, idempotency_key])`; cascade with the PO. Pattern of `PurchaseCandidateDraftRequest` (`schema.prisma`) | README BR13 (S11) | planned |
+| Trigger `purchase_order_charge_choice_check` | Deferred constraint trigger on `purchase_orders` and `purchase_order_charges`: at commit, refuse a PO with `no_additional_charges` and any charge row, or `vat_exempt` and an `INPUT_VAT` charge | README BR11 (D13) | planned |
 | `Role.permissions` | Data migration: append `purchase:po:<category>:amend` where `purchase:po:<category>:order` is held | README BR8 | planned |
 
 `PurchaseOrderItem.manual_reason` already exists. Only its rule changes (README BR6).
 
 ## Migration notes
 
+- The trigger is SQL in the migration (`--create-only`), `DEFERRABLE INITIALLY DEFERRED`, so a
+  replace that deletes and recreates charges in one transaction is checked once at commit.
 - Additive columns with defaults; old API versions keep writing during `migrate deploy`.
 - The Role migration is idempotent SQL (append only when absent) for each of the three
   categories `fragrance`, `import`, `local`.

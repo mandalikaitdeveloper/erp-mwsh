@@ -7,8 +7,8 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | POST | `/po/candidates/fragrance/work-order/approve-bulk` | `purchase:po:fragrance:candidate-approve` | 200 results per row | 400 schema (1–100 rows, duplicate id), 401, 403 without the key; per row: the `code` table below | planned |
 | POST | `/po/candidates/general/local/work-order/approve-bulk` | `purchase:po:local:candidate-approve` | same | same | planned |
 | POST | `/po/candidates/general/import/work-order/approve-bulk` | `purchase:po:import:candidate-approve` | same | same | planned |
-| POST | `/po/:slug/submit` | `purchase:po:<category>:order` | 200; `ORDERED` when the flag is off | + 422 `PO_INCOMPLETE` with `details.missing[]` | changed (planned) |
-| POST | `/po/:slug/approve` | `purchase:po:<category>:approve` | 200 | + 422 `PO_INCOMPLETE` | changed (planned) |
+| POST | `/po/:slug/submit` | `purchase:po:<category>:order` | 200; `ORDERED` when the flag is off | + 422 `PO_INCOMPLETE` with `details.missing[]`; request adds `idempotency_key` (BR13); 409 `IDEMPOTENCY_CONFLICT` | changed (planned) |
+| POST | `/po/:slug/approve` | `purchase:po:<category>:approve` | 200 | + 422 `PO_INCOMPLETE`; request adds `idempotency_key` (BR13); 409 `IDEMPOTENCY_CONFLICT` | changed (planned) |
 | PATCH | `/po/:slug/amend` | `purchase:po:<category>:amend` (was `order`) | 200 | 403 without the amend key | changed (planned) |
 | PUT/POST | draft create and replace, charges-terms edit | unchanged | response adds `no_additional_charges`, `vat_exempt` | request adds the same two optional booleans (default `false`) | changed (planned) |
 | GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `{ po_approval_enabled }` | 401, 403 | planned |
@@ -26,11 +26,13 @@ Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`
 
 | Condition (order of checks, flow.md) | `code` | `message` (UI text) |
 |---|---|---|
-| WO id does not exist | `NOT_FOUND` | "Work Order tidak ditemukan" |
-| RM deleted, or not in the route category | `NOT_IN_SCOPE` | "Work Order bukan kategori ini" |
+| WO id does not exist, its RM is deleted, or it is not in the route category (S05) | `NOT_FOUND` | "Work Order tidak ditemukan" |
 | Period finalized | `RM_PERIOD_FINALIZED` | "Periode sudah di-finalize, reopen dulu" |
 | Version differs, or changed by a concurrent call | `STALE_RM_WORK_ORDER` | "Work Order berubah. Muat ulang sebelum approve" |
 | Status is not DRAFT | `NOT_DRAFT` | "Work Order harus DRAFT untuk di-approve" |
+
+`idempotency_key` on submit and approve is required (S11). An old web build that does not send it
+gets 400; deploy the API and the web app together. The web app makes one key per dialog open.
 
 Compatibility (H06): the two booleans are optional in the request and always present in the
 response. A client that does not send them saves `false`; the gate then asks for the choice at

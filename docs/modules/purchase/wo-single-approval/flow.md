@@ -46,13 +46,15 @@ sequenceDiagram
   participant U as Purchasing staff
   participant S as approval.service
   participant DB as Postgres
-  U->>S: POST /:slug/submit (expected_version)
-  S->>DB: PO row FOR UPDATE, status DRAFT, version
+  U->>S: POST /:slug/submit (expected_version, idempotency_key)
+  S->>DB: PO row FOR UPDATE
+  S->>DB: decision request by (scope, key): replay → first result, other hash → 409
+  S->>S: status DRAFT, version
   S->>DB: commitment checks: WO rows FOR UPDATE (id order), reserved quantity of other POs
   S->>S: completeness gate, with the same locked WO rows and reserved map
   S->>DB: approval row (auto_published = true, decision = APPROVED, submitted_by = decided_by = actor, submitted_at = decided_at = now)
   S->>S: same steps as approve: line snapshots, rate lock
-  S->>DB: po_number, ORDERED, change row SUBMITTED + APPROVED
+  S->>DB: po_number, ORDERED, change row SUBMITTED + APPROVED, decision request row
   S-->>U: PO detail
 ```
 
@@ -129,13 +131,14 @@ Classification, in this order, per sent row:
 | Check | Result code | Source of the rule |
 |---|---|---|
 | WO id not found in step 1 | `NOT_FOUND` | single-row 404 |
-| RM deleted, or its preferred supplier is not exactly one supplier of the route category | `NOT_IN_SCOPE` (403) | `assertCandidateScope` |
+| RM deleted, or its preferred supplier is not exactly one supplier of the route category | `NOT_FOUND` (S05: same as a missing id) | `assertCandidateScope` |
 | Period `FINALIZED` | `RM_PERIOD_FINALIZED` | `assertWorkOrderPeriodOpen` |
 | `version ≠ expected_version` | `STALE_RM_WORK_ORDER` | single-row 409 |
 | `status ≠ DRAFT` | `NOT_DRAFT` | single-row 400 |
 | Not returned by the step 7 update | `STALE_RM_WORK_ORDER` | concurrent change |
 
-- Step 1 loads every sent id, so a WO of another category is `NOT_IN_SCOPE`, not `NOT_FOUND`.
+- Step 1 loads every sent id. A WO of another category gets the same `NOT_FOUND` code and message
+  as a missing id, so the response does not show that it exists.
 - Steps 2, 4, and 5 lock in id order. A single-row call locks one RM, then its period, then its
   WO, so it cannot form a cycle with a bulk call. Two bulk calls lock in the same order.
 - The single-row path does not refuse a WO with an open correction, so the bulk path does not

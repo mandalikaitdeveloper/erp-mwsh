@@ -85,6 +85,7 @@ Out of scope:
 | BR6 | A line with at least one WO allocation needs `manual_reason` when its `ordered_qty` differs from the open WO quantity: Σ over its WOs of (WO quantity − quantity reserved by other active POs). This covers extra manual quantity (120 of 100) and a partial take (80 of 100). A line with no allocation (source `MANUAL`) keeps today's rule. User decision 2026-10-28. Checked by the completeness gate at submit and approve, not at draft save, so "Tambah ke PO" with a partial quantity keeps working. | service (gate) | planned |
 | BR7 | Amend needs `purchase:po:<category>:amend`. The `order` key no longer allows amend. The amend states do not change: `ORDERED` and `PARTIALLY_RECEIVED`. | route + service | planned |
 | BR11 | `no_additional_charges = true` with any charge row, or `vat_exempt = true` with an `INPUT_VAT` charge, is refused with 422 at draft save and charges-terms edit. | service | planned |
+| BR13 | Submit and approve need an `idempotency_key` (UUID). Scope is the PO and the action; the key, the request hash, and the PO are stored in the same transaction as the status change. A replay returns the first result; another payload with the same key returns 409 `IDEMPOTENCY_CONFLICT`. | service + unique constraint | planned |
 | BR12 | Every writer that changes a WO allocation (draft create, replace, delete, remainder cancel, submit, approve) locks the affected WO rows `FOR UPDATE` in id order after the PO row lock. | service | planned |
 | BR10 | The PO header `expected_delivery_date` is required at submit. A line date stays optional and overrides the header for that line. | service (gate) | planned |
 | BR8 | The migration adds `purchase:po:<category>:amend` to each Role that holds `purchase:po:<category>:order`. User decision 2026-10-28. | data migration | planned |
@@ -96,14 +97,15 @@ Out of scope:
 |---|---|---|
 | AC1 | Given 3 selected DRAFT WOs of the local category, when "Approve terpilih" runs, then all 3 become APPROVED and each has an `APPROVED` change row. | service + route test |
 | AC2 | Given 2 selected rows where one has a stale version, then one becomes APPROVED and the other returns `STALE_RM_WORK_ORDER` in its result row. | service test |
-| AC3 | Given a selection with a row of another category bucket, then that row returns `status = FAILED` and `code = NOT_IN_SCOPE`, and the others still run. | service test |
+| AC3 | Given a selection with a row of another category bucket, then that row returns `status = FAILED` and `code = NOT_FOUND` with the message of a missing id, and the others still run. | service test |
 | AC4 | Given the flag off and a complete DRAFT PO, when submit runs, then the PO is `ORDERED` with a PO number, its approval row has `auto_published = true`, `decision = APPROVED`, `decided_by` = submitter, and `decided_at` set; the approval inbox does not list it; and the timeline shows "Terbit tanpa approval". | service + route test, UI test |
 | AC5 | Given the flag off and a PO in `PENDING_APPROVAL`, when an eligible approver approves, then it becomes `ORDERED`. | service test |
 | AC6 | Given a DRAFT PO with no payment term and no delivery date, when submit runs, then 422 `PO_INCOMPLETE` lists `payment_terms` and `expected_delivery_date`; nothing changes. | service + route test |
 | AC7 | Given an approved WO of 100 and no other PO, when the PO is submitted with a line of 120 (manual 20) or 80 and no `manual_reason`, then 422 `PO_INCOMPLETE` lists `items[i].manual_reason`; with 100 it passes. The draft save itself succeeds. | service test |
 | AC13 | Given a bulk call with one row for each `code` of [api.md](api.md) and one valid row, then the valid row is `APPROVED` and each other row returns its `code` and `message`. | service test |
-| AC14 | Given `no_additional_charges = true` and one charge row, or `vat_exempt = true` and an `INPUT_VAT` charge, when the draft is saved, then 422; each flag alone with no conflicting charge saves. | service test |
-| AC15 | Given a remainder cancel, a draft replace, or a draft delete on another PO that holds the WO lock, when this PO submits, then the submit waits and its gate reads the reservation after that commit (held-lock race test, one per writer). | race test |
+| AC14 | Given `no_additional_charges = true` with one charge row, or `vat_exempt = true` with an `INPUT_VAT` charge, when the draft is created, replaced, or its charges and terms are edited, then 422 in each of the three paths; each flag alone saves. A direct SQL insert of the conflict fails at commit (trigger). | service test + DB test |
+| AC15 | For each BR12 writer (draft create, replace, delete, remainder cancel, submit, approve) holding the WO lock on another PO, when this PO submits, then the submit waits and its gate reads the reservation after that commit. One held-lock race test per writer. Draft create (`po/po.service.ts:1108`) and the commitment check (`:1152`) already lock; their tests prove it. | race test |
+| AC16 | Given a flag-off submit that committed, when the client repeats it with the same key and payload, then the same `ORDERED` PO and PO number return and no second change row exists; with another payload, 409 `IDEMPOTENCY_CONFLICT`; two parallel calls with one key give one effect. Same three checks for approve. | service + race test |
 | AC12 | Given an approved WO of 100 and another active PO holding 30, when a line of 70 without a reason is submitted, then the gate passes. | service test |
 | AC8 | Given a Role with `order` but not `amend`, when it calls amend, then 403. | route test |
 | AC11 | Given a `PARTIALLY_RECEIVED` PO and a Role with the amend key, when it amends the price of an open line, then it succeeds. | route test |
@@ -114,13 +116,13 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test |
 |---|---|---|---|---|---|
-| AB1 | Cross-scope bulk | Send a WO of another category in a bulk call | That row 403, no change to it | S05, BR2 | bulk service test |
+| AB1 | Cross-scope bulk | Send a WO of another category in a bulk call | That row `FAILED` with `NOT_FOUND`, the same as a missing id; no change to it. HTTP 403 only without the route key. | S05, BR2 | bulk service test |
 | AB2 | Oversized bulk | Send 10 000 rows | 400 from the schema (max 100) | H03 | route test |
 | AB3 | Incomplete publish | Call submit by API, bypassing the UI checklist | 422 `PO_INCOMPLETE` | BR5 | route test |
 | AB4 | Quantity padding or split | Add `manual_qty`, or take less than the open WO quantity, without a reason | 422 | BR6 | service test |
 | AB5 | Amend with old key | A Role with only `order` amends a published PO | 403 | BR7 | route test |
 | AB6 | Self publish without control | With the flag off, the submitter publishes alone | Allowed by design; the gate, the reason rules, the timeline, and the activity log are the controls | BR3 | accepted risk (see SOP decisions) |
-| AB7 | Double submit | Two submits at the same time with the flag off | One `ORDERED`, the other 409 version conflict | D-lock (PO row `FOR UPDATE`) | race test |
+| AB7 | Double submit | Two submits at the same time with the flag off | Same key: one effect, both get the first result. Different keys: one `ORDERED`, the other 409 version conflict | S11, D14 | race test (AC16) |
 
 ## SOP decisions
 
@@ -129,6 +131,9 @@ Out of scope:
 | S14 (SoD) | With the flag off, the PO has no second person. Accepted by the user (2026-10-28). | Same Position approved WO and PO; the WO approval is the decision. Risk: a submitter can publish price and term choices alone. |
 | H06 | Additive contract: a new bulk endpoint, a new 422 code, a new read field for the flag. The amend key change is a permission change, not a shape change. | Old clients keep working. |
 | D11 | No delete change. | — |
+| S11 | Submit and approve get an `idempotency_key`, because both can publish a PO (a document with a number). Storage: a new `PurchaseOrderDecisionRequest` table, unique on scope + key, with `apps/api/src/lib/idempotency.ts`. | Replay after a lost response must return the first result, not a version conflict. |
+| S05 | Out-of-scope bulk rows return `NOT_FOUND`, the same code and message as a missing id. | A caller cannot tell that a WO of another category exists. |
+| D13 | BR11 has a deferred constraint trigger in addition to the service check ([data.md](data.md)). | The invariant spans two tables, so a `CHECK` cannot hold it. |
 | D09 | Bulk approval is set-based: one locked read per table, one `UPDATE … FROM unnest`, one `createMany` ([flow.md](flow.md#bulk-wo-approval)). Max 100 rows, in the request, no queue. | No query per row; 100 rows fit one request. |
 | E (config) | `PURCHASE_PO_APPROVAL_ENABLED` in `src/config/env.ts` (envalid `bool`, default `true`) and `.env.example`. | User decision: deploy-time switch. |
 | D (data) | Permission migration is SQL on `Role.permissions`, idempotent (`array_append` only when absent). | Existing Roles keep the amend ability. |
