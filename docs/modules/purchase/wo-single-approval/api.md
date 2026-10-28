@@ -13,6 +13,8 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | POST | `/po` (draft create) | `purchase:po:<category>:write` | 201 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
 | PUT | `/po/:slug` (draft replace) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
 | PATCH | `/po/:slug/financials` (charges and terms of a draft) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
+| GET | `/po` (list) | any `purchase:po:<category>:read` | 200; each item of `ResponsePurchaseOrderSchema` adds `no_additional_charges`, `vat_exempt` (one schema for list and detail, `packages/shared/src/purchase/po/po.schema.ts:512-514`) | unchanged | changed (planned) |
+| GET | `/po/:slug` (detail) | any `purchase:po:<category>:read` | 200 `ResponsePurchaseOrderSchema` with the same two fields | unchanged | changed (planned) |
 | GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `ResponsePurchaseSettingsSchema` (`purchase/po/settings.schema.ts`, planned): `po_approval_enabled` | 401 `UNAUTHORIZED`, 403 `FORBIDDEN` | planned |
 
 Request and response changes of the changed endpoints. Only new fields are listed; every
