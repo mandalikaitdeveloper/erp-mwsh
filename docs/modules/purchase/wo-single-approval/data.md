@@ -13,7 +13,9 @@ One new model, `PurchaseOrderDecisionRequest`. Source of columns: `apps/api/pris
 | Trigger `purchase_order_charge_choice_check` | Deferred constraint trigger on `purchase_orders` and `purchase_order_charges`: at commit, it locks the PO row (`SELECT … FOR UPDATE`), then refuses a PO with `no_additional_charges` and any charge row, or `vat_exempt` and an `INPUT_VAT` charge. The lock serializes two transactions that change the flag and the charges of one PO | README BR11 (D13) | planned |
 | `Role.permissions` | Data migration: append `purchase:po:<category>:amend` and `purchase:po:<category>:publish` where `purchase:po:<category>:order` is held | README BR8, BR16 | planned |
 
-`PurchaseOrderItem.manual_reason` already exists. Only its rule changes (README BR6).
+`PurchaseOrderItem.manual_reason` already exists. Its rule changes (README BR6), and its read path
+is added: the detail item payload, the mapper, and the candidate add-to-draft rebuild keep it
+(README Codebase findings, AC30).
 
 ## Migration notes
 

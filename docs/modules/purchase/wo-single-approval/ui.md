@@ -27,8 +27,8 @@ Same checkbox and "Approve terpilih" action in `candidate-work-order-panel.tsx`,
 
 ## PO editor
 
-- Line editor: when a WO line quantity differs from the open WO quantity (more or less), the
-  "Alasan qty beda WO" field shows. The submit checklist marks it missing while empty (README BR6).
+- Line editor: when a WO line quantity differs from `wo_open_qty` of the detail item (more or
+  less), the "Alasan qty beda WO" field shows. The submit checklist marks it missing while empty (README BR6).
 - Charges section: a "Tanpa biaya tambahan" switch, enabled only when the PO has no charge rows.
 - Tax: a "Non-PPN" switch, enabled only when the PO has no `INPUT_VAT` charge.
 
@@ -46,11 +46,12 @@ Setelah terbit, PO hanya dapat diubah oleh pengguna dengan akses "Ubah PO".
                        [Batal] [Terbitkan PO (disabled)]
 ```
 
-The checklist is UX only. The server gate (README BR5) decides. A 422 `PO_INCOMPLETE` maps each
+The checklist reads `completeness_missing` of the PO detail. It is UX only. The server gate (README BR5) decides. A 422 `PO_INCOMPLETE` maps each
 missing key to its form field.
 
 ## PO detail and print
 
+- The timeline labels the `APPROVED` entry "Terbit tanpa approval" when `published_without_approval` is `true`.
 - Each line with `manual_reason` shows it under the quantity. `po-print.ts` prints it in the line notes.
 - When the flag is off: a DRAFT PO shows no approval step. A PO in `PENDING_APPROVAL` keeps the
   approve and correction controls for an eligible approver (`viewer_can_decide`, README BR4).

@@ -28,6 +28,10 @@ new amend key can change it after.
   (`po.service.ts:909-919`).
 - Gap: `manual_reason` exists on the item and in the contract (`packages/shared/src/purchase/po/po.schema.ts:109`),
   but no service makes it required. A WO-sourced line with extra manual quantity can be saved without a reason.
+- Gap: `manual_reason` is not in the PO detail item payload (`po/po.service.ts:207-215`,
+  `internal/purchase-order.mapper.shared.ts:220-236`), and the candidate add-to-draft rebuild drops
+  it (`po/candidates/candidates.service.ts:443-457`). A stored reason never reaches the detail or the
+  print, and a rebuild loses it.
 - Exists: submit sets `PENDING_APPROVAL` (`po/approval/approval.service.ts:122`); approve runs the
   hierarchy BR1, the commitment checks, the line snapshots, the exchange-rate lock, the PO number,
   and `ORDERED` (`approval.service.ts:169-230`).
@@ -37,8 +41,9 @@ new amend key can change it after.
 - Exists: Role permissions are a `String[]` on `Role` (`schema.prisma:183`). A new key reaches
   existing Roles only through a data migration or an admin edit.
 - Exists: `ValidationError` returns 422 with `details` (`apps/api/src/lib/errors.ts:39`).
-- Missing: no completeness check at submit. A PO can be submitted with no payment terms, no
-  delivery date, or no warehouse, because the approver was the check.
+- Missing: no completeness check at submit. A PO can be submitted with no payment terms or no
+  delivery date, because the approver was the check. The warehouse is already required at submit
+  (`po/approval/approval.service.ts:37-38`); the gate reports it with the other missing fields.
 - Recommendation: keep the PO approval code, and add an env switch that makes submit run the
   approve path in one transaction. Put a server completeness gate in front of both paths. Make
   `manual_reason` required at the gate for a WO line whose quantity differs from the open WO quantity. Add one set-based bulk WO endpoint
@@ -50,7 +55,7 @@ new amend key can change it after.
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Planner / approver | Approve one WO or many WOs | `purchase:po:<category>:candidate-approve` | RM bucket of the category | planned |
-| Purchasing staff | Create, edit, submit (= publish when the PO approval is off) a PO | `purchase:po:<category>:write`, `purchase:po:<category>:order` | category | implemented; gate planned |
+| Purchasing staff | Create and edit a draft; submit it for approval when the flag is on | `purchase:po:<category>:write`, `purchase:po:<category>:order` | category | implemented; gate planned |
 | Approver | Approve or request a correction of a PO | `purchase:po:<category>:approve` | hierarchy BR1 in [../README.md](../README.md) | implemented; hidden when off |
 | Publisher | Submit a PO when the PO approval is off (publish without approval) | `purchase:po:<category>:publish` (new) and `purchase:po:<category>:order` | category | planned |
 | PO editor | Amend a published PO ("Ubah PO") | `purchase:po:<category>:amend` (new) | category | planned |
@@ -66,6 +71,7 @@ In scope:
 - A required reason per line when the PO quantity differs from its approved WO allocation; the
   reason shows on the PO detail and in the PO print.
 - The `amend` key per category; amend moves from `order` to `amend`.
+- `manual_reason` in the PO detail item payload, the mapper, and the candidate add-to-draft rebuild.
 
 Out of scope:
 - Removing the PO approval code, `PurchaseApproval`, the inbox, or hierarchy BR1.
@@ -82,7 +88,7 @@ Out of scope:
 | BR2 | Bulk approve takes 1–100 rows of one category, each with `work_order_id` and `expected_version`. Each row is checked with the single-row rules, in one set-based pass. A failed row is not written and does not stop the others; the response lists the result per row. | service | planned |
 | BR3 | When `PURCHASE_PO_APPROVAL_ENABLED=false`, submit runs the gate (BR5), then the approve path in the same transaction: snapshots, rate lock, PO number, `ORDERED`. The approval row is written with `auto_published = true`, `decision = APPROVED`, and the submitter as decider at the same time; the timeline shows "Terbit tanpa approval". | service | planned |
 | BR4 | A PO already in `PENDING_APPROVAL` when the flag turns off stays decidable by an approver, with BR1 of [../README.md](../README.md). Nothing changes it automatically. | service | planned |
-| BR5 | Submit and approve refuse an incomplete PO with 422 `PO_INCOMPLETE` and the list of missing fields. Checks: see [flow.md](flow.md#completeness-gate). | service | planned |
+| BR5 | Submit and approve refuse an incomplete PO with 422 `PO_INCOMPLETE` and the list of all missing fields, including an inactive supplier and a missing warehouse. Checks and error order: see [flow.md](flow.md#completeness-gate). | service | planned |
 | BR6 | A line with at least one WO allocation needs `manual_reason` when its `ordered_qty` differs from the open WO quantity: Σ over its WOs of (WO quantity − quantity reserved by other active POs). This covers extra manual quantity (120 of 100) and a partial take (80 of 100). A line with no allocation (source `MANUAL`) keeps today's rule. User decision 2026-10-28. Checked by the completeness gate at submit and approve, not at draft save, so "Tambah ke PO" with a partial quantity keeps working. | service (gate) | planned |
 | BR7 | Amend needs `purchase:po:<category>:amend`. The `order` key no longer allows amend. The amend states do not change: `ORDERED` and `PARTIALLY_RECEIVED`. | route + service | planned |
 | BR11 | `no_additional_charges = true` with any charge row, or `vat_exempt = true` with an `INPUT_VAT` charge, is refused with 422 at draft save and charges-terms edit. | service + deferred DB trigger ([data.md](data.md)) | planned |
@@ -113,13 +119,18 @@ Out of scope:
 | AC17 | Given an ORDERED PO with `no_additional_charges = true`, when amend adds a charge and sends `no_additional_charges = false`, then it succeeds; without the flag change, 422. Same for `vat_exempt` and an `INPUT_VAT` charge. | service test |
 | AC18 | The submit and approve dialogs make one `idempotency_key` per open, a new key when the payload (`expected_version`) changes, and a new key after a success; a retry after a network error reuses the key. | logic test (hook) |
 | AC19 | Given a `PENDING_APPROVAL` PO that became incomplete (for example its payment terms no longer match), when an eligible approver approves, then 422 `PO_INCOMPLETE`; the PO stays `PENDING_APPROVAL` with no PO number, the approval row stays `PENDING`, and no decision request row exists. | service + route test |
-| AC20 | Route tests for every new or changed path in [api.md](api.md): 401 without a token, 403 without its route permission, the success status, and each `planned` error row of the error table for that path. Paths: the three bulk paths, `GET /po/settings`, `GET /po`, `GET /po/:slug`, submit, approve, amend (403 with `order` only), draft create, draft replace, and financials. The success case of `GET /po` and `GET /po/:slug` parses the response with `ResponsePurchaseOrderSchema` and checks both new fields. | route test |
+| AC20 | Route tests for every new or changed path in [api.md](api.md): 401 without a token, 403 without its route permission, the success status, and each `planned` error row of the error table for that path. Paths: the three bulk paths, `GET /po/settings`, `GET /po`, `GET /po/:slug`, submit, approve, amend (403 with `order` only), draft create, draft replace, and financials. The success case of `GET /po` and `GET /po/:slug` parses the response with `ResponsePurchaseOrderSchema` and checks the new fields of [api.md](api.md) (detail-only fields `null` on the list). | route test |
 | AC21 | With the flag off and no pending PO: the PO detail has no approve or correction control and no "Menunggu persetujuan" step, the sidebar has no approval inbox, and the submit button says "Terbitkan PO". With the flag off and one pending PO: the inbox shows, and an eligible approver sees the approve and correction controls on it. With the flag on: today's screens. | UI test |
 | AC22 | Given the flag off, a Role with `order` but without `publish` submits a complete PO, then 403 and the PO stays DRAFT; with `publish`, it becomes `ORDERED`. With the flag on, `publish` is not needed. | route + service test |
 | AC23 | A submit and an approve by actors with UUID ids store their decision request rows (scope length up to 84). | service test |
 | AC24 | Given 150 eligible rows, when the user selects rows, then at most 100 can be selected, the note shows at 100, and "Pilih semua" selects 100; the request never has more than 100 rows. | UI test |
 | AC25 | In the Recommendation table and in the Purchase Draft candidate panel: the row checkbox and "Approve terpilih" show only with the `candidate-approve` key of the category; selecting rows of a second category is blocked; after a call with 2 approved and 1 failed row, the toast says "2 disetujui, 1 gagal", the approved rows show `Approved`, and the failed row keeps its checkbox and shows its message inline. Same test for both screens through the shared hook. | UI test (both screens) + logic test (hook) |
-| AC26 | Given a draft with `no_additional_charges = true`, when financials sends only a new charge (no flags), then 422 `PO_CHARGE_CHOICE_CONFLICT` and the stored flag stays `true`; when it sends only new payment terms, then it saves and the flag stays `true`. Same for replace and amend. On create, omitted flags are `false`. | service + route test |
+| AC26 | Omitted flags, per endpoint. Financials on a DRAFT with `no_additional_charges = true`: only a new charge → 422 `PO_CHARGE_CHOICE_CONFLICT`, flag stays `true`; only new terms → saves, flag stays `true`. Replace on that DRAFT with a full payload that adds a charge and omits the flags → 422; the same full payload without a charge → saves, flag stays `true`. Amend on an ORDERED PO with `no_additional_charges = true` that adds a charge and omits the flags → 422. Financials with only `vat_exempt = true` on a DRAFT that has a stored `INPUT_VAT` charge → 422. Create with omitted flags → both `false`. | service + route test |
+| AC27 | Given a DRAFT whose supplier became inactive, no warehouse, and no payment term, when submit runs, then one 422 `PO_INCOMPLETE` lists `supplier`, `destination_warehouse`, and `payment_terms`. | service test |
+| AC28 | Given WO 100 and another PO holding 30, the PO detail item shows `wo_open_qty = 70`; the line editor shows "Alasan qty beda WO" for 80 and not for 70, and the checklist matches `completeness_missing` of the detail. | service test + UI test |
+| AC29 | Given a flag-off publish, the detail has `published_without_approval = true` and the timeline row of the `APPROVED` change shows "Terbit tanpa approval". | service + UI test |
+| AC30 | Given a line saved with `manual_reason`, then `GET /po/:slug` returns it; after a candidate add-to-draft on the same draft, it is still stored and returned; the print shows it. | service + route test, print test |
+| AC31 | Given a non-IDR DRAFT with a negotiated rate inside the valid bounds and no master snapshot, when it is submitted with the flag off or approved, then it becomes `ORDERED` with `exchange_rate_history_id = null`. | service test |
 | AC12 | Given an approved WO of 100 and another active PO holding 30, when a line of 70 without a reason is submitted, then the gate passes. | service test |
 | AC8 | Given a Role with `order` but not `amend`, when it calls amend, then 403. | route test |
 | AC11 | Given a `PARTIALLY_RECEIVED` PO and a Role with the amend key, when it amends the price of an open line, then it succeeds. | route test |
@@ -136,7 +147,7 @@ Out of scope:
 | AB4 | Quantity padding or split | Add `manual_qty`, or take less than the open WO quantity, without a reason | 422 | BR6 | service test |
 | AB5 | Amend with old key | A Role with only `order` amends a published PO | 403 | BR7 | route test |
 | AB6 | Self publish without control | With the flag off, the submitter publishes alone | Allowed by design; the gate, the reason rules, the timeline, and the activity log are the controls | BR3 | accepted risk (see SOP decisions) |
-| AB7 | Double submit | Two submits at the same time with the flag off | Same key: one effect, both get the first result. Different keys: one `ORDERED`, the other 409 version conflict | S11, D14 | race test (AC16) |
+| AB7 | Double submit | Two submits at the same time with the flag off | Same key: one effect, both get the first result. Different keys: one `ORDERED`, the other 409 `PURCHASE_ORDER_INVALID_STATUS` (status is checked before version) | S11, D12, D14 | race test (AC16) |
 
 ## SOP decisions
 

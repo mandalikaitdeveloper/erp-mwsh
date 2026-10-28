@@ -52,7 +52,7 @@ sequenceDiagram
   S->>S: status DRAFT, version
   S->>DB: commitment checks: WO rows FOR UPDATE (id order), reserved quantity of other POs
   S->>S: completeness gate, with the same locked WO rows and reserved map
-  S->>DB: approval row (auto_published = true, decision = APPROVED, submitted_by = decided_by = actor, submitted_at = decided_at = now)
+  S->>DB: approval row (auto_published = true, read by detail as published_without_approval, decision = APPROVED, submitted_by = decided_by = actor, submitted_at = decided_at = now)
   S->>S: same steps as approve: line snapshots, rate lock
   S->>DB: po_number, ORDERED, change row SUBMITTED + APPROVED, decision request row
   S-->>U: PO detail
@@ -64,10 +64,24 @@ The approve path and the flag-off submit path call one shared function, so the s
 ## Completeness gate
 
 One pure function in the approval feature returns the list of missing fields. Submit (flag on
-and off) and approve call it inside the transaction, after `assertCommitmentPreconditions`
-(`po/po.service.ts:1122-1176`). That function locks the WO rows `FOR UPDATE` and reads the
-reserved quantity of other POs (`:1152`, `:1158`); it returns the reserved map with the
-allocations, and the gate reads only that map.
+and off) and approve call it inside the transaction. `assertCommitmentPreconditions`
+(`po/po.service.ts:1122-1176`) splits in two:
+
+1. A lock step: it locks the WO rows `FOR UPDATE` and reads the reserved quantity of other POs
+   (`:1152`, `:1158`). It throws nothing about completeness.
+2. A commitment check after the gate: unapproved WO and `WORK_ORDER_ALLOCATION_OVERFLOW`.
+
+The supplier check (`:1127-1132`) and the warehouse check (`approval.service.ts:37-38`) move into
+the gate, so all missing fields come back in one 422.
+
+Error order: permission (403) → PO row lock (404) → idempotency replay or 409 → status (409
+`PURCHASE_ORDER_INVALID_STATUS`) → version (409 `STALE_PURCHASE_ORDER_VERSION`) → flag-off
+`publish` key (403) → lock step → gate (422 `PO_INCOMPLETE`) → FG destination (422
+`PO_FG_DESTINATION_ITEM`) → commitment check (422 or 409) → hierarchy on approve (403).
+
+The detail endpoint runs the same function read-only, without locks, for a DRAFT or a
+`PENDING_APPROVAL` PO and returns `completeness_missing` for the UI checklist. The server result at
+submit decides.
 
 Today three writers release a reservation without a WO lock: remainder cancel
 (`po/po.service.ts:1507-1642`), draft replace (`:1834-1840`), and draft delete
@@ -81,12 +95,12 @@ checked at submit and again at approve.
 
 | Field key | Missing when |
 |---|---|
-| `supplier` | Supplier inactive or missing |
+| `supplier` | Supplier inactive or missing (moved from `assertCommitmentPreconditions`) |
 | `items` | No item, or a line with `ordered_qty ≤ 0` or `unit_price ≤ 0` |
 | `items[i].manual_reason` | BR6: WO line whose quantity differs from the open WO quantity, and no reason. The open quantity uses the reserved-quantity query of the allocation guard (`po/po.service.ts:1158`), read once for all lines. |
 | `items[i].override_reason` | Price differs from the master price and no reason (existing rule) |
-| `currency` / `exchange_rate` | Non-IDR PO without a valid rate |
-| `destination_warehouse` | Not set |
+| `exchange_rate` | Rate outside the bounds of `assertPurchaseExchangeRate` (`internal/purchase-order.shared.ts:431-435`). A missing master snapshot is not a gap: the master rate is stored for comparison only (`po/approval/approval.service.ts:194-199`) |
+| `destination_warehouse` | Not set (moved from `approval.service.ts:37-38`) |
 | `expected_delivery_date` | Not set on the PO header. A line date is optional and overrides the header for that line. |
 | `payment_terms` | No term, or Σ terms ≠ supplier payable |
 | `charges` | No charge row and the "tanpa biaya tambahan" flag is not set |
@@ -98,8 +112,9 @@ row exists or `no_additional_charges = true`, and `vat` when an `INPUT_VAT` char
 `vat_exempt = true`. A third state is not needed.
 
 A flag and a charge cannot both be set (README BR11). Draft create, replace, and the charges-terms
-edit refuse with 422 when `no_additional_charges = true` and the request has a charge row, or when
-`vat_exempt = true` and the request has an `INPUT_VAT` charge. The UI turns the switch off when
+edit refuse with 422 when the resolved result (sent values, else stored values) has
+`no_additional_charges = true` and a charge row, or `vat_exempt = true` and an `INPUT_VAT` charge.
+Example: a stored `INPUT_VAT` charge and a request that sends only `vat_exempt = true` → 422. The UI turns the switch off when
 the user adds such a charge.
 
 ## Bulk WO approval
