@@ -166,12 +166,15 @@
    * SparkleFrame: a game-style avatar frame in pride rainbow colors. On mount the hypnotic
    * wave (portaled to <body>, above every layer) spreads from the avatar over the page,
    * holds for 5 s, then shrinks back; meanwhile the frame pops (grows, then settles), the
-   * conic ring spins and the stars twinkle. Sizes come from --sparkle-ring and
-   * --sparkle-star-size; `.sparkle-frame--lg` is the profile page size.
+   * conic ring spins and the stars twinkle. When the wave ends the ring settles into the
+   * pride flag stripes (.sparkle-frame--flag) and the flag image (.sparkle-frame__flag) sits on
+   * top of the border. Sizes come from --sparkle-ring, --sparkle-star-size, and
+   * --sparkle-flag-width; `.sparkle-frame--lg` is the profile page size.
    */
   .sparkle-frame {
     --sparkle-ring: 3px;
     --sparkle-star-size: 10px;
+    --sparkle-flag-width: 24px;
     position: relative;
     display: inline-grid;
     place-items: center;
@@ -181,6 +184,7 @@
   .sparkle-frame--lg {
     --sparkle-ring: 6px;
     --sparkle-star-size: 20px;
+    --sparkle-flag-width: 64px;
   }
   .sparkle-frame > * {
     position: relative;
@@ -241,6 +245,39 @@
       0 0 calc(var(--sparkle-ring) * 6) color-mix(in oklab, var(--sparkle-6) 45%, transparent);
     animation: sparkle-frame-spin 4s linear infinite;
   }
+  /* After the wave: the ring stops spinning and stays in the six pride stripes. */
+  .sparkle-frame--flag .sparkle-frame__ring {
+    background: linear-gradient(
+      to bottom,
+      var(--sparkle-1) 0 16.67%,
+      var(--sparkle-2) 16.67% 33.33%,
+      var(--sparkle-3) 33.33% 50%,
+      var(--sparkle-4) 50% 66.67%,
+      var(--sparkle-5) 66.67% 83.33%,
+      var(--sparkle-6) 83.33% 100%
+    );
+    animation: sparkle-frame-flag-in 0.5s ease-out both;
+  }
+  /* Flag ornament (public/pride-flag.png, a separate <img>): it drops onto the top of the
+     border, above the ring, then waves from its left edge like a pole. */
+  .sparkle-frame__flag {
+    position: absolute;
+    z-index: 3;
+    top: calc(-1 * var(--sparkle-ring) - var(--sparkle-flag-width) * 0.3);
+    left: 50%;
+    width: var(--sparkle-flag-width);
+    height: auto;
+    max-width: none;
+    translate: -50% 0;
+    border-radius: 2px;
+    box-shadow: 0 1px 3px color-mix(in oklab, var(--foreground) 35%, transparent);
+    transform-origin: left center;
+    pointer-events: none;
+    user-select: none;
+    animation:
+      sparkle-frame-flag-drop 0.5s ease-out both,
+      sparkle-frame-flag-wave 2.4s ease-in-out 0.5s infinite;
+  }
   .sparkle-frame__star {
     position: absolute;
     z-index: 2;
@@ -266,6 +303,18 @@
   @keyframes sparkle-frame-spin {
     to { transform: rotate(360deg); }
   }
+  @keyframes sparkle-frame-flag-drop {
+    from { opacity: 0; translate: -50% -80%; scale: 0.5; }
+    to { opacity: 1; translate: -50% 0; scale: 1; }
+  }
+  @keyframes sparkle-frame-flag-wave {
+    0%, 100% { rotate: -5deg; }
+    50% { rotate: 5deg; }
+  }
+  @keyframes sparkle-frame-flag-in {
+    from { opacity: 0; scale: 1.25; }
+    to { opacity: 1; scale: 1; }
+  }
   @keyframes sparkle-frame-hypno {
     0% { scale: 0; opacity: 0; }
     12% { scale: 1; opacity: 0.55; }
@@ -284,7 +333,8 @@
     .sparkle-frame,
     .sparkle-frame__ring,
     .sparkle-frame__star,
-    .sparkle-frame__wave {
+    .sparkle-frame__wave,
+    .sparkle-frame__flag {
       animation: none;
     }
     .sparkle-frame__star { opacity: 0.8; }
