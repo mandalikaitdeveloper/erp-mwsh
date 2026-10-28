@@ -9,7 +9,7 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | POST | `/po/candidates/general/import/work-order/approve-bulk` | `purchase:po:import:candidate-approve` | same | same | planned |
 | POST | `/po/:slug/submit` | `purchase:po:<category>:order` | 200; `ORDERED` when the flag is off | + 422 `PO_INCOMPLETE` with `details.missing[]`; request adds `idempotency_key` (BR13); 409 `IDEMPOTENCY_CONFLICT` | changed (planned) |
 | POST | `/po/:slug/approve` | `purchase:po:<category>:approve` | 200 | + 422 `PO_INCOMPLETE`; request adds `idempotency_key` (BR13); 409 `IDEMPOTENCY_CONFLICT` | changed (planned) |
-| PATCH | `/po/:slug/amend` | `purchase:po:<category>:amend` (was `order`) | 200 | 403 without the amend key | changed (planned) |
+| PATCH | `/po/:slug/amend` | `purchase:po:<category>:amend` (was `order`) | 200 | 403 without the amend key; request adds optional `no_additional_charges`, `vat_exempt` (BR14); 422 on a flag-charge conflict | changed (planned) |
 | PUT/POST | draft create and replace, charges-terms edit | unchanged | response adds `no_additional_charges`, `vat_exempt` | request adds the same two optional booleans (default `false`) | changed (planned) |
 | GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `{ po_approval_enabled }` | 401, 403 | planned |
 
