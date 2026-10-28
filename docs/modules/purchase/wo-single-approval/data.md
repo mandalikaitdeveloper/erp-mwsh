@@ -28,12 +28,12 @@ One new model, `PurchaseOrderDecisionRequest`. Source of columns: `apps/api/pris
   so the service check sees committed state; the trigger lock covers a writer outside the services.
 - The trigger is SQL in the migration (`--create-only`), `DEFERRABLE INITIALLY DEFERRED`, so a
   replace that deletes and recreates charges in one transaction is checked once at commit.
-- The new columns are additive with defaults, so `migrate deploy` can run before the API stops.
-- Rollout in two deploys (README BR15). No old API instance serves a request after a new one
-  starts, so every submit and approve runs the gate (BR5).
-  1. Deploy 1, stop-start: run `migrate deploy`, stop every old API instance, then start the new
-     API and web with `PURCHASE_PO_APPROVAL_ENABLED=true`. The deployment topology is not in this
-     repo; the deployer confirms the stop-start before deploy 1 (plan release task).
+- Rollout in two deploys (README BR15). The API is down from the stop of the old instances to the
+  start of the new ones, so no request reaches an API without the gate after the release starts (BR5).
+  1. Deploy 1, stop-start: stop every old API instance, confirm that none serves (release check),
+     run `migrate deploy`, then start the new API and web with `PURCHASE_PO_APPROVAL_ENABLED=true`.
+     The deployment topology is not in this repo; the deployer confirms the stop and the release
+     check before deploy 1 (plan release task).
   2. Deploy 2: set the flag to `false` and restart the API.
 - The Role migration is idempotent SQL (append only when absent) for each of the three
   categories `fragrance`, `import`, `local`.
