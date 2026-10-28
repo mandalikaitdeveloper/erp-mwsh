@@ -86,6 +86,13 @@
   --canvas-glow:
     radial-gradient(120% 90% at 8% -10%, rgba(111, 159, 188, 0.14), transparent 42%),
     radial-gradient(90% 70% at 100% 0%, rgba(65, 110, 139, 0.08), transparent 50%);
+
+  /* Decorative avatar frame (SparkleFrame): candy colors, used only by .sparkle-frame. */
+  --sparkle-1: #ff8fab;
+  --sparkle-2: #ffd166;
+  --sparkle-3: #8fd3ff;
+  --sparkle-4: #c3a6ff;
+  --sparkle-star: #ffe066;
 }
 
 @layer base {
@@ -149,6 +156,131 @@
   section[aria-label^="Notifications"],
   [data-sonner-toast] {
     pointer-events: auto !important;
+  }
+}
+
+@layer components {
+  /*
+   * SparkleFrame: a game-style avatar frame. On mount the hypnotic wave spreads out from
+   * the avatar past the page center, holds for 5 s, then shrinks back; meanwhile the frame
+   * pops (grows, then settles), the conic ring spins and the stars twinkle. Sizes come from
+   * --sparkle-ring and --sparkle-star-size; `.sparkle-frame--lg` is the profile page size.
+   */
+  .sparkle-frame {
+    --sparkle-ring: 3px;
+    --sparkle-star-size: 10px;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 9999px;
+    animation: sparkle-frame-pop 1.1s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .sparkle-frame--lg {
+    --sparkle-ring: 6px;
+    --sparkle-star-size: 20px;
+  }
+  .sparkle-frame > * {
+    position: relative;
+    z-index: 1;
+  }
+  /* Hypnotic wave: a spinning pinwheel cut into rings. 200vmax reaches the page center from
+     any corner. Timeline (6.6 s): grow 0.8 s, hold 5 s, return 0.8 s. */
+  .sparkle-frame__wave {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 0;
+    width: 200vmax;
+    height: 200vmax;
+    border-radius: 9999px;
+    translate: -50% -50%;
+    scale: 0;
+    opacity: 0;
+    background: repeating-conic-gradient(
+      from 0deg,
+      var(--sparkle-1) 0deg 12deg,
+      var(--sparkle-2) 12deg 24deg,
+      var(--sparkle-3) 24deg 36deg,
+      var(--sparkle-4) 36deg 48deg
+    );
+    -webkit-mask: repeating-radial-gradient(circle, #000 0 1.6%, transparent 1.6% 3.2%);
+    mask: repeating-radial-gradient(circle, #000 0 1.6%, transparent 1.6% 3.2%);
+    pointer-events: none;
+    animation:
+      sparkle-frame-hypno 6.6s ease-in-out both,
+      sparkle-frame-whirl 3s linear infinite;
+  }
+  .sparkle-frame__ring {
+    position: absolute;
+    inset: calc(-1 * var(--sparkle-ring));
+    z-index: 0;
+    border-radius: 9999px;
+    padding: var(--sparkle-ring);
+    background: conic-gradient(
+      from 0deg,
+      var(--sparkle-1),
+      var(--sparkle-2),
+      var(--sparkle-3),
+      var(--sparkle-4),
+      var(--sparkle-1)
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    box-shadow:
+      0 0 calc(var(--sparkle-ring) * 3) color-mix(in oklab, var(--sparkle-2) 85%, transparent),
+      0 0 calc(var(--sparkle-ring) * 6) color-mix(in oklab, var(--sparkle-1) 45%, transparent);
+    animation: sparkle-frame-spin 4s linear infinite;
+  }
+  .sparkle-frame__star {
+    position: absolute;
+    z-index: 2;
+    width: var(--sparkle-star-size);
+    height: var(--sparkle-star-size);
+    background: var(--sparkle-star);
+    clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+    filter: drop-shadow(0 0 3px var(--sparkle-1));
+    animation: sparkle-frame-twinkle 1.8s ease-in-out infinite;
+    pointer-events: none;
+  }
+  .sparkle-frame__star:nth-child(1) { top: calc(-0.6 * var(--sparkle-star-size)); right: 8%; animation-delay: 0s; }
+  .sparkle-frame__star:nth-child(2) { bottom: -4%; left: calc(-0.5 * var(--sparkle-star-size)); animation-delay: 0.45s; }
+  .sparkle-frame__star:nth-child(3) { top: 30%; right: calc(-0.7 * var(--sparkle-star-size)); animation-delay: 0.9s; transform: scale(0.7); }
+  .sparkle-frame__star:nth-child(4) { top: 6%; left: 2%; animation-delay: 1.3s; transform: scale(0.55); }
+
+  @keyframes sparkle-frame-pop {
+    0% { transform: scale(0.7); opacity: 0; }
+    45% { transform: scale(1.35); opacity: 1; }
+    75% { transform: scale(0.94); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes sparkle-frame-spin {
+    to { transform: rotate(360deg); }
+  }
+  @keyframes sparkle-frame-hypno {
+    0% { scale: 0; opacity: 0; }
+    12% { scale: 1; opacity: 0.55; }
+    88% { scale: 1; opacity: 0.55; }
+    100% { scale: 0; opacity: 0; }
+  }
+  @keyframes sparkle-frame-whirl {
+    to { rotate: 360deg; }
+  }
+  @keyframes sparkle-frame-twinkle {
+    0%, 100% { opacity: 0.15; transform: scale(0.4) rotate(0deg); }
+    50% { opacity: 1; transform: scale(1) rotate(45deg); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sparkle-frame,
+    .sparkle-frame__ring,
+    .sparkle-frame__star,
+    .sparkle-frame__wave {
+      animation: none;
+    }
+    .sparkle-frame__star { opacity: 0.8; }
+    .sparkle-frame__wave { display: none; }
   }
 }
 
