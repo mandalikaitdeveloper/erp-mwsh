@@ -18,14 +18,26 @@ type Loaded = { report: ResponseTableReportDTO } | { error: unknown };
 const messageType = (data: unknown): unknown => (typeof data === "object" && data !== null && "type" in data ? data.type : undefined);
 
 /**
- * noopener makes window.open return null, so the open result says nothing. Chrome moves the focus to
- * a print tab that opens; a blocked popup leaves it here (plan N7).
+ * noopener makes window.open return null, so the open result says nothing. Chrome hides this tab when
+ * it shows the new print tab, even when that tab loads slowly; a blocked popup leaves it visible. Only
+ * "never hidden since the click" means blocked: the user may return here before the check (plan N7,
+ * CODE r3 F2). Call it in the click task, before any await.
  */
 const blockedPopup = (ready: Promise<void>): Promise<"blocked"> => new Promise((resolve) => {
+    let hidden = document.visibilityState !== "visible";
+    const onVisibilityChange = (): void => {
+        if (document.visibilityState !== "visible") hidden = true;
+    };
+    const stop = (): void => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     const timer = setTimeout(() => {
-        if (document.hasFocus() && document.visibilityState === "visible") resolve("blocked");
+        stop();
+        if (!hidden) resolve("blocked");
     }, BLOCKED_CHECK_MS);
-    void ready.then(() => clearTimeout(timer));
+    void ready.then(stop);
 });
 
 const canUsePrintHost = (): boolean => typeof BroadcastChannel === "function" && typeof globalThis.crypto?.randomUUID === "function";

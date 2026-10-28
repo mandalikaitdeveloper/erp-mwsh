@@ -48,10 +48,10 @@ describe("RM report actions", () => {
   expect(mocks.report.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "ALL", query: expect.objectContaining({ start_month: 12, start_year: 2026, export_mode: "table" }), columns: ["rm_name"] }));
   expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: expect.stringContaining("Outside page") }]);
  });
- it("reports a blocked popup while the ERP tab keeps the focus", async () => {
+ it("reports a blocked popup while the ERP tab stays visible", async () => {
   vi.useFakeTimers();
   vi.spyOn(window, "open").mockReturnValue(null);
-  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   mocks.report.mockResolvedValue(reportData);
   const { result } = renderHook(useActionRmPlanningReport, { wrapper });
   let promise: Promise<void> = Promise.resolve();

@@ -33,6 +33,13 @@ function hostTab({ autoReceive = true } = {}) {
     return { channel, received, ready: () => channel.postMessage({ type: "ready" }) };
 }
 
+let visibility: DocumentVisibilityState = "visible";
+/** Chrome hides the ERP tab when it shows the new print tab, and shows it again when the user returns. */
+function setTabVisibility(state: DocumentVisibilityState) {
+    visibility = state;
+    document.dispatchEvent(new Event("visibilitychange"));
+}
+
 describe("printTableReportInHost", () => {
     let open: ReturnType<typeof vi.spyOn>;
     beforeEach(() => {
@@ -41,8 +48,8 @@ describe("printTableReportInHost", () => {
         vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
         vi.spyOn(crypto, "randomUUID").mockReturnValue(JOB);
         open = vi.spyOn(window, "open").mockReturnValue(null);
-        // Default: the print tab opened and took the focus (plan N7).
-        vi.spyOn(document, "hasFocus").mockReturnValue(false);
+        visibility = "visible";
+        vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
     });
     afterEach(() => {
         vi.useRealTimers();
@@ -69,6 +76,7 @@ describe("printTableReportInHost", () => {
 
     it("waits for a late ready before it posts a report that is already loaded", async () => {
         const result = printTableReportInHost(async () => report, undefined, render);
+        setTabVisibility("hidden");
         await vi.advanceTimersByTimeAsync(3_000);
         const host = hostTab();
         host.ready();
@@ -100,8 +108,7 @@ describe("printTableReportInHost", () => {
         expect(host.received).toEqual([{ type: "ack" }, { type: "fail" }]);
     });
 
-    it("reports a blocked popup within 1.5 s while the ERP tab keeps the focus", async () => {
-        vi.mocked(document.hasFocus).mockReturnValue(true);
+    it("reports a blocked popup when the ERP tab stays visible for 1.5 s", async () => {
         const result = printTableReportInHost(async () => report, undefined, render);
         const settled = result.catch((error: unknown) => error);
         await vi.advanceTimersByTimeAsync(1_499);
@@ -111,8 +118,7 @@ describe("printTableReportInHost", () => {
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
     });
 
-    it("prints when ready comes before the blocked check, even while the ERP tab keeps the focus", async () => {
-        vi.mocked(document.hasFocus).mockReturnValue(true);
+    it("prints when ready comes before the blocked check, even while the ERP tab stays visible", async () => {
         const result = printTableReportInHost(async () => report, undefined, render);
         await vi.advanceTimersByTimeAsync(500);
         const host = hostTab();
@@ -122,8 +128,26 @@ describe("printTableReportInHost", () => {
         expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
     });
 
+    it("prints a slow print tab after the user went back to the ERP tab before 1.5 s (CODE r3 F2)", async () => {
+        // Back on the ERP tab, the page has the focus again.
+        vi.spyOn(document, "hasFocus").mockReturnValue(true);
+        const result = printTableReportInHost(async () => report, undefined, render);
+        await vi.advanceTimersByTimeAsync(100);
+        setTabVisibility("hidden");
+        await vi.advanceTimersByTimeAsync(900);
+        setTabVisibility("visible");
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(false);
+        const host = hostTab();
+        host.ready();
+        await expect(result).resolves.toBeUndefined();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+    });
+
     it("reports an unresponsive print tab after 15 s without ready and does not ack a later ready", async () => {
         const result = printTableReportInHost(async () => report, undefined, render);
+        setTabVisibility("hidden");
         const settled = result.catch((error: unknown) => error);
         await vi.advanceTimersByTimeAsync(14_999);
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(false);

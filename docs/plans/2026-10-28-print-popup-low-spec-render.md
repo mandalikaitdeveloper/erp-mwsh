@@ -120,17 +120,17 @@ Notes (only decisions a skill template cannot show):
       "Waktu menyiapkan laporan habis. Tutup tab ini lalu coba lagi." 90 s is longer than the API
       timeout (60 s); a refresh and a retry in `apiFetch` can still pass it, so `expired` decides.
   - ERP terminal states (review F7):
-    - A blocked popup (N7: focus check at 1.5 s) or no `ready` within 15 s → the ERP tab closes the
+    - A blocked popup (N7: visibility check at 1.5 s) or no `ready` within 15 s → the ERP tab closes the
       channel and rejects with the N7 text. A late `ready` gets no `ack`, so that host expires.
     - `expired` from the host → the ERP tab closes the channel, ignores the report when it comes,
-      and rejects with "Waktu menyiapkan laporan habis. Coba lagi."
+      and rejects with "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." (N7)
     - After it sends the report, the ERP tab waits for `received` (CODE r1 F1). `expired`, or no
       `received` within 10 s, rejects with the same timeout text; without `expired` it also sends
       `fail`. Only `received` resolves the print.
     - Every rejection goes to the error atom. The `finally` of `useActionTableReport` releases the
       busy ref and the pending state, as today.
-  - Blocked popup: with `noopener`, `window.open` always returns `null`, so only the missing
-    `ready` shows a blocked popup.
+  - Blocked popup: with `noopener`, `window.open` always returns `null`. N7 tells a blocked popup
+    from an unresponsive print tab by the visibility of the ERP tab (CODE r3 F4).
   - An empty report → "Tidak ada data untuk dicetak". A request error → its message. Both go to
     the error atom, as today.
   - A second click while a print runs opens no second host: the busy ref of
@@ -187,10 +187,14 @@ Notes (only decisions a skill template cannot show):
     prints (the header ASSUMPTION in the Codebase findings).
 - **N7 Error texts and deadlines** (user, 2026-10-28, after the CODE gate; added as T6).
   - Goal: the failure text tells the user what happened and what to do next.
-  - Blocked popup: with `noopener`, `window.open` returns `null` in both cases. Chrome moves the
-    focus to a print tab that opens; a blocked popup leaves it on the ERP tab. If the ERP tab still
-    has focus and is visible 1.5 s after the click, and no `ready` came, the ERP tab rejects with
-    "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."
+  - Blocked popup: with `noopener`, `window.open` returns `null` in both cases. Chrome hides the ERP
+    tab when it shows the new print tab, also when that tab loads slowly; a blocked popup leaves the
+    ERP tab visible. If the ERP tab was never hidden from the click to 1.5 s later, and no `ready`
+    came, it rejects with "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print
+    PDF lagi." A user who returns to the ERP tab before 1.5 s keeps the print (CODE r3 F2; the first
+    version used `document.hasFocus()` and failed that case).
+  - Known limit (CODE r3 F3, user decision 2026-10-28: keep the text): a blocked popup while the ERP
+    window is hidden (for example minimized) within 1.5 s ends in the 15 s text below.
   - No `ready` within 15 s otherwise (for example a 404 or a very slow print tab) → "Tab cetak tidak
     merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin."
   - The host waits 15 s for `ack` (was 5 s). Its text: "Tab ERP tidak merespons. Tutup tab ini,
