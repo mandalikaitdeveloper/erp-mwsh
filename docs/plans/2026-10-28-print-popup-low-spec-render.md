@@ -155,7 +155,7 @@ Notes (only decisions a skill template cannot show):
 - **N3 Footer URL.** Chrome prints the document URL in its default footer.
   - Today the footer shows `about:blank`. With the host, it shows `https://<erp host>/print-host.html`.
   - The report body does not change.
-  - ASSUMPTION: the user accepts this footer change when they approve the plan.
+  - Decided: the user accepted this footer change with the plan approval (2026-10-28).
 - **N4 Parity probe** (review F4).
   - Fixture: the N1 synthetic Rekomendasi FP Local report. It has 35 columns: name, MOQ, 3 safety
     columns, net stock, stock, Di QC, stock + open PO, 3 sales months, lead time, 8 need months,
@@ -175,7 +175,7 @@ Notes (only decisions a skill template cannot show):
   - Report data stays in the browser. The job id holds no personal data (FS11).
   - T5 adds a UIT case for production: open the RM print and check that the host page loads and
     prints (the header ASSUMPTION in the Codebase findings).
-- **N6 Browser check** after T3 and T4. FQ06: ask the user first.
+- **N6 Browser check** after T3 and T4. FQ06: the user approved it on 2026-10-28.
   - Run the freeze probe against the dev web app on `/forecast/rm`.
   - The ERP tab heartbeat runs, and its reload finishes, while the print dialog is open.
   - The host tab shows the report behind the dialog.
@@ -205,7 +205,7 @@ L055 check:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, 2026-10-28)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
@@ -213,14 +213,14 @@ L055 check:
 - Main executor (contract + be): `n/a` (no backend track)
 - Parallel executors (fe, be-<module>, or `none`): `none` (this session builds fe)
 - Code reviewer: `codex:gpt-6.1-sol` effort high
-- Review cap: `5`
+- Review cap: PLAN `5` (3 rounds used, approved r3); CODE `2` (Standard tier, `docs/ai-development-flow.md` §2 and §7)
 - Finish: `stop before push`
 - GitHub tracking: `no`
 - Team mode: `solo`
 - Contract SHA: `n/a`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `191ffc3f` (plan approved; code starts after it)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): fe = Vitest only, no Postgres or Redis. N6 browser check (user approved FQ06, 2026-10-28): API and web from this worktree, `.env` files copied from the main checkout, development database read only (the print reads data and writes the activity log only)
 
 ## Ledger
 
