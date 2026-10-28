@@ -14,6 +14,7 @@ import { createRMWithParams, syncSuppliers } from "../../shared/rm-write.shared.
 import { enqueueSupplierSheetSync } from "../../../suppliers/sheet/sheet.queue.js";
 import { enqueueFGSheetSync } from "../sheet/sheet.queue.js";
 import { enqueueRMSheetSync } from "../../rm/sheet/sheet.queue.js";
+import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../lib/locks.js";
 import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "./builder.schema.js";
 
 const fieldError = (message: string, path: Array<string | number>): ValidationError =>
@@ -47,6 +48,11 @@ export const create = async (
 ): Promise<ResponseFGBuilderDTO> => {
     try {
         const result = await prisma.$transaction(async (tx) => {
+            // BR18: supplier links set the preferred flag and can create suppliers.
+            const writesSuppliers = Boolean(data.create_paired_rm && data.paired_rm_suppliers?.length)
+                || (data.recipe?.items ?? []).some((item) => item.mode === "NEW" && Boolean(item.rm.suppliers?.length));
+            if (writesSuppliers) await takeDomainLock(tx, SUPPLIER_CATEGORY);
+
             // --- 1. FG -------------------------------------------------------
             const sizeRec = await getOrCreateSize(tx, Number(data.fg.size));
             const categoryRec = data.fg.category?.trim()
