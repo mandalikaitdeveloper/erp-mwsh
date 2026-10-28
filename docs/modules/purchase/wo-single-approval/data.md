@@ -32,8 +32,10 @@ is added: the detail returns it in `item_extras`, and the mapper and the candida
   replace that deletes and recreates charges in one transaction is checked once at commit.
 - Rollout in two deploys (README BR15). The API is down from the stop of the old instances to the
   start of the new ones, so no request reaches an API without the gate after the release starts (BR5).
-  1. Deploy 1, stop-start: stop every old API instance, confirm that none serves (release check),
-     run `migrate deploy`, then start the new API and web with `PURCHASE_PO_APPROVAL_ENABLED=true`.
+  1. Deploy 1, stop-start: stop every old API instance and drain then stop every old worker process
+     (`src/worker.ts`; the supplier import workers write supplier categories), confirm that none
+     runs (release check), run `migrate deploy`, then start the new API, worker, and web with
+     `PURCHASE_PO_APPROVAL_ENABLED=true`.
      The deployment topology is not in this repo; the deployer confirms the stop and the release
      check before deploy 1 (plan release task).
   2. Deploy 2: set the flag to `false` and restart the API.

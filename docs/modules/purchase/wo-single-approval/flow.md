@@ -139,6 +139,7 @@ sequenceDiagram
   participant S as candidates.service
   participant DB as Postgres
   U->>S: POST /po/candidates/<category>/work-order/approve-bulk (rows[])
+  S->>DB: 0. advisory lock SUPPLIER_CATEGORY, shared
   S->>DB: 1. WO ids → rm_id, month, year (plain read, all sent ids)
   S->>DB: 2. RM rows of those rm_ids, FOR UPDATE, id order
   S->>DB: 3. preferred supplier link and supplier category of those RMs (plain read, one query)
@@ -164,14 +165,12 @@ Classification, in this order, per sent row:
 
 - Step 1 loads every sent id. A WO of another category gets the same `NOT_FOUND` code and message
   as a missing id, so the response does not show that it exists.
-- Bulk takes no supplier lock, so it stays out of the supplier lock order of the PO writers
-  (draft replace locks the PO supplier, then the related suppliers in id order,
-  `po/po.service.ts:1727,1026-1037`). The category read in step 3 runs after the RM lock.
-- A supplier update or deactivation (`suppliers/supplier.service.ts:138-162`, which can change
-  `source`) locks its supplier row, then the RM rows of its supplier materials `FOR UPDATE` in id
-  order, before it writes (BR18). Supplier → RM is the order of every PO writer. So a supplier
-  change either commits before bulk locks the RM, and step 3 reads the new category, or waits until
-  bulk commits. Bulk holds no supplier lock, so this forms no cycle.
+- Step 0, before step 1: bulk takes the advisory lock `SUPPLIER_CATEGORY` shared (BR18). Every
+  writer of supplier category, supplier deactivation, or the preferred link takes it exclusive as
+  its first statement, including the supplier import workers
+  (`suppliers/import/queue/supplier-import.worker.ts:114`). So the category read in step 3 cannot
+  change before bulk commits. Bulk takes no supplier row lock, so it stays out of the supplier row
+  order of the PO writers (`po/po.service.ts:1727,1026-1037`).
 - Steps 2 and 5 lock in id order. Step 4 locks in `rm_id` order, the order of the period
   finalize and reopen writers (`forecast/rm/internal/rm-forecast.mutation.shared.ts:424-429,450-455`),
   so a bulk call and a finalize cannot hold two periods in opposite order. A single-row call locks one RM, then its period, then its
