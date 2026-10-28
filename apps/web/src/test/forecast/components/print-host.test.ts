@@ -50,6 +50,8 @@ describe("printTableReportInHost", () => {
         open = vi.spyOn(window, "open").mockReturnValue(null);
         visibility = "visible";
         vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+        // The user clicked, so the ERP tab has the focus at the click.
+        vi.spyOn(document, "hasFocus").mockReturnValue(true);
     });
     afterEach(() => {
         vi.useRealTimers();
@@ -143,6 +145,28 @@ describe("printTableReportInHost", () => {
         await expect(result).resolves.toBeUndefined();
         await vi.advanceTimersByTimeAsync(0);
         expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+    });
+
+    it("prints a slow print window that took the focus while the ERP tab stayed visible (CODE r4 F5)", async () => {
+        const result = printTableReportInHost(async () => report, undefined, render);
+        await vi.advanceTimersByTimeAsync(100);
+        vi.mocked(document.hasFocus).mockReturnValue(false);
+        window.dispatchEvent(new Event("blur"));
+        await vi.advanceTimersByTimeAsync(2_900);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(false);
+        const host = hostTab();
+        host.ready();
+        await expect(result).resolves.toBeUndefined();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+    });
+
+    it("does not report a blocked popup when the ERP tab had no focus at the click", async () => {
+        vi.mocked(document.hasFocus).mockReturnValue(false);
+        const result = printTableReportInHost(async () => report, undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(await settled).toMatchObject({ message: "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin." });
     });
 
     it("reports an unresponsive print tab after 15 s without ready and does not ack a later ready", async () => {

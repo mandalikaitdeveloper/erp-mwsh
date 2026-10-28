@@ -21,6 +21,7 @@ Plan: `docs/plans/2026-10-28-print-popup-low-spec-render.md`. Lesson: L057.
 | RM-PH-05 | Block popups for the site, click "Print PDF" | Within about 2 s: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."; no print tab; the button works again | Pass, dev app, 2026-10-28 (1.6 s; Chrome blocked a click without user gesture; after the CODE r3 F2 fix also without focus emulation, ERP tab visible) |
 | RM-PH-06 | The print tab opens but `/print-host.html` does not answer (404 or very slow) | After 15 s: "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin." | Unit test only (`print-host.test.ts`); browser not run |
 | RM-PH-07 | Click "Print PDF", the print tab loads slowly, go back to the ERP tab within 1.5 s | No "Pop-up diblokir" text; the print dialog comes when the print tab is ready (up to 15 s) | Pass, dev app, 2026-10-28 (print tab held about 11 s by CDP; ERP hidden, then visible again; no toast) |
+| RM-PH-08 | Shift+click "Print PDF" (Chrome opens a print window), the window loads slowly | No "Pop-up diblokir" text; the print dialog comes when the window is ready | Pass, dev app, 2026-10-28 (real Shift+click by CDP mouse events; window held 3 s; ERP stayed visible, lost the focus; dialog at 3.2 s; no toast) |
 
 Dev app setup: worktree API on port 3010 with the restored production dump and dummy S3 values
 (L058), web on port 3002 (L053), headed Chrome driven by CDP, login by the user.

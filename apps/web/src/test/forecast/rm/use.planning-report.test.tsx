@@ -52,6 +52,7 @@ describe("RM report actions", () => {
   vi.useFakeTimers();
   vi.spyOn(window, "open").mockReturnValue(null);
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   mocks.report.mockResolvedValue(reportData);
   const { result } = renderHook(useActionRmPlanningReport, { wrapper });
   let promise: Promise<void> = Promise.resolve();

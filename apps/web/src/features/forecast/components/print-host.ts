@@ -18,24 +18,30 @@ type Loaded = { report: ResponseTableReportDTO } | { error: unknown };
 const messageType = (data: unknown): unknown => (typeof data === "object" && data !== null && "type" in data ? data.type : undefined);
 
 /**
- * noopener makes window.open return null, so the open result says nothing. Chrome hides this tab when
- * it shows the new print tab, even when that tab loads slowly; a blocked popup leaves it visible. Only
- * "never hidden since the click" means blocked: the user may return here before the check (plan N7,
- * CODE r3 F2). Call it in the click task, before any await.
+ * noopener makes window.open return null, so the open result says nothing. A print tab that opens,
+ * even slowly, hides this tab; a print window (Shift+click) takes the focus. A blocked popup does
+ * neither. So the popup counts as blocked only when this tab had the focus at the click and was never
+ * hidden and never lost the focus in the next 1.5 s; the user may return here before the check
+ * (plan N7, CODE r3 F2, CODE r4 F5). Call it in the click task, before any await.
  */
 const blockedPopup = (ready: Promise<void>): Promise<"blocked"> => new Promise((resolve) => {
-    let hidden = document.visibilityState !== "visible";
+    let opened = document.visibilityState !== "visible" || !document.hasFocus();
     const onVisibilityChange = (): void => {
-        if (document.visibilityState !== "visible") hidden = true;
+        if (document.visibilityState !== "visible") opened = true;
+    };
+    const onBlur = (): void => {
+        opened = true;
     };
     const stop = (): void => {
         clearTimeout(timer);
         document.removeEventListener("visibilitychange", onVisibilityChange);
+        window.removeEventListener("blur", onBlur);
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("blur", onBlur);
     const timer = setTimeout(() => {
         stop();
-        if (!hidden) resolve("blocked");
+        if (!opened) resolve("blocked");
     }, BLOCKED_CHECK_MS);
     void ready.then(stop);
 });

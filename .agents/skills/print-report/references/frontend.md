@@ -88,10 +88,11 @@ uses it. Protocol: `docs/plans/2026-10-28-print-popup-low-spec-render.md` N2.
 3. The ERP tab sends `report` (the rendered HTML) or `fail`, only after `ready`. The host answers a
    report with `received` before it writes it. Only `received` resolves the print; `expired`, or no
    `received` within 10 s, rejects with "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi."
-4. `noopener` makes `window.open` return `null`, so the open result says nothing. Chrome hides the
-   ERP tab when it shows the print tab, even a slow one. Never hidden from the click to 1.5 s later,
-   with no `ready` → "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."
-   Do not use `document.hasFocus()`: a user back on the ERP tab would cancel a working print.
+4. `noopener` makes `window.open` return `null`, so the open result says nothing. A print tab hides
+   the ERP tab, even a slow one; a print window (Shift+click) takes the focus. Focused at the click,
+   never hidden and never blurred for 1.5 s, with no `ready` → "Pop-up diblokir browser. Izinkan
+   pop-up untuk situs ini, lalu klik Print PDF lagi." Track the history (`visibilitychange`, `blur`);
+   a snapshot at 1.5 s cancels a working print when the user is back on the ERP tab.
    No `ready` within 15 s otherwise → "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print
    PDF lagi. Jika berulang, hubungi admin."
 5. The host gives up without `ack` after 15 s, or without a report 90 s after `ack`. At both

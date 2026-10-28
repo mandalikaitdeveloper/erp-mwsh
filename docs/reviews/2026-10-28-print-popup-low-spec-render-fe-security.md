@@ -3,7 +3,7 @@
 Skill: frontend-security-review
 Scope: apps/web/src/features/forecast, apps/web/src/hooks/use-table-report-actions.ts, apps/web/public/print-host.html
 Plan: `docs/plans/2026-10-28-print-popup-low-spec-render.md` (N2 protocol, N5 security notes)
-Reviewed range: `191ffc3f..11fc60e2` (T1–T5); re-checked for CODE r1 F1 (`0de4f7ef`), T6 (plan N7: error texts, 15 s deadlines), and the CODE r3 F2 fix (visibility check)
+Reviewed range: `191ffc3f..11fc60e2` (T1–T5); re-checked for CODE r1 F1 (`0de4f7ef`), T6 (plan N7: error texts, 15 s deadlines), and the CODE r3 F2 and r4 F5 fixes (hidden-or-blurred history)
 Findings: none
 Remediation: not needed
 Re-review: no finding to fix; `bun run check:security` after the evidence commit → `security-quality: PASS (23 changed files, 1 security scope(s))`
@@ -61,9 +61,9 @@ None.
 - A09 Logging and alerting: n/a. No new log line; the report endpoint logs metadata only
   (unchanged).
 - A10 Exceptional conditions: checked. Blocked popup → "Pop-up diblokir browser…" after a 1.5 s
-  visibility check; no host `ready` in 15 s → "Tab cetak tidak merespons…" (T6, N7). The check reads
-  only `visibilityState` and its `visibilitychange` event, and removes its listener; no new sink,
-  storage, or request; empty report and request errors → `fail` to the host and the error toast; host timeout
+  check of the tab history; no host `ready` in 15 s → "Tab cetak tidak merespons…" (T6, N7). The
+  check reads only `visibilityState`, `hasFocus()`, and the `visibilitychange` and `blur` events,
+  and removes both listeners; no new sink, storage, or request; empty report and request errors → `fail` to the host and the error toast; host timeout
   → `expired` and a fixed Indonesian text. No stack trace is rendered (FS06).
 - API3 Object properties: n/a. Response shape unchanged.
 - API4 Resource consumption: checked. One channel per click, closed on every path; timers cleared in

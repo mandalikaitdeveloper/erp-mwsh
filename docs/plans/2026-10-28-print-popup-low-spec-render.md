@@ -154,8 +154,9 @@ Notes (only decisions a skill template cannot show):
     - It opens `/print-host.html#<uuid>` with `noopener` in the same task as the click.
     - It sends `ack` on `ready`, and `report` only after both `ready` and the report.
     - A request error before `ready` → `fail` after `ready`.
-    - Focus kept for 1.5 s without `ready` → the blocked-popup text; no `ready` within 15 s → the
-      unresponsive-tab text, and a `ready` at 16 s gets no `ack` (N7).
+    - Focused at the click, never hidden and never blurred for 1.5 s, no `ready` → the blocked-popup
+      text; otherwise no `ready` within 15 s → the unresponsive-tab text, and a `ready` at 16 s gets no
+      `ack` (N7, CODE r4 F6).
     - `expired` before the report → the timeout error; the late report is not posted.
     - It resolves only after `received`. `expired` handled after `ready`, `expired` after the
       report, and no `received` within 10 s each reject with the timeout error (CODE r1 F1).
@@ -187,12 +188,15 @@ Notes (only decisions a skill template cannot show):
     prints (the header ASSUMPTION in the Codebase findings).
 - **N7 Error texts and deadlines** (user, 2026-10-28, after the CODE gate; added as T6).
   - Goal: the failure text tells the user what happened and what to do next.
-  - Blocked popup: with `noopener`, `window.open` returns `null` in both cases. Chrome hides the ERP
-    tab when it shows the new print tab, also when that tab loads slowly; a blocked popup leaves the
-    ERP tab visible. If the ERP tab was never hidden from the click to 1.5 s later, and no `ready`
-    came, it rejects with "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print
-    PDF lagi." A user who returns to the ERP tab before 1.5 s keeps the print (CODE r3 F2; the first
-    version used `document.hasFocus()` and failed that case).
+  - Blocked popup: with `noopener`, `window.open` returns `null` in both cases. A print tab that
+    opens hides the ERP tab, also when it loads slowly; a print window (Shift+click) takes the focus.
+    A blocked popup does neither. If the ERP tab had the focus at the click and was never hidden and
+    never blurred from the click to 1.5 s later, and no `ready` came, it rejects with "Pop-up diblokir
+    browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi." A user who returns to the ERP
+    tab before 1.5 s keeps the print. History: a focus snapshot failed that case (CODE r3 F2); a
+    visibility-only check failed a slow Shift+click window (CODE r4 F5).
+  - Known limit: Shift+click, a slow print window, and a click back into the ERP window within 1.5 s
+    still read as blocked.
   - Known limit (CODE r3 F3, user decision 2026-10-28: keep the text): a blocked popup while the ERP
     window is hidden (for example minimized) within 1.5 s ends in the 15 s text below.
   - No `ready` within 15 s otherwise (for example a 404 or a very slow print tab) → "Tab cetak tidak
