@@ -19,19 +19,21 @@ Root cause, reproduced with probes (N1):
 
 Approach:
 
-- The RM report print opens a static same-origin print host (`/print-host.html#<id>`) with `noopener`,
-  in the click handler. The host shows "Menyiapkan laporan…". The ERP tab sends the rendered HTML
-  over a `BroadcastChannel`, and the host writes it. The print dialog of the host does not pause the
-  ERP tab, because the host is in another browsing context group (N2).
-- The forecast print template calls `print()` only after `load`, `document.fonts.ready`, and two
+- The RM report print opens a static same-origin print host (`/print-host.html#<job id>`) with
+  `noopener`, in the click handler. The host shows "Menyiapkan laporan…". The ERP tab sends the
+  rendered HTML over a `BroadcastChannel` for that job only, and the host writes it. The print
+  dialog of the host does not pause the ERP tab, because the host is in another browsing context
+  group (N2).
+- The RM print template calls `print()` only after `load`, `document.fonts.ready`, and two
   animation frames, so the report is painted before the dialog opens.
 - Content parity: the renderers, the cells, and the CSS stay the same. `zoom: 95%` stays (user
-  decision). Only the print trigger script changes. N3 covers the Chrome footer URL.
+  decision). Only the print trigger script of the RM prints changes. N3 covers the Chrome footer URL.
 
 Scope: the `/forecast/rm` print (Master RM and the recommendation groups FFO, FP Import, FP Local,
-Kertas Tester) through `useActionRmPlanningReport`. The trigger change in `forecast-print.ts`
-`render()` also applies to the Forecast FG and Forecast Others prints, because they use the same
-template in the same module.
+Kertas Tester) through `useActionRmPlanningReport`. `render()` in `forecast-print.ts` also serves
+the Forecast FG and Forecast Others prints. Those prints keep the current trigger: `render()`
+selects the new trigger only for RM prints (`materialReport`), which `renderMaterialForecastPrint`
+and `renderRecommendationPrint` already set.
 
 Non-goals (user decision, 2026-10-28):
 
@@ -52,7 +54,12 @@ Codebase findings (`docs/conventions/discovery.md` §5):
 | RM print path: `useActionRmPlanningReport` → `renderRmPlanningTableReport` → `renderRecommendationPrint` / `renderMaterialForecastPrint` → `render()` | `features/forecast/rm/use.planning-report.ts`, `planning-report.ts`, `components/forecast-print.ts` |
 | The same `load` → `setTimeout(print, 200)` trigger exists in five templates | `forecast-print.ts:135`, `print-report.ts:269`, `print-report.ts:426`, `po-print.ts:288`, `candidates-print.ts:224` |
 | The `print-report` checklist says: "The popup opens synchronously in the click, then sets `opener = null`." This plan keeps the synchronous open | `.agents/skills/print-report/SKILL.md` §7 |
-| `apps/web` sets no CSP header. The `about:blank` popup inherits the ERP policy today, and its inline scripts run in production | grep of `apps/web` |
+| `apps/web` code sets no CSP header. The production proxy headers are not known | grep of `apps/web` (no `Content-Security-Policy`) |
+| In production, the auto `print()` inline script runs in the `about:blank` popup, which inherits the ERP page policy | user screenshot 2026-10-28: the print dialog opened by itself on `erp.mandalika.web.id` |
+| The API stops a request after 60 s | `apps/api/src/app.ts:76` (`timeout(60000)`) |
+
+ASSUMPTION: production serves `/print-host.html` with the same header policy as the app HTML, so
+its inline scripts run. The UIT case in T5 checks this after the deploy.
 
 ## Tasks
 
@@ -60,8 +67,8 @@ Codebase findings (`docs/conventions/discovery.md` §5):
 |---|---|---|---|---|---|---|---|
 | T1 | fe | ui | `apps/web/public/print-host.html`, `apps/web/src/test/forecast/components/print-host-page.test.ts` | `print-report`, `frontend-ui`, `frontend-testing` | FS03, FT03, FU08 | `bun run --cwd apps/web test:logic src/test/forecast/components/print-host-page.test.ts` (fails first: no host page); host cases in N2 | – |
 | T2 | fe | api-client | `apps/web/src/features/forecast/components/print-host.ts`, `apps/web/src/test/forecast/components/print-host.test.ts` | `print-report`, `frontend-api-client`, `frontend-testing` | FT01, FT03, FD03, FQ01, FQ03 | `bun run --cwd apps/web test:logic src/test/forecast/components/print-host.test.ts` (fails first); ERP-side cases in N2 | T1 |
-| T3 | fe | api-client | `apps/web/src/hooks/use-table-report-actions.ts`, `apps/web/src/features/forecast/rm/use.planning-report.ts`, `apps/web/src/test/hooks/use-table-report-actions.test.tsx`, `apps/web/src/test/forecast/rm/use.planning-report.test.tsx` | `print-report`, `frontend-api-client`, `frontend-testing` | FD03, FD10, FQ01, FQ03, FQ07 | `bun run --cwd apps/web test:logic src/test/hooks/use-table-report-actions.test.tsx src/test/forecast/rm/use.planning-report.test.tsx` (the RM host case fails first; the default-printer cases stay green) | T2 |
-| T4 | fe | ui | `apps/web/src/features/forecast/components/forecast-print.ts`, `apps/web/src/test/forecast/components/forecast-print.test.ts` | `print-report`, `frontend-ui`, `frontend-testing` | FS03 | `bun run --cwd apps/web test:logic src/test/forecast` (the trigger case fails first); parity probe N4 | – |
+| T3 | fe | api-client | `apps/web/src/hooks/use-table-report-actions.ts`, `apps/web/src/features/forecast/rm/use.planning-report.ts`, `apps/web/src/test/hooks/use-table-report-actions.test.tsx`, `apps/web/src/test/forecast/rm/use.planning-report.test.tsx` | `print-report`, `frontend-api-client`, `frontend-testing` | FD03, FD10, FQ01, FQ03, FQ07 | `bun run --cwd apps/web test:logic src/test/hooks/use-table-report-actions.test.tsx src/test/forecast/rm/use.planning-report.test.tsx` (the RM host case and the second-click case fail first; the default-printer cases stay green) | T2 |
+| T4 | fe | ui | `apps/web/src/features/forecast/components/forecast-print.ts`, `apps/web/src/test/forecast/components/forecast-print.test.ts` | `print-report`, `frontend-ui`, `frontend-testing` | FS03 | `bun run --cwd apps/web test:logic src/test/forecast` (the RM trigger case fails first; a case shows that the FG and Others HTML keeps the current trigger); parity probe N4 | – |
 | T5 | docs | docs | `docs/lessons/L057-print-popup-shares-opener.md`, `docs/lessons/README.md`, `.agents/skills/print-report/SKILL.md`, `.agents/skills/print-report/references/frontend.md`, `docs/modules/table-reports.md`, `docs/testing/table-export-print-fe-uit.md` | `lessons-learned`, `print-report`, `module-documentation` | – | `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; links resolve; runs before the CODE review | T3, T4 |
 
 Notes (only decisions a skill template cannot show):
@@ -87,39 +94,67 @@ Notes (only decisions a skill template cannot show):
     - `noopener` host with a `BroadcastChannel`: the heartbeat ran, and the reload finished.
     - The host result was the same with `--renderer-process-limit=1`.
 - **N2 Host protocol.**
-  - Channel `erp-print`. The id is `crypto.randomUUID()` in the URL hash.
-  - Host → ERP: `{ type: "ready", id }`, once, on load.
-  - ERP → host: `{ type: "report", id, html }`, once, after both ready and the report. Send
-    `{ type: "fail", id }` on an empty report or an error.
-  - The host accepts only a known `type`, the matching `id`, and a string `html`. It ignores every
-    other message and writes one report only. It removes the hash with `history.replaceState`
-    before `document.open()`, and it closes itself on `fail`.
-  - With `noopener`, `window.open` always returns `null`. The ERP tab therefore waits for `ready`
-    for at most 10 s. No `ready` → "Izinkan pop-up untuk mencetak laporan".
+  - Job id: `crypto.randomUUID()`, one per print click, in the URL hash only.
+  - Channel: one `BroadcastChannel` per job, named `erp-print:<job id>`. No message carries the id,
+    so a listener must already know the URL hash to join (review F2).
+  - Host → ERP: `{ type: "ready" }`, once, after the host opens the channel.
+  - ERP → host, only after `ready` arrived (review F1):
+    - `{ type: "report", html }`, once, when the report is rendered.
+    - `{ type: "fail" }` on an empty report or a request error, also when the error came before
+      `ready`.
+  - The host accepts only `report` with a string `html`, or `fail`. It ignores every other message
+    and handles the first valid one only. It removes the hash with `history.replaceState` before
+    `document.open()`. It closes itself on `fail`.
+  - Host timeout: no `report` and no `fail` within 90 s after `ready` (API timeout 60 s plus
+    margin) → the host shows "Laporan gagal dimuat. Tutup tab ini lalu coba lagi." This covers an
+    ERP tab that was closed or reloaded during the request.
+  - Blocked popup: with `noopener`, `window.open` always returns `null`. The ERP tab waits for
+    `ready` for at most 10 s. No `ready` → "Izinkan pop-up untuk mencetak laporan".
   - An empty report → "Tidak ada data untuk dicetak". A request error → its message. Both go to
     the error atom, as today.
+  - A second click while a print runs opens no second host: the busy ref of
+    `useActionTableReport` drops it, as today.
+  - Supported browsers: current Chrome and Edge, the browsers the users print from.
+    `BroadcastChannel` needs Chrome 54+; `crypto.randomUUID()` needs Chrome 92+ and a secure
+    context (ERP runs on HTTPS; `localhost` counts as secure) (review F5).
+  - Capability check before the open: without `BroadcastChannel` or `crypto.randomUUID`, the RM
+    print uses the current `printTableReport` path. The print still works, with the old freeze.
   - Host page cases (T1):
-    - It ignores a wrong id, a wrong type, and a non-string `html`.
-    - It writes the first valid report only.
+    - It ignores a message of another type and a `report` without a string `html`.
+    - It handles the first valid message only.
     - It shows "Menyiapkan laporan…" before the write, drops the hash, and closes on `fail`.
+    - It shows the timeout text after 90 s without a message (fake timers).
+    - Two hosts with two job ids do not see each other's messages.
   - ERP-side cases (T2):
     - It opens `/print-host.html#<uuid>` with `noopener` in the same task as the click.
-    - It posts only after both ready and the report.
-    - It rejects after 10 s without ready (fake timers) and sends `fail` on an error.
+    - It posts `report` only after both `ready` and the report, also when `ready` comes late.
+    - A request error before `ready` → `fail` after `ready`.
+    - No `ready` within 10 s → the popup error (fake timers).
+    - Without the capabilities → the `printTableReport` fallback.
     - It closes the channel on every path.
 - **N3 Footer URL.** Chrome prints the document URL in its default footer.
   - Today the footer shows `about:blank`. With the host, it shows `https://<erp host>/print-host.html`.
   - The report body does not change.
   - ASSUMPTION: the user accepts this footer change when they approve the plan.
-- **N4 Parity probe.**
-  - Generate the RM recommendation HTML for 126 and 500 rows before and after the change.
-  - Remove the trigger script and compare the two strings.
-  - Print both with headless Chrome `printToPDF`. The page counts must stay at 12 and 46.
+- **N4 Parity probe** (review F4).
+  - Fixture: the N1 synthetic Rekomendasi FP Local report. It has 35 columns: name, MOQ, 3 safety
+    columns, net stock, stock, Di QC, stock + open PO, 3 sales months, lead time, 8 need months,
+    total need, recommendation, 8 PO months, total PO, and work order. Run it with 126 and with
+    500 rows.
+  - Fix the clock at `2026-10-28T11:19:00+07:00`, so `Tanggal Cetak` is the same in both runs.
+  - Render the HTML at the base commit and at the branch head with the same fixture.
+  - Remove the trigger `<script>` from both strings. The rest must be equal, byte for byte.
+  - Print both files in one headless Chrome run (same binary, no CPU throttle, `preferCSSPageSize`,
+    `printBackground`). The two page counts must be equal.
 - **N5 Security.**
-  - `BroadcastChannel` is same-origin only. Every ERP tab can read the message, as every ERP tab
-    can already read ERP data.
+  - `BroadcastChannel` is same-origin only. The channel name holds the job id, which exists only in
+    the host URL hash and in the ERP tab that made it. Another tab cannot join the channel without it.
+  - A script that runs in an ERP page can already read ERP data. The per-job channel only stops
+    other ERP tabs from receiving or replacing the report by accident.
   - The host never builds HTML. It writes the renderer output, which escapes every value (FS03).
-  - The id is not a secret. Report data stays in the browser.
+  - Report data stays in the browser. The job id holds no personal data (FS11).
+  - T5 adds a UIT case for production: open the RM print and check that the host page loads and
+    prints (the header ASSUMPTION in the Codebase findings).
 - **N6 Browser check** after T3 and T4. FQ06: ask the user first.
   - Run the freeze probe against the dev web app on `/forecast/rm`.
   - The ERP tab heartbeat runs, and its reload finishes, while the print dialog is open.
@@ -130,7 +165,10 @@ Notes (only decisions a skill template cannot show):
     `docs/reviews/2026-10-28-print-popup-low-spec-render-security.md`.
   - The CODE review of the whole branch.
   - `frontend-verify`: the gate, `test:ui`, and `build`. The build runs because a public asset is
-    new; check that `.output/public/print-host.html` exists.
+    new.
+  - Serve check (review F6): start the built server (`bun apps/web/.output/server/index.mjs`) and
+    request `/print-host.html`. Expect status 200, `Content-Type: text/html`, and the text
+    "Menyiapkan laporan…".
 
 ## Ownership
 
