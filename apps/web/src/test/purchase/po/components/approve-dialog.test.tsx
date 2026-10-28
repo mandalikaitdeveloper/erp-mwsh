@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const approveMock = vi.fn();
 const previewMock = vi.fn();
 const detailMock = vi.fn();
@@ -57,7 +58,7 @@ describe("ApproveDialog", () => {
         expect(screen.getByText("Selisih vs master:").nextElementSibling?.textContent?.replace(/\u00a0/g, " ")).toBe("-Rp7.350");
         await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
         fireEvent.click(submit);
-        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2 }));
+        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 2, idempotency_key: expect.stringMatching(UUID) }));
     });
 
     test("a failed master query (503) is only a notice; approve stays available (Codex r1 B-F4)", async () => {
@@ -114,7 +115,7 @@ describe("ApproveDialog", () => {
         await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
         expect(screen.queryByText(/Pratinjau dibuat untuk versi PO lain/)).toBeNull();
         fireEvent.click(submit);
-        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 5 }));
+        await waitFor(() => expect(approveMock).toHaveBeenCalledWith("po-new", { expected_version: 5, idempotency_key: expect.stringMatching(UUID) }));
     });
 });
 

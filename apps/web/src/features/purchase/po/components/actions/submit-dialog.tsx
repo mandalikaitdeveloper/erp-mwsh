@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Send } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useActionPurchaseOrder } from "../../use.po";
+import { useActionPurchaseOrder, useDecisionIdempotencyKey } from "../../use.po";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 import { AlertCircle } from "lucide-react";
@@ -28,11 +28,16 @@ export function SubmitDialog({
         if (open) setErrorMessage(null);
     }, [open, slug, version]);
 
+    const decisionKey = useDecisionIdempotencyKey(open);
+
     const submit = () => {
         submitPurchaseOrder.mutate(
-            { slug, body: { expected_version: currentVersion } },
+            { slug, body: { expected_version: currentVersion, idempotency_key: decisionKey.keyFor(`${slug}:${currentVersion}`) } },
             {
-                onSuccess: () => onOpenChange(false),
+                onSuccess: () => {
+                    decisionKey.reset();
+                    onOpenChange(false);
+                },
                 onError: (error) => {
                     if (error.status === 409) markStale();
                     else setErrorMessage(error.message);

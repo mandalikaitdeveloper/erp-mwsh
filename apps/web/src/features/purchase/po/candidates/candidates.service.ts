@@ -3,6 +3,10 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import {
     QueryPurchaseRmCandidateSchema,
     RequestPurchaseRmCandidateApproveSchema,
+    RequestPurchaseRmCandidateBulkApproveSchema,
+    ResponsePurchaseRmCandidateBulkApproveSchema,
+    type RequestPurchaseRmCandidateBulkApproveDTO,
+    type ResponsePurchaseRmCandidateBulkApproveDTO,
     RequestPurchaseRmCandidateCorrectionDeleteSchema,
     RequestPurchaseRmCandidateCorrectionSchema,
     RequestPurchaseRmCandidateDraftActionSchema,
@@ -70,6 +74,15 @@ export const approveCandidateWorkOrder = (
         method: "POST",
         json: RequestPurchaseRmCandidateApproveSchema.parse(body),
     }).then((response) => ResponsePurchaseRmCandidateWorkOrderSchema.parse(response));
+
+export const approveCandidateWorkOrderBulk = (
+    scope: PurchaseOrderCategoryDTO,
+    body: RequestPurchaseRmCandidateBulkApproveDTO,
+): Promise<ResponsePurchaseRmCandidateBulkApproveDTO> =>
+    apiFetch<ResponsePurchaseRmCandidateBulkApproveDTO>(`${BASE}/${scopePath(scope)}/work-order/approve-bulk`, {
+        method: "POST",
+        json: RequestPurchaseRmCandidateBulkApproveSchema.parse(body),
+    }).then((response) => ResponsePurchaseRmCandidateBulkApproveSchema.parse(response));
 
 export const saveCandidateCorrection = (
     scope: PurchaseOrderCategoryDTO,

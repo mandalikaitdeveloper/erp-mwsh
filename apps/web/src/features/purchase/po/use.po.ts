@@ -39,7 +39,36 @@ const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQ
     ]);
 };
 
+/**
+ * One idempotency key per dialog open for submit and approve (FS10, AC18). `keyFor(payloadId)` returns the same key
+ * for a retry of the same payload (also after a network error) and a new key when the payload changes;
+ * `reset` renews it after a success; opening the dialog again renews it too.
+ */
+export function useDecisionIdempotencyKey(open: boolean) {
+    const keyRef = useRef<string>(crypto.randomUUID());
+    const payloadRef = useRef<string | null>(null);
+    const reset = useCallback(() => {
+        keyRef.current = crypto.randomUUID();
+        payloadRef.current = null;
+    }, []);
+    useEffect(() => {
+        if (open) reset();
+    }, [open, reset]);
+    const keyFor = useCallback((payloadId: string): string => {
+        if (payloadRef.current !== null && payloadRef.current !== payloadId) keyRef.current = crypto.randomUUID();
+        payloadRef.current = payloadId;
+        return keyRef.current;
+    }, []);
+    return { keyFor, reset };
+}
+
 /* ─── READ ──────────────────────────────────────────────────────────────── */
+
+/** Server flag `po_approval_enabled`. Fallback `true` (approval on) until the API answers or when it lacks the route. */
+export function usePurchaseSettings() {
+    const query = useQuery(poQueries.settings());
+    return { poApprovalEnabled: query.data?.po_approval_enabled ?? true, isLoading: query.isLoading };
+}
 
 /** Combined list + detail read with skipToken gating per frontend-api-client. */
 export function usePurchaseOrder(query?: QueryPurchaseOrderDTO, slug?: string | null) {

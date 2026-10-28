@@ -15,6 +15,7 @@ globalThis.ResizeObserver = ResizeObserverMock;
 // cmdk scrolls its active option; jsdom does not implement element scrolling.
 HTMLElement.prototype.scrollIntoView = vi.fn();
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const orderMock = vi.fn();
 const amendMock = vi.fn();
 const cancelMock = vi.fn();
@@ -152,7 +153,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
-            { expected_version: 3 },
+            { expected_version: 3, idempotency_key: expect.stringMatching(UUID_PATTERN) },
         ));
         expect(setOpen).toHaveBeenCalledWith(false);
     });
@@ -171,7 +172,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalled());
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
-        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4 }));
+        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4, idempotency_key: expect.stringMatching(UUID_PATTERN) }));
     });
 
     test("order reload disables both actions while latest data is loading", async () => {

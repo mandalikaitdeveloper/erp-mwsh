@@ -8,6 +8,8 @@ import * as candidatesService from "./candidates.service";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type {
     RequestPurchaseRmCandidateApproveDTO,
+    RequestPurchaseRmCandidateBulkApproveDTO,
+    ResponsePurchaseRmCandidateBulkApproveDTO,
     RequestPurchaseRmCandidateCorrectionDeleteDTO,
     RequestPurchaseRmCandidateCorrectionDTO,
     RequestPurchaseRmCandidateDraftActionDTO,
@@ -76,6 +78,18 @@ export function useActionApproveCandidateWorkOrder(scope: PurchaseOrderCategoryD
     const invalidate = useInvalidateCandidateWorkOrder();
     return useMutation<ResponsePurchaseRmCandidateWorkOrderDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateApproveDTO }>({
         mutationFn: ({ rmSlug, body }) => candidatesService.approveCandidateWorkOrder(scope, rmSlug, body),
+        onSuccess: invalidate,
+    });
+}
+
+/**
+ * Bulk Work Order approval for both screens (Recommendation and Purchase Draft). A 200 can hold failed rows,
+ * so the caller reads the per-row result (`summarizeBulkApprove`); both caches refresh after any 200.
+ */
+export function useActionBulkApproveWorkOrders(scope: PurchaseOrderCategoryDTO) {
+    const invalidate = useInvalidateCandidateWorkOrder();
+    return useMutation<ResponsePurchaseRmCandidateBulkApproveDTO, ApiClientError, RequestPurchaseRmCandidateBulkApproveDTO>({
+        mutationFn: (body) => candidatesService.approveCandidateWorkOrderBulk(scope, body),
         onSuccess: invalidate,
     });
 }
