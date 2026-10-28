@@ -24,7 +24,7 @@ them in full.
 | `outlet` | implemented | Outlet sales upload, data view, stock, safety stock | legacy: `apps/api/docs/application/outlet/` |
 | `forecast` | implemented | FG and RM forecast runs, settings, recipes | legacy: `apps/api/docs/application/forecast/`; new features: [`forecast/`](forecast/README.md) |
 | `suppliers` | implemented | Suppliers, fragrance suppliers, import, sheet sync | legacy: `apps/api/docs/application/suppliers/` |
-| `purchase` | implemented | Purchase orders and discrepancies | legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`; new features: [`purchase/`](purchase/README.md) (approval hierarchy, implemented), [`purchase/simplify/`](purchase/simplify/README.md) (simplify, implemented) |
+| `purchase` | implemented | Purchase orders and discrepancies | legacy: `docs/App/purchase/`, `apps/api/docs/application/purchase/`; new features: [`purchase/`](purchase/README.md) (approval hierarchy, implemented), [`purchase/simplify/`](purchase/simplify/README.md) (simplify, implemented), [`purchase/wo-single-approval/`](purchase/wo-single-approval/README.md) (one approval at the WO, designed) |
 | `qc` | implemented | Quality control: incoming, issue, handover, attachments | legacy: `apps/api/docs/application/qc/`; new features: [`qc/handover-to-fg/`](qc/handover-to-fg/README.md) (implemented) |
 
 Cross-module docs in this folder:

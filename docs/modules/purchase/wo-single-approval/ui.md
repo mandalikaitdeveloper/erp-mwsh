@@ -1,0 +1,57 @@
+# One approval at the WO — UI
+
+UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md` (planned).
+
+## Recommendation table (`/forecast/rm`, Rekomendasi tab)
+
+- Row checkbox on rows with WO status `Pending` (DRAFT, no open correction) and a purchase category.
+- Toolbar action "Approve terpilih (n)", gated by `candidate-approve` of the category.
+- After the call: a toast with "n disetujui, m gagal", and the failed rows keep their checkbox with
+  the error in a tooltip-free inline note.
+- Selection holds one category; rows of another category are disabled while a selection exists.
+
+```wireframe
+[x] RM-001  Biang A   WO 120  Pending   Lokal
+[x] RM-004  Biang B   WO  80  Pending   Lokal
+[ ] RM-007  Biang C   WO  40  Approved  Lokal
+------------------------------------------------
+                      [ Approve terpilih (2) ]
+```
+
+## Purchase Draft candidate panel
+
+Same checkbox and "Approve terpilih" action in `candidate-work-order-panel.tsx`, calling the same hook.
+
+## PO editor
+
+- Line editor: when a WO line has extra manual quantity, the "Alasan qty beda WO" field shows and is required.
+- Charges section: a "Tanpa biaya tambahan" switch, enabled only when the PO has no charge rows.
+- Tax: a "Non-PPN" switch, enabled only when the PO has no `INPUT_VAT` charge.
+
+## Submit dialog ("Terbitkan PO" when the flag is off, "Ajukan Approval" when on)
+
+```wireframe
+Kelengkapan PO
+ ✓ Supplier dan item
+ ✓ Gudang tujuan
+ ✗ Tanggal kirim
+ ✓ Termin pembayaran
+ ✓ Biaya tambahan
+ ✗ PPN
+Setelah terbit, PO hanya dapat diubah oleh pengguna dengan akses "Ubah PO".
+                       [Batal] [Terbitkan PO (disabled)]
+```
+
+The checklist is UX only. The server gate (README BR5) decides. A 422 `PO_INCOMPLETE` maps each
+missing key to its form field.
+
+## PO detail and print
+
+- Each line with `manual_reason` shows it under the quantity. `po-print.ts` prints it in the line notes.
+- When the flag is off: no approve or correction controls, no "Menunggu persetujuan" step, and the
+  approval inbox menu is hidden unless a PO is still pending.
+- "Ubah PO" shows only with the `amend` key.
+
+## List mode
+
+No new list screen. Existing screens keep their mode.
