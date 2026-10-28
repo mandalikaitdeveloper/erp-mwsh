@@ -87,12 +87,14 @@
     radial-gradient(120% 90% at 8% -10%, rgba(111, 159, 188, 0.14), transparent 42%),
     radial-gradient(90% 70% at 100% 0%, rgba(65, 110, 139, 0.08), transparent 50%);
 
-  /* Decorative avatar frame (SparkleFrame): candy colors, used only by .sparkle-frame. */
-  --sparkle-1: #ff8fab;
-  --sparkle-2: #ffd166;
-  --sparkle-3: #8fd3ff;
-  --sparkle-4: #c3a6ff;
-  --sparkle-star: #ffe066;
+  /* Decorative avatar frame (SparkleFrame): six-stripe pride rainbow, used only by .sparkle-frame. */
+  --sparkle-1: #e40303;
+  --sparkle-2: #ff8c00;
+  --sparkle-3: #ffed00;
+  --sparkle-4: #008026;
+  --sparkle-5: #004dff;
+  --sparkle-6: #750787;
+  --sparkle-star: #ffed00;
 }
 
 @layer base {
@@ -161,10 +163,11 @@
 
 @layer components {
   /*
-   * SparkleFrame: a game-style avatar frame. On mount the hypnotic wave spreads out from
-   * the avatar past the page center, holds for 5 s, then shrinks back; meanwhile the frame
-   * pops (grows, then settles), the conic ring spins and the stars twinkle. Sizes come from
-   * --sparkle-ring and --sparkle-star-size; `.sparkle-frame--lg` is the profile page size.
+   * SparkleFrame: a game-style avatar frame in pride rainbow colors. On mount the hypnotic
+   * wave (portaled to <body>, above every layer) spreads from the avatar over the page,
+   * holds for 5 s, then shrinks back; meanwhile the frame pops (grows, then settles), the
+   * conic ring spins and the stars twinkle. Sizes come from --sparkle-ring and
+   * --sparkle-star-size; `.sparkle-frame--lg` is the profile page size.
    */
   .sparkle-frame {
     --sparkle-ring: 3px;
@@ -183,13 +186,14 @@
     position: relative;
     z-index: 1;
   }
-  /* Hypnotic wave: a spinning pinwheel cut into rings. 200vmax reaches the page center from
-     any corner. Timeline (6.6 s): grow 0.8 s, hold 5 s, return 0.8 s. */
+  /* Hypnotic wave: a spinning rainbow pinwheel cut into rings. SparkleFrame portals it to
+     <body> and sets left/top to the avatar center; 200vmax covers the page from any corner.
+     z-index 999 puts it above dialogs (z-50) and every page layer; it never takes a click.
+     Timeline (6.6 s): grow 0.8 s, hold 5 s, return 0.8 s. SPARKLE_WAVE_MS in
+     components/ui/sparkle-frame.tsx unmounts it after the same 6.6 s; keep both equal. */
   .sparkle-frame__wave {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: 0;
+    position: fixed;
+    z-index: 999;
     width: 200vmax;
     height: 200vmax;
     border-radius: 9999px;
@@ -198,10 +202,12 @@
     opacity: 0;
     background: repeating-conic-gradient(
       from 0deg,
-      var(--sparkle-1) 0deg 12deg,
-      var(--sparkle-2) 12deg 24deg,
-      var(--sparkle-3) 24deg 36deg,
-      var(--sparkle-4) 36deg 48deg
+      var(--sparkle-1) 0deg 10deg,
+      var(--sparkle-2) 10deg 20deg,
+      var(--sparkle-3) 20deg 30deg,
+      var(--sparkle-4) 30deg 40deg,
+      var(--sparkle-5) 40deg 50deg,
+      var(--sparkle-6) 50deg 60deg
     );
     -webkit-mask: repeating-radial-gradient(circle, #000 0 1.6%, transparent 1.6% 3.2%);
     mask: repeating-radial-gradient(circle, #000 0 1.6%, transparent 1.6% 3.2%);
@@ -222,6 +228,8 @@
       var(--sparkle-2),
       var(--sparkle-3),
       var(--sparkle-4),
+      var(--sparkle-5),
+      var(--sparkle-6),
       var(--sparkle-1)
     );
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -230,7 +238,7 @@
     mask-composite: exclude;
     box-shadow:
       0 0 calc(var(--sparkle-ring) * 3) color-mix(in oklab, var(--sparkle-2) 85%, transparent),
-      0 0 calc(var(--sparkle-ring) * 6) color-mix(in oklab, var(--sparkle-1) 45%, transparent);
+      0 0 calc(var(--sparkle-ring) * 6) color-mix(in oklab, var(--sparkle-6) 45%, transparent);
     animation: sparkle-frame-spin 4s linear infinite;
   }
   .sparkle-frame__star {
@@ -244,10 +252,10 @@
     animation: sparkle-frame-twinkle 1.8s ease-in-out infinite;
     pointer-events: none;
   }
-  .sparkle-frame__star:nth-child(1) { top: calc(-0.6 * var(--sparkle-star-size)); right: 8%; animation-delay: 0s; }
-  .sparkle-frame__star:nth-child(2) { bottom: -4%; left: calc(-0.5 * var(--sparkle-star-size)); animation-delay: 0.45s; }
-  .sparkle-frame__star:nth-child(3) { top: 30%; right: calc(-0.7 * var(--sparkle-star-size)); animation-delay: 0.9s; transform: scale(0.7); }
-  .sparkle-frame__star:nth-child(4) { top: 6%; left: 2%; animation-delay: 1.3s; transform: scale(0.55); }
+  .sparkle-frame__star--1 { top: calc(-0.6 * var(--sparkle-star-size)); right: 8%; animation-delay: 0s; }
+  .sparkle-frame__star--2 { bottom: -4%; left: calc(-0.5 * var(--sparkle-star-size)); animation-delay: 0.45s; }
+  .sparkle-frame__star--3 { top: 30%; right: calc(-0.7 * var(--sparkle-star-size)); animation-delay: 0.9s; }
+  .sparkle-frame__star--4 { top: 6%; left: 2%; animation-delay: 1.3s; }
 
   @keyframes sparkle-frame-pop {
     0% { transform: scale(0.7); opacity: 0; }
