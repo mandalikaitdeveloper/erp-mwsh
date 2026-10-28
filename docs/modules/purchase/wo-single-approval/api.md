@@ -92,7 +92,8 @@ that adds a charge without sending `no_additional_charges = false` is refused wi
 `PO_CHARGE_CHOICE_CONFLICT` when the stored flag is `true`.
 
 Compatibility (H06): the two booleans are optional in the request and always present in the
-response. A client that does not send them saves `false`. An old web build can still save a
+response. A client that does not send them gets `false` on draft create and keeps the stored
+value on replace, financials, and amend (see "Omitted flags" above). An old web build can still save a
 draft, but it cannot publish: it sends no `idempotency_key`, so submit and approve return 400.
 Deploy the API and the web app together (README BR15).
 
