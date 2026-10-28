@@ -71,6 +71,36 @@ export function useActionXReport() {
 A document print uses the same order. Example: `handover-detail.tsx` loads the print data with a
 query first, then opens the popup in the click and writes `renderDocumentPrintHtml(...)`.
 
+This flow keeps the popup in the browsing context group of the ERP tab. Its scripted `print()`
+pauses the ERP tab until the dialog closes (L057). New and changed prints use the host flow.
+
+## Host flow (`printTableReportInHost`, L057)
+
+Forecast RM is the first user: `useActionTableReport({ ..., print: printTableReportInHost })` in
+`features/forecast/rm/use.planning-report.ts`. The helper is in
+`features/forecast/components/print-host.ts`. Move it to `src/lib/utils/` when a second module
+uses it. Protocol: `docs/plans/2026-10-28-print-popup-low-spec-render.md` N2.
+
+1. In the click: one job id (`crypto.randomUUID()`), one `BroadcastChannel` named
+   `erp-print:<job id>`, then `window.open("/print-host.html#<job id>", "_blank", "noopener")`.
+2. The static host (`apps/web/public/print-host.html`) shows "Menyiapkan laporan…" and sends
+   `ready`. The ERP tab answers `ack`.
+3. The ERP tab sends `report` (the rendered HTML) or `fail`, only after `ready`. The host answers a
+   report with `received` before it writes it. Only `received` resolves the print; `expired`, or no
+   `received` within 10 s, rejects with "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi."
+4. `noopener` makes `window.open` return `null`, so the open result says nothing. A print tab hides
+   the ERP tab, even a slow one; a print window (Shift+click) takes the focus. Focused at the click,
+   never hidden and never blurred for 1.5 s, with no `ready` → "Pop-up diblokir browser. Izinkan
+   pop-up untuk situs ini, lalu klik Print PDF lagi." Track the history (`visibilitychange`, `blur`);
+   a snapshot at 1.5 s cancels a working print when the user is back on the ERP tab.
+   No `ready` within 15 s otherwise → "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print
+   PDF lagi. Jika berulang, hubungi admin."
+5. The host gives up without `ack` after 15 s, or without a report 90 s after `ack`. At both
+   deadlines it sends `expired`. Every end state closes the channel.
+6. Without `BroadcastChannel` or `crypto.randomUUID`, the helper falls back to `printTableReport`.
+7. A template that the host writes calls `print()` after `document.fonts.ready` and two animation
+   frames, so a slow PC paints the report before the dialog (`forecast-print.ts`).
+
 ## Selection
 
 ```ts

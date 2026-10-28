@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -7,6 +7,19 @@ const mocks = vi.hoisted(() => ({ report: vi.fn(), csv: vi.fn(), error: vi.fn() 
 vi.mock("@/features/forecast/rm/rm.service", () => ({ exportReportCsv: mocks.csv, report: mocks.report }));
 vi.mock("jotai", () => ({ useSetAtom: () => mocks.error, atom: vi.fn() }));
 import { buildRmPlanningTableReportRequest, useActionRmPlanningReport } from "@/features/forecast/rm/use.planning-report";
+import { FakeBroadcastChannel } from "../components/broadcast-channel.fixtures";
+const JOB = "0b7c5e1a-3f4d-4c2b-9a8e-1d2f3a4b5c6d";
+const reportData = { title: "RM", columns: [{ key: "rm_name", label: "Material" }], rows: [{ rm_name: "Outside page" }], total: 1, periods: [], history_periods: [], po_periods: [] };
+function hostTab() {
+ const channel = new FakeBroadcastChannel(`erp-print:${JOB}`);
+ const received: unknown[] = [];
+ // Like the real host: confirm a report with received.
+ channel.onmessage = (event) => {
+  received.push(event.data);
+  if (typeof event.data === "object" && event.data !== null && "type" in event.data && event.data.type === "report") channel.postMessage({ type: "received" });
+ };
+ return { channel, received, ready: () => channel.postMessage({ type: "ready" }) };
+}
 const options = { query: { page: 2, take: 25, start_month: 12, start_year: 2026 }, columnIds: ["rm_name"], selectedSlugs: [] };
 function wrapper({ children }: { children: ReactNode }) { return <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>; }
 describe("RM report request", () => {
@@ -19,28 +32,61 @@ describe("RM report request", () => {
  });
 });
 describe("RM report actions", () => {
- beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
- it("opens synchronously and fetches all filtered rows", async () => {
-  const popup = { document: { write: vi.fn(), close: vi.fn() }, close: vi.fn(), focus: vi.fn(), closed: false };
-  const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
-  mocks.report.mockResolvedValue({ title: "RM", columns: [{ key: "rm_name", label: "Material" }], rows: [{ rm_name: "Outside page" }], total: 1, periods: [], history_periods: [], po_periods: [] });
+ beforeEach(() => {
+  vi.restoreAllMocks(); vi.clearAllMocks(); FakeBroadcastChannel.reset();
+  vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel); vi.spyOn(crypto, "randomUUID").mockReturnValue(JOB);
+ });
+ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+ it("opens the print host in the click task and prints all filtered rows there", async () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  mocks.report.mockResolvedValue(reportData);
   const { result } = renderHook(useActionRmPlanningReport, { wrapper });
   let promise: Promise<void> = Promise.resolve();
-  act(() => { promise = result.current.printPdf(options); expect(open).toHaveBeenCalledOnce(); });
-  await act(async () => { await promise; });
+  act(() => { promise = result.current.printPdf(options); expect(open.mock.calls).toEqual([[`/print-host.html#${JOB}`, "_blank", "noopener"]]); });
+  const host = hostTab(); host.ready();
+  await act(async () => { await promise; await Promise.resolve(); });
   expect(mocks.report.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "ALL", query: expect.objectContaining({ start_month: 12, start_year: 2026, export_mode: "table" }), columns: ["rm_name"] }));
-  expect(popup.document.write).toHaveBeenCalledWith(expect.stringContaining("Outside page"));
+  expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: expect.stringContaining("Outside page") }]);
  });
- it("handles blocked popup and closes popup on rejection", async () => {
-  const open = vi.spyOn(window, "open").mockReturnValue(null);
+ it("reports a blocked popup while the ERP tab stays visible", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(window, "open").mockReturnValue(null);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  mocks.report.mockResolvedValue(reportData);
   const { result } = renderHook(useActionRmPlanningReport, { wrapper });
-  await act(async () => { await result.current.printPdf(options); });
-  expect(mocks.error).toHaveBeenCalledWith({ message: expect.stringContaining("pop-up") });
-  expect(mocks.report).not.toHaveBeenCalled();
-  const popup = { close: vi.fn(), document: { write: vi.fn(), close: vi.fn() } };
-  open.mockReturnValue(popup as unknown as Window); mocks.report.mockRejectedValue(new Error("request failed"));
-  await act(async () => { await result.current.printPdf(options); });
-  expect(popup.close).toHaveBeenCalledOnce(); expect(mocks.error).toHaveBeenCalledWith({ message: "request failed" });
+  let promise: Promise<void> = Promise.resolve();
+  act(() => { promise = result.current.printPdf(options); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_500); await promise; });
+  expect(mocks.error).toHaveBeenCalledWith({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi." });
+  expect(result.current.isPending).toBe(false);
+ });
+ it("sends fail to the host and shows the request error", async () => {
+  vi.spyOn(window, "open").mockReturnValue(null);
+  mocks.report.mockRejectedValue(new Error("request failed"));
+  const { result } = renderHook(useActionRmPlanningReport, { wrapper });
+  let promise: Promise<void> = Promise.resolve();
+  act(() => { promise = result.current.printPdf(options); });
+  const host = hostTab(); host.ready();
+  await act(async () => { await promise; await Promise.resolve(); });
+  expect(host.received).toEqual([{ type: "ack" }, { type: "fail" }]);
+  expect(mocks.error).toHaveBeenCalledWith({ message: "request failed" });
+ });
+ it("drops a second click while a print runs and opens a new host after the host expired", async () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  mocks.report.mockReturnValue(new Promise(() => undefined));
+  const { result } = renderHook(useActionRmPlanningReport, { wrapper });
+  let first: Promise<void> = Promise.resolve();
+  act(() => { first = result.current.printPdf(options); void result.current.printPdf(options); });
+  expect(open).toHaveBeenCalledOnce();
+  const host = hostTab(); host.ready();
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  host.channel.postMessage({ type: "expired" });
+  await act(async () => { await first; });
+  expect(mocks.error).toHaveBeenCalledWith({ message: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." });
+  expect(result.current.isPending).toBe(false);
+  act(() => { void result.current.printPdf(options); });
+  expect(open).toHaveBeenCalledTimes(2);
  });
  it("downloads server blob and revokes its URL", async () => {
   mocks.csv.mockResolvedValue(new Blob(["csv"]));
