@@ -94,15 +94,17 @@ describe("print host page", () => {
         expect(host.calls.write).not.toHaveBeenCalled();
     });
 
-    it("sends expired without ack after 5 s, also after an early report, and ignores a later report", async () => {
+    it("sends expired without ack after 15 s, also after an early report, and ignores a later report", async () => {
         const peer = erpPeer();
         const received: unknown[] = [];
         peer.onmessage = (event) => received.push(event.data);
         const host = openHost();
         await vi.advanceTimersByTimeAsync(0);
         peer.postMessage({ type: "report", html: "<p>Too early</p>" });
-        await vi.advanceTimersByTimeAsync(5_000);
-        expect(host.status()).toBe("Tab ERP tidak merespons. Tutup tab ini lalu coba lagi.");
+        await vi.advanceTimersByTimeAsync(14_999);
+        expect(host.status()).toBe("Menyiapkan laporan…");
+        await vi.advanceTimersByTimeAsync(1);
+        expect(host.status()).toBe("Tab ERP tidak merespons. Tutup tab ini, kembali ke ERP, lalu klik Print PDF lagi.");
         expect(received).toEqual([{ type: "ready" }, { type: "expired" }]);
         peer.postMessage({ type: "ack" });
         peer.postMessage({ type: "report", html: "<p>Late</p>" });

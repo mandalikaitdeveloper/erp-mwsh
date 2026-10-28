@@ -113,15 +113,15 @@ Notes (only decisions a skill template cannot show):
     It ignores every other message. Before the write, it removes the hash with
     `history.replaceState`, then calls `document.open()`. On `fail` it closes the tab.
   - Host deadlines:
-    - No `ack` within 5 s after `ready` → the host sends `expired`, then shows "Tab ERP tidak
-      merespons. Tutup tab ini lalu coba lagi." This covers a host that opened after the ERP tab
-      stopped waiting, and an ERP tab that was busy for more than 5 s.
+    - No `ack` within 15 s after `ready` (N7; was 5 s) → the host sends `expired`, then shows the
+      N7 no-response text. This covers a host that opened after the ERP tab stopped waiting, and an
+      ERP tab that was busy for more than 15 s.
     - No `report` and no `fail` within 90 s after `ack` → the host sends `expired`, then shows
       "Waktu menyiapkan laporan habis. Tutup tab ini lalu coba lagi." 90 s is longer than the API
       timeout (60 s); a refresh and a retry in `apiFetch` can still pass it, so `expired` decides.
   - ERP terminal states (review F7):
-    - No `ready` within 10 s → the ERP tab closes the channel and rejects with "Izinkan pop-up untuk
-      mencetak laporan". A late `ready` gets no `ack`, so that host expires after 5 s.
+    - A blocked popup (N7: focus check at 1.5 s) or no `ready` within 15 s → the ERP tab closes the
+      channel and rejects with the N7 text. A late `ready` gets no `ack`, so that host expires.
     - `expired` from the host → the ERP tab closes the channel, ignores the report when it comes,
       and rejects with "Waktu menyiapkan laporan habis. Coba lagi."
     - After it sends the report, the ERP tab waits for `received` (CODE r1 F1). `expired`, or no
@@ -145,7 +145,7 @@ Notes (only decisions a skill template cannot show):
       a string `html`.
     - It handles the first valid `report` or `fail` only.
     - It shows "Menyiapkan laporan…" before the write, drops the hash, and closes the tab on `fail`.
-    - No `ack` within 5 s → it sends `expired` and shows the no-response text.
+    - No `ack` within 15 s → it sends `expired` and shows the no-response text (N7).
     - It sends `received` before the write.
     - No `report` within 90 s after `ack` → it sends `expired` and shows the timeout text. A
       `report` at 95 s changes nothing.
@@ -154,7 +154,8 @@ Notes (only decisions a skill template cannot show):
     - It opens `/print-host.html#<uuid>` with `noopener` in the same task as the click.
     - It sends `ack` on `ready`, and `report` only after both `ready` and the report.
     - A request error before `ready` → `fail` after `ready`.
-    - No `ready` within 10 s → the popup error; a `ready` at 11 s gets no `ack`.
+    - Focus kept for 1.5 s without `ready` → the blocked-popup text; no `ready` within 15 s → the
+      unresponsive-tab text, and a `ready` at 16 s gets no `ack` (N7).
     - `expired` before the report → the timeout error; the late report is not posted.
     - It resolves only after `received`. `expired` handled after `ready`, `expired` after the
       report, and no `received` within 10 s each reject with the timeout error (CODE r1 F1).
@@ -265,3 +266,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix | CODE r1 F1 | claude:claude-opus-5-5 | 1c52b6cb → 0de4f7ef | RED and GREEN: `test:logic src/test/forecast`; `test:ui src/test/hooks/use-table-report-actions.test.tsx`; `typecheck`; `lessons.ts check` | 1 → 0 | RED: 2 host, 4 ERP cases; GREEN: 49 files, 451 tests; hook 4; tsc 0. Lesson L059 |
 | review | CODE r2 | codex:gpt-6.1-sol (high) | b70f55b6 | `codex exec -s read-only`, fix diff `2a4d1e2c..b70f55b6` | 0 | APPROVED, no finding; F1 closed: `docs/reviews/2026-10-28-print-popup-low-spec-render-code-branch-r2.md` |
 | verify | branch | claude:claude-opus-5-5 | e5057bdf | `check:bun`; `apps/web gate`; `apps/web test:ui`; `verify-greps`; `check:parity`; `check:security`; `apps/web build`; serve check on the built server | 0 | Bun 1.3.14; gate 253 files, 1852 tests, conventions 0 error 2 warn (existing files); UI 161 files, 1191 tests; greps no hit; parity 0; security PASS; build ok; `/print-host.html` 200 `text/html`. `bun audit` not run: no dependency change |
+| build | T6 | claude:claude-opus-5-5 | dd467ae5 → (this commit) | RED and GREEN: `bun run --cwd apps/web test:logic src/test/forecast`; `typecheck`; `check:conventions`; Chrome check (N7) | 1 → 0 | RED: 11 cases (texts, 15 s, blocked check; 2 RM cases failed only because the blocked case hung); GREEN: 49 files, 453 tests; tsc 0. Chrome: blocked popup text after 1.6 s, no host tab; normal click opened the host, dialog after 244 ms, no false toast. No lesson |

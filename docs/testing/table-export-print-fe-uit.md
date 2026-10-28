@@ -18,6 +18,8 @@ Plan: `docs/plans/2026-10-28-print-popup-low-spec-render.md`. Lesson: L057.
 | RM-PH-02 | With the print dialog open, go back to the ERP tab and reload it | The ERP tab responds; the reload finishes; the RM list shows again | Pass, dev app, 2026-10-28 (reload 203 ms) |
 | RM-PH-03 | Cancel the dialog, click "Tutup" in the host tab | The host tab closes | Pass, dev app, 2026-10-28 |
 | RM-PH-04 | Production, after the deploy: run RM-PH-01 | The host page loads and prints (production header policy) | Not run: needs the deploy |
+| RM-PH-05 | Block popups for the site, click "Print PDF" | Within about 2 s: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi."; no print tab; the button works again | Pass, dev app, 2026-10-28 (1.6 s; Chrome blocked a click without user gesture, focus emulated by CDP) |
+| RM-PH-06 | The print tab opens but `/print-host.html` does not answer (404 or very slow) | After 15 s: "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin." | Unit test only (`print-host.test.ts`); browser not run |
 
 Dev app setup: worktree API on port 3010 with the restored production dump and dummy S3 values
 (L058), web on port 3002 (L053), headed Chrome driven by CDP, login by the user.

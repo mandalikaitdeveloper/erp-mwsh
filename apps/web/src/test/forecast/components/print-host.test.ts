@@ -41,6 +41,8 @@ describe("printTableReportInHost", () => {
         vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
         vi.spyOn(crypto, "randomUUID").mockReturnValue(JOB);
         open = vi.spyOn(window, "open").mockReturnValue(null);
+        // Default: the print tab opened and took the focus (plan N7).
+        vi.spyOn(document, "hasFocus").mockReturnValue(false);
     });
     afterEach(() => {
         vi.useRealTimers();
@@ -98,11 +100,35 @@ describe("printTableReportInHost", () => {
         expect(host.received).toEqual([{ type: "ack" }, { type: "fail" }]);
     });
 
-    it("reports a blocked popup after 10 s without ready and does not ack a later ready", async () => {
+    it("reports a blocked popup within 1.5 s while the ERP tab keeps the focus", async () => {
+        vi.mocked(document.hasFocus).mockReturnValue(true);
         const result = printTableReportInHost(async () => report, undefined, render);
         const settled = result.catch((error: unknown) => error);
-        await vi.advanceTimersByTimeAsync(10_000);
-        expect(await settled).toMatchObject({ message: "Izinkan pop-up untuk mencetak laporan" });
+        await vi.advanceTimersByTimeAsync(1_499);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await settled).toMatchObject({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi." });
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+    });
+
+    it("prints when ready comes before the blocked check, even while the ERP tab keeps the focus", async () => {
+        vi.mocked(document.hasFocus).mockReturnValue(true);
+        const result = printTableReportInHost(async () => report, undefined, render);
+        await vi.advanceTimersByTimeAsync(500);
+        const host = hostTab();
+        host.ready();
+        await expect(result).resolves.toBeUndefined();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+    });
+
+    it("reports an unresponsive print tab after 15 s without ready and does not ack a later ready", async () => {
+        const result = printTableReportInHost(async () => report, undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(14_999);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await settled).toMatchObject({ message: "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin." });
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
         await vi.advanceTimersByTimeAsync(1_000);
         const host = hostTab();
@@ -119,7 +145,7 @@ describe("printTableReportInHost", () => {
         host.ready();
         await vi.advanceTimersByTimeAsync(90_000);
         host.channel.postMessage({ type: "expired" });
-        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." });
         load.resolve(report);
         await vi.advanceTimersByTimeAsync(0);
         expect(host.received).toEqual([{ type: "ack" }]);
@@ -146,7 +172,7 @@ describe("printTableReportInHost", () => {
         const host = hostTab({ autoReceive: false });
         host.ready();
         host.channel.postMessage({ type: "expired" });
-        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." });
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
     });
 
@@ -157,7 +183,7 @@ describe("printTableReportInHost", () => {
         host.ready();
         await vi.advanceTimersByTimeAsync(0);
         host.channel.postMessage({ type: "expired" });
-        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." });
         await vi.advanceTimersByTimeAsync(0);
         expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
     });
@@ -168,7 +194,7 @@ describe("printTableReportInHost", () => {
         const host = hostTab({ autoReceive: false });
         host.ready();
         await vi.advanceTimersByTimeAsync(10_000);
-        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." });
         await vi.advanceTimersByTimeAsync(0);
         expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }, { type: "fail" }]);
     });

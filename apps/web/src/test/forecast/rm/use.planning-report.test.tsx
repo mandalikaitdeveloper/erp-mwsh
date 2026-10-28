@@ -48,15 +48,16 @@ describe("RM report actions", () => {
   expect(mocks.report.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ scope: "ALL", query: expect.objectContaining({ start_month: 12, start_year: 2026, export_mode: "table" }), columns: ["rm_name"] }));
   expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: expect.stringContaining("Outside page") }]);
  });
- it("reports a blocked popup when no host answers within 10 s", async () => {
+ it("reports a blocked popup while the ERP tab keeps the focus", async () => {
   vi.useFakeTimers();
   vi.spyOn(window, "open").mockReturnValue(null);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   mocks.report.mockResolvedValue(reportData);
   const { result } = renderHook(useActionRmPlanningReport, { wrapper });
   let promise: Promise<void> = Promise.resolve();
   act(() => { promise = result.current.printPdf(options); });
-  await act(async () => { await vi.advanceTimersByTimeAsync(10_000); await promise; });
-  expect(mocks.error).toHaveBeenCalledWith({ message: expect.stringContaining("pop-up") });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_500); await promise; });
+  expect(mocks.error).toHaveBeenCalledWith({ message: "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi." });
   expect(result.current.isPending).toBe(false);
  });
  it("sends fail to the host and shows the request error", async () => {
@@ -81,7 +82,7 @@ describe("RM report actions", () => {
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   host.channel.postMessage({ type: "expired" });
   await act(async () => { await first; });
-  expect(mocks.error).toHaveBeenCalledWith({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+  expect(mocks.error).toHaveBeenCalledWith({ message: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." });
   expect(result.current.isPending).toBe(false);
   act(() => { void result.current.printPdf(options); });
   expect(open).toHaveBeenCalledTimes(2);

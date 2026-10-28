@@ -5,14 +5,28 @@ import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 
 // The host page is apps/web/public/print-host.html; protocol in docs/plans/2026-10-28-print-popup-low-spec-render.md N2.
 const HOST_PATH = "/print-host.html";
-const READY_TIMEOUT_MS = 10_000;
+const READY_TIMEOUT_MS = 15_000;
+const BLOCKED_CHECK_MS = 1_500;
 const RECEIPT_TIMEOUT_MS = 10_000;
-const HOST_TIMEOUT_MESSAGE = "Waktu menyiapkan laporan habis. Coba lagi.";
+const BLOCKED_MESSAGE = "Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik Print PDF lagi.";
+const UNRESPONSIVE_MESSAGE = "Tab cetak tidak merespons. Tutup tab cetak, lalu klik Print PDF lagi. Jika berulang, hubungi admin.";
+const HOST_TIMEOUT_MESSAGE = "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi.";
 
 type Render = (report: ResponseTableReportDTO, preparedBy?: PrintReportIdentity) => string;
 type Loaded = { report: ResponseTableReportDTO } | { error: unknown };
 
 const messageType = (data: unknown): unknown => (typeof data === "object" && data !== null && "type" in data ? data.type : undefined);
+
+/**
+ * noopener makes window.open return null, so the open result says nothing. Chrome moves the focus to
+ * a print tab that opens; a blocked popup leaves it here (plan N7).
+ */
+const blockedPopup = (ready: Promise<void>): Promise<"blocked"> => new Promise((resolve) => {
+    const timer = setTimeout(() => {
+        if (document.hasFocus() && document.visibilityState === "visible") resolve("blocked");
+    }, BLOCKED_CHECK_MS);
+    void ready.then(() => clearTimeout(timer));
+});
 
 const canUsePrintHost = (): boolean => typeof BroadcastChannel === "function" && typeof globalThis.crypto?.randomUUID === "function";
 
@@ -52,9 +66,10 @@ export async function printTableReportInHost(load: () => Promise<ResponseTableRe
     const loading: Promise<Loaded> = load().then((report) => ({ report }), (error: unknown) => ({ error }));
     let hostWaits = false;
     try {
-        hostWaits = (await within(ready, READY_TIMEOUT_MS)) !== "timeout";
-        // noopener makes window.open return null, so only a missing ready shows a blocked popup.
-        if (!hostWaits) throw new ApiClientError(0, "Izinkan pop-up untuk mencetak laporan");
+        const opened = await within(Promise.race([ready.then(() => "ready" as const), blockedPopup(ready)]), READY_TIMEOUT_MS);
+        if (opened === "blocked") throw new ApiClientError(0, BLOCKED_MESSAGE);
+        if (opened === "timeout") throw new ApiClientError(0, UNRESPONSIVE_MESSAGE);
+        hostWaits = true;
         const loaded = await Promise.race([loading, expired]);
         if (loaded === "expired") {
             hostWaits = false;

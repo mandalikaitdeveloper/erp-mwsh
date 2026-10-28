@@ -3,7 +3,7 @@
 Skill: frontend-security-review
 Scope: apps/web/src/features/forecast, apps/web/src/hooks/use-table-report-actions.ts, apps/web/public/print-host.html
 Plan: `docs/plans/2026-10-28-print-popup-low-spec-render.md` (N2 protocol, N5 security notes)
-Reviewed range: `191ffc3f..11fc60e2` (T1–T5)
+Reviewed range: `191ffc3f..11fc60e2` (T1–T5); re-checked for CODE r1 F1 (`0de4f7ef`) and T6 (plan N7: error texts, 15 s deadlines, focus check)
 Findings: none
 Remediation: not needed
 Re-review: no finding to fix; `bun run check:security` after the evidence commit → `security-quality: PASS (23 changed files, 1 security scope(s))`
@@ -60,8 +60,9 @@ None.
   the server report.
 - A09 Logging and alerting: n/a. No new log line; the report endpoint logs metadata only
   (unchanged).
-- A10 Exceptional conditions: checked. Blocked popup → "Izinkan pop-up untuk mencetak laporan"
-  after 10 s; empty report and request errors → `fail` to the host and the error toast; host timeout
+- A10 Exceptional conditions: checked. Blocked popup → "Pop-up diblokir browser…" after a 1.5 s
+  focus check; no host `ready` in 15 s → "Tab cetak tidak merespons…" (T6, N7). The focus check reads
+  only `document.hasFocus()` and `visibilityState`; no new sink, storage, or request; empty report and request errors → `fail` to the host and the error toast; host timeout
   → `expired` and a fixed Indonesian text. No stack trace is rendered (FS06).
 - API3 Object properties: n/a. Response shape unchanged.
 - API4 Resource consumption: checked. One channel per click, closed on every path; timers cleared in
