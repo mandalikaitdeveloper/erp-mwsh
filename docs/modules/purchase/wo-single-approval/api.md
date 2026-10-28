@@ -20,8 +20,9 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 
 Request and response changes of the changed endpoints. Only new fields are listed; every
 other field stays as the code has it today. Every existing error stays too, with these exceptions on submit and approve: a wrong status
-changes from 422 to 409 `PURCHASE_ORDER_INVALID_STATUS` (D12); an inactive supplier, a missing
-warehouse, and a rate outside the bounds change from 422 `VALIDATION_ERROR` to 422 `PO_INCOMPLETE`.
+changes from 422 to 409 `PURCHASE_ORDER_INVALID_STATUS` (D12); an inactive supplier, an inactive
+RM, a missing warehouse, and a rate outside the bounds change from 422 `VALIDATION_ERROR` to 422
+`PO_INCOMPLETE`. Approve also gains the FG destination check (below).
 
 | Endpoint | Request schema (`@erp/shared`) | New request fields | Response change |
 |---|---|---|---|
@@ -46,7 +47,8 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | submit, approve | 409 | `PURCHASE_ORDER_INVALID_STATUS` | Wrong status for the action (D12). Today 422 `VALIDATION_ERROR` (`po/approval/approval.service.ts:27,180`); the route tests that pin 422 change with it. Preview and correction keep 422: they are outside this change | planned |
 | submit, approve | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
 | submit, approve | 422 | `PO_INCOMPLETE` (`exchange_rate`) | Rate outside the valid bounds; today 422 `VALIDATION_ERROR` "Kurs tidak valid" (`internal/purchase-order.shared.ts:431-435`). No master snapshot is not an error | planned |
-| submit, approve | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule (`approval.service.ts:40`; flow.md error order) | existing |
+| submit | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule (`approval.service.ts:40`) | existing |
+| approve | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule; today approve does not run it (`approval.service.ts:192-199`); flow.md error order | planned |
 | submit, approve | 422 | `VALIDATION_ERROR` | A WO of the PO is not APPROVED (`po/po.service.ts:1155`) | existing |
 | submit (flag off), approve | 409 | `CONFLICT` | Monthly document number passes 9999 (`internal/purchase-order.shared.ts:596-599`) | existing |
 | approve | 403 | `PURCHASE_APPROVAL_HIERARCHY` | Hierarchy BR1 refuses | existing |

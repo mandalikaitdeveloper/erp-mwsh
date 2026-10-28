@@ -67,9 +67,11 @@ One pure function in the approval feature returns the list of missing fields. Su
 and off) and approve call it inside the transaction. `assertCommitmentPreconditions`
 (`po/po.service.ts:1122-1176`) splits in two:
 
-1. A lock step: it locks the RM rows of the PO items `FOR UPDATE` in id order (`:1135-1144`),
+1. A lock step: it locks the destination warehouse row `FOR SHARE`, then the RM rows of the PO
+   items `FOR UPDATE` in id order (`:1135-1144`),
    then the WO rows `FOR UPDATE` in id order, and reads the reserved quantity of other POs
-   (`:1152`, `:1158`). RM before WO is the bulk order. It throws nothing about completeness.
+   (`:1152`, `:1158`). RM before WO is the bulk order. The warehouse trash writer locks only its
+   warehouse row, so the extra lock forms no cycle. It throws nothing about completeness.
 2. A commitment check after the gate: unapproved WO and `WORK_ORDER_ALLOCATION_OVERFLOW`.
 
 The supplier check (`:1127-1132`) and the warehouse check (`approval.service.ts:37-38`) move into
@@ -103,7 +105,7 @@ BR6 is checked at submit and again at approve.
 | `items[<slug>].manual_reason` | BR6: WO line whose quantity differs from the open WO quantity, and no reason. The open quantity uses the reserved-quantity query of the allocation guard (`po/po.service.ts:1158`), read once for all lines. |
 | `items[<slug>].override_reason` | Price differs from the master price and no reason (existing rule) |
 | `exchange_rate` | Rate outside the bounds of `assertPurchaseExchangeRate` (`internal/purchase-order.shared.ts:431-435`). A missing master snapshot is not a gap: the master rate is stored for comparison only (`po/approval/approval.service.ts:194-199`) |
-| `destination_warehouse` | Not set (moved from `approval.service.ts:37-38`) |
+| `destination_warehouse` | Not set (moved from `approval.service.ts:37-38`), or set to a warehouse that is in trash or has no destination kind (`warehouseDestinationKind` returns null, `po/po.service.ts:1363`; trash: `warehouse/warehouse.service.ts:246-254`). QC incoming refuses such a warehouse later (`qc/incoming/incoming.service.ts:421-423`) |
 | `expected_delivery_date` | Not set on the PO header. A line date is optional and overrides the header for that line. |
 | `payment_terms` | No term, or Σ terms ≠ supplier payable |
 | `charges` | No charge row and the "tanpa biaya tambahan" flag is not set |
@@ -134,7 +136,7 @@ sequenceDiagram
   U->>S: POST /po/candidates/<category>/work-order/approve-bulk (rows[])
   S->>DB: 1. WO ids → rm_id, month, year (plain read, all sent ids)
   S->>DB: 2. RM rows of those rm_ids, FOR UPDATE, id order
-  S->>DB: 3. preferred supplier of those RMs (one query)
+  S->>DB: 3. preferred supplier rows of those RMs, FOR SHARE, id order (one query)
   S->>DB: 4. rm_forecasts for the (rm, month, year) set, FOR SHARE, ORDER BY rm_id
   S->>DB: 5. WO rows by id, FOR UPDATE, id order
   S->>DB: 6. latest valid exchange-rate snapshot (one query)
@@ -157,6 +159,10 @@ Classification, in this order, per sent row:
 
 - Step 1 loads every sent id. A WO of another category gets the same `NOT_FOUND` code and message
   as a missing id, so the response does not show that it exists.
+- Step 3 locks the preferred supplier rows `FOR SHARE`. A supplier update or deactivation
+  (`suppliers/supplier.service.ts:138-162`, which can change `source`) takes the supplier row lock,
+  so it waits for the bulk call, or the bulk call reads the committed category. The supplier writer
+  holds no RM, period, or WO lock, so this forms no cycle.
 - Steps 2 and 5 lock in id order. Step 4 locks in `rm_id` order, the order of the period
   finalize and reopen writers (`forecast/rm/internal/rm-forecast.mutation.shared.ts:424-429,450-455`),
   so a bulk call and a finalize cannot hold two periods in opposite order. A single-row call locks one RM, then its period, then its
