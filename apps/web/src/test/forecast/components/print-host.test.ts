@@ -1,0 +1,134 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
+import { FakeBroadcastChannel } from "./broadcast-channel.fixtures";
+
+const mocks = vi.hoisted(() => ({ printTableReport: vi.fn() }));
+vi.mock("@/lib/utils/table-report", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/utils/table-report")>()),
+    printTableReport: mocks.printTableReport,
+}));
+import { printTableReportInHost } from "@/features/forecast/components/print-host";
+
+// Plan 2026-10-28-print-popup-low-spec-render N2, ERP side.
+const JOB = "0b7c5e1a-3f4d-4c2b-9a8e-1d2f3a4b5c6d";
+const report: ResponseTableReportDTO = { title: "RM", columns: [{ key: "rm_name", label: "Material" }], rows: [{ rm_name: "Oil" }], total: 1 };
+const render = (input: ResponseTableReportDTO) => `<p>${input.title}</p>`;
+
+function deferred<T>() {
+    let resolve: (value: T) => void = () => undefined;
+    let reject: (error: unknown) => void = () => undefined;
+    const promise = new Promise<T>((onResolve, onReject) => { resolve = onResolve; reject = onReject; });
+    return { promise, resolve, reject };
+}
+
+function hostTab() {
+    const channel = new FakeBroadcastChannel(`erp-print:${JOB}`);
+    const received: unknown[] = [];
+    channel.onmessage = (event) => received.push(event.data);
+    return { channel, received, ready: () => channel.postMessage({ type: "ready" }) };
+}
+
+describe("printTableReportInHost", () => {
+    let open: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+        vi.useFakeTimers();
+        FakeBroadcastChannel.reset();
+        vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
+        vi.spyOn(crypto, "randomUUID").mockReturnValue(JOB);
+        open = vi.spyOn(window, "open").mockReturnValue(null);
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        mocks.printTableReport.mockReset();
+    });
+
+    it("opens the host with noopener in the click task and sends ack, then the rendered report", async () => {
+        const load = deferred<ResponseTableReportDTO>();
+        const result = printTableReportInHost(() => load.promise, undefined, render);
+        expect(open.mock.calls).toEqual([[`/print-host.html#${JOB}`, "_blank", "noopener"]]);
+        const host = hostTab();
+        host.ready();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }]);
+        load.resolve(report);
+        await expect(result).resolves.toBeUndefined();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+        expect(mocks.printTableReport).not.toHaveBeenCalled();
+    });
+
+    it("waits for a late ready before it posts a report that is already loaded", async () => {
+        const result = printTableReportInHost(async () => report, undefined, render);
+        await vi.advanceTimersByTimeAsync(3_000);
+        const host = hostTab();
+        host.ready();
+        await expect(result).resolves.toBeUndefined();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+    });
+
+    it("sends fail after ready when the request failed before ready", async () => {
+        const failure = new Error("request failed");
+        const result = printTableReportInHost(() => Promise.reject(failure), undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(1_000);
+        const host = hostTab();
+        host.ready();
+        expect(await settled).toBe(failure);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "fail" }]);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+    });
+
+    it("sends fail and rejects an empty report", async () => {
+        const result = printTableReportInHost(async () => ({ ...report, rows: [], total: 0 }), undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        const host = hostTab();
+        host.ready();
+        expect(await settled).toMatchObject({ message: "Tidak ada data untuk dicetak" });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "fail" }]);
+    });
+
+    it("reports a blocked popup after 10 s without ready and does not ack a later ready", async () => {
+        const result = printTableReportInHost(async () => report, undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await settled).toMatchObject({ message: "Izinkan pop-up untuk mencetak laporan" });
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+        await vi.advanceTimersByTimeAsync(1_000);
+        const host = hostTab();
+        host.ready();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([]);
+    });
+
+    it("stops on expired from the host and never posts the late report", async () => {
+        const load = deferred<ResponseTableReportDTO>();
+        const result = printTableReportInHost(() => load.promise, undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        const host = hostTab();
+        host.ready();
+        await vi.advanceTimersByTimeAsync(90_000);
+        host.channel.postMessage({ type: "expired" });
+        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+        load.resolve(report);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }]);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+    });
+
+    it("falls back to the current popup without BroadcastChannel", async () => {
+        vi.stubGlobal("BroadcastChannel", undefined);
+        const load = async () => report;
+        const preparedBy = { fullName: "Planner", position: "PPIC", division: "Planning" };
+        mocks.printTableReport.mockResolvedValue(undefined);
+        await printTableReportInHost(load, preparedBy, render);
+        expect(mocks.printTableReport.mock.calls).toEqual([[load, preparedBy, render]]);
+        expect(open).not.toHaveBeenCalled();
+    });
+});
