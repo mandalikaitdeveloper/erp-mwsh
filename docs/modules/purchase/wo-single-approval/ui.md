@@ -57,6 +57,11 @@ missing key to its form field; an item key carries the item slug, and the form f
   approve and correction controls for an eligible approver (`viewer_can_decide`, README BR4).
   The approval inbox menu shows only while at least one PO is pending.
 - "Ubah PO" shows only with the `amend` key.
+- Amend drawer (`components/actions/amend-drawer.tsx`): the charges section gets the same
+  "Tanpa biaya tambahan" and "Non-PPN" switches as the editor, with defaults from the PO detail.
+  Adding a charge turns the matching switch off. `amend-form.ts` holds the two values, and
+  `po-amend-payload.ts` sends a flag only when it differs from the stored value. A flag change alone
+  counts as a change, so the save button enables for it.
 - "Terbitkan PO" (flag off) shows only with the `publish` key; without it the submit button is hidden and a note says "Anda tidak punya akses menerbitkan PO".
 
 ## List mode

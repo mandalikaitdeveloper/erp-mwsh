@@ -62,7 +62,7 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | amend | 400 | `PAID_PAYMENT_TERM_LOCKED`, `PAID_PAYMENT_TERM_AMOUNT_LOCKED`, `AMEND_TOTAL_BELOW_PAID`, `PAYMENT_TERMS_TOTAL_MISMATCH`, `PAYMENT_TERMS_EXCEED_TOTAL` | Paid-term and term-total rules (`po/amend/amend.utils.ts:49-82`) | existing |
 | amend | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | Currency change without a negotiated rate and no valid master snapshot (`po/amend/amend.service.ts:63-69`). A rate-only change does not read a snapshot (`:75-80`) | existing |
 | amend | 409 | `PURCHASE_EXCHANGE_RATE_CHANGED` | Previewed rate snapshot changed | existing |
-| amend | 422 | `VALIDATION_ERROR` | Wrong status or price rules (term totals are the 400 codes above) | existing |
+| amend | 422 | `VALIDATION_ERROR` | Wrong status, price rules, or no change ("Tidak ada perubahan pada PO", `po/amend/amend.service.ts:178-179`; also a flag sent with its stored value). Term totals are the 400 codes above | existing |
 | draft create, replace, financials | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge (BR11) | planned |
 | draft create, replace, financials | 422 | `VALIDATION_ERROR` | Draft rules today (price reason, quantity sum, terms) | existing |
 | draft create, replace | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
