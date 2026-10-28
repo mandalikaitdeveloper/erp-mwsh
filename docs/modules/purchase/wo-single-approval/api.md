@@ -60,13 +60,13 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | amend | 400 | `PAID_PAYMENT_TERM_LOCKED`, `PAID_PAYMENT_TERM_AMOUNT_LOCKED`, `AMEND_TOTAL_BELOW_PAID`, `PAYMENT_TERMS_TOTAL_MISMATCH`, `PAYMENT_TERMS_EXCEED_TOTAL` | Paid-term and term-total rules (`po/amend/amend.utils.ts:49-82`) | existing |
 | amend | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | Currency change without a negotiated rate and no valid master snapshot (`po/amend/amend.service.ts:63-69`). A rate-only change does not read a snapshot (`:75-80`) | existing |
 | amend | 409 | `PURCHASE_EXCHANGE_RATE_CHANGED` | Previewed rate snapshot changed | existing |
-| amend | 422 | `VALIDATION_ERROR` | Wrong status, term sum, or price rules | existing |
+| amend | 422 | `VALIDATION_ERROR` | Wrong status or price rules (term totals are the 400 codes above) | existing |
 | draft create, replace, financials | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge (BR11) | planned |
 | draft create, replace, financials | 422 | `VALIDATION_ERROR` | Draft rules today (price reason, quantity sum, terms) | existing |
 | draft create, replace | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
 | draft create, replace | 404 | `NOT_FOUND` | Supplier deleted (`po/po.service.ts:1395-1396`, `:1742-1743`) | existing |
 | draft create, replace | 404 | `NOT_FOUND` | A WO id of an allocation does not exist (`internal/purchase-order.shared.ts:551-552`) | existing |
-| submit, approve | 422 | `VALIDATION_ERROR` | PO date is in a closed month (`assertPoDateIsNotInClosedMonth`, `approval.service.ts:34`) | existing |
+| submit | 422 | `VALIDATION_ERROR` | PO date is in a closed month (`assertPoDateIsNotInClosedMonth`, `approval.service.ts:34`), flag on and off. Approve does not check it (legacy `docs/App/purchase/business-flow.md:254`) | existing |
 | draft create, replace | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule | existing |
 | replace, financials | 409 | `STALE_PURCHASE_ORDER_VERSION` | Version differs | existing |
 | replace, financials | 404 | `NOT_FOUND` | PO slug does not exist | existing |

@@ -67,15 +67,16 @@ One pure function in the approval feature returns the list of missing fields. Su
 and off) and approve call it inside the transaction. `assertCommitmentPreconditions`
 (`po/po.service.ts:1122-1176`) splits in two:
 
-1. A lock step: it locks the WO rows `FOR UPDATE` and reads the reserved quantity of other POs
-   (`:1152`, `:1158`). It throws nothing about completeness.
+1. A lock step: it locks the RM rows of the PO items `FOR UPDATE` in id order (`:1135-1144`),
+   then the WO rows `FOR UPDATE` in id order, and reads the reserved quantity of other POs
+   (`:1152`, `:1158`). RM before WO is the bulk order. It throws nothing about completeness.
 2. A commitment check after the gate: unapproved WO and `WORK_ORDER_ALLOCATION_OVERFLOW`.
 
 The supplier check (`:1127-1132`) and the warehouse check (`approval.service.ts:37-38`) move into
 the gate, so all missing fields come back in one 422.
 
 Error order: permission (403) → PO row lock (404) → idempotency replay or 409 → status (409
-`PURCHASE_ORDER_INVALID_STATUS`) → version (409 `STALE_PURCHASE_ORDER_VERSION`) → closed month (422 `VALIDATION_ERROR`) → flag-off
+`PURCHASE_ORDER_INVALID_STATUS`) → version (409 `STALE_PURCHASE_ORDER_VERSION`) → closed month, submit only (422 `VALIDATION_ERROR`) → flag-off
 `publish` key (403) → lock step → gate (422 `PO_INCOMPLETE`) → FG destination (422
 `PO_FG_DESTINATION_ITEM`) → commitment check (422 or 409) → hierarchy on approve (403).
 
@@ -97,6 +98,7 @@ BR6 is checked at submit and again at approve.
 | Field key | Missing when |
 |---|---|
 | `supplier` | Supplier inactive or missing (moved from `assertCommitmentPreconditions`) |
+| `items[<slug>].rm` | RM of the line deleted or inactive (moved from `assertCommitmentPreconditions`, `po/po.service.ts:1135-1144`; an RM can be deactivated after the draft, `inventory/rm/rm.service.ts:279-287`) |
 | `items` | No item, or a line with `ordered_qty ≤ 0` or `unit_price ≤ 0` |
 | `items[<slug>].manual_reason` | BR6: WO line whose quantity differs from the open WO quantity, and no reason. The open quantity uses the reserved-quantity query of the allocation guard (`po/po.service.ts:1158`), read once for all lines. |
 | `items[<slug>].override_reason` | Price differs from the master price and no reason (existing rule) |
@@ -133,7 +135,7 @@ sequenceDiagram
   S->>DB: 1. WO ids → rm_id, month, year (plain read, all sent ids)
   S->>DB: 2. RM rows of those rm_ids, FOR UPDATE, id order
   S->>DB: 3. preferred supplier of those RMs (one query)
-  S->>DB: 4. rm_forecasts for the (rm, month, year) set, FOR SHARE, id order
+  S->>DB: 4. rm_forecasts for the (rm, month, year) set, FOR SHARE, ORDER BY rm_id
   S->>DB: 5. WO rows by id, FOR UPDATE, id order
   S->>DB: 6. latest valid exchange-rate snapshot (one query)
   S->>S: classify each row in memory
@@ -155,7 +157,9 @@ Classification, in this order, per sent row:
 
 - Step 1 loads every sent id. A WO of another category gets the same `NOT_FOUND` code and message
   as a missing id, so the response does not show that it exists.
-- Steps 2, 4, and 5 lock in id order. A single-row call locks one RM, then its period, then its
+- Steps 2 and 5 lock in id order. Step 4 locks in `rm_id` order, the order of the period
+  finalize and reopen writers (`forecast/rm/internal/rm-forecast.mutation.shared.ts:424-429,450-455`),
+  so a bulk call and a finalize cannot hold two periods in opposite order. A single-row call locks one RM, then its period, then its
   WO, so it cannot form a cycle with a bulk call. Two bulk calls lock in the same order.
 - The single-row path does not refuse a WO with an open correction, so the bulk path does not
   either; the UI only offers rows without one.
