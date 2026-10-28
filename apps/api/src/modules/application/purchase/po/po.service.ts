@@ -13,8 +13,8 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, lockPurchaseOrder, lockWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms } from "../internal/purchase-order.shared.js";
-import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline } from "../internal/purchase-order.mapper.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms } from "../internal/purchase-order.shared.js";
+import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline } from "../internal/purchase-order.mapper.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -213,6 +213,8 @@ export async function resolveDetail(
             lead_time: leadTimeByRmId.get(item.rm_id) ?? null,
             notes: item.notes,
             override_reason: item.override_reason,
+            manual_reason: item.manual_reason,
+            wo_open_qty: null,
             net_received_qty: netReceivedQty,
             missing_qty: missingQty,
             line_total: item.line_total ?? fallback.line_total,
@@ -297,6 +299,8 @@ export async function resolveDetail(
             documents: documents.filter((document) => document.term_slug === term.slug),
         })),
         approvals: po.approvals,
+        completeness_missing: null,
+        amend_choice_changes: [],
     };
     return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: await viewerCanDecide(po, actor) };
 }
@@ -465,7 +469,7 @@ export const list = async (
                 items: {
                     select: { id: true },
                 },
-                approvals: { orderBy: { submission_no: "desc" }, take: 1, select: { decision: true } },
+                approvals: { orderBy: { submission_no: "desc" }, take: 1, select: { decision: true, auto_published: true } },
             },
         }),
         searchPage ? Number(searchPage[0]?.total ?? 0n) : prisma.purchaseOrder.count({ where }),
@@ -524,6 +528,10 @@ export const list = async (
             // Latest approval decides it, so reason-only corrections and item-less drafts are flagged too.
             correction_requested: row.status === "DRAFT" && row.approvals[0]?.decision === "CORRECTION_REQUESTED",
             qc: summarizeSupplierCoverage(coverage),
+            no_additional_charges: row.no_additional_charges,
+            vat_exempt: row.vat_exempt,
+            // The latest approval is the one that ordered the PO when it is APPROVED.
+            published_without_approval: publishedWithoutApproval(row.approvals),
         });
     });
 
@@ -806,6 +814,10 @@ export const listApprovals = async (
             missing_qty: missingQty,
             cancelled_qty: cancelledQty,
             open_qty: openQty,
+            no_additional_charges: row.no_additional_charges,
+            vat_exempt: row.vat_exempt,
+            // The inbox lists PENDING_APPROVAL only: no approval row has ordered it yet.
+            published_without_approval: false,
         });
         const pending = row.approvals[0];
         return ResponsePurchaseOrderSchema.parse({
@@ -1517,6 +1529,8 @@ export const cancelPurchaseOrder = async (
         }
 
         const items = await lockPurchaseOrderItems(tx, po.id);
+        // BR12: a cancel releases reservations, so it holds the WO rows like every other writer.
+        await lockAllocatedWorkOrders(tx, po.id);
         const itemsBySlug = new Map(items.map((item) => [item.slug, item]));
         const coverageByItem = new Map((await loadSupplierCoverage(tx, [po.id])).map((row) => [row.po_item_id, row]));
         const allocations = await tx.pOWorkOrderAllocation.findMany({
@@ -1762,6 +1776,8 @@ export const replaceDraft = async (
             }
             await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
+            // BR12: old and new allocation WOs in one id-ordered lock, after the RM and warehouse locks.
+            await lockAllocatedWorkOrders(tx, po.id, body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)));
             const poCurrency = body.currency ?? lockedSupplier.currency;
             const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
                 currency: poCurrency,

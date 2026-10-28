@@ -553,6 +553,32 @@ export async function lockWorkOrders(
     return rows;
 }
 
+/**
+ * BR12 (D14): lock the WO rows of the PO's current allocations, FOR UPDATE in id order. Call it
+ * after the PO, RM, and warehouse locks and before an allocation write, so the gate's reserved
+ * map stays stable. `extraIds` (the new allocations of a replace) join the same statement, so
+ * every WO row is taken in one id order; missing extra ids are left to the caller's own check.
+ */
+export async function lockAllocatedWorkOrders(
+    tx: Prisma.TransactionClient,
+    poId: string,
+    extraIds: readonly number[] = [],
+): Promise<void> {
+    const extra = extraIds.length > 0 ? Prisma.sql`OR wo.id IN (${Prisma.join([...extraIds])})` : Prisma.empty;
+    await tx.$queryRaw(Prisma.sql`
+        SELECT wo.id
+        FROM "rm_work_orders" wo
+        WHERE wo.id IN (
+            SELECT allocation.work_order_id
+            FROM "po_work_order_allocations" allocation
+            JOIN "purchase_order_items" item ON item.id = allocation.po_item_id
+            WHERE item.po_id = ${poId}
+        ) ${extra}
+        ORDER BY wo.id
+        FOR UPDATE OF wo
+    `);
+}
+
 const PURCHASE_ORDER_ITEM_COLUMNS = `
     id, slug, po_id, rm_id, ordered_qty, cancelled_qty, manual_qty, manual_reason, unit_price
 `;

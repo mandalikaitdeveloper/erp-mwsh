@@ -8,7 +8,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../../../../../l
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { PurchaseOrderCategory } from "@erp/shared/enums";
 import { ResponsePurchaseOrderDeletionAuditSchema, type ResponsePurchaseOrderDeletionAuditDTO, type QueryPurchaseOrderDeletionAuditDTO } from "@erp/shared/purchase/po/po-deletion-audit.schema";
-import { stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierFromLockedPo, lockPurchaseOrder } from "../../internal/purchase-order.shared.js";
+import { stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierFromLockedPo, lockPurchaseOrder, lockAllocatedWorkOrders } from "../../internal/purchase-order.shared.js";
 import { assertDraftPaymentTermsMutable } from "../po.service.js";
 
 const auditMetadataSchema = z.object({
@@ -130,6 +130,8 @@ export const deleteDraft = async (
         if (po.version !== body.expected_version) {
             stalePurchaseOrder();
         }
+        // BR12: the delete releases reservations, so it holds the WO rows (PO → WO, D14).
+        await lockAllocatedWorkOrders(tx, po.id);
         const snapshot = await collectDeletedDraftSnapshot(tx, po.id);
         await tx.purchaseOrderDeletionAudit.create({
             data: {
