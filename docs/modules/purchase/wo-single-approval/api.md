@@ -26,7 +26,7 @@ a wrong status on submit and approve changes from 422 to 409 (see the error tabl
 | submit | `RequestPurchaseOrderSubmitSchema` (`purchase/approval/approval.schema.ts`): `expected_version` | `idempotency_key` (UUID, required) | `ResponsePurchaseOrderSchema` adds `no_additional_charges`, `vat_exempt` |
 | approve | `RequestPurchaseOrderApproveSchema` (same file): `expected_version` | `idempotency_key` (UUID, required) | same |
 | amend | `RequestPurchaseOrderAmendSchema` (`purchase/po/amend/amend.schema.ts`) | `no_additional_charges`, `vat_exempt` (optional booleans) | same |
-| draft create, replace | `RequestPurchaseOrderSchema` picks (`purchase/po/po.schema.ts`, route `po/po.route.ts:44,57`) | `no_additional_charges`, `vat_exempt` (optional, default `false`) | same |
+| draft create, replace | `RequestPurchaseOrderSchema` picks (`purchase/po/po.schema.ts`, route `po/po.route.ts:44,57`) | `no_additional_charges`, `vat_exempt` (optional, no schema default) | same |
 | financials | `RequestPurchaseOrderFinancialsSchema` (`purchase/po/po.schema.ts`, planned). It moves the local `financialsSchema` (`po/po.route.ts:71-75`) into `@erp/shared` with the same fields | `no_additional_charges`, `vat_exempt` (optional) | same |
 
 Errors per changed endpoint. Codes come from `apps/api/src/lib/errors.ts` (class default) or the
@@ -86,7 +86,9 @@ Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`
 gets 400; deploy the API and the web app together. The web app follows FS10: one key per dialog open, a new key when the payload changes, a reset after
 success, and the same key on a retry after a network error (README AC18).
 
-Omitted flags: on draft create, an omitted flag is `false`. On draft replace, financials, and
+Omitted flags: the shared schema declares both flags optional with no Zod default, so the service
+can tell an omitted flag from an explicit one. On draft create, the service writes `false` for an
+omitted flag (the column default). On draft replace, financials, and
 amend, an omitted flag keeps its stored value. BR11 is then checked on the result, so an edit
 that adds a charge without sending `no_additional_charges = false` is refused with 422
 `PO_CHARGE_CHOICE_CONFLICT` when the stored flag is `true`.
