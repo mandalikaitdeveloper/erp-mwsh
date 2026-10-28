@@ -62,6 +62,6 @@ Limitations: Tes, gate, dan browser tidak dijalankan sesuai instruksi. Bukti RED
 
 | Finding | Severity | Disposition | Planned change |
 |---|---|---|---|
-| F2 | medium | Accepted (`print-host.ts:26`). A slow print tab plus a user back on the ERP tab within 1.5 s turns a working print into "Pop-up diblokir" | Replace the focus check with a visibility check: the ERP tab records whether it became hidden after the click; only "never hidden for 1.5 s" means blocked. Regression test: hidden at 100 ms, visible again at 1 s, `ready` at 3 s → prints. Chrome check without focus emulation. Waits for the user's go-ahead |
-| F3 | low | Accepted | The 15 s text claims a print tab exists. Text change needs the user's approval |
-| F4 | low | Accepted | Sync N2 with N7: the timeout text and the blocked-popup detection |
+| F2 | medium | Accepted (`print-host.ts:26`). A slow print tab plus a user back on the ERP tab within 1.5 s turns a working print into "Pop-up diblokir" | Replace the focus check with a visibility check: the ERP tab records whether it became hidden after the click; only "never hidden for 1.5 s" means blocked. Regression test: hidden at 100 ms, visible again at 1 s, `ready` at 3 s → prints. Chrome check without focus emulation. User go-ahead 2026-10-28. **Fixed in `9b1613fa`**: the regression test failed on the focus code and passes now; Chrome: blocked text at 1.6 s without emulation; print tab held about 11 s with the user back on the ERP tab → printed, no toast |
+| F3 | low | Rejected by user decision (2026-10-28: keep the approved text) | Recorded as a known limit in plan N7 |
+| F4 | low | Accepted. **Fixed in `9b1613fa`** | N2 now has the N7 timeout text and points to the visibility check |
