@@ -24,6 +24,7 @@ import candidatesRoute from "./candidates/candidates.route.js";
 import approvalRoute from "./approval/approval.route.js";
 import paymentTermRoute from "./payment-term/payment-term.route.js";
 import deletedDraftRoute from "./deleted-draft/deleted-draft.route.js";
+import settingsRoute from "./settings/settings.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -82,6 +83,7 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);
 // Sub-routers mount before "/:slug" so their literal paths win (plan N2).
+poRoute.route("/", settingsRoute);
 poRoute.route("/", deletedDraftRoute);
 poRoute.route("/", receiptRoute);
 poRoute.route("/", amendRoute);
