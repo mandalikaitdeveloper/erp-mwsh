@@ -50,7 +50,7 @@ sequenceDiagram
   S->>DB: PO row FOR UPDATE, status DRAFT, version
   S->>DB: commitment checks: WO rows FOR UPDATE (id order), reserved quantity of other POs
   S->>S: completeness gate, with the same locked WO rows and reserved map
-  S->>DB: approval row (auto_published = true, submitted_by = decided_by = actor)
+  S->>DB: approval row (auto_published = true, decision = APPROVED, submitted_by = decided_by = actor, submitted_at = decided_at = now)
   S->>S: same steps as approve: line snapshots, rate lock
   S->>DB: po_number, ORDERED, change row SUBMITTED + APPROVED
   S-->>U: PO detail
@@ -65,8 +65,14 @@ One pure function in the approval feature returns the list of missing fields. Su
 and off) and approve call it inside the transaction, after `assertCommitmentPreconditions`
 (`po/po.service.ts:1122-1176`). That function locks the WO rows `FOR UPDATE` and reads the
 reserved quantity of other POs (`:1152`, `:1158`); it returns the reserved map with the
-allocations, and the gate reads only that map. Another PO cannot change a reservation of these
-WOs between the read and the commit, because its writes take the same WO locks (D14).
+allocations, and the gate reads only that map.
+
+Today three writers release a reservation without a WO lock: remainder cancel
+(`po/po.service.ts:1507-1642`), draft replace (`:1834-1840`), and draft delete
+(`deleted-draft/deleted-draft.service.ts:150`). This change makes each of them lock the WO rows
+of the allocations it changes, `FOR UPDATE` in id order, after the PO row lock and before the
+allocation write (`lockWorkOrders`). Every reservation writer then takes PO → WO in the same
+order, so the gate's reserved map cannot change before the commit (D14, README BR12).
 
 With the flag on, submit also runs `assertCommitmentPreconditions` before the gate, so BR6 is
 checked at submit and again at approve.
