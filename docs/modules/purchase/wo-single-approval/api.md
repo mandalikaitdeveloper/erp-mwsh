@@ -7,7 +7,7 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | POST | `/po/candidates/fragrance/work-order/approve-bulk` | `purchase:po:fragrance:candidate-approve` | 200 results per row | 400 schema (1–100 rows, duplicate id), 401, 403 without the key; per row: the `code` table below | planned |
 | POST | `/po/candidates/general/local/work-order/approve-bulk` | `purchase:po:local:candidate-approve` | same | same | planned |
 | POST | `/po/candidates/general/import/work-order/approve-bulk` | `purchase:po:import:candidate-approve` | same | same | planned |
-| POST | `/po/:slug/submit` | `purchase:po:<category>:order` | 200 `ResponsePurchaseOrderSchema`; `PENDING_APPROVAL`, or `ORDERED` when the flag is off | see the error table | changed (planned) |
+| POST | `/po/:slug/submit` | `purchase:po:<category>:order`; with the flag off also `purchase:po:<category>:publish` (service, BR16) | 200 `ResponsePurchaseOrderSchema`; `PENDING_APPROVAL`, or `ORDERED` when the flag is off | see the error table | changed (planned) |
 | POST | `/po/:slug/approve` | `purchase:po:<category>:approve` | 200 `ResponsePurchaseOrderSchema`, `ORDERED` | see the error table | changed (planned) |
 | PATCH | `/po/:slug/amend` | `purchase:po:<category>:amend` (was `order`) | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
 | POST | `/po` (draft create) | `purchase:po:<category>:write` | 201 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
@@ -44,6 +44,7 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | submit, approve | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | No valid rate snapshot | existing |
 | approve | 403 | `PURCHASE_APPROVAL_HIERARCHY` | Hierarchy BR1 refuses | existing |
 | approve | 403 | `FORBIDDEN` | Approver created or submitted the PO (SoD) | existing |
+| submit | 403 | `FORBIDDEN` | Flag off and no `purchase:po:<category>:publish` (BR16) | planned |
 | amend | 403 | `FORBIDDEN` | No `purchase:po:<category>:amend` (BR7) | planned |
 | amend | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge in the result (BR14) | planned |
 | amend | 409 | `STALE_PURCHASE_ORDER_VERSION` | Version differs | existing |
@@ -94,7 +95,7 @@ The service returns `{ data, replayed }`; the controller writes the activity log
 `replayed` is `false` (pattern: `candidates.service.ts:86-104`, `candidates.controller.ts:42-45`). The bulk handler writes one entry with the list of
 approved WO ids.
 
-Permission registry: add `fragranceAmend`, `importAmend`, `localAmend` to
+Permission registry: add `fragrancePublish`, `importPublish`, `localPublish` ("Terbitkan PO tanpa approval …") and `fragranceAmend`, `importAmend`, `localAmend` to
 `packages/shared/src/rbac/permissions.ts` with Indonesian descriptions ("Ubah PO terbit …"). Change the three `*Order` descriptions from
 "Order, amend, dan cancel …" to "Order dan cancel …" (`permissions.ts:125,135,145`).
 

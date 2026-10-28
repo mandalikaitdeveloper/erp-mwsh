@@ -52,6 +52,7 @@ new amend key can change it after.
 | Planner / approver | Approve one WO or many WOs | `purchase:po:<category>:candidate-approve` | RM bucket of the category | planned |
 | Purchasing staff | Create, edit, submit (= publish when the PO approval is off) a PO | `purchase:po:<category>:write`, `purchase:po:<category>:order` | category | implemented; gate planned |
 | Approver | Approve or request a correction of a PO | `purchase:po:<category>:approve` | hierarchy BR1 in [../README.md](../README.md) | implemented; hidden when off |
+| Publisher | Submit a PO when the PO approval is off (publish without approval) | `purchase:po:<category>:publish` (new) and `purchase:po:<category>:order` | category | planned |
 | PO editor | Amend a published PO ("Ubah PO") | `purchase:po:<category>:amend` (new) | category | planned |
 | Purchasing staff | Cancel the remainder | `purchase:po:<category>:order` | category | implemented, unchanged |
 
@@ -88,6 +89,7 @@ Out of scope:
 | BR13 | Submit and approve need an `idempotency_key` (UUID). Scope is the PO and the action; the key, the request hash, and the PO are stored in the same transaction as the status change. A replay returns the stored first response, also after later PO changes; another payload with the same key returns 409 `IDEMPOTENCY_CONFLICT`. | service + unique constraint | planned |
 | BR14 | Amend accepts `no_additional_charges` and `vat_exempt` with the charges, and applies them in the same transaction; BR11 is checked on the result. An amend that adds a charge and leaves its flag `true` is refused with 422. | service | planned |
 | BR15 | Deploy 1 is stop-start (no old API instance serves while a new one does) and keeps the flag `true`. The flag turns `false` only in a later deploy. | runbook (data.md) | planned |
+| BR16 | With the flag off, submit needs `purchase:po:<category>:publish` in addition to the route key `order`; without it, 403 `FORBIDDEN` and the PO stays DRAFT. With the flag on, `publish` is not checked. The migration grants `publish` to each Role with `order` (user decision 2026-10-28). | service | planned |
 | BR12 | Every writer that changes a WO allocation on an existing PO (replace, delete, remainder cancel, submit, approve) locks the affected WO rows `FOR UPDATE` in id order after the PO row lock. Draft create locks the WO rows before it inserts the new PO (SOP D14). | service | planned |
 | BR10 | The PO header `expected_delivery_date` is required at submit. A line date stays optional and overrides the header for that line. | service (gate) | planned |
 | BR8 | The migration adds `purchase:po:<category>:amend` to each Role that holds `purchase:po:<category>:order`. User decision 2026-10-28. | data migration | planned |
@@ -112,6 +114,9 @@ Out of scope:
 | AC18 | The submit and approve dialogs make one `idempotency_key` per open, a new key when the payload (`expected_version`) changes, and a new key after a success; a retry after a network error reuses the key. | logic test (hook) |
 | AC19 | Given a `PENDING_APPROVAL` PO that became incomplete (for example its payment terms no longer match), when an eligible approver approves, then 422 `PO_INCOMPLETE`; the PO stays `PENDING_APPROVAL` with no PO number, the approval row stays `PENDING`, and no decision request row exists. | service + route test |
 | AC20 | Route tests for every new or changed path in [api.md](api.md): 401 without a token, 403 without its route permission, the success status, and each `planned` error row of the error table for that path. Paths: the three bulk paths, `GET /po/settings`, submit, approve, amend (403 with `order` only), draft create, draft replace, and financials. | route test |
+| AC21 | With the flag off and no pending PO: the PO detail has no approve or correction control and no "Menunggu persetujuan" step, the sidebar has no approval inbox, and the submit button says "Terbitkan PO". With the flag off and one pending PO: the inbox shows, and an eligible approver sees the approve and correction controls on it. With the flag on: today's screens. | UI test |
+| AC22 | Given the flag off, a Role with `order` but without `publish` submits a complete PO, then 403 and the PO stays DRAFT; with `publish`, it becomes `ORDERED`. With the flag on, `publish` is not needed. | route + service test |
+| AC23 | A submit and an approve by actors with UUID ids store their decision request rows (scope length up to 84). | service test |
 | AC12 | Given an approved WO of 100 and another active PO holding 30, when a line of 70 without a reason is submitted, then the gate passes. | service test |
 | AC8 | Given a Role with `order` but not `amend`, when it calls amend, then 403. | route test |
 | AC11 | Given a `PARTIALLY_RECEIVED` PO and a Role with the amend key, when it amends the price of an open line, then it succeeds. | route test |
@@ -134,7 +139,7 @@ Out of scope:
 
 | Rule | Decision | Reason |
 |---|---|---|
-| S14 (SoD) | With the flag off, the PO has no second person. Accepted by the user (2026-10-28). | Same Position approved WO and PO; the WO approval is the decision. Risk: a submitter can publish price and term choices alone. |
+| S14 (SoD) | With the flag off, the PO has no second person (user decision 2026-10-28). Controls: a dedicated permission key `purchase:po:<category>:publish` (BR16), the completeness gate (BR5), required reasons for quantity and price differences (BR6, existing override rule), and the `SUBMITTED` + `APPROVED` history rows with `auto_published`. No separate reason at publish (user decision 2026-10-28): the other reasons and the history already record it. | Same Position approved WO and PO; the WO approval is the decision. An admin can revoke `publish` without revoking `order`. |
 | D12 | Submit and approve return 409 `PURCHASE_ORDER_INVALID_STATUS` on a wrong status, not 422. | Rule D12; both paths are rewritten here. The web app shows the message; it does not branch on 422 for this case. |
 | H06 | Additive response fields and a new bulk endpoint. Two request changes are breaking: `idempotency_key` is required on submit and approve, and amend needs the new permission key `purchase:po:<category>:amend`. | An old web build can read and save drafts, but cannot submit or approve (400). API and web deploy together (BR15). |
 | D11 | No delete change. | — |
@@ -156,6 +161,7 @@ User decisions 2026-10-28, from the design questions and review r1–r2:
 - BR10: the header delivery date is required at submit.
 - BR2: bulk approval continues per row; it is not all-or-nothing.
 - BR6: the reason is required whenever the line quantity differs from the open WO quantity.
+- BR16: publishing with the flag off needs a new `publish` key; the migration grants it to `order` holders; no separate reason.
 
 ## Open questions
 

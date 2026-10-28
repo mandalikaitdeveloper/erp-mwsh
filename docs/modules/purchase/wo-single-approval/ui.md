@@ -53,6 +53,7 @@ missing key to its form field.
   approve and correction controls for an eligible approver (`viewer_can_decide`, README BR4).
   The approval inbox menu shows only while at least one PO is pending.
 - "Ubah PO" shows only with the `amend` key.
+- "Terbitkan PO" (flag off) shows only with the `publish` key; without it the submit button is hidden and a note says "Anda tidak punya akses menerbitkan PO".
 
 ## List mode
 
