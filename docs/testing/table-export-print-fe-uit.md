@@ -7,3 +7,17 @@ Automated: sidebar role visibility, full filtered scope, selected cross-page/res
 Browser lifecycle: use an existing authenticated local account, inspect sidebar and each retained list, select across pages, compare ALL and SELECTED CSV/print, then inspect responsive layout and print page breaks. No production fixture writes.
 
 Observed browser verification: BLOCKED — Computer Use permissions are not granted. Native Excel/Numbers opening was not observed; CSV parser checks are automated evidence only. No browser E2E claim.
+
+## Forecast RM print host (2026-10-28)
+
+Plan: `docs/plans/2026-10-28-print-popup-low-spec-render.md`. Lesson: L057.
+
+| Case | Steps | Expected | Result |
+| --- | --- | --- | --- |
+| RM-PH-01 | `/forecast/rm`, group FP Local, click "Print PDF" | A new tab `/print-host.html` (no `#` id) shows the report "Rekomendasi FP Local", then the print dialog | Pass, dev app, 2026-10-28 (106 rows) |
+| RM-PH-02 | With the print dialog open, go back to the ERP tab and reload it | The ERP tab responds; the reload finishes; the RM list shows again | Pass, dev app, 2026-10-28 (reload 203 ms) |
+| RM-PH-03 | Cancel the dialog, click "Tutup" in the host tab | The host tab closes | Pass, dev app, 2026-10-28 |
+| RM-PH-04 | Production, after the deploy: run RM-PH-01 | The host page loads and prints (production header policy) | Not run: needs the deploy |
+
+Dev app setup: worktree API on port 3010 with the restored production dump and dummy S3 values
+(L058), web on port 3002 (L053), headed Chrome driven by CDP, login by the user.
