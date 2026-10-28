@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
-import { approvePurchaseOrder, previewPurchaseOrderApproval, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { approvePurchaseOrder, previewPurchaseOrderApproval, requestPurchaseOrderCorrection } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { createDraft, detail, list, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { isApprovalRateStale, resolveApprovalRate } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import app from "../../../app.js";

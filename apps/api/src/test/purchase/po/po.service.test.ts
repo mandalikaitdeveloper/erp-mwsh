@@ -13,6 +13,7 @@ import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../..
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { seedLegacyReceipt } from "../receipt/receipt.fixtures.js";
+import { clearChargeChoices, completeDraftForGate } from "./po-gate.fixture.js";
 import {
     bulkUpsertRawMaterials,
     bulkUpsertSupplierMaterials,
@@ -256,15 +257,21 @@ const publishPurchaseOrder = async (
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { id: persisted.id }, data: { destination_warehouse_id: warehouse.id } });
     }
+    await completeDraftForGate(slug);
     const submitted = await submitPurchaseOrderService(slug, data, actor, email);
-    return approvePurchaseOrderService(
+    const ordered = await approvePurchaseOrderService(
         slug,
         { expected_version: submitted.version, expected_exchange_rate_history_id: null },
         systemActor,
         `${email}.approver`,
     );
+    await clearChargeChoices(slug);
+    return ordered;
 };
-const submitPurchaseOrder = (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => submitPurchaseOrderService(slug, data, actor, email);
+const submitPurchaseOrder = async (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => {
+    await completeDraftForGate(slug);
+    return submitPurchaseOrderService(slug, data, actor, email);
+};
 const approvePurchaseOrder = (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => approvePurchaseOrderService(slug, data, actor, email);
 const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestPurchaseOrderCorrectionService>[1], email: string, actor: RequestUser = systemActor) => requestPurchaseOrderCorrectionService(slug, data, actor, email);
 const amendPurchaseOrder = async (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await amendPurchaseOrderService(slug, data, actor, email)).data;
@@ -2455,8 +2462,9 @@ describe("Purchase Order publication", () => {
     test("rejects ordering an already ordered Purchase Order", async () => {
         const draft = await createDraft(draftPayload(), ACTOR);
         await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        // D12: a wrong status on submit is 409 PURCHASE_ORDER_INVALID_STATUS (was 422).
         await expect(publishPurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR))
-            .rejects.toMatchObject({ statusCode: 422 });
+            .rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_INVALID_STATUS" });
     });
 
     test("rejects ordering when its supplier was soft deleted after drafting", async () => {
@@ -2466,8 +2474,9 @@ describe("Purchase Order publication", () => {
             data: { deleted_at: new Date() },
         });
 
+        // api.md: an inactive supplier moves from 422 VALIDATION_ERROR into the gate (PO_INCOMPLETE).
         await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
-            .rejects.toThrow("Supplier tidak ditemukan atau tidak aktif");
+            .rejects.toMatchObject({ statusCode: 422, code: "PO_INCOMPLETE", details: { missing: ["supplier"] } });
     });
 
     test("rejects ordering when an RM was soft deleted after drafting", async () => {
@@ -2478,7 +2487,7 @@ describe("Purchase Order publication", () => {
         });
 
         await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
-            .rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+            .rejects.toMatchObject({ statusCode: 422, code: "PO_INCOMPLETE" });
     });
 
     test("rejects ordering when an allocated Work Order is no longer approved", async () => {

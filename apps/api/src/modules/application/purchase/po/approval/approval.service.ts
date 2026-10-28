@@ -5,13 +5,40 @@ import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO 
 import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectionInputDTO, type ResponsePurchaseOrderApprovalPreviewDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
-import { BadRequestError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { canDecide, lockDecisionParties } from "../../../../../lib/rbac/approval-hierarchy.js";
 import { DIVISION_TREE, takeSharedLock } from "../../../../../lib/rbac/locks.js";
 import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms } from "../../internal/purchase-order.shared.js";
-import { resolveDetail, assertCommitmentPreconditions, assertPoDateIsNotInClosedMonth, assertFgDestinationItems } from "../po.service.js";
+import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, assertPoDateIsNotInClosedMonth, assertFgDestinationItems, type PublishLockState } from "../po.service.js";
+import { findMissingFields } from "./completeness.utils.js";
+import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
+import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../internal/purchase-order.shared.js";
 import { purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
 import { findMasterRate, isApprovalRateStale, jakartaDay, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
+
+// D12: submit and approve answer a wrong status with 409; preview and correction keep 422.
+const invalidStatus = (message: string): ConflictError => new ConflictError(message, PURCHASE_ORDER_ERROR_CODE.PURCHASE_ORDER_INVALID_STATUS);
+
+/**
+ * Submit and approve, after the status and version checks (flow.md → Completeness gate):
+ * lock step → gate (422 PO_INCOMPLETE) → FG destination → commitment check. One function, so the
+ * flag-on submit, the flag-off submit, and approve cannot drift.
+ */
+async function runPublishChecks(
+    tx: Prisma.TransactionClient,
+    po: LockedPurchaseOrderRow,
+    items: readonly LockedPurchaseOrderItemRow[],
+): Promise<PublishLockState> {
+    const state = await lockPublishResources(tx, po, items);
+    const woOpenQty = woOpenQtyByItem(state.allocations, state.lockedWorkOrders, state.reserved);
+    const missing = findMissingFields(await readCompletenessInput(tx, po, items, { activeRmIds: state.activeRmIds, destination: state.destination, woOpenQty }));
+    if (missing.length > 0) {
+        throw new ValidationError("Purchase Order belum lengkap", { missing }, 422, PURCHASE_ORDER_ERROR_CODE.PO_INCOMPLETE);
+    }
+    await assertFgDestinationItems(tx, po.destination_warehouse_id, items.map((item) => item.rm_id));
+    assertWorkOrderCommitment(state);
+    return state;
+}
 
 const transitionDraftPurchaseOrder = async (
     slug: string,
@@ -24,9 +51,7 @@ const transitionDraftPurchaseOrder = async (
     const resultSlug = await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
-        if (po.status !== "DRAFT") {
-            throw new ValidationError("Hanya draft yang dapat dipublikasikan");
-        }
+        if (po.status !== "DRAFT") throw invalidStatus("Hanya draft yang dapat dipublikasikan");
         if (po.version !== expectedVersion) {
             stalePurchaseOrder();
         }
@@ -34,11 +59,7 @@ const transitionDraftPurchaseOrder = async (
         assertPoDateIsNotInClosedMonth(po.po_date);
 
         const items = await lockPurchaseOrderItems(tx, po.id);
-        if (!po.destination_warehouse_id) {
-            throw new ValidationError("Gudang tujuan wajib dipilih sebelum submit");
-        }
-        await assertFgDestinationItems(tx, po.destination_warehouse_id, items.map((item) => item.rm_id));
-        const allocations = await assertCommitmentPreconditions(tx, po, items);
+        const { allocations } = await runPublishChecks(tx, po, items);
 
         const allocatedByItem = new Map<string, Prisma.Decimal>();
         for (const allocation of allocations) {
@@ -177,7 +198,7 @@ export const approvePurchaseOrder = async (
         await takeSharedLock(tx, DIVISION_TREE);
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
-        if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat disetujui");
+        if (po.status !== "PENDING_APPROVAL") throw invalidStatus("Hanya PO pending approval yang dapat disetujui");
         if (po.version !== body.expected_version) stalePurchaseOrder();
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
         if (!approval) throw new ValidationError("Percobaan persetujuan tidak ditemukan");
@@ -190,7 +211,8 @@ export const approvePurchaseOrder = async (
         }
         await assertDecisionHierarchy(tx, actorEmail, approval.submitted_by);
         const items = await lockPurchaseOrderItems(tx, po.id);
-        await assertCommitmentPreconditions(tx, po, items);
+        // The gate runs again at approve (BR6); approve now also checks the FG destination (api.md).
+        await runPublishChecks(tx, po, items);
         // Lock currency, price and the negotiated draft rate (2026-10-23). The latest master snapshot is
         // stored for comparison only; body.expected_exchange_rate_history_id from older builds is ignored.
         assertPurchaseExchangeRate(po.exchange_rate);

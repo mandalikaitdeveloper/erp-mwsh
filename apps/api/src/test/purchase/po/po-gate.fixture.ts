@@ -1,0 +1,67 @@
+import prisma from "../../../config/prisma.js";
+import * as approvalService from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
+
+// What completeDraftForGate added per PO slug, so clearChargeChoices can restore the legacy shape
+// (no header date, no terms) that suites written before the gate rely on after publish.
+const added = new Map<string, { date: boolean; terms: boolean }>();
+
+/**
+ * Make a DRAFT pass the completeness gate (BR5, BR6, BR10): a header delivery date, the explicit
+ * "no charges" and "non-VAT" choices when the draft has no such charge, one 100% term equal to
+ * the supplier payable, and a reason on WO lines. Suites that test other rules call it before submit.
+ */
+export async function completeDraftForGate(slug: string): Promise<void> {
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({
+        where: { slug },
+        select: { id: true, expected_delivery_date: true, supplier_payable_amount: true, supplier_payable_amount_idr: true, charges: { select: { treatment: true } }, payment_terms: { select: { id: true } } },
+    });
+    added.set(slug, { date: po.expected_delivery_date === null, terms: po.payment_terms.length === 0 });
+    await prisma.purchaseOrder.update({
+        where: { id: po.id },
+        data: {
+            expected_delivery_date: po.expected_delivery_date ?? new Date(Date.now() + 14 * 86_400_000),
+            no_additional_charges: po.charges.length === 0,
+            vat_exempt: !po.charges.some((charge) => charge.treatment === "INPUT_VAT"),
+        },
+    });
+    await prisma.purchaseOrderItem.updateMany({
+        where: { po_id: po.id, manual_reason: null, allocations: { some: {} } },
+        data: { manual_reason: "Fixture: qty beda WO" },
+    });
+    if (po.payment_terms.length === 0) {
+        await prisma.purchaseOrderPaymentTerm.create({
+            data: {
+                slug: `pot-gate-${po.id}`, po_id: po.id, percent_of_total: 100, due_date: new Date(Date.now() + 30 * 86_400_000),
+                amount: po.supplier_payable_amount, amount_idr: po.supplier_payable_amount_idr, sort_order: 1,
+            },
+        });
+    }
+}
+
+/**
+ * After publish: clear the explicit choices (so a later charge does not hit the BR11 trigger) and
+ * remove the date and term that completeDraftForGate added. For suites that test amend, not the gate.
+ */
+export async function clearChargeChoices(slug: string): Promise<void> {
+    const fixture = added.get(slug);
+    await prisma.purchaseOrder.update({
+        where: { slug },
+        data: { no_additional_charges: false, vat_exempt: false, ...(fixture?.date ? { expected_delivery_date: null } : {}) },
+    });
+    if (fixture?.terms) await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug } } });
+    added.delete(slug);
+}
+
+/** Submit after completeDraftForGate; for suites that test other rules than the gate. */
+export const submitCompleteDraft: typeof approvalService.submitPurchaseOrder = async (slug, body, actor, actorEmail) => {
+    await completeDraftForGate(slug);
+    return approvalService.submitPurchaseOrder(slug, body, actor, actorEmail);
+};
+
+/** Approve, then clearChargeChoices. */
+export const approveAndClearChoices: typeof approvalService.approvePurchaseOrder = async (slug, body, actor, actorEmail) => {
+    await approvalService.approvePurchaseOrder(slug, body, actor, actorEmail);
+    await clearChargeChoices(slug);
+    return resolveDetail(slug, actor, false);
+};

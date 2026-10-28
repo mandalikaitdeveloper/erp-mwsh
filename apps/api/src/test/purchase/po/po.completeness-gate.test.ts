@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import { createDraft, detail, resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
+import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import type { RequestUser } from "../../../types/index.js";
+import { completeDraftForGate } from "./po-gate.fixture.js";
+
+// T6: the completeness gate at submit and approve (BR5, BR6, BR10), its error order, and the
+// 409 status code (D12). AC6, AC7, AC12, AC19, AC27, AC35, AC39, AC40, AC42, AB3, AB4.
+
+const RUN = Date.now().toString(36).slice(-6);
+const RM_A = `rm-gta-${RUN}`;
+const RM_B = `rm-gtb-${RUN}`;
+const ACTOR = "gate@test.local";
+const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
+let workOrderId = 0;
+let supplierId = 0;
+
+async function cleanup(): Promise<void> {
+    const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: `GT${RUN}` } }, select: { id: true } });
+    const poIds = pos.map((po) => po.id);
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: [RM_A, RM_B] } } });
+    await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
+    await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: { in: poIds } } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: [RM_A, RM_B] } } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_A, RM_B] } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_A, RM_B] } } });
+    await prisma.supplier.deleteMany({ where: { code: `GT${RUN}` } });
+    await prisma.warehouse.deleteMany({ where: { slug: `gt-${RUN}` } });
+}
+
+beforeEach(async () => {
+    await cleanup();
+    const supplier = await prisma.supplier.create({ data: { code: `GT${RUN}`, slug: `gt-${RUN}`, name: `GT ${RUN}`, source: "LOCAL", currency: "IDR" } });
+    supplierId = supplier.id;
+    for (const id of [RM_A, RM_B]) {
+        await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: id, is_others: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+    }
+    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+    workOrderId = wo.id;
+    await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+});
+afterEach(cleanup);
+
+const woLine = (qty: number, manual = 0, reason?: string) => ({
+    rm_slug: RM_A, ordered_qty: qty + manual, manual_qty: manual, unit_price: 1000,
+    ...(reason ? { manual_reason: reason } : {}),
+    allocations: [{ work_order_id: workOrderId, allocated_qty: qty }],
+});
+const draftOf = (items: unknown[], withWarehouse = true) => createDraft({
+    supplier_slug: `gt-${RUN}`, po_date: new Date(), items: items as never,
+    ...(withWarehouse ? { destination_warehouse_slug: `gt-${RUN}` } : {}),
+}, system, undefined, ACTOR);
+const submit = (slug: string, version = 1) => submitPurchaseOrder(slug, { expected_version: version }, system, "submitter@test.local");
+const missingOf = async (call: Promise<unknown>): Promise<string[]> => {
+    const error = await call.then(() => null, (caught: unknown) => caught as { code?: string; statusCode?: number; details?: { missing?: string[] } });
+    expect(error).toMatchObject({ statusCode: 422, code: "PO_INCOMPLETE" });
+    return error?.details?.missing ?? [];
+};
+
+describe("completeness gate at submit", () => {
+    test("AC6: no payment term and no delivery date are listed; nothing changes", async () => {
+        const draft = await draftOf([woLine(100)]);
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { no_additional_charges: true, vat_exempt: true } });
+
+        const missing = await missingOf(submit(draft.slug));
+
+        expect(missing).toEqual(["expected_delivery_date", "payment_terms"]);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).status).toBe("DRAFT");
+    });
+
+    test("AC27: inactive supplier, missing warehouse, and no term come back in one 422", async () => {
+        const draft = await draftOf([woLine(100)], false);
+        await completeDraftForGate(draft.slug);
+        await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug: draft.slug } } });
+        await prisma.supplier.update({ where: { id: supplierId }, data: { deleted_at: new Date() } });
+
+        const missing = await missingOf(submit(draft.slug));
+
+        expect(missing).toEqual(["supplier", "destination_warehouse", "payment_terms"]);
+    });
+
+    test("AC7 / AB4: 120 or 80 against an open WO of 100 needs manual_reason; the draft itself saves", async () => {
+        for (const line of [() => woLine(100, 20), () => woLine(80)]) {
+            const draft = await draftOf([line()]);
+            await completeDraftForGate(draft.slug);
+            // The fixture fills WO-line reasons for other suites; this test needs the line without one.
+            await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { manual_reason: null } });
+            const slug = (await detail(draft.slug, system)).items?.[0]?.slug;
+
+            expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].manual_reason`]);
+            await cleanup();
+            await prisma.supplier.create({ data: { code: `GT${RUN}`, slug: `gt-${RUN}`, name: `GT ${RUN}`, source: "LOCAL", currency: "IDR" } }).then(async (supplier) => {
+                supplierId = supplier.id;
+                await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: RM_A, name: RM_A, is_others: false } });
+                await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+                workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
+                await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+            });
+        }
+    });
+
+    test("AC7 / AC12: 100 of 100 passes; 70 with 30 held by another active PO passes", async () => {
+        const full = await draftOf([woLine(100)]);
+        await completeDraftForGate(full.slug);
+        expect((await submit(full.slug)).status).toBe("PENDING_APPROVAL");
+        // The other PO holds 30 and sits in an earlier month (one active line per RM per month).
+        await prisma.pOWorkOrderAllocation.updateMany({ where: { po_item: { po: { slug: full.slug } } }, data: { allocated_qty: 30 } });
+        await prisma.purchaseOrder.update({ where: { slug: full.slug }, data: { po_date: new Date(Date.now() - 40 * 86_400_000) } });
+
+        const rest = await draftOf([woLine(70)]);
+        await completeDraftForGate(rest.slug);
+
+        expect((await submit(rest.slug)).status).toBe("PENDING_APPROVAL");
+    });
+
+    test("AC39: a deactivated RM is listed as items[<slug>].rm", async () => {
+        const draft = await draftOf([{ rm_slug: RM_B, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] }]);
+        await completeDraftForGate(draft.slug);
+        await prisma.rawMaterial.update({ where: { id: RM_B }, data: { deleted_at: new Date() } });
+        const slug = (await detail(draft.slug, system)).items?.[0]?.slug;
+
+        expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].rm`]);
+    });
+
+    test("AC40: a destination warehouse in trash is listed", async () => {
+        const draft = await draftOf([woLine(100)]);
+        await completeDraftForGate(draft.slug);
+        await prisma.warehouse.update({ where: { slug: `gt-${RUN}` }, data: { deleted_at: new Date() } });
+
+        expect(await missingOf(submit(draft.slug))).toEqual(["destination_warehouse"]);
+    });
+
+    test("D12: a wrong status is 409 PURCHASE_ORDER_INVALID_STATUS", async () => {
+        const draft = await draftOf([woLine(100)]);
+        await completeDraftForGate(draft.slug);
+        await submit(draft.slug);
+
+        await expect(submit(draft.slug, 2)).rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_INVALID_STATUS" });
+        await expect(approvePurchaseOrder(draft.slug, { expected_version: 1 }, system, "approver@test.local"))
+            .rejects.toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION" });
+    });
+
+    test("BR1: an allocation over the WO quantity stays 409 WORK_ORDER_ALLOCATION_OVERFLOW after the gate", async () => {
+        const draft = await draftOf([woLine(100)]);
+        await completeDraftForGate(draft.slug);
+        await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { quantity: 50 } });
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { manual_reason: "WO turun" } });
+
+        await expect(submit(draft.slug)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
+    });
+});
+
+describe("resolveDetail with a transaction client", () => {
+    test("returns the uncommitted state inside the transaction", async () => {
+        const draft = await draftOf([woLine(100)]);
+
+        const inside = await prisma.$transaction(async (tx) => {
+            await tx.purchaseOrder.update({ where: { slug: draft.slug }, data: { notes: "uncommitted" } });
+            return resolveDetail(draft.slug, system, false, tx);
+        });
+
+        expect(inside.notes).toBe("uncommitted");
+    });
+});
+
+describe("completeness gate at approve", () => {
+    test("AC19: a pending PO that became incomplete stays pending with its approval row PENDING", async () => {
+        const draft = await draftOf([woLine(100)]);
+        await completeDraftForGate(draft.slug);
+        const submitted = await submit(draft.slug);
+        await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug: draft.slug } } });
+
+        expect(await missingOf(approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, "approver@test.local"))).toEqual(["payment_terms"]);
+
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, include: { approvals: true } });
+        expect(po.status).toBe("PENDING_APPROVAL");
+        expect(po.po_number).toBeNull();
+        expect(po.approvals.map((row) => row.decision)).toEqual(["PENDING"]);
+    });
+
+    test("D12: approve of a DRAFT is 409 PURCHASE_ORDER_INVALID_STATUS", async () => {
+        const draft = await draftOf([woLine(100)]);
+
+        await expect(approvePurchaseOrder(draft.slug, { expected_version: 1 }, system, "approver@test.local"))
+            .rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_INVALID_STATUS" });
+    });
+});

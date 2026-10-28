@@ -3,7 +3,8 @@ import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { cancelPurchaseOrder, createDraft, detail, list, listApprovals, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { deleteDraft } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
-import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { approvePurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -102,6 +103,8 @@ describe("N3 initial response fields", () => {
     test("list and the approvals inbox return null for the detail-only fields", async () => {
         const draft = await createDraft(manualDraft(), system, undefined, ACTOR);
         await submitPurchaseOrder(draft.slug, { expected_version: 1 }, system, "submitter@test.local");
+        // Other suites leave pending POs; keep this one first in the inbox order.
+        await prisma.purchaseApproval.updateMany({ where: { purchase_order: { slug: draft.slug } }, data: { submitted_at: new Date(Date.now() + 86_400_000) } });
 
         // The inbox hides POs that the caller created or submitted (SoD), so a third party reads it.
         const approver: RequestUser = { ...system, email: "approver@test.local" };
@@ -111,8 +114,9 @@ describe("N3 initial response fields", () => {
         expect(inbox).toBeDefined();
 
         for (const row of [listed, inbox]) {
+            // The gate fixture set both explicit choices before submit.
             expect(row).toMatchObject({
-                no_additional_charges: false, vat_exempt: false, published_without_approval: false,
+                no_additional_charges: true, vat_exempt: true, published_without_approval: false,
                 completeness_missing: null, item_extras: null, amend_choice_changes: null,
             });
         }

@@ -5,6 +5,7 @@ import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
+import { completeDraftForGate } from "./po-gate.fixture.js";
 import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
@@ -36,6 +37,11 @@ const SUP_PREFIX = "PO-ROUTE-";
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+// Lifecycle tests here cover other rules than the gate: complete the draft before POST /submit.
+const submitRequest = async (path: string, init: RequestInit): Promise<Response> => {
+    await completeDraftForGate(path.split("/").at(-2) ?? "");
+    return app.request(path, init);
+};
 
 const PurchaseOrderListEnvelopeSchema = z.object({
     status: z.literal("success"),
@@ -536,7 +542,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("request-correction endpoint rejects the PO creator and submitter", async () => {
         const draft = await createDraft();
-        const submitted = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const submitted = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
             body: JSON.stringify({ expected_version: draft.version }),
@@ -572,7 +578,7 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(PurchaseOrderListEnvelopeSchema.safeParse(await listRes.json()).success).toBe(true);
 
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
-        const orderRes = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const orderRes = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
             body: JSON.stringify({ expected_version: draft.version }),
@@ -624,7 +630,7 @@ describe("purchase PO HTTP lifecycle", () => {
             payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
         });
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId, expected_delivery_date: new Date("2026-09-20T00:00:00.000Z") } });
-        const order = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const order = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST", headers: json(orderToken), body: JSON.stringify({ expected_version: draft.version }),
         });
         expect(order.status).toBe(200);
@@ -698,7 +704,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("Local write permission cannot submit", async () => {
         const draft = await createDraft();
-        const res = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const res = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(createToken),
             body: JSON.stringify({ expected_version: draft.version }),
@@ -860,7 +866,7 @@ describe("purchase PO boundary and domain errors", () => {
         });
         const draft = (await create.json()).data;
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
-        const order = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const order = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
             body: JSON.stringify({ expected_version: draft.version }),
