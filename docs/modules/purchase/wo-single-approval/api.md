@@ -16,7 +16,8 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 | GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `ResponsePurchaseSettingsSchema` (`purchase/po/settings.schema.ts`, planned): `po_approval_enabled` | 401 `UNAUTHORIZED`, 403 `FORBIDDEN` | planned |
 
 Request and response changes of the changed endpoints. Only new fields are listed; every
-other field and every existing error stays as the code has it today.
+other field stays as the code has it today. Every existing error stays too, with one exception:
+a wrong status on submit and approve changes from 422 to 409 (see the error table, D12).
 
 | Endpoint | Request schema (`@erp/shared`) | New request fields | Response change |
 |---|---|---|---|
