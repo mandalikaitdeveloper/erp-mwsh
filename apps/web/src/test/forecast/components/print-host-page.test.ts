@@ -1,0 +1,139 @@
+import { readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeBroadcastChannel } from "./broadcast-channel.fixtures";
+
+// Plan 2026-10-28-print-popup-low-spec-render N2: the static host that the ERP tab opens with noopener.
+const hostHtml = readFileSync(new URL("../../../../public/print-host.html", import.meta.url), "utf8");
+const JOB = "0b7c5e1a-3f4d-4c2b-9a8e-1d2f3a4b5c6d";
+
+function openHost(jobId = JOB) {
+    const calls = { open: vi.fn(), write: vi.fn(), close: vi.fn(), closeTab: vi.fn() };
+    const dom = new JSDOM(hostHtml, {
+        url: `https://erp.test/print-host.html#${jobId}`,
+        runScripts: "dangerously",
+        beforeParse(window) {
+            Object.assign(window, { BroadcastChannel: FakeBroadcastChannel, setTimeout, clearTimeout, close: calls.closeTab });
+            Object.assign(window.document, { open: calls.open, write: calls.write, close: calls.close });
+        },
+    });
+    const status = () => dom.window.document.getElementById("status")?.textContent;
+    return { dom, calls, status };
+}
+
+function erpPeer(jobId = JOB) {
+    return new FakeBroadcastChannel(`erp-print:${jobId}`);
+}
+
+describe("print host page", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        FakeBroadcastChannel.reset();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("shows the waiting text and announces ready on its own job channel", async () => {
+        const peer = erpPeer();
+        const received: unknown[] = [];
+        peer.onmessage = (event) => received.push(event.data);
+        const host = openHost();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.status()).toBe("Menyiapkan laporan…");
+        expect(host.dom.window.document.title).toBe("Menyiapkan laporan…");
+        expect(received).toEqual([{ type: "ready" }]);
+    });
+
+    it("writes the first valid report once after ack and drops the job id from the URL", async () => {
+        const peer = erpPeer();
+        const host = openHost();
+        await vi.advanceTimersByTimeAsync(0);
+        peer.postMessage({ type: "ack" });
+        peer.postMessage({ type: "report", html: "<p>Rekomendasi</p>" });
+        peer.postMessage({ type: "report", html: "<p>Second</p>" });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.calls.open).toHaveBeenCalledOnce();
+        expect(host.calls.write.mock.calls).toEqual([["<p>Rekomendasi</p>"]]);
+        expect(host.calls.close).toHaveBeenCalledOnce();
+        expect(host.dom.window.location.href).toBe("https://erp.test/print-host.html");
+        expect(FakeBroadcastChannel.channels.find((channel) => channel !== peer)?.closed).toBe(true);
+    });
+
+    it("ignores a report before ack, a report without string html, and other message types", async () => {
+        const peer = erpPeer();
+        const host = openHost();
+        await vi.advanceTimersByTimeAsync(0);
+        peer.postMessage({ type: "report", html: "<p>Too early</p>" });
+        peer.postMessage({ type: "ack" });
+        peer.postMessage({ type: "report", html: 5 });
+        peer.postMessage({ type: "unknown", html: "<p>x</p>" });
+        peer.postMessage("report");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.calls.write).not.toHaveBeenCalled();
+        expect(host.status()).toBe("Menyiapkan laporan…");
+    });
+
+    it("closes the tab on fail without writing", async () => {
+        const peer = erpPeer();
+        const host = openHost();
+        await vi.advanceTimersByTimeAsync(0);
+        peer.postMessage({ type: "ack" });
+        peer.postMessage({ type: "fail" });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.calls.closeTab).toHaveBeenCalledOnce();
+        expect(host.calls.write).not.toHaveBeenCalled();
+    });
+
+    it("expires without ack after 5 s, also after an early report, and ignores a later report", async () => {
+        const peer = erpPeer();
+        const host = openHost();
+        await vi.advanceTimersByTimeAsync(0);
+        peer.postMessage({ type: "report", html: "<p>Too early</p>" });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(host.status()).toBe("Tab ERP tidak merespons. Tutup tab ini lalu coba lagi.");
+        peer.postMessage({ type: "ack" });
+        peer.postMessage({ type: "report", html: "<p>Late</p>" });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.calls.write).not.toHaveBeenCalled();
+    });
+
+    it("sends expired 90 s after ack and a report at 95 s changes nothing", async () => {
+        const peer = erpPeer();
+        const received: unknown[] = [];
+        peer.onmessage = (event) => received.push(event.data);
+        const host = openHost();
+        await vi.advanceTimersByTimeAsync(0);
+        peer.postMessage({ type: "ack" });
+        await vi.advanceTimersByTimeAsync(89_999);
+        expect(received).toEqual([{ type: "ready" }]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(received).toEqual([{ type: "ready" }, { type: "expired" }]);
+        expect(host.status()).toBe("Waktu menyiapkan laporan habis. Tutup tab ini lalu coba lagi.");
+        await vi.advanceTimersByTimeAsync(5_000);
+        peer.postMessage({ type: "report", html: "<p>Late</p>" });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.calls.write).not.toHaveBeenCalled();
+    });
+
+    it("keeps two jobs apart", async () => {
+        const otherJob = "9f8e7d6c-5b4a-4321-8fed-cba987654321";
+        const peer = erpPeer();
+        const first = openHost();
+        const second = openHost(otherJob);
+        await vi.advanceTimersByTimeAsync(0);
+        peer.postMessage({ type: "ack" });
+        peer.postMessage({ type: "report", html: "<p>First job</p>" });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(first.calls.write.mock.calls).toEqual([["<p>First job</p>"]]);
+        expect(second.calls.write).not.toHaveBeenCalled();
+        expect(second.status()).toBe("Menyiapkan laporan…");
+    });
+
+    it("refuses a URL without a valid job id", async () => {
+        const host = openHost("not-a-job");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.status()).toBe("Laporan tidak dapat dimuat. Tutup tab ini lalu coba lagi.");
+        expect(FakeBroadcastChannel.channels).toEqual([]);
+    });
+});
