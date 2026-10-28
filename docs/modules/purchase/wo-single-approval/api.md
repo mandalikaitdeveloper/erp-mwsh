@@ -46,7 +46,9 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | amend | 403 | `FORBIDDEN` | No `purchase:po:<category>:amend` (BR7) | planned |
 | amend | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge in the result (BR14) | planned |
 | amend | 409 | `STALE_PURCHASE_ORDER_VERSION` | Version differs | existing |
-| amend | 400 | `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_PAYMENT_TERMS_REQUIRED`, `PAYMENT_TERM_HAS_DOCUMENTS` | Legacy amend rules (`docs/App/purchase/business-flow.md` §6) | existing |
+| amend | 400 | `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_PAYMENT_TERMS_REQUIRED`, `PAYMENT_TERM_HAS_DOCUMENTS` | Legacy amend rules (`docs/App/purchase/business-flow.md` §6, `po/amend/amend.service.ts`) | existing |
+| amend | 400 | `PAID_PAYMENT_TERM_LOCKED`, `PAID_PAYMENT_TERM_AMOUNT_LOCKED`, `AMEND_TOTAL_BELOW_PAID`, `PAYMENT_TERMS_TOTAL_MISMATCH`, `PAYMENT_TERMS_EXCEED_TOTAL` | Paid-term and term-total rules (`po/amend/amend.utils.ts:49-82`) | existing |
+| amend | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | No valid rate snapshot for a currency or rate change (`po/amend/amend.service.ts:63-69`) | existing |
 | amend | 409 | `PURCHASE_EXCHANGE_RATE_CHANGED` | Previewed rate snapshot changed | existing |
 | amend | 422 | `VALIDATION_ERROR` | Wrong status, term sum, or price rules | existing |
 | draft create, replace, financials | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge (BR11) | planned |
@@ -86,7 +88,9 @@ draft, but it cannot publish: it sends no `idempotency_key`, so submit and appro
 Deploy the API and the web app together (README BR15).
 
 Each POST/PATCH handler writes the activity log for a new effect. A replay of submit or approve
-writes no activity log, no change row, and no decision request row; it returns the stored response. The bulk handler writes one entry with the list of
+writes no activity log, no change row, and no decision request row; it returns the stored response.
+The service returns `{ data, replayed }`; the controller writes the activity log only when
+`replayed` is `false` (pattern: `candidates.service.ts:86-104`, `candidates.controller.ts:42-45`). The bulk handler writes one entry with the list of
 approved WO ids.
 
 Permission registry: add `fragranceAmend`, `importAmend`, `localAmend` to
