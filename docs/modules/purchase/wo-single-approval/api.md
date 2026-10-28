@@ -4,7 +4,7 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 
 | Method | Path | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|
-| POST | `/po/candidates/fragrance/work-order/approve-bulk` | `purchase:po:fragrance:candidate-approve` | 200 results per row | 400 schema (1–100 rows), 401, 403; per row: `STALE_RM_WORK_ORDER`, `RM_PERIOD_FINALIZED`, 403 scope, 404 | planned |
+| POST | `/po/candidates/fragrance/work-order/approve-bulk` | `purchase:po:fragrance:candidate-approve` | 200 results per row | 400 schema (1–100 rows, duplicate id), 401, 403 without the key; per row: the `code` table below | planned |
 | POST | `/po/candidates/general/local/work-order/approve-bulk` | `purchase:po:local:candidate-approve` | same | same | planned |
 | POST | `/po/candidates/general/import/work-order/approve-bulk` | `purchase:po:import:candidate-approve` | same | same | planned |
 | POST | `/po/:slug/submit` | `purchase:po:<category>:order` | 200; `ORDERED` when the flag is off | + 422 `PO_INCOMPLETE` with `details.missing[]` | changed (planned) |
@@ -21,7 +21,16 @@ Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`
   in the order of the request. Each result has `work_order_id`, `status` (`APPROVED` | `FAILED`),
   `code` and `message` (null when approved), and `work_order` (the single-row
   `ResponsePurchaseRmCandidateWorkOrderSchema`, null when failed).
-- The call returns 200 when at least the schema passed, also when every row failed.
+- The call returns 200 when the schema passed, also when every row failed.
+- `code` is an enum in `@erp/shared` (`PurchaseRmCandidateBulkApproveCode`):
+
+| Condition (order of checks, flow.md) | `code` | `message` (UI text) |
+|---|---|---|
+| WO id does not exist | `NOT_FOUND` | "Work Order tidak ditemukan" |
+| RM deleted, or not in the route category | `NOT_IN_SCOPE` | "Work Order bukan kategori ini" |
+| Period finalized | `RM_PERIOD_FINALIZED` | "Periode sudah di-finalize, reopen dulu" |
+| Version differs, or changed by a concurrent call | `STALE_RM_WORK_ORDER` | "Work Order berubah. Muat ulang sebelum approve" |
+| Status is not DRAFT | `NOT_DRAFT` | "Work Order harus DRAFT untuk di-approve" |
 
 Compatibility (H06): the two booleans are optional in the request and always present in the
 response. A client that does not send them saves `false`; the gate then asks for the choice at
@@ -32,6 +41,7 @@ Each POST/PATCH handler writes the activity log. The bulk handler writes one ent
 approved WO ids.
 
 Permission registry: add `fragranceAmend`, `importAmend`, `localAmend` to
-`packages/shared/src/rbac/permissions.ts` with Indonesian descriptions ("Ubah PO terbit …").
+`packages/shared/src/rbac/permissions.ts` with Indonesian descriptions ("Ubah PO terbit …"). Change the three `*Order` descriptions from
+"Order, amend, dan cancel …" to "Order dan cancel …" (`permissions.ts:125,135,145`).
 
 Postman: add the bulk endpoints and `GET /po/settings` under Purchase → PO.

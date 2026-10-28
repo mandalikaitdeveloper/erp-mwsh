@@ -79,11 +79,12 @@ Out of scope:
 |---|---|---|---|
 | BR1 | The WO approval is the quantity decision. A PO allocation still needs an APPROVED WO and cannot pass its quantity. | service (existing guard) | implemented |
 | BR2 | Bulk approve takes 1–100 rows of one category, each with `work_order_id` and `expected_version`. Each row is checked with the single-row rules, in one set-based pass. A failed row is not written and does not stop the others; the response lists the result per row. | service | planned |
-| BR3 | When `PURCHASE_PO_APPROVAL_ENABLED=false`, submit runs the gate (BR5), then the approve path in the same transaction: snapshots, rate lock, PO number, `ORDERED`. The approval row is written as decided by the submitter with the note "approval nonaktif". | service | planned |
+| BR3 | When `PURCHASE_PO_APPROVAL_ENABLED=false`, submit runs the gate (BR5), then the approve path in the same transaction: snapshots, rate lock, PO number, `ORDERED`. The approval row is written with `auto_published = true` and the submitter as decider; the timeline shows "Terbit tanpa approval". | service | planned |
 | BR4 | A PO already in `PENDING_APPROVAL` when the flag turns off stays decidable by an approver, with BR1 of [../README.md](../README.md). Nothing changes it automatically. | service | planned |
 | BR5 | Submit and approve refuse an incomplete PO with 422 `PO_INCOMPLETE` and the list of missing fields. Checks: see [flow.md](flow.md#completeness-gate). | service | planned |
 | BR6 | A line with at least one WO allocation needs `manual_reason` when its `ordered_qty` differs from the open WO quantity: Σ over its WOs of (WO quantity − quantity reserved by other active POs). This covers extra manual quantity (120 of 100) and a partial take (80 of 100). A line with no allocation (source `MANUAL`) keeps today's rule. User decision 2026-10-28. Checked by the completeness gate at submit and approve, not at draft save, so "Tambah ke PO" with a partial quantity keeps working. | service (gate) | planned |
 | BR7 | Amend needs `purchase:po:<category>:amend`. The `order` key no longer allows amend. The amend states do not change: `ORDERED` and `PARTIALLY_RECEIVED`. | route + service | planned |
+| BR11 | `no_additional_charges = true` with any charge row, or `vat_exempt = true` with an `INPUT_VAT` charge, is refused with 422 at draft save and charges-terms edit. | service | planned |
 | BR10 | The PO header `expected_delivery_date` is required at submit. A line date stays optional and overrides the header for that line. | service (gate) | planned |
 | BR8 | The migration adds `purchase:po:<category>:amend` to each Role that holds `purchase:po:<category>:order`. User decision 2026-10-28. | data migration | planned |
 | BR9 | The approval controls, the inbox menu, and the "Menunggu persetujuan" step are hidden when the flag is off and no PO is pending. The API reads the flag; the web app gets it from a read endpoint, never from a `VITE_` variable. | API + UI | planned |
@@ -95,10 +96,13 @@ Out of scope:
 | AC1 | Given 3 selected DRAFT WOs of the local category, when "Approve terpilih" runs, then all 3 become APPROVED and each has an `APPROVED` change row. | service + route test |
 | AC2 | Given 2 selected rows where one has a stale version, then one becomes APPROVED and the other returns `STALE_RM_WORK_ORDER` in its result row. | service test |
 | AC3 | Given a selection with a row of another category bucket, then that row fails with 403 and the others still run. | service test |
-| AC4 | Given the flag off and a complete DRAFT PO, when submit runs, then the PO is `ORDERED` with a PO number, and the timeline shows "approval nonaktif". | service + route test |
+| AC4 | Given the flag off and a complete DRAFT PO, when submit runs, then the PO is `ORDERED` with a PO number, its approval row has `auto_published = true` and `decided_by` = submitter, and the timeline shows "Terbit tanpa approval". | service + route test, UI test |
 | AC5 | Given the flag off and a PO in `PENDING_APPROVAL`, when an eligible approver approves, then it becomes `ORDERED`. | service test |
 | AC6 | Given a DRAFT PO with no payment term and no delivery date, when submit runs, then 422 `PO_INCOMPLETE` lists `payment_terms` and `expected_delivery_date`; nothing changes. | service + route test |
 | AC7 | Given an approved WO of 100 and no other PO, when the PO is submitted with a line of 120 (manual 20) or 80 and no `manual_reason`, then 422 `PO_INCOMPLETE` lists `items[i].manual_reason`; with 100 it passes. The draft save itself succeeds. | service test |
+| AC13 | Given a bulk call with one row for each `code` of [api.md](api.md) and one valid row, then the valid row is `APPROVED` and each other row returns its `code` and `message`. | service test |
+| AC14 | Given `no_additional_charges = true` and one charge row, or `vat_exempt = true` and an `INPUT_VAT` charge, when the draft is saved, then 422; each flag alone with no conflicting charge saves. | service test |
+| AC15 | Given another PO that releases its reservation of the same WO while this PO submits, then the gate and the commitment check use the same locked reservation (held-lock race test). | race test |
 | AC12 | Given an approved WO of 100 and another active PO holding 30, when a line of 70 without a reason is submitted, then the gate passes. | service test |
 | AC8 | Given a Role with `order` but not `amend`, when it calls amend, then 403. | route test |
 | AC11 | Given a `PARTIALLY_RECEIVED` PO and a Role with the amend key, when it amends the price of an open line, then it succeeds. | route test |

@@ -8,7 +8,7 @@ No new model. Source of columns: `apps/api/prisma/schema.prisma`.
 |---|---|---|---|
 | `PurchaseOrder` | Add `no_additional_charges` (bool, default false) | Explicit "tanpa biaya tambahan" for the gate | planned |
 | `PurchaseOrder` | Add `vat_exempt` (bool, default false) | Explicit "non-PPN" for the gate | planned |
-| `PurchaseApproval` | Add `auto_published` (bool, default false) | Marks an approval row written by submit with the flag off | planned |
+| `PurchaseApproval` | Add `auto_published` (bool, default false) | Set `true` only by submit with the flag off ([flow.md](flow.md#submit-with-the-flag-off)); the timeline shows "Terbit tanpa approval" for it | planned |
 | `Role.permissions` | Data migration: append `purchase:po:<category>:amend` where `purchase:po:<category>:order` is held | README BR8 | planned |
 
 `PurchaseOrderItem.manual_reason` already exists. Only its rule changes (README BR6).

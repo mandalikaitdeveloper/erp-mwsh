@@ -19,6 +19,9 @@ flowchart LR
 
 ## PO states
 
+Summary of this change only. The full receipt and reversal transitions are in legacy
+`docs/App/purchase/business-flow.md` §2 and do not change.
+
 ```mermaid
 stateDiagram-v2
   [*] --> DRAFT
@@ -33,7 +36,8 @@ stateDiagram-v2
   ORDERED --> CANCELLED
 ```
 
-The receipt and cancel states do not change. Source: legacy `docs/App/purchase/business-flow.md` §2.
+Receipt and reversal can also move `ORDERED → RECEIVED` and back to `PARTIALLY_RECEIVED`; they
+are not drawn here.
 
 ## Submit with the flag off
 
@@ -44,9 +48,10 @@ sequenceDiagram
   participant DB as Postgres
   U->>S: POST /:slug/submit (expected_version)
   S->>DB: PO row FOR UPDATE, status DRAFT, version
-  S->>S: completeness gate
-  S->>DB: approval row (submitted_by = decided_by = actor, note "approval nonaktif")
-  S->>S: same steps as approve: commitment checks, line snapshots, rate lock
+  S->>DB: commitment checks: WO rows FOR UPDATE (id order), reserved quantity of other POs
+  S->>S: completeness gate, with the same locked WO rows and reserved map
+  S->>DB: approval row (auto_published = true, submitted_by = decided_by = actor)
+  S->>S: same steps as approve: line snapshots, rate lock
   S->>DB: po_number, ORDERED, change row SUBMITTED + APPROVED
   S-->>U: PO detail
 ```
@@ -56,8 +61,15 @@ The approve path and the flag-off submit path call one shared function, so the s
 
 ## Completeness gate
 
-One pure function in the approval feature returns the list of missing fields. Submit and
-approve both call it inside the transaction, after the PO row lock.
+One pure function in the approval feature returns the list of missing fields. Submit (flag on
+and off) and approve call it inside the transaction, after `assertCommitmentPreconditions`
+(`po/po.service.ts:1122-1176`). That function locks the WO rows `FOR UPDATE` and reads the
+reserved quantity of other POs (`:1152`, `:1158`); it returns the reserved map with the
+allocations, and the gate reads only that map. Another PO cannot change a reservation of these
+WOs between the read and the commit, because its writes take the same WO locks (D14).
+
+With the flag on, submit also runs `assertCommitmentPreconditions` before the gate, so BR6 is
+checked at submit and again at approve.
 
 | Field key | Missing when |
 |---|---|
@@ -76,6 +88,11 @@ The two flags are non-null booleans with default `false` on `PurchaseOrder` (see
 [data.md](data.md)). `false` means "no explicit choice". The gate passes `charges` when a charge
 row exists or `no_additional_charges = true`, and `vat` when an `INPUT_VAT` charge exists or
 `vat_exempt = true`. A third state is not needed.
+
+A flag and a charge cannot both be set (README BR11). Draft create, replace, and the charges-terms
+edit refuse with 422 when `no_additional_charges = true` and the request has a charge row, or when
+`vat_exempt = true` and the request has an `INPUT_VAT` charge. The UI turns the switch off when
+the user adds such a charge.
 
 ## Bulk WO approval
 
