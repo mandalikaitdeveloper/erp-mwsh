@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  RequestPurchaseOrderSubmitSchema,
   RequestPurchaseOrderApproveSchema,
   RequestPurchaseOrderCorrectionSchema,
   ResponsePurchaseApprovalCorrectionSchema,
@@ -191,4 +192,17 @@ test("approval preview carries supplier payable and third-party totals", () => {
     subtotal_amount: 100, subtotal_amount_idr: 100, total_amount: 150, total_amount_idr: 150, draft_total_amount_idr: 150 };
   expect(ResponsePurchaseOrderApprovalPreviewSchema.safeParse(base).success).toBe(false);
   expect(ResponsePurchaseOrderApprovalPreviewSchema.parse({ ...base, supplier_payable_amount: 100, supplier_payable_amount_idr: 100, third_party_amount: 50, third_party_amount_idr: 50 }).third_party_amount).toBe(50);
+});
+
+describe("wo-single-approval: submit and approve idempotency (BR13, N7 additive step)", () => {
+  const key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
+
+  test.each([
+    ["submit", RequestPurchaseOrderSubmitSchema],
+    ["approve", RequestPurchaseOrderApproveSchema],
+  ] as const)("%s accepts an optional UUID idempotency_key", (_name, schema) => {
+    expect(schema.parse({ expected_version: 2, idempotency_key: key }).idempotency_key).toBe(key);
+    expect(schema.safeParse({ expected_version: 2 }).success).toBe(true);
+    expect(schema.safeParse({ expected_version: 2, idempotency_key: "not-a-uuid" }).success).toBe(false);
+  });
 });

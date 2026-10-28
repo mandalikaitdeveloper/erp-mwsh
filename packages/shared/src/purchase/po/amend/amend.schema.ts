@@ -44,9 +44,13 @@ export const RequestPurchaseOrderAmendSchema = z.object({
   charges: z.array(PurchaseOrderChargeInputSchema).max(20, "Maksimal 20 biaya tambahan").optional(),
   payment_terms: z.array(AmendPaymentTermSchema).max(20, "Maksimal 20 termin pembayaran")
     .superRefine(uniqueBy((row) => row.slug, "slug", "Identitas termin pembayaran tidak boleh duplikat")).optional(),
+  // No default: an omitted flag keeps its stored value (BR14).
+  no_additional_charges: z.boolean().optional(),
+  vat_exempt: z.boolean().optional(),
 }).strict().superRefine((value, ctx) => {
   const touched = value.expected_delivery_date !== undefined || value.currency !== undefined || value.exchange_rate !== undefined
-    || value.items !== undefined || value.charges !== undefined || value.payment_terms !== undefined;
+    || value.items !== undefined || value.charges !== undefined || value.payment_terms !== undefined
+    || value.no_additional_charges !== undefined || value.vat_exempt !== undefined;
   if (!touched) ctx.addIssue({ code: "custom", path: [], message: "Minimal satu perubahan wajib diisi" });
   if (value.currency !== undefined && value.exchange_rate === undefined && value.expected_exchange_rate_history_id === undefined) {
     ctx.addIssue({ code: "custom", path: ["expected_exchange_rate_history_id"], message: "Snapshot kurs wajib dikirim saat mengganti mata uang" });

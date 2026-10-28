@@ -218,10 +218,37 @@ export const RequestPurchaseOrderSchema = z.object({
     .optional(),
   charges: z.array(PurchaseOrderChargeInputSchema).max(20, "Maksimal 20 biaya tambahan").optional(),
   payment_terms: PurchaseOrderPaymentTermsInputArraySchema.optional(),
+  // Explicit "Tanpa biaya tambahan" and "Non-PPN" choices (BR11). No default: draft create writes
+  // false for an omitted flag, and replace, financials, and amend keep the stored value.
+  no_additional_charges: z.boolean().optional(),
+  vat_exempt: z.boolean().optional(),
 });
 export type RequestPurchaseOrderDTO = z.input<
   typeof RequestPurchaseOrderSchema
 >;
+
+// PATCH /po/:slug/financials: charges, terms, or a flag of a draft; a flag alone is a change.
+export const RequestPurchaseOrderFinancialsSchema = z.object({
+  expected_version: z.number().int().positive(),
+  charges: RequestPurchaseOrderSchema.shape.charges,
+  payment_terms: RequestPurchaseOrderSchema.shape.payment_terms,
+  no_additional_charges: RequestPurchaseOrderSchema.shape.no_additional_charges,
+  vat_exempt: RequestPurchaseOrderSchema.shape.vat_exempt,
+}).strict().refine(
+  (value) => value.charges !== undefined || value.payment_terms !== undefined
+    || value.no_additional_charges !== undefined || value.vat_exempt !== undefined,
+  "Biaya, termin, atau pilihan biaya wajib diisi",
+);
+export type RequestPurchaseOrderFinancialsDTO = z.input<typeof RequestPurchaseOrderFinancialsSchema>;
+
+// Error codes of the PO lifecycle that the web maps to UI text (api.md → errors).
+export const PURCHASE_ORDER_ERROR_CODE = {
+  PO_INCOMPLETE: "PO_INCOMPLETE",
+  PO_CHARGE_CHOICE_CONFLICT: "PO_CHARGE_CHOICE_CONFLICT",
+  IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
+  PURCHASE_ORDER_INVALID_STATUS: "PURCHASE_ORDER_INVALID_STATUS",
+} as const;
+export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
 
 export const RequestPurchaseOrderDeleteSchema = z.object({
   expected_version: z.number().int().positive(),
@@ -540,6 +567,26 @@ export const ResponsePurchaseOrderSchema = z.object({
   // Detail-only (#110): true when the caller may approve or request a correction now
   // (PENDING_APPROVAL, approve key, Position hierarchy, SoD). The decision endpoints still decide.
   viewer_can_decide: z.boolean().optional(),
+  // wo-single-approval (N3). PO level only: the item, approval, and amend-audit schemas are strict,
+  // and a deployed web build parses them. Optional until T18 makes them required (plan N7).
+  no_additional_charges: z.boolean().optional(),
+  vat_exempt: z.boolean().optional(),
+  // True when submit published the PO with the approval flag off (approval row auto_published).
+  published_without_approval: z.boolean().optional(),
+  // Detail-only: missing field keys of the completeness gate (flow.md); null on list and past PENDING_APPROVAL.
+  completeness_missing: z.array(z.string()).nullable().optional(),
+  // Detail-only: keyed by item slug; null on list. wo_open_qty is null for a line with no allocation.
+  item_extras: z.record(z.string(), z.object({
+    manual_reason: z.string().nullable(),
+    wo_open_qty: z.number().nonnegative().nullable(),
+  }).strict()).nullable().optional(),
+  // Detail-only: flag changes of AMENDED rows (BR17); [] when none, null on list.
+  amend_choice_changes: z.array(z.object({
+    change_created_at: zDate,
+    field: z.enum(["no_additional_charges", "vat_exempt"]),
+    before: z.boolean(),
+    after: z.boolean(),
+  }).strict()).nullable().optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema

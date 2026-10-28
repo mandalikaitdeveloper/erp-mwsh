@@ -60,6 +60,41 @@ export const ResponsePurchaseRmCandidateWorkOrderSchema = z.object({
   approved_by: z.string().nullable(), approved_at: zDate.nullable(),
 });
 export type ResponsePurchaseRmCandidateWorkOrderDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSchema>;
+// Bulk WO approval (BR2): month and year come from each WO row, so a row names only the WO.
+export const RequestPurchaseRmCandidateBulkApproveSchema = z.object({
+  rows: z.array(z.object({
+    work_order_id: z.number().int().positive(), expected_version: z.number().int().positive(),
+  }).strict()).min(1, "Pilih minimal 1 Work Order").max(100, "Maksimal 100 Work Order sekali approve")
+    .superRefine((rows, ctx) => {
+      const seen = new Set<number>();
+      rows.forEach((row, index) => {
+        if (seen.has(row.work_order_id)) ctx.addIssue({ code: "custom", path: [index, "work_order_id"], message: "Work Order tidak boleh duplikat" });
+        seen.add(row.work_order_id);
+      });
+    }),
+}).strict();
+export type RequestPurchaseRmCandidateBulkApproveDTO = z.input<typeof RequestPurchaseRmCandidateBulkApproveSchema>;
+// Per-row failure codes, in the order the service checks them (api.md → Bulk contract).
+export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT"] as const;
+export const PurchaseRmCandidateBulkApproveCodeEnumSchema = z.enum(PurchaseRmCandidateBulkApproveCode);
+export type PurchaseRmCandidateBulkApproveCodeEnumDTO =z.infer<typeof PurchaseRmCandidateBulkApproveCodeEnumSchema>;
+const BulkApproveResultSchema = z.discriminatedUnion("status", [
+  z.object({
+    work_order_id: z.number().int().positive(), status: z.literal("APPROVED"),
+    code: z.null(), message: z.null(), work_order: ResponsePurchaseRmCandidateWorkOrderSchema,
+  }).strict(),
+  z.object({
+    work_order_id: z.number().int().positive(), status: z.literal("FAILED"),
+    code: PurchaseRmCandidateBulkApproveCodeEnumSchema, message: z.string(), work_order: z.null(),
+  }).strict(),
+]);
+// 200 whenever the request schema passed, also when every row failed; results follow the request order.
+export const ResponsePurchaseRmCandidateBulkApproveSchema = z.object({
+  approved_count: z.number().int().nonnegative(),
+  failed_count: z.number().int().nonnegative(),
+  results: z.array(BulkApproveResultSchema),
+}).strict();
+export type ResponsePurchaseRmCandidateBulkApproveDTO = z.infer<typeof ResponsePurchaseRmCandidateBulkApproveSchema>;
 export const RequestPurchaseRmCandidateCorrectionSchema = z.object({
   month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
   quantity: Decimal18x2Schema.nullable(), reason: z.string().trim().max(500).nullable().optional(),
