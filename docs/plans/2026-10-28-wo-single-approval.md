@@ -110,8 +110,8 @@ sidebar inbox entry is the only shared screen, owned by `fe` above.
 - Finish: push + draft PR + CI check (CI is billing-blocked; local verify is the evidence)
 - GitHub tracking: `yes`
 - Team mode: `solo` (`docs/team.md`)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `cbf03c09`
+- Fork SHA (track worktrees start here): `cbf03c09`
 - Base commit: `24fbd597`
 - Environment per track (orchestrator O3, 2026-10-28):
 
@@ -145,3 +145,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | PLAN r2 | – | `codex:gpt-6.1-sol` high | `e4510e0c` | `codex exec -s read-only` | 0 | `-plan-r2.md` REVISE (2 medium, 1 low) |
 | PLAN r3 | – | `codex:gpt-6.1-sol` high | `2c47d20c` | `codex exec -s read-only` | 0 | `-plan-r3.md` APPROVED |
 | O3 smoke | – | `claude:opus` 2.1.311, `claude:sonnet` 2.1.311 | `24fbd597` | `claude -p --permission-mode acceptEdits --allowedTools … --max-budget-usd 2` in a throwaway worktree | 0, 0 | both: probe file committed and removed, `pg_isready` and `redis-cli ping` ok; `--model claude-opus-5-5` was rejected ("may not exist"), the aliases pass |
+| BUILD | T1 | `claude:opus` | `eb695f1a` → `b9f058f9` | phase A schema; orchestrator `migrate dev --create-only` (contract DB); phase B `migrate deploy` (dev, test), `migrate status`, `prisma generate`, migration test | 0 | RED 8 fail → GREEN 8 pass (`wo-single-approval.migration.test.ts`); `test:migration` 2 fail in `purchase-index-plans.test.ts`, also failing on the base branch (orchestrator rerun: 12 pass, 2 fail), not caused by this track |
+| BUILD | T2 | `claude:opus` | `b9f058f9` → `cbf03c09` | `bun test src/purchase src/rbac`, shared `gate`, `check:parity`, `turbo typecheck api+web` | 0 | RED 9 fail + 3 errors → GREEN 238/238; orchestrator rerun 238/238. Also wrote `packages/shared/src/rbac/{permission-levels,permission-dependencies}.ts` (registry tests need an entry per new key); accepted, same registry area |
+| CONTRACT LOCK | – | orchestrator | `cbf03c09` | `git merge --ff-only` into `feature/wo-single-approval` | 0 | contract SHA `cbf03c09` |
