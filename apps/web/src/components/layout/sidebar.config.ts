@@ -36,8 +36,9 @@ import {
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
+import { purchaseOrderActiveOn } from "@/features/purchase/po/po-navigation";
 import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
-import type { RmNavigationGroup } from "@/features/forecast/rm/planning-navigation";
+import { type RmNavigationGroup, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
 
 /** Opens /settings (Struktur Organisasi). Same keys as BE READ_ANY (spec §8). */
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [...RBAC_READ_PERMISSIONS];
@@ -52,6 +53,11 @@ export type SidebarItemConfig = {
   badge?: number;
   /** Extra path prefixes that also mark this item active (e.g. sibling tabs). */
   match?: string[];
+  /**
+   * Required when `url` redirects to another path (L060): the item is also active on
+   * `path` when `search` accepts the URL search. `sidebar.redirect-active.test.ts` checks it.
+   */
+  activeOn?: { path: string; search: (search: unknown) => boolean };
   /**
    * Permission gate. The item is hidden unless the user holds this permission
    * (single key) or at least one of them (array). Omit to always show. Applied
@@ -259,18 +265,21 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Fragrance",
             url: "/purchase/draft/fragrance",
+            activeOn: purchaseOrderActiveOn("FRAGRANCE", "draft"),
             icon: FlaskConical,
             perm: PERMISSIONS.purchase.fragranceRead,
           },
           {
             title: "Import",
             url: "/purchase/draft/import",
+            activeOn: purchaseOrderActiveOn("IMPORT", "draft"),
             icon: TruckElectric,
             perm: PERMISSIONS.purchase.importRead,
           },
           {
             title: "Local",
             url: "/purchase/draft/local",
+            activeOn: purchaseOrderActiveOn("LOCAL", "draft"),
             icon: Store,
             perm: PERMISSIONS.purchase.localRead,
           },
@@ -288,18 +297,21 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Fragrance",
             url: "/purchase/po/fragrance",
+            activeOn: purchaseOrderActiveOn("FRAGRANCE", "lifecycle"),
             icon: FlaskConical,
             perm: PERMISSIONS.purchase.fragranceRead,
           },
           {
             title: "Import",
             url: "/purchase/po/import",
+            activeOn: purchaseOrderActiveOn("IMPORT", "lifecycle"),
             icon: TruckElectric,
             perm: PERMISSIONS.purchase.importRead,
           },
           {
             title: "Local",
             url: "/purchase/po/local",
+            activeOn: purchaseOrderActiveOn("LOCAL", "lifecycle"),
             icon: Store,
             perm: PERMISSIONS.purchase.localRead,
           },
@@ -640,6 +652,21 @@ export function isPathActive(pathname: string, target: string) {
   }
 
   return false;
+}
+
+/** True when the location is the redirect target that `activeOn` names. */
+export function isActiveOnTarget(item: SidebarItemConfig, pathname: string, search: unknown): boolean {
+  return item.activeOn !== undefined && pathname === item.activeOn.path && item.activeOn.search(search);
+}
+
+/** Active state of a leaf link: its path (plus `match` and the RM group), or its `activeOn` target. */
+export function isSidebarLeafActive(item: SidebarItemConfig, pathname: string, search: unknown): boolean {
+  if (!item.url) return false;
+  if (isActiveOnTarget(item, pathname, search)) return true;
+  const pathActive =
+    isPathActive(pathname, item.url) ||
+    (item.match?.some((m) => isPathActive(pathname, m)) ?? false);
+  return pathActive && (item.rmPlanningGroup === undefined || rmPlanningGroupActive(search, item.rmPlanningGroup));
 }
 
 /** Predicate supplied by the caller (wraps `usePermissions().hasAny`). */
