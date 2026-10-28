@@ -125,7 +125,7 @@ flowchart LR
 
 Maximum request body: 16 MiB. Maximum SELECTED IDs and emitted rows: 50,000. Recipe counts expanded ingredient rows before loading the full result. Reports count against their effective filtered scope before expensive row materialization, use parameterized SQL arrays or bounded ORM batches, and return a generic conflict if selection is stale or outside that scope. Tied ordering retains a stable identity tie-break. No new schema/index migration is required by this read-only report change; the removed report-only index migration is not part of the final scope.
 
-The frontend opens a print popup synchronously before the async request, clears its opener, guards duplicate requests, escapes report content, and closes failed/empty popups. CSV uses the authenticated blob client and releases object URLs. Existing specialized documents and preparer/signature sections remain the renderers' responsibility.
+The frontend opens a print popup synchronously before the async request, clears its opener, guards duplicate requests, escapes report content, and closes failed/empty popups. The Forecast RM print opens a noopener print host (`/print-host.html`) instead, so its print dialog does not freeze the ERP tab (L057; plan `docs/plans/2026-10-28-print-popup-low-spec-render.md`). CSV uses the authenticated blob client and releases object URLs. Existing specialized documents and preparer/signature sections remain the renderers' responsibility.
 
 ## Errors and verification
 

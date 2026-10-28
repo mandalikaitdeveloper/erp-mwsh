@@ -4,6 +4,7 @@ import { RequestForecastRmReportSchema, type QueryForecastRmDTO } from "@erp/sha
 import * as rmService from "./rm.service";
 import { visibleRmPlanningColumns, renderRmPlanningTableReport } from "./planning-report";
 import { isMasterRmColumn } from "./master-columns";
+import { printTableReportInHost } from "../components/print-host";
 
 type ReportOptions = { scope?: "ALL" | "SELECTED"; query: QueryForecastRmDTO; columnIds: readonly string[]; selectedSlugs: readonly string[]; preparedBy?: PrintReportIdentity };
 export function buildRmPlanningTableReportRequest(options: ReportOptions) {
@@ -17,7 +18,8 @@ export function buildRmPlanningTableReportRequest(options: ReportOptions) {
     });
 }
 export function useActionRmPlanningReport() {
-    const actions = useActionTableReport({ csv: rmService.exportReportCsv, report: rmService.report, filename: "rm-recommendation.csv", render: renderRmPlanningTableReport });
+    // The RM print runs in a noopener host tab, so its print dialog does not freeze the ERP tab.
+    const actions = useActionTableReport({ csv: rmService.exportReportCsv, report: rmService.report, filename: "rm-recommendation.csv", render: renderRmPlanningTableReport, print: printTableReportInHost });
     return {
         exportCsv: (options: ReportOptions) => actions.exportCsvSnapshot(() => buildRmPlanningTableReportRequest(options)),
         printPdf: (options: ReportOptions) => actions.printPdfSnapshot(() => buildRmPlanningTableReportRequest(options), options.preparedBy),

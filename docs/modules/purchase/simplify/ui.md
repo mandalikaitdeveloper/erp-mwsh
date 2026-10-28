@@ -11,7 +11,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 | `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | next action + "⋯" menu (BR5) | implemented |
 | `/purchase/po/approvals` | Persetujuan PO | any approve key | approve, request correction | implemented (label change only) |
 | `/purchase/po/deleted-drafts` | Draf Terhapus | any read key | – | implemented (label change only) |
-| `/purchase/draft/*`, `/purchase/po/{fragrance,import,local}` | Redirect to `/purchase/po?category=…` | – | – | implemented |
+| `/purchase/draft/*`, `/purchase/po/{fragrance,import,local}` | Redirect to `/purchase/po?category=…`. `/purchase/draft/*` opens tab Draf. `/purchase/po/*` opens tab Dipesan, or the lifecycle status the link names | – | – | implemented |
 | `/purchase/discrepancy` | Laporan Selisih Terima | – | – | removed |
 | `/purchase/docs` | Panduan Purchase | – | – | removed |
 | `/purchase/po/create`, `/purchase/po/$slug/edit` | Unlinked create and edit routes | – | – | removed |
@@ -35,6 +35,11 @@ Data master
 
 Status: implemented (link removal only). The menu labels in this tree keep the `main` text; the
 terms table below applies to the Purchase screens, not to the sidebar.
+
+Active state (L060): the six category links redirect, so each declares `activeOn` for `/purchase/po`
+(`features/purchase/po/po-navigation.ts`). The `category` param and the tab half pick one link: Draf
+(any status that is not a lifecycle status) or the lifecycle tabs (`ORDERED`, `PARTIALLY_RECEIVED`,
+`RECEIVED`, `CANCELLED`).
 ## Wireframes
 
 ### List `/purchase/po`

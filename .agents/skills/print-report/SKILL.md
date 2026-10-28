@@ -129,7 +129,8 @@ Copy and adjust. `Files` lists exact paths.
 - [ ] Sort columns come from a `z.enum` and end with a unique tie-break (D05).
 - [ ] The route has `requirePerm`, `bodyLimit`, and `validate("json")` in this order (S01, S06, H02).
 - [ ] The controller writes `logActivity` with scope and column count, never row data (S02).
-- [ ] The popup opens synchronously in the click, then sets `opener = null`.
+- [ ] The popup opens synchronously in the click. A new or changed print uses the noopener print
+      host (`printTableReportInHost`, L057); a legacy popup sets `opener = null`.
 - [ ] Every interpolated value passes through an `escapeHtml` (FS03).
 - [ ] Print CSS is grayscale; screen tokens are not used in print (DS-P01).
 - [ ] Global actions send ALL; selected actions send SELECTED with the selected ids.
@@ -143,6 +144,7 @@ Copy and adjust. `Files` lists exact paths.
 | Print only the current page | Send the effective query; the API returns all rows |
 | Read rows, then check the cap | `count()` first, then `assertReportSize` |
 | Open the popup after `await` | Open it in the click handler; popup blockers block late opens |
+| Script-print a `document.write` popup in the ERP tab's browsing context group (it freezes the ERP tab while the dialog is open) | Print in the noopener host `print-host.html` (`references/frontend.md` → Host flow, L057) |
 | Interpolate a value without escaping | `escapeHtml` on every value, also numbers and labels |
 | Use `bg-primary` or brand colors in print | Grayscale only (DS-P01) |
 | Add a new GET `/export-rows` print path | Use `POST /report/print` (the GET paths are legacy) |

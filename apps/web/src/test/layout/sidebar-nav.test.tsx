@@ -83,3 +83,19 @@ describe("collapsed sidebar navigation", () => {
         await waitFor(() => expect(document.activeElement).toBe(trigger));
     });
 });
+
+describe("purchase navigation after the old category routes redirect to /purchase/po", () => {
+    it.each([
+        [{ category: "IMPORT", status: "DRAFT" }, "/purchase/draft/import"],
+        [{ category: "IMPORT" }, "/purchase/draft/import"],
+        [{ category: "FRAGRANCE", status: "PENDING_APPROVAL" }, "/purchase/draft/fragrance"],
+        [{ category: "IMPORT", status: "ORDERED" }, "/purchase/po/import"],
+        [{ category: "LOCAL", status: "CANCELLED" }, "/purchase/po/local"],
+    ] as const)("marks only the item for %o active", (search, href) => {
+        state.location = { pathname: "/purchase/po", search };
+        state.permissions = [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead];
+        render(<SidebarNav />);
+        const current = screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+        expect(current.map((link) => link.getAttribute("href"))).toEqual([href]);
+    });
+});

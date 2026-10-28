@@ -6,20 +6,23 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { recipeForecastHandoff } from "@/features/forecast/recipe/recipe-search";
-import { rmPlanningNavigation, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
+import { rmPlanningNavigation } from "@/features/forecast/rm/planning-navigation";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
     type SidebarItemConfig,
     SIDEBAR_GROUPS,
     filterSidebarGroups,
+    isActiveOnTarget,
     isPathActive,
+    isSidebarLeafActive,
 } from "./sidebar.config";
 
-function branchIsActive(item: SidebarItemConfig, pathname: string): boolean {
+function branchIsActive(item: SidebarItemConfig, pathname: string, search: unknown): boolean {
     if (item.url && isPathActive(pathname, item.url)) return true;
     if (item.match?.some((m) => isPathActive(pathname, m))) return true;
-    return item.items?.some((child) => branchIsActive(child, pathname)) ?? false;
+    if (isActiveOnTarget(item, pathname, search)) return true;
+    return item.items?.some((child) => branchIsActive(child, pathname, search)) ?? false;
 }
 
 const activeItemClass =
@@ -42,10 +45,7 @@ function LeafItem({
 }) {
     const currentSearch = useRouterState({ select: (state) => state.location.search });
     if (!item.url) return null;
-    const pathActive =
-        isPathActive(pathname, item.url) ||
-        (item.match?.some((m) => isPathActive(pathname, m)) ?? false);
-    const active = pathActive && (item.rmPlanningGroup === undefined || rmPlanningGroupActive(currentSearch, item.rmPlanningGroup));
+    const active = isSidebarLeafActive(item, pathname, currentSearch);
     const Icon = item.icon;
 
     return (
@@ -93,7 +93,8 @@ function BranchItem({
     onNavigate?: () => void;
     collapsed?: boolean;
 }) {
-    const active = branchIsActive(item, pathname);
+    const currentSearch = useRouterState({ select: (state) => state.location.search });
+    const active = branchIsActive(item, pathname, currentSearch);
     const [open, setOpen] = useState(active);
     const [flyoutOpen, setFlyoutOpen] = useState(false);
     const Icon = item.icon;

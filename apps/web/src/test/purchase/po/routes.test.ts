@@ -189,6 +189,25 @@ describe("purchase PO route guards", () => {
         }
     });
 
+    it.each([
+        [FragranceOpenRoute, "FRAGRANCE"],
+        [ImportOpenRoute, "IMPORT"],
+        [LocalOpenRoute, "LOCAL"],
+    ] as const)("old po route %s opens the Dipesan tab when the link has no status (sidebar link)", (route, category) => {
+        try {
+            route.options.beforeLoad?.({ search: {} } as never);
+            expect.fail("Expected redirect");
+        } catch (error) {
+            expect(isRedirect(error)).toBe(true);
+            expect(error).toMatchObject({
+                options: {
+                    to: "/purchase/po",
+                    search: { category, status: "ORDERED" },
+                },
+            });
+        }
+    });
+
     it("keeps the legacy draft index route redirecting to /purchase/po with status DRAFT (AC2)", () => {
         try {
             PurchaseOrderDraftRoute.options.beforeLoad?.({ search: { supplier_slug: "sup-1" } } as never);

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { downloadCsv, printForecast, printForecastOthers, printForecastRm } from "@/features/forecast/components/forecast-print";
+import { downloadCsv, printForecast, printForecastOthers, printForecastRm, renderMaterialForecastPrint, renderRecommendationPrint } from "@/features/forecast/components/forecast-print";
 
 vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
 
@@ -337,4 +337,61 @@ test("FG print keeps one Safety Stock column with its Forecast + Outlet breakdow
         "#", "KODE", "TOTAL SAFETY STOCK",
     ]);
     expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "18 (FC 12 + Toko 6)"]);
+});
+
+// Plan 2026-10-28-print-popup-low-spec-render N1: RM prints call print() only after the report is painted.
+describe("print trigger", () => {
+    const delayedTrigger = 'window.addEventListener("load",()=>setTimeout(()=>window.print(),200));';
+    const headers = [{ value: "Material" }];
+    const rows = [[{ value: "Oil", className: "name" }]];
+    const triggerOf = (html: string): string => html.match(/<script>(.*?)<\/script>/s)?.[1] ?? "";
+
+    function runTrigger(script: string, fonts?: { ready: Promise<unknown> }) {
+        let onLoad = (): void => undefined;
+        const frames: Array<() => void> = [];
+        const page = { addEventListener: (_type: string, listener: () => void) => { onLoad = listener; }, print: vi.fn() };
+        new Function("window", "document", "requestAnimationFrame", script)(page, { fonts }, (frame: () => void) => frames.push(frame));
+        const nextFrame = () => frames.shift()?.();
+        return { page, frames, load: () => onLoad(), nextFrame };
+    }
+
+    test("RM prints use the painted trigger and drop the 200 ms timer", () => {
+        for (const html of [renderMaterialForecastPrint("Master RM", "Sub", headers, rows), renderRecommendationPrint("Rekomendasi FP Local", headers, rows)]) {
+            expect(html).not.toContain(delayedTrigger);
+            expect(triggerOf(html)).toContain("requestAnimationFrame");
+        }
+    });
+
+    test("the RM trigger prints after the fonts and two frames", async () => {
+        let fontsReady = (): void => undefined;
+        const ready = new Promise<void>((resolve) => { fontsReady = resolve; });
+        const host = runTrigger(triggerOf(renderRecommendationPrint("Rekomendasi FP Local", headers, rows)), { ready });
+        host.load();
+        await Promise.resolve();
+        expect(host.frames).toHaveLength(0);
+        fontsReady();
+        await ready;
+        await Promise.resolve();
+        host.nextFrame();
+        expect(host.page.print).not.toHaveBeenCalled();
+        host.nextFrame();
+        expect(host.page.print).toHaveBeenCalledOnce();
+    });
+
+    test("the RM trigger still prints after two frames without document.fonts", () => {
+        const host = runTrigger(triggerOf(renderMaterialForecastPrint("Master RM", "Sub", headers, rows)));
+        host.load();
+        host.nextFrame();
+        expect(host.page.print).not.toHaveBeenCalled();
+        host.nextFrame();
+        expect(host.page.print).toHaveBeenCalledOnce();
+    });
+
+    test("Forecast FG keeps the current trigger", () => {
+        const write = vi.fn();
+        vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write, close: vi.fn() } } as unknown as Window);
+        printForecast([fixture()]);
+        const html = String(write.mock.calls[0]?.[0]);
+        expect(triggerOf(html)).toBe(delayedTrigger);
+    });
 });
