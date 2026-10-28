@@ -6,7 +6,7 @@ Plan: `docs/plans/2026-10-28-print-popup-low-spec-render.md` (N2 protocol, N5 se
 Reviewed range: `191ffc3f..11fc60e2` (T1–T5)
 Findings: none
 Remediation: not needed
-Re-review: no finding to fix; `bun run check:security` → `security-quality: FAIL (0 finding(s), 1 evidence error(s))`
+Re-review: no finding to fix; `bun run check:security` after the evidence commit → `security-quality: PASS (23 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Frontend Security Review — Forecast RM print host
