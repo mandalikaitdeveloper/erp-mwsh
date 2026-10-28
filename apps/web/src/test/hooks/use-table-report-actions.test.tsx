@@ -5,6 +5,7 @@ import { createStore, Provider } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import { errorAtom } from "@/shared/store";
+import type { printTableReport } from "@/lib/utils/table-report";
 const data = { title: "Master", columns: [{ key: "name", label: "Name" }], rows: [{ name: "Example" }], total: 1 };
 afterEach(() => vi.restoreAllMocks());
 function setup() {
@@ -27,6 +28,20 @@ describe("shared report actions", () => {
         expect(popup.opener).toBeNull();
         expect(render).toHaveBeenCalledWith(data, undefined);
         expect(popup.document.write).toHaveBeenCalledWith("specialized");
+    });
+    it("prints through a given printer with the loader, the preparer, and the renderer", async () => {
+        const open = vi.spyOn(window, "open");
+        const print = vi.fn<typeof printTableReport>(async (load) => { await load(); });
+        const report = vi.fn(async (_body: { id: string }) => data);
+        const render = vi.fn(() => "specialized");
+        const preparedBy = { fullName: "Planner", position: "PPIC", division: "Planning" };
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useActionTableReport({ csv: vi.fn(), report, filename: "master.csv", render, print }), { wrapper });
+        await act(async () => { await result.current.printPdf({ id: "first" }, preparedBy); });
+        expect(print).toHaveBeenCalledOnce();
+        expect(print.mock.calls[0]?.slice(1)).toEqual([preparedBy, render]);
+        expect(report.mock.calls.map((call) => call[0])).toEqual([{ id: "first" }]);
+        expect(open).not.toHaveBeenCalled();
     });
     it("serializes CSV and print and exposes errors", async () => {
         let fail = (_error: Error) => {};

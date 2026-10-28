@@ -7,11 +7,13 @@ import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { downloadTableReportCsv, printTableReport } from "@/lib/utils/table-report";
 
-export function useActionTableReport<Request, Response extends ResponseTableReportDTO>({ csv, report, filename, render }: {
+export function useActionTableReport<Request, Response extends ResponseTableReportDTO>({ csv, report, filename, render, print = printTableReport }: {
     csv: (body: Request) => Promise<Blob>;
     report: (body: Request) => Promise<Response>;
     filename: string;
     render?: (report: ResponseTableReportDTO, preparedBy?: PrintReportIdentity) => string;
+    /** Popup printer with the printTableReport contract; the default keeps the about:blank popup. */
+    print?: typeof printTableReport;
 }) {
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
@@ -39,7 +41,7 @@ export function useActionTableReport<Request, Response extends ResponseTableRepo
     });
     const printPdfSnapshot = (snapshot: () => Request, preparedBy?: PrintReportIdentity): Promise<void> => run(() => {
         const body = snapshot();
-        return printTableReport(() => printMutation.mutateAsync(body), preparedBy, render);
+        return print(() => printMutation.mutateAsync(body), preparedBy, render);
     });
     const exportCsv = (body: Request): Promise<void> => exportCsvSnapshot(() => body);
     const printPdf = (body: Request, preparedBy?: PrintReportIdentity): Promise<void> => printPdfSnapshot(() => body, preparedBy);
