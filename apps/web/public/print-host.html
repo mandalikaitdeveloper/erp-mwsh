@@ -52,6 +52,7 @@
                     return;
                 }
                 if (message.type !== "report" || typeof message.html !== "string") return;
+                channel.postMessage({ type: "received" });
                 finish("printed");
                 history.replaceState(null, "", location.pathname);
                 document.open();
@@ -59,6 +60,7 @@
                 document.close();
             };
             timer = setTimeout(function () {
+                channel.postMessage({ type: "expired" });
                 finish("expired", "Tab ERP tidak merespons. Tutup tab ini lalu coba lagi.");
             }, ACK_TIMEOUT_MS);
             channel.postMessage({ type: "ready" });

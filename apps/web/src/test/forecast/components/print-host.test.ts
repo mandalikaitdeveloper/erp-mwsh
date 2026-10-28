@@ -22,10 +22,14 @@ function deferred<T>() {
     return { promise, resolve, reject };
 }
 
-function hostTab() {
+/** Fake host tab; like the real host, it confirms a report with received unless autoReceive is false. */
+function hostTab({ autoReceive = true } = {}) {
     const channel = new FakeBroadcastChannel(`erp-print:${JOB}`);
     const received: unknown[] = [];
-    channel.onmessage = (event) => received.push(event.data);
+    channel.onmessage = (event) => {
+        received.push(event.data);
+        if (autoReceive && typeof event.data === "object" && event.data !== null && "type" in event.data && event.data.type === "report") channel.postMessage({ type: "received" });
+    };
     return { channel, received, ready: () => channel.postMessage({ type: "ready" }) };
 }
 
@@ -120,6 +124,53 @@ describe("printTableReportInHost", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(host.received).toEqual([{ type: "ack" }]);
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+    });
+
+    it("resolves only after the host confirms receipt", async () => {
+        let done = false;
+        const result = printTableReportInHost(async () => report, undefined, render).then(() => { done = true; });
+        const host = hostTab({ autoReceive: false });
+        host.ready();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(done).toBe(false);
+        host.channel.postMessage({ type: "received" });
+        await result;
+        expect(done).toBe(true);
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+    });
+
+    it("rejects when the host expired before the ERP tab handled its ready", async () => {
+        const result = printTableReportInHost(async () => report, undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        const host = hostTab({ autoReceive: false });
+        host.ready();
+        host.channel.postMessage({ type: "expired" });
+        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+        expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
+    });
+
+    it("rejects when the host expires after the report was sent", async () => {
+        const result = printTableReportInHost(async () => report, undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        const host = hostTab({ autoReceive: false });
+        host.ready();
+        await vi.advanceTimersByTimeAsync(0);
+        host.channel.postMessage({ type: "expired" });
+        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+    });
+
+    it("sends fail and rejects when no receipt arrives within 10 s", async () => {
+        const result = printTableReportInHost(async () => report, undefined, render);
+        const settled = result.catch((error: unknown) => error);
+        const host = hostTab({ autoReceive: false });
+        host.ready();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Coba lagi." });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }, { type: "fail" }]);
     });
 
     it("falls back to the current popup without BroadcastChannel", async () => {

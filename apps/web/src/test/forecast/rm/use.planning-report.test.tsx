@@ -13,7 +13,11 @@ const reportData = { title: "RM", columns: [{ key: "rm_name", label: "Material" 
 function hostTab() {
  const channel = new FakeBroadcastChannel(`erp-print:${JOB}`);
  const received: unknown[] = [];
- channel.onmessage = (event) => received.push(event.data);
+ // Like the real host: confirm a report with received.
+ channel.onmessage = (event) => {
+  received.push(event.data);
+  if (typeof event.data === "object" && event.data !== null && "type" in event.data && event.data.type === "report") channel.postMessage({ type: "received" });
+ };
  return { channel, received, ready: () => channel.postMessage({ type: "ready" }) };
 }
 const options = { query: { page: 2, take: 25, start_month: 12, start_year: 2026 }, columnIds: ["rm_name"], selectedSlugs: [] };

@@ -85,11 +85,13 @@ uses it. Protocol: `docs/plans/2026-10-28-print-popup-low-spec-render.md` N2.
    `erp-print:<job id>`, then `window.open("/print-host.html#<job id>", "_blank", "noopener")`.
 2. The static host (`apps/web/public/print-host.html`) shows "Menyiapkan laporan…" and sends
    `ready`. The ERP tab answers `ack`.
-3. The ERP tab sends `report` (the rendered HTML) or `fail`, only after `ready`.
+3. The ERP tab sends `report` (the rendered HTML) or `fail`, only after `ready`. The host answers a
+   report with `received` before it writes it. Only `received` resolves the print; `expired`, or no
+   `received` within 10 s, rejects with "Waktu menyiapkan laporan habis. Coba lagi."
 4. No `ready` within 10 s → "Izinkan pop-up untuk mencetak laporan". `noopener` makes
    `window.open` return `null`, so the missing `ready` is the only blocked-popup signal.
-5. The host gives up without `ack` after 5 s, or without a report 90 s after `ack`; then it sends
-   `expired`. Every end state closes the channel.
+5. The host gives up without `ack` after 5 s, or without a report 90 s after `ack`. At both
+   deadlines it sends `expired`. Every end state closes the channel.
 6. Without `BroadcastChannel` or `crypto.randomUUID`, the helper falls back to `printTableReport`.
 7. A template that the host writes calls `print()` after `document.fonts.ready` and two animation
    frames, so a slow PC paints the report before the dialog (`forecast-print.ts`).

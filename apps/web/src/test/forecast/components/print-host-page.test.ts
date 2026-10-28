@@ -47,9 +47,14 @@ describe("print host page", () => {
         expect(received).toEqual([{ type: "ready" }]);
     });
 
-    it("writes the first valid report once after ack and drops the job id from the URL", async () => {
+    it("confirms receipt before it writes the first valid report once and drops the job id from the URL", async () => {
         const peer = erpPeer();
+        const received: unknown[] = [];
+        peer.onmessage = (event) => received.push(event.data);
         const host = openHost();
+        const hostChannel = FakeBroadcastChannel.channels.find((channel) => channel !== peer);
+        let sentBeforeWrite: unknown[] = [];
+        host.calls.write.mockImplementation(() => { sentBeforeWrite = [...(hostChannel?.sent ?? [])]; });
         await vi.advanceTimersByTimeAsync(0);
         peer.postMessage({ type: "ack" });
         peer.postMessage({ type: "report", html: "<p>Rekomendasi</p>" });
@@ -59,7 +64,9 @@ describe("print host page", () => {
         expect(host.calls.write.mock.calls).toEqual([["<p>Rekomendasi</p>"]]);
         expect(host.calls.close).toHaveBeenCalledOnce();
         expect(host.url.href).toBe("https://erp.test/print-host.html");
-        expect(FakeBroadcastChannel.channels.find((channel) => channel !== peer)?.closed).toBe(true);
+        expect(sentBeforeWrite).toEqual([{ type: "ready" }, { type: "received" }]);
+        expect(received).toEqual([{ type: "ready" }, { type: "received" }]);
+        expect(hostChannel?.closed).toBe(true);
     });
 
     it("ignores a report before ack, a report without string html, and other message types", async () => {
@@ -87,13 +94,16 @@ describe("print host page", () => {
         expect(host.calls.write).not.toHaveBeenCalled();
     });
 
-    it("expires without ack after 5 s, also after an early report, and ignores a later report", async () => {
+    it("sends expired without ack after 5 s, also after an early report, and ignores a later report", async () => {
         const peer = erpPeer();
+        const received: unknown[] = [];
+        peer.onmessage = (event) => received.push(event.data);
         const host = openHost();
         await vi.advanceTimersByTimeAsync(0);
         peer.postMessage({ type: "report", html: "<p>Too early</p>" });
         await vi.advanceTimersByTimeAsync(5_000);
         expect(host.status()).toBe("Tab ERP tidak merespons. Tutup tab ini lalu coba lagi.");
+        expect(received).toEqual([{ type: "ready" }, { type: "expired" }]);
         peer.postMessage({ type: "ack" });
         peer.postMessage({ type: "report", html: "<p>Late</p>" });
         await vi.advanceTimersByTimeAsync(0);

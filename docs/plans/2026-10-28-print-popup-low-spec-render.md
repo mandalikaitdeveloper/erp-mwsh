@@ -103,7 +103,8 @@ Notes (only decisions a skill template cannot show):
     - ERP → host, only after `ready` arrived (review F1): `{ type: "report", html }` when the report
       is rendered, or `{ type: "fail" }` on an empty report or a request error (also an error
       that came before `ready`).
-    - Host → ERP: `{ type: "expired" }`, when the host gives up (below).
+    - Host → ERP: `{ type: "received" }`, before the host writes the report (CODE r1 F1).
+    - Host → ERP: `{ type: "expired" }`, at both host deadlines (below; CODE r1 F1).
   - Host states: `waiting-ack` → `waiting-report` → one terminal state (`printed`, `failed`, or
     `expired`). In a terminal state the host closes its channel, so a later message cannot change
     it (review F7).
@@ -111,8 +112,9 @@ Notes (only decisions a skill template cannot show):
     It ignores every other message. Before the write, it removes the hash with
     `history.replaceState`, then calls `document.open()`. On `fail` it closes the tab.
   - Host deadlines:
-    - No `ack` within 5 s after `ready` → `expired`. The host shows "Tab ERP tidak merespons. Tutup
-      tab ini lalu coba lagi." This covers a host that opened after the ERP tab stopped waiting.
+    - No `ack` within 5 s after `ready` → the host sends `expired`, then shows "Tab ERP tidak
+      merespons. Tutup tab ini lalu coba lagi." This covers a host that opened after the ERP tab
+      stopped waiting, and an ERP tab that was busy for more than 5 s.
     - No `report` and no `fail` within 90 s after `ack` → the host sends `expired`, then shows
       "Waktu menyiapkan laporan habis. Tutup tab ini lalu coba lagi." 90 s is longer than the API
       timeout (60 s); a refresh and a retry in `apiFetch` can still pass it, so `expired` decides.
@@ -121,6 +123,9 @@ Notes (only decisions a skill template cannot show):
       mencetak laporan". A late `ready` gets no `ack`, so that host expires after 5 s.
     - `expired` from the host → the ERP tab closes the channel, ignores the report when it comes,
       and rejects with "Waktu menyiapkan laporan habis. Coba lagi."
+    - After it sends the report, the ERP tab waits for `received` (CODE r1 F1). `expired`, or no
+      `received` within 10 s, rejects with the same timeout text; without `expired` it also sends
+      `fail`. Only `received` resolves the print.
     - Every rejection goes to the error atom. The `finally` of `useActionTableReport` releases the
       busy ref and the pending state, as today.
   - Blocked popup: with `noopener`, `window.open` always returns `null`, so only the missing
@@ -139,7 +144,8 @@ Notes (only decisions a skill template cannot show):
       a string `html`.
     - It handles the first valid `report` or `fail` only.
     - It shows "Menyiapkan laporan…" before the write, drops the hash, and closes the tab on `fail`.
-    - No `ack` within 5 s → the no-response text.
+    - No `ack` within 5 s → it sends `expired` and shows the no-response text.
+    - It sends `received` before the write.
     - No `report` within 90 s after `ack` → it sends `expired` and shows the timeout text. A
       `report` at 95 s changes nothing.
     - Two hosts with two job ids do not see each other's messages.
@@ -149,6 +155,8 @@ Notes (only decisions a skill template cannot show):
     - A request error before `ready` → `fail` after `ready`.
     - No `ready` within 10 s → the popup error; a `ready` at 11 s gets no `ack`.
     - `expired` before the report → the timeout error; the late report is not posted.
+    - It resolves only after `received`. `expired` handled after `ready`, `expired` after the
+      report, and no `received` within 10 s each reject with the timeout error (CODE r1 F1).
     - Without the capabilities → the `printTableReport` fallback.
     - It closes the channel on every path.
   - T3 case: after a host timeout, the busy ref is free and a new print click opens a new host.
