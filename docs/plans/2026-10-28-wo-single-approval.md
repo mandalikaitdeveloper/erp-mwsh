@@ -130,3 +130,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | DESIGN r1–r23 | – | `codex:gpt-6-luna` high | `b29a0122` → `46a7a2d0` | `codex exec -s read-only` | 0 | `docs/reviews/2026-10-28-wo-single-approval-design-r1.md` … `-r23.md` (REVISE each) |
 | DESIGN r24–r31 | – | `codex:gpt-6.1-sol` high | `46a7a2d0` → `1b5187c3` | `codex exec -s read-only` | 0 | `-r24.md` … `-r31.md` (REVISE each; r31 first run stalled, retried) |
 | DESIGN r32 | – | `codex:gpt-6.1-sol` high | `1b5187c3` | `codex exec -s read-only` | 0 | `-r32.md` APPROVED; user approved the docs 2026-10-28 |
+| PLAN r1 | – | `codex:gpt-6.1-sol` high | `c3cc8517` | `codex exec -s read-only` | 0 | `docs/reviews/2026-10-28-wo-single-approval-plan-r1.md` REVISE (2 high, 9 medium, 2 low) |
+| PLAN r2 | – | `codex:gpt-6.1-sol` high | `e4510e0c` | `codex exec -s read-only` | 0 | `-plan-r2.md` REVISE (2 medium, 1 low) |
+| PLAN r3 | – | `codex:gpt-6.1-sol` high | `2c47d20c` | `codex exec -s read-only` | 0 | `-plan-r3.md` APPROVED |
