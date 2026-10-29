@@ -1506,11 +1506,12 @@ export const createDraft = async (
         if (lockedSupplier.deleted_at !== null) {
             throw new NotFoundError("Supplier tidak ditemukan");
         }
-        // The draft's WOs in id order before the candidate hook locks its WO again (D14, CODE be-s2 F1).
+        // D14 order: supplier → RM → warehouse → WO. The warehouse lock comes before the WO lock, as in replace
+        // (CODE be r2 F1); the WOs come in id order before the candidate hook locks its WO again (CODE be-s2 F1).
+        const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
         await lockWorkOrders(tx, [...new Set(body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)))]);
         await candidateHooks?.assert(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
-        const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
         await assertFgDestinationItems(tx, destinationWarehouseId, [...rmsBySlug.values()].map((rm) => rm.id));
         const poCurrency = body.currency ?? lockedSupplier.currency;
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({

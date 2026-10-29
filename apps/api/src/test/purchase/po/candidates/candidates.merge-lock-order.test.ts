@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
 import { addToDraft } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
-import { cancelPurchaseOrder, createDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { cancelPurchaseOrder, createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { approvePurchaseOrderData, submitCompleteDraft } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -72,21 +72,36 @@ const draftBody = (supplier: string, lines: ReturnType<typeof line>[], poDate: D
 const isDeadlock = (outcome: PromiseSettledResult<unknown>): boolean =>
     outcome.status === "rejected" && /deadlock|40P01/i.test(String((outcome.reason as { message?: string })?.message ?? outcome.reason));
 
-/** Hold `workOrderId` FOR UPDATE in a separate connection while `start` runs; release once it waits. */
+/**
+ * Barrier (CODE be r2 F3): wait until `count` backends of this database wait on a row lock, held by the holder or
+ * by each other. Tests run serially, so these are the two writers under test. A setup that never reaches the
+ * barrier fails, so a schedule where one call finishes alone cannot pass by luck.
+ */
+async function waitForBlockedWriters(holder: Client, count: number): Promise<void> {
+    let waiting = 0;
+    for (let attempt = 0; attempt < 250 && waiting < count; attempt += 1) {
+        const rows = await holder.query<{ n: number }>(
+            "SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0",
+        );
+        waiting = rows.rows[0]?.n ?? 0;
+        if (waiting < count) await Bun.sleep(20);
+    }
+    expect(waiting).toBeGreaterThanOrEqual(count);
+}
+
+/** Hold `workOrderId` FOR UPDATE in a separate connection while `start` runs; release once both writers wait. */
 async function whileHoldingWorkOrder<T>(workOrderId: number, start: () => Promise<T>[]): Promise<PromiseSettledResult<T>[]> {
     const holder = new Client({ connectionString: process.env.DATABASE_URL });
     await holder.connect();
     try {
         await holder.query("BEGIN");
         await holder.query("SELECT id FROM rm_work_orders WHERE id = $1 FOR UPDATE", [workOrderId]);
-        const pid = (await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
         const settled = Promise.allSettled(start());
-        for (let attempt = 0; attempt < 150; attempt += 1) {
-            const rows = await holder.query<{ n: number }>("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid]);
-            if ((rows.rows[0]?.n ?? 0) >= 2) break;
-            await Bun.sleep(20);
+        try {
+            await waitForBlockedWriters(holder, 2);
+        } finally {
+            await holder.query("COMMIT");
         }
-        await holder.query("COMMIT");
         return await settled;
     } finally {
         await holder.end();
@@ -124,5 +139,41 @@ describe("CODE be-s2 F1: candidate merge and cancel on two WOs, no deadlock", ()
         expect(outcomes.filter(isDeadlock)).toEqual([]);
         expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
         expect((await prisma.purchaseOrderItem.count({ where: { po: { slug: draftA.slug } } }))).toBe(2);
+    });
+});
+
+describe("CODE be r2 F1: draft create locks the warehouse before the WO, as replace does", () => {
+    // Create of supplier A sends RM_LOW with the WO of RM_HIGH (a pair the service rejects only after its locks).
+    // Replace of supplier B holds the warehouse and needs that WO. With the WO locked before the warehouse,
+    // create held the WO and waited for the warehouse while replace held the warehouse and waited for the WO.
+    test("a create with a WO of another RM and a replace on the same warehouse and WO do not deadlock", async () => {
+        const nextMonth = new Date(); nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 15);
+        const draftB = await createDraft(draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], nextMonth) as never, system, undefined, ACTOR);
+        const holder = new Client({ connectionString: process.env.DATABASE_URL });
+        await holder.connect();
+        let outcomes: PromiseSettledResult<unknown>[] = [];
+        try {
+            // Hold the warehouse, then the WO, so both writers queue on these rows in their own lock order.
+            await holder.query("BEGIN");
+            await holder.query("SELECT id FROM warehouses WHERE slug = $1 FOR UPDATE", [WAREHOUSE]);
+            await holder.query("SELECT id FROM rm_work_orders WHERE id = $1 FOR UPDATE", [woHigh]);
+            const settled = Promise.allSettled([
+                createDraft(draftBody("sup-a", [line(RM_LOW, woHigh, 5)], new Date()) as never, system, undefined, ACTOR),
+                replaceDraft(draftB.slug, { ...draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], nextMonth), expected_version: draftB.version } as never, system, undefined, ACTOR),
+            ]);
+            try {
+                await waitForBlockedWriters(holder, 2);
+            } finally {
+                await holder.query("COMMIT");
+            }
+            outcomes = await settled;
+        } finally {
+            await holder.end();
+        }
+
+        expect(outcomes.filter(isDeadlock)).toEqual([]);
+        // Create is refused for the wrong RM–WO pair; replace saves.
+        expect(outcomes[0]).toMatchObject({ status: "rejected", reason: { statusCode: 422 } });
+        expect(outcomes[1]?.status).toBe("fulfilled");
     });
 });

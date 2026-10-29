@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { bool, cleanEnv } from "envalid";
 import app from "../../../../app.js";
 import { env } from "../../../../config/env.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -40,12 +39,20 @@ describe("GET /po/settings", () => {
         expect(body.data).toEqual({ po_approval_enabled: env.PURCHASE_PO_APPROVAL_ENABLED });
     });
 
-    // CODE be-s3 r1 F5: the default is checked on an isolated spec, so a runner that sets the variable
-    // (as .env.example does) still passes. The same validator as env.ts, with the variable left out.
+    // CODE be-s3 r1 F5, be r2 F4: load the real config/env.ts in a subprocess with the variable removed, so the
+    // production default is what the test reads, whatever the runner's environment sets.
     test("defaults the PO approval flag to true when the variable is not set", () => {
-        const isolated = cleanEnv({}, { PURCHASE_PO_APPROVAL_ENABLED: bool({ default: true }) });
+        const childEnv: Record<string, string> = {};
+        for (const [key, value] of Object.entries(process.env)) {
+            if (value !== undefined && key !== "PURCHASE_PO_APPROVAL_ENABLED") childEnv[key] = value;
+        }
+        const result = Bun.spawnSync({
+            cmd: [process.execPath, "-e", "const { env } = await import('./src/config/env.ts'); console.log(JSON.stringify(env.PURCHASE_PO_APPROVAL_ENABLED));"],
+            cwd: `${import.meta.dir}/../../../../..`,
+            env: childEnv,
+        });
 
-        expect(isolated.PURCHASE_PO_APPROVAL_ENABLED).toBe(true);
-        expect(typeof env.PURCHASE_PO_APPROVAL_ENABLED).toBe("boolean");
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout.toString().trim()).toBe("true");
     });
 });

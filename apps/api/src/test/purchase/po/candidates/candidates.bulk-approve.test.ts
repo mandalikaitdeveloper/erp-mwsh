@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Client } from "pg";
 import app from "../../../../app.js";
@@ -7,6 +8,9 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { SUPPLIER_CATEGORY, takeDomainLock, takeSharedDomainLock } from "../../../../lib/locks.js";
 import * as SupplierService from "../../../../modules/application/suppliers/supplier.service.js";
 import * as rmService from "../../../../modules/application/inventory/rm/rm.service.js";
+import { processSupplierImportJob } from "../../../../modules/application/suppliers/import/queue/supplier-import.worker.js";
+import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
+import { redisClient } from "../../../../config/redis.js";
 import { approveWorkOrder, approveWorkOrdersBulk } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { finalizeForecastRmPeriod } from "../../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import { createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
@@ -302,14 +306,55 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
 
     // CODE be-s3 r1 F2: AC41 with the real BR18 writers, in both orders. The writer goes first when it
     // holds the lock before bulk starts; bulk goes first when its transaction holds the lock before the writer.
+    // CODE be r2 F2: the supplier import chunk is the fourth BR18 writer kind of AC41.
+    const importChunkOfLocalSupplier = (): Promise<unknown> => {
+        const slug = `${PREFIX}sup-l`;
+        spyOn(ImportCacheService, "get").mockResolvedValueOnce({
+            rows: [{ slug, code: `BLKl${RUN}`.slice(0, 15), name: "Bulk l imported", country: null, phone: null, currency: "USD", source: "IMPORT", addresses: null, errors: [], warnings: [] }],
+            total: 1, valid: 1, invalid: 0,
+        });
+        spyOn(ImportCacheService, "extendTTL").mockResolvedValueOnce(undefined);
+        spyOn(ImportCacheService, "remove").mockResolvedValueOnce(undefined);
+        spyOn(redisClient, "del").mockResolvedValueOnce(1);
+        const job = { data: { import_id: randomUUID(), mode: "update", actorEmail: ACTOR }, updateProgress: async () => {} } as unknown as Parameters<typeof processSupplierImportJob>[0]; // reason: BullMQ Job partial
+        return processSupplierImportJob(job);
+    };
     const writers = {
         "supplier update of source to IMPORT": () => SupplierService.update(`${PREFIX}sup-l`, { source: "IMPORT", currency: "USD" }, ACTOR),
         "supplier deactivation": () => SupplierService.softDelete(`${PREFIX}sup-l`, ACTOR),
+        "supplier import chunk that changes source": () => importChunkOfLocalSupplier(),
         "preferred-link change of the RM": (rmSlug: string) => rmService.update(rmSlug, {
             suppliers: [{ supplier_slug: `${PREFIX}sup-i`, unit_price: 1000, is_preferred: true }],
         }, ACTOR),
     } as const;
     for (const [kind, write] of Object.entries(writers)) {
+        // CODE be r2 F2: the writer takes SUPPLIER_CATEGORY exclusive. Held shared (as bulk holds it), the writer must
+        // wait; a writer that took it shared would pass straight through.
+        test(`${kind} waits while bulk holds SUPPLIER_CATEGORY shared`, async () => {
+            const wo = await workOrderFor("a");
+            let release!: () => void;
+            const released = new Promise<void>((resolve) => { release = resolve; });
+            let taken!: () => void;
+            const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+            const holder = prisma.$transaction(async (tx) => {
+                await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+                taken();
+                await released;
+            }, { timeout: 30_000 });
+            await lockTaken;
+            try {
+                const writer = write(wo.rm_id);
+                const early = await Promise.race([writer.then(() => "done" as const), Bun.sleep(1_500).then(() => "waiting" as const)]);
+                expect(early).toBe("waiting");
+                release();
+                await holder;
+                await writer;
+            } finally {
+                release();
+                await holder.catch(() => undefined);
+            }
+        });
+
         test(`writer first (${kind}): the row is NOT_FOUND`, async () => {
             const wo = await workOrderFor("a");
             const holder = await holdSupplierCategoryLock();
