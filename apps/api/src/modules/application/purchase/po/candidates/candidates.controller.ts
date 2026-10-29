@@ -7,6 +7,7 @@ import type {
   ParamPurchaseRmCandidateDTO,
   QueryPurchaseRmCandidateDTO,
   RequestPurchaseRmCandidateApproveDTO,
+  RequestPurchaseRmCandidateBulkApproveDTO,
   RequestPurchaseRmCandidateCorrectionDeleteDTO,
   RequestPurchaseRmCandidateCorrectionDTO,
   RequestPurchaseRmCandidateDraftActionDTO,
@@ -54,6 +55,16 @@ const approveHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c:
   return sendSuccess(c, data, 200);
 };
 
+// One activity entry per call (plan T10), with the approved ids; failed rows wrote nothing.
+const bulkApproveHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
+  const body = getValidated<RequestPurchaseRmCandidateBulkApproveDTO>(c, "json");
+  const actor = c.get("user");
+  const data = await candidatesService.approveWorkOrdersBulk(category, body, actor, actor.email);
+  const approvedIds = data.results.filter((row) => row.status === "APPROVED").map((row) => row.work_order_id);
+  await logActivity(c, "UPDATE", `Bulk approve Work Order kandidat ${category.toLowerCase()}: ${data.approved_count} disetujui, ${data.failed_count} gagal [${approvedIds.join(", ")}]`);
+  return sendSuccess(c, data, 200);
+};
+
 const correctionHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
   const { rm_slug } = getValidated<ParamPurchaseRmCandidateDTO>(c, "param");
   const body = getValidated<RequestPurchaseRmCandidateCorrectionDTO>(c, "json");
@@ -81,6 +92,9 @@ export const addImportHandler = addToDraftHandler("IMPORT");
 export const approveFragranceHandler = approveHandler("FRAGRANCE");
 export const approveLocalHandler = approveHandler("LOCAL");
 export const approveImportHandler = approveHandler("IMPORT");
+export const bulkApproveFragranceHandler = bulkApproveHandler("FRAGRANCE");
+export const bulkApproveLocalHandler = bulkApproveHandler("LOCAL");
+export const bulkApproveImportHandler = bulkApproveHandler("IMPORT");
 export const correctionFragranceHandler = correctionHandler("FRAGRANCE");
 export const correctionLocalHandler = correctionHandler("LOCAL");
 export const correctionImportHandler = correctionHandler("IMPORT");

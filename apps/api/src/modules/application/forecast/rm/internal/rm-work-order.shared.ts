@@ -42,6 +42,34 @@ export const assertWorkOrderPeriodOpen = async (
     }
 };
 
+/**
+ * Batch form of `assertWorkOrderPeriodOpen` for bulk approval: locks the period rows `FOR SHARE` in
+ * `rm_id` order (the order of the finalize and reopen writers) and returns the finalized ones.
+ */
+export const lockFinalizedWorkOrderPeriods = async (
+    tx: Prisma.TransactionClient,
+    periods: ReadonlyArray<{ rmId: string; month: number; year: number }>,
+): Promise<Set<string>> => {
+    if (periods.length === 0) return new Set();
+    const rows = await tx.$queryRaw<Array<{ rm_id: string; month: number; year: number; status: string }>>(Prisma.sql`
+        SELECT f.rm_id, f.month, f.year, f.status FROM rm_forecasts f
+        JOIN unnest(${periods.map((period) => period.rmId)}::text[], ${periods.map((period) => period.month)}::int[], ${periods.map((period) => period.year)}::int[])
+          AS p(rm_id, month, year) ON f.rm_id = p.rm_id AND f.month = p.month AND f.year = p.year
+        ORDER BY f.rm_id
+        FOR SHARE OF f
+    `);
+    return new Set(rows.filter((row) => row.status === "FINALIZED").map((row) => workOrderPeriodKey(row.rm_id, row.month, row.year)));
+};
+export const workOrderPeriodKey = (rmId: string, month: number, year: number): string => `${rmId}:${year}:${month}`;
+
+/** The exchange-rate snapshot an approval locks: the latest valid one, or null. */
+export const findApprovalRateSnapshot = (tx: Prisma.TransactionClient): Promise<{ id: string; fetched_at: Date } | null> =>
+    tx.exchangeRateHistory.findFirst({
+        where: VALID_SNAPSHOT_WHERE,
+        orderBy: { fetched_at: "desc" },
+        select: { id: true, fetched_at: true },
+    });
+
 export type WorkOrderApproveInput = { month: number; year: number; work_order_id: number; expected_version: number };
 
 export const approveWorkOrderWithClient = async (
@@ -62,11 +90,7 @@ export const approveWorkOrderWithClient = async (
         if (current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk di-approve");
         // Lock the exchange-rate snapshot in force now; estimates for this Work
         // Order must not drift with later daily rates. Null when no valid snapshot exists.
-        const snapshot = await tx.exchangeRateHistory.findFirst({
-            where: VALID_SNAPSHOT_WHERE,
-            orderBy: { fetched_at: "desc" },
-            select: { id: true, fetched_at: true },
-        });
+        const snapshot = await findApprovalRateSnapshot(tx);
         const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
             status: "APPROVED", approved_by: actorEmail, approved_at: new Date(),
             exchange_rate_history_id: snapshot?.id ?? null,

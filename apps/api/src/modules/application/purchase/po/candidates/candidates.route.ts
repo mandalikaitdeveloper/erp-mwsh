@@ -7,6 +7,7 @@ import {
   ParamPurchaseRmCandidateSchema,
   QueryPurchaseRmCandidateSchema,
   RequestPurchaseRmCandidateApproveSchema,
+  RequestPurchaseRmCandidateBulkApproveSchema,
   RequestPurchaseRmCandidateCorrectionDeleteSchema,
   RequestPurchaseRmCandidateCorrectionSchema,
   RequestPurchaseRmCandidateDraftActionSchema,
@@ -18,6 +19,9 @@ import {
   approveFragranceHandler,
   approveImportHandler,
   approveLocalHandler,
+  bulkApproveFragranceHandler,
+  bulkApproveImportHandler,
+  bulkApproveLocalHandler,
   correctionFragranceHandler,
   correctionImportHandler,
   correctionLocalHandler,
@@ -33,6 +37,11 @@ import {
 } from "./candidates.controller.js";
 
 const candidatesRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+// Bulk WO approval (BR2): no :rm_slug, so these come before the per-RM paths of each category.
+candidatesRoute.post("/fragrance/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.fragranceCandidateApprove), validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveFragranceHandler);
+candidatesRoute.post("/general/local/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.localCandidateApprove), validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveLocalHandler);
+candidatesRoute.post("/general/import/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.importCandidateApprove), validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveImportHandler);
 
 candidatesRoute.get("/fragrance", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("query", QueryPurchaseRmCandidateSchema, 400), listFragranceHandler);
 candidatesRoute.get("/fragrance/:rm_slug/suppliers", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("param", ParamPurchaseRmCandidateSchema, 400), listFragranceSuppliersHandler);
