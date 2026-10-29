@@ -24,6 +24,8 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     detail: (...args: unknown[]) => detailMock(...args),
     deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
     list: vi.fn(),
+    // The DRAFT detail reads the approval flag; without an answer its settings error alert shows too (fe r2 F2).
+    getPurchaseSettings: vi.fn().mockResolvedValue({ po_approval_enabled: true }),
 }));
 vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
     create: (...args: unknown[]) => createReceiptMock(...args),
@@ -153,6 +155,7 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.clear();
         heldPermissions.add("purchase:po:local:write");
         heldPermissions.add("purchase:po:local:order");
+        heldPermissions.add("purchase:po:local:amend");
         heldPermissions.add("purchase:po:local:receive");
         heldPermissions.add("purchase:po:local:reverse");
         heldPermissions.add("warehouse:read");
@@ -169,6 +172,26 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
         expect(screen.getByText("Disetujui")).toBeDefined();
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
+    });
+
+    test("shows the manual-quantity reason under the line matched by item slug (AC9)", () => {
+        render(<PurchaseOrderDetail po={{ ...po, item_extras: {
+            "item-1": { manual_reason: "Stok gudang menipis", wo_open_qty: null },
+            "item-other": { manual_reason: "Alasan baris lain", wo_open_qty: null },
+        } }} />, { wrapper });
+        expect(screen.getByText("Alasan: Stok gudang menipis")).toBeDefined();
+        expect(screen.queryByText(/Alasan baris lain/)).toBeNull();
+    });
+
+    test("shows no reason line when the line has none", () => {
+        render(<PurchaseOrderDetail po={{ ...po, item_extras: { "item-1": { manual_reason: null, wo_open_qty: 4 } } }} />, { wrapper });
+        expect(screen.queryByText(/^Alasan:/)).toBeNull();
+    });
+
+    test("labels the APPROVED timeline row 'Terbit tanpa approval' for a flag-off publish (AC29)", () => {
+        render(<PurchaseOrderDetail po={{ ...po, published_without_approval: true }} />, { wrapper });
+        expect(screen.getByText("Terbit tanpa approval")).toBeDefined();
+        expect(screen.queryByText("Disetujui")).toBeNull();
     });
 
     test("shows correction details directly below the PO header", () => {
@@ -610,6 +633,7 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
 
         test("Ordered shows at most two primary actions ('Terima Barang', 'Ubah PO') and more menu", () => {
             heldPermissions.add("purchase:po:local:order");
+            heldPermissions.add("purchase:po:local:amend");
             heldPermissions.add("purchase:po:local:receive");
             heldPermissions.add("qc:incoming:create");
             const ordered = {

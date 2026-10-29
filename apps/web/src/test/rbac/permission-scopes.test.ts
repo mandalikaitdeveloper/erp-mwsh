@@ -25,6 +25,15 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("purchase:po:import:read")).id).toBe("purchase-po-import");
     });
 
+    test("keeps the per-category amend and publish keys in their PO category", () => {
+        for (const category of ["fragrance", "import", "local"]) {
+            expect(classifyPermission(permission(`purchase:po:${category}:amend`)).id).toBe(`purchase-po-${category}`);
+            expect(classifyPermission(permission(`purchase:po:${category}:publish`)).id).toBe(`purchase-po-${category}`);
+        }
+        const keys = getAllPermissions().map((entry) => entry.key).filter((key) => /^purchase:po:[a-z]+:(amend|publish)$/.test(key));
+        expect(keys).toHaveLength(6);
+    });
+
     test("places forecast configuration exact keys in configuration", () => {
         expect(classifyPermission(permission("forecast:settings")).id).toBe("forecast-configuration");
         expect(classifyPermission(permission("forecast:read")).id).toBe("forecast-operational");

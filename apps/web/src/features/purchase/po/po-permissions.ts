@@ -2,7 +2,7 @@ import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 export { firstReadablePurchaseOrderCategory } from "./po-capability-guard";
 
-export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
+export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "amend" | "publish" | "approve" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
 export type PurchaseOrderCategory = PurchaseOrderCategoryDTO;
 
 const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionAction, PermissionKey>> = {
@@ -11,6 +11,8 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         write: PERMISSIONS.purchase.fragranceWrite,
         delete: PERMISSIONS.purchase.fragranceDelete,
         order: PERMISSIONS.purchase.fragranceOrder,
+        amend: PERMISSIONS.purchase.fragranceAmend,
+        publish: PERMISSIONS.purchase.fragrancePublish,
         approve: PERMISSIONS.purchase.fragranceApprove,
         receive: PERMISSIONS.purchase.fragranceReceive,
         reverse: PERMISSIONS.purchase.fragranceReverse,
@@ -24,6 +26,8 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         write: PERMISSIONS.purchase.importWrite,
         delete: PERMISSIONS.purchase.importDelete,
         order: PERMISSIONS.purchase.importOrder,
+        amend: PERMISSIONS.purchase.importAmend,
+        publish: PERMISSIONS.purchase.importPublish,
         approve: PERMISSIONS.purchase.importApprove,
         receive: PERMISSIONS.purchase.importReceive,
         reverse: PERMISSIONS.purchase.importReverse,
@@ -37,6 +41,8 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         write: PERMISSIONS.purchase.localWrite,
         delete: PERMISSIONS.purchase.localDelete,
         order: PERMISSIONS.purchase.localOrder,
+        amend: PERMISSIONS.purchase.localAmend,
+        publish: PERMISSIONS.purchase.localPublish,
         approve: PERMISSIONS.purchase.localApprove,
         receive: PERMISSIONS.purchase.localReceive,
         reverse: PERMISSIONS.purchase.localReverse,

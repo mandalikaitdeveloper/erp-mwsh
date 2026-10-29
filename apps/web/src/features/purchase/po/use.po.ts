@@ -39,7 +39,55 @@ const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQ
     ]);
 };
 
+/**
+ * One idempotency key per dialog open for submit and approve (FS10, AC18). `keyFor(payloadId)` returns the same key
+ * for a retry of the same payload (also after a network error) and a new key when the payload changes;
+ * `reset` renews it after a success; opening the dialog again renews it too.
+ */
+export function useDecisionIdempotencyKey(open: boolean) {
+    const keyRef = useRef<string>(crypto.randomUUID());
+    const payloadRef = useRef<string | null>(null);
+    const reset = useCallback(() => {
+        keyRef.current = crypto.randomUUID();
+        payloadRef.current = null;
+    }, []);
+    useEffect(() => {
+        if (open) reset();
+    }, [open, reset]);
+    const keyFor = useCallback((payloadId: string): string => {
+        if (payloadRef.current !== null && payloadRef.current !== payloadId) keyRef.current = crypto.randomUUID();
+        payloadRef.current = payloadId;
+        return keyRef.current;
+    }, []);
+    return { keyFor, reset };
+}
+
 /* ─── READ ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Server flag `po_approval_enabled`. `poApprovalEnabled` falls back to `true` (approval on) for display only.
+ * `isReady` is true once the server answered: an action that depends on the mode (submit or publish) must wait for it.
+ * `enabled` is the caller's purchase read permission, so a user without it never calls the route.
+ */
+export function usePurchaseSettings(enabled: boolean) {
+    const query = useQuery({ ...poQueries.settings(), enabled });
+    return {
+        poApprovalEnabled: query.data?.po_approval_enabled ?? true,
+        isReady: query.data !== undefined,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        refetch: query.refetch,
+    };
+}
+
+/**
+ * Number of POs waiting for a decision, for the sidebar inbox. Runs only for a user who can approve.
+ * `count` is `null` until a successful answer: loading and error are not a zero count.
+ */
+export function usePendingApprovalCount(enabled: boolean) {
+    const query = useQuery({ ...poQueries.approvals({ page: 1, take: 1 }), enabled, staleTime: 60_000 });
+    return { count: query.data?.total ?? null, status: query.status };
+}
 
 /** Combined list + detail read with skipToken gating per frontend-api-client. */
 export function usePurchaseOrder(query?: QueryPurchaseOrderDTO, slug?: string | null) {

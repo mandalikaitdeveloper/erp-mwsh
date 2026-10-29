@@ -48,6 +48,7 @@ export function PurchaseOrderCandidatesCard({
     return (
         <RmCandidatesList
             scope={category}
+            viewKey={`${category}:${period?.year ?? ""}-${period?.month ?? ""}`}
             title="Kebutuhan dari WO"
             subtitle={printBlocked ? "Pop-up diblokir browser. Izinkan pop-up untuk mencetak laporan." : "Bahan baku dengan WO disetujui pada periode terpilih yang dapat ditambahkan ke draf kategori ini."}
             headerAction={

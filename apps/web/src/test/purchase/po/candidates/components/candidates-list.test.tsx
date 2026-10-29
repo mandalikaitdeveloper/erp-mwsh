@@ -17,7 +17,7 @@ const permissionMock = vi.hoisted(() => ({ has: vi.fn<(perm: PermissionKey) => b
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => permissionMock }));
 const apiFetchMock = vi.mocked(apiFetch);
 function Wrapper({ children }: { children: ReactNode }) { return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>; }
-function Panel() { const query = useQuery(candidatesQueries.list("FRAGRANCE", { month: 8, year: 2026 })); return <RmCandidatesList scope="FRAGRANCE" title="RM Fragrance Perlu Diorder" subtitle="RM fragrance dengan Work Order disetujui periode berjalan." data={query.data} isLoading={query.isLoading} isError={query.isError} refetch={() => { void query.refetch(); }} readPerm={PERMISSIONS.purchase.fragranceRead} createPerm={PERMISSIONS.purchase.fragranceWrite} />; }
+function Panel() { const query = useQuery(candidatesQueries.list("FRAGRANCE", { month: 8, year: 2026 })); return <RmCandidatesList scope="FRAGRANCE" viewKey="FRAGRANCE:2026-8" title="RM Fragrance Perlu Diorder" subtitle="RM fragrance dengan Work Order disetujui periode berjalan." data={query.data} isLoading={query.isLoading} isError={query.isError} refetch={() => { void query.refetch(); }} readPerm={PERMISSIONS.purchase.fragranceRead} createPerm={PERMISSIONS.purchase.fragranceWrite} />; }
 const candidate: ResponsePurchaseRmCandidateBucketDTO = {
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
     month: 8, year: 2026, approved_qty: 120,
@@ -27,7 +27,7 @@ const candidate: ResponsePurchaseRmCandidateBucketDTO = {
     unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
 };
 function StaticPanel({ local = false, detailPerm, row, rows }: { local?: boolean; detailPerm?: typeof PERMISSIONS.purchase.localRead; row?: typeof candidate; rows?: (typeof candidate)[] }) {
-    return <RmCandidatesList scope={local ? "LOCAL" : "FRAGRANCE"} title="RM Perlu Diorder" subtitle="Daftar kandidat" data={rows ?? [row ?? candidate]} isLoading={false} isError={false} refetch={() => undefined} readPerm={local ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.fragranceRead} createPerm={local ? PERMISSIONS.purchase.localWrite : PERMISSIONS.purchase.fragranceWrite} detailPerm={detailPerm} />;
+    return <RmCandidatesList scope={local ? "LOCAL" : "FRAGRANCE"} viewKey="test" title="RM Perlu Diorder" subtitle="Daftar kandidat" data={rows ?? [row ?? candidate]} isLoading={false} isError={false} refetch={() => undefined} readPerm={local ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.fragranceRead} createPerm={local ? PERMISSIONS.purchase.localWrite : PERMISSIONS.purchase.fragranceWrite} detailPerm={detailPerm} />;
 }
 beforeEach(() => { apiFetchMock.mockReset(); permissionMock.has.mockReset(); permissionMock.has.mockReturnValue(true); });
 describe("RmCandidatesList", () => {

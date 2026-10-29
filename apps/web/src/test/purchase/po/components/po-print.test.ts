@@ -143,6 +143,33 @@ describe("po-print (Purchase Order document print)", () => {
         expect(html).toContain("$0,0035");
     });
 
+    test("prints manual_reason from item_extras matched by item slug, HTML-escaped (AC30)", () => {
+        const { getHtml, restore } = mockPopup();
+        printPurchaseOrder({
+            ...mockPo,
+            item_extras: {
+                "item-1": { manual_reason: "Stok <b>aman</b> & \"tambah\"", wo_open_qty: null },
+                "other-item": { manual_reason: "Alasan baris lain", wo_open_qty: null },
+            },
+        });
+        const html = getHtml();
+        restore();
+        expect(html).toContain("Alasan: Stok &lt;b&gt;aman&lt;/b&gt; &amp; &quot;tambah&quot;");
+        expect(html).not.toContain("<b>aman</b>");
+        expect(html).not.toContain("Alasan baris lain");
+    });
+
+    test("prints no reason line when item_extras is missing or the reason is null", () => {
+        const { getHtml, restore } = mockPopup();
+        printPurchaseOrder({ ...mockPo, item_extras: { "item-1": { manual_reason: null, wo_open_qty: 5 } } });
+        const withNull = getHtml();
+        printPurchaseOrder({ ...mockPo, item_extras: null });
+        const withoutExtras = getHtml();
+        restore();
+        expect(withNull).not.toContain("Alasan:");
+        expect(withoutExtras).not.toContain("Alasan:");
+    });
+
     test("omits the IDR column for an IDR-denominated PO", () => {
         const idrPo = { ...mockPo, currency: "IDR" as const };
         const { getHtml, restore } = mockPopup();

@@ -1,13 +1,32 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom, setNotificationAtom } from "@/shared/store";
+import {
+    EMPTY_BULK_SELECTION,
+    bulkApproveToast,
+    bulkSelectionCategory,
+    deselectRows,
+    reconcileBulkSelection,
+    BULK_VERSION_CHANGED_NOTE,
+    retainFailedRows,
+    selectEligibleRows,
+    summarizeBulkApprove,
+    toBulkRequest,
+    toggleBulkRow,
+    type BulkApproveCandidate,
+    type BulkSelection,
+} from "./candidates.bulk";
 import { candidatesKeys, candidatesQueries } from "./candidates.queries";
 import { purchasePoKeys } from "../po.queries";
 import * as candidatesService from "./candidates.service";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type {
     RequestPurchaseRmCandidateApproveDTO,
+    RequestPurchaseRmCandidateBulkApproveDTO,
+    ResponsePurchaseRmCandidateBulkApproveDTO,
     RequestPurchaseRmCandidateCorrectionDeleteDTO,
     RequestPurchaseRmCandidateCorrectionDTO,
     RequestPurchaseRmCandidateDraftActionDTO,
@@ -78,6 +97,92 @@ export function useActionApproveCandidateWorkOrder(scope: PurchaseOrderCategoryD
         mutationFn: ({ rmSlug, body }) => candidatesService.approveCandidateWorkOrder(scope, rmSlug, body),
         onSuccess: invalidate,
     });
+}
+
+/**
+ * Bulk Work Order approval for both screens (Recommendation and Purchase Draft). A 200 can hold failed rows,
+ * so the caller reads the per-row result (`summarizeBulkApprove`); both caches refresh after any 200.
+ */
+export function useActionBulkApproveWorkOrders() {
+    const invalidate = useInvalidateCandidateWorkOrder();
+    // The category comes from the selection, so it travels with the call and not with the hook.
+    return useMutation<ResponsePurchaseRmCandidateBulkApproveDTO, ApiClientError, { scope: PurchaseOrderCategoryDTO; body: RequestPurchaseRmCandidateBulkApproveDTO }>({
+        mutationFn: ({ scope, body }) => candidatesService.approveCandidateWorkOrderBulk(scope, body),
+        onSuccess: invalidate,
+    });
+}
+
+/**
+ * Selection state of the bulk approve on one screen (AC24, AC25): ticked rows, the per-row failure notes of the last
+ * call, and the approve action. Approved rows leave the selection; failed rows keep their checkbox with their note.
+ */
+export function useBulkApproveSelection(viewKey: string, eligible?: readonly BulkApproveCandidate[]) {
+    const mutation = useActionBulkApproveWorkOrders();
+    const setNotification = useSetAtom(setNotificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const [selection, setSelection] = useState<BulkSelection>(EMPTY_BULK_SELECTION);
+    const [failures, setFailures] = useState<ReadonlyMap<number, string>>(new Map());
+    // Bumped when the view changes or the selection is cleared: a response of an older call must not touch the new selection.
+    const generationRef = useRef(0);
+    const pendingRef = useRef(false);
+
+    // Checkboxes freeze while a call is pending, so the sent selection and the shown one stay the same.
+    const toggle = useCallback((candidate: BulkApproveCandidate) => {
+        if (!pendingRef.current) setSelection((current) => toggleBulkRow(current, candidate));
+    }, []);
+    const selectAll = useCallback((candidates: readonly BulkApproveCandidate[]) => {
+        if (!pendingRef.current) setSelection((current) => selectEligibleRows(current, candidates));
+    }, []);
+    const deselect = useCallback((candidates: readonly BulkApproveCandidate[]) => {
+        if (!pendingRef.current) setSelection((current) => deselectRows(current, candidates));
+    }, []);
+    const clear = useCallback(() => {
+        generationRef.current += 1;
+        setSelection(EMPTY_BULK_SELECTION);
+        setFailures(new Map());
+    }, []);
+    // A view change resets during render, before any effect runs (React: adjust state when a prop changes). The
+    // reconcile effect below then sees the empty selection, never a snapshot of the old view (fe r3 F5).
+    const [selectionView, setSelectionView] = useState(viewKey);
+    if (selectionView !== viewKey) {
+        setSelectionView(viewKey);
+        setSelection(EMPTY_BULK_SELECTION);
+        setFailures(new Map());
+    }
+    // A response of a call sent in the old view must not touch the new selection (s2-F2); refs change only in effects.
+    useEffect(() => { generationRef.current += 1; }, [viewKey]);
+    // The refetch after a call brings new versions: reconcile when the eligible rows change, never mid-call.
+    // A row with a new version leaves the selection with a note; the user ticks it again (fe r2 F1).
+    useEffect(() => {
+        if (eligible === undefined || mutation.isPending) return;
+        const result = reconcileBulkSelection(selection, eligible);
+        if (result.selection === selection) return;
+        setSelection(result.selection);
+        if (result.changedIds.length > 0) {
+            setFailures((current) => new Map([...current, ...result.changedIds.map((id) => [id, BULK_VERSION_CHANGED_NOTE] as const)]));
+        }
+    }, [eligible, mutation.isPending, selection]);
+
+    const approve = async (): Promise<void> => {
+        const scope = bulkSelectionCategory(selection);
+        if (scope === null || pendingRef.current) return;
+        const generation = generationRef.current;
+        pendingRef.current = true;
+        try {
+            const response = await mutation.mutateAsync({ scope, body: toBulkRequest(selection) });
+            const summary = summarizeBulkApprove(response);
+            setNotification({ title: "Approve Work Order", message: bulkApproveToast(response) });
+            if (generation !== generationRef.current) return;
+            setSelection(retainFailedRows(selection, summary.failedIds));
+            setFailures(summary.failureById);
+        } catch (error) {
+            setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyetujui Work Order" });
+        } finally {
+            pendingRef.current = false;
+        }
+    };
+
+    return { selection, failures, isPending: mutation.isPending, toggle, selectAll, deselect, clear, approve };
 }
 
 export function useActionDeleteCandidateCorrection(scope: PurchaseOrderCategoryDTO) {

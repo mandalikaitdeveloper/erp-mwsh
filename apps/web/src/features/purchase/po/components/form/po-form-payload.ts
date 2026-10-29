@@ -2,14 +2,20 @@ import {
     RequestPurchaseOrderSchema,
     type RequestPurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import { toChangedFlags, type PoChargeFlags } from "../../po-flags";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 const numberValue = (value: string): number => Number(value);
 const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 
+/**
+ * `storedFlags` is the PO as loaded: with it, only a flag the user changed is sent, and an omitted flag keeps its stored
+ * value on the server (BR14). Without it (draft create) a flag is sent only when it is on.
+ */
 export function toPurchaseOrderRequest(
     values: PurchaseOrderFormValues,
     expectedVersion?: number,
+    storedFlags?: PoChargeFlags,
 ): RequestPurchaseOrderDTO {
     const numericFields = values.items.flatMap((item, itemIndex) => [
         [item.ordered_qty, `items.${itemIndex}.ordered_qty`],
@@ -68,6 +74,10 @@ export function toPurchaseOrderRequest(
             percent_of_total: numberValue(term.percent_of_total),
             due_date: new Date(term.due_date),
         })),
+        ...toChangedFlags(storedFlags ?? { noAdditionalCharges: false, vatExempt: false }, {
+            noAdditionalCharges: values.no_additional_charges === true,
+            vatExempt: values.vat_exempt === true,
+        }),
     };
     return RequestPurchaseOrderSchema.parse(body);
 }

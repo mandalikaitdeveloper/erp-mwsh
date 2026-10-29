@@ -13,6 +13,7 @@ import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { cn } from "@/lib/utils";
 import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
+import { lineReasonKind } from "./po-line-reason";
 
 export function PoLineEditor({
     index,
@@ -165,7 +166,7 @@ export function PoLineEditor({
     }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
     const numericOrderedQty = Number(orderedQty);
     const allocatedQty = allocations.reduce((total, allocation) => total + Number(allocation.allocated_qty), 0);
-    const manualQty = numericOrderedQty - allocatedQty;
+    const reasonKind = lineReasonKind({ orderedQty, allocations, woOpenQty: watch(`items.${index}.wo_open_qty`) });
     const requiresAllocationOverrideReason = allocations.length > 0
         && Number.isFinite(numericOrderedQty)
         && numericOrderedQty !== allocatedQty;
@@ -327,12 +328,13 @@ export function PoLineEditor({
                     )}
                 </div>
                 <div className="col-span-full">
-                    {Number.isFinite(manualQty) && manualQty > 0 && (
+                    {/* A server gate error shows the field even when the local hint says no reason is needed (s1-F3). */}
+                    {(reasonKind !== null || Boolean(errors?.manual_reason)) && (
                         <TextareaForm
                             name={`items.${index}.manual_reason`}
                             control={control}
-                            label="Alasan Kuantitas Manual"
-                            placeholder="Alasan kebutuhan kuantitas manual..."
+                            label={reasonKind === "manual" ? "Alasan Kuantitas Manual" : "Alasan qty beda WO"}
+                            placeholder={reasonKind === "wo" ? "Alasan qty PO berbeda dari sisa kuantitas Work Order..." : "Alasan kebutuhan kuantitas manual..."}
                             error={errors?.manual_reason}
                             maxLength={500}
                         />

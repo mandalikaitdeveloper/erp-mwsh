@@ -65,9 +65,11 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
       const idrCell = showIdr
         ? `<td class="num">${escapeHtml(formatIdr(item.line_total_idr))}</td>`
         : "";
+      const reason = po.item_extras?.[item.slug]?.manual_reason;
+      const reasonHtml = reason ? `<span class="rm-code">Alasan: ${escapeHtml(reason)}</span>` : "";
       return `<tr>
                 <td class="num">${i + 1}</td>
-                <td>${escapeHtml(item.rm.name)}<span class="rm-code">${escapeHtml(item.rm.code ?? "-")}</span></td>
+                <td>${escapeHtml(item.rm.name)}<span class="rm-code">${escapeHtml(item.rm.code ?? "-")}</span>${reasonHtml}</td>
                 <td>${escapeHtml(item.rm.uom ?? "-")}</td>
                 <td class="num">${escapeHtml(item.ordered_qty)}</td>
                 <td>${escapeHtml(formatPrintDate(item.estimated_arrival_date))}</td>

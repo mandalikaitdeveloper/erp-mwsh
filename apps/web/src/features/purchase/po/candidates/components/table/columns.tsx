@@ -1,7 +1,10 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { cn, formatIdr } from "@/lib/utils";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
+import { candidateBulkCandidate, type BulkApproveColumnState } from "@/features/purchase/po/candidates/candidates.bulk";
+import { BulkApproveRowCheckbox, BulkApproveSelectAll } from "@/features/purchase/po/candidates/components/bulk-approve";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import {
     candidateLineTotal,
@@ -18,12 +21,26 @@ interface Props {
     rateSnapshot: ResponseExchangeRateDTO | undefined;
     showDetail: boolean;
     onDetail: (rmSlug: string) => void;
+    scope: PurchaseOrderCategoryDTO;
+    /** Bulk Work Order approve (AC24, AC25). Omit it and the table has no checkbox column. */
+    bulk?: BulkApproveColumnState;
 }
 
 const header = (label: string) => () => <span className="text-[9px] font-black uppercase">{label}</span>;
 const formatQty = (value: number): string => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail }: Props): ColumnDef<Row>[] => [
+export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, bulk }: Props): ColumnDef<Row>[] => [
+    ...(bulk
+        ? [{
+            // Not "select": DataTable reserves that id for its own row-selection column.
+            id: "bulk_approve",
+            header: () => <BulkApproveSelectAll state={bulk} />,
+            enableHiding: false,
+            cell: ({ row }) => (
+                <BulkApproveRowCheckbox candidate={candidateBulkCandidate(row.original, scope)} rowLabel={row.original.rm_name} state={bulk} />
+            ),
+        } satisfies ColumnDef<Row>]
+        : []),
     {
         id: "rm",
         header: header("Bahan Baku / Barcode"),

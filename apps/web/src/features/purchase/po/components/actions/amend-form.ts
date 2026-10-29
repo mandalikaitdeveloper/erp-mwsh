@@ -1,5 +1,6 @@
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { PurchaseChargeBilledByDTO, SupplierCurrencyDTO } from "@erp/shared";
+import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO, SupplierCurrencyDTO } from "@erp/shared";
+import type { PoChargeFlags } from "../../po-flags";
 import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
 import type { AmendTermRow } from "../../po-amend-calc";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
@@ -12,8 +13,10 @@ export type AmendState = {
     exchangeRate: string;
     lines: AmendLine[];
     // billed_by drives the supplier-payable preview; category names for the picker come from the PO's charge rows.
-    charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string; category_slug: string; billed_by?: PurchaseChargeBilledByDTO }>;
+    // `treatment` lets the Non-PPN switch see an INPUT_VAT charge; it is never sent.
+    charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string; category_slug: string; billed_by?: PurchaseChargeBilledByDTO; treatment?: PurchaseChargeTreatmentDTO }>;
     terms: AmendTermRow[];
+    flags: PoChargeFlags;
 };
 export type AmendFormValues = AmendState & Pick<RequestPurchaseOrderAmendDTO, "reason">;
 
@@ -29,10 +32,11 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
             effectiveQty: item.ordered_qty - item.cancelled_qty, initialPrice: item.unit_price, price: String(item.unit_price), syncMasterPrice: false,
         })),
         charges: (po.charges ?? []).map((charge) => ({
-            label: charge.label, charge_type: charge.charge_type, category_slug: charge.category.slug, billed_by: charge.billed_by,
+            label: charge.label, charge_type: charge.charge_type, category_slug: charge.category.slug, billed_by: charge.billed_by, treatment: charge.treatment,
             value: String(charge.charge_type === "PERCENT" ? charge.percent_value ?? 0 : charge.amount),
         })),
         terms: (po.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: term.amount, due_date: day(term.due_date), locked: term.status === "PAID" })),
+        flags: { noAdditionalCharges: po.no_additional_charges ?? false, vatExempt: po.vat_exempt ?? false },
     };
 }
 
@@ -50,6 +54,7 @@ export function snapshotFromState(state: AmendState, exchangeRateHistoryId: stri
         items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), syncMasterPrice: line.syncMasterPrice })),
         charges: chargesFromState(state.charges),
         terms: state.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date })),
+        flags: state.flags,
     };
 }
 

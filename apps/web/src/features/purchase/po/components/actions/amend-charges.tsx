@@ -21,13 +21,14 @@ export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, on
 }) {
     const { control } = useFormContext<AmendFormValues>();
     const fieldError = (key: string) => (fieldErrors[key] ? { message: fieldErrors[key] } : undefined);
+    // The parent reconciles the switches from the new charge list (a charge turns its conflicting switch off, BR14).
     const update = (index: number, patch: Partial<AmendState["charges"][number]>) =>
         onChange(charges.map((charge, i) => i === index ? { ...charge, ...patch } : charge));
     const applyCategory = (index: number, slug: string) => {
         const category = picker.bySlug.get(slug);
         const charge = charges[index];
         if (!category || !charge) return;
-        update(index, { category_slug: slug, billed_by: category.billed_by, ...applyChargeCategoryDefaults(charge, category) });
+        update(index, { category_slug: slug, billed_by: category.billed_by, treatment: category.treatment, ...applyChargeCategoryDefaults(charge, category) });
     };
     return <section className="flex flex-col gap-3" aria-label="Biaya">
         <div className="flex flex-wrap items-center justify-between gap-2">
