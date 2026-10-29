@@ -30,6 +30,8 @@ import { AmendSummary } from "./amend-summary";
 import { AmendCharges } from "./amend-charges";
 import { AmendRateField } from "./amend-rate-field";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
+import { PoChargeFlagSwitches } from "../charge-flag-switches";
+import { reconcileChargeFlags } from "../../po-flags";
 
 const CURRENCIES: readonly SupplierCurrencyDTO[] = SupplierCurrency;
 const CURRENCY_OPTIONS = CURRENCIES.map((value) => ({ value, label: value }));
@@ -155,7 +157,9 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     </Alert>}
                     <AmendPriceLines lines={state.lines} currency={state.currency} syncDisabledReason={syncDisabledReason} fieldErrors={fieldErrors}
                         onChange={(index, next) => patch({ lines: state.lines.map((line, i) => (i === index ? { ...line, ...next } : line)) })} />
-                    <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors} onChange={(charges) => patch({ charges })} />
+                    <PoChargeFlagSwitches idPrefix="amend" flags={state.flags} charges={state.charges} onChange={(flags) => patch({ flags })} />
+                    <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors}
+                        onChange={(charges) => patch({ charges, flags: reconcileChargeFlags(state.flags, charges) })} />
                     <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
                     {rateChanged && !currencyChanged && <p className="text-[11px] text-muted-foreground">Kurs berubah: nominal IDR baris, biaya, dan termin ikut dihitung ulang.</p>}
                     <AmendPaymentTerms terms={state.terms} percentages={termSummary.percentages} currency={state.currency} error={termSummary.error}

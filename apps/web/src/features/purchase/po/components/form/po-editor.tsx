@@ -25,6 +25,7 @@ import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form
 import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
+import { incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "../../po-incomplete";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
@@ -226,7 +227,9 @@ export function PurchaseOrderEditor({
         }
         let payload;
         try {
-            payload = toPurchaseOrderRequest(parsed.data, knownVersion ?? initial?.version);
+            // The stored flags are the baseline: a flag the user did not change is left out and keeps its value (BR14).
+            const storedFlags = initial ? { noAdditionalCharges: initial.no_additional_charges ?? false, vatExempt: initial.vat_exempt ?? false } : undefined;
+            payload = toPurchaseOrderRequest(parsed.data, knownVersion ?? initial?.version, storedFlags);
         } catch (error) {
             if (error instanceof Error) setError({ message: error.message });
             return;
@@ -245,6 +248,11 @@ export function PurchaseOrderEditor({
                 setConflict(true);
                 return;
             }
+            const incomplete = parseIncompleteKeys(error);
+            if (incomplete !== null) {
+                markIncomplete(incomplete);
+                return;
+            }
             const handled = handleApiFormError(error, form.setError, {
                 onUnmappedIssue: (message) => setError({ message }),
                 mapPath: purchaseOrderFormPath,
@@ -261,6 +269,20 @@ export function PurchaseOrderEditor({
     useEffect(() => () => {
         reloadRequest.current += 1;
     }, []);
+
+    // Gate keys name an item by slug, never by index: the detail, the gate, and the form can order items differently (AC35).
+    const markIncomplete = useCallback((keys: readonly string[]) => {
+        const items = form.getValues("items");
+        for (const key of keys) {
+            const path = incompleteKeyToFormPath(key, items);
+            const formPath = path === null ? null : purchaseOrderFormPath(path);
+            if (formPath) form.setError(formPath, { type: "server", message: incompleteKeyMessage(key) });
+        }
+    }, [form]);
+    const missingKey = (initial?.completeness_missing ?? []).join("|");
+    useEffect(() => {
+        if (missingKey) markIncomplete(missingKey.split("|"));
+    }, [missingKey, markIncomplete]);
 
     useEffect(() => {
         if (section === "charges") {

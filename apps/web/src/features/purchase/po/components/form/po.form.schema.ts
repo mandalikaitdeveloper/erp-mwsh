@@ -4,6 +4,7 @@ import {
     PurchaseOrderPaymentTermInputSchema,
     RequestPurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
+import { PurchaseChargeTreatmentEnumSchema } from "@erp/shared/enums";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 
 const numericText = (requiredMessage: string, decimals = 2) => z.string().trim().min(1, requiredMessage)
@@ -26,6 +27,9 @@ export const PurchaseOrderFormItemSchema = sharedItem.extend({
     allocations: z.array(sharedAllocation.extend({ allocated_qty: numericText("Alokasi wajib diisi") })).max(100),
     // FE-only: the paired FG of the line RM (Kertas Tester); it decides whether FG warehouses are offered.
     paired_fg: z.object({ code: z.string(), name: z.string() }).nullable().optional(),
+    // FE-only: open Work Order quantity of the line (`item_extras[<item slug>].wo_open_qty`). A line with a Work Order
+    // allocation whose quantity differs from it needs a reason (BR6). The server gate decides; this is the hint.
+    wo_open_qty: z.number().nonnegative().nullable().optional(),
 });
 
 // Zod refined objects cannot be extended, while these form fields intentionally
@@ -35,6 +39,8 @@ const purchaseOrderChargeFormBase = z.object(PurchaseOrderChargeInputSchema.shap
 export const PurchaseOrderFormChargeSchema = purchaseOrderChargeFormBase.extend({
     percent_value: optionalNumericText,
     fixed_amount: optionalNumericText,
+    // FE-only: treatment of the chosen category, so the Non-PPN switch can see an INPUT_VAT charge. Never sent.
+    treatment: PurchaseChargeTreatmentEnumSchema.nullable().optional(),
 });
 
 export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputSchema.extend({

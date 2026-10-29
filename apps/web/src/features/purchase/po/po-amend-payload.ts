@@ -4,6 +4,7 @@ import {
 } from "@erp/shared/purchase/po/amend/amend.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { AmendCalcCharge } from "./po-amend-calc";
+import { toChangedFlags, type PoChargeFlags } from "./po-flags";
 
 export type AmendCharge = AmendCalcCharge & { label: string; category_slug: string };
 export type AmendSnapshot = {
@@ -15,6 +16,8 @@ export type AmendSnapshot = {
     items: Array<{ slug: string; unitPrice: number; syncMasterPrice: boolean }>;
     charges: AmendCharge[];
     terms: Array<{ slug?: string; amount: number; due_date: string }>;
+    // "Tanpa biaya tambahan" and "Non-PPN" (BR14). Optional so an older caller sends none.
+    flags?: PoChargeFlags;
 };
 
 const chargeKey = (charges: readonly AmendCharge[]): string =>
@@ -59,7 +62,9 @@ export function buildPurchaseOrderAmendPayload(input: {
             payload.payment_terms = current.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date }));
         }
     }
-    const touched = ["expected_delivery_date", "currency", "exchange_rate", "items", "charges", "payment_terms"].some((key) => key in payload);
+    // A flag goes out only when it differs from the stored value; a flag change alone is a valid change (AC45).
+    if (initial.flags && current.flags) Object.assign(payload, toChangedFlags(initial.flags, current.flags));
+    const touched = ["expected_delivery_date", "currency", "exchange_rate", "items", "charges", "payment_terms", "no_additional_charges", "vat_exempt"].some((key) => key in payload);
     if (!touched) throw new Error("Tidak ada perubahan pada PO");
     // Validate the wire body but return the input form so dates stay YYYY-MM-DD strings.
     RequestPurchaseOrderAmendSchema.parse(payload);

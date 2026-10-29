@@ -6,6 +6,7 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     ordered_qty: "0.01",
     manual_qty: "0",
     manual_reason: null,
+    wo_open_qty: null,
     unit_price: "0.01",
     master_unit_price: null,
     override_reason: null,
@@ -33,13 +34,18 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
             exchange_rate_date: initial.exchange_rate_date
                     ? new Date(initial.exchange_rate_date).toISOString().slice(0, 10)
                 : null,
+            no_additional_charges: initial.no_additional_charges ?? false,
+            vat_exempt: initial.vat_exempt ?? false,
             items: (initial.items ?? []).map((item) => ({
                 item_slug: item.slug,
                 rm_slug: item.rm.slug,
                 paired_fg: item.rm.paired_fg ?? null,
                 ordered_qty: String(item.ordered_qty),
                 manual_qty: String(item.manual_qty),
-                manual_reason: item.manual_reason ?? null,
+                // The item schema is strict and carries no reason; `item_extras` does (AC36). Without it the
+                // reason of a stored line would be lost on the next save.
+                manual_reason: initial.item_extras?.[item.slug]?.manual_reason ?? item.manual_reason ?? null,
+                wo_open_qty: initial.item_extras?.[item.slug]?.wo_open_qty ?? null,
                 unit_price: String(item.unit_price),
                 master_unit_price: null,
                 expected_delivery_date: item.expected_delivery_date
@@ -53,7 +59,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
                     allocated_qty: String(a.allocated_qty),
                 })),
             })),
-            charges: (initial.charges ?? []).map((charge) => ({ label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value === null ? "" : String(charge.percent_value), fixed_amount: charge.percent_value === null ? String(charge.amount) : "", category_slug: charge.category.slug })),
+            charges: (initial.charges ?? []).map((charge) => ({ label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value === null ? "" : String(charge.percent_value), fixed_amount: charge.percent_value === null ? String(charge.amount) : "", category_slug: charge.category.slug, treatment: charge.treatment })),
             payment_terms: (initial.payment_terms ?? []).map((term) => ({ slug: term.slug, percent_of_total: String(term.percent_of_total), due_date: new Date(term.due_date).toISOString().slice(0, 10) })),
         };
     }
@@ -62,6 +68,8 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
         destination_warehouse_slug: "",
         po_date: new Date().toISOString().slice(0, 10),
         notes: null,
+        no_additional_charges: false,
+        vat_exempt: false,
         items: [defaultLine()],
         charges: [],
         payment_terms: [],

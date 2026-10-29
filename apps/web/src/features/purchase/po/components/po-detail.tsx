@@ -104,6 +104,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canEdit = hasAll(purchaseCapabilityPermissions(po.category, "draft"));
   const canDelete = has(poPermission(po.category, "delete"));
   const canOrder = has(poPermission(po.category, "order"));
+  // "Ubah PO" needs the amend key, no longer `order` (BR7).
+  const canAmend = has(poPermission(po.category, "amend"));
   const canApprove = has(poPermission(po.category, "approve"));
   const canRecordArrival = hasAll(qcIncomingCreatePermissions(po.category));
   const canReverse = has(poPermission(po.category, "reverse"));
@@ -174,6 +176,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             canEdit={canEdit}
             canDelete={canDelete}
             canOrder={canOrder}
+            canAmend={canAmend}
             canApprove={canApprove}
             showApprovalControls={showApprovalControls}
             canRecordArrival={canRecordArrival}
@@ -269,13 +272,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         </CardContent>
       </Card>
 
-      <SubmitDialog
-        open={orderOpen}
-        onOpenChange={setOrderOpen}
-        slug={po.slug}
-        version={po.version}
-        destinationWarehouseSlug={po.destination_warehouse?.slug}
-      />
+      <SubmitDialog open={orderOpen} onOpenChange={setOrderOpen} po={po} />
       <ApproveDialog
         open={approveOpen}
         onOpenChange={setApproveOpen}

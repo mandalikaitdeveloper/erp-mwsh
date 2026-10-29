@@ -153,6 +153,7 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.clear();
         heldPermissions.add("purchase:po:local:write");
         heldPermissions.add("purchase:po:local:order");
+        heldPermissions.add("purchase:po:local:amend");
         heldPermissions.add("purchase:po:local:receive");
         heldPermissions.add("purchase:po:local:reverse");
         heldPermissions.add("warehouse:read");
@@ -610,6 +611,7 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
 
         test("Ordered shows at most two primary actions ('Terima Barang', 'Ubah PO') and more menu", () => {
             heldPermissions.add("purchase:po:local:order");
+            heldPermissions.add("purchase:po:local:amend");
             heldPermissions.add("purchase:po:local:receive");
             heldPermissions.add("qc:incoming:create");
             const ordered = {

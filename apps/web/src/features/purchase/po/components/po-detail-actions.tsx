@@ -32,6 +32,7 @@ export interface PurchaseOrderDetailActionsProps {
     canEdit: boolean;
     canDelete: boolean;
     canOrder: boolean;
+    canAmend: boolean;
     canApprove: boolean;
     showApprovalControls: boolean;
     canRecordArrival: boolean;
@@ -53,6 +54,7 @@ export function PurchaseOrderDetailActions({
     canEdit,
     canDelete,
     canOrder,
+    canAmend,
     showApprovalControls,
     canRecordArrival,
     receivable,
@@ -80,7 +82,7 @@ export function PurchaseOrderDetailActions({
     const showApprove = isPendingApproval && showApprovalControls;
     const showRequestCorrection = isPendingApproval && showApprovalControls;
     const showArrival = isOrderedOrPartiallyReceived && receivable && canRecordArrival;
-    const showAmend = isOrderedOrPartiallyReceived && canOrder;
+    const showAmend = isOrderedOrPartiallyReceived && canAmend;
 
     const showMorePrint = !showPrimaryPrint;
     const showMoreCharges = isDraft && canEdit;

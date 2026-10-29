@@ -35,6 +35,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     amendPurchaseOrder: (...args: unknown[]) => amendMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
+    getPurchaseSettings: () => Promise.resolve({ po_approval_enabled: true }),
 }));
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
     getRates: (...args: unknown[]) => getRatesMock(...args),
@@ -134,6 +135,15 @@ const po: ResponsePurchaseOrderDTO = {
 
 type AmendPurchaseOrderPayload = RequestPurchaseOrderAmendDTO;
 
+// A complete DRAFT at version 3 with a destination warehouse, as the submit dialog receives it from the detail.
+const submittable: ResponsePurchaseOrderDTO = {
+    ...po,
+    status: "DRAFT",
+    version: 3,
+    destination_warehouse: { slug: "wh-rm", name: "Gudang RM" },
+    completeness_missing: [],
+};
+
 describe("PO lifecycle dialogs", () => {
     const open = true;
     const setOpen = vi.fn();
@@ -149,7 +159,7 @@ describe("PO lifecycle dialogs", () => {
 
     test("order dialog submits expected_version", async () => {
         orderMock.mockResolvedValue({ slug: "po-a" });
-        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
@@ -162,7 +172,7 @@ describe("PO lifecycle dialogs", () => {
         const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
         orderMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
         detailMock.mockResolvedValue({ ...po, version: 4 });
-        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect(await screen.findByRole("alert")).toBeDefined();
@@ -180,7 +190,7 @@ describe("PO lifecycle dialogs", () => {
         const latest = deferred<ResponsePurchaseOrderDTO>();
         orderMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
-        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect(await screen.findByRole("alert")).toBeDefined();
@@ -198,7 +208,7 @@ describe("PO lifecycle dialogs", () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         orderMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
-        const { unmount } = render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        const { unmount } = render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
@@ -212,7 +222,7 @@ describe("PO lifecycle dialogs", () => {
 
     test("order 422 shows buyer feedback without stale recovery UI", async () => {
         orderMock.mockRejectedValueOnce(Object.assign(new Error("PO belum lengkap"), { status: 422 }));
-        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect((await screen.findByRole("alert")).textContent).toMatch(/po belum lengkap/i);
