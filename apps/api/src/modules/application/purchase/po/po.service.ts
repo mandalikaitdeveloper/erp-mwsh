@@ -1,6 +1,7 @@
 import { prisma } from "../../../../config/prisma.js";
 import { Prisma, type POWorkOrderAllocation, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
 import type { CompletenessInput } from "./approval/completeness.utils.js";
 import { PurchaseOrderStatus } from "@erp/shared/enums";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
@@ -1055,27 +1056,29 @@ async function lockDraftResources(
         : await tx.supplier.findUnique({ where: { slug: supplier.slug }, select: { id: true } });
     if (!supplierRef) throw new NotFoundError("Supplier tidak ditemukan");
 
-    // Supplier rows must be locked before RM rows on every path — matches lockPurchaseOrder's
-    // Supplier-first order used by amendPurchaseOrder/cancelPurchaseOrder/
+    // The draft's own Supplier row is locked before RM rows on every path — matches
+    // lockPurchaseOrder's Supplier-first order used by amendPurchaseOrder/cancelPurchaseOrder/
     // replaceDraft. createDraft has no PO row to lock first, so without this the RM-then-Supplier
     // order here would invert against those and deadlock under concurrent access to the same
     // supplier + RM pair.
-    const relatedSupplierIdRows = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ supplier_id: number }>>(Prisma.sql`
-        SELECT DISTINCT supplier_id
-        FROM "supplier_materials"
-        WHERE raw_material_id IN (${Prisma.join(rmIds)})
-    `);
-    const supplierIds = [...new Set([supplierRef.id, ...relatedSupplierIdRows.map((row) => row.supplier_id)])].sort((a, b) => a - b);
-    const suppliers = await tx.$queryRaw<Array<{ id: number; slug: string; currency: Currency; source: "LOCAL" | "IMPORT"; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
+    const [lockedSupplier] = await tx.$queryRaw<Array<{ id: number; slug: string; currency: Currency; source: "LOCAL" | "IMPORT"; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
         SELECT id, slug, currency, source, is_fragrance, deleted_at
         FROM "suppliers"
-        WHERE id IN (${Prisma.join(supplierIds)})
-        ORDER BY id
+        WHERE id = ${supplierRef.id}
         FOR UPDATE
     `);
-    const supplierById = new Map(suppliers.map((row) => [row.id, row]));
-    const lockedSupplier = supplierById.get(supplierRef.id);
     if (!lockedSupplier) throw new NotFoundError("Supplier tidak ditemukan");
+    // Other suppliers of these RMs are read, not locked: createDraft and replaceDraft take SUPPLIER_CATEGORY
+    // shared as their first statement, and every writer of supplier category, deactivation, or the preferred
+    // link takes it exclusive (BR18). A row lock here let a create and a replace of two suppliers that share
+    // an RM deadlock (AC43).
+    const relatedSuppliers = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: number; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
+        SELECT DISTINCT s.id, s.is_fragrance, s.deleted_at
+        FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
+        WHERE sm.raw_material_id IN (${Prisma.join(rmIds)})
+    `);
+    const supplierById = new Map<number, { is_fragrance: boolean; deleted_at: Date | null }>(relatedSuppliers.map((row) => [row.id, row]));
+    supplierById.set(lockedSupplier.id, lockedSupplier);
 
     const lockedRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id
@@ -1496,6 +1499,8 @@ export const createDraft = async (
     // Draft create writes false for an omitted flag (the column default).
     const choices = resolveChargeChoices({ no_additional_charges: false, vat_exempt: false }, body);
     await prisma.$transaction(async (tx) => {
+        // First statement (BR18): keeps the supplier category reads of lockDraftResources stable.
+        await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
         const { rmsBySlug, supplierMaterialsByRmId, lockedSupplier } =
             await lockDraftResources(tx, body, { slug: body.supplier_slug });
         if (lockedSupplier.deleted_at !== null) {
@@ -1835,6 +1840,8 @@ export const replaceDraft = async (
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     return prisma
         .$transaction(async (tx) => {
+            // First statement (BR18), before the PO and Supplier row lock: the same order as the supplier writers.
+            await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
             const po = await lockPurchaseOrder(tx, slug);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             if (po.status !== "DRAFT")

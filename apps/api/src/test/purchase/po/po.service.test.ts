@@ -19,6 +19,7 @@ import {
     bulkUpsertSupplierMaterials,
 } from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
+import { supplierCategoryWaiters, waitUntil } from "../../suppliers/supplier-category-lock.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 
 describe("mapPurchaseOrderTimeline", () => {
@@ -667,7 +668,9 @@ describe("Purchase Order draft lifecycle", () => {
                     { rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "PO RM dua", sync_master_price: true, allocations: [] },
                 ],
             }, ACTOR, localWriteActor);
-            await waitForNonAdvisoryLockWaiter(blocker);
+            // The import holds SUPPLIER_CATEGORY exclusive for its chunk (BR18); draft create takes it shared
+            // first (AC43 fix), so it waits there, before any row lock, instead of on an RM row.
+            await withTimeout(waitUntil(async () => (await supplierCategoryWaiters()).length > 0));
             await blocker.query("SELECT pg_advisory_unlock($1)", [advisoryLockKey]);
 
             const [importResult, po] = await withTimeout(Promise.all([importPromise, poPromise]), 10_000);
