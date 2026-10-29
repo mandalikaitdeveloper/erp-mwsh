@@ -101,6 +101,16 @@ describe("useBulkApproveSelection (AC24, AC25)", () => {
         expect(result.current.failures.size).toBe(0);
     });
 
+    // CODE fe r3 F5: a view change and a new eligible list in the same render. The reset wins: the reconcile must not
+    // rebuild the old view's selection from a stale snapshot.
+    test("a view change with a new eligible list in the same render leaves the selection and notes empty (fe r3 F5)", () => {
+        const { result, rerender } = setup();
+        act(() => result.current.selectAll([row(1), row(2)]));
+        rerender({ viewKey: "v2", eligible: [row(1), { ...row(2), version: 5 }] });
+        expect(result.current.selection.size).toBe(0);
+        expect(result.current.failures.size).toBe(0);
+    });
+
     test("a refetch drops rows no longer eligible and keeps an unchanged row (s2-F3)", () => {
         const { result, rerender } = setup();
         act(() => result.current.selectAll([row(1), row(2)]));

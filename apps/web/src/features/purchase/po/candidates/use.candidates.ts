@@ -141,7 +141,16 @@ export function useBulkApproveSelection(viewKey: string, eligible?: readonly Bul
         setSelection(EMPTY_BULK_SELECTION);
         setFailures(new Map());
     }, []);
-    useEffect(() => { clear(); }, [viewKey, clear]);
+    // A view change resets during render, before any effect runs (React: adjust state when a prop changes). The
+    // reconcile effect below then sees the empty selection, never a snapshot of the old view (fe r3 F5).
+    const [selectionView, setSelectionView] = useState(viewKey);
+    if (selectionView !== viewKey) {
+        setSelectionView(viewKey);
+        setSelection(EMPTY_BULK_SELECTION);
+        setFailures(new Map());
+    }
+    // A response of a call sent in the old view must not touch the new selection (s2-F2); refs change only in effects.
+    useEffect(() => { generationRef.current += 1; }, [viewKey]);
     // The refetch after a call brings new versions: reconcile when the eligible rows change, never mid-call.
     // A row with a new version leaves the selection with a note; the user ticks it again (fe r2 F1).
     useEffect(() => {
