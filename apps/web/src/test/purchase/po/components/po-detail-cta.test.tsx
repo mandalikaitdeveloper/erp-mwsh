@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -86,5 +86,23 @@ describe("PO detail primary action by approval flag and publish key", () => {
         held.keys.add("purchase:po:local:order");
         render(<PurchaseOrderDetail po={{ ...draft, status: "DRAFT", po_number: null }} />, { wrapper });
         expect(screen.getByRole("button", { name: "Ajukan Persetujuan" }).hasAttribute("disabled")).toBe(true);
+    });
+
+    // CODE fe r2 F2: a failed settings read must not lock the user out. The detail shows the error and a
+    // retry next to the disabled CTA; a successful retry enables the CTA with the server's mode.
+    test("a failed settings read shows an error and a retry on the detail; retry enables the CTA", async () => {
+        settingsMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ po_approval_enabled: false });
+        held.keys.add("purchase:po:local:order");
+        held.keys.add("purchase:po:local:publish");
+        render(<PurchaseOrderDetail po={{ ...draft, status: "DRAFT", po_number: null }} />, { wrapper });
+
+        expect(await screen.findByText("Gagal memuat pengaturan PO")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Ajukan Persetujuan" }).hasAttribute("disabled")).toBe(true);
+
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+
+        const publish = await screen.findByRole("button", { name: "Terbitkan PO" });
+        expect(publish.hasAttribute("disabled")).toBe(false);
+        expect(screen.queryByText("Gagal memuat pengaturan PO")).toBeNull();
     });
 });

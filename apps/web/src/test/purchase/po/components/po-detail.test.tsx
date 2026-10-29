@@ -24,6 +24,8 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     detail: (...args: unknown[]) => detailMock(...args),
     deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
     list: vi.fn(),
+    // The DRAFT detail reads the approval flag; without an answer its settings error alert shows too (fe r2 F2).
+    getPurchaseSettings: vi.fn().mockResolvedValue({ po_approval_enabled: true }),
 }));
 vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
     create: (...args: unknown[]) => createReceiptMock(...args),

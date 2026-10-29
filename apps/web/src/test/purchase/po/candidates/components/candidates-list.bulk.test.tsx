@@ -93,12 +93,14 @@ describe("Purchase Draft bulk Work Order approve (AC24, AC25)", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: "Pilih semua Work Order untuk approve" }));
         fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (3)" }));
         await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe("2 disetujui, 1 gagal"));
-        // Refetch: 1 and 2 are APPROVED, 3 is DRAFT at a newer version.
+        // Refetch: 1 and 2 are APPROVED, 3 is DRAFT at a newer version. Row 3 leaves the selection with a note:
+        // the new version may carry another quantity, so the user ticks it again (fe r2 F1).
         rerender(<Screen rows={[candidate(1, { work_order_status: "APPROVED" }), candidate(2, { work_order_status: "APPROVED" }), candidate(3, { work_order_version: 6 })]} />);
-        expect((await screen.findByRole("alert")).textContent).toBe("Work Order berubah. Muat ulang sebelum approve");
-        expect(screen.getByRole("button", { name: "Approve terpilih (1)" })).toBeDefined();
+        expect((await screen.findByRole("alert")).textContent).toBe("Work Order berubah. Pilih lagi untuk approve");
+        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: "Pilih RM 1 untuk approve" })).toBeNull();
-        expect(checkbox("Pilih RM 3 untuk approve").getAttribute("aria-checked")).toBe("true");
+        expect(checkbox("Pilih RM 3 untuk approve").getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(checkbox("Pilih RM 3 untuk approve"));
         apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(3, true)]));
         fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (1)" }));
         await waitFor(() => expect(apiFetchMock.mock.calls[1]).toEqual(["LOCAL", { rows: [{ work_order_id: 3, expected_version: 6 }] }]));

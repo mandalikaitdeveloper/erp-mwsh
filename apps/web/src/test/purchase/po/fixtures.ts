@@ -5,6 +5,29 @@ export const bulkApproveResult = (id: number, ok: boolean): BulkApproveResponse[
     ? { work_order_id: id, status: "APPROVED", code: null, message: null, work_order: { id, version: 2, status: "APPROVED", quantity: 100, approved_by: "a@b.c", approved_at: null } }
     : { work_order_id: id, status: "FAILED", code: "STALE_RM_WORK_ORDER", message: "Work Order berubah. Muat ulang sebelum approve", work_order: null };
 
+type PickerCategoryFake = {
+    slug: string;
+    name: string;
+    treatment: import("@erp/shared").PurchaseChargeTreatmentDTO;
+    billed_by: import("@erp/shared").PurchaseChargeBilledByDTO;
+};
+
+/**
+ * FQ03 (CODE fe r2 F4): the `useChargeCategorySelector` result a component test mocks, instead of the service
+ * below the hook. Merges `extraOptions` like the real hook, so a PO's own retired category still resolves.
+ */
+export const chargeCategorySelectorFake = (categories: readonly PickerCategoryFake[]) =>
+    ({ extraOptions = [] }: { extraOptions?: readonly PickerCategoryFake[] } = {}) => {
+        const known = new Set(categories.map((item) => item.slug));
+        const items = [...categories, ...extraOptions.filter((extra) => !known.has(extra.slug))];
+        return {
+            options: items.map((item) => ({ value: item.slug, label: item.name, description: `${item.treatment} · ${item.billed_by}` })),
+            bySlug: new Map(items.map((item) => [item.slug, item])),
+            isLoading: false,
+            error: null,
+        };
+    };
+
 export const bulkApproveResponse = (results: BulkApproveResponse["results"]): BulkApproveResponse => ({
     approved_count: results.filter((row) => row.status === "APPROVED").length,
     failed_count: results.filter((row) => row.status === "FAILED").length,

@@ -180,6 +180,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             canPublish={has(poPermission(po.category, "publish"))}
             approvalEnabled={settings.poApprovalEnabled}
             settingsReady={settings.isReady}
+            settingsError={settings.isError}
+            onRetrySettings={() => void settings.refetch()}
             canAmend={canAmend}
             canApprove={canApprove}
             showApprovalControls={showApprovalControls}

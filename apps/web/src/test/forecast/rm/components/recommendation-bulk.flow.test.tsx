@@ -79,13 +79,14 @@ describe("Recommendation bulk approve through the real hook (s3-F2, AC25)", () =
         // Refetch: the approved rows are APPROVED now, the failed row is still DRAFT but at a newer version.
         currentRows = [rowOf(1, { work_order_status: "APPROVED" }), rowOf(2, { work_order_status: "APPROVED" }), rowOf(3, { work_order_version: 5 })];
         view.rerender(<Screen />);
-        expect((await screen.findByRole("alert")).textContent).toBe("Work Order berubah. Muat ulang sebelum approve");
-        expect(screen.getByRole("button", { name: "Approve terpilih (1)" })).toBeDefined();
-        // Only row 3 is still eligible and ticked; the header box reads "all eligible selected", so two boxes are checked.
-        expect(screen.getByRole("checkbox", { name: "Pilih RM 3 untuk approve" }).getAttribute("aria-checked")).toBe("true");
+        // Row 3 changed version: it leaves the selection with a note, and the user ticks it again (fe r2 F1).
+        expect((await screen.findByRole("alert")).textContent).toBe("Work Order berubah. Pilih lagi untuk approve");
+        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
+        expect(screen.getByRole("checkbox", { name: "Pilih RM 3 untuk approve" }).getAttribute("aria-checked")).toBe("false");
         expect(screen.queryByRole("checkbox", { name: "Pilih RM 1 untuk approve" })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: "Pilih RM 2 untuk approve" })).toBeNull();
-        // The retained row carries the fresh version (s2-F3), so the next call is not stale again.
+        // Ticked again, the row is sent with the version the user now sees.
+        fireEvent.click(screen.getByRole("checkbox", { name: "Pilih RM 3 untuk approve" }));
         apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(3, true)]));
         fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (1)" }));
         await waitFor(() => expect(apiFetchMock.mock.calls[1]).toEqual(["LOCAL", { rows: [{ work_order_id: 3, expected_version: 5 }] }]));

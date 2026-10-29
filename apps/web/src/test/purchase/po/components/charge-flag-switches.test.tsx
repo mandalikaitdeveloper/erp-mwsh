@@ -36,9 +36,11 @@ describe("PoChargeFlagSwitches (BR11)", () => {
     });
 });
 
-vi.mock("@/features/master/charge-category/charge-category.service", () => ({
-    list: () => Promise.resolve({ items: [], total: 0, page: 1, take: 500, query: {} }),
-}));
+// FQ03 (CODE fe r2 F4): mock the feature hook, not the service below it.
+vi.mock("@/features/master/charge-category/use.charge-category-picker", async () => {
+    const { chargeCategorySelectorFake } = await import("../fixtures");
+    return { useChargeCategorySelector: chargeCategorySelectorFake([]) };
+});
 
 function Editor({ values }: { values: Partial<PurchaseOrderFormValues> }) {
     const form = useForm<PurchaseOrderFormValues>({ defaultValues: { charges: [], no_additional_charges: false, vat_exempt: false, ...values } });

@@ -3,8 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn, formatIdr } from "@/lib/utils";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
-import { candidateBulkCandidate } from "../../candidates.bulk";
-import type { BulkApproveColumnState } from "@/features/purchase/po/candidates/candidates.bulk";
+import { candidateBulkCandidate, type BulkApproveColumnState } from "@/features/purchase/po/candidates/candidates.bulk";
 import { BulkApproveRowCheckbox, BulkApproveSelectAll } from "@/features/purchase/po/candidates/components/bulk-approve";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import {

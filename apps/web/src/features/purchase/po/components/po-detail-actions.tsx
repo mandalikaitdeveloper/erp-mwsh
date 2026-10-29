@@ -38,6 +38,9 @@ export interface PurchaseOrderDetailActionsProps {
     approvalEnabled: boolean;
     /** True once the server answered the settings: the primary action stays disabled until then (s2-F4). */
     settingsReady: boolean;
+    /** The settings read failed: the detail shows the error and a retry next to the disabled action (fe r2 F2). */
+    settingsError: boolean;
+    onRetrySettings: () => void;
     canAmend: boolean;
     canApprove: boolean;
     showApprovalControls: boolean;
@@ -63,6 +66,8 @@ export function PurchaseOrderDetailActions({
     canPublish,
     approvalEnabled,
     settingsReady,
+    settingsError,
+    onRetrySettings,
     canAmend,
     showApprovalControls,
     canRecordArrival,
@@ -113,6 +118,14 @@ export function PurchaseOrderDetailActions({
                 </Button>
             )}
             {showPublishNote && <p className="text-xs text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
+            {showDraftOrder && settingsError && !settingsReady && (
+                <>
+                    <p role="alert" className="text-xs text-destructive">Gagal memuat pengaturan PO</p>
+                    <Button size="sm" variant="outline" onClick={onRetrySettings}>
+                        Coba lagi
+                    </Button>
+                </>
+            )}
             {showDraftEdit && (
                 <Button size="sm" variant="outline" onClick={() => onOpenEditor("general")}>
                     Ubah Draf

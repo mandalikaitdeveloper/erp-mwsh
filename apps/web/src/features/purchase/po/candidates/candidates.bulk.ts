@@ -89,24 +89,32 @@ export function retainFailedRows(selection: BulkSelection, failedWorkOrderIds: r
     return new Map([...selection].filter(([, row]) => failed.has(row.workOrderId)));
 }
 
+/** Note on a row that left the selection because its Work Order changed (fe r2 F1). */
+export const BULK_VERSION_CHANGED_NOTE = "Work Order berubah. Pilih lagi untuk approve";
+
 /**
- * After a refetch: a ticked row takes the fresh version of its Work Order, and a row that is no longer eligible
- * (approved elsewhere, a correction opened, another Work Order id) leaves the selection (s2-F3). Returns the same
- * Map when nothing changed, so React does not re-render.
+ * After a refetch: a row that is no longer eligible (approved elsewhere, a correction opened, another Work Order id)
+ * leaves the selection (s2-F3). A row whose Work Order has a new version leaves it too: the new version can carry
+ * another quantity, so the user must tick it again (fe r2 F1). `changedIds` lists those Work Order ids for the note.
+ * Returns the same Map when nothing changed, so React does not re-render.
  */
-export function reconcileBulkSelection(selection: BulkSelection, eligible: readonly BulkApproveCandidate[]): BulkSelection {
+export function reconcileBulkSelection(
+    selection: BulkSelection,
+    eligible: readonly BulkApproveCandidate[],
+): { selection: BulkSelection; changedIds: readonly number[] } {
     const current = new Map(eligible.map((candidate) => [candidate.key, candidate]));
+    const changedIds: number[] = [];
     let changed = false;
     const next = new Map<string, BulkApproveCandidate>();
     for (const [key, row] of selection) {
         const fresh = current.get(key);
         if (fresh === undefined || fresh.workOrderId !== row.workOrderId || fresh.category !== row.category) changed = true;
-        else {
-            if (fresh.version !== row.version) changed = true;
-            next.set(key, fresh);
-        }
+        else if (fresh.version !== row.version) {
+            changed = true;
+            changedIds.push(row.workOrderId);
+        } else next.set(key, row);
     }
-    return changed ? next : selection;
+    return { selection: changed ? next : selection, changedIds };
 }
 
 /** Purchase Draft row: eligible while the Work Order is DRAFT with no open correction (same rule as Recommendation). */

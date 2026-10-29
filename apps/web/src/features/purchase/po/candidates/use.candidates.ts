@@ -10,6 +10,7 @@ import {
     bulkSelectionCategory,
     deselectRows,
     reconcileBulkSelection,
+    BULK_VERSION_CHANGED_NOTE,
     retainFailedRows,
     selectEligibleRows,
     summarizeBulkApprove,
@@ -142,9 +143,16 @@ export function useBulkApproveSelection(viewKey: string, eligible?: readonly Bul
     }, []);
     useEffect(() => { clear(); }, [viewKey, clear]);
     // The refetch after a call brings new versions: reconcile when the eligible rows change, never mid-call.
+    // A row with a new version leaves the selection with a note; the user ticks it again (fe r2 F1).
     useEffect(() => {
-        if (eligible !== undefined && !mutation.isPending) setSelection((current) => reconcileBulkSelection(current, eligible));
-    }, [eligible, mutation.isPending]);
+        if (eligible === undefined || mutation.isPending) return;
+        const result = reconcileBulkSelection(selection, eligible);
+        if (result.selection === selection) return;
+        setSelection(result.selection);
+        if (result.changedIds.length > 0) {
+            setFailures((current) => new Map([...current, ...result.changedIds.map((id) => [id, BULK_VERSION_CHANGED_NOTE] as const)]));
+        }
+    }, [eligible, mutation.isPending, selection]);
 
     const approve = async (): Promise<void> => {
         const scope = bulkSelectionCategory(selection);

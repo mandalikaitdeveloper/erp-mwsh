@@ -19,9 +19,11 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
     getRates: () => Promise.resolve({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: {}, fetched_at: new Date(), stale: false }),
 }));
-vi.mock("@/features/master/charge-category/charge-category.service", () => ({
-    list: () => Promise.resolve({ items: [], total: 0, page: 1, take: 500, query: {} }),
-}));
+// FQ03 (CODE fe r2 F4): mock the feature hook, not the service below it.
+vi.mock("@/features/master/charge-category/use.charge-category-picker", async () => {
+    const { chargeCategorySelectorFake } = await import("../fixtures");
+    return { useChargeCategorySelector: chargeCategorySelectorFake([]) };
+});
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");
     return { ...actual, useSetAtom: () => vi.fn() };

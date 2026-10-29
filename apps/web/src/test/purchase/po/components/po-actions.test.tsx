@@ -40,11 +40,13 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
     getRates: (...args: unknown[]) => getRatesMock(...args),
 }));
-vi.mock("@/features/master/charge-category/charge-category.service", () => ({
-    list: () => Promise.resolve({ items: [
-        { id: 1, slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER", default_charge_type: null, default_percent_value: null, is_active: true, is_system: true, created_at: new Date(), updated_at: new Date() },
-    ], total: 1, page: 1, take: 500, query: {} }),
-}));
+// FQ03 (CODE fe r2 F4): mock the feature hook, not the service below it.
+vi.mock("@/features/master/charge-category/use.charge-category-picker", async () => {
+    const { chargeCategorySelectorFake } = await import("../fixtures");
+    return { useChargeCategorySelector: chargeCategorySelectorFake([
+        { slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER" },
+    ]) };
+});
 const setAtomMock = vi.fn();
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");

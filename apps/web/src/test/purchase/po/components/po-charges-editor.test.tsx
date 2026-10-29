@@ -10,13 +10,14 @@ class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = ResizeObserverMock;
 HTMLElement.prototype.scrollIntoView = vi.fn();
 
-const category = (slug: string, name: string, treatment: string) => ({
-    id: 1, slug, name, treatment, billed_by: "SUPPLIER", default_charge_type: null, default_percent_value: null,
-    is_active: true, is_system: false, created_at: new Date(), updated_at: new Date(),
+// FQ03 (CODE fe r2 F4): mock the feature hook, not the service below it.
+vi.mock("@/features/master/charge-category/use.charge-category-picker", async () => {
+    const { chargeCategorySelectorFake } = await import("../fixtures");
+    return { useChargeCategorySelector: chargeCategorySelectorFake([
+        { slug: "freight", name: "Ongkir", treatment: "LANDED_COST", billed_by: "SUPPLIER" },
+        { slug: "ppn-masukan", name: "PPN Masukan", treatment: "INPUT_VAT", billed_by: "SUPPLIER" },
+    ]) };
 });
-vi.mock("@/features/master/charge-category/charge-category.service", () => ({
-    list: () => Promise.resolve({ items: [category("freight", "Ongkir", "LANDED_COST"), category("ppn-masukan", "PPN Masukan", "INPUT_VAT")], total: 2, page: 1, take: 500, query: {} }),
-}));
 
 import { POChargesEditor } from "@/features/purchase/po/components/form/po-charges-editor";
 import type { PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";

@@ -101,11 +101,21 @@ describe("useBulkApproveSelection (AC24, AC25)", () => {
         expect(result.current.failures.size).toBe(0);
     });
 
-    test("a refetch refreshes the version of a kept row and drops rows no longer eligible (s2-F3)", () => {
+    test("a refetch drops rows no longer eligible and keeps an unchanged row (s2-F3)", () => {
         const { result, rerender } = setup();
         act(() => result.current.selectAll([row(1), row(2)]));
-        rerender({ viewKey: "v1", eligible: [{ ...row(2), version: 5 }] });
-        expect([...result.current.selection.values()]).toEqual([{ ...row(2), version: 5 }]);
+        rerender({ viewKey: "v1", eligible: [row(2)] });
+        expect([...result.current.selection.values()]).toEqual([row(2)]);
+    });
+
+    // CODE fe r2 F1: a new version can carry another quantity. The user must tick it again, so approve never
+    // sends a version the user did not see; the row shows why it left the selection.
+    test("a refetch with a new version of a ticked WO removes it from the selection and notes why (fe r2 F1)", () => {
+        const { result, rerender } = setup();
+        act(() => result.current.selectAll([row(1), row(2)]));
+        rerender({ viewKey: "v1", eligible: [row(1), { ...row(2), version: 5 }] });
+        expect([...result.current.selection.values()]).toEqual([row(1)]);
+        expect(result.current.failures.get(2)).toBe("Work Order berubah. Pilih lagi untuk approve");
     });
 
     test("a partial result toasts the counts, drops approved rows, and keeps failed rows with their note", async () => {
