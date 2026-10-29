@@ -3,6 +3,8 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { getDefaultStore } from "jotai";
+import { notificationAtom } from "@/shared/store";
 import { apiFetch } from "@/lib/api";
 import { RmCandidatesList } from "@/features/purchase/po/candidates/components/candidates-list";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -94,6 +96,27 @@ describe("Purchase Draft bulk Work Order approve (AC24, AC25)", () => {
         expect(checkbox("Pilih RM 1 untuk approve").getAttribute("aria-checked")).toBe("false");
     });
 
+
+    test("2 approved + 1 failed: toast, status after refetch, and the failed-row message (s3-F2)", async () => {
+        const ok = (id: number) => ({ work_order_id: id, status: "APPROVED", code: null, message: null, work_order: { id, version: 2, status: "APPROVED", quantity: 100, approved_by: "a@b.c", approved_at: null } });
+        apiFetchMock.mockResolvedValueOnce({
+            approved_count: 2, failed_count: 1,
+            results: [ok(1), ok(2), { work_order_id: 3, status: "FAILED", code: "STALE_RM_WORK_ORDER", message: "Work Order berubah. Muat ulang sebelum approve", work_order: null }],
+        });
+        const { rerender } = render(<Screen rows={[candidate(1), candidate(2), candidate(3)]} />, { wrapper: Wrapper });
+        fireEvent.click(screen.getByRole("checkbox", { name: "Pilih semua Work Order untuk approve" }));
+        fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (3)" }));
+        await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe("2 disetujui, 1 gagal"));
+        // Refetch: 1 and 2 are APPROVED, 3 is DRAFT at a newer version.
+        rerender(<Screen rows={[candidate(1, { work_order_status: "APPROVED" }), candidate(2, { work_order_status: "APPROVED" }), candidate(3, { work_order_version: 6 })]} />);
+        expect((await screen.findByRole("alert")).textContent).toBe("Work Order berubah. Muat ulang sebelum approve");
+        expect(screen.getByRole("button", { name: "Approve terpilih (1)" })).toBeDefined();
+        expect(screen.queryByRole("checkbox", { name: "Pilih RM 1 untuk approve" })).toBeNull();
+        expect(checkbox("Pilih RM 3 untuk approve").getAttribute("aria-checked")).toBe("true");
+        apiFetchMock.mockResolvedValueOnce({ approved_count: 1, failed_count: 0, results: [ok(3)] });
+        fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (1)" }));
+        await waitFor(() => expect(apiFetchMock.mock.calls[1]?.[1]).toEqual({ method: "POST", json: { rows: [{ work_order_id: 3, expected_version: 6 }] } }));
+    });
 
     test("a period change drops the selection: the same rm_slug with another Work Order id is not approved (s2-F1)", () => {
         const { rerender } = render(<Screen rows={[candidate(1)]} viewKey="2026-8" />, { wrapper: Wrapper });

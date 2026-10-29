@@ -106,6 +106,58 @@ describe("SubmitDialog flag and publish gating (AC22)", () => {
     });
 });
 
+// FS10, AC18: the key lives per dialog open and per payload, read from the service calls (s3-F3).
+describe("SubmitDialog idempotency key lifecycle", () => {
+    const keyOf = (call: number) => (submitMock.mock.calls[call] as [string, { idempotency_key: string }])[1].idempotency_key;
+    const publish = async () => fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+
+    test("a network-error retry of the same payload sends the same key", async () => {
+        submitMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ slug: "po-new" });
+        renderDialog();
+        await publish();
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        await publish();
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).toBe(keyOf(0));
+    });
+
+    test("a version change sends a new key", async () => {
+        submitMock.mockRejectedValue(new Error("network"));
+        const po = draft();
+        const view = renderDialog(po);
+        await publish();
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        view.rerender(<SubmitDialog open onOpenChange={vi.fn()} po={{ ...po, version: 2 }} />);
+        await publish();
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).not.toBe(keyOf(0));
+        expect(submitMock.mock.calls[1]?.[1]).toMatchObject({ expected_version: 2 });
+    });
+
+    test("a success renews the key", async () => {
+        submitMock.mockResolvedValue({ slug: "po-new" });
+        renderDialog();
+        await publish();
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        await publish();
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).not.toBe(keyOf(0));
+    });
+
+    test("closing and reopening the dialog sends a new key", async () => {
+        submitMock.mockRejectedValue(new Error("network"));
+        const po = draft();
+        const view = renderDialog(po);
+        await publish();
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        view.rerender(<SubmitDialog open={false} onOpenChange={vi.fn()} po={po} />);
+        view.rerender(<SubmitDialog open onOpenChange={vi.fn()} po={po} />);
+        await publish();
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).not.toBe(keyOf(0));
+    });
+});
+
 describe("SubmitDialog needs the server mode (s2-F4)", () => {
     test("while the settings load the fallback shows but submit is blocked", async () => {
         settingsMock.mockReturnValue(new Promise(() => undefined));

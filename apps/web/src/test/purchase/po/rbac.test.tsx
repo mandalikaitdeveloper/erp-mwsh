@@ -211,17 +211,23 @@ describe("Purchase PO detail — action visibility by permission", () => {
         expect(screen.queryByRole("button", { name: "Ubah PO" })).toBeNull();
     });
 
-    test("amend without order shows Ubah PO but not Batalkan Sisa", () => {
+    // "Batalkan Sisa" is a menu item inside "Aksi lainnya", never a button. The menu opens here, and the
+    // positive control above proves the same query finds the item when `order` is held (s3-F5).
+    test("amend without order shows Ubah PO but not Batalkan Sisa", async () => {
         heldPermissions.add(PERMISSIONS.purchase.localAmend);
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
         expect(screen.getByRole("button", { name: "Ubah PO" })).toBeDefined();
-        expect(screen.queryByRole("button", { name: "Batalkan Sisa" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("button", { name: /aksi lainnya/i }), { key: "Enter" });
+        expect(await screen.findByRole("menuitem", { name: "Cetak PDF" })).toBeDefined();
+        expect(screen.queryByRole("menuitem", { name: "Batalkan Sisa" })).toBeNull();
     });
 
-    test("without local order, Ubah PO and Batalkan Sisa stay hidden on an ORDERED PO", () => {
+    test("without local order, Ubah PO and Batalkan Sisa stay hidden on an ORDERED PO", async () => {
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
         expect(screen.queryByRole("button", { name: "Ubah PO" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Batalkan Sisa" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("button", { name: /aksi lainnya/i }), { key: "Enter" });
+        expect(await screen.findByRole("menuitem", { name: "Cetak PDF" })).toBeDefined();
+        expect(screen.queryByRole("menuitem", { name: "Batalkan Sisa" })).toBeNull();
     });
 });
 

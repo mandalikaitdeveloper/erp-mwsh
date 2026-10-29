@@ -101,6 +101,64 @@ describe("ApproveDialog", () => {
         expect(screen.getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(true);
     });
 
+    // FS10, AC18: the key lives per dialog open and per payload, read from the service calls.
+    describe("decision idempotency key lifecycle (s3-F3)", () => {
+        const keyOf = (call: number) => (approveMock.mock.calls[call] as [string, { idempotency_key: string }])[1].idempotency_key;
+        const approveClick = async () => {
+            const button = screen.getByRole("button", { name: "Setujui" });
+            await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+            fireEvent.click(button);
+        };
+
+        test("a network-error retry of the same payload sends the same key", async () => {
+            previewMock.mockResolvedValue(preview);
+            approveMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ ...pending, status: "ORDERED", po_number: "PO-1" });
+            render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+            await approveClick();
+            await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(1));
+            await approveClick();
+            await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(2));
+            expect(keyOf(1)).toBe(keyOf(0));
+        });
+
+        test("a version change sends a new key", async () => {
+            previewMock.mockResolvedValue(preview);
+            approveMock.mockRejectedValue(new Error("network"));
+            const view = render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+            await approveClick();
+            await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(1));
+            previewMock.mockResolvedValue({ ...preview, version: 3 });
+            view.rerender(<ApproveDialog open onOpenChange={() => {}} po={{ ...pending, version: 3 }} />);
+            await approveClick();
+            await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(2));
+            expect(keyOf(1)).not.toBe(keyOf(0));
+        });
+
+        test("a success renews the key, so the next decision never replays the old one", async () => {
+            previewMock.mockResolvedValue(preview);
+            approveMock.mockResolvedValue({ ...pending, status: "ORDERED", po_number: "PO-1" });
+            render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+            await approveClick();
+            await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(1));
+            await approveClick();
+            await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(2));
+            expect(keyOf(1)).not.toBe(keyOf(0));
+        });
+
+        test("closing and reopening the dialog sends a new key", async () => {
+            previewMock.mockResolvedValue(preview);
+            approveMock.mockRejectedValue(new Error("network"));
+            const view = render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+            await approveClick();
+            await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(1));
+            view.rerender(<ApproveDialog open={false} onOpenChange={() => {}} po={pending} />);
+            view.rerender(<ApproveDialog open onOpenChange={() => {}} po={pending} />);
+            await approveClick();
+            await waitFor(() => expect(approveMock).toHaveBeenCalledTimes(2));
+            expect(keyOf(1)).not.toBe(keyOf(0));
+        });
+    });
+
     test("a newer server version offers a reload, then approves that version", async () => {
         previewMock.mockImplementation(() => Promise.resolve({ ...preview, version: 5 }));
         detailMock.mockResolvedValue({ ...pending, version: 5 });
