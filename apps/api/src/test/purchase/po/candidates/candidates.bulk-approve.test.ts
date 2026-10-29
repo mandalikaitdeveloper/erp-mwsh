@@ -342,17 +342,33 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
                 await released;
             }, { timeout: 30_000 });
             await lockTaken;
+            const before = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${PREFIX}sup-l` }, select: { source: true, deleted_at: true } });
+            const preferredBefore = await prisma.supplierMaterial.findMany({ where: { raw_material_id: wo.rm_id, is_preferred: true }, select: { supplier_id: true } });
+            let writer: Promise<unknown> = Promise.resolve();
             try {
-                const writer = write(wo.rm_id);
-                const early = await Promise.race([writer.then(() => "done" as const), Bun.sleep(1_500).then(() => "waiting" as const)]);
-                expect(early).toBe("waiting");
-                release();
-                await holder;
-                await writer;
+                writer = write(wo.rm_id);
+                // CODE be r2/r3 F2: the writer is seen waiting on SUPPLIER_CATEGORY in ExclusiveLock mode while the
+                // shared holder is open, and nothing it writes is visible yet. A writer that took the lock shared would
+                // never appear as a waiter.
+                const waiters = await prisma.$queryRaw<Array<{ mode: string }>>`
+                    SELECT mode FROM pg_locks
+                    WHERE locktype = 'advisory' AND NOT granted AND classid = 0 AND objid = ${SUPPLIER_CATEGORY}::oid AND objsubid = 1`;
+                let seen = waiters;
+                for (let attempt = 0; attempt < 150 && seen.length === 0; attempt += 1) {
+                    await Bun.sleep(20);
+                    seen = await prisma.$queryRaw<Array<{ mode: string }>>`
+                        SELECT mode FROM pg_locks
+                        WHERE locktype = 'advisory' AND NOT granted AND classid = 0 AND objid = ${SUPPLIER_CATEGORY}::oid AND objsubid = 1`;
+                }
+                expect(seen.map((row) => row.mode)).toEqual(["ExclusiveLock"]);
+                expect(await prisma.supplier.findUniqueOrThrow({ where: { slug: `${PREFIX}sup-l` }, select: { source: true, deleted_at: true } })).toEqual(before);
+                expect(await prisma.supplierMaterial.findMany({ where: { raw_material_id: wo.rm_id, is_preferred: true }, select: { supplier_id: true } })).toEqual(preferredBefore);
             } finally {
                 release();
                 await holder.catch(() => undefined);
+                await writer.catch(() => undefined);
             }
+            await writer;
         });
 
         test(`writer first (${kind}): the row is NOT_FOUND`, async () => {

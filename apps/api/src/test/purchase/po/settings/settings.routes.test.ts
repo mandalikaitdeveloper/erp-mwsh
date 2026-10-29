@@ -47,7 +47,8 @@ describe("GET /po/settings", () => {
             if (value !== undefined && key !== "PURCHASE_PO_APPROVAL_ENABLED") childEnv[key] = value;
         }
         const result = Bun.spawnSync({
-            cmd: [process.execPath, "-e", "const { env } = await import('./src/config/env.ts'); console.log(JSON.stringify(env.PURCHASE_PO_APPROVAL_ENABLED));"],
+            // --no-env-file (CODE be r3 F4): Bun must not load the variable back from an .env file in apps/api.
+            cmd: [process.execPath, "--no-env-file", "-e", "const { env } = await import('./src/config/env.ts'); console.log(JSON.stringify(env.PURCHASE_PO_APPROVAL_ENABLED));"],
             cwd: `${import.meta.dir}/../../../../..`,
             env: childEnv,
         });

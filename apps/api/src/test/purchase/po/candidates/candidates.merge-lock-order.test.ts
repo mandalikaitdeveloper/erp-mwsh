@@ -72,40 +72,71 @@ const draftBody = (supplier: string, lines: ReturnType<typeof line>[], poDate: D
 const isDeadlock = (outcome: PromiseSettledResult<unknown>): boolean =>
     outcome.status === "rejected" && /deadlock|40P01/i.test(String((outcome.reason as { message?: string })?.message ?? outcome.reason));
 
+/** A connection that holds row locks in its own transaction until `release`. */
+async function rowLockHolder(statements: Array<{ sql: string; values: unknown[] }>): Promise<{ pid: number; release: () => Promise<void> }> {
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    await client.query("BEGIN");
+    for (const statement of statements) await client.query(statement.sql, statement.values);
+    const pid = (await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
+    let released = false;
+    return {
+        pid,
+        release: async () => {
+            if (released) return;
+            released = true;
+            await client.query("COMMIT");
+            await client.end();
+        },
+    };
+}
+
 /**
- * Barrier (CODE be r2 F3): wait until `count` backends of this database wait on a row lock, held by the holder or
- * by each other. Tests run serially, so these are the two writers under test. A setup that never reaches the
- * barrier fails, so a schedule where one call finishes alone cannot pass by luck.
+ * Barrier (CODE be r2 F3, be r3 F1): wait until `count` backends wait on `blockerPid`. Each writer is started and seen
+ * waiting before the next one starts, so the queue order on the held row is fixed, not left to the scheduler.
  */
-async function waitForBlockedWriters(holder: Client, count: number): Promise<void> {
+async function waitForWaitersOn(observer: Client, blockerPid: number, count: number): Promise<void> {
+    await waitForBlocked(observer, "WHERE $1 = ANY(pg_blocking_pids(pid))", [blockerPid], count);
+}
+
+/** Wait until `count` backends of this database (other than the observer) wait on any lock. */
+async function waitForAnyBlocked(observer: Client, count: number): Promise<void> {
+    await waitForBlocked(observer, "WHERE datname = current_database() AND pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0", [], count);
+}
+
+async function waitForBlocked(observer: Client, where: string, values: unknown[], count: number): Promise<void> {
     let waiting = 0;
     for (let attempt = 0; attempt < 250 && waiting < count; attempt += 1) {
-        const rows = await holder.query<{ n: number }>(
-            "SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0",
-        );
+        const rows = await observer.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM pg_stat_activity ${where}`, values);
         waiting = rows.rows[0]?.n ?? 0;
         if (waiting < count) await Bun.sleep(20);
     }
     expect(waiting).toBeGreaterThanOrEqual(count);
 }
 
-/** Hold `workOrderId` FOR UPDATE in a separate connection while `start` runs; release once both writers wait. */
-async function whileHoldingWorkOrder<T>(workOrderId: number, start: () => Promise<T>[]): Promise<PromiseSettledResult<T>[]> {
-    const holder = new Client({ connectionString: process.env.DATABASE_URL });
-    await holder.connect();
+/**
+ * Run `steps` in order: each step starts a writer, then waits for the barrier it names. The holders are always
+ * released and every writer is always awaited, also when a barrier fails (CODE be r3 F3), so no writer outlives the
+ * test and races the cleanup.
+ */
+async function runOrdered(
+    holders: Array<{ release: () => Promise<void> }>,
+    steps: Array<() => Promise<void>>,
+    writers: Promise<unknown>[],
+    afterSteps: () => Promise<void>,
+): Promise<PromiseSettledResult<unknown>[]> {
+    let failure: unknown = null;
     try {
-        await holder.query("BEGIN");
-        await holder.query("SELECT id FROM rm_work_orders WHERE id = $1 FOR UPDATE", [workOrderId]);
-        const settled = Promise.allSettled(start());
-        try {
-            await waitForBlockedWriters(holder, 2);
-        } finally {
-            await holder.query("COMMIT");
-        }
-        return await settled;
+        for (const step of steps) await step();
+        await afterSteps();
+    } catch (error) {
+        failure = error;
     } finally {
-        await holder.end();
+        for (const holder of holders) await holder.release();
     }
+    const outcomes = await Promise.allSettled(writers);
+    if (failure !== null) throw failure;
+    return outcomes;
 }
 
 describe("CODE be-s2 F1: candidate merge and cancel on two WOs, no deadlock", () => {
@@ -120,21 +151,39 @@ describe("CODE be-s2 F1: candidate merge and cancel on two WOs, no deadlock", ()
         const items = ordered.items ?? [];
         const wo = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: woHigh } });
 
-        // Hold the lower WO: cancel B takes it first and waits; the merge takes the higher WO in its hook
-        // first, then waits on the lower one. Releasing the holder lets both run into each other.
-        const outcomes = await whileHoldingWorkOrder<unknown>(woLow, () => [
-            addToDraft("LOCAL", RM_HIGH, {
-                supplier_slug: `${PREFIX}sup-a`, qty: 5, unit_price: 1000, currency: "IDR",
-                work_order_id: woHigh, expected_work_order_version: wo.version, month: wo.month, year: wo.year, idempotency_key: randomUUID(),
-            }, system, ACTOR),
-            cancelPurchaseOrder(draftB.slug, {
-                expected_version: ordered.version, reason: "Supplier kurang stok",
-                cancellations: items.map((item) => ({
-                    item_slug: item.slug, cancel_qty: 1, manual_cancel_qty: 0,
-                    allocation_cancellations: [{ work_order_id: item.allocations[0]!.work_order_id, cancel_qty: 1 }],
-                })),
-            }, system, ACTOR),
-        ]);
+        // Fixed order (CODE be r3 F1): hold WO_LOW; start cancel B and see it wait on WO_LOW (it holds nothing of the WOs
+        // yet); then start the merge. With the old order the merge holds WO_HIGH (hook) and queues on WO_LOW behind
+        // cancel; cancel gets WO_LOW first and then waits for WO_HIGH held by the merge: a cycle. With the fix the merge
+        // queues on WO_LOW before it takes WO_HIGH, so cancel runs to the end first.
+        const observer = new Client({ connectionString: process.env.DATABASE_URL });
+        await observer.connect();
+        const holder = await rowLockHolder([{ sql: "SELECT id FROM rm_work_orders WHERE id = $1 FOR UPDATE", values: [woLow] }]);
+        const writers: Promise<unknown>[] = [];
+        let outcomes: PromiseSettledResult<unknown>[];
+        try {
+            outcomes = await runOrdered([holder], [
+                async () => {
+                    writers.push(cancelPurchaseOrder(draftB.slug, {
+                        expected_version: ordered.version, reason: "Supplier kurang stok",
+                        cancellations: items.map((item) => ({
+                            item_slug: item.slug, cancel_qty: 1, manual_cancel_qty: 0,
+                            allocation_cancellations: [{ work_order_id: item.allocations[0]!.work_order_id, cancel_qty: 1 }],
+                        })),
+                    }, system, ACTOR));
+                    await waitForWaitersOn(observer, holder.pid, 1);
+                },
+                async () => {
+                    writers.push(addToDraft("LOCAL", RM_HIGH, {
+                        supplier_slug: `${PREFIX}sup-a`, qty: 5, unit_price: 1000, currency: "IDR",
+                        work_order_id: woHigh, expected_work_order_version: wo.version, month: wo.month, year: wo.year, idempotency_key: randomUUID(),
+                    }, system, ACTOR));
+                    // The merge queues on WO_LOW behind cancel (a tuple lock on the cancel, not on the holder).
+                    await waitForAnyBlocked(observer, 2);
+                },
+            ], writers, async () => undefined);
+        } finally {
+            await observer.end();
+        }
 
         expect(outcomes.filter(isDeadlock)).toEqual([]);
         expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
@@ -149,30 +198,34 @@ describe("CODE be r2 F1: draft create locks the warehouse before the WO, as repl
     test("a create with a WO of another RM and a replace on the same warehouse and WO do not deadlock", async () => {
         const nextMonth = new Date(); nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 15);
         const draftB = await createDraft(draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], nextMonth) as never, system, undefined, ACTOR);
-        const holder = new Client({ connectionString: process.env.DATABASE_URL });
-        await holder.connect();
-        let outcomes: PromiseSettledResult<unknown>[] = [];
+        // Fixed order (CODE be r3 F1). One holder on the WO.
+        // 1. Create A starts and waits on the WO. Old order: it holds no warehouse yet. New order: it holds the warehouse.
+        // 2. Replace B starts. Old order: it takes the free warehouse and queues on the WO behind create. New order: it
+        //    waits on the warehouse that create holds.
+        // 3. Release the WO. Old order: create takes the WO and waits on the warehouse that replace holds, while replace
+        //    waits on the WO that create holds — a cycle (40P01). New order: create finishes first, then replace.
+        const observer = new Client({ connectionString: process.env.DATABASE_URL });
+        await observer.connect();
+        const woHolder = await rowLockHolder([{ sql: "SELECT id FROM rm_work_orders WHERE id = $1 FOR UPDATE", values: [woHigh] }]);
+        const writers: Promise<unknown>[] = [];
+        let outcomes: PromiseSettledResult<unknown>[];
         try {
-            // Hold the warehouse, then the WO, so both writers queue on these rows in their own lock order.
-            await holder.query("BEGIN");
-            await holder.query("SELECT id FROM warehouses WHERE slug = $1 FOR UPDATE", [WAREHOUSE]);
-            await holder.query("SELECT id FROM rm_work_orders WHERE id = $1 FOR UPDATE", [woHigh]);
-            const settled = Promise.allSettled([
-                createDraft(draftBody("sup-a", [line(RM_LOW, woHigh, 5)], new Date()) as never, system, undefined, ACTOR),
-                replaceDraft(draftB.slug, { ...draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], nextMonth), expected_version: draftB.version } as never, system, undefined, ACTOR),
-            ]);
-            try {
-                await waitForBlockedWriters(holder, 2);
-            } finally {
-                await holder.query("COMMIT");
-            }
-            outcomes = await settled;
+            outcomes = await runOrdered([woHolder], [
+                async () => {
+                    writers.push(createDraft(draftBody("sup-a", [line(RM_LOW, woHigh, 5)], new Date()) as never, system, undefined, ACTOR));
+                    await waitForWaitersOn(observer, woHolder.pid, 1);
+                },
+                async () => {
+                    writers.push(replaceDraft(draftB.slug, { ...draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], nextMonth), expected_version: draftB.version } as never, system, undefined, ACTOR));
+                    await waitForAnyBlocked(observer, 2);
+                },
+            ], writers, async () => undefined);
         } finally {
-            await holder.end();
+            await observer.end();
         }
 
         expect(outcomes.filter(isDeadlock)).toEqual([]);
-        // Create is refused for the wrong RM–WO pair; replace saves.
+        // Writers in start order: create is refused for the wrong RM–WO pair; replace saves.
         expect(outcomes[0]).toMatchObject({ status: "rejected", reason: { statusCode: 422 } });
         expect(outcomes[1]?.status).toBe("fulfilled");
     });
