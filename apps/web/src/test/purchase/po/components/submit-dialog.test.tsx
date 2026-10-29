@@ -106,6 +106,27 @@ describe("SubmitDialog flag and publish gating (AC22)", () => {
     });
 });
 
+describe("SubmitDialog needs the server mode (s2-F4)", () => {
+    test("while the settings load the fallback shows but submit is blocked", async () => {
+        settingsMock.mockReturnValue(new Promise(() => undefined));
+        renderDialog();
+        const button = await screen.findByRole("button", { name: "Memuat pengaturan..." });
+        expect(button.hasAttribute("disabled")).toBe(true);
+        expect(submitMock).not.toHaveBeenCalled();
+    });
+
+    test("a settings error blocks submit, shows a message, and retry reads the mode", async () => {
+        settingsMock.mockRejectedValueOnce(new Error("down"));
+        renderDialog();
+        expect((await screen.findByRole("alert")).textContent).toContain("Pengaturan PO gagal dimuat");
+        expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
+        settingsMock.mockResolvedValue({ po_approval_enabled: false });
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(await screen.findByRole("button", { name: "Terbitkan PO" })).toBeDefined();
+    });
+});
+
 describe("SubmitDialog server gate (BR5)", () => {
     test("a 422 PO_INCOMPLETE replaces the checklist with the server's missing list", async () => {
         submitMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: ["charges"] } }));

@@ -64,16 +64,29 @@ export function useDecisionIdempotencyKey(open: boolean) {
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
 
-/** Server flag `po_approval_enabled`. Fallback `true` (approval on) until the API answers or when it lacks the route. */
-export function usePurchaseSettings() {
-    const query = useQuery(poQueries.settings());
-    return { poApprovalEnabled: query.data?.po_approval_enabled ?? true, isLoading: query.isLoading };
+/**
+ * Server flag `po_approval_enabled`. `poApprovalEnabled` falls back to `true` (approval on) for display only.
+ * `isReady` is true once the server answered: an action that depends on the mode (submit or publish) must wait for it.
+ * `enabled` is the caller's purchase read permission, so a user without it never calls the route.
+ */
+export function usePurchaseSettings(enabled: boolean) {
+    const query = useQuery({ ...poQueries.settings(), enabled });
+    return {
+        poApprovalEnabled: query.data?.po_approval_enabled ?? true,
+        isReady: query.data !== undefined,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        refetch: query.refetch,
+    };
 }
 
-/** Number of POs waiting for a decision, for the sidebar inbox. Runs only for a user who can approve. */
+/**
+ * Number of POs waiting for a decision, for the sidebar inbox. Runs only for a user who can approve.
+ * `count` is `null` until a successful answer: loading and error are not a zero count.
+ */
 export function usePendingApprovalCount(enabled: boolean) {
     const query = useQuery({ ...poQueries.approvals({ page: 1, take: 1 }), enabled, staleTime: 60_000 });
-    return query.data?.total ?? 0;
+    return { count: query.data?.total ?? null, status: query.status };
 }
 
 /** Combined list + detail read with skipToken gating per frontend-api-client. */

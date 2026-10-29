@@ -9,7 +9,7 @@ import { recipeForecastHandoff } from "@/features/forecast/recipe/recipe-search"
 import { rmPlanningNavigation } from "@/features/forecast/rm/planning-navigation";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { PERMISSIONS } from "@/shared/permissions";
-import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
+import { PURCHASE_ORDER_READ_PERMISSIONS, anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
 import { usePendingApprovalCount, usePurchaseSettings } from "@/features/purchase/po/use.po";
 import {
     type SidebarItemConfig,
@@ -237,8 +237,8 @@ export function SidebarNav({
     const fgForecastActive = settings?.fg_forecast_active ?? true;
 
     const canApprove = hasAny(anyPurchaseApprovePermission());
-    const { poApprovalEnabled } = usePurchaseSettings();
-    const pendingCount = usePendingApprovalCount(canApprove);
+    const { poApprovalEnabled } = usePurchaseSettings(hasAny(PURCHASE_ORDER_READ_PERMISSIONS));
+    const { count: pendingCount } = usePendingApprovalCount(canApprove);
 
     const groups = useMemo(
         () => applyApprovalInbox(

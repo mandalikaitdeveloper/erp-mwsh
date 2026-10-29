@@ -5,10 +5,10 @@ import type { AnchorHTMLAttributes } from "react";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { PERMISSIONS } from "@/shared/permissions";
 
-const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[], fgActive: false, approvalEnabled: true, pending: 0 }));
+const state = vi.hoisted(() => ({ location: { pathname: "/", search: {} as Record<string, unknown> }, permissions: [] as string[], fgActive: false, approvalEnabled: true, pending: 0 as number | null }));
 vi.mock("@/features/purchase/po/use.po", () => ({
-    usePurchaseSettings: () => ({ poApprovalEnabled: state.approvalEnabled, isLoading: false }),
-    usePendingApprovalCount: (enabled: boolean) => (enabled ? state.pending : 0),
+    usePurchaseSettings: () => ({ poApprovalEnabled: state.approvalEnabled, isReady: true, isLoading: false, isError: false, refetch: vi.fn() }),
+    usePendingApprovalCount: (enabled: boolean) => ({ count: enabled && state.pending !== null ? state.pending : null, status: state.pending === null ? "pending" : "success" }),
 }));
 vi.mock("@/features/forecast/settings/use.settings", () => ({ useGlobalSettings: () => ({ data: { fg_forecast_active: state.fgActive } }) }));
 vi.mock("@tanstack/react-router", () => ({
@@ -116,6 +116,13 @@ describe("approval inbox visibility (AC21)", () => {
         state.approvalEnabled = false;
         render(<SidebarNav />);
         expect(screen.queryByRole("link", { name: /Approval PO/ })).toBeNull();
+    });
+    it("keeps the inbox while the pending count loads or failed: hidden only after a successful zero (s2-F5)", () => {
+        approver();
+        state.approvalEnabled = false;
+        state.pending = null;
+        render(<SidebarNav />);
+        expect(screen.getByRole("link", { name: /Approval PO/ })).toBeTruthy();
     });
     it("shows the inbox with the pending count when the flag is off and POs are pending", () => {
         approver();

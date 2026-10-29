@@ -25,8 +25,12 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     const { submit: submitPurchaseOrder, refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const decisionKey = useDecisionIdempotencyKey(open);
-    const { poApprovalEnabled } = usePurchaseSettings();
-    const canPublish = usePermissions().has(poPermission(po.category, "publish"));
+    const { has } = usePermissions();
+    const canPublish = has(poPermission(po.category, "publish"));
+    // Submit or publish depends on the server mode: the fallback only draws the dialog, it never decides the action (s2-F4).
+    // The dialog opens only for a user who can order this PO, so the read permission is implied.
+    const settings = usePurchaseSettings(true);
+    const { poApprovalEnabled } = settings;
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [serverMissing, setServerMissing] = useState<string[] | null>(null);
     useEffect(() => {
@@ -42,7 +46,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     const complete = missing.length === 0;
     const hasWarehouse = Boolean(po.destination_warehouse?.slug);
     // Flag off: a Role with `order` but no `publish` cannot publish (BR16). The server answers 403 either way.
-    const blockedByPublishKey = publishing && !canPublish;
+    const blockedByPublishKey = settings.isReady && publishing && !canPublish;
     const actionLabel = publishing ? "Terbitkan PO" : "Ajukan approval";
 
     const submit = () => {
@@ -119,13 +123,22 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                     </Alert>
                 )}
                 {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
+                {settings.isError && !settings.isReady && (
+                    <Alert variant="destructive" className="py-2.5">
+                        <AlertCircle className="size-4" aria-hidden />
+                        <AlertDescription className="text-xs">Pengaturan PO gagal dimuat. Aksi belum bisa dijalankan.</AlertDescription>
+                    </Alert>
+                )}
                 <div className="flex items-center justify-end gap-2">
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                         Batal
                     </Button>
-                    {!blockedByPublishKey && (
-                        <Button size="sm" disabled={submitPurchaseOrder.isPending || isReloading || !hasWarehouse || !complete} onClick={submit}>
-                            {submitPurchaseOrder.isPending ? "Memproses..." : actionLabel}
+                    {settings.isError && !settings.isReady && (
+                        <Button size="sm" onClick={() => void settings.refetch()}>Coba lagi</Button>
+                    )}
+                    {!blockedByPublishKey && !(settings.isError && !settings.isReady) && (
+                        <Button size="sm" disabled={!settings.isReady || submitPurchaseOrder.isPending || isReloading || !hasWarehouse || !complete} onClick={submit}>
+                            {!settings.isReady ? "Memuat pengaturan..." : submitPurchaseOrder.isPending ? "Memproses..." : actionLabel}
                         </Button>
                     )}
                 </div>
