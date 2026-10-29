@@ -4,13 +4,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import {
     BulkApproveBar,
     BulkApproveRowCheckbox,
-    type BulkApproveColumnState,
+    BulkApproveSelectAll,
 } from "@/features/purchase/po/candidates/components/bulk-approve";
 import {
     EMPTY_BULK_SELECTION,
     selectEligibleRows,
     toggleBulkRow,
     type BulkApproveCandidate,
+    type BulkApproveColumnState,
 } from "@/features/purchase/po/candidates/candidates.bulk";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
@@ -24,7 +25,7 @@ const row = (id: number, category: BulkApproveCandidate["category"] = "LOCAL"): 
     ({ key: `rm-${id}`, workOrderId: id, version: 1, category });
 
 const stateOf = (selection: BulkApproveColumnState["selection"], failures = new Map<number, string>()): BulkApproveColumnState => ({
-    selection, failures, viewCandidates: [], onToggle: vi.fn(), onSelectAll: vi.fn(), onDeselect: vi.fn(),
+    selection, failures, viewCandidates: [], isPending: false, onToggle: vi.fn(), onSelectAll: vi.fn(), onDeselect: vi.fn(),
 });
 
 beforeEach(() => {
@@ -70,6 +71,29 @@ describe("BulkApproveRowCheckbox (AC24)", () => {
         const state = stateOf(toggleBulkRow(EMPTY_BULK_SELECTION, row(1)), new Map([[1, "Periode sudah di-finalize, reopen dulu"]]));
         render(<BulkApproveRowCheckbox candidate={row(1)} rowLabel="RM 1" state={state} />);
         expect(screen.getByRole("alert").textContent).toBe("Periode sudah di-finalize, reopen dulu");
+    });
+});
+
+describe("BulkApproveSelectAll (AC24, s2-F6)", () => {
+    test("the first row is IMPORT without permission: select all still shows for LOCAL rows and takes only those", () => {
+        permissionMock.has.mockImplementation((perm) => perm !== PERMISSIONS.purchase.importCandidateApprove);
+        const state = { ...stateOf(EMPTY_BULK_SELECTION), viewCandidates: [row(1, "IMPORT"), row(2, "LOCAL"), row(3, "LOCAL")] };
+        render(<BulkApproveSelectAll state={state} />);
+        fireEvent.click(screen.getByRole("checkbox", { name: "Pilih semua Work Order untuk approve" }));
+        expect(state.onSelectAll).toHaveBeenCalledWith([row(2, "LOCAL"), row(3, "LOCAL")]);
+    });
+
+    test("with a LOCAL selection it takes only LOCAL rows even when an IMPORT row comes first", () => {
+        const state = { ...stateOf(toggleBulkRow(EMPTY_BULK_SELECTION, row(2, "LOCAL"))), viewCandidates: [row(1, "IMPORT"), row(2, "LOCAL")] };
+        render(<BulkApproveSelectAll state={state} />);
+        fireEvent.click(screen.getByRole("checkbox", { name: "Pilih semua Work Order untuk approve" }));
+        expect(state.onDeselect).toHaveBeenCalledWith([row(2, "LOCAL")]);
+    });
+
+    test("no permission for any row category draws nothing", () => {
+        permissionMock.has.mockReturnValue(false);
+        render(<BulkApproveSelectAll state={{ ...stateOf(EMPTY_BULK_SELECTION), viewCandidates: [row(1, "IMPORT")] }} />);
+        expect(screen.queryByRole("checkbox")).toBeNull();
     });
 });
 

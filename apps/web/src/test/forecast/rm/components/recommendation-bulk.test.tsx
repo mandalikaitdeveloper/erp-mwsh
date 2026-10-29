@@ -5,7 +5,7 @@ import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-tabl
 import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
-import type { BulkApproveColumnState } from "@/features/purchase/po/candidates/components/bulk-approve";
+import type { BulkApproveColumnState } from "@/features/purchase/po/candidates/candidates.bulk";
 import { EMPTY_BULK_SELECTION, toggleBulkRow } from "@/features/purchase/po/candidates/candidates.bulk";
 import { recommendationBulkCandidate } from "@/features/forecast/rm/recommendation-state";
 import type { PermissionKey } from "@/shared/permissions";
@@ -54,6 +54,7 @@ const stateOf = (rows: ResponseForecastRmDTO[], selected: ResponseForecastRmDTO[
     selection: selected.reduce((selection, row) => toggleBulkRow(selection, recommendationBulkCandidate(row)!), EMPTY_BULK_SELECTION),
     failures,
     viewCandidates: rows.flatMap((row) => recommendationBulkCandidate(row) ?? []),
+    isPending: false,
     onToggle: vi.fn(), onSelectAll: vi.fn(), onDeselect: vi.fn(),
 });
 

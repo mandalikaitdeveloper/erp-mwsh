@@ -21,6 +21,20 @@ export type BulkSelection = ReadonlyMap<string, BulkApproveCandidate>;
 
 export const EMPTY_BULK_SELECTION: BulkSelection = new Map();
 
+/** What a screen passes to its table columns to draw the bulk approve checkboxes. */
+export type BulkApproveColumnState = {
+    selection: BulkSelection;
+    /** Failure note of the last call by Work Order id (AC25). */
+    failures: ReadonlyMap<number, string>;
+    /** Eligible rows of the current view, in view order; "Pilih semua" takes the first 100. */
+    viewCandidates: readonly BulkApproveCandidate[];
+    /** True while a bulk call is in flight: the checkboxes freeze (s2-F2). */
+    isPending: boolean;
+    onToggle: (candidate: BulkApproveCandidate) => void;
+    onSelectAll: (candidates: readonly BulkApproveCandidate[]) => void;
+    onDeselect: (candidates: readonly BulkApproveCandidate[]) => void;
+};
+
 export type BulkRowState = "selected" | "selectable" | "other-category" | "limit";
 
 export const bulkSelectionCategory = (selection: BulkSelection): PurchaseOrderCategoryDTO | null =>
@@ -73,6 +87,26 @@ export function toBulkRequest(selection: BulkSelection): RequestPurchaseRmCandid
 export function retainFailedRows(selection: BulkSelection, failedWorkOrderIds: readonly number[]): BulkSelection {
     const failed = new Set(failedWorkOrderIds);
     return new Map([...selection].filter(([, row]) => failed.has(row.workOrderId)));
+}
+
+/**
+ * After a refetch: a ticked row takes the fresh version of its Work Order, and a row that is no longer eligible
+ * (approved elsewhere, a correction opened, another Work Order id) leaves the selection (s2-F3). Returns the same
+ * Map when nothing changed, so React does not re-render.
+ */
+export function reconcileBulkSelection(selection: BulkSelection, eligible: readonly BulkApproveCandidate[]): BulkSelection {
+    const current = new Map(eligible.map((candidate) => [candidate.key, candidate]));
+    let changed = false;
+    const next = new Map<string, BulkApproveCandidate>();
+    for (const [key, row] of selection) {
+        const fresh = current.get(key);
+        if (fresh === undefined || fresh.workOrderId !== row.workOrderId || fresh.category !== row.category) changed = true;
+        else {
+            if (fresh.version !== row.version) changed = true;
+            next.set(key, fresh);
+        }
+    }
+    return changed ? next : selection;
 }
 
 /** Purchase Draft row: eligible while the Work Order is DRAFT with no open correction (same rule as Recommendation). */

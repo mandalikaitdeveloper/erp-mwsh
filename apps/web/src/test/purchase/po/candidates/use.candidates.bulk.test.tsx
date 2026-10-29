@@ -68,8 +68,44 @@ describe("useBulkApproveSelection (AC24, AC25)", () => {
         const wrapper = ({ children }: { children: ReactNode }) => (
             <Provider store={jotai}><QueryClientProvider client={qc}>{children}</QueryClientProvider></Provider>
         );
-        return { jotai, ...renderHook(() => useBulkApproveSelection(), { wrapper }) };
+        return {
+            jotai,
+            ...renderHook(
+                (props: { viewKey: string; eligible?: ReturnType<typeof row>[] }) => useBulkApproveSelection(props.viewKey, props.eligible),
+                { wrapper, initialProps: { viewKey: "v1" } as { viewKey: string; eligible?: ReturnType<typeof row>[] } },
+            ),
+        };
     }
+
+    test("a view change clears the selection and the notes (s2-F1)", () => {
+        const { result, rerender } = setup();
+        act(() => result.current.toggle(row(1)));
+        rerender({ viewKey: "v2" });
+        expect(result.current.selection.size).toBe(0);
+    });
+
+    test("a response that lands after a view change does not rewrite the new selection (s2-F2)", async () => {
+        let resolve: (value: typeof partial) => void = () => undefined;
+        apiFetchMock.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+        const { result, rerender } = setup();
+        act(() => result.current.selectAll([row(1), row(2)]));
+        let call: Promise<void> = Promise.resolve();
+        act(() => { call = result.current.approve(); });
+        // Frozen while pending: a toggle does nothing.
+        act(() => result.current.toggle(row(3)));
+        expect([...result.current.selection.keys()]).toEqual(["rm-1", "rm-2"]);
+        rerender({ viewKey: "v2" });
+        await act(async () => { resolve(partial); await call; });
+        expect(result.current.selection.size).toBe(0);
+        expect(result.current.failures.size).toBe(0);
+    });
+
+    test("a refetch refreshes the version of a kept row and drops rows no longer eligible (s2-F3)", () => {
+        const { result, rerender } = setup();
+        act(() => result.current.selectAll([row(1), row(2)]));
+        rerender({ viewKey: "v1", eligible: [{ ...row(2), version: 5 }] });
+        expect([...result.current.selection.values()]).toEqual([{ ...row(2), version: 5 }]);
+    });
 
     test("a partial result toasts the counts, drops approved rows, and keeps failed rows with their note", async () => {
         apiFetchMock.mockResolvedValueOnce(partial);

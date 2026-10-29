@@ -9,6 +9,7 @@ import {
     bulkApproveToast,
     bulkSelectionCategory,
     deselectRows,
+    reconcileBulkSelection,
     retainFailedRows,
     selectEligibleRows,
     summarizeBulkApprove,
@@ -114,32 +115,53 @@ export function useActionBulkApproveWorkOrders() {
  * Selection state of the bulk approve on one screen (AC24, AC25): ticked rows, the per-row failure notes of the last
  * call, and the approve action. Approved rows leave the selection; failed rows keep their checkbox with their note.
  */
-export function useBulkApproveSelection() {
+export function useBulkApproveSelection(viewKey: string, eligible?: readonly BulkApproveCandidate[]) {
     const mutation = useActionBulkApproveWorkOrders();
     const setNotification = useSetAtom(setNotificationAtom);
     const setError = useSetAtom(errorAtom);
     const [selection, setSelection] = useState<BulkSelection>(EMPTY_BULK_SELECTION);
     const [failures, setFailures] = useState<ReadonlyMap<number, string>>(new Map());
+    // Bumped when the view changes or the selection is cleared: a response of an older call must not touch the new selection.
+    const generationRef = useRef(0);
+    const pendingRef = useRef(false);
 
-    const toggle = useCallback((candidate: BulkApproveCandidate) => setSelection((current) => toggleBulkRow(current, candidate)), []);
-    const selectAll = useCallback((candidates: readonly BulkApproveCandidate[]) => setSelection((current) => selectEligibleRows(current, candidates)), []);
-    const deselect = useCallback((candidates: readonly BulkApproveCandidate[]) => setSelection((current) => deselectRows(current, candidates)), []);
+    // Checkboxes freeze while a call is pending, so the sent selection and the shown one stay the same.
+    const toggle = useCallback((candidate: BulkApproveCandidate) => {
+        if (!pendingRef.current) setSelection((current) => toggleBulkRow(current, candidate));
+    }, []);
+    const selectAll = useCallback((candidates: readonly BulkApproveCandidate[]) => {
+        if (!pendingRef.current) setSelection((current) => selectEligibleRows(current, candidates));
+    }, []);
+    const deselect = useCallback((candidates: readonly BulkApproveCandidate[]) => {
+        if (!pendingRef.current) setSelection((current) => deselectRows(current, candidates));
+    }, []);
     const clear = useCallback(() => {
+        generationRef.current += 1;
         setSelection(EMPTY_BULK_SELECTION);
         setFailures(new Map());
     }, []);
+    useEffect(() => { clear(); }, [viewKey, clear]);
+    // The refetch after a call brings new versions: reconcile when the eligible rows change, never mid-call.
+    useEffect(() => {
+        if (eligible !== undefined && !mutation.isPending) setSelection((current) => reconcileBulkSelection(current, eligible));
+    }, [eligible, mutation.isPending]);
 
     const approve = async (): Promise<void> => {
         const scope = bulkSelectionCategory(selection);
-        if (scope === null || mutation.isPending) return;
+        if (scope === null || pendingRef.current) return;
+        const generation = generationRef.current;
+        pendingRef.current = true;
         try {
             const response = await mutation.mutateAsync({ scope, body: toBulkRequest(selection) });
             const summary = summarizeBulkApprove(response);
             setNotification({ title: "Approve Work Order", message: bulkApproveToast(response) });
+            if (generation !== generationRef.current) return;
             setSelection(retainFailedRows(selection, summary.failedIds));
             setFailures(summary.failureById);
         } catch (error) {
             setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyetujui Work Order" });
+        } finally {
+            pendingRef.current = false;
         }
     };
 

@@ -2,34 +2,35 @@ import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Can } from "@/components/auth/can";
-import { poPermission } from "../../po-permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 import {
     BULK_APPROVE_MAX_ROWS,
     allEligibleSelected,
     bulkRowState,
     bulkSelectionCategory,
     type BulkApproveCandidate,
+    type BulkApproveColumnState,
     type BulkSelection,
-} from "../candidates.bulk";
+} from "@/features/purchase/po/candidates/candidates.bulk";
 
-/** What a screen passes to its table columns to draw the bulk approve checkboxes. */
-export type BulkApproveColumnState = {
-    selection: BulkSelection;
-    /** Failure note of the last call by Work Order id (AC25). */
-    failures: ReadonlyMap<number, string>;
-    /** Eligible rows of the current view, in view order; "Pilih semua" takes the first 100. */
-    viewCandidates: readonly BulkApproveCandidate[];
-    onToggle: (candidate: BulkApproveCandidate) => void;
-    onSelectAll: (candidates: readonly BulkApproveCandidate[]) => void;
-    onDeselect: (candidates: readonly BulkApproveCandidate[]) => void;
-};
-
-/** Checkbox of one row. A row that is not eligible (no Pending Work Order) draws nothing. */
-export function BulkApproveRowCheckbox({ candidate, rowLabel, state }: {
+type BulkApproveRowCheckboxProps = {
     candidate: BulkApproveCandidate | null;
     rowLabel: string;
     state: BulkApproveColumnState;
-}) {
+};
+
+type BulkApproveSelectAllProps = { state: BulkApproveColumnState };
+
+type BulkApproveBarProps = {
+    selection: BulkSelection;
+    isPending: boolean;
+    onApprove: () => void;
+    onClear: () => void;
+};
+
+/** Checkbox of one row. A row that is not eligible (no Pending Work Order) draws nothing. */
+export function BulkApproveRowCheckbox({ candidate, rowLabel, state }: BulkApproveRowCheckboxProps) {
     if (candidate === null) return null;
     const rowState = bulkRowState(state.selection, candidate);
     const note = state.failures.get(candidate.workOrderId);
@@ -38,7 +39,7 @@ export function BulkApproveRowCheckbox({ candidate, rowLabel, state }: {
             <div className="flex flex-col gap-1">
                 <Checkbox
                     checked={rowState === "selected"}
-                    disabled={rowState === "other-category" || rowState === "limit"}
+                    disabled={state.isPending || rowState === "other-category" || rowState === "limit"}
                     onCheckedChange={() => state.onToggle(candidate)}
                     aria-label={`Pilih ${rowLabel} untuk approve`}
                 />
@@ -49,28 +50,26 @@ export function BulkApproveRowCheckbox({ candidate, rowLabel, state }: {
 }
 
 /** Header checkbox: "Pilih semua" takes the first 100 eligible rows of the view (AC24). */
-export function BulkApproveSelectAll({ state }: { state: BulkApproveColumnState }) {
-    const checked = allEligibleSelected(state.selection, state.viewCandidates);
-    const category = state.viewCandidates[0]?.category;
-    if (category === undefined) return null;
+export function BulkApproveSelectAll({ state }: BulkApproveSelectAllProps) {
+    const { has } = usePermissions();
+    // Only rows whose category the user may approve count. The category follows the selection, else the first permitted row (s2-F6).
+    const permitted = state.viewCandidates.filter((candidate) => has(poPermission(candidate.category, "candidate-approve")));
+    const category = bulkSelectionCategory(state.selection) ?? permitted[0]?.category;
+    if (category === undefined || !has(poPermission(category, "candidate-approve"))) return null;
+    const scoped = permitted.filter((candidate) => candidate.category === category);
+    const checked = allEligibleSelected(state.selection, scoped);
     return (
-        <Can perm={poPermission(category, "candidate-approve")}>
-            <Checkbox
-                checked={checked}
-                onCheckedChange={() => (checked ? state.onDeselect(state.viewCandidates) : state.onSelectAll(state.viewCandidates))}
-                aria-label="Pilih semua Work Order untuk approve"
-            />
-        </Can>
+        <Checkbox
+            checked={checked}
+            disabled={state.isPending}
+            onCheckedChange={() => (checked ? state.onDeselect(scoped) : state.onSelectAll(scoped))}
+            aria-label="Pilih semua Work Order untuk approve"
+        />
     );
 }
 
 /** Toolbar action "Approve terpilih (n)", gated by `candidate-approve` of the selection's category. */
-export function BulkApproveBar({ selection, isPending, onApprove, onClear }: {
-    selection: BulkSelection;
-    isPending: boolean;
-    onApprove: () => void;
-    onClear: () => void;
-}) {
+export function BulkApproveBar({ selection, isPending, onApprove, onClear }: BulkApproveBarProps) {
     const category = bulkSelectionCategory(selection);
     if (category === null) return null;
     return (

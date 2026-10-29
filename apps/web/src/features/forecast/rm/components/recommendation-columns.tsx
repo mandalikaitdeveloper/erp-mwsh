@@ -13,7 +13,8 @@ import { formatForecastPeriod } from "@/features/forecast/components/period-labe
 import { RM_ANCHOR_ROLE_LABELS, anchorFgStockUnit, anchorStockLabel, stockUnitLabel } from "../anchor-role.labels";
 import { formatRmQuantity, planningNeedCells, recommendationBulkCandidate, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
 import { poPermission } from "@/features/purchase/po/po-permissions";
-import { BulkApproveRowCheckbox, BulkApproveSelectAll, type BulkApproveColumnState } from "@/features/purchase/po/candidates/components/bulk-approve";
+import type { BulkApproveColumnState } from "@/features/purchase/po/candidates/candidates.bulk";
+import { BulkApproveRowCheckbox, BulkApproveSelectAll } from "@/features/purchase/po/candidates/components/bulk-approve";
 import type { getForecastRmColumns } from "./columns";
 import { FormulaHint } from "./column-cells";
 

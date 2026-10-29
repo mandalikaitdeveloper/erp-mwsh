@@ -30,8 +30,8 @@ const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketD
     ...patch,
 });
 
-function Screen({ rows }: { rows: ResponsePurchaseRmCandidateBucketDTO[] }) {
-    return <RmCandidatesList scope="LOCAL" title="RM Local" subtitle="Daftar" data={rows} isLoading={false} isError={false} refetch={() => undefined}
+function Screen({ rows, viewKey = "2026-8" }: { rows: ResponsePurchaseRmCandidateBucketDTO[]; viewKey?: string }) {
+    return <RmCandidatesList scope="LOCAL" viewKey={viewKey} title="RM Local" subtitle="Daftar" data={rows} isLoading={false} isError={false} refetch={() => undefined}
         readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} />;
 }
 
@@ -94,6 +94,16 @@ describe("Purchase Draft bulk Work Order approve (AC24, AC25)", () => {
         expect(checkbox("Pilih RM 1 untuk approve").getAttribute("aria-checked")).toBe("false");
     });
 
+
+    test("a period change drops the selection: the same rm_slug with another Work Order id is not approved (s2-F1)", () => {
+        const { rerender } = render(<Screen rows={[candidate(1)]} viewKey="2026-8" />, { wrapper: Wrapper });
+        fireEvent.click(checkbox("Pilih RM 1 untuk approve"));
+        expect(screen.getByRole("button", { name: "Approve terpilih (1)" })).toBeDefined();
+        rerender(<Screen rows={[{ ...candidate(1), work_order_id: 99, month: 9 }]} viewKey="2026-9" />);
+        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
+        expect(checkbox("Pilih RM 1 untuk approve").getAttribute("aria-checked")).toBe("false");
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
 
     test("'Pilih semua' ticks the eligible rows of the page and a second click clears them", () => {
         render(<Screen rows={[candidate(1), candidate(2), candidate(3, { work_order_status: "APPROVED" })]} />, { wrapper: Wrapper });
