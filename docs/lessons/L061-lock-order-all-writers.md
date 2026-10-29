@@ -28,8 +28,16 @@ Fold target: `.agents/skills/backend-database/SKILL.md` → transactions and loc
 - Write one global order in the `SOP decisions` row D14 of the module README.
 - For writers in several tables or modules, use one advisory lock as the first statement
   (`src/lib/rbac/locks.ts` pattern).
+- A review of the docs does not prove the order. Write one `Promise.allSettled` test per writer pair
+  on shared rows, and run it before you call the order done.
 
 ## Evidence
 
 `docs/reviews/2026-10-28-wo-single-approval-design-r27.md` through `-r31.md`. The final design
 uses the advisory lock `SUPPLIER_CATEGORY` (README BR18) and one global order (README D14).
+
+2026-10-29, T10: the AC43 race test found a deadlock (`40P01`, 3 of 3 runs) between draft create
+and draft replace of two suppliers that share an RM. It existed on `main` since `b5e3f7b2`.
+`lockDraftResources` locked every supplier of the RMs; replace had already locked its own supplier
+in `lockPurchaseOrder`. 32 design review rounds did not find it. Fix: lock only the draft's own
+supplier, and take `SUPPLIER_CATEGORY` shared first in create and replace.
