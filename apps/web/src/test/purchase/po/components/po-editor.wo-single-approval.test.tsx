@@ -126,9 +126,41 @@ describe("slug error mapping (AC35)", () => {
         expect(screen.getByRole("article", { name: "Baris 1" }).textContent).not.toContain("wajib diisi");
     });
 
-    test("a key that is not an item field marks no row", () => {
-        render(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["vat", "charges"] }} />, { wrapper });
+    test("a key without a field of its own (vat, charges, unknown) shows a form message (s1-F4)", async () => {
+        render(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["vat", "charges", "brand_new_key"] }} />, { wrapper });
         expect(screen.queryByText("Alasan qty beda WO wajib diisi")).toBeNull();
+        expect(await screen.findByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
+        expect(screen.getByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
+        expect(screen.getByText("Data PO belum lengkap")).toBeDefined();
+    });
+
+    test("destination_warehouse marks the warehouse field (s1-F4)", async () => {
+        const noWarehouse = { ...withAllocation(), destination_warehouse: null, completeness_missing: ["destination_warehouse"] };
+        render(<PurchaseOrderEditor initial={noWarehouse} />, { wrapper });
+        expect(await screen.findByText("Gudang tujuan wajib dipilih")).toBeDefined();
+    });
+
+    // s1-F3, s3-F4: submit fails with 422 PO_INCOMPLETE, the editor opens with the server keys, the user fixes.
+    test("a server missing key shows the reason field even when the local hint says the reason is not needed", async () => {
+        // Qty equals the open WO quantity, so the local hint hides the reason field.
+        const hinted = { ...withAllocation(), items: withAllocation().items!.map((item) => item.slug === "poi-rm-a" ? { ...item, ordered_qty: 100 } : item) };
+        render(<PurchaseOrderEditor initial={{ ...hinted, completeness_missing: ["items[poi-rm-a].manual_reason"] }} />, { wrapper });
+        expect(await screen.findByText("Alasan qty beda WO wajib diisi")).toBeDefined();
+        expect(screen.getByLabelText("Alasan qty beda WO")).toBeDefined();
+    });
+
+    test("a real 422 PO_INCOMPLETE on save marks form B then A by slug", async () => {
+        replaceDraftMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", {
+            code: "PO_INCOMPLETE",
+            details: { missing: ["items[poi-rm-a].manual_reason", "vat"] },
+        }));
+        render(<PurchaseOrderEditor initial={{ ...withAllocation(), item_extras: { "poi-rm-a": { manual_reason: null, wo_open_qty: 100 }, "poi-rm-b": { manual_reason: null, wo_open_qty: null } } }} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        expect(await screen.findByText("Alasan qty beda WO wajib diisi")).toBeDefined();
+        const lineA = screen.getByRole("article", { name: "Baris 2" });
+        expect(lineA.contains(screen.getByText("Alasan qty beda WO wajib diisi"))).toBe(true);
+        expect(screen.getByRole("article", { name: "Baris 1" }).textContent).not.toContain("wajib diisi");
+        expect(screen.getByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
     });
 
     test("a PO_CHARGE_CHOICE_CONFLICT 422 shows a message on the form", async () => {

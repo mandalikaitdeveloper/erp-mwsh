@@ -328,11 +328,12 @@ export function PoLineEditor({
                     )}
                 </div>
                 <div className="col-span-full">
-                    {reasonKind !== null && (
+                    {/* A server gate error shows the field even when the local hint says no reason is needed (s1-F3). */}
+                    {(reasonKind !== null || Boolean(errors?.manual_reason)) && (
                         <TextareaForm
                             name={`items.${index}.manual_reason`}
                             control={control}
-                            label={reasonKind === "wo" ? "Alasan qty beda WO" : "Alasan Kuantitas Manual"}
+                            label={reasonKind === "manual" ? "Alasan Kuantitas Manual" : "Alasan qty beda WO"}
                             placeholder={reasonKind === "wo" ? "Alasan qty PO berbeda dari sisa kuantitas Work Order..." : "Alasan kebutuhan kuantitas manual..."}
                             error={errors?.manual_reason}
                             maxLength={500}

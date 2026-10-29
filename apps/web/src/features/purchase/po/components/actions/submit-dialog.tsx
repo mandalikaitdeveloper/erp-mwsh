@@ -60,6 +60,8 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                 onError: (error) => {
                     const keys = parseIncompleteKeys(error);
                     if (keys !== null) {
+                        // Refetch the detail so the editor opens with the server's `completeness_missing`, not a stale list (s1-F3).
+                        void refreshAfterConflict(po.slug).catch(() => undefined);
                         setServerMissing(keys);
                         setErrorMessage(keys.length > 0 ? null : error.message);
                     } else if (error.status === 409) markStale();

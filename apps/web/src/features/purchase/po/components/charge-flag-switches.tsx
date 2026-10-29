@@ -2,16 +2,18 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { chargeFlagAvailability, type FlagCharge, type PoChargeFlags } from "../po-flags";
 
-/**
- * "Tanpa biaya tambahan" and "Non-PPN" (BR11). A switch is disabled while a charge would conflict with it; the form
- * turns it off when the user adds such a charge (`reconcileChargeFlags`). Shared by the draft editor and the amend drawer.
- */
-export function PoChargeFlagSwitches({ flags, charges, onChange, idPrefix = "po" }: {
+type PoChargeFlagSwitchesProps = {
     flags: PoChargeFlags;
     charges: readonly FlagCharge[];
     onChange: (next: PoChargeFlags) => void;
     idPrefix?: string;
-}) {
+};
+
+/**
+ * "Tanpa biaya tambahan" and "Non-PPN" (BR11). A switch is disabled while a charge would conflict with it; the form
+ * turns it off when the user adds such a charge (`reconcileChargeFlags`). Shared by the draft editor and the amend drawer.
+ */
+export function PoChargeFlagSwitches({ flags, charges, onChange, idPrefix = "po" }: PoChargeFlagSwitchesProps) {
     const availability = chargeFlagAvailability(charges);
     return (
         <div role="group" aria-label="Pilihan biaya" className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 p-3 sm:flex-row sm:gap-6">

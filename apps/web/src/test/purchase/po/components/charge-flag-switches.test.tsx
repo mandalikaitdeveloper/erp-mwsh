@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FormProvider, useForm } from "react-hook-form";
 import { POChargesEditor } from "@/features/purchase/po/components/form/po-charges-editor";
 import { PoChargeFlagSwitches } from "@/features/purchase/po/components/charge-flag-switches";
@@ -34,9 +36,14 @@ describe("PoChargeFlagSwitches (BR11)", () => {
     });
 });
 
+vi.mock("@/features/master/charge-category/charge-category.service", () => ({
+    list: () => Promise.resolve({ items: [], total: 0, page: 1, take: 500, query: {} }),
+}));
+
 function Editor({ values }: { values: Partial<PurchaseOrderFormValues> }) {
     const form = useForm<PurchaseOrderFormValues>({ defaultValues: { charges: [], no_additional_charges: false, vat_exempt: false, ...values } });
-    return <FormProvider {...form}><POChargesEditor subtotal={1000} currency="IDR" /></FormProvider>;
+    const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    return <QueryClientProvider client={client}><FormProvider {...form}><POChargesEditor subtotal={1000} currency="IDR" /></FormProvider></QueryClientProvider>;
 }
 
 describe("POChargesEditor switches", () => {

@@ -135,4 +135,13 @@ describe("SubmitDialog server gate (BR5)", () => {
         expect(await screen.findByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
         expect(screen.getByTestId("checklist-Biaya tambahan").getAttribute("data-done")).toBe("false");
     });
+
+    test("a 422 PO_INCOMPLETE refetches the detail so the editor opens with the server's missing keys (s1-F3)", async () => {
+        submitMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: ["items[poi-rm-a].manual_reason"] } }));
+        renderDialog();
+        detailMock.mockClear();
+        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await screen.findByText("Alasan qty beda WO wajib diisi");
+        await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-new"));
+    });
 });

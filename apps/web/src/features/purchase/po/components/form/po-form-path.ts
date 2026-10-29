@@ -2,7 +2,7 @@ import type { Path } from "react-hook-form";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 const INDEX = /^(0|[1-9]\d*)$/;
-const scalar = new Set(["supplier_slug", "po_date", "expected_delivery_date", "currency", "exchange_rate", "exchange_rate_date", "notes", "expected_version", "reason"]);
+const scalar = new Set(["supplier_slug", "po_date", "expected_delivery_date", "currency", "exchange_rate", "exchange_rate_date", "destination_warehouse_slug", "notes", "expected_version", "reason"]);
 const item = new Set(["item_slug", "rm_slug", "ordered_qty", "manual_qty", "manual_reason", "unit_price", "expected_delivery_date", "notes", "override_reason", "sync_master_price", "allocations"]);
 const allocation = new Set(["work_order_id", "allocated_qty"]);
 const cancellation = new Set(["item_slug", "cancel_qty", "manual_cancel_qty", "allocation_cancellations"]);

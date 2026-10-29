@@ -134,6 +134,7 @@ export function PurchaseOrderEditor({
     const queryClient = useQueryClient();
     const [conflict, setConflict] = useState(false);
     const [reloading, setReloading] = useState(false);
+    const [incompleteNotes, setIncompleteNotes] = useState<string[]>([]);
     const reloadRequest = useRef(0);
     // Authoritative `expected_version` for the next mutation. Starts from the
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
@@ -273,11 +274,15 @@ export function PurchaseOrderEditor({
     // Gate keys name an item by slug, never by index: the detail, the gate, and the form can order items differently (AC35).
     const markIncomplete = useCallback((keys: readonly string[]) => {
         const items = form.getValues("items");
+        const withoutField: string[] = [];
         for (const key of keys) {
             const path = incompleteKeyToFormPath(key, items);
             const formPath = path === null ? null : purchaseOrderFormPath(path);
             if (formPath) form.setError(formPath, { type: "server", message: incompleteKeyMessage(key) });
+            else withoutField.push(incompleteKeyMessage(key));
         }
+        // Keys without a field of their own (vat, charges, unknown) still reach the user as a form message (s1-F4).
+        setIncompleteNotes([...new Set(withoutField)]);
     }, [form]);
     const missingKey = (initial?.completeness_missing ?? []).join("|");
     useEffect(() => {
@@ -354,6 +359,12 @@ export function PurchaseOrderEditor({
 
                 {conflict && (
                     <PoConflictNotice reloading={reloading} onReload={reloadAfterConflict} />
+                )}
+
+                {incompleteNotes.length > 0 && (
+                    <ul role="alert" className="flex flex-col gap-0.5 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                        {incompleteNotes.map((note) => <li key={note}>{note}</li>)}
+                    </ul>
                 )}
 
                 <div className="flex items-center justify-end gap-2">
