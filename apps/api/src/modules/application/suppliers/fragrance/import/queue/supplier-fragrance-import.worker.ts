@@ -14,6 +14,7 @@ import {
 } from "../import.schema.js";
 import { env } from "../../../../../../config/env.js";
 import { enqueueSupplierFragranceSheetResyncAll } from "../../sheet/sheet.queue.js";
+import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../../lib/locks.js";
 
 const PREFIX       = "supplier:fragrance:import";
 const IS_FRAGRANCE = true;
@@ -107,7 +108,11 @@ export async function processSupplierFragranceImportJob(
         const chunk = chunks[i]!;
         const { upserted, skipped, restored, chunkWarnings } =
             await prisma.$transaction(
-                async (tx) => bulkUpsertSuppliers(tx, chunk, mode, IS_FRAGRANCE),
+                async (tx) => {
+                    // BR18: a chunk can change source, is_fragrance, or deleted_at of existing suppliers.
+                    await takeDomainLock(tx, SUPPLIER_CATEGORY);
+                    return bulkUpsertSuppliers(tx, chunk, mode, IS_FRAGRANCE);
+                },
                 { maxWait: 60_000, timeout: 120_000 },
             );
 

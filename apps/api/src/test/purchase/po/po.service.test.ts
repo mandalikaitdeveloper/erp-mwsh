@@ -13,11 +13,13 @@ import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../..
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { seedLegacyReceipt } from "../receipt/receipt.fixtures.js";
+import { clearChargeChoices, completeDraftForGate } from "./po-gate.fixture.js";
 import {
     bulkUpsertRawMaterials,
     bulkUpsertSupplierMaterials,
 } from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
+import { supplierCategoryWaiters, waitUntil } from "../../suppliers/supplier-category-lock.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 
 describe("mapPurchaseOrderTimeline", () => {
@@ -256,16 +258,22 @@ const publishPurchaseOrder = async (
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { id: persisted.id }, data: { destination_warehouse_id: warehouse.id } });
     }
-    const submitted = await submitPurchaseOrderService(slug, data, actor, email);
-    return approvePurchaseOrderService(
+    await completeDraftForGate(slug);
+    const { data: submitted } = await submitPurchaseOrderService(slug, data, actor, email);
+    const { data: ordered } = await approvePurchaseOrderService(
         slug,
         { expected_version: submitted.version, expected_exchange_rate_history_id: null },
         systemActor,
         `${email}.approver`,
     );
+    await clearChargeChoices(slug);
+    return ordered;
 };
-const submitPurchaseOrder = (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => submitPurchaseOrderService(slug, data, actor, email);
-const approvePurchaseOrder = (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => approvePurchaseOrderService(slug, data, actor, email);
+const submitPurchaseOrder = async (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => {
+    await completeDraftForGate(slug);
+    return (await submitPurchaseOrderService(slug, data, actor, email)).data;
+};
+const approvePurchaseOrder = async (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await approvePurchaseOrderService(slug, data, actor, email)).data;
 const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestPurchaseOrderCorrectionService>[1], email: string, actor: RequestUser = systemActor) => requestPurchaseOrderCorrectionService(slug, data, actor, email);
 const amendPurchaseOrder = async (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await amendPurchaseOrderService(slug, data, actor, email)).data;
 const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);
@@ -660,7 +668,9 @@ describe("Purchase Order draft lifecycle", () => {
                     { rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "PO RM dua", sync_master_price: true, allocations: [] },
                 ],
             }, ACTOR, localWriteActor);
-            await waitForNonAdvisoryLockWaiter(blocker);
+            // The import holds SUPPLIER_CATEGORY exclusive for its chunk (BR18); draft create takes it shared
+            // first (AC43 fix), so it waits there, before any row lock, instead of on an RM row.
+            await withTimeout(waitUntil(async () => (await supplierCategoryWaiters()).length > 0));
             await blocker.query("SELECT pg_advisory_unlock($1)", [advisoryLockKey]);
 
             const [importResult, po] = await withTimeout(Promise.all([importPromise, poPromise]), 10_000);
@@ -2455,8 +2465,9 @@ describe("Purchase Order publication", () => {
     test("rejects ordering an already ordered Purchase Order", async () => {
         const draft = await createDraft(draftPayload(), ACTOR);
         await publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        // D12: a wrong status on submit is 409 PURCHASE_ORDER_INVALID_STATUS (was 422).
         await expect(publishPurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR))
-            .rejects.toMatchObject({ statusCode: 422 });
+            .rejects.toMatchObject({ statusCode: 409, code: "PURCHASE_ORDER_INVALID_STATUS" });
     });
 
     test("rejects ordering when its supplier was soft deleted after drafting", async () => {
@@ -2466,8 +2477,9 @@ describe("Purchase Order publication", () => {
             data: { deleted_at: new Date() },
         });
 
+        // api.md: an inactive supplier moves from 422 VALIDATION_ERROR into the gate (PO_INCOMPLETE).
         await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
-            .rejects.toThrow("Supplier tidak ditemukan atau tidak aktif");
+            .rejects.toMatchObject({ statusCode: 422, code: "PO_INCOMPLETE", details: { missing: ["supplier"] } });
     });
 
     test("rejects ordering when an RM was soft deleted after drafting", async () => {
@@ -2478,7 +2490,7 @@ describe("Purchase Order publication", () => {
         });
 
         await expect(publishPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
-            .rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+            .rejects.toMatchObject({ statusCode: 422, code: "PO_INCOMPLETE" });
     });
 
     test("rejects ordering when an allocated Work Order is no longer approved", async () => {

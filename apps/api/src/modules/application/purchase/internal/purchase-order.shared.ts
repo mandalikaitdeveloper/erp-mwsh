@@ -16,7 +16,7 @@ export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 export type PurchaseOrderChangeType =
     (typeof PurchaseOrderChangeType)[number];
 export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
-export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
+export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "publish" | "amend" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
 
 export const MUTABLE_ORDERED_PO_STATUSES: readonly PurchaseOrderStatus[] = [
     "ORDERED",
@@ -48,7 +48,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
     FRAGRANCE: {
         read: PERMISSIONS.purchase.fragranceRead, write: PERMISSIONS.purchase.fragranceWrite,
         delete: PERMISSIONS.purchase.fragranceDelete, order: PERMISSIONS.purchase.fragranceOrder,
-        approve: PERMISSIONS.purchase.fragranceApprove,
+        approve: PERMISSIONS.purchase.fragranceApprove, publish: PERMISSIONS.purchase.fragrancePublish, amend: PERMISSIONS.purchase.fragranceAmend,
         receive: PERMISSIONS.purchase.fragranceReceive, reverse: PERMISSIONS.purchase.fragranceReverse,
         pay: PERMISSIONS.purchase.fragrancePay,
         "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove,
@@ -58,7 +58,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
     IMPORT: {
         read: PERMISSIONS.purchase.importRead, write: PERMISSIONS.purchase.importWrite,
         delete: PERMISSIONS.purchase.importDelete, order: PERMISSIONS.purchase.importOrder,
-        approve: PERMISSIONS.purchase.importApprove,
+        approve: PERMISSIONS.purchase.importApprove, publish: PERMISSIONS.purchase.importPublish, amend: PERMISSIONS.purchase.importAmend,
         receive: PERMISSIONS.purchase.importReceive, reverse: PERMISSIONS.purchase.importReverse,
         pay: PERMISSIONS.purchase.importPay,
         "candidate-approve": PERMISSIONS.purchase.importCandidateApprove,
@@ -68,7 +68,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
     LOCAL: {
         read: PERMISSIONS.purchase.localRead, write: PERMISSIONS.purchase.localWrite,
         delete: PERMISSIONS.purchase.localDelete, order: PERMISSIONS.purchase.localOrder,
-        approve: PERMISSIONS.purchase.localApprove,
+        approve: PERMISSIONS.purchase.localApprove, publish: PERMISSIONS.purchase.localPublish, amend: PERMISSIONS.purchase.localAmend,
         receive: PERMISSIONS.purchase.localReceive, reverse: PERMISSIONS.purchase.localReverse,
         pay: PERMISSIONS.purchase.localPay,
         "candidate-approve": PERMISSIONS.purchase.localCandidateApprove,
@@ -327,6 +327,29 @@ export async function resolveChargeCategories(
     return resolved.filter((charge): charge is ChargeInput => charge !== null);
 }
 
+export type ChargeChoices = { no_additional_charges: boolean; vat_exempt: boolean };
+
+/** An omitted flag keeps its stored value (api.md → Omitted flags). */
+export const resolveChargeChoices = (
+    stored: ChargeChoices,
+    sent: { no_additional_charges?: boolean | undefined; vat_exempt?: boolean | undefined },
+): ChargeChoices => ({
+    no_additional_charges: sent.no_additional_charges ?? stored.no_additional_charges,
+    vat_exempt: sent.vat_exempt ?? stored.vat_exempt,
+});
+
+/** BR11 on the resolved result; the deferred trigger is the database backstop (D13). */
+export function assertChargeChoices(choices: ChargeChoices, charges: ReadonlyArray<{ category: { treatment: PurchaseChargeTreatment } }>): void {
+    const issues: Array<{ path: string[]; message: string }> = [];
+    if (choices.no_additional_charges && charges.length > 0) {
+        issues.push({ path: ["no_additional_charges"], message: "Tanpa biaya tambahan tidak boleh disertai biaya" });
+    }
+    if (choices.vat_exempt && charges.some((charge) => charge.category.treatment === "INPUT_VAT")) {
+        issues.push({ path: ["vat_exempt"], message: "Non-PPN tidak boleh disertai biaya PPN masukan" });
+    }
+    if (issues.length > 0) throw new ValidationError("Pilihan biaya bertentangan dengan biaya PO", issues, 422, "PO_CHARGE_CHOICE_CONFLICT");
+}
+
 export type ResolvedCharge = {
     label: string;
     chargeType: "PERCENT" | "FIXED";
@@ -551,6 +574,32 @@ export async function lockWorkOrders(
     if (rows.length !== ids.length)
         throw new NotFoundError("Work Order tidak ditemukan");
     return rows;
+}
+
+/**
+ * BR12 (D14): lock the WO rows of the PO's current allocations, FOR UPDATE in id order. Call it
+ * after the PO, RM, and warehouse locks and before an allocation write, so the gate's reserved
+ * map stays stable. `extraIds` (the new allocations of a replace) join the same statement, so
+ * every WO row is taken in one id order; missing extra ids are left to the caller's own check.
+ */
+export async function lockAllocatedWorkOrders(
+    tx: Prisma.TransactionClient,
+    poId: string,
+    extraIds: readonly number[] = [],
+): Promise<void> {
+    const extra = extraIds.length > 0 ? Prisma.sql`OR wo.id IN (${Prisma.join([...extraIds])})` : Prisma.empty;
+    await tx.$queryRaw(Prisma.sql`
+        SELECT wo.id
+        FROM "rm_work_orders" wo
+        WHERE wo.id IN (
+            SELECT allocation.work_order_id
+            FROM "po_work_order_allocations" allocation
+            JOIN "purchase_order_items" item ON item.id = allocation.po_item_id
+            WHERE item.po_id = ${poId}
+        ) ${extra}
+        ORDER BY wo.id
+        FOR UPDATE OF wo
+    `);
 }
 
 const PURCHASE_ORDER_ITEM_COLUMNS = `

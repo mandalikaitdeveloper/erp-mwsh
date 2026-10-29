@@ -5,6 +5,7 @@ import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
+import { completeDraftForGate } from "./po-gate.fixture.js";
 import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
@@ -18,6 +19,7 @@ let readToken: string;
 let createToken: string;
 let deleteToken: string;
 let orderToken: string;
+let amendToken: string;
 let approveToken: string;
 let payToken: string;
 let createOrderToken: string;
@@ -36,6 +38,11 @@ const SUP_PREFIX = "PO-ROUTE-";
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+// Lifecycle tests here cover other rules than the gate: complete the draft before POST /submit.
+const submitRequest = async (path: string, init: RequestInit): Promise<Response> => {
+    await completeDraftForGate(path.split("/").at(-2) ?? "");
+    return app.request(path, init);
+};
 
 const PurchaseOrderListEnvelopeSchema = z.object({
     status: z.literal("success"),
@@ -161,6 +168,8 @@ beforeAll(async () => {
     createToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: ACTOR });
     deleteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:delete"], is_system: false, email: ACTOR });
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:order"], is_system: false, email: ACTOR });
+    // BR7: amend has its own key since wo-single-approval.
+    amendToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:amend"], is_system: false, email: ACTOR });
     approveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:approve"], is_system: false, email: "approver@po-route.test" });
     payToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:pay"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write", "purchase:po:local:order"], is_system: false, email: ACTOR });
@@ -536,10 +545,10 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("request-correction endpoint rejects the PO creator and submitter", async () => {
         const draft = await createDraft();
-        const submitted = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const submitted = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
-            body: JSON.stringify({ expected_version: draft.version }),
+            body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         expect(submitted.status).toBe(200);
         const pending = PurchaseOrderEnvelopeSchema.parse(await submitted.json()).data;
@@ -572,10 +581,10 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(PurchaseOrderListEnvelopeSchema.safeParse(await listRes.json()).success).toBe(true);
 
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
-        const orderRes = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const orderRes = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
-            body: JSON.stringify({ expected_version: draft.version }),
+            body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         expect(orderRes.status).toBe(200);
         const ordered = (await orderRes.json()).data;
@@ -585,14 +594,14 @@ describe("purchase PO HTTP lifecycle", () => {
         const approveRes = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
             method: "POST",
             headers: json(approvalToken),
-            body: JSON.stringify({ expected_version: ordered.version, expected_exchange_rate_history_id: null }),
+            body: JSON.stringify({ expected_version: ordered.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
         });
         expect(approveRes.status).toBe(200);
         const approved = (await approveRes.json()).data;
 
         const amendRes = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
             method: "PATCH",
-            headers: json(orderToken),
+            headers: json(amendToken),
             body: JSON.stringify({
                 expected_version: approved.version,
                 reason: "Ubah jadwal kirim",
@@ -624,14 +633,14 @@ describe("purchase PO HTTP lifecycle", () => {
             payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
         });
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId, expected_delivery_date: new Date("2026-09-20T00:00:00.000Z") } });
-        const order = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
-            method: "POST", headers: json(orderToken), body: JSON.stringify({ expected_version: draft.version }),
+        const order = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
+            method: "POST", headers: json(orderToken), body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         expect(order.status).toBe(200);
         const pending = (await order.json()).data;
         const approveToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "kepala@example.com" });
         const approval = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
-            method: "POST", headers: json(approveToken), body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null }),
+            method: "POST", headers: json(approveToken), body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
         });
         expect(approval.status).toBe(200);
         const approved = (await approval.json()).data;
@@ -640,7 +649,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
         const response = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
             method: "PATCH",
-            headers: json(orderToken),
+            headers: json(amendToken),
             body: JSON.stringify({ expected_version: approved.version, reason: "No-op", expected_delivery_date: "2026-09-20" }),
         });
 
@@ -654,7 +663,7 @@ describe("purchase PO HTTP lifecycle", () => {
     test("rejects duplicate payment-term slugs before entering the amendment service", async () => {
         const response = await app.request("/api/app/purchase/po/po-route-detail-a/amend", {
             method: "PATCH",
-            headers: json(orderToken),
+            headers: json(amendToken),
             body: JSON.stringify({
                 expected_version: 1,
                 reason: "Identitas tidak valid",
@@ -673,7 +682,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("amend rejects percent-based terms with 400", async () => {
         const res = await app.request("/api/app/purchase/po/po-route-detail-a/amend", {
-            method: "PATCH", headers: json(orderToken),
+            method: "PATCH", headers: json(amendToken),
             body: JSON.stringify({ expected_version: 1, reason: "Format lama", payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }] }),
         });
         expect(res.status).toBe(400);
@@ -698,7 +707,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("Local write permission cannot submit", async () => {
         const draft = await createDraft();
-        const res = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const res = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(createToken),
             body: JSON.stringify({ expected_version: draft.version }),
@@ -860,16 +869,16 @@ describe("purchase PO boundary and domain errors", () => {
         });
         const draft = (await create.json()).data;
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
-        const order = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
+        const order = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
-            body: JSON.stringify({ expected_version: draft.version }),
+            body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         const pending = (await order.json()).data;
         const approve = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
             method: "POST",
             headers: json(approveToken),
-            body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null }),
+            body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
         });
         expect(approve.status).toBe(200);
         return (await approve.json()).data;
@@ -1089,7 +1098,7 @@ describe("purchase PO boundary and domain errors", () => {
         ]) {
             const res = await app.request(`/api/app/purchase/po/${ordered.slug}/amend`, {
                 method: "PATCH",
-                headers: json(orderToken),
+                headers: json(amendToken),
                 body: JSON.stringify(body),
             });
             expect(res.status).toBe(400);
@@ -1100,7 +1109,7 @@ describe("purchase PO boundary and domain errors", () => {
         const ordered = await createOrdered();
         const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { items: true, payment_terms: true } });
         const res = await app.request(`/api/app/purchase/po/${ordered.slug}/amend`, {
-            method: "PATCH", headers: json(orderToken),
+            method: "PATCH", headers: json(amendToken),
             body: JSON.stringify({
                 expected_version: ordered.version, reason: "Harga baru",
                 items: [{ item_slug: row.items[0]!.slug, unit_price: 1100 }],

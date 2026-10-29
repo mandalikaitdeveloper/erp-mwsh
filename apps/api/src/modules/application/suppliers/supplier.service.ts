@@ -21,6 +21,7 @@ import {
 } from "./import/import.schema.js";
 import { enqueueSupplierSheetSync } from "./sheet/sheet.queue.js";
 import { buildSupplierCode } from "../../../lib/supplier-code.js";
+import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../lib/locks.js";
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
@@ -140,25 +141,28 @@ export const update = async (
     data: Partial<RequestSupplierDTO>,
     actorEmail: string,
 ): Promise<ResponseSupplierDTO> => {
-    const existing = await prisma.supplier.findUnique({
-        where: { slug },
-        select: { is_fragrance: true, deleted_at: true },
-    });
-    if (!existing || existing.deleted_at !== null || existing.is_fragrance)
-        throw new NotFoundError("Supplier tidak ditemukan");
-
     const { code: rawCode, ...restData } = data;
     const normalizedCode = rawCode?.toUpperCase();
 
     try {
-        const row = await prisma.supplier.update({
-            where: { slug },
-            data:  {
-                ...restData,
-                ...(normalizedCode !== undefined && { code: normalizedCode }),
-                // slug TIDAK pernah diubah — immutable after create
-                updated_by: actorEmail,
-            },
+        const row = await prisma.$transaction(async (tx) => {
+            // BR18: an update can change source, so it serializes with bulk WO approval first.
+            await takeDomainLock(tx, SUPPLIER_CATEGORY);
+            const existing = await tx.supplier.findUnique({
+                where: { slug },
+                select: { is_fragrance: true, deleted_at: true },
+            });
+            if (!existing || existing.deleted_at !== null || existing.is_fragrance)
+                throw new NotFoundError("Supplier tidak ditemukan");
+            return tx.supplier.update({
+                where: { slug },
+                data:  {
+                    ...restData,
+                    ...(normalizedCode !== undefined && { code: normalizedCode }),
+                    // slug TIDAK pernah diubah — immutable after create
+                    updated_by: actorEmail,
+                },
+            });
         });
         void enqueueSupplierSheetSync({ action: "upsert", supplierId: row.id, slug: row.slug });
         return mapResponse(row);
@@ -179,15 +183,19 @@ export const softDelete = async (
     slug: string,
     actorEmail: string,
 ): Promise<{ deleted: boolean }> => {
-    const existing = await prisma.supplier.findUnique({ where: { slug } });
-    if (!existing || existing.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
-    if (existing.deleted_at !== null) throw new BadRequestError("Supplier sudah ada di trash");
+    const existing = await prisma.$transaction(async (tx) => {
+        await takeDomainLock(tx, SUPPLIER_CATEGORY);
+        const row = await tx.supplier.findUnique({ where: { slug } });
+        if (!row || row.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
+        if (row.deleted_at !== null) throw new BadRequestError("Supplier sudah ada di trash");
 
-    const result = await prisma.supplier.updateMany({
-        where: { slug, deleted_at: null, is_fragrance: false },
-        data:  { deleted_at: new Date(), updated_by: actorEmail },
+        const result = await tx.supplier.updateMany({
+            where: { slug, deleted_at: null, is_fragrance: false },
+            data:  { deleted_at: new Date(), updated_by: actorEmail },
+        });
+        if (result.count === 0) throw new BadRequestError("Supplier sudah ada di trash");
+        return row;
     });
-    if (result.count === 0) throw new BadRequestError("Supplier sudah ada di trash");
     void enqueueSupplierSheetSync({ action: "delete", supplierId: existing.id, slug });
     return { deleted: true };
 };
@@ -196,15 +204,19 @@ export const restore = async (
     slug: string,
     actorEmail: string,
 ): Promise<{ restored: boolean }> => {
-    const existing = await prisma.supplier.findUnique({ where: { slug } });
-    if (!existing || existing.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
-    if (existing.deleted_at === null) throw new BadRequestError("Supplier tidak ada di trash");
+    const existing = await prisma.$transaction(async (tx) => {
+        await takeDomainLock(tx, SUPPLIER_CATEGORY);
+        const row = await tx.supplier.findUnique({ where: { slug } });
+        if (!row || row.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
+        if (row.deleted_at === null) throw new BadRequestError("Supplier tidak ada di trash");
 
-    const result = await prisma.supplier.updateMany({
-        where: { slug, deleted_at: { not: null }, is_fragrance: false },
-        data:  { deleted_at: null, updated_by: actorEmail },
+        const result = await tx.supplier.updateMany({
+            where: { slug, deleted_at: { not: null }, is_fragrance: false },
+            data:  { deleted_at: null, updated_by: actorEmail },
+        });
+        if (result.count === 0) throw new BadRequestError("Supplier tidak ada di trash");
+        return row;
     });
-    if (result.count === 0) throw new BadRequestError("Supplier tidak ada di trash");
     void enqueueSupplierSheetSync({ action: "upsert", supplierId: existing.id, slug });
     return { restored: true };
 };
@@ -212,7 +224,10 @@ export const restore = async (
 export const cleanTrash = async (
     _actorEmail: string,
 ): Promise<{ deleted: number }> => {
-    const result = await prisma.supplier.deleteMany({ where: { deleted_at: { not: null }, is_fragrance: false } });
+    const result = await prisma.$transaction(async (tx) => {
+        await takeDomainLock(tx, SUPPLIER_CATEGORY);
+        return tx.supplier.deleteMany({ where: { deleted_at: { not: null }, is_fragrance: false } });
+    });
     return { deleted: result.count };
 };
 

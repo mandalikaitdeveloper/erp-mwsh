@@ -1,44 +1,141 @@
 import { prisma } from "../../../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
-import type { RequestPurchaseOrderDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
+import { env } from "../../../../../config/env.js";
+import { decisionRequestKey, findDecisionReplay, storeDecisionRequest, type DecisionRequestKey, type DecisionResult } from "./decision-request.shared.js";
 import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectionInputDTO, type ResponsePurchaseOrderApprovalPreviewDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
-import { BadRequestError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { canDecide, lockDecisionParties } from "../../../../../lib/rbac/approval-hierarchy.js";
 import { DIVISION_TREE, takeSharedLock } from "../../../../../lib/rbac/locks.js";
 import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms } from "../../internal/purchase-order.shared.js";
-import { resolveDetail, assertCommitmentPreconditions, assertPoDateIsNotInClosedMonth, assertFgDestinationItems } from "../po.service.js";
+import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, assertPoDateIsNotInClosedMonth, assertFgDestinationItems, type PublishLockState } from "../po.service.js";
+import { findMissingFields } from "./completeness.utils.js";
+import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
+import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../internal/purchase-order.shared.js";
 import { purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
 import { findMasterRate, isApprovalRateStale, jakartaDay, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
 
-const transitionDraftPurchaseOrder = async (
+// D12: submit and approve answer a wrong status with 409; preview and correction keep 422.
+const invalidStatus = (message: string): ConflictError => new ConflictError(message, PURCHASE_ORDER_ERROR_CODE.PURCHASE_ORDER_INVALID_STATUS);
+
+/**
+ * Submit and approve, after the status and version checks (flow.md → Completeness gate):
+ * lock step → gate (422 PO_INCOMPLETE) → FG destination → commitment check. One function, so the
+ * flag-on submit, the flag-off submit, and approve cannot drift.
+ */
+async function runPublishChecks(
+    tx: Prisma.TransactionClient,
+    po: LockedPurchaseOrderRow,
+    items: readonly LockedPurchaseOrderItemRow[],
+): Promise<PublishLockState> {
+    const state = await lockPublishResources(tx, po, items);
+    const woOpenQty = woOpenQtyByItem(state.allocations, state.lockedWorkOrders, state.reserved);
+    const missing = findMissingFields(await readCompletenessInput(tx, po, items, { activeRmIds: state.activeRmIds, destination: state.destination, woOpenQty }));
+    if (missing.length > 0) {
+        throw new ValidationError("Purchase Order belum lengkap", { missing }, 422, PURCHASE_ORDER_ERROR_CODE.PO_INCOMPLETE);
+    }
+    await assertFgDestinationItems(tx, po.destination_warehouse_id, items.map((item) => item.rm_id));
+    assertWorkOrderCommitment(state);
+    return state;
+}
+
+/**
+ * The approve steps after the gate (BR3, N5): line snapshots and charges at the locked draft rate,
+ * PO number, `ORDERED`, the `APPROVED` change row, and the WO allocation rows. Approve and the
+ * flag-off submit call it, so their steps cannot drift. `fromVersion` is the PENDING_APPROVAL version.
+ */
+async function publishLockedPurchaseOrder(
+    tx: Prisma.TransactionClient,
+    po: LockedPurchaseOrderRow,
+    fromVersion: number,
+    actorEmail: string,
+): Promise<void> {
+    // Lock currency, price and the negotiated draft rate (2026-10-23). The latest master snapshot is
+    // stored for comparison only; body.expected_exchange_rate_history_id from older builds is ignored.
+    assertPurchaseExchangeRate(po.exchange_rate);
+    const master = await findMasterRate(tx, po.currency);
+    const masterSnapshotId = master?.snapshotId ?? null;
+    const locked = await computeLockedAmounts(tx, po.id, po.exchange_rate);
+    await writeLineSnapshots(tx, locked.items, po.exchange_rate);
+    // Terms are all UNPAID before ORDERED, so replacing them is safe.
+    await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
+    await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
+    await createChargesAndPaymentTerms(tx, po.id, locked.totals.resolvedCharges, locked.terms);
+    const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { slug: true } });
+    const allocations = await tx.pOWorkOrderAllocation.findMany({
+        where: { po_item: { po_id: po.id } },
+        include: { work_order: true, po_item: { include: { rm: { select: { slug: true } } } } },
+    });
+    const periodKey = purchasePeriodKey(po.po_date);
+    const poNumber = formatPurchaseDocumentNumber(
+        "PO",
+        periodKey,
+        await lockPurchaseDocumentSequence(tx, "PO", periodKey),
+    );
+    await tx.purchaseOrder.update({ where: { id: po.id }, data: {
+        status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: fromVersion + 1, updated_by: actorEmail,
+        exchange_rate_history_id: masterSnapshotId,
+        subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
+        total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
+        supplier_payable_amount: locked.totals.supplierPayableAmount, supplier_payable_amount_idr: locked.totals.supplierPayableAmountIdr,
+    } });
+    await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: fromVersion }, after: { status: "ORDERED", version: fromVersion + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId }, created_by: actorEmail } });
+    if (allocations.length > 0) {
+        await tx.rMWorkOrderChange.createMany({
+            data: allocations.map((allocation) => ({
+                rm_id: allocation.work_order.rm_id,
+                month: allocation.work_order.month,
+                year: allocation.work_order.year,
+                work_order_id: allocation.work_order_id,
+                type: "PO_ALLOCATED",
+                before: Prisma.DbNull,
+                after: {
+                    po_slug: po.slug,
+                    supplier_slug: supplier.slug,
+                    rm_slug: allocation.po_item.rm.slug,
+                    allocated_qty: allocation.allocated_qty.toNumber(),
+                },
+                created_by: actorEmail,
+            })),
+        });
+    }
+}
+
+/** Builds the response in the transaction, stores it with the key, and returns it (BR13, data.md). */
+async function finishDecision(tx: Prisma.TransactionClient, po: LockedPurchaseOrderRow, key: DecisionRequestKey | null, actor: RequestUser): Promise<DecisionResult> {
+    const data = await resolveDetail(po.slug, actor, false, tx);
+    await storeDecisionRequest(tx, key, po.id, data);
+    return { data, replayed: false };
+}
+
+export const submitPurchaseOrder = async (
     slug: string,
-    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
+    body: RequestPurchaseOrderSubmitDTO,
     actor: RequestUser,
     actorEmail: string,
-    targetStatus: "PENDING_APPROVAL",
-): Promise<ResponsePurchaseOrderDTO> => {
+): Promise<DecisionResult> => {
     const expectedVersion = Number(body.expected_version);
-    const resultSlug = await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
-        if (po.status !== "DRAFT") {
-            throw new ValidationError("Hanya draft yang dapat dipublikasikan");
-        }
+        const key = decisionRequestKey(po.id, "submit", actor, { expected_version: expectedVersion, idempotency_key: body.idempotency_key });
+        const replay = await findDecisionReplay(tx, key);
+        if (replay) return { data: replay, replayed: true };
+        if (po.status !== "DRAFT") throw invalidStatus("Hanya draft yang dapat dipublikasikan");
         if (po.version !== expectedVersion) {
             stalePurchaseOrder();
         }
 
         assertPoDateIsNotInClosedMonth(po.po_date);
+        // BR16: with the PO approval off, submit publishes and needs the publish key too.
+        const publishNow = !env.PURCHASE_PO_APPROVAL_ENABLED;
+        if (publishNow) assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "publish");
 
         const items = await lockPurchaseOrderItems(tx, po.id);
-        if (!po.destination_warehouse_id) {
-            throw new ValidationError("Gudang tujuan wajib dipilih sebelum submit");
-        }
-        await assertFgDestinationItems(tx, po.destination_warehouse_id, items.map((item) => item.rm_id));
-        const allocations = await assertCommitmentPreconditions(tx, po, items);
+        const { allocations } = await runPublishChecks(tx, po, items);
 
         const allocatedByItem = new Map<string, Prisma.Decimal>();
         for (const allocation of allocations) {
@@ -90,13 +187,16 @@ const transitionDraftPurchaseOrder = async (
 
         const submissionNo = ((await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id }, orderBy: { submission_no: "desc" }, select: { submission_no: true } }))?.submission_no ?? 0) + 1;
         await freezeCorrectionOutcomes(tx, po.id);
+        const now = new Date();
+        // BR3: a flag-off submit writes its approval row decided by the submitter at the same time.
         await tx.purchaseApproval.create({
             data: {
                 purchase_order_id: po.id,
                 submission_no: submissionNo,
                 po_version: po.version + 1,
                 submitted_by: actorEmail,
-                submitted_at: new Date(),
+                submitted_at: now,
+                ...(publishNow ? { decision: "APPROVED" as const, decided_by: actorEmail, decided_at: now, auto_published: true } : {}),
             },
         });
         await tx.purchaseOrderChange.create({
@@ -109,17 +209,11 @@ const transitionDraftPurchaseOrder = async (
                 created_by: actorEmail,
             },
         });
+        if (publishNow) await publishLockedPurchaseOrder(tx, po, po.version + 1, actorEmail);
 
-        return po.slug;
+        return finishDecision(tx, po, key, actor);
     });
-    return resolveDetail(resultSlug, actor, false);
 };
-export const submitPurchaseOrder = (
-    slug: string,
-    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
-    actor: RequestUser,
-    actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => transitionDraftPurchaseOrder(slug, body, actor, actorEmail, "PENDING_APPROVAL");
 // Recomputes every amount with the locked rate using the same calculators as draft save.
 async function computeLockedAmounts(tx: Prisma.TransactionClient, poId: string, rate: Prisma.Decimal) {
     const [items, chargeRows, termRows] = await Promise.all([
@@ -171,13 +265,16 @@ export const approvePurchaseOrder = async (
     body: RequestPurchaseOrderApproveDTO,
     actor: RequestUser,
     actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => {
-    const resultSlug = await prisma.$transaction(async (tx) => {
+): Promise<DecisionResult> =>
+    prisma.$transaction(async (tx) => {
         // N7: shared DIVISION_TREE first, so a Division move cannot change the tree under the decision.
         await takeSharedLock(tx, DIVISION_TREE);
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
-        if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat disetujui");
+        const key = decisionRequestKey(po.id, "approve", actor, { expected_version: body.expected_version, idempotency_key: body.idempotency_key });
+        const replay = await findDecisionReplay(tx, key);
+        if (replay) return { data: replay, replayed: true };
+        if (po.status !== "PENDING_APPROVAL") throw invalidStatus("Hanya PO pending approval yang dapat disetujui");
         if (po.version !== body.expected_version) stalePurchaseOrder();
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
         if (!approval) throw new ValidationError("Percobaan persetujuan tidak ditemukan");
@@ -190,61 +287,12 @@ export const approvePurchaseOrder = async (
         }
         await assertDecisionHierarchy(tx, actorEmail, approval.submitted_by);
         const items = await lockPurchaseOrderItems(tx, po.id);
-        await assertCommitmentPreconditions(tx, po, items);
-        // Lock currency, price and the negotiated draft rate (2026-10-23). The latest master snapshot is
-        // stored for comparison only; body.expected_exchange_rate_history_id from older builds is ignored.
-        assertPurchaseExchangeRate(po.exchange_rate);
-        const master = await findMasterRate(tx, po.currency);
-        const masterSnapshotId = master?.snapshotId ?? null;
-        const locked = await computeLockedAmounts(tx, po.id, po.exchange_rate);
-        await writeLineSnapshots(tx, locked.items, po.exchange_rate);
-        // Terms are all UNPAID before ORDERED, so replacing them is safe.
-        await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
-        await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
-        await createChargesAndPaymentTerms(tx, po.id, locked.totals.resolvedCharges, locked.terms);
-        const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { slug: true } });
-        const allocations = await tx.pOWorkOrderAllocation.findMany({
-            where: { po_item: { po_id: po.id } },
-            include: { work_order: true, po_item: { include: { rm: { select: { slug: true } } } } },
-        });
-        const periodKey = purchasePeriodKey(po.po_date);
-        const poNumber = formatPurchaseDocumentNumber(
-            "PO",
-            periodKey,
-            await lockPurchaseDocumentSequence(tx, "PO", periodKey),
-        );
+        // The gate runs again at approve (BR6); approve now also checks the FG destination (api.md).
+        await runPublishChecks(tx, po, items);
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
-        await tx.purchaseOrder.update({ where: { id: po.id }, data: {
-            status: "ORDERED", po_number: poNumber, ordered_by: actorEmail, ordered_at: new Date(), version: po.version + 1, updated_by: actorEmail,
-            exchange_rate_history_id: masterSnapshotId,
-            subtotal_amount: locked.totals.subtotalAmount, subtotal_amount_idr: locked.totals.subtotalAmountIdr,
-            total_amount: locked.totals.totalAmount, total_amount_idr: locked.totals.totalAmountIdr,
-            supplier_payable_amount: locked.totals.supplierPayableAmount, supplier_payable_amount_idr: locked.totals.supplierPayableAmountIdr,
-        } });
-        await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "ORDERED", version: po.version + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId }, created_by: actorEmail } });
-        if (allocations.length > 0) {
-            await tx.rMWorkOrderChange.createMany({
-                data: allocations.map((allocation) => ({
-                    rm_id: allocation.work_order.rm_id,
-                    month: allocation.work_order.month,
-                    year: allocation.work_order.year,
-                    work_order_id: allocation.work_order_id,
-                    type: "PO_ALLOCATED",
-                    before: Prisma.DbNull,
-                    after: {
-                        po_slug: po.slug,
-                        supplier_slug: supplier.slug,
-                        rm_slug: allocation.po_item.rm.slug,
-                        allocated_qty: allocation.allocated_qty.toNumber(),
-                    },
-                    created_by: actorEmail,
-                })),
-            });
-        }
-        return po.slug;
+        await publishLockedPurchaseOrder(tx, po, po.version, actorEmail);
+        return finishDecision(tx, po, key, actor);
     });
-    return resolveDetail(resultSlug, actor, false);
-};
 export const requestPurchaseOrderCorrection = async (
     slug: string,
     body: RequestPurchaseOrderCorrectionDTO,

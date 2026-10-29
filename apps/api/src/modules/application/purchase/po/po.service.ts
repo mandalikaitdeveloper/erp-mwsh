@@ -1,8 +1,10 @@
 import { prisma } from "../../../../config/prisma.js";
 import { Prisma, type POWorkOrderAllocation, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
+import type { CompletenessInput } from "./approval/completeness.utils.js";
 import { PurchaseOrderStatus } from "@erp/shared/enums";
-import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import type { QueryPurchaseOrderDTO, QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
@@ -13,8 +15,9 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, lockPurchaseOrder, lockWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms } from "../internal/purchase-order.shared.js";
-import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline } from "../internal/purchase-order.mapper.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
+import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
+import { findMissingFields } from "./approval/completeness.utils.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -34,8 +37,7 @@ export const assertDraftPaymentTermsMutable = async (
 };
 export const updateDraftFinancials = async (
     slug: string,
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "charges" | "payment_terms">,
+    body: z.output<typeof RequestPurchaseOrderFinancialsSchema>,
     actor: RequestUser,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => prisma.$transaction(async (tx) => {
@@ -49,6 +51,8 @@ export const updateDraftFinancials = async (
     const charges = body.charges === undefined
         ? chargeInputsFromRows(await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }))
         : await resolveChargeCategories(tx, body.charges, po.id);
+    const choices = resolveChargeChoices(await storedChargeChoices(tx, po.id), body);
+    assertChargeChoices(choices, charges);
     const totals = calculatePurchaseOrderTotals(items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })), po.exchange_rate, charges);
     assertPurchaseTotalsWithinBounds(totals);
     const terms = body.payment_terms === undefined
@@ -63,9 +67,12 @@ export const updateDraftFinancials = async (
     await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
     // The PO row is held by lockPurchaseOrder for this transaction, so this
     // single-record update cannot reach P2025 without an invariant violation.
-    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, supplier_payable_amount: totals.supplierPayableAmount, supplier_payable_amount_idr: totals.supplierPayableAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, version: { increment: 1 }, updated_by: actorEmail } });
+    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, supplier_payable_amount: totals.supplierPayableAmount, supplier_payable_amount_idr: totals.supplierPayableAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, ...choices, version: { increment: 1 }, updated_by: actorEmail } });
     return po.slug;
 }).then((resultSlug) => resolveDetail(resultSlug, actor, false));
+/** The stored explicit charge choices of a PO; the caller holds its row lock. */
+export const storedChargeChoices = (tx: Prisma.TransactionClient, poId: string): Promise<ChargeChoices> =>
+    tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { no_additional_charges: true, vat_exempt: true } });
 /**
  * Server-authoritative exchange rate resolution (spec §9.2): for IDR the
  * server unconditionally fixes exchange_rate=1 / exchange_rate_date=null —
@@ -98,12 +105,15 @@ export async function resolveDetail(
     slug: string,
     actor: RequestUser,
     enforceRead = true,
+    // A transaction client reads the uncommitted state (the decision replay stores it, data.md).
+    db: Prisma.TransactionClient = prisma,
 ): Promise<ResponsePurchaseOrderDTO> {
-    const po = await prisma.purchaseOrder.findUnique({
+    const po = await db.purchaseOrder.findUnique({
         where: { slug },
         include: {
             supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true, currency: true } },
-            destination_warehouse: { select: { slug: true, name: true } },
+            // type, stock_role, and deleted_at feed the read-only completeness gate.
+            destination_warehouse: { select: { slug: true, name: true, type: true, stock_role: true, deleted_at: true } },
             items: {
                 include: {
                     rm: {
@@ -111,6 +121,7 @@ export async function resolveDetail(
                             slug: true,
                             barcode: true,
                             name: true,
+                            deleted_at: true,
                             unit: { select: { name: true } },
                             paired_fg: { select: { code: true, name: true, deleted_at: true } },
                         },
@@ -173,7 +184,7 @@ export async function resolveDetail(
     if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
     if (enforceRead) assertPurchaseOrderPermission(actor, po.supplier, "read");
 
-    const supplierMaterials = await prisma.supplierMaterial.findMany({
+    const supplierMaterials = await db.supplierMaterial.findMany({
         where: {
             supplier_id: po.supplier_id,
             raw_material_id: { in: po.items.map((item) => item.rm_id) },
@@ -184,7 +195,12 @@ export async function resolveDetail(
         supplierMaterials.map((material) => [material.raw_material_id, material.lead_time]),
     );
     const exchangeRate = new Prisma.Decimal(po.exchange_rate);
-    const coverageRows = await loadSupplierCoverage(prisma, [po.id]);
+    // item_extras.wo_open_qty: one batched reserved query per detail, other POs only (D09, api.md).
+    const allocationRows = po.items.flatMap((item) => item.allocations.map((allocation) => ({ po_item_id: item.id, work_order_id: allocation.work_order_id })));
+    const workOrderRows = po.items.flatMap((item) => item.allocations.map((allocation) => allocation.work_order));
+    const reserved = await fetchReservedByWorkOrder(db, allocationRows.map((row) => row.work_order_id), po.id);
+    const woOpenQty = woOpenQtyByItem(allocationRows, workOrderRows, reserved);
+    const coverageRows = await loadSupplierCoverage(db, [po.id]);
     const coverageByItemId = new Map(coverageRows.map((row) => [row.po_item_id, row]));
     const detailItems: PurchaseOrderItemPayload[] = po.items.map((item) => {
         const coverage = coverageByItemId.get(item.id);
@@ -213,6 +229,8 @@ export async function resolveDetail(
             lead_time: leadTimeByRmId.get(item.rm_id) ?? null,
             notes: item.notes,
             override_reason: item.override_reason,
+            manual_reason: item.manual_reason,
+            wo_open_qty: woOpenQty.get(item.id) ?? null,
             net_received_qty: netReceivedQty,
             missing_qty: missingQty,
             line_total: item.line_total ?? fallback.line_total,
@@ -279,12 +297,21 @@ export async function resolveDetail(
         },
     );
 
-    const documents = await prisma.purchaseOrderPaymentTermDocument.findMany({
+    const documents = await db.purchaseOrderPaymentTermDocument.findMany({
         where: { po_id: po.id, deleted_at: null },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
     });
+    // The gate function read-only, without locks, for DRAFT and PENDING_APPROVAL (flow.md); submit decides.
+    const completenessMissing = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
+        ? findMissingFields(await readCompletenessInput(db, po, po.items, {
+            activeRmIds: new Set(po.items.filter((item) => item.rm.deleted_at === null).map((item) => item.rm_id)),
+            destination: po.destination_warehouse === null ? "MISSING" : warehouseDestinationKind(po.destination_warehouse) === null ? "INVALID" : "OK",
+            woOpenQty,
+        }))
+        : null;
+    const destinationWarehouse = po.destination_warehouse === null ? null : { slug: po.destination_warehouse.slug, name: po.destination_warehouse.name };
     const payload: PurchaseOrderDetailPayload = {
-        po: po,
+        po: { ...po, destination_warehouse: destinationWarehouse },
         supplier: po.supplier,
         items: detailItems,
         receipts: receiptSummaries,
@@ -297,13 +324,16 @@ export async function resolveDetail(
             documents: documents.filter((document) => document.term_slug === term.slug),
         })),
         approvals: po.approvals,
+        completeness_missing: completenessMissing,
+        amend_choice_changes: mapAmendChoiceChanges(po.changes),
     };
-    return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: await viewerCanDecide(po, actor) };
+    return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: await viewerCanDecide(po, actor, db) };
 }
 // #110 AC10 (N9): display flag only, from unlocked reads; the decision endpoints stay the authority.
 async function viewerCanDecide(
     po: { status: string; created_by: string; supplier: Parameters<typeof assertPurchaseOrderPermission>[1]; approvals: Array<{ decision: string; submitted_by: string; submission_no: number }> },
     actor: RequestUser,
+    db: Prisma.TransactionClient,
 ): Promise<boolean> {
     if (po.status !== "PENDING_APPROVAL") return false;
     try {
@@ -316,7 +346,7 @@ async function viewerCanDecide(
     const me = actor.email.trim().toLowerCase();
     if (pending.submitted_by.trim().toLowerCase() === me || po.created_by.trim().toLowerCase() === me) return false;
     // canDecide reads the system bypass from the approver's Position in the database (BR5).
-    return canDecide(await lockDecisionParties(prisma, actor.email, pending.submitted_by, { lock: false }));
+    return canDecide(await lockDecisionParties(db, actor.email, pending.submitted_by, { lock: false }));
 }
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
     resolveDetail(slug, actor);
@@ -465,7 +495,7 @@ export const list = async (
                 items: {
                     select: { id: true },
                 },
-                approvals: { orderBy: { submission_no: "desc" }, take: 1, select: { decision: true } },
+                approvals: { orderBy: { submission_no: "desc" }, take: 1, select: { decision: true, auto_published: true } },
             },
         }),
         searchPage ? Number(searchPage[0]?.total ?? 0n) : prisma.purchaseOrder.count({ where }),
@@ -524,6 +554,10 @@ export const list = async (
             // Latest approval decides it, so reason-only corrections and item-less drafts are flagged too.
             correction_requested: row.status === "DRAFT" && row.approvals[0]?.decision === "CORRECTION_REQUESTED",
             qc: summarizeSupplierCoverage(coverage),
+            no_additional_charges: row.no_additional_charges,
+            vat_exempt: row.vat_exempt,
+            // The latest approval is the one that ordered the PO when it is APPROVED.
+            published_without_approval: publishedWithoutApproval(row.approvals),
         });
     });
 
@@ -806,6 +840,10 @@ export const listApprovals = async (
             missing_qty: missingQty,
             cancelled_qty: cancelledQty,
             open_qty: openQty,
+            no_additional_charges: row.no_additional_charges,
+            vat_exempt: row.vat_exempt,
+            // The inbox lists PENDING_APPROVAL only: no approval row has ordered it yet.
+            published_without_approval: false,
         });
         const pending = row.approvals[0];
         return ResponsePurchaseOrderSchema.parse({
@@ -1018,27 +1056,29 @@ async function lockDraftResources(
         : await tx.supplier.findUnique({ where: { slug: supplier.slug }, select: { id: true } });
     if (!supplierRef) throw new NotFoundError("Supplier tidak ditemukan");
 
-    // Supplier rows must be locked before RM rows on every path — matches lockPurchaseOrder's
-    // Supplier-first order used by amendPurchaseOrder/cancelPurchaseOrder/
+    // The draft's own Supplier row is locked before RM rows on every path — matches
+    // lockPurchaseOrder's Supplier-first order used by amendPurchaseOrder/cancelPurchaseOrder/
     // replaceDraft. createDraft has no PO row to lock first, so without this the RM-then-Supplier
     // order here would invert against those and deadlock under concurrent access to the same
     // supplier + RM pair.
-    const relatedSupplierIdRows = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ supplier_id: number }>>(Prisma.sql`
-        SELECT DISTINCT supplier_id
-        FROM "supplier_materials"
-        WHERE raw_material_id IN (${Prisma.join(rmIds)})
-    `);
-    const supplierIds = [...new Set([supplierRef.id, ...relatedSupplierIdRows.map((row) => row.supplier_id)])].sort((a, b) => a - b);
-    const suppliers = await tx.$queryRaw<Array<{ id: number; slug: string; currency: Currency; source: "LOCAL" | "IMPORT"; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
+    const [lockedSupplier] = await tx.$queryRaw<Array<{ id: number; slug: string; currency: Currency; source: "LOCAL" | "IMPORT"; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
         SELECT id, slug, currency, source, is_fragrance, deleted_at
         FROM "suppliers"
-        WHERE id IN (${Prisma.join(supplierIds)})
-        ORDER BY id
+        WHERE id = ${supplierRef.id}
         FOR UPDATE
     `);
-    const supplierById = new Map(suppliers.map((row) => [row.id, row]));
-    const lockedSupplier = supplierById.get(supplierRef.id);
     if (!lockedSupplier) throw new NotFoundError("Supplier tidak ditemukan");
+    // Other suppliers of these RMs are read, not locked: createDraft and replaceDraft take SUPPLIER_CATEGORY
+    // shared as their first statement, and every writer of supplier category, deactivation, or the preferred
+    // link takes it exclusive (BR18). A row lock here let a create and a replace of two suppliers that share
+    // an RM deadlock (AC43).
+    const relatedSuppliers = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: number; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
+        SELECT DISTINCT s.id, s.is_fragrance, s.deleted_at
+        FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
+        WHERE sm.raw_material_id IN (${Prisma.join(rmIds)})
+    `);
+    const supplierById = new Map<number, { is_fragrance: boolean; deleted_at: Date | null }>(relatedSuppliers.map((row) => [row.id, row]));
+    supplierById.set(lockedSupplier.id, lockedSupplier);
 
     const lockedRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id
@@ -1119,43 +1159,111 @@ async function collectWorkOrders(
         ]),
     );
 }
-export async function assertCommitmentPreconditions(
+export type PublishLockState = {
+    activeRmIds: Set<string>;
+    // OK: an active destination; MISSING: not set; INVALID: in trash or without a destination kind.
+    destination: "OK" | "MISSING" | "INVALID";
+    allocations: POWorkOrderAllocation[];
+    lockedWorkOrders: LockedWorkOrderRow[];
+    reserved: Map<number, Prisma.Decimal>;
+};
+/**
+ * Lock step of submit and approve (flow.md → Completeness gate, D14): RM rows FOR UPDATE, the
+ * destination warehouse FOR SHARE, paired FG rows FOR SHARE, WO rows FOR UPDATE, all in id order,
+ * then the reserved quantity of other POs. It throws nothing about completeness.
+ */
+export async function lockPublishResources(
     tx: Prisma.TransactionClient,
     po: LockedPurchaseOrderRow,
     items: readonly LockedPurchaseOrderItemRow[],
-): Promise<POWorkOrderAllocation[]> {
-    const supplierRows = await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
-        SELECT id FROM "suppliers"
-        WHERE id = ${po.supplier_id} AND deleted_at IS NULL
-    `);
-    if (supplierRows.length !== 1) {
-        throw new ValidationError("Supplier tidak ditemukan atau tidak aktif");
-    }
-
+): Promise<PublishLockState> {
     const rmIds = [...new Set(items.map((item) => item.rm_id))].sort();
-    if (rmIds.length > 0) {
-        const activeRmRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-            SELECT id FROM "raw_materials"
-            WHERE id IN (${Prisma.join(rmIds)}) AND deleted_at IS NULL
-            ORDER BY id
-            FOR UPDATE
+    const rmRows = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null; paired_fg_id: string | null }>>(Prisma.sql`
+        SELECT id, deleted_at, paired_fg_id FROM "raw_materials"
+        WHERE id IN (${Prisma.join(rmIds)})
+        ORDER BY id
+        FOR UPDATE
+    `);
+    let destination: PublishLockState["destination"] = "MISSING";
+    if (po.destination_warehouse_id) {
+        const [warehouse] = await tx.$queryRaw<Array<{ type: WarehouseType[]; stock_role: WarehouseStockRole; deleted_at: Date | null }>>(Prisma.sql`
+            SELECT type, stock_role, deleted_at FROM "warehouses" WHERE id = ${po.destination_warehouse_id} FOR SHARE
         `);
-        if (activeRmRows.length !== rmIds.length) {
-            throw new ValidationError("Raw Material tidak ditemukan atau tidak aktif");
+        const kind = warehouse ? warehouseDestinationKind(warehouse) : null;
+        destination = kind === null ? "INVALID" : "OK";
+        if (kind === "FG") {
+            const fgIds = [...new Set(rmRows.flatMap((row) => row.paired_fg_id ? [row.paired_fg_id] : []))].sort();
+            if (fgIds.length > 0) {
+                await tx.$queryRaw(Prisma.sql`SELECT id FROM "finish_goods" WHERE id IN (${Prisma.join(fgIds)}) ORDER BY id FOR SHARE`);
+            }
         }
     }
-
-    const allocations = await tx.pOWorkOrderAllocation.findMany({
-        where: { po_item: { po_id: po.id } },
-    });
+    const allocations = await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: po.id } } });
     const workOrderIds = [...new Set(allocations.map((row) => row.work_order_id))];
     const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
+    const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
+    return {
+        activeRmIds: new Set(rmRows.filter((row) => row.deleted_at === null).map((row) => row.id)),
+        destination, allocations, lockedWorkOrders, reserved,
+    };
+}
+/** Open WO quantity per item id: Σ over the line's WOs of (WO quantity − reserved by other POs). */
+export function woOpenQtyByItem(
+    allocations: ReadonlyArray<{ po_item_id: string; work_order_id: number }>,
+    workOrders: ReadonlyArray<{ id: number; quantity: Prisma.Decimal }>,
+    reserved: ReadonlyMap<number, Prisma.Decimal>,
+): Map<string, Prisma.Decimal> {
+    const quantityById = new Map(workOrders.map((row) => [row.id, row.quantity]));
+    const woIdsByItem = new Map<string, Set<number>>();
+    for (const allocation of allocations) {
+        woIdsByItem.set(allocation.po_item_id, (woIdsByItem.get(allocation.po_item_id) ?? new Set()).add(allocation.work_order_id));
+    }
+    return new Map([...woIdsByItem].map(([itemId, woIds]) => [itemId, [...woIds].reduce((sum, woId) => sum
+        .plus(quantityById.get(woId) ?? 0)
+        .minus(reserved.get(woId) ?? 0), new Prisma.Decimal(0))]));
+}
+/** Gate input for a PO from rows read in the caller's transaction; the lock step comes first on publish. */
+export async function readCompletenessInput(
+    tx: Prisma.TransactionClient,
+    po: { id: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
+    items: ReadonlyArray<{ id: string; slug: string; rm_id: string; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_reason: string | null }>,
+    state: { activeRmIds: ReadonlySet<string>; destination: PublishLockState["destination"]; woOpenQty: ReadonlyMap<string, Prisma.Decimal> },
+): Promise<CompletenessInput> {
+    const [flags, supplier, extras, materials, charges, terms] = await Promise.all([
+        tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { no_additional_charges: true, vat_exempt: true } }),
+        tx.supplier.findUnique({ where: { id: po.supplier_id }, select: { deleted_at: true, currency: true } }),
+        tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { id: true, override_reason: true } }),
+        tx.supplierMaterial.findMany({ where: { supplier_id: po.supplier_id, raw_material_id: { in: items.map((item) => item.rm_id) } }, select: { raw_material_id: true, unit_price: true } }),
+        tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, select: { treatment: true } }),
+        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true } }),
+    ]);
+    const overrideById = new Map(extras.map((row) => [row.id, row.override_reason]));
+    // Same comparison as draft save: a PO in another currency than the supplier has no master price.
+    const priceByRm = supplier?.currency === po.currency ? new Map(materials.map((row) => [row.raw_material_id, row.unit_price])) : new Map<string, Prisma.Decimal>();
+    return {
+        supplierActive: supplier !== null && supplier.deleted_at === null,
+        destinationWarehouse: state.destination,
+        expectedDeliveryDate: po.expected_delivery_date,
+        exchangeRate: po.exchange_rate,
+        supplierPayable: po.supplier_payable_amount,
+        termAmounts: terms.map((term) => term.amount),
+        chargeTreatments: charges.map((charge) => charge.treatment),
+        noAdditionalCharges: flags.no_additional_charges,
+        vatExempt: flags.vat_exempt,
+        items: [...items].sort((a, b) => (a.id < b.id ? -1 : 1)).map((item) => ({
+            slug: item.slug, rmActive: state.activeRmIds.has(item.rm_id), orderedQty: item.ordered_qty, unitPrice: item.unit_price,
+            masterPrice: priceByRm.get(item.rm_id), overrideReason: overrideById.get(item.id) ?? null, manualReason: item.manual_reason,
+            woOpenQty: state.woOpenQty.get(item.id) ?? null,
+        })),
+    };
+}
+/** Commitment check after the gate (BR1): every WO is APPROVED and no allocation passes it. */
+export function assertWorkOrderCommitment(state: Pick<PublishLockState, "allocations" | "lockedWorkOrders" | "reserved">): void {
+    const { allocations, lockedWorkOrders, reserved } = state;
     const unapproved = lockedWorkOrders.find((workOrder) => workOrder.status !== "APPROVED");
     if (unapproved) {
         throw new ValidationError(`Work Order ${unapproved.id} belum disetujui`);
     }
-
-    const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
     for (const workOrder of lockedWorkOrders) {
         const allocated = allocations
             .filter((row) => row.work_order_id === workOrder.id)
@@ -1171,8 +1279,6 @@ export async function assertCommitmentPreconditions(
             );
         }
     }
-
-    return allocations;
 }
 type ValidatedDraftItem = ReturnType<typeof validateDraftItems>[number];
 /** BR-1 predicate: PO lines of these RM in a reserving PO dated in the calendar month of `poDate`. */
@@ -1362,6 +1468,7 @@ export const assertFgDestinationItems = async (
     });
     if (!warehouse || warehouseDestinationKind(warehouse) !== "FG") return;
     const ids = [...new Set(rmIds)];
+    // On submit and approve the lock step already holds these RM and FG rows, so this reads locked state.
     const paired = await tx.rawMaterial.count({
         where: { id: { in: ids }, paired_fg_id: { not: null }, paired_fg: { deleted_at: null } },
     });
@@ -1382,22 +1489,29 @@ export type CandidateDraftHooks = {
 };
 export const createDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">,
     actor: RequestUser,
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     const poSlug = makeSlug("po");
+    // Draft create writes false for an omitted flag (the column default).
+    const choices = resolveChargeChoices({ no_additional_charges: false, vat_exempt: false }, body);
     await prisma.$transaction(async (tx) => {
+        // First statement (BR18): keeps the supplier category reads of lockDraftResources stable.
+        await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
         const { rmsBySlug, supplierMaterialsByRmId, lockedSupplier } =
             await lockDraftResources(tx, body, { slug: body.supplier_slug });
         if (lockedSupplier.deleted_at !== null) {
             throw new NotFoundError("Supplier tidak ditemukan");
         }
+        // D14 order: supplier → RM → warehouse → WO. The warehouse lock comes before the WO lock, as in replace
+        // (CODE be r2 F1); the WOs come in id order before the candidate hook locks its WO again (CODE be-s2 F1).
+        const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
+        await lockWorkOrders(tx, [...new Set(body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)))]);
         await candidateHooks?.assert(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
-        const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
         await assertFgDestinationItems(tx, destinationWarehouseId, [...rmsBySlug.values()].map((rm) => rm.id));
         const poCurrency = body.currency ?? lockedSupplier.currency;
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
@@ -1450,13 +1564,15 @@ export const createDraft = async (
             }
         }
 
+        const charges = await resolveChargeCategories(tx, body.charges ?? []);
+        assertChargeChoices(choices, charges);
         const totals = calculatePurchaseOrderTotals(
             validated.map((item) => ({
                 orderedQty: item.orderedQty,
                 unitPrice: item.unitPrice,
             })),
             exchangeRate,
-            await resolveChargeCategories(tx, body.charges ?? []),
+            charges,
         );
         assertPurchaseTotalsWithinBounds(totals);
         const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
@@ -1485,6 +1601,7 @@ export const createDraft = async (
                 created_by: actorEmail,
                 updated_by: actorEmail,
                 destination_warehouse_id: destinationWarehouseId,
+                ...choices,
             },
         });
 
@@ -1517,6 +1634,8 @@ export const cancelPurchaseOrder = async (
         }
 
         const items = await lockPurchaseOrderItems(tx, po.id);
+        // BR12: a cancel releases reservations, so it holds the WO rows like every other writer.
+        await lockAllocatedWorkOrders(tx, po.id);
         const itemsBySlug = new Map(items.map((item) => [item.slug, item]));
         const coverageByItem = new Map((await loadSupplierCoverage(tx, [po.id])).map((row) => [row.po_item_id, row]));
         const allocations = await tx.pOWorkOrderAllocation.findMany({
@@ -1716,7 +1835,7 @@ export const cancelPurchaseOrder = async (
 export const replaceDraft = async (
     slug: string,
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">,
     actor: RequestUser,
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
@@ -1724,6 +1843,8 @@ export const replaceDraft = async (
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     return prisma
         .$transaction(async (tx) => {
+            // First statement (BR18), before the PO and Supplier row lock: the same order as the supplier writers.
+            await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
             const po = await lockPurchaseOrder(tx, slug);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             if (po.status !== "DRAFT")
@@ -1760,6 +1881,10 @@ export const replaceDraft = async (
                     [{ path: ["supplier_slug"], message: "Supplier pada draft tidak dapat diubah" }],
                 );
             }
+            // BR12: old and new allocation WOs in one id-ordered lock, after the RM and warehouse locks and
+            // before the candidate hook, which locks its chosen WO again (already held, so no new wait).
+            // The hook first made a merge hold a higher WO before the lower ones (CODE be-s2 F1, D14).
+            await lockAllocatedWorkOrders(tx, po.id, body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)));
             await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             const poCurrency = body.currency ?? lockedSupplier.currency;
@@ -1819,13 +1944,16 @@ export const replaceDraft = async (
                 }
             }
 
+            const charges = await resolveChargeCategories(tx, body.charges ?? [], po.id);
+            const choices = resolveChargeChoices(await storedChargeChoices(tx, po.id), body);
+            assertChargeChoices(choices, charges);
             const totals = calculatePurchaseOrderTotals(
                 validated.map((item) => ({
                     orderedQty: item.orderedQty,
                     unitPrice: item.unitPrice,
                 })),
                 exchangeRate,
-                await resolveChargeCategories(tx, body.charges ?? [], po.id),
+                charges,
             );
             assertPurchaseTotalsWithinBounds(totals);
             const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
@@ -1872,6 +2000,7 @@ export const replaceDraft = async (
                     version: po.version + 1,
                     updated_by: actorEmail,
                     destination_warehouse_id: destinationWarehouseId,
+                    ...choices,
                 },
             });
             if (updated.count !== 1) {

@@ -86,6 +86,9 @@ const _env = cleanEnv(process.env, {
     // production operations reject with a clear storage configuration error.
     OUTLET_JSON_STORAGE_DIR: str({ default: "" }),
 
+    // Purchase: false makes PO submit publish the PO without the approval step (wo-single-approval BR3).
+    PURCHASE_PO_APPROVAL_ENABLED: bool({ default: true }),
+
     // Integration API (server-to-server): batas request per client per menit.
     INTEGRATION_RATE_LIMIT_PER_MIN: num({ default: 600 }),
 });

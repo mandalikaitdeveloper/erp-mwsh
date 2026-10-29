@@ -105,6 +105,10 @@ async function main() {
         PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceOrder,
         PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.importOrder,
         PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localOrder,
+        // BR16: roles with order also hold amend and publish (same grant as migration wo_single_approval).
+        PERMISSIONS.purchase.fragranceAmend, PERMISSIONS.purchase.fragrancePublish,
+        PERMISSIONS.purchase.importAmend, PERMISSIONS.purchase.importPublish,
+        PERMISSIONS.purchase.localAmend, PERMISSIONS.purchase.localPublish,
         PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.importCandidateCorrection, PERMISSIONS.purchase.localCandidateCorrection,
         // Draft editor lookups hit the master endpoints, which require these keys.
         PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead, PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead,

@@ -41,6 +41,9 @@ export type PurchaseOrderItemPayload = {
     lead_time: number | null;
     notes: string | null;
     override_reason: string | null;
+    manual_reason: string | null;
+    // Σ over the line's WOs of (WO quantity − reserved by other active POs); null without an allocation.
+    wo_open_qty: Prisma.Decimal | null;
     net_received_qty: Prisma.Decimal;
     missing_qty: Prisma.Decimal;
     line_total: Prisma.Decimal;
@@ -88,8 +91,13 @@ export type PurchaseOrderDetailPayload = {
         updated_by: string;
         created_at: Date;
         updated_at: Date;
+        no_additional_charges: boolean;
+        vat_exempt: boolean;
     };
     supplier: { slug: string; code: string; name: string; currency?: ResponsePurchaseOrderDTO["currency"] } & PurchaseOrderSupplierCategory;
+    // The gate result for DRAFT and PENDING_APPROVAL (flow.md → Completeness gate); null past it.
+    completeness_missing: string[] | null;
+    amend_choice_changes: NonNullable<ResponsePurchaseOrderDTO["amend_choice_changes"]>;
     items: PurchaseOrderItemPayload[];
     receipts: ReceiptSummaryPayload[];
     qc?: SupplierCoverageSummary;
@@ -319,9 +327,38 @@ export function mapPurchaseOrderDetail(
         cancelled_qty: toNumber(cancelledQty),
         open_qty: toNumber(openQty),
         qc: payload.qc,
+        no_additional_charges: payload.po.no_additional_charges,
+        vat_exempt: payload.po.vat_exempt,
+        published_without_approval: publishedWithoutApproval(payload.approvals),
+        completeness_missing: payload.completeness_missing,
+        item_extras: Object.fromEntries(payload.items.map((item) => [item.slug, {
+            manual_reason: item.manual_reason,
+            wo_open_qty: item.wo_open_qty === null ? null : toNumber(item.wo_open_qty),
+        }])),
+        amend_choice_changes: payload.amend_choice_changes,
     };
     return ResponsePurchaseOrderSchema.parse(raw);
 }
+
+/** True when the approval row that ordered the PO was written by a flag-off submit (BR3). */
+export const publishedWithoutApproval = (approvals: ReadonlyArray<{ decision: string; auto_published: boolean }>): boolean =>
+    approvals.some((approval) => approval.decision === "APPROVED" && approval.auto_published);
+
+const CHARGE_CHOICE_FIELDS = ["no_additional_charges", "vat_exempt"] as const;
+const ChargeChoiceSideSchema = z.object({ no_additional_charges: z.boolean().optional(), vat_exempt: z.boolean().optional() });
+
+/** BR17: flag changes of AMENDED rows; amend writes a changed flag into both sides of the row. */
+export const mapAmendChoiceChanges = (rows: TimelinePayload): NonNullable<ResponsePurchaseOrderDTO["amend_choice_changes"]> =>
+    rows.filter((row) => row.type === "AMENDED").flatMap((row) => {
+        const before = ChargeChoiceSideSchema.safeParse(row.before);
+        const after = ChargeChoiceSideSchema.safeParse(row.after);
+        if (!before.success || !after.success) return [];
+        return CHARGE_CHOICE_FIELDS.flatMap((field) => {
+            const from = before.data[field];
+            const to = after.data[field];
+            return from === undefined || to === undefined ? [] : [{ change_created_at: row.created_at, field, before: from, after: to }];
+        });
+    });
 
 export type PurchaseOrderListRowPayload = {
     slug: string;
@@ -360,6 +397,9 @@ export type PurchaseOrderListRowPayload = {
     open_qty: Prisma.Decimal;
     correction_requested?: boolean;
     qc?: SupplierCoverageSummary;
+    no_additional_charges: boolean;
+    vat_exempt: boolean;
+    published_without_approval: boolean;
 };
 
 export function mapPurchaseOrderListRow(
@@ -404,6 +444,13 @@ export function mapPurchaseOrderListRow(
         open_qty: toNumber(row.open_qty),
         correction_requested: row.correction_requested,
         qc: row.qc,
+        no_additional_charges: row.no_additional_charges,
+        vat_exempt: row.vat_exempt,
+        published_without_approval: row.published_without_approval,
+        // Detail-only fields (api.md): null on list and inbox rows.
+        completeness_missing: null,
+        item_extras: null,
+        amend_choice_changes: null,
     });
 }
 
