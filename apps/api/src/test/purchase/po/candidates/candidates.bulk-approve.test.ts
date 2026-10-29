@@ -1,9 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
+import { Client } from "pg";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
-import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../lib/locks.js";
+import { SUPPLIER_CATEGORY, takeDomainLock, takeSharedDomainLock } from "../../../../lib/locks.js";
+import * as SupplierService from "../../../../modules/application/suppliers/supplier.service.js";
+import * as rmService from "../../../../modules/application/inventory/rm/rm.service.js";
 import { approveWorkOrder, approveWorkOrdersBulk } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { finalizeForecastRmPeriod } from "../../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import { createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
@@ -158,8 +161,19 @@ describe("AC37: races, no deadlock", () => {
             bulk([row(wo)]),
         ]);
 
-        const bulkApproved = many.status === "fulfilled" && many.value.results[0]?.status === "APPROVED";
-        expect([single.status === "fulfilled", bulkApproved].filter(Boolean)).toHaveLength(1);
+        // Bulk never throws for a row conflict: it returns a FAILED row. A thrown bulk is a defect (deadlock, 500).
+        expect(many.status).toBe("fulfilled");
+        const bulkRow = many.status === "fulfilled" ? many.value.results[0] : undefined;
+        if (single.status === "fulfilled") {
+            // Single won; bulk saw the new version or status.
+            expect(bulkRow).toMatchObject({ status: "FAILED" });
+            expect(["STALE_RM_WORK_ORDER", "NOT_DRAFT"]).toContain(bulkRow?.code ?? "");
+        } else {
+            // Bulk won; single may fail only with its documented version or status error, never a deadlock.
+            expect(bulkRow?.status).toBe("APPROVED");
+            expect(single.reason).toMatchObject({ code: expect.stringMatching(/^(STALE_RM_WORK_ORDER|BAD_REQUEST|VALIDATION_ERROR)$/) });
+            expect(String((single.reason as { message?: string }).message)).not.toMatch(/deadlock|40P01/i);
+        }
         expect(await changeCount(wo.id)).toBe(1);
     });
 
@@ -262,6 +276,68 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
 
         expect(left.approved_count + right.approved_count).toBe(2);
     });
+
+    // CODE be-s3 r1 F2: the shared form, proven. A bulk call finishes while another transaction holds
+    // SUPPLIER_CATEGORY shared; an exclusive bulk would wait until the holder ends.
+    test("bulk runs while another transaction holds SUPPLIER_CATEGORY shared", async () => {
+        const wo = await workOrderFor("a");
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+            taken();
+            await released;
+        }, { timeout: 30_000 });
+        await lockTaken;
+        try {
+            const outcome = await Promise.race([bulk([row(wo)]).then((result) => result.approved_count), Bun.sleep(3_000).then(() => "waited" as const)]);
+            expect(outcome).toBe(1);
+        } finally {
+            release();
+            await holder;
+        }
+    });
+
+    // CODE be-s3 r1 F2: AC41 with the real BR18 writers, in both orders. The writer goes first when it
+    // holds the lock before bulk starts; bulk goes first when its transaction holds the lock before the writer.
+    const writers = {
+        "supplier update of source to IMPORT": () => SupplierService.update(`${PREFIX}sup-l`, { source: "IMPORT", currency: "USD" }, ACTOR),
+        "supplier deactivation": () => SupplierService.softDelete(`${PREFIX}sup-l`, ACTOR),
+        "preferred-link change of the RM": (rmSlug: string) => rmService.update(rmSlug, {
+            suppliers: [{ supplier_slug: `${PREFIX}sup-i`, unit_price: 1000, is_preferred: true }],
+        }, ACTOR),
+    } as const;
+    for (const [kind, write] of Object.entries(writers)) {
+        test(`writer first (${kind}): the row is NOT_FOUND`, async () => {
+            const wo = await workOrderFor("a");
+            const holder = await holdSupplierCategoryLock();
+            // Postgres grants the advisory lock in queue order: the writer queues first, then bulk.
+            const writer = write(wo.rm_id);
+            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
+            const pending = bulk([row(wo)]);
+            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
+            await holder.release();
+
+            await writer;
+            expect((await pending).results[0]).toMatchObject({ status: "FAILED", code: "NOT_FOUND" });
+        });
+
+        test(`bulk first (${kind}): the WO is approved under LOCAL and the writer commits after`, async () => {
+            const wo = await workOrderFor("a");
+            const holder = await holdSupplierCategoryLock();
+            const pending = bulk([row(wo)]);
+            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
+            const writer = write(wo.rm_id);
+            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
+            await holder.release();
+
+            const result = await pending;
+            await writer;
+            expect(result.results[0]?.status).toBe("APPROVED");
+        });
+    }
 });
 
 describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", () => {
@@ -339,6 +415,31 @@ describe("AC43: bulk and PO writers on shared suppliers and RMs, no deadlock", (
 
         expect(created.rowLocksWhileWaiting).toBe(0);
         expect(replaced.rowLocksWhileWaiting).toBe(0);
+    });
+
+    // CODE be-s3 r1 F3: a deterministic form of the old cycle. A draft writer must not row-lock a supplier other
+    // than its own: before d76404e3, replace of supplier l2 locked supplier l too (it sells the shared RM), so a
+    // writer holding supplier l made replace wait while holding l2, the half of the create–replace cycle.
+    test("draft replace of one supplier does not wait on another supplier's row that sells the same RM", async () => {
+        const shared = await workOrderFor("a");
+        await prisma.supplierMaterial.create({ data: { supplier_id: secondSupplierId, raw_material_id: shared.rm_id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false } });
+        const draft = await createDraft(manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]) as never, system, undefined, ACTOR);
+        const holder = new Client({ connectionString: process.env.DATABASE_URL });
+        await holder.connect();
+        try {
+            await holder.query("BEGIN");
+            await holder.query("SELECT id FROM suppliers WHERE id = $1 FOR UPDATE", [localSupplierId]);
+
+            const replaced = await Promise.race([
+                replaceDraft(draft.slug, { ...manualDraft(`${PREFIX}sup-l2`, [shared.rm_id]), expected_version: draft.version } as never, system, undefined, ACTOR).then(() => "done" as const),
+                Bun.sleep(3_000).then(() => "waited" as const),
+            ]);
+
+            expect(replaced).toBe("done");
+        } finally {
+            await holder.query("ROLLBACK");
+            await holder.end();
+        }
     });
 });
 

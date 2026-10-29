@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { resetDatabase } from "../setup.js";
 import { randomUUID } from "node:crypto";
 import prisma from "../../config/prisma.js";
 import { redisClient } from "../../config/redis.js";
@@ -31,9 +30,19 @@ async function seedRawMaterial(): Promise<{ id: string; slug: string }> {
     });
 }
 
-// The FG builder writes FG, recipe, and RM rows; reset like builder.service.test.ts.
+// CODE be-s3 r1 F4: delete only this suite's rows (FK order), not the whole database. Every row it
+// writes carries `prefix` or `runId`; shared lookups the builder reuses (unit PCS, size 100) stay.
 async function cleanup(): Promise<void> {
-    await resetDatabase();
+    const rmWhere = { OR: [{ slug: { startsWith: prefix } }, { barcode: { startsWith: prefix } }, { barcode: `CIFG${runId}` }] };
+    await prisma.supplierMaterial.deleteMany({ where: { OR: [{ raw_material: rmWhere }, { supplier: { slug: { startsWith: prefix } } }] } });
+    // Recipe items point at the RM with RESTRICT; remove this suite's recipes first.
+    await prisma.fGRecipeItem.deleteMany({ where: { OR: [{ rm: rmWhere }, { recipe: { fg: { code: `CIFG${runId}` } } }] } });
+    await prisma.fGRecipe.deleteMany({ where: { fg: { code: `CIFG${runId}` } } });
+    await prisma.rawMaterial.deleteMany({ where: rmWhere });
+    await prisma.finishGood.deleteMany({ where: { code: `CIFG${runId}` } });
+    await prisma.supplier.deleteMany({ where: { slug: { startsWith: prefix } } });
+    await prisma.rawMatCategories.deleteMany({ where: { name: { startsWith: prefix } } });
+    await prisma.unit.deleteMany({ where: { name: { startsWith: prefix } } });
 }
 
 beforeEach(cleanup);
