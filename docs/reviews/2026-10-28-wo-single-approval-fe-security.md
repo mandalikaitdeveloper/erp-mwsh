@@ -26,4 +26,4 @@ Remediation: none required. No findings block merge.
 
 Re-review: not needed. Re-run when the contract changes or the BE track changes a response shape used here (`item_extras`, `published_without_approval`, `completeness_missing`).
 
-Status: no open high or medium finding.
+Status: PASS
