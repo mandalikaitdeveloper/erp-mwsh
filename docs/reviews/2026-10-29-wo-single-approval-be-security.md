@@ -2,10 +2,10 @@
 
 Scope: apps/api (purchase/po: approval, amend, candidates bulk, settings, draft create/replace/financials, detail read path; forecast/rm rm-work-order.shared; suppliers and inventory SUPPLIER_CATEGORY writers; lib/locks; config/env)
 Skill: backend-security-review
-Diff: `origin/main...feature/wo-single-approval-be` at `15c09909` (T1–T10 and the draft lock fix `d76404e3`)
+Diff: `origin/main...feature/wo-single-approval-be` at `15c09909` (T1–T10 and the draft lock fix `d76404e3`); re-checked at `11f0324c` (see Re-check 2026-10-29 below)
 Findings: F1 low (S02): the bulk approve activity entry lists the approved WO ids in a 255-character column, so a call with many rows is truncated; every approved WO still has its own `APPROVED` change row.
 Remediation: none needed for the gate. F1 is accepted as low: the per-WO change rows are the audit record.
-Re-review: routes and gates re-read at `15c09909`; `check:security` run after this file was committed.
+Re-review: routes and gates re-read at `15c09909`; `check:security` run after this file was committed. Re-checked after the CODE review fixes at `11f0324c`: one production file changed (lock order only), no new finding.
 Status: PASS
 
 ## Routes reviewed (12)
@@ -50,3 +50,20 @@ Status: PASS
 | PATCH amend | ok: flags resolved server-side, BR11 422 | ok: version 409 | ok: 403 with `order` only (AB5) | ok | ok: existing bounds | ok: ORDERED/PARTIALLY_RECEIVED only | n/a |
 | POST, PUT, PATCH financials | ok | ok: version 409 | ok: 403 | ok | ok: existing bounds | ok: DRAFT only | n/a |
 | POST approve-bulk ×3 | ok: month, year, status from the row | ok: guarded update, one change row (AC37) | ok: 403 per category key | ok: NOT_FOUND (AB1) | ok: 1–100 rows (AB2) | ok: NOT_DRAFT | n/a |
+
+## Re-check 2026-10-29 at `11f0324c` (after CODE be r1–r4)
+
+Production diff `15c09909..11f0324c` outside tests: `apps/api/src/modules/application/purchase/po/po.service.ts` only
+(8 lines added, 3 removed). No route, schema, permission key, migration, raw SQL text, or response field changed.
+
+| Change | Security check | Result |
+|---|---|---|
+| `createDraft`: destination warehouse lock and an id-ordered `lockWorkOrders` move before the candidate hook (`c02baef1`, `c7174f80`) | Locks before `assertPurchaseOrderPermission`: the route gate `requireAnyPerm(*:write)` still runs first; on `main` `lockDraftResources` (supplier and RM `FOR UPDATE`) already ran before this check (`origin/main` po.service.ts:1394 before :1399), so the order class is unchanged. The WO ids come from the validated body, bounded by `items.max(100)` × `allocations.max(100)` (shared schema), and `lockWorkOrders` is one id-ordered query, not a query per WO (D09, S22) | no finding |
+| `replaceDraft`: `lockAllocatedWorkOrders` moves before the candidate hook (`c02baef1`) | Runs after `lockPurchaseOrder` and the category check on the locked PO (`assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write")` at the start of the transaction, unchanged); same bounded id list; one query | no finding |
+| Lock order (D14) | supplier → RM → warehouse → WO in create and replace; race tests RED on each old order (`40P01`), GREEN with the fix (CODE be r2–r4 records) | integrity improved: two deadlocks (DoS of draft writes under concurrency) closed |
+
+Abuse-case walk for the changed paths (POST /po, PUT /po/:slug, candidate add-to-draft): tamper, repeat, low-priv, other
+scope, amount, posted, and file answers are unchanged from the table above; a 403 caller (no write key) still never reaches
+the service (route gate). Test-only changes (`src/test/**`) add no route, secret, or fixture credential.
+
+Status after the re-check: PASS (no new high, medium, or low finding; F1 low stays accepted).
