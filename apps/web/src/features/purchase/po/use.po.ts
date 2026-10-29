@@ -70,6 +70,12 @@ export function usePurchaseSettings() {
     return { poApprovalEnabled: query.data?.po_approval_enabled ?? true, isLoading: query.isLoading };
 }
 
+/** Number of POs waiting for a decision, for the sidebar inbox. Runs only for a user who can approve. */
+export function usePendingApprovalCount(enabled: boolean) {
+    const query = useQuery({ ...poQueries.approvals({ page: 1, take: 1 }), enabled, staleTime: 60_000 });
+    return query.data?.total ?? 0;
+}
+
 /** Combined list + detail read with skipToken gating per frontend-api-client. */
 export function usePurchaseOrder(query?: QueryPurchaseOrderDTO, slug?: string | null) {
     const listActive = query !== undefined && !slug;

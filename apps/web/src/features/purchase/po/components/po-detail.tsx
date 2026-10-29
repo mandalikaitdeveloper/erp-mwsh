@@ -231,6 +231,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             }}
             charges={po.charges ?? []}
             corrected={corrected}
+            itemExtras={po.item_extras}
           />
         </CardContent>
       </Card>
@@ -268,7 +269,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
         </CardHeader>
         <CardContent>
-          <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} />
+          <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />
         </CardContent>
       </Card>
 

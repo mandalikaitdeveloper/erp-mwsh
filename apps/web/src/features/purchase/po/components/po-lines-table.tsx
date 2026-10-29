@@ -21,12 +21,14 @@ type PurchaseOrderLinesTableProps = {
     charges?: PurchaseOrderChargeResponseDTO[];
     /** Rows carrying an active approver correction. */
     corrected?: { rmSlugs: string[]; chargeIndexes: number[] };
+    /** Per-line extras keyed by item slug (manual-quantity reason). */
+    itemExtras?: ResponsePurchaseOrderDTO["item_extras"];
 };
 
 export function PurchaseOrderLinesTable({
     items,
     currency,
-    totals, charges = [], corrected,
+    totals, charges = [], corrected, itemExtras,
 }: PurchaseOrderLinesTableProps) {
     const indexed = charges.map((charge, index) => ({ charge, index }));
     const supplierCharges = indexed.filter(({ charge }) => charge.billed_by !== "THIRD_PARTY");
@@ -67,6 +69,7 @@ export function PurchaseOrderLinesTable({
                 <tbody>
                     {(items ?? []).map((item) => {
                         const missingQty = item.missing_qty;
+                        const extraReason = itemExtras?.[item.slug]?.manual_reason;
 
                         return <tr key={item.slug} className="border-b border-border/60 last:border-b-0">
                             <td className="px-3 py-3 align-top">
@@ -86,7 +89,11 @@ export function PurchaseOrderLinesTable({
                             )}
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
                                 <span>{item.manual_qty}</span>
-                                {item.manual_qty > 0 && item.manual_reason && (
+                                {extraReason ? (
+                                    <span className="block text-[10px] text-muted-foreground">
+                                        {`Alasan: ${extraReason}`}
+                                    </span>
+                                ) : item.manual_qty > 0 && item.manual_reason && (
                                     <span className="block text-[10px] text-muted-foreground">
                                         {item.manual_reason}
                                     </span>

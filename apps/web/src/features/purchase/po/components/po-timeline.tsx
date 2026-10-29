@@ -27,7 +27,9 @@ const charges = (rows: ReadonlyArray<{ label: string; amount: number; category_n
 const formatEta = (value: Date | string | null): string =>
     value === null ? "Belum ditentukan" : new Date(value).toLocaleDateString("id-ID", { dateStyle: "medium" });
 
-export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currency = "IDR" }: { timeline: ResponsePurchaseOrderDTO["timeline"]; legacySkipped?: boolean; currency?: ResponsePurchaseOrderDTO["currency"] }) {
+const PUBLISHED_WITHOUT_APPROVAL_LABEL = "Terbit tanpa approval";
+
+export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currency = "IDR", publishedWithoutApproval = false }: { timeline: ResponsePurchaseOrderDTO["timeline"]; legacySkipped?: boolean; currency?: ResponsePurchaseOrderDTO["currency"]; publishedWithoutApproval?: boolean }) {
     if ((timeline ?? []).length === 0) {
         return <p className="text-xs text-muted-foreground">{legacySkipped ? "Riwayat lama tidak ditampilkan." : "Belum ada riwayat perubahan."}</p>;
     }
@@ -36,7 +38,7 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
             {(timeline ?? []).map((entry, index) => (
                 <li key={index} className="rounded-md border border-border p-3">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold uppercase">{TIMELINE_LABELS[entry.type] ?? entry.type}</span>
+                        <span className="font-mono text-xs font-bold uppercase">{publishedWithoutApproval && entry.type === "APPROVED" ? PUBLISHED_WITHOUT_APPROVAL_LABEL : TIMELINE_LABELS[entry.type] ?? entry.type}</span>
                         <span className="text-xs text-muted-foreground">
                             {new Date(entry.created_at).toLocaleString("id-ID")}
                         </span>

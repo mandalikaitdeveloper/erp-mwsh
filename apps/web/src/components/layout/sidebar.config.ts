@@ -733,6 +733,29 @@ export function filterSidebarItems(
   return pruneOrphanLabels(kept);
 }
 
+export const APPROVAL_INBOX_URL = "/purchase/po/approvals";
+
+/**
+ * Approval inbox visibility (UX only, README BR9). With the approval flag off the item shows only
+ * while at least one PO is pending. A pending count above zero is shown as the item badge.
+ */
+export function applyApprovalInbox(
+  groups: SidebarGroupConfig[],
+  state: { approvalEnabled: boolean; pendingCount: number },
+): SidebarGroupConfig[] {
+  const hidden = !state.approvalEnabled && state.pendingCount === 0;
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.flatMap((item) => {
+        if (item.url !== APPROVAL_INBOX_URL) return [item];
+        if (hidden) return [];
+        return [state.pendingCount > 0 ? { ...item, badge: state.pendingCount } : item];
+      }),
+    }))
+    .filter((group) => group.items.some((i) => i.url || i.items?.length));
+}
+
 /** Apply `filterSidebarItems` across every group, dropping any that empty out. */
 export function filterSidebarGroups(
   groups: SidebarGroupConfig[],

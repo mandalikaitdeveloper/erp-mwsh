@@ -129,3 +129,25 @@ describe("PurchaseOrderTimeline term document events", () => {
         expect(screen.queryByText(/v5 → v5/)).toBeNull();
     });
 });
+
+describe("PurchaseOrderTimeline publish without approval (AC29 UI)", () => {
+    const approved = [{
+        type: "APPROVED", reason: null, actor: "a@x.id", created_at: new Date("2026-10-28T00:00:00.000Z"),
+        before: { version: 2 }, after: { version: 3 },
+    }] as unknown as ResponsePurchaseOrderDTO["timeline"];
+    test("labels the APPROVED entry \"Terbit tanpa approval\" when the PO was published without approval", () => {
+        render(<PurchaseOrderTimeline timeline={approved} publishedWithoutApproval />);
+        expect(screen.getByText("Terbit tanpa approval")).toBeDefined();
+        expect(screen.queryByText("Disetujui")).toBeNull();
+    });
+    test("keeps \"Disetujui\" for a normal approval", () => {
+        render(<PurchaseOrderTimeline timeline={approved} />);
+        expect(screen.getByText("Disetujui")).toBeDefined();
+        expect(screen.queryByText("Terbit tanpa approval")).toBeNull();
+    });
+    test("does not relabel other entry types", () => {
+        const submitted = [{ ...approved![0], type: "SUBMITTED" }] as unknown as ResponsePurchaseOrderDTO["timeline"];
+        render(<PurchaseOrderTimeline timeline={submitted} publishedWithoutApproval />);
+        expect(screen.getByText("Draf Diajukan")).toBeDefined();
+    });
+});

@@ -172,6 +172,26 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
+    test("shows the manual-quantity reason under the line matched by item slug (AC9)", () => {
+        render(<PurchaseOrderDetail po={{ ...po, item_extras: {
+            "item-1": { manual_reason: "Stok gudang menipis", wo_open_qty: null },
+            "item-other": { manual_reason: "Alasan baris lain", wo_open_qty: null },
+        } }} />, { wrapper });
+        expect(screen.getByText("Alasan: Stok gudang menipis")).toBeDefined();
+        expect(screen.queryByText(/Alasan baris lain/)).toBeNull();
+    });
+
+    test("shows no reason line when the line has none", () => {
+        render(<PurchaseOrderDetail po={{ ...po, item_extras: { "item-1": { manual_reason: null, wo_open_qty: 4 } } }} />, { wrapper });
+        expect(screen.queryByText(/^Alasan:/)).toBeNull();
+    });
+
+    test("labels the APPROVED timeline row 'Terbit tanpa approval' for a flag-off publish (AC29)", () => {
+        render(<PurchaseOrderDetail po={{ ...po, published_without_approval: true }} />, { wrapper });
+        expect(screen.getByText("Terbit tanpa approval")).toBeDefined();
+        expect(screen.queryByText("Disetujui")).toBeNull();
+    });
+
     test("shows correction details directly below the PO header", () => {
         const correctedPo: ResponsePurchaseOrderDTO = {
             ...po,
