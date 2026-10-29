@@ -3,7 +3,7 @@ import { Prisma, type POWorkOrderAllocation, type WarehouseStockRole, type Wareh
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import type { CompletenessInput } from "./approval/completeness.utils.js";
 import { PurchaseOrderStatus } from "@erp/shared/enums";
-import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import type { QueryPurchaseOrderDTO, QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
@@ -14,7 +14,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms } from "../internal/purchase-order.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline } from "../internal/purchase-order.mapper.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -35,8 +35,7 @@ export const assertDraftPaymentTermsMutable = async (
 };
 export const updateDraftFinancials = async (
     slug: string,
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "charges" | "payment_terms">,
+    body: z.output<typeof RequestPurchaseOrderFinancialsSchema>,
     actor: RequestUser,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => prisma.$transaction(async (tx) => {
@@ -50,6 +49,8 @@ export const updateDraftFinancials = async (
     const charges = body.charges === undefined
         ? chargeInputsFromRows(await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }))
         : await resolveChargeCategories(tx, body.charges, po.id);
+    const choices = resolveChargeChoices(await storedChargeChoices(tx, po.id), body);
+    assertChargeChoices(choices, charges);
     const totals = calculatePurchaseOrderTotals(items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })), po.exchange_rate, charges);
     assertPurchaseTotalsWithinBounds(totals);
     const terms = body.payment_terms === undefined
@@ -64,9 +65,12 @@ export const updateDraftFinancials = async (
     await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
     // The PO row is held by lockPurchaseOrder for this transaction, so this
     // single-record update cannot reach P2025 without an invariant violation.
-    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, supplier_payable_amount: totals.supplierPayableAmount, supplier_payable_amount_idr: totals.supplierPayableAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, version: { increment: 1 }, updated_by: actorEmail } });
+    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, supplier_payable_amount: totals.supplierPayableAmount, supplier_payable_amount_idr: totals.supplierPayableAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, ...choices, version: { increment: 1 }, updated_by: actorEmail } });
     return po.slug;
 }).then((resultSlug) => resolveDetail(resultSlug, actor, false));
+/** The stored explicit charge choices of a PO; the caller holds its row lock. */
+export const storedChargeChoices = (tx: Prisma.TransactionClient, poId: string): Promise<ChargeChoices> =>
+    tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { no_additional_charges: true, vat_exempt: true } });
 /**
  * Server-authoritative exchange rate resolution (spec §9.2): for IDR the
  * server unconditionally fixes exchange_rate=1 / exchange_rate_date=null —
@@ -1465,13 +1469,15 @@ export type CandidateDraftHooks = {
 };
 export const createDraft = async (
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">,
     actor: RequestUser,
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     const poSlug = makeSlug("po");
+    // Draft create writes false for an omitted flag (the column default).
+    const choices = resolveChargeChoices({ no_additional_charges: false, vat_exempt: false }, body);
     await prisma.$transaction(async (tx) => {
         const { rmsBySlug, supplierMaterialsByRmId, lockedSupplier } =
             await lockDraftResources(tx, body, { slug: body.supplier_slug });
@@ -1533,13 +1539,15 @@ export const createDraft = async (
             }
         }
 
+        const charges = await resolveChargeCategories(tx, body.charges ?? []);
+        assertChargeChoices(choices, charges);
         const totals = calculatePurchaseOrderTotals(
             validated.map((item) => ({
                 orderedQty: item.orderedQty,
                 unitPrice: item.unitPrice,
             })),
             exchangeRate,
-            await resolveChargeCategories(tx, body.charges ?? []),
+            charges,
         );
         assertPurchaseTotalsWithinBounds(totals);
         const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
@@ -1568,6 +1576,7 @@ export const createDraft = async (
                 created_by: actorEmail,
                 updated_by: actorEmail,
                 destination_warehouse_id: destinationWarehouseId,
+                ...choices,
             },
         });
 
@@ -1801,7 +1810,7 @@ export const cancelPurchaseOrder = async (
 export const replaceDraft = async (
     slug: string,
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">,
     actor: RequestUser,
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
@@ -1906,13 +1915,16 @@ export const replaceDraft = async (
                 }
             }
 
+            const charges = await resolveChargeCategories(tx, body.charges ?? [], po.id);
+            const choices = resolveChargeChoices(await storedChargeChoices(tx, po.id), body);
+            assertChargeChoices(choices, charges);
             const totals = calculatePurchaseOrderTotals(
                 validated.map((item) => ({
                     orderedQty: item.orderedQty,
                     unitPrice: item.unitPrice,
                 })),
                 exchangeRate,
-                await resolveChargeCategories(tx, body.charges ?? [], po.id),
+                charges,
             );
             assertPurchaseTotalsWithinBounds(totals);
             const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
@@ -1959,6 +1971,7 @@ export const replaceDraft = async (
                     version: po.version + 1,
                     updated_by: actorEmail,
                     destination_warehouse_id: destinationWarehouseId,
+                    ...choices,
                 },
             });
             if (updated.count !== 1) {

@@ -7,12 +7,14 @@ import type { ResponsePurchaseOrderDTO } from "../po.schema.js";
 import type { RequestPurchaseOrderAmendDTO } from "./amend.schema.js";
 import { jakartaDay, findMasterRate, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
 import { makeSlug } from "../../internal/purchase-order.shared.js";
-import { resolveDetail } from "../po.service.js";
+import { resolveDetail, storedChargeChoices } from "../po.service.js";
+import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
 import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
 import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
 
 export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string };
 
+const CHOICE_LABELS = { no_additional_charges: "Tanpa biaya tambahan", vat_exempt: "Non-PPN" } as const;
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
 const sameDay = (left: Date | null, right: Date | null): boolean => (left?.getTime() ?? null) === (right?.getTime() ?? null);
 
@@ -24,7 +26,7 @@ export const amendPurchaseOrder = async (
 ): Promise<AmendPurchaseOrderResult> => {
     const result = await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
-        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
+        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "amend");
         if (po.status !== "ORDERED" && po.status !== "PARTIALLY_RECEIVED") {
             throw new ValidationError("Purchase Order tidak dapat di-amend pada status ini");
         }
@@ -123,6 +125,11 @@ export const amendPurchaseOrder = async (
         const chargeInputs: ChargeInput[] = body.charges === undefined
             ? chargeInputsFromRows(chargeRows)
             : await resolveChargeCategories(tx, body.charges, po.id);
+        // BR14: an omitted flag keeps its stored value; BR11 is checked on the result.
+        const storedChoices = await storedChargeChoices(tx, po.id);
+        const choices = resolveChargeChoices(storedChoices, body);
+        assertChargeChoices(choices, chargeInputs);
+        const choiceChanges = (["no_additional_charges", "vat_exempt"] as const).filter((field) => choices[field] !== storedChoices[field]);
         const computed = financialsTouched
             ? calculatePurchaseOrderTotals(nextLines.map((line) => ({ orderedQty: line.item.ordered_qty.minus(line.item.cancelled_qty), unitPrice: line.unitPrice })), rate, chargeInputs)
             : null;
@@ -175,7 +182,7 @@ export const amendPurchaseOrder = async (
             : body.expected_delivery_date === null ? null : new Date(body.expected_delivery_date);
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
-        if (!etaChanged && !rateChanged && pricedLines.length === 0 && !chargesChanged && !termsChanged) {
+        if (!etaChanged && !rateChanged && pricedLines.length === 0 && !chargesChanged && !termsChanged && choiceChanges.length === 0) {
             throw new ValidationError("Tidak ada perubahan pada PO");
         }
 
@@ -248,11 +255,14 @@ export const amendPurchaseOrder = async (
                 total_amount: amounts.totalAmount, total_amount_idr: amounts.totalAmountIdr,
                 supplier_payable_amount: amounts.supplierPayableAmount, supplier_payable_amount_idr: amounts.supplierPayableAmountIdr,
                 payment_status: nextPaymentStatus, version: po.version + 1, updated_by: actorEmail,
+                ...choices,
             },
         });
         if (updated.count !== 1) stalePurchaseOrder();
 
-        const auditChanged = etaChanged || rateChanged || pricedLines.length > 0 || chargesChanged;
+        const auditChanged = etaChanged || rateChanged || pricedLines.length > 0 || chargesChanged || choiceChanges.length > 0;
+        // BR17: a changed flag goes into both sides of the AMENDED row; the detail reads it back.
+        const choiceSide = (values: ChargeChoices) => Object.fromEntries(choiceChanges.map((field) => [field, values[field]]));
         const hasMoney = pricedLines.length > 0 || chargesChanged || totalChanged || supplierPayableChanged;
         if (auditChanged) {
             const categoryIds = [...new Set([...chargeRows.map((row) => row.category_id), ...amounts.resolvedCharges.map((charge) => charge.categoryId)])];
@@ -264,7 +274,7 @@ export const amendPurchaseOrder = async (
                 price: (line: (typeof nextLines)[number]) => Prisma.Decimal,
                 charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number; category_name: string; treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy }>,
                 totals: { subtotal: Prisma.Decimal; total: Prisma.Decimal; totalIdr: Prisma.Decimal; supplierPayable: Prisma.Decimal; supplierPayableIdr: Prisma.Decimal }) => ({
-                version, expected_delivery_date: iso(eta),
+                version, expected_delivery_date: iso(eta), ...choiceSide(version === po.version ? storedChoices : choices),
                 // Money values are only meaningful with their currency, which may change in a later amend.
                 ...(rateChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot }
                     : hasMoney ? { currency } : {}),
@@ -310,6 +320,7 @@ export const amendPurchaseOrder = async (
             pricedLines.length > 0 ? `harga ${pricedLines.length} item` : null,
             chargesChanged ? "biaya" : null,
             termsChanged ? "termin" : null,
+            ...choiceChanges.map((field) => `${CHOICE_LABELS[field]} ${storedChoices[field]}→${choices[field]}`),
         ].filter((part): part is string => part !== null);
         return { slug: po.slug, activity: `Purchase Order di-amend ${po.slug}: ${parts.join(", ")}` };
     });

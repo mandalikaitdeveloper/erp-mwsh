@@ -6,6 +6,7 @@ import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderApprovalSchema,
     RequestPurchaseOrderSchema,
+    RequestPurchaseOrderFinancialsSchema,
 } from "./po.schema.js";
 import {
     cancelHandler,
@@ -28,7 +29,6 @@ import settingsRoute from "./settings/settings.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { z } from "zod";
 
 type PoRouteVariables = {
     user: RequestUser;
@@ -54,6 +54,8 @@ const createDraftSchema = RequestPurchaseOrderSchema.pick({
     notes: true,
     charges: true,
     payment_terms: true,
+    no_additional_charges: true,
+    vat_exempt: true,
 }).required({ supplier_slug: true, destination_warehouse_slug: true, po_date: true, items: true });
 const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     supplier_slug: true,
@@ -68,12 +70,9 @@ const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     charges: true,
     payment_terms: true,
     expected_version: true,
+    no_additional_charges: true,
+    vat_exempt: true,
 }).required({ supplier_slug: true, destination_warehouse_slug: true, po_date: true, items: true, expected_version: true });
-const financialsSchema = z.object({
-    expected_version: z.number().int().positive(),
-    charges: RequestPurchaseOrderSchema.shape.charges.optional(),
-    payment_terms: RequestPurchaseOrderSchema.shape.payment_terms.optional(),
-}).strict().refine((value) => value.charges !== undefined || value.payment_terms !== undefined, "Biaya atau termin wajib diisi");
 const cancelSchema = RequestPurchaseOrderSchema.pick({
     expected_version: true,
     reason: true,
@@ -96,6 +95,6 @@ poRoute.route("/", paymentTermRoute);
 poRoute.patch("/:slug/cancel", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
 poRoute.get("/:slug", requireAnyPerm(...readPermissions), validate("param", slugSchema, 400), detailHandler);
 poRoute.put("/:slug", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), replaceDraftHandler);
-poRoute.patch("/:slug/financials", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", financialsSchema, 400), updateDraftFinancialsHandler);
+poRoute.patch("/:slug/financials", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderFinancialsSchema, 400), updateDraftFinancialsHandler);
 
 export default poRoute;

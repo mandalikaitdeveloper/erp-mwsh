@@ -19,6 +19,7 @@ let readToken: string;
 let createToken: string;
 let deleteToken: string;
 let orderToken: string;
+let amendToken: string;
 let approveToken: string;
 let payToken: string;
 let createOrderToken: string;
@@ -167,6 +168,8 @@ beforeAll(async () => {
     createToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: ACTOR });
     deleteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:delete"], is_system: false, email: ACTOR });
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:order"], is_system: false, email: ACTOR });
+    // BR7: amend has its own key since wo-single-approval.
+    amendToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:amend"], is_system: false, email: ACTOR });
     approveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:approve"], is_system: false, email: "approver@po-route.test" });
     payToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:pay"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write", "purchase:po:local:order"], is_system: false, email: ACTOR });
@@ -598,7 +601,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
         const amendRes = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
             method: "PATCH",
-            headers: json(orderToken),
+            headers: json(amendToken),
             body: JSON.stringify({
                 expected_version: approved.version,
                 reason: "Ubah jadwal kirim",
@@ -646,7 +649,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
         const response = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
             method: "PATCH",
-            headers: json(orderToken),
+            headers: json(amendToken),
             body: JSON.stringify({ expected_version: approved.version, reason: "No-op", expected_delivery_date: "2026-09-20" }),
         });
 
@@ -660,7 +663,7 @@ describe("purchase PO HTTP lifecycle", () => {
     test("rejects duplicate payment-term slugs before entering the amendment service", async () => {
         const response = await app.request("/api/app/purchase/po/po-route-detail-a/amend", {
             method: "PATCH",
-            headers: json(orderToken),
+            headers: json(amendToken),
             body: JSON.stringify({
                 expected_version: 1,
                 reason: "Identitas tidak valid",
@@ -679,7 +682,7 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("amend rejects percent-based terms with 400", async () => {
         const res = await app.request("/api/app/purchase/po/po-route-detail-a/amend", {
-            method: "PATCH", headers: json(orderToken),
+            method: "PATCH", headers: json(amendToken),
             body: JSON.stringify({ expected_version: 1, reason: "Format lama", payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }] }),
         });
         expect(res.status).toBe(400);
@@ -1095,7 +1098,7 @@ describe("purchase PO boundary and domain errors", () => {
         ]) {
             const res = await app.request(`/api/app/purchase/po/${ordered.slug}/amend`, {
                 method: "PATCH",
-                headers: json(orderToken),
+                headers: json(amendToken),
                 body: JSON.stringify(body),
             });
             expect(res.status).toBe(400);
@@ -1106,7 +1109,7 @@ describe("purchase PO boundary and domain errors", () => {
         const ordered = await createOrdered();
         const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { items: true, payment_terms: true } });
         const res = await app.request(`/api/app/purchase/po/${ordered.slug}/amend`, {
-            method: "PATCH", headers: json(orderToken),
+            method: "PATCH", headers: json(amendToken),
             body: JSON.stringify({
                 expected_version: ordered.version, reason: "Harga baru",
                 items: [{ item_slug: row.items[0]!.slug, unit_price: 1100 }],
