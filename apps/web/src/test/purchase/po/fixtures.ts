@@ -1,3 +1,16 @@
+type BulkApproveResponse = import("@erp/shared/purchase/po/candidates/candidates.schema").ResponsePurchaseRmCandidateBulkApproveDTO;
+
+/** One bulk approve result row: APPROVED with its Work Order, or FAILED with a code and message. */
+export const bulkApproveResult = (id: number, ok: boolean): BulkApproveResponse["results"][number] => ok
+    ? { work_order_id: id, status: "APPROVED", code: null, message: null, work_order: { id, version: 2, status: "APPROVED", quantity: 100, approved_by: "a@b.c", approved_at: null } }
+    : { work_order_id: id, status: "FAILED", code: "STALE_RM_WORK_ORDER", message: "Work Order berubah. Muat ulang sebelum approve", work_order: null };
+
+export const bulkApproveResponse = (results: BulkApproveResponse["results"]): BulkApproveResponse => ({
+    approved_count: results.filter((row) => row.status === "APPROVED").length,
+    failed_count: results.filter((row) => row.status === "FAILED").length,
+    results,
+});
+
 export const fullDraftPoFixture = {
     slug: "po-new",
     po_number: null,

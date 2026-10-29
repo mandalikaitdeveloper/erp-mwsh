@@ -6,19 +6,21 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { useState, type ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { apiFetch } from "@/lib/api";
+import * as candidatesService from "@/features/purchase/po/candidates/candidates.service";
 import { notificationAtom } from "@/shared/store";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
 import { useRecommendationBulkApprove } from "@/features/forecast/rm/use.recommendation-bulk";
 import { BulkApproveBar } from "@/features/purchase/po/candidates/components/bulk-approve";
 import type { PermissionKey } from "@/shared/permissions";
+import { bulkApproveResponse, bulkApproveResult } from "@/test/purchase/po/fixtures";
 
-vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
+// Integration through the real hook (s3-F2): only the service below it is mocked (FQ03).
+vi.mock("@/features/purchase/po/candidates/candidates.service");
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: () => true, hasAny: (keys: PermissionKey[]) => keys.length > 0, hasAll: () => true }),
 }));
-const apiFetchMock = vi.mocked(apiFetch);
+const apiFetchMock = vi.mocked(candidatesService.approveCandidateWorkOrderBulk);
 
 const base: ResponseForecastRmDTO = {
     rm_slug: "rm-1", rm_code: "RM-1", rm_name: "RM 1",
@@ -56,10 +58,6 @@ function Screen({ viewKey = "2026-8" }: { viewKey?: string }) {
     </div>;
 }
 
-const result = (id: number, ok: boolean) => ok
-    ? { work_order_id: id, status: "APPROVED", code: null, message: null, work_order: { id, version: 2, status: "APPROVED", quantity: 10, approved_by: "a@b.c", approved_at: null } }
-    : { work_order_id: id, status: "FAILED", code: "STALE_RM_WORK_ORDER", message: "Work Order berubah. Muat ulang sebelum approve", work_order: null };
-
 function mount() {
     const jotai = createStore();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -72,14 +70,11 @@ beforeEach(() => apiFetchMock.mockReset());
 describe("Recommendation bulk approve through the real hook (s3-F2, AC25)", () => {
     test("2 approved + 1 failed: toast, selection after refetch, and the failed-row message", async () => {
         currentRows = [rowOf(1), rowOf(2), rowOf(3)];
-        apiFetchMock.mockResolvedValueOnce({ approved_count: 2, failed_count: 1, results: [result(1, true), result(2, true), result(3, false)] });
+        apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(1, true), bulkApproveResult(2, true), bulkApproveResult(3, false)]));
         const { jotai, view } = mount();
         fireEvent.click(screen.getByRole("checkbox", { name: "Pilih semua Work Order untuk approve" }));
         fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (3)" }));
-        await waitFor(() => expect(apiFetchMock.mock.calls).toEqual([[
-            "/purchase/po/candidates/general/local/work-order/approve-bulk",
-            { method: "POST", json: { rows: [1, 2, 3].map((id) => ({ work_order_id: id, expected_version: 1 })) } },
-        ]]));
+        await waitFor(() => expect(apiFetchMock.mock.calls).toEqual([["LOCAL", { rows: [1, 2, 3].map((id) => ({ work_order_id: id, expected_version: 1 })) }]]));
         await waitFor(() => expect(jotai.get(notificationAtom).message).toBe("2 disetujui, 1 gagal"));
         // Refetch: the approved rows are APPROVED now, the failed row is still DRAFT but at a newer version.
         currentRows = [rowOf(1, { work_order_status: "APPROVED" }), rowOf(2, { work_order_status: "APPROVED" }), rowOf(3, { work_order_version: 5 })];
@@ -91,8 +86,8 @@ describe("Recommendation bulk approve through the real hook (s3-F2, AC25)", () =
         expect(screen.queryByRole("checkbox", { name: "Pilih RM 1 untuk approve" })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: "Pilih RM 2 untuk approve" })).toBeNull();
         // The retained row carries the fresh version (s2-F3), so the next call is not stale again.
-        apiFetchMock.mockResolvedValueOnce({ approved_count: 1, failed_count: 0, results: [result(3, true)] });
+        apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(3, true)]));
         fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (1)" }));
-        await waitFor(() => expect(apiFetchMock.mock.calls[1]?.[1]).toEqual({ method: "POST", json: { rows: [{ work_order_id: 3, expected_version: 5 }] } }));
+        await waitFor(() => expect(apiFetchMock.mock.calls[1]).toEqual(["LOCAL", { rows: [{ work_order_id: 3, expected_version: 5 }] }]));
     });
 });
