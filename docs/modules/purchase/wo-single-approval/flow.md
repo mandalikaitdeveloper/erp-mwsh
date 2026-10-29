@@ -84,8 +84,10 @@ the gate, so all missing fields come back in one 422.
 
 Error order: permission (403) → PO row lock (404) → idempotency replay or 409 → status (409
 `PURCHASE_ORDER_INVALID_STATUS`) → version (409 `STALE_PURCHASE_ORDER_VERSION`) → closed month, submit only (422 `VALIDATION_ERROR`) → flag-off
-`publish` key (403) → lock step → gate (422 `PO_INCOMPLETE`) → FG destination (422
-`PO_FG_DESTINATION_ITEM`) → commitment check (422 or 409) → hierarchy on approve (403).
+`publish` key (403) → SoD and hierarchy on approve (403) → lock step → gate (422 `PO_INCOMPLETE`)
+→ FG destination (422 `PO_FG_DESTINATION_ITEM`) → commitment check (422 or 409). Approve keeps the
+hierarchy check of `main` before the lock step: an approver who may not decide gets 403 before any RM
+or WO row lock (CODE be-s2 r1 F2, 2026-10-29).
 
 The detail endpoint runs the same function read-only, without locks, for a DRAFT or a
 `PENDING_APPROVAL` PO and returns `completeness_missing` for the UI checklist. The server result at
