@@ -177,7 +177,7 @@ describe("item keys and the route (AC35, AB3)", () => {
 
     test("AB3: POST /submit on an incomplete draft returns 422 PO_INCOMPLETE through the route", async () => {
         const draft = await draftOf([woLine(100)]);
-        const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, email: "admin@test.local", role: "admin", position_id: 1, is_system: true, perms: [] });
+        const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, email: "admin@test.local", role: "admin", is_system: true, perms: [] });
 
         const response = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST", headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
