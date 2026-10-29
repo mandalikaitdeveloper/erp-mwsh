@@ -1506,6 +1506,8 @@ export const createDraft = async (
         if (lockedSupplier.deleted_at !== null) {
             throw new NotFoundError("Supplier tidak ditemukan");
         }
+        // The draft's WOs in id order before the candidate hook locks its WO again (D14, CODE be-s2 F1).
+        await lockWorkOrders(tx, [...new Set(body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)))]);
         await candidateHooks?.assert(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
@@ -1878,10 +1880,12 @@ export const replaceDraft = async (
                     [{ path: ["supplier_slug"], message: "Supplier pada draft tidak dapat diubah" }],
                 );
             }
+            // BR12: old and new allocation WOs in one id-ordered lock, after the RM and warehouse locks and
+            // before the candidate hook, which locks its chosen WO again (already held, so no new wait).
+            // The hook first made a merge hold a higher WO before the lower ones (CODE be-s2 F1, D14).
+            await lockAllocatedWorkOrders(tx, po.id, body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)));
             await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
-            // BR12: old and new allocation WOs in one id-ordered lock, after the RM and warehouse locks.
-            await lockAllocatedWorkOrders(tx, po.id, body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)));
             const poCurrency = body.currency ?? lockedSupplier.currency;
             const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
                 currency: poCurrency,
