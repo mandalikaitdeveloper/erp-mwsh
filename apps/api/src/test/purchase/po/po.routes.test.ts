@@ -545,7 +545,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const submitted = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
-            body: JSON.stringify({ expected_version: draft.version }),
+            body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         expect(submitted.status).toBe(200);
         const pending = PurchaseOrderEnvelopeSchema.parse(await submitted.json()).data;
@@ -581,7 +581,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const orderRes = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
-            body: JSON.stringify({ expected_version: draft.version }),
+            body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         expect(orderRes.status).toBe(200);
         const ordered = (await orderRes.json()).data;
@@ -591,7 +591,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const approveRes = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
             method: "POST",
             headers: json(approvalToken),
-            body: JSON.stringify({ expected_version: ordered.version, expected_exchange_rate_history_id: null }),
+            body: JSON.stringify({ expected_version: ordered.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
         });
         expect(approveRes.status).toBe(200);
         const approved = (await approveRes.json()).data;
@@ -631,13 +631,13 @@ describe("purchase PO HTTP lifecycle", () => {
         });
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId, expected_delivery_date: new Date("2026-09-20T00:00:00.000Z") } });
         const order = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
-            method: "POST", headers: json(orderToken), body: JSON.stringify({ expected_version: draft.version }),
+            method: "POST", headers: json(orderToken), body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         expect(order.status).toBe(200);
         const pending = (await order.json()).data;
         const approveToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "kepala@example.com" });
         const approval = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
-            method: "POST", headers: json(approveToken), body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null }),
+            method: "POST", headers: json(approveToken), body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
         });
         expect(approval.status).toBe(200);
         const approved = (await approval.json()).data;
@@ -869,13 +869,13 @@ describe("purchase PO boundary and domain errors", () => {
         const order = await submitRequest(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST",
             headers: json(orderToken),
-            body: JSON.stringify({ expected_version: draft.version }),
+            body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         const pending = (await order.json()).data;
         const approve = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
             method: "POST",
             headers: json(approveToken),
-            body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null }),
+            body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
         });
         expect(approve.status).toBe(200);
         return (await approve.json()).data;

@@ -16,7 +16,7 @@ export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 export type PurchaseOrderChangeType =
     (typeof PurchaseOrderChangeType)[number];
 export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
-export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
+export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "approve" | "publish" | "receive" | "reverse" | "pay" | "document" | "candidate-approve" | "candidate-correction";
 
 export const MUTABLE_ORDERED_PO_STATUSES: readonly PurchaseOrderStatus[] = [
     "ORDERED",
@@ -48,7 +48,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
     FRAGRANCE: {
         read: PERMISSIONS.purchase.fragranceRead, write: PERMISSIONS.purchase.fragranceWrite,
         delete: PERMISSIONS.purchase.fragranceDelete, order: PERMISSIONS.purchase.fragranceOrder,
-        approve: PERMISSIONS.purchase.fragranceApprove,
+        approve: PERMISSIONS.purchase.fragranceApprove, publish: PERMISSIONS.purchase.fragrancePublish,
         receive: PERMISSIONS.purchase.fragranceReceive, reverse: PERMISSIONS.purchase.fragranceReverse,
         pay: PERMISSIONS.purchase.fragrancePay,
         "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove,
@@ -58,7 +58,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
     IMPORT: {
         read: PERMISSIONS.purchase.importRead, write: PERMISSIONS.purchase.importWrite,
         delete: PERMISSIONS.purchase.importDelete, order: PERMISSIONS.purchase.importOrder,
-        approve: PERMISSIONS.purchase.importApprove,
+        approve: PERMISSIONS.purchase.importApprove, publish: PERMISSIONS.purchase.importPublish,
         receive: PERMISSIONS.purchase.importReceive, reverse: PERMISSIONS.purchase.importReverse,
         pay: PERMISSIONS.purchase.importPay,
         "candidate-approve": PERMISSIONS.purchase.importCandidateApprove,
@@ -68,7 +68,7 @@ export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record
     LOCAL: {
         read: PERMISSIONS.purchase.localRead, write: PERMISSIONS.purchase.localWrite,
         delete: PERMISSIONS.purchase.localDelete, order: PERMISSIONS.purchase.localOrder,
-        approve: PERMISSIONS.purchase.localApprove,
+        approve: PERMISSIONS.purchase.localApprove, publish: PERMISSIONS.purchase.localPublish,
         receive: PERMISSIONS.purchase.localReceive, reverse: PERMISSIONS.purchase.localReverse,
         pay: PERMISSIONS.purchase.localPay,
         "candidate-approve": PERMISSIONS.purchase.localCandidateApprove,

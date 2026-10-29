@@ -258,8 +258,8 @@ const publishPurchaseOrder = async (
         await prisma.purchaseOrder.update({ where: { id: persisted.id }, data: { destination_warehouse_id: warehouse.id } });
     }
     await completeDraftForGate(slug);
-    const submitted = await submitPurchaseOrderService(slug, data, actor, email);
-    const ordered = await approvePurchaseOrderService(
+    const { data: submitted } = await submitPurchaseOrderService(slug, data, actor, email);
+    const { data: ordered } = await approvePurchaseOrderService(
         slug,
         { expected_version: submitted.version, expected_exchange_rate_history_id: null },
         systemActor,
@@ -270,9 +270,9 @@ const publishPurchaseOrder = async (
 };
 const submitPurchaseOrder = async (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => {
     await completeDraftForGate(slug);
-    return submitPurchaseOrderService(slug, data, actor, email);
+    return (await submitPurchaseOrderService(slug, data, actor, email)).data;
 };
-const approvePurchaseOrder = (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => approvePurchaseOrderService(slug, data, actor, email);
+const approvePurchaseOrder = async (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await approvePurchaseOrderService(slug, data, actor, email)).data;
 const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestPurchaseOrderCorrectionService>[1], email: string, actor: RequestUser = systemActor) => requestPurchaseOrderCorrectionService(slug, data, actor, email);
 const amendPurchaseOrder = async (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await amendPurchaseOrderService(slug, data, actor, email)).data;
 const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);

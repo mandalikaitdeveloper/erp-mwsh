@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, spyOn } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
-import { approvePurchaseOrder, submitPurchaseOrder } from "../../../../modules/application/purchase/po/approval/approval.service.js";
+import { approvePurchaseOrderData as approvePurchaseOrder, submitPurchaseOrderData as submitPurchaseOrder } from "../po-gate.fixture.js";
 import { clearChargeChoices, completeDraftForGate } from "../po-gate.fixture.js";
 import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../../types/index.js";

@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { createDraft, detail, resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
-import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import type { RequestUser } from "../../../types/index.js";
-import { completeDraftForGate } from "./po-gate.fixture.js";
+import { approvePurchaseOrderData as approvePurchaseOrder, completeDraftForGate, submitPurchaseOrderData as submitPurchaseOrder } from "./po-gate.fixture.js";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -181,7 +180,7 @@ describe("item keys and the route (AC35, AB3)", () => {
 
         const response = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
             method: "POST", headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-            body: JSON.stringify({ expected_version: 1 }),
+            body: JSON.stringify({ expected_version: 1, idempotency_key: crypto.randomUUID() }),
         });
 
         expect(response.status).toBe(422);

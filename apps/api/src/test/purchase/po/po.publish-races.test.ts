@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
-import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { softDelete as softDeleteFinishGood } from "../../../modules/application/inventory/fg/fg.service.js";
 import type { RequestUser } from "../../../types/index.js";
-import { completeDraftForGate } from "./po-gate.fixture.js";
+import { approvePurchaseOrderData as approvePurchaseOrder, completeDraftForGate, submitPurchaseOrderData as submitPurchaseOrder } from "./po-gate.fixture.js";
 
 // T6 rest: held-lock races of submit and approve (AC15 submit and approve rows, AC44), the
 // closed-month rule at approve (AC38), and the FG destination check at approve (AC42).

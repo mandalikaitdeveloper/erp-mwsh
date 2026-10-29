@@ -3,8 +3,7 @@ import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { cancelPurchaseOrder, createDraft, detail, list, listApprovals, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { deleteDraft } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
-import { approvePurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
-import { submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
+import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 

@@ -13,8 +13,11 @@ export const submitHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<RequestPurchaseOrderSubmitDTO>(c, "json");
     const actor = c.get("user");
-    const data = await approvalService.submitPurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order diajukan untuk approval ${slug}`);
+    const { data, replayed } = await approvalService.submitPurchaseOrder(slug, body, actor, actor.email);
+    // A replay returns the stored first response and writes no second log (BR13).
+    if (!replayed) {
+        await logActivity(c, "UPDATE", data.status === "ORDERED" ? `Purchase Order terbit tanpa approval ${slug}` : `Purchase Order diajukan untuk approval ${slug}`);
+    }
     return sendSuccess(c, data, 200);
 };
 
@@ -22,8 +25,8 @@ export const approveHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<RequestPurchaseOrderApproveDTO>(c, "json");
     const actor = c.get("user");
-    const data = await approvalService.approvePurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order disetujui ${slug}`);
+    const { data, replayed } = await approvalService.approvePurchaseOrder(slug, body, actor, actor.email);
+    if (!replayed) await logActivity(c, "UPDATE", `Purchase Order disetujui ${slug}`);
     return sendSuccess(c, data, 200);
 };
 

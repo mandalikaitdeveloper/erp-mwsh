@@ -1,6 +1,7 @@
 import prisma from "../../../config/prisma.js";
 import * as approvalService from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 // What completeDraftForGate added per PO slug, so clearChargeChoices can restore the legacy shape
 // (no header date, no terms) that suites written before the gate rely on after publish.
@@ -53,14 +54,24 @@ export async function clearChargeChoices(slug: string): Promise<void> {
     added.delete(slug);
 }
 
+type Decision<T extends (...args: never[]) => unknown> = (...args: Parameters<T>) => Promise<ResponsePurchaseOrderDTO>;
+
+/** Submit and return the PO detail, not the replay envelope; for suites that test other rules than BR13. */
+export const submitPurchaseOrderData: Decision<typeof approvalService.submitPurchaseOrder> = async (...args) =>
+    (await approvalService.submitPurchaseOrder(...args)).data;
+
+/** Approve and return the PO detail, not the replay envelope. */
+export const approvePurchaseOrderData: Decision<typeof approvalService.approvePurchaseOrder> = async (...args) =>
+    (await approvalService.approvePurchaseOrder(...args)).data;
+
 /** Submit after completeDraftForGate; for suites that test other rules than the gate. */
-export const submitCompleteDraft: typeof approvalService.submitPurchaseOrder = async (slug, body, actor, actorEmail) => {
+export const submitCompleteDraft: Decision<typeof approvalService.submitPurchaseOrder> = async (slug, body, actor, actorEmail) => {
     await completeDraftForGate(slug);
-    return approvalService.submitPurchaseOrder(slug, body, actor, actorEmail);
+    return submitPurchaseOrderData(slug, body, actor, actorEmail);
 };
 
 /** Approve, then clearChargeChoices. */
-export const approveAndClearChoices: typeof approvalService.approvePurchaseOrder = async (slug, body, actor, actorEmail) => {
+export const approveAndClearChoices: Decision<typeof approvalService.approvePurchaseOrder> = async (slug, body, actor, actorEmail) => {
     await approvalService.approvePurchaseOrder(slug, body, actor, actorEmail);
     await clearChargeChoices(slug);
     return resolveDetail(slug, actor, false);
