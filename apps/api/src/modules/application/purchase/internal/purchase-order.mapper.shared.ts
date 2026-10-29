@@ -344,6 +344,22 @@ export function mapPurchaseOrderDetail(
 export const publishedWithoutApproval = (approvals: ReadonlyArray<{ decision: string; auto_published: boolean }>): boolean =>
     approvals.some((approval) => approval.decision === "APPROVED" && approval.auto_published);
 
+const CHARGE_CHOICE_FIELDS = ["no_additional_charges", "vat_exempt"] as const;
+const ChargeChoiceSideSchema = z.object({ no_additional_charges: z.boolean().optional(), vat_exempt: z.boolean().optional() });
+
+/** BR17: flag changes of AMENDED rows; amend writes a changed flag into both sides of the row. */
+export const mapAmendChoiceChanges = (rows: TimelinePayload): NonNullable<ResponsePurchaseOrderDTO["amend_choice_changes"]> =>
+    rows.filter((row) => row.type === "AMENDED").flatMap((row) => {
+        const before = ChargeChoiceSideSchema.safeParse(row.before);
+        const after = ChargeChoiceSideSchema.safeParse(row.after);
+        if (!before.success || !after.success) return [];
+        return CHARGE_CHOICE_FIELDS.flatMap((field) => {
+            const from = before.data[field];
+            const to = after.data[field];
+            return from === undefined || to === undefined ? [] : [{ change_created_at: row.created_at, field, before: from, after: to }];
+        });
+    });
+
 export type PurchaseOrderListRowPayload = {
     slug: string;
     po_number: string | null;

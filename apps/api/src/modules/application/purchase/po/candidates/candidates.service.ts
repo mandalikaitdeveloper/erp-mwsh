@@ -449,6 +449,8 @@ const addCandidateToDraft = async (
       expected_delivery_date: item.expected_delivery_date,
       notes: item.notes,
       override_reason: item.override_reason,
+      // Replace rewrites every line, so the stored reason goes back in (AC30).
+      manual_reason: detail.item_extras?.[item.slug]?.manual_reason ?? null,
       allocations: item.allocations.map((allocation) => ({
         work_order_id: allocation.work_order_id,
         allocated_qty: allocation.allocated_qty + (item.rm.slug === rmSlug && allocation.work_order_id === body.work_order_id ? body.qty : 0),

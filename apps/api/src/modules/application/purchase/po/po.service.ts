@@ -15,7 +15,8 @@ import { loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCo
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
 import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
-import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline } from "../internal/purchase-order.mapper.shared.js";
+import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
+import { findMissingFields } from "./approval/completeness.utils.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -110,7 +111,8 @@ export async function resolveDetail(
         where: { slug },
         include: {
             supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true, currency: true } },
-            destination_warehouse: { select: { slug: true, name: true } },
+            // type, stock_role, and deleted_at feed the read-only completeness gate.
+            destination_warehouse: { select: { slug: true, name: true, type: true, stock_role: true, deleted_at: true } },
             items: {
                 include: {
                     rm: {
@@ -118,6 +120,7 @@ export async function resolveDetail(
                             slug: true,
                             barcode: true,
                             name: true,
+                            deleted_at: true,
                             unit: { select: { name: true } },
                             paired_fg: { select: { code: true, name: true, deleted_at: true } },
                         },
@@ -191,6 +194,11 @@ export async function resolveDetail(
         supplierMaterials.map((material) => [material.raw_material_id, material.lead_time]),
     );
     const exchangeRate = new Prisma.Decimal(po.exchange_rate);
+    // item_extras.wo_open_qty: one batched reserved query per detail, other POs only (D09, api.md).
+    const allocationRows = po.items.flatMap((item) => item.allocations.map((allocation) => ({ po_item_id: item.id, work_order_id: allocation.work_order_id })));
+    const workOrderRows = po.items.flatMap((item) => item.allocations.map((allocation) => allocation.work_order));
+    const reserved = await fetchReservedByWorkOrder(db, allocationRows.map((row) => row.work_order_id), po.id);
+    const woOpenQty = woOpenQtyByItem(allocationRows, workOrderRows, reserved);
     const coverageRows = await loadSupplierCoverage(db, [po.id]);
     const coverageByItemId = new Map(coverageRows.map((row) => [row.po_item_id, row]));
     const detailItems: PurchaseOrderItemPayload[] = po.items.map((item) => {
@@ -221,7 +229,7 @@ export async function resolveDetail(
             notes: item.notes,
             override_reason: item.override_reason,
             manual_reason: item.manual_reason,
-            wo_open_qty: null,
+            wo_open_qty: woOpenQty.get(item.id) ?? null,
             net_received_qty: netReceivedQty,
             missing_qty: missingQty,
             line_total: item.line_total ?? fallback.line_total,
@@ -292,8 +300,17 @@ export async function resolveDetail(
         where: { po_id: po.id, deleted_at: null },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
     });
+    // The gate function read-only, without locks, for DRAFT and PENDING_APPROVAL (flow.md); submit decides.
+    const completenessMissing = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
+        ? findMissingFields(await readCompletenessInput(db, po, po.items, {
+            activeRmIds: new Set(po.items.filter((item) => item.rm.deleted_at === null).map((item) => item.rm_id)),
+            destination: po.destination_warehouse === null ? "MISSING" : warehouseDestinationKind(po.destination_warehouse) === null ? "INVALID" : "OK",
+            woOpenQty,
+        }))
+        : null;
+    const destinationWarehouse = po.destination_warehouse === null ? null : { slug: po.destination_warehouse.slug, name: po.destination_warehouse.name };
     const payload: PurchaseOrderDetailPayload = {
-        po: po,
+        po: { ...po, destination_warehouse: destinationWarehouse },
         supplier: po.supplier,
         items: detailItems,
         receipts: receiptSummaries,
@@ -306,8 +323,8 @@ export async function resolveDetail(
             documents: documents.filter((document) => document.term_slug === term.slug),
         })),
         approvals: po.approvals,
-        completeness_missing: null,
-        amend_choice_changes: [],
+        completeness_missing: completenessMissing,
+        amend_choice_changes: mapAmendChoiceChanges(po.changes),
     };
     return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: await viewerCanDecide(po, actor, db) };
 }
