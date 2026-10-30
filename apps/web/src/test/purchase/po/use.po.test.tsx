@@ -59,6 +59,9 @@ import {
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
+// T18: submit and approve require a decision key (BR13); this suite is not about the key itself.
+const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
+
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
@@ -186,7 +189,7 @@ describe("useActionPurchaseOrder", () => {
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1 } });
+        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1, idempotency_key: KEY } });
         await waitFor(() => expect(submitPurchaseOrderMock).toHaveBeenCalledTimes(1));
 
         const keys = invalidateSpy.mock.calls
@@ -210,7 +213,7 @@ describe("useActionPurchaseOrder", () => {
         const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1 } });
+        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1, idempotency_key: KEY } });
         await waitFor(() => expect(fetchQuerySpy).toHaveBeenCalledTimes(1));
 
         const detailKeys = invalidateSpy.mock.calls
@@ -266,7 +269,7 @@ describe("useActionPurchaseOrder", () => {
         const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1 } });
+        result.current.submit.mutate({ slug: "po-a", body: { expected_version: 1, idempotency_key: KEY } });
         await waitFor(() => expect(submitPurchaseOrderMock).toHaveBeenCalledTimes(1));
 
         expect(fetchQuerySpy).not.toHaveBeenCalled();
@@ -429,7 +432,7 @@ describe("approval preview hook", () => {
         const qcWrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.approve.mutate({ slug: "po-a", body: { expected_version: 2, expected_exchange_rate_history_id: "s1" } });
+        result.current.approve.mutate({ slug: "po-a", body: { expected_version: 2, expected_exchange_rate_history_id: "s1", idempotency_key: KEY } });
         await waitFor(() => expect(approvePurchaseOrderMock).toHaveBeenCalledTimes(1));
         await waitFor(() => {
             const keys = invalidateSpy.mock.calls.flatMap((call) => {

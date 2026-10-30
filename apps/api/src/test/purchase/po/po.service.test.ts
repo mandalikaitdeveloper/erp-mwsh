@@ -13,7 +13,7 @@ import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../..
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { seedLegacyReceipt } from "../receipt/receipt.fixtures.js";
-import { clearChargeChoices, completeDraftForGate } from "./po-gate.fixture.js";
+import { clearChargeChoices, completeDraftForGate, withDecisionKey } from "./po-gate.fixture.js";
 import {
     bulkUpsertRawMaterials,
     bulkUpsertSupplierMaterials,
@@ -244,9 +244,11 @@ const systemActor = { ...actorWith(), is_system: true };
 const createDraft = (data: Parameters<typeof createDraftService>[0], email: string, actor: RequestUser = systemActor) => createDraftService(data, actor, undefined, email);
 const detail = (slug: string, actor: RequestUser = systemActor) => detailService(slug, actor);
 const list = (query: Parameters<typeof listService>[0], actor: RequestUser = systemActor) => listService(query, actor);
+// T18: the decision key is required (BR13); these helpers add a fresh one when a test leaves it out.
+type DecisionBody<T extends (slug: string, body: never, ...rest: never[]) => unknown> = Parameters<T>[1] extends infer B ? Omit<B, "idempotency_key"> & { idempotency_key?: string } : never;
 const publishPurchaseOrder = async (
     slug: string,
-    data: Parameters<typeof submitPurchaseOrderService>[1],
+    data: DecisionBody<typeof submitPurchaseOrderService>,
     email: string,
     actor: RequestUser = systemActor,
 ) => {
@@ -259,21 +261,21 @@ const publishPurchaseOrder = async (
         await prisma.purchaseOrder.update({ where: { id: persisted.id }, data: { destination_warehouse_id: warehouse.id } });
     }
     await completeDraftForGate(slug);
-    const { data: submitted } = await submitPurchaseOrderService(slug, data, actor, email);
+    const { data: submitted } = await submitPurchaseOrderService(slug, withDecisionKey(data), actor, email);
     const { data: ordered } = await approvePurchaseOrderService(
         slug,
-        { expected_version: submitted.version, expected_exchange_rate_history_id: null },
+        withDecisionKey({ expected_version: submitted.version, expected_exchange_rate_history_id: null }),
         systemActor,
         `${email}.approver`,
     );
     await clearChargeChoices(slug);
     return ordered;
 };
-const submitPurchaseOrder = async (slug: string, data: Parameters<typeof submitPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => {
+const submitPurchaseOrder = async (slug: string, data: DecisionBody<typeof submitPurchaseOrderService>, email: string, actor: RequestUser = systemActor) => {
     await completeDraftForGate(slug);
-    return (await submitPurchaseOrderService(slug, data, actor, email)).data;
+    return (await submitPurchaseOrderService(slug, withDecisionKey(data), actor, email)).data;
 };
-const approvePurchaseOrder = async (slug: string, data: Parameters<typeof approvePurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await approvePurchaseOrderService(slug, data, actor, email)).data;
+const approvePurchaseOrder = async (slug: string, data: DecisionBody<typeof approvePurchaseOrderService>, email: string, actor: RequestUser = systemActor) => (await approvePurchaseOrderService(slug, withDecisionKey(data), actor, email)).data;
 const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestPurchaseOrderCorrectionService>[1], email: string, actor: RequestUser = systemActor) => requestPurchaseOrderCorrectionService(slug, data, actor, email);
 const amendPurchaseOrder = async (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await amendPurchaseOrderService(slug, data, actor, email)).data;
 const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);

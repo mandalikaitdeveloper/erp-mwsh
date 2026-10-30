@@ -26,6 +26,12 @@ import {
 } from "../../enums.js";
 import { PERMISSIONS } from "../../rbac/permissions.js";
 
+// T18 (wo-single-approval, plan N7): the PO-level fields every PO response carries; detail-only ones are null on a list row.
+const WO_SINGLE_APPROVAL_FIELDS = {
+  no_additional_charges: false, vat_exempt: false, published_without_approval: false,
+  completeness_missing: null, item_extras: null, amend_choice_changes: null,
+} as const;
+
 const manualDraft = {
   supplier_slug: "supplier-idr",
   po_date: "2026-08-11",
@@ -380,6 +386,7 @@ describe("Purchase Order shared contract", () => {
 
   test("parses a full PO detail response with typed timeline", () => {
     const detail = {
+      ...WO_SINGLE_APPROVAL_FIELDS,
       slug: "po-202608-0001",
       po_number: "PO-202608-0001",
       supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
@@ -437,6 +444,7 @@ describe("Purchase Order shared contract", () => {
 
   test("requires historical missing quantities in PO line and total responses", () => {
     const response = {
+      ...WO_SINGLE_APPROVAL_FIELDS,
       slug: "po-missing-coverage", po_number: "PO-202608-0002",
       supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
       category: "LOCAL" as const,
@@ -467,6 +475,7 @@ describe("Purchase Order shared contract", () => {
 
   test("parses a free-sample detail line with zero unit_price", () => {
     const detail = ResponsePurchaseOrderSchema.parse({
+      ...WO_SINGLE_APPROVAL_FIELDS,
       slug: "po-free-sample", po_number: null,
       supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
       category: "LOCAL",
@@ -671,6 +680,7 @@ describe("pay endpoint and response contracts", () => {
 describe("Purchase Order approval Phase 1 contract", () => {
   const submittedAt = new Date("2026-09-22T08:00:00.000Z");
   const basePendingResponse = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-pending-1",
     po_number: null,
     supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
@@ -964,6 +974,7 @@ describe("charge category contract", () => {
   });
   test("PO response requires supplier payable and accepts an optional breakdown", () => {
     const valid = {
+      ...WO_SINGLE_APPROVAL_FIELDS,
       slug: "po-1", po_number: null, supplier: { slug: "s", code: "S", name: "S" }, category: "LOCAL", source: "MANUAL", status: "DRAFT",
       currency: "IDR", exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false, version: 1,
       po_date: "2026-10-14T00:00:00.000Z", expected_delivery_date: null, notes: null, subtotal_amount: 100, subtotal_amount_idr: 100,
@@ -1008,6 +1019,7 @@ describe("QC supplier coverage summary on PO responses (additive)", () => {
     supplier_received_qty: 98, legacy_settled_missing_qty: 0, supplier_open_qty: 2,
   };
   const order = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-qc", po_number: "PO-202610-0001",
     supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
     category: "LOCAL" as const, source: "MANUAL" as const, status: "PARTIALLY_RECEIVED" as const,

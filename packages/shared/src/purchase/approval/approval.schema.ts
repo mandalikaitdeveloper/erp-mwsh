@@ -11,8 +11,8 @@ import {
   SupplierCurrency,
 } from "../../enums.js";
 
-// One key per dialog open (BR13). Optional until the web sends it; T18 makes it required (plan N7).
-const DecisionIdempotencyKeySchema = z.uuid("Idempotency key harus UUID").optional();
+// One key per dialog open (BR13). Required since T18: the web sends it on every submit and approve (plan N7).
+const DecisionIdempotencyKeySchema = z.uuid("Idempotency key harus UUID");
 
 export const RequestPurchaseOrderSubmitSchema = z.object({
   expected_version: z.number().int().positive(),

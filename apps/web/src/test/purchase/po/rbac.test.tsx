@@ -59,6 +59,7 @@ import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po
 import { Route as LocalDraftRoute } from "@/app/(application)/purchase/draft/local/index";
 import { Route as LocalLifecycleRoute } from "@/app/(application)/purchase/po/local/index";
 import { PurchaseOrderAuthReadyGuard, PurchaseOrderCapabilityGuard } from "@/features/purchase/po/po-capability-guard";
+import { WO_SINGLE_APPROVAL_FIELDS } from "./fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -66,6 +67,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const basePo: ResponsePurchaseOrderDTO = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: null,
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },

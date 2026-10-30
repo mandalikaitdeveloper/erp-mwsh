@@ -10,7 +10,7 @@ import { ApiClientError } from "@/lib/api";
 import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 class ResizeObserverMock {
     observe() {}
@@ -160,6 +160,7 @@ describe("PurchaseOrderEditor", () => {
         expect(buildDefaultValues().items[0]?.sync_master_price).toBe(false);
 
         const existingPoWithoutSyncFlag: ResponsePurchaseOrderDTO = {
+            ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit-defaults",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -585,6 +586,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("preserves the existing PO price in edit mode", async () => {
         const initial: ResponsePurchaseOrderDTO = {
+            ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit-price",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -1286,6 +1288,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("disables the supplier combobox in edit mode but not in create mode", async () => {
         const initial: ResponsePurchaseOrderDTO = {
+            ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit-disabled",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -1417,6 +1420,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("a 409 on save blocks overwrite and lets the buyer reload before reapplying changes", async () => {
         const initial: ResponsePurchaseOrderDTO = {
+            ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -1498,6 +1502,7 @@ describe("PurchaseOrderEditor", () => {
 
     test("ignores a conflict reload completion after the editor unmounts", async () => {
         const initial: ResponsePurchaseOrderDTO = {
+            ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit-unmount",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -1616,6 +1621,7 @@ describe("PurchaseOrderEditor", () => {
         // onSubmit spreads it back into the replace payload verbatim.
         replaceDraftMock.mockResolvedValue({ slug: "po-edit" });
         const initial: ResponsePurchaseOrderDTO = {
+            ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit-date",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -1732,6 +1738,7 @@ describe("PurchaseOrderEditor", () => {
         // to null, so the buyer can remove a previously-set date from a draft.
         replaceDraftMock.mockResolvedValue({ slug: "po-edit" });
         const initial: ResponsePurchaseOrderDTO = {
+            ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-edit-clear",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -1850,6 +1857,7 @@ describe("PurchaseOrderEditor", () => {
     test("editing a USD draft keeps its saved negotiated rate after master rates load", async () => {
         const base = buildPurchaseOrder({ currency: "USD" });
         const initial: ResponsePurchaseOrderDTO = {
+            ...WO_SINGLE_APPROVAL_FIELDS,
             ...base, exchange_rate: 15800, exchange_rate_date: new Date("2026-08-10T00:00:00.000Z"),
             supplier: { ...base.supplier, slug: "sup-import", code: "SUP-I", name: "Supplier Import", currency: "USD" },
         };

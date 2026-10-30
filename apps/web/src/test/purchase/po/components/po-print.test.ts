@@ -1,11 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
 
 const mockPo: ResponsePurchaseOrderDTO = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: "PO-202609-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier Aroma" },

@@ -568,25 +568,25 @@ export const ResponsePurchaseOrderSchema = z.object({
   // (PENDING_APPROVAL, approve key, Position hierarchy, SoD). The decision endpoints still decide.
   viewer_can_decide: z.boolean().optional(),
   // wo-single-approval (N3). PO level only: the item, approval, and amend-audit schemas are strict,
-  // and a deployed web build parses them. Optional until T18 makes them required (plan N7).
-  no_additional_charges: z.boolean().optional(),
-  vat_exempt: z.boolean().optional(),
+  // and a deployed web build parses them. Required since T18 (plan N7); detail-only fields are null on list rows.
+  no_additional_charges: z.boolean(),
+  vat_exempt: z.boolean(),
   // True when submit published the PO with the approval flag off (approval row auto_published).
-  published_without_approval: z.boolean().optional(),
+  published_without_approval: z.boolean(),
   // Detail-only: missing field keys of the completeness gate (flow.md); null on list and past PENDING_APPROVAL.
-  completeness_missing: z.array(z.string()).nullable().optional(),
+  completeness_missing: z.array(z.string()).nullable(),
   // Detail-only: keyed by item slug; null on list. wo_open_qty is null for a line with no allocation.
   item_extras: z.record(z.string(), z.object({
     manual_reason: z.string().nullable(),
     wo_open_qty: z.number().nonnegative().nullable(),
-  }).strict()).nullable().optional(),
+  }).strict()).nullable(),
   // Detail-only: flag changes of AMENDED rows (BR17); [] when none, null on list.
   amend_choice_changes: z.array(z.object({
     change_created_at: zDate,
     field: z.enum(["no_additional_charges", "vat_exempt"]),
     before: z.boolean(),
     after: z.boolean(),
-  }).strict()).nullable().optional(),
+  }).strict()).nullable(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import * as approvalService from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
@@ -54,15 +55,25 @@ export async function clearChargeChoices(slug: string): Promise<void> {
     added.delete(slug);
 }
 
-type Decision<T extends (...args: never[]) => unknown> = (...args: Parameters<T>) => Promise<ResponsePurchaseOrderDTO>;
+/**
+ * T18: `idempotency_key` is required on submit and approve (BR13). Suites that test other rules than BR13 may
+ * leave it out; the helpers below send a fresh key per call, which is what one dialog open does.
+ */
+type WithOptionalKey<B> = Omit<B, "idempotency_key"> & { idempotency_key?: string };
+export const withDecisionKey = <B extends object>(body: B & { idempotency_key?: string }): B & { idempotency_key: string } =>
+    ({ ...body, idempotency_key: body.idempotency_key ?? randomUUID() });
+
+type Decision<T extends (slug: string, body: never, ...rest: never[]) => unknown> = T extends (slug: string, body: infer B, ...rest: infer R) => unknown
+    ? (slug: string, body: WithOptionalKey<B>, ...rest: R) => Promise<ResponsePurchaseOrderDTO>
+    : never;
 
 /** Submit and return the PO detail, not the replay envelope; for suites that test other rules than BR13. */
-export const submitPurchaseOrderData: Decision<typeof approvalService.submitPurchaseOrder> = async (...args) =>
-    (await approvalService.submitPurchaseOrder(...args)).data;
+export const submitPurchaseOrderData: Decision<typeof approvalService.submitPurchaseOrder> = async (slug, body, actor, actorEmail) =>
+    (await approvalService.submitPurchaseOrder(slug, withDecisionKey(body), actor, actorEmail)).data;
 
 /** Approve and return the PO detail, not the replay envelope. */
-export const approvePurchaseOrderData: Decision<typeof approvalService.approvePurchaseOrder> = async (...args) =>
-    (await approvalService.approvePurchaseOrder(...args)).data;
+export const approvePurchaseOrderData: Decision<typeof approvalService.approvePurchaseOrder> = async (slug, body, actor, actorEmail) =>
+    (await approvalService.approvePurchaseOrder(slug, withDecisionKey(body), actor, actorEmail)).data;
 
 /** Submit after completeDraftForGate; for suites that test other rules than the gate. */
 export const submitCompleteDraft: Decision<typeof approvalService.submitPurchaseOrder> = async (slug, body, actor, actorEmail) => {
@@ -72,7 +83,7 @@ export const submitCompleteDraft: Decision<typeof approvalService.submitPurchase
 
 /** Approve, then clearChargeChoices. */
 export const approveAndClearChoices: Decision<typeof approvalService.approvePurchaseOrder> = async (slug, body, actor, actorEmail) => {
-    await approvalService.approvePurchaseOrder(slug, body, actor, actorEmail);
+    await approvalService.approvePurchaseOrder(slug, withDecisionKey(body), actor, actorEmail);
     await clearChargeChoices(slug);
     return resolveDetail(slug, actor, false);
 };

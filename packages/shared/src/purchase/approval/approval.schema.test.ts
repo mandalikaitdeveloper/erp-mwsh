@@ -19,8 +19,10 @@ describe("Purchase approval shared contract", () => {
   });
 
   test("uses optimistic locking for approval", () => {
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 0, expected_exchange_rate_history_id: null }).success).toBe(false);
+    // T18: the decision key is required (BR13), so every approve request carries one.
+    const idempotency_key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 0, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(false);
   });
 
   test("parses an immutable approval attempt with correction history", () => {
@@ -132,10 +134,12 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
 
 describe("approve + preview + correction response", () => {
   test("approve no longer needs the previewed snapshot id but still accepts it from an old build", () => {
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2 }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "abc" }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, exchange_rate: 1 }).success).toBe(false);
+    // T18: the decision key is required (BR13); this test is about the snapshot id only.
+    const idempotency_key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, idempotency_key }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "abc", idempotency_key }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, exchange_rate: 1, idempotency_key }).success).toBe(false);
   });
 
   test("preview carries the PO version it was computed for", () => {
@@ -194,15 +198,15 @@ test("approval preview carries supplier payable and third-party totals", () => {
   expect(ResponsePurchaseOrderApprovalPreviewSchema.parse({ ...base, supplier_payable_amount: 100, supplier_payable_amount_idr: 100, third_party_amount: 50, third_party_amount_idr: 50 }).third_party_amount).toBe(50);
 });
 
-describe("wo-single-approval: submit and approve idempotency (BR13, N7 additive step)", () => {
+describe("wo-single-approval: submit and approve idempotency (BR13, T18 required step)", () => {
   const key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
 
   test.each([
     ["submit", RequestPurchaseOrderSubmitSchema],
     ["approve", RequestPurchaseOrderApproveSchema],
-  ] as const)("%s accepts an optional UUID idempotency_key", (_name, schema) => {
+  ] as const)("%s requires a UUID idempotency_key", (_name, schema) => {
     expect(schema.parse({ expected_version: 2, idempotency_key: key }).idempotency_key).toBe(key);
-    expect(schema.safeParse({ expected_version: 2 }).success).toBe(true);
+    expect(schema.safeParse({ expected_version: 2 }).success).toBe(false);
     expect(schema.safeParse({ expected_version: 2, idempotency_key: "not-a-uuid" }).success).toBe(false);
   });
 });

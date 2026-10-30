@@ -58,8 +58,10 @@ vi.mock("@/features/purchase/po/components/po-print", () => ({
 }));
 
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
+import { WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 const po: ResponsePurchaseOrderDTO = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },

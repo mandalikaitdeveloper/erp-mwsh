@@ -57,6 +57,7 @@ import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-d
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { AmendDrawer } from "@/features/purchase/po/components/actions/amend-drawer";
 import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
+import { WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -81,6 +82,7 @@ async function selectAmendDate(label: string, date: string) {
 }
 
 const po: ResponsePurchaseOrderDTO = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },

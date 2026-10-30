@@ -56,8 +56,9 @@ describe("amend state converter", () => {
         expect(amendStateFromDetail(po).flags).toEqual({ noAdditionalCharges: true, vatExempt: false });
     });
 
-    it("defaults both to off when the response omits them", () => {
-        expect(amendStateFromDetail({ ...po, no_additional_charges: undefined, vat_exempt: undefined }).flags).toEqual({ noAdditionalCharges: false, vatExempt: false });
+    // T18: both flags are required in the response, so the amend state always reads them from the detail.
+    it("reads both flags as stored, also when both are off", () => {
+        expect(amendStateFromDetail({ ...po, no_additional_charges: false, vat_exempt: false }).flags).toEqual({ noAdditionalCharges: false, vatExempt: false });
     });
 
     it("keeps the treatment of a charge so Non-PPN can see an INPUT_VAT charge", () => {

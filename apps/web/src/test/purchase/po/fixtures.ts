@@ -28,6 +28,15 @@ export const chargeCategorySelectorFake = (categories: readonly PickerCategoryFa
         };
     };
 
+/**
+ * T18 (wo-single-approval, plan N7): the PO-level fields every PO response carries since the contract made them
+ * required. Spread this into a typed `ResponsePurchaseOrderDTO` fixture; detail-only fields are null, as on a list row.
+ */
+export const WO_SINGLE_APPROVAL_FIELDS = {
+    no_additional_charges: false, vat_exempt: false, published_without_approval: false,
+    completeness_missing: null, item_extras: null, amend_choice_changes: null,
+} as const;
+
 export const bulkApproveResponse = (results: BulkApproveResponse["results"]): BulkApproveResponse => ({
     approved_count: results.filter((row) => row.status === "APPROVED").length,
     failed_count: results.filter((row) => row.status === "FAILED").length,
@@ -35,6 +44,7 @@ export const bulkApproveResponse = (results: BulkApproveResponse["results"]): Bu
 });
 
 export const fullDraftPoFixture = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-new",
     po_number: null,
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },

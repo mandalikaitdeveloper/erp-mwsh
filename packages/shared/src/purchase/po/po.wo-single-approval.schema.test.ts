@@ -104,8 +104,14 @@ describe("wo-single-approval: ResponsePurchaseOrderSchema PO-level fields (N3)",
     expect(ResponsePurchaseOrderSchema.safeParse({ ...listItem, ...newListFields }).success).toBe(true);
   });
 
-  test("keeps the new fields optional in the additive step (N7)", () => {
-    expect(ResponsePurchaseOrderSchema.safeParse(listItem).success).toBe(true);
+  // T18: required after the fe merge (plan N7). Each new field must be present; a nullable one may be null.
+  test.each(Object.keys(newListFields))("a response without %s fails", (field) => {
+    const { [field as keyof typeof newListFields]: _omitted, ...rest } = newListFields;
+    expect(ResponsePurchaseOrderSchema.safeParse({ ...listItem, ...rest }).success).toBe(false);
+  });
+
+  test("null is accepted for the nullable detail-only fields", () => {
+    expect(ResponsePurchaseOrderSchema.safeParse({ ...listItem, ...newListFields, completeness_missing: null, item_extras: null, amend_choice_changes: null }).success).toBe(true);
   });
 
   test("rejects wrong shapes of the new fields", () => {

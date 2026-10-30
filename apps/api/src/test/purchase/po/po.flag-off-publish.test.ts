@@ -71,10 +71,11 @@ async function completeDraft(supplierSlug = `fop-${RUN}`, extra: Record<string, 
     await completeDraftForGate(draft.slug);
     return draft.slug;
 }
-const submit = (slug: string, version: number, key?: string, by: RequestUser = submitter) =>
-    submitPurchaseOrder(slug, { expected_version: version, ...(key ? { idempotency_key: key } : {}) }, by, by.email);
-const approve = (slug: string, version: number, key?: string, by: RequestUser = approver) =>
-    approvePurchaseOrder(slug, { expected_version: version, ...(key ? { idempotency_key: key } : {}) }, by, by.email);
+// T18: the key is required (BR13); a call that names no key sends a fresh one, as one dialog open does.
+const submit = (slug: string, version: number, key: string = crypto.randomUUID(), by: RequestUser = submitter) =>
+    submitPurchaseOrder(slug, { expected_version: version, idempotency_key: key }, by, by.email);
+const approve = (slug: string, version: number, key: string = crypto.randomUUID(), by: RequestUser = approver) =>
+    approvePurchaseOrder(slug, { expected_version: version, idempotency_key: key }, by, by.email);
 const changeTypes = async (slug: string): Promise<string[]> =>
     (await prisma.purchaseOrderChange.findMany({ where: { po: { slug } }, orderBy: { created_at: "asc" }, select: { type: true } })).map((row) => row.type);
 const decisionRows = (slug: string) => prisma.purchaseOrderDecisionRequest.findMany({ where: { po: { slug } } });
