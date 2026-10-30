@@ -118,6 +118,10 @@ describe("completeness gate at submit", () => {
 
         const rest = await draftOf([woLine(70)]);
         await completeDraftForGate(rest.slug);
+        // CODE branch w4 F2 (T01, AC12): the fixture fills manual_reason on every WO line. Clear it again, so the test
+        // proves a line equal to the open WO quantity (70 of 70) needs no reason, instead of passing on the fixture's one.
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: rest.slug } }, data: { manual_reason: null } });
+        expect((await prisma.purchaseOrderItem.findMany({ where: { po: { slug: rest.slug } }, select: { manual_reason: true } })).map((item) => item.manual_reason)).toEqual([null]);
 
         expect((await submit(rest.slug)).status).toBe("PENDING_APPROVAL");
     });

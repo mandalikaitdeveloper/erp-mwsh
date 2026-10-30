@@ -374,29 +374,49 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
         test(`writer first (${kind}): the row is NOT_FOUND`, async () => {
             const wo = await workOrderFor("a");
             const holder = await holdSupplierCategoryLock();
-            // Postgres grants the advisory lock in queue order: the writer queues first, then bulk.
-            const writer = write(wo.rm_id);
-            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
-            const pending = bulk([row(wo)]);
-            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
+            // CODE branch w4 F3 (T06): the holder is always released and both calls always awaited, also when a barrier
+            // fails, so no writer outlives the test and races the cleanup.
+            let writer: Promise<unknown> = Promise.resolve();
+            let pending: Promise<Awaited<ReturnType<typeof bulk>>> | null = null;
+            let barrierError: unknown = null;
+            try {
+                // Postgres grants the advisory lock in queue order: the writer queues first, then bulk.
+                writer = write(wo.rm_id);
+                await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
+                pending = bulk([row(wo)]);
+                await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
+            } catch (error) {
+                barrierError = error;
+            }
             await holder.release();
+            await writer.catch(() => undefined);
+            const result = pending === null ? null : await pending.catch(() => null);
+            if (barrierError !== null) throw barrierError;
 
             await writer;
-            expect((await pending).results[0]).toMatchObject({ status: "FAILED", code: "NOT_FOUND" });
+            expect(result?.results[0]).toMatchObject({ status: "FAILED", code: "NOT_FOUND" });
         });
 
         test(`bulk first (${kind}): the WO is approved under LOCAL and the writer commits after`, async () => {
             const wo = await workOrderFor("a");
             const holder = await holdSupplierCategoryLock();
             const pending = bulk([row(wo)]);
-            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
-            const writer = write(wo.rm_id);
-            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
+            let writer: Promise<unknown> = Promise.resolve();
+            let barrierError: unknown = null;
+            try {
+                await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
+                writer = write(wo.rm_id);
+                await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
+            } catch (error) {
+                barrierError = error;
+            }
             await holder.release();
+            await writer.catch(() => undefined);
+            const result = await pending.catch(() => null);
+            if (barrierError !== null) throw barrierError;
 
-            const result = await pending;
             await writer;
-            expect(result.results[0]?.status).toBe("APPROVED");
+            expect(result?.results[0]?.status).toBe("APPROVED");
         });
     }
 });

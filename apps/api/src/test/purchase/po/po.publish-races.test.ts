@@ -100,19 +100,29 @@ async function raceAgainstHeldTransaction(
 ): Promise<Settled<unknown>[]> {
     const holder = new Client({ connectionString: process.env.DATABASE_URL });
     await holder.connect();
+    const settled: Promise<Settled<unknown>>[] = [];
+    let barrierError: unknown = null;
     try {
         await holder.query("BEGIN");
         await hold(holder);
-        const settled: Promise<Settled<unknown>>[] = [];
         for (const call of calls) {
             settled.push(settle(call.start()));
             expect(await waitForWaiters(holder, call.waitersAfter)).toBe(true);
         }
-        await holder.query("COMMIT");
-        return await Promise.all(settled);
-    } finally {
-        await holder.end();
+    } catch (error) {
+        barrierError = error;
     }
+    // CODE branch w5 F1 (T06, T07): release the holder and await every writer before the error leaves, so no writer
+    // outlives the test and races the cleanup.
+    try {
+        await holder.query("COMMIT");
+    } catch {
+        // The holder may not have started a transaction when the setup failed.
+    }
+    await holder.end();
+    const outcomes = await Promise.all(settled);
+    if (barrierError !== null) throw barrierError;
+    return outcomes;
 }
 
 const lockWorkOrder = (holder: Client) => holder.query("SELECT id FROM rm_work_orders WHERE id = $1 FOR UPDATE", [workOrderId]).then(() => undefined);

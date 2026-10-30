@@ -171,10 +171,16 @@ describe("AC14: the deferred trigger and a race", () => {
         expect(await prisma.purchaseOrderCharge.count({ where: { po_id: po.id } })).toBe(0);
     });
 
-    test("a flag write and a conflicting charge write in parallel: one commits, the other fails", async () => {
+    // CODE branch w4 F1 (T07, AC14): the race runs for both conflicts. The flag write and the conflicting charge write
+    // each hold an open transaction; the deferred trigger checks at commit, so exactly one commit may succeed.
+    const racePairs = [
+        { name: "no_additional_charges against a LANDED_COST charge", flag: "no_additional_charges", treatment: "LANDED_COST", categorySlug: () => FREIGHT_SLUG },
+        { name: "vat_exempt against an INPUT_VAT charge", flag: "vat_exempt", treatment: "INPUT_VAT", categorySlug: () => VAT_SLUG },
+    ] as const;
+    test.each(racePairs)("a flag write and a conflicting charge write in parallel: $name, one commits and the other fails", async ({ flag, treatment, categorySlug }) => {
         const draft = await create();
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true } });
-        const category = await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: FREIGHT_SLUG } });
+        const category = await prisma.purchaseChargeCategory.findUniqueOrThrow({ where: { slug: categorySlug() } });
         const flagger = new Client({ connectionString: process.env.DATABASE_URL });
         const charger = new Client({ connectionString: process.env.DATABASE_URL });
         await flagger.connect();
@@ -182,16 +188,22 @@ describe("AC14: the deferred trigger and a race", () => {
         try {
             await flagger.query("BEGIN");
             await charger.query("BEGIN");
-            await flagger.query("UPDATE purchase_orders SET no_additional_charges = true WHERE id = $1", [po.id]);
+            await flagger.query(`UPDATE purchase_orders SET ${flag} = true WHERE id = $1`, [po.id]);
             await charger.query(
-                "INSERT INTO purchase_order_charges (id, slug, po_id, label, charge_type, amount, amount_idr, sort_order, category_id, treatment, billed_by, created_at, updated_at) VALUES ($1, $2, $3, 'X', 'FIXED', 1, 1, 0, $4, 'LANDED_COST', 'SUPPLIER', NOW(), NOW())",
-                [crypto.randomUUID(), `poc-pcc-race-${RUN}`, po.id, category.id]);
+                "INSERT INTO purchase_order_charges (id, slug, po_id, label, charge_type, amount, amount_idr, sort_order, category_id, treatment, billed_by, created_at, updated_at) VALUES ($1, $2, $3, 'X', 'FIXED', 1, 1, 0, $4, $5, 'SUPPLIER', NOW(), NOW())",
+                [crypto.randomUUID(), `poc-pcc-race-${flag}-${RUN}`, po.id, category.id, treatment]);
 
             const results = await Promise.allSettled([flagger.query("COMMIT"), charger.query("COMMIT")]);
 
+            const failed = results.filter((result) => result.status === "rejected");
             expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-            const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { no_additional_charges: true, _count: { select: { charges: true } } } });
-            expect(after.no_additional_charges && after._count.charges > 0).toBe(false);
+            // Raw SQL skips the service's PO row lock, so the two deferred triggers (each FOR UPDATE on the PO row at
+            // commit) can also deadlock; Postgres then aborts one transaction. Both outcomes reject exactly one writer
+            // and keep the invariant. Anything else (for example a connection error) is a defect.
+            expect(String((failed[0] as PromiseRejectedResult).reason)).toMatch(/purchase_order_charge_choice_check|deadlock detected/);
+            const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { no_additional_charges: true, vat_exempt: true, charges: { select: { treatment: true } } } });
+            const conflict = (after.no_additional_charges && after.charges.length > 0) || (after.vat_exempt && after.charges.some((charge) => charge.treatment === "INPUT_VAT"));
+            expect(conflict).toBe(false);
         } finally {
             await flagger.end();
             await charger.end();

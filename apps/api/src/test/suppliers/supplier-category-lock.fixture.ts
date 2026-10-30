@@ -56,6 +56,7 @@ export async function runBehindSupplierCategoryLock<T>(writer: () => Promise<T>)
         (error: unknown) => ({ ok: false as const, error }),
     );
     let rowLocksWhileWaiting = -1;
+    let barrierError: unknown = null;
     try {
         await waitUntil(async () => {
             const waiters = await supplierCategoryWaiters();
@@ -63,10 +64,14 @@ export async function runBehindSupplierCategoryLock<T>(writer: () => Promise<T>)
             rowLocksWhileWaiting = Math.max(...waiters.map((row) => row.row_locks));
             return true;
         });
-    } finally {
-        await holder.release();
+    } catch (error) {
+        barrierError = error;
     }
+    // CODE branch w5 F1 (T06, T07): release the holder and await the writer before the barrier error leaves, so the
+    // writer cannot outlive the test and race the cleanup.
+    await holder.release();
     const outcome = await settled;
+    if (barrierError !== null) throw barrierError;
     if (!outcome.ok) throw outcome.error;
     return { rowLocksWhileWaiting, result: outcome.value };
 }
