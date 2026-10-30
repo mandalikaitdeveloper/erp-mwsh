@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SparkleFrame } from "@/components/ui/sparkle-frame";
+import { ZeusFrame } from "@/components/ui/zeus-frame";
 import { usePageTitle } from "@/components/providers/page-title";
-import { hasSparkleFrame } from "@/components/layout/avatar-frame";
+import { hasZeusFrame } from "@/components/layout/avatar-frame";
 import { useActionAuth } from "@/features/auth/use.auth";
 import { useMe, useFormMe } from "../use.me";
 import { SignatureCard } from "../signature/components/signature-card";
@@ -132,8 +132,8 @@ export function MeProfilePage() {
                         </CardHeader>
                         <CardContent className="flex flex-col items-center gap-4">
                             <div className="relative group">
-                                {hasSparkleFrame(me.account.email) ? (
-                                    <SparkleFrame size="lg">{photoCircle}</SparkleFrame>
+                                {hasZeusFrame(me.account.email) ? (
+                                    <ZeusFrame size="lg">{photoCircle}</ZeusFrame>
                                 ) : (
                                     photoCircle
                                 )}
