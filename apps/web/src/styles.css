@@ -201,6 +201,8 @@
    * never takes a click. Timeline (6.6 s, ZEUS_STORM_MS in components/ui/zeus-frame.tsx
    * unmounts it after the same time): the page dims in 0.5 s, 6 bolts strike from the
    * avatar with a sky flash each (under one flash per second), the page clears at the end.
+   * It plays in full also under prefers-reduced-motion: the account owner chose that on
+   * 2026-10-30 (test/components/ui/zeus-frame-motion.test.ts guards it).
    */
   .zeus-storm {
     position: fixed;
@@ -279,15 +281,6 @@
     100% { opacity: 0; }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .zeus-frame,
-    .zeus-frame--charged .zeus-frame__art {
-      animation: none;
-    }
-    .zeus-storm {
-      display: none;
-    }
-  }
 }
 
 @layer utilities {

@@ -68,8 +68,9 @@ export function ZeusFrame({
 
     // DOM measurement, once after mount. The storm is portaled to <body> with position:
     // fixed, so the header blur and the sidebar overflow cannot clip or cover it. A hidden
-    // avatar (zero size, e.g. the desktop sidebar on a phone) plays no storm. A timer, not
-    // animationend, ends the storm: with reduced motion the animation never runs.
+    // avatar (zero size, e.g. the desktop sidebar on a phone) plays no storm. A timer ends
+    // the storm at the same 6.6 s as the CSS timeline. The storm also plays when the device
+    // asks for reduced motion (account owner's choice, see styles.css).
     useLayoutEffect(() => {
         const rect = frameRef.current?.getBoundingClientRect();
         if (!rect || rect.width === 0) return;
