@@ -25,7 +25,7 @@ import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form
 import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
-import { incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "../../po-incomplete";
+import { incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
@@ -286,7 +286,9 @@ export function PurchaseOrderEditor({
     }, [form]);
     const missingKey = (initial?.completeness_missing ?? []).join("|");
     useEffect(() => {
+        // The messages follow the server list: a reload that brings a complete PO empties it and clears them (w6b F1).
         if (missingKey) markIncomplete(missingKey.split("|"));
+        else setIncompleteNotes([]);
     }, [missingKey, markIncomplete]);
 
     useEffect(() => {

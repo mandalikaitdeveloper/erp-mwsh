@@ -114,12 +114,31 @@ describe("wo-single-approval: ResponsePurchaseOrderSchema PO-level fields (N3)",
     expect(ResponsePurchaseOrderSchema.safeParse({ ...listItem, ...newListFields, completeness_missing: null, item_extras: null, amend_choice_changes: null }).success).toBe(true);
   });
 
-  test("rejects wrong shapes of the new fields", () => {
-    expect(ResponsePurchaseOrderSchema.safeParse({ ...listItem, no_additional_charges: null }).success).toBe(false);
-    expect(ResponsePurchaseOrderSchema.safeParse({ ...listItem, item_extras: { a: { manual_reason: null } } }).success).toBe(false);
-    expect(ResponsePurchaseOrderSchema.safeParse({
-      ...listItem, amend_choice_changes: [{ change_created_at: "2026-10-28T10:00:00.000Z", field: "notes", before: false, after: true }],
-    }).success).toBe(false);
+  // CODE branch w1 F1 (T03, T06): each case starts from a baseline that parses, changes one field, and asserts the issue
+  // path of that field. After T18 a payload without the six fields fails for another reason, so a bare `success: false`
+  // would pass even if the rule under test were loosened.
+  const validBase = { ...listItem, ...newListFields };
+  const issuePaths = (payload: unknown): string[] => {
+    const result = ResponsePurchaseOrderSchema.safeParse(payload);
+    return result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
+  };
+
+  test("the baseline of the wrong-shape cases parses", () => {
+    expect(ResponsePurchaseOrderSchema.safeParse(validBase).success).toBe(true);
+  });
+
+  test("no_additional_charges must be a boolean, not null", () => {
+    expect(issuePaths({ ...validBase, no_additional_charges: null })).toEqual(["no_additional_charges"]);
+  });
+
+  test("an item_extras entry needs both manual_reason and wo_open_qty", () => {
+    expect(issuePaths({ ...validBase, item_extras: { a: { manual_reason: null } } })).toEqual(["item_extras.a.wo_open_qty"]);
+  });
+
+  test("amend_choice_changes.field accepts only the two flags", () => {
+    expect(issuePaths({
+      ...validBase, amend_choice_changes: [{ change_created_at: "2026-10-28T10:00:00.000Z", field: "notes", before: false, after: true }],
+    })).toEqual(["amend_choice_changes.0.field"]);
   });
 });
 

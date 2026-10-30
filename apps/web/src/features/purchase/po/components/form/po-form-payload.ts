@@ -2,7 +2,7 @@ import {
     RequestPurchaseOrderSchema,
     type RequestPurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
-import { toChangedFlags, type PoChargeFlags } from "../../po-flags";
+import { toChangedFlags, type PoChargeFlags } from "@/features/purchase/po/po-flags";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 const numberValue = (value: string): number => Number(value);

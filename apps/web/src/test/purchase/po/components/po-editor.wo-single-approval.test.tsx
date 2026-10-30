@@ -4,28 +4,35 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { ApiClientError } from "@/lib/api";
 import { buildPurchaseOrder } from "../fixtures";
 
 class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver = ResizeObserverMock;
 HTMLElement.prototype.scrollIntoView = vi.fn();
 
-const replaceDraftMock = vi.fn();
-const detailMock = vi.fn();
 const setAtomMock = vi.fn();
 
-vi.mock("@/features/purchase/po/po.service", () => ({
-    replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
-    createDraft: vi.fn(),
-    detail: (...args: unknown[]) => detailMock(...args),
-    listSupplierOptions: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }),
+// FQ03 (CODE branch w8 F1): the component test mocks the feature hook modules, not the services below them. The body
+// that reaches the service and the real 422 mapping are in po-editor.wo-single-approval.integration.test.tsx.
+vi.mock("@/features/purchase/po/use.po", () => ({
+    useFormPurchaseOrder: () => ({ create: { mutateAsync: vi.fn(), isPending: false }, replace: { mutateAsync: vi.fn(), isPending: false } }),
 }));
-vi.mock("@/features/suppliers/supplier.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
-vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
-vi.mock("@/features/inventory/rm/rm.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 50, query: {} }) }));
-vi.mock("@/features/warehouse/warehouse.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }) }));
-vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({ getRates: vi.fn().mockResolvedValue({ id: "r", base: "IDR", rates: {}, fetched_at: new Date(), stale: false }) }));
+vi.mock("@/features/purchase/po/use.po-supplier-options", async () => ({
+    usePurchaseOrderSupplierOptions: (await import("../fixtures")).emptyEditorDataHooks.supplierOptions,
+}));
+vi.mock("@/features/warehouse/use.warehouse", async () => ({
+    useWarehouseQuery: (await import("../fixtures")).emptyEditorDataHooks.warehouseQuery,
+}));
+vi.mock("@/features/master/exchange-rate/use.exchange-rate", async () => ({
+    useExchangeRates: (await import("../fixtures")).emptyEditorDataHooks.exchangeRates,
+}));
+vi.mock("@/features/inventory/rm/use.rm", async () => ({
+    useInventoryRMQuery: (await import("../fixtures")).emptyEditorDataHooks.inventoryRmQuery,
+}));
+vi.mock("@/features/master/charge-category/use.charge-category-picker", async () => {
+    const { chargeCategorySelectorFake } = await import("../fixtures");
+    return { useChargeCategorySelector: chargeCategorySelectorFake([]) };
+});
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a>, useNavigate: () => vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true, hasAny: () => true }) }));
 vi.mock("jotai", async () => {
@@ -55,8 +62,6 @@ const withAllocation = (): ResponsePurchaseOrderDTO => ({
 });
 
 beforeEach(() => {
-    replaceDraftMock.mockReset();
-    detailMock.mockReset();
     setAtomMock.mockReset();
 });
 
@@ -78,39 +83,6 @@ describe("line reason (AC28)", () => {
     });
 });
 
-describe("saving keeps the reason (AC36)", () => {
-    test("a notes-only edit sends the stored reason on the same item slug", async () => {
-        replaceDraftMock.mockResolvedValue({ ...withAllocation() });
-        render(<PurchaseOrderEditor initial={withAllocation()} />, { wrapper });
-        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "catatan baru" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
-        const [, body] = replaceDraftMock.mock.calls[0] as [string, { items: Array<{ item_slug: string; manual_reason: string | null }>; notes: string }];
-        expect(body.notes).toBe("catatan baru");
-        expect(body.items.find((item) => item.item_slug === "poi-rm-a")?.manual_reason).toBe("Sisa stok gudang kurang");
-    });
-
-    test("an untouched flag is not sent (the server keeps the stored value)", async () => {
-        replaceDraftMock.mockResolvedValue({ ...withAllocation() });
-        render(<PurchaseOrderEditor initial={{ ...withAllocation(), vat_exempt: true }} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
-        const [, body] = replaceDraftMock.mock.calls[0] as [string, Record<string, unknown>];
-        expect(body).not.toHaveProperty("vat_exempt");
-        expect(body).not.toHaveProperty("no_additional_charges");
-    });
-
-    test("turning a switch on sends that flag only", async () => {
-        replaceDraftMock.mockResolvedValue({ ...withAllocation() });
-        render(<PurchaseOrderEditor initial={withAllocation()} />, { wrapper });
-        fireEvent.click(screen.getByRole("switch", { name: "Tanpa biaya tambahan" }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
-        const [, body] = replaceDraftMock.mock.calls[0] as [string, Record<string, unknown>];
-        expect(body).toMatchObject({ no_additional_charges: true });
-        expect(body).not.toHaveProperty("vat_exempt");
-    });
-});
 
 describe("slug error mapping (AC35)", () => {
     // The detail lists item B first, A second. Only A misses its reason, so only A's field is marked.
@@ -134,6 +106,28 @@ describe("slug error mapping (AC35)", () => {
         expect(screen.getByText("Data PO belum lengkap")).toBeDefined();
     });
 
+    // CODE branch w6b F1 (FF06, FU04): the notes follow the server list. A reload that brings a complete PO clears them.
+    test("a missing → complete transition removes the form messages", async () => {
+        const { rerender } = render(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["vat", "charges"] }} />, { wrapper });
+        expect(await screen.findByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
+        expect(screen.getByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
+
+        rerender(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: [] }} />);
+
+        await waitFor(() => expect(screen.queryByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeNull());
+        expect(screen.queryByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeNull();
+    });
+
+    test("a missing → still missing transition keeps only the remaining message", async () => {
+        const { rerender } = render(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["vat", "charges"] }} />, { wrapper });
+        expect(await screen.findByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
+
+        rerender(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["charges"] }} />);
+
+        await waitFor(() => expect(screen.queryByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeNull());
+        expect(screen.getByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
+    });
+
     test("destination_warehouse marks the warehouse field (s1-F4)", async () => {
         const noWarehouse = { ...withAllocation(), destination_warehouse: null, completeness_missing: ["destination_warehouse"] };
         render(<PurchaseOrderEditor initial={noWarehouse} />, { wrapper });
@@ -149,24 +143,5 @@ describe("slug error mapping (AC35)", () => {
         expect(screen.getByLabelText("Alasan qty beda WO")).toBeDefined();
     });
 
-    test("a real 422 PO_INCOMPLETE on save marks form B then A by slug", async () => {
-        replaceDraftMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", {
-            code: "PO_INCOMPLETE",
-            details: { missing: ["items[poi-rm-a].manual_reason", "vat"] },
-        }));
-        render(<PurchaseOrderEditor initial={{ ...withAllocation(), item_extras: { "poi-rm-a": { manual_reason: null, wo_open_qty: 100 }, "poi-rm-b": { manual_reason: null, wo_open_qty: null } } }} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        expect(await screen.findByText("Alasan qty beda WO wajib diisi")).toBeDefined();
-        const lineA = screen.getByRole("article", { name: "Baris 2" });
-        expect(lineA.contains(screen.getByText("Alasan qty beda WO wajib diisi"))).toBe(true);
-        expect(screen.getByRole("article", { name: "Baris 1" }).textContent).not.toContain("wajib diisi");
-        expect(screen.getByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
-    });
 
-    test("a PO_CHARGE_CHOICE_CONFLICT 422 shows a message on the form", async () => {
-        replaceDraftMock.mockRejectedValue(new ApiClientError(422, "Pilihan biaya bentrok dengan biaya yang ada", { code: "PO_CHARGE_CHOICE_CONFLICT" }));
-        render(<PurchaseOrderEditor initial={withAllocation()} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Pilihan biaya bentrok dengan biaya yang ada" }));
-    });
 });

@@ -37,6 +37,17 @@ export const WO_SINGLE_APPROVAL_FIELDS = {
     completeness_missing: null, item_extras: null, amend_choice_changes: null,
 } as const;
 
+/**
+ * FQ03 (CODE branch w8 F1): empty results of the data hooks the PO editor calls, for a component test that mocks the
+ * feature hook modules. The editor needs no supplier, warehouse, rate, or RM list to render a draft it receives as a prop.
+ */
+export const emptyEditorDataHooks = {
+    supplierOptions: () => ({ options: [], isLoading: false, isError: false, refetch: () => undefined }),
+    warehouseQuery: () => ({ data: [], isLoading: false, isError: false, refetch: () => undefined }),
+    exchangeRates: () => ({ rates: { id: "r", base: "IDR", rates: {}, fetched_at: new Date(), stale: false }, isLoading: false, isFetching: false, error: null }),
+    inventoryRmQuery: () => ({ data: [], isLoading: false, isFetching: false, isError: false, refetch: () => undefined }),
+};
+
 export const bulkApproveResponse = (results: BulkApproveResponse["results"]): BulkApproveResponse => ({
     approved_count: results.filter((row) => row.status === "APPROVED").length,
     failed_count: results.filter((row) => row.status === "FAILED").length,

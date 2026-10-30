@@ -9,7 +9,7 @@ import { PoChargeCategorySelect } from "./po-charge-category-select";
 import { useChargeCategorySelector } from "@/features/master/charge-category/use.charge-category-picker";
 import { applyChargeCategoryDefaults } from "@/features/purchase/po/po-charge-defaults";
 import { PoChargeFlagSwitches } from "../charge-flag-switches";
-import { reconcileChargeFlags, type PoChargeFlags } from "../../po-flags";
+import { reconcileChargeFlags, type PoChargeFlags } from "@/features/purchase/po/po-flags";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 
