@@ -23,14 +23,14 @@ vi.mock("@/features/me/signature/components/signature-card", () => ({ SignatureC
 afterEach(cleanup);
 beforeEach(() => { state.email = "someone@mandalika.web.id"; });
 
-describe("MeProfilePage sparkle frame", () => {
+describe("MeProfilePage Zeus frame", () => {
     it("wraps the large photo in the frame only for the listed account", () => {
         state.email = "pian.purchaseexim@mandalika.web.id";
         const { container } = render(<MeProfilePage />);
-        expect(container.querySelectorAll(".sparkle-frame--lg").length).toBe(1);
+        expect(container.querySelectorAll(".zeus-frame--lg").length).toBe(1);
     });
     it("renders the photo without a frame for every other account", () => {
         const { container } = render(<MeProfilePage />);
-        expect(container.querySelectorAll('[data-slot="sparkle-frame"]').length).toBe(0);
+        expect(container.querySelectorAll('[data-slot="zeus-frame"]').length).toBe(0);
     });
 });
