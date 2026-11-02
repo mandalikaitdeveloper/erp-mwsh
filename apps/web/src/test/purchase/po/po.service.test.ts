@@ -5,10 +5,15 @@ vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeo
 import { ApiClientError, apiFetch } from "@/lib/api";
 import * as poService from "@/features/purchase/po/po.service";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
+import { WO_SINGLE_APPROVAL_FIELDS } from "./fixtures";
+
+// T18: submit and approve require a decision key (BR13); this suite is not about the key itself.
+const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
 
 const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
 
 const listRow = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: null,
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -46,6 +51,7 @@ const listRow = {
 };
 
 const po = (overrides: Partial<typeof listRow> = {}) => ({
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -183,6 +189,7 @@ describe("purchasePoService", () => {
 
     test("detail() calls GET /purchase/po/:slug and parses response", async () => {
         apiFetchMock.mockResolvedValue({
+            ...WO_SINGLE_APPROVAL_FIELDS,
             slug: "po-a", po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
             category: "LOCAL",
@@ -253,7 +260,7 @@ describe("purchasePoService", () => {
 
     test("submitPurchaseOrder() POSTs /purchase/po/:slug/submit", async () => {
         apiFetchMock.mockResolvedValue(po() as never);
-        await poService.submitPurchaseOrder("po-a", { expected_version: 1 });
+        await poService.submitPurchaseOrder("po-a", { expected_version: 1, idempotency_key: KEY });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/po-a/submit",
             expect.objectContaining({ method: "POST", json: expect.any(Object) }),

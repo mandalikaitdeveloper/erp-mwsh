@@ -79,3 +79,20 @@ test("rejects amend charges without category_slug", () => {
   expect(result.success).toBe(false);
   expect(result.error?.issues[0]?.path).toEqual(["charges", 0, "category_slug"]);
 });
+
+describe("wo-single-approval: amend flags (BR14, AC33 schema part)", () => {
+  test("accepts a flag-only change as a change", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, no_additional_charges: true }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, vat_exempt: false }).success).toBe(true);
+  });
+
+  test("omitted flags stay undefined (no schema default)", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.parse({ ...base, expected_delivery_date: "2026-11-02" });
+    expect("no_additional_charges" in parsed).toBe(false);
+    expect("vat_exempt" in parsed).toBe(false);
+  });
+
+  test("rejects a non-boolean flag", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, vat_exempt: "true" }).success).toBe(false);
+  });
+});

@@ -46,6 +46,17 @@ export function isLocalTestDatabaseUrl(url: URL): boolean {
         && (!url.search || url.search === "?schema=public") && !url.hash;
 }
 
+/**
+ * The disposable database of the CI `backend-migration` job (`.github/workflows/sop-gate.yml`), or a
+ * local `_test` database. Every migration test accepts both.
+ */
+export function isMigrationTestDatabaseUrl(url: URL): boolean {
+    const ciDatabase = ["postgres:", "postgresql:"].includes(url.protocol)
+        && url.hostname === "127.0.0.1" && url.port === "55439" && url.pathname === "/purchase_hardening_test"
+        && url.username === "purchase_test" && !url.search && !url.hash;
+    return ciDatabase || isLocalTestDatabaseUrl(url);
+}
+
 export function developmentTargets(development?: string): Pick<TestEnvironment, "developmentDatabaseUrl" | "developmentRedisDb"> {
     const value = (key: string): string | undefined => {
         const raw = development?.match(new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`, "m"))?.[1]?.trim();

@@ -29,7 +29,7 @@ import { arrivalRoom } from "@/features/qc/incoming/incoming-forms";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
 import { formatPoNumberLabel } from "../po-number-label";
-import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder } from "../use.po";
+import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute, qcIncomingCreatePermissions } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
@@ -97,6 +97,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   } | null>(null);
   const { has, hasAll } = usePermissions();
   const { remove } = useFormPurchaseOrder();
+  const settings = usePurchaseSettings(po.status === "DRAFT");
   const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
 
   // The server-derived category is a UX hint only; the backend rechecks the
@@ -104,6 +105,8 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canEdit = hasAll(purchaseCapabilityPermissions(po.category, "draft"));
   const canDelete = has(poPermission(po.category, "delete"));
   const canOrder = has(poPermission(po.category, "order"));
+  // "Ubah PO" needs the amend key, no longer `order` (BR7).
+  const canAmend = has(poPermission(po.category, "amend"));
   const canApprove = has(poPermission(po.category, "approve"));
   const canRecordArrival = hasAll(qcIncomingCreatePermissions(po.category));
   const canReverse = has(poPermission(po.category, "reverse"));
@@ -174,6 +177,12 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             canEdit={canEdit}
             canDelete={canDelete}
             canOrder={canOrder}
+            canPublish={has(poPermission(po.category, "publish"))}
+            approvalEnabled={settings.poApprovalEnabled}
+            settingsReady={settings.isReady}
+            settingsError={settings.isError}
+            onRetrySettings={() => void settings.refetch()}
+            canAmend={canAmend}
             canApprove={canApprove}
             showApprovalControls={showApprovalControls}
             canRecordArrival={canRecordArrival}
@@ -228,6 +237,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             }}
             charges={po.charges ?? []}
             corrected={corrected}
+            itemExtras={po.item_extras}
           />
         </CardContent>
       </Card>
@@ -265,17 +275,11 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
         </CardHeader>
         <CardContent>
-          <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} />
+          <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />
         </CardContent>
       </Card>
 
-      <SubmitDialog
-        open={orderOpen}
-        onOpenChange={setOrderOpen}
-        slug={po.slug}
-        version={po.version}
-        destinationWarehouseSlug={po.destination_warehouse?.slug}
-      />
+      <SubmitDialog open={orderOpen} onOpenChange={setOrderOpen} po={po} />
       <ApproveDialog
         open={approveOpen}
         onOpenChange={setApproveOpen}

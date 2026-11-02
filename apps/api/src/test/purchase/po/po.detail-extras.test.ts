@@ -1,0 +1,260 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { Client } from "pg";
+import { z } from "zod";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { createDraft, detail } from "../../../modules/application/purchase/po/po.service.js";
+import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
+import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import type { RequestUser } from "../../../types/index.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+import { approvePurchaseOrderData, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "./po-gate.fixture.js";
+
+// T9: the detail read path of the new response fields (N3): item_extras with wo_open_qty (AC28, D09),
+// completeness_missing, amend_choice_changes (AC34), manual_reason kept by the candidate rebuild
+// (AC30) and by a replace from the editor (AC36), and the AC20 rows of GET /po, /po/:slug, /po/approvals.
+
+const RUN = Date.now().toString(36).slice(-6);
+const CODE = `PDX${RUN}`;
+const SLUG = `pdx-${RUN}`;
+const ACTOR = "pdx@test.local";
+// A seeded approver (setup.ts LEGACY_PO_APPROVER_EMAILS) passes the Position hierarchy.
+const APPROVER = "approver@test.local";
+const RM_IDS = [0, 1, 2].map((index) => `rm-pdx-${RUN}-${index}`);
+const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
+const listEnvelope = z.object({ status: z.literal("success"), data: z.object({ items: z.array(ResponsePurchaseOrderSchema) }) });
+const detailEnvelope = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
+const workOrderIds: number[] = [];
+let readToken = "";
+let writeToken = "";
+let approveToken = "";
+let noPermToken = "";
+
+async function cleanup(): Promise<void> {
+    const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } });
+    const poIds = pos.map((po) => po.id);
+    await prisma.purchaseCandidateDraftRequest.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
+    await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: { in: poIds } } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: RM_IDS } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: RM_IDS } } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: RM_IDS } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: { in: RM_IDS } } });
+    await prisma.supplier.deleteMany({ where: { code: CODE } });
+    await prisma.warehouse.deleteMany({ where: { slug: SLUG } });
+    await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
+}
+
+beforeAll(async () => {
+    const staff = (perms: string[], email = ACTOR) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
+    readToken = await staff(["purchase:po:local:read"]);
+    writeToken = await staff(["purchase:po:local:read", "purchase:po:local:write"]);
+    approveToken = await staff(["purchase:po:local:approve"], APPROVER);
+    // No PO read key at all: a read key of another category still lists (filtered), so it is not a 403.
+    noPermToken = await staff(["warehouse:read"]);
+});
+beforeEach(async () => {
+    await cleanup();
+    workOrderIds.length = 0;
+    const supplier = await prisma.supplier.create({ data: { code: CODE, slug: SLUG, name: `PDX ${RUN}`, source: "LOCAL", currency: "IDR" } });
+    for (const rmId of RM_IDS) {
+        await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
+        await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+        const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rmId, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        workOrderIds.push(wo.id);
+    }
+    await prisma.warehouse.create({ data: { slug: SLUG, name: `PDX ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+});
+afterEach(cleanup);
+afterAll(cleanup);
+
+const nextMonth = () => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() + 1, 15); return date; };
+const woLine = (index: number, qty: number, extra: Record<string, unknown> = {}) => ({
+    rm_slug: RM_IDS[index]!, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
+    allocations: [{ work_order_id: workOrderIds[index]!, allocated_qty: qty }], ...extra,
+});
+const draftOf = (lines: ReturnType<typeof woLine>[], poDate = new Date()) =>
+    createDraft({ supplier_slug: SLUG, destination_warehouse_slug: SLUG, po_date: poDate, items: lines } as never, system, undefined, ACTOR);
+const json = (token: string) => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" });
+
+describe("AC28 / D09: item_extras.wo_open_qty", () => {
+    test("WO 100 with 30 on another PO gives wo_open_qty 70; the gate lists the reason only for a line of 80", async () => {
+        await draftOf([woLine(0, 30)], nextMonth());
+        const at80 = await draftOf([woLine(0, 70)]);
+        // 70 + 30 fills the WO; move the line to 80 directly, as a manual quantity of 10 would.
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: at80.slug } }, data: { ordered_qty: 80, manual_qty: 10 } });
+
+        const response = await detail(at80.slug, system);
+
+        const itemSlug = response.items?.[0]?.slug ?? "";
+        expect(response.item_extras?.[itemSlug]).toEqual({ manual_reason: null, wo_open_qty: 70 });
+        expect(response.completeness_missing).toContain(`items[${itemSlug}].manual_reason`);
+    });
+
+    test("a line equal to the open WO quantity has no reason gap", async () => {
+        await draftOf([woLine(0, 30)], nextMonth());
+        const at70 = await draftOf([woLine(0, 70)]);
+
+        const response = await detail(at70.slug, system);
+
+        const itemSlug = response.items?.[0]?.slug ?? "";
+        expect(response.item_extras?.[itemSlug]?.wo_open_qty).toBe(70);
+        expect(response.completeness_missing ?? []).not.toContain(`items[${itemSlug}].manual_reason`);
+    });
+
+    test("detail runs the same number of queries for 1 and 3 WO lines", async () => {
+        const countQueries = async (slug: string): Promise<number> => {
+            const querySpy = spyOn(Client.prototype, "query");
+            try {
+                await detail(slug, system);
+                return querySpy.mock.calls.length;
+            } finally {
+                querySpy.mockRestore();
+            }
+        };
+        const one = await draftOf([woLine(0, 10)]);
+        const oneCount = await countQueries(one.slug);
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: one.slug } } } });
+        await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: one.slug } } });
+        await prisma.purchaseOrder.delete({ where: { slug: one.slug } });
+        const three = await draftOf([woLine(0, 10), woLine(1, 10), woLine(2, 10)]);
+
+        expect(oneCount).toBeGreaterThan(0);
+        expect(await countQueries(three.slug)).toBe(oneCount);
+    });
+});
+
+describe("completeness_missing", () => {
+    test("a complete DRAFT has []; an ORDERED PO has null", async () => {
+        const draft = await draftOf([woLine(0, 100)]);
+        await completeDraftForGate(draft.slug);
+        expect((await detail(draft.slug, system)).completeness_missing).toEqual([]);
+
+        const pending = await submitPurchaseOrderData(draft.slug, { expected_version: 1 }, system, "submitter@test.local");
+        expect(pending.completeness_missing).toEqual([]);
+        const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: pending.version }, system, APPROVER);
+        expect(ordered.completeness_missing).toBeNull();
+    });
+});
+
+describe("AC34 / BR17: amend_choice_changes", () => {
+    test("an amend of vat_exempt false → true is listed with its change time", async () => {
+        const draft = await draftOf([woLine(0, 100)]);
+        await completeDraftForGate(draft.slug);
+        const pending = await submitPurchaseOrderData(draft.slug, { expected_version: 1 }, system, "submitter@test.local");
+        const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: pending.version }, system, APPROVER);
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { vat_exempt: false } });
+
+        await amendPurchaseOrder(draft.slug, { expected_version: ordered.version, reason: "Non-PPN", vat_exempt: true } as never, system, ACTOR);
+
+        const response = await detail(draft.slug, system);
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: draft.slug }, type: "AMENDED" } });
+        expect(response.amend_choice_changes).toEqual([{ change_created_at: change.created_at, field: "vat_exempt", before: false, after: true }]);
+    });
+
+    test("a PO without a flag amend has []", async () => {
+        const draft = await draftOf([woLine(0, 100)]);
+        expect((await detail(draft.slug, system)).amend_choice_changes).toEqual([]);
+    });
+});
+
+describe("AC30: the candidate add-to-draft rebuild keeps manual_reason", () => {
+    test("a stored reason on another line is still stored and returned after add-to-draft", async () => {
+        const draft = await draftOf([woLine(0, 80, { manual_qty: 0, manual_reason: "Sisa stok gudang" })]);
+        const wo = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrderIds[1]! } });
+
+        await addToDraft("LOCAL", RM_IDS[1]!, {
+            supplier_slug: SLUG, qty: 10, unit_price: 1000, currency: "IDR",
+            work_order_id: wo.id, expected_work_order_version: wo.version, month: 8, year: 2026, idempotency_key: randomUUID(),
+        }, system, ACTOR);
+
+        const response = await detail(draft.slug, system);
+        const kept = response.items?.find((item) => item.rm.slug === RM_IDS[0]);
+        expect(response.items).toHaveLength(2);
+        expect(response.item_extras?.[kept?.slug ?? ""]?.manual_reason).toBe("Sisa stok gudang");
+    });
+});
+
+describe("AC20: GET routes", () => {
+    test("GET /po: 401, 403, and 200 with the PO-level fields and null detail-only fields", async () => {
+        const draft = await draftOf([woLine(0, 100)]);
+        expect((await app.request(`/api/app/purchase/po?supplier_slug=${SLUG}&scope=draft`)).status).toBe(401);
+        expect((await app.request(`/api/app/purchase/po?supplier_slug=${SLUG}&scope=draft`, { headers: json(noPermToken) })).status).toBe(403);
+
+        const res = await app.request(`/api/app/purchase/po?supplier_slug=${SLUG}&scope=draft`, { headers: json(readToken) });
+
+        expect(res.status).toBe(200);
+        const row = listEnvelope.parse(await res.json()).data.items.find((item) => item.slug === draft.slug);
+        expect(row).toMatchObject({
+            no_additional_charges: false, vat_exempt: false, published_without_approval: false,
+            completeness_missing: null, item_extras: null, amend_choice_changes: null,
+        });
+    });
+
+    test("GET /po/:slug: 401, 403, 404, and 200 with every new field", async () => {
+        const draft = await draftOf([woLine(0, 100)]);
+        expect((await app.request(`/api/app/purchase/po/${draft.slug}`)).status).toBe(401);
+        expect((await app.request(`/api/app/purchase/po/${draft.slug}`, { headers: json(noPermToken) })).status).toBe(403);
+        expect((await app.request(`/api/app/purchase/po/po-pdx-missing-${RUN}`, { headers: json(readToken) })).status).toBe(404);
+
+        const res = await app.request(`/api/app/purchase/po/${draft.slug}`, { headers: json(readToken) });
+
+        expect(res.status).toBe(200);
+        const data = detailEnvelope.parse(await res.json()).data;
+        const itemSlug = data.items?.[0]?.slug ?? "";
+        expect(data).toMatchObject({ no_additional_charges: false, vat_exempt: false, published_without_approval: false, amend_choice_changes: [] });
+        expect(data.item_extras).toEqual({ [itemSlug]: { manual_reason: null, wo_open_qty: 100 } });
+        expect(Array.isArray(data.completeness_missing)).toBe(true);
+    });
+
+    test("GET /po/approvals: 401, 403, and 200 with null detail-only fields", async () => {
+        const draft = await draftOf([woLine(0, 100)]);
+        // The submitter of po.wo-locks.test.ts, which the seeded approver may decide (hierarchy, SoD).
+        await submitCompleteDraft(draft.slug, { expected_version: 1 }, system, "submitter@test.local");
+        // Other suites leave pending POs; keep this one first (the inbox sorts submitted_at by updated_at).
+        const later = new Date(Date.now() + 86_400_000);
+        await prisma.purchaseApproval.updateMany({ where: { purchase_order: { slug: draft.slug } }, data: { submitted_at: later } });
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { updated_at: later } });
+        expect((await app.request("/api/app/purchase/po/approvals")).status).toBe(401);
+        expect((await app.request("/api/app/purchase/po/approvals", { headers: json(readToken) })).status).toBe(403);
+
+        const res = await app.request("/api/app/purchase/po/approvals?take=100&sort_by=submitted_at&sort_order=desc", { headers: json(approveToken) });
+
+        expect(res.status).toBe(200);
+        const row = listEnvelope.parse(await res.json()).data.items.find((item) => item.slug === draft.slug);
+        expect(row).toMatchObject({ published_without_approval: false, completeness_missing: null, item_extras: null, amend_choice_changes: null });
+    });
+});
+
+describe("AC36: replace from the editor keeps manual_reason", () => {
+    test("PUT with only the line notes changed and the reason echoed from item_extras keeps the reason", async () => {
+        const draft = await draftOf([woLine(0, 80, { manual_reason: "Sisa stok gudang" })]);
+        const before = await detail(draft.slug, system);
+        const item = before.items?.[0];
+        if (!item) throw new Error("draft has no item");
+
+        const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT", headers: json(writeToken),
+            body: JSON.stringify({
+                supplier_slug: SLUG, destination_warehouse_slug: SLUG, po_date: before.po_date, expected_version: before.version,
+                items: [{ ...woLine(0, 80), item_slug: item.slug, notes: "Catatan baru", manual_reason: before.item_extras?.[item.slug]?.manual_reason ?? null }],
+            }),
+        });
+
+        expect(res.status).toBe(200);
+        // Replace writes new item rows with new slugs, so read the line back by its new slug.
+        const data = detailEnvelope.parse(await res.json()).data;
+        const saved = data.items?.[0];
+        expect(saved?.notes).toBe("Catatan baru");
+        expect(data.item_extras?.[saved?.slug ?? ""]?.manual_reason).toBe("Sisa stok gudang");
+    });
+});

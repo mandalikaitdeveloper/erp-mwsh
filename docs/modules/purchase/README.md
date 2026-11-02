@@ -24,7 +24,7 @@ cross-division Position, decides for a lower Position.
   (`schema.prisma:155-169`); `Division.parent_id` tree (`schema.prisma:138-153`);
   `Account.role_id` (`schema.prisma:189-204`).
 - Exists: every PO actor field is an email (`PurchaseApproval.submitted_by`,
-  `PurchaseOrder.created_by`), no account id (`schema.prisma:1160`, `:1399-1419`).
+  `PurchaseOrder.created_by`), no account id (`schema.prisma:1161`, `:1413`).
 - Exists: `assertPurchaseOrderPermission` is the only `is_system` bypass
   (`po.service.ts:151-158`). The creator/submitter check (SoD) applies to system accounts too
   (`po.service.ts:2926-2933`, repeated in `requestPurchaseOrderCorrection` at `:3008-3014`).

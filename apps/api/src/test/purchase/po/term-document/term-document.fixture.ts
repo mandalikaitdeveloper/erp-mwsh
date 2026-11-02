@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, spyOn } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
-import { approvePurchaseOrder, submitPurchaseOrder } from "../../../../modules/application/purchase/po/approval/approval.service.js";
+import { approvePurchaseOrderData as approvePurchaseOrder, submitPurchaseOrderData as submitPurchaseOrder } from "../po-gate.fixture.js";
+import { clearChargeChoices, completeDraftForGate } from "../po-gate.fixture.js";
 import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -55,8 +56,10 @@ export async function orderedWithTerms() {
         payment_terms: [{ percent_of_total: 50, due_date: new Date("2026-12-01T00:00:00.000Z") }, { percent_of_total: 50, due_date: new Date("2027-01-01T00:00:00.000Z") }],
     }, system, undefined, ACTOR);
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: state.warehouseId } });
+    await completeDraftForGate(draft.slug);
     const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
     const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+    await clearChargeChoices(draft.slug);
     const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: draft.slug } }, orderBy: { sort_order: "asc" } });
     const id = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).id;
     return { slug: draft.slug, id, version: approved.version, terms };

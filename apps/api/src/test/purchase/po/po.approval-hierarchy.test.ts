@@ -3,7 +3,8 @@ import prisma from "../../../config/prisma.js";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { DIVISION_TREE } from "../../../lib/rbac/locks.js";
-import { approvePurchaseOrder, requestPurchaseOrderCorrection, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { requestPurchaseOrderCorrection } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { createDraft, detail, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupRbacFixtures } from "../../fixtures/rbac.js";
@@ -256,7 +257,7 @@ describe("routes (AC3)", () => {
         const send = (path: string, body: object) => app.request(`/api/app/purchase/po/${slug}${path}`, {
             method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
         });
-        const approveRes = await send("/approve", { expected_version: 2, expected_exchange_rate_history_id: null });
+        const approveRes = await send("/approve", { expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() });
         expect(approveRes.status).toBe(403);
         expect(((await approveRes.json()) as { code: string }).code).toBe("PURCHASE_APPROVAL_HIERARCHY");
         const correctRes = await send("/request-correction", { expected_version: 2, reason: "Perlu revisi" });

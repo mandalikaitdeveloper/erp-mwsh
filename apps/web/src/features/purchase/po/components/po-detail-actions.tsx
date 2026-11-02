@@ -32,6 +32,16 @@ export interface PurchaseOrderDetailActionsProps {
     canEdit: boolean;
     canDelete: boolean;
     canOrder: boolean;
+    /** `publish` key of the category: with the approval flag off it gates "Terbitkan PO" (BR16). */
+    canPublish: boolean;
+    /** Server flag `po_approval_enabled`; the fallback is for display only. */
+    approvalEnabled: boolean;
+    /** True once the server answered the settings: the primary action stays disabled until then (s2-F4). */
+    settingsReady: boolean;
+    /** The settings read failed: the detail shows the error and a retry next to the disabled action (fe r2 F2). */
+    settingsError: boolean;
+    onRetrySettings: () => void;
+    canAmend: boolean;
     canApprove: boolean;
     showApprovalControls: boolean;
     canRecordArrival: boolean;
@@ -53,6 +63,12 @@ export function PurchaseOrderDetailActions({
     canEdit,
     canDelete,
     canOrder,
+    canPublish,
+    approvalEnabled,
+    settingsReady,
+    settingsError,
+    onRetrySettings,
+    canAmend,
     showApprovalControls,
     canRecordArrival,
     receivable,
@@ -75,12 +91,15 @@ export function PurchaseOrderDetailActions({
     const isReceivedOrCancelled = po.status === "RECEIVED" || po.status === "CANCELLED";
 
     const showPrimaryPrint = isReceivedOrCancelled;
-    const showDraftOrder = isDraft && canOrder;
+    // Flag off: "Terbitkan PO" needs `order` and `publish`; with `order` only, an access note replaces it (AC21, AC22).
+    const publishing = settingsReady && !approvalEnabled;
+    const showDraftOrder = isDraft && canOrder && (!publishing || canPublish);
+    const showPublishNote = isDraft && canOrder && publishing && !canPublish;
     const showDraftEdit = isDraft && canEdit;
     const showApprove = isPendingApproval && showApprovalControls;
     const showRequestCorrection = isPendingApproval && showApprovalControls;
     const showArrival = isOrderedOrPartiallyReceived && receivable && canRecordArrival;
-    const showAmend = isOrderedOrPartiallyReceived && canOrder;
+    const showAmend = isOrderedOrPartiallyReceived && canAmend;
 
     const showMorePrint = !showPrimaryPrint;
     const showMoreCharges = isDraft && canEdit;
@@ -93,10 +112,19 @@ export function PurchaseOrderDetailActions({
     return (
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
             {showDraftOrder && (
-                <Button size="sm" onClick={onOrder}>
+                <Button size="sm" disabled={!settingsReady} onClick={onOrder}>
                     <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                    Ajukan Persetujuan
+                    {publishing ? "Terbitkan PO" : "Ajukan Persetujuan"}
                 </Button>
+            )}
+            {showPublishNote && <p className="text-xs text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
+            {showDraftOrder && settingsError && !settingsReady && (
+                <>
+                    <p role="alert" className="text-xs text-destructive">Gagal memuat pengaturan PO</p>
+                    <Button size="sm" variant="outline" onClick={onRetrySettings}>
+                        Coba lagi
+                    </Button>
+                </>
             )}
             {showDraftEdit && (
                 <Button size="sm" variant="outline" onClick={() => onOpenEditor("general")}>

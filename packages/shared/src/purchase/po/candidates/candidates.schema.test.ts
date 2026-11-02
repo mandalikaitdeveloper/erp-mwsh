@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  PurchaseRmCandidateBulkApproveCode,
+  PurchaseRmCandidateBulkApproveCodeEnumSchema,
+  RequestPurchaseRmCandidateBulkApproveSchema,
+  ResponsePurchaseRmCandidateBulkApproveSchema,
   ParamPurchaseRmCandidateSchema,
   QueryPurchaseRmCandidateSchema,
   RequestPurchaseRmCandidateApproveSchema,
@@ -178,5 +182,63 @@ describe("canonical purchase RM candidate contract", () => {
     expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ month: 8, year: 2026, quantity: null, expected_version: 1 }).success).toBe(true);
     expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ month: 8, year: 2026, quantity: 1.234, expected_version: 0 }).success).toBe(false);
     expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ month: 8, year: 2026, quantity: 1, expected_version: 0, extra: true }).success).toBe(false);
+  });
+});
+
+describe("wo-single-approval: bulk WO approve (BR2, AB2)", () => {
+  const row = (work_order_id: number) => ({ work_order_id, expected_version: 1 });
+
+  test("accepts 1 to 100 rows and rejects 0 or 101", () => {
+    expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({ rows: [row(1)] }).success).toBe(true);
+    expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({
+      rows: Array.from({ length: 100 }, (_, index) => row(index + 1)),
+    }).success).toBe(true);
+    expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({ rows: [] }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({
+      rows: Array.from({ length: 101 }, (_, index) => row(index + 1)),
+    }).success).toBe(false);
+  });
+
+  test("rejects a duplicate work_order_id at the row path", () => {
+    const result = RequestPurchaseRmCandidateBulkApproveSchema.safeParse({ rows: [row(5), row(6), row(5)] });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["rows", 2, "work_order_id"]);
+  });
+
+  test("is strict: month and year come from the WO row, not the request", () => {
+    expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({ rows: [{ ...row(1), month: 8 }] }).success).toBe(false);
+    expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({ rows: [row(1)], month: 8 }).success).toBe(false);
+  });
+
+  test("code enum holds the four api.md codes", () => {
+    expect(PurchaseRmCandidateBulkApproveCode).toEqual(["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT"]);
+    expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("CONFLICT").success).toBe(false);
+  });
+
+  test("parses a partial result in request order", () => {
+    const parsed = ResponsePurchaseRmCandidateBulkApproveSchema.parse({
+      approved_count: 1,
+      failed_count: 1,
+      results: [
+        {
+          work_order_id: 1, status: "APPROVED", code: null, message: null,
+          work_order: { id: 1, version: 2, status: "APPROVED", quantity: 10, approved_by: "planner@test.local", approved_at: "2026-10-28T08:00:00.000Z" },
+        },
+        { work_order_id: 2, status: "FAILED", code: "NOT_DRAFT", message: "Work Order harus DRAFT untuk di-approve", work_order: null },
+      ],
+    });
+    expect(parsed.results.map((result) => result.status)).toEqual(["APPROVED", "FAILED"]);
+  });
+
+  test("rejects a failed row without a code or an approved row with a code", () => {
+    const approved = {
+      work_order_id: 1, status: "APPROVED", code: null, message: null,
+      work_order: { id: 1, version: 2, status: "APPROVED", quantity: 10, approved_by: null, approved_at: null },
+    };
+    const failed = { work_order_id: 2, status: "FAILED", code: "NOT_FOUND", message: "Work Order tidak ditemukan", work_order: null };
+    const parse = (result: object) => ResponsePurchaseRmCandidateBulkApproveSchema.safeParse({ approved_count: 0, failed_count: 1, results: [result] }).success;
+    expect(parse({ ...failed, code: null })).toBe(false);
+    expect(parse({ ...approved, code: "NOT_FOUND" })).toBe(false);
+    expect(parse({ ...approved, work_order: null })).toBe(false);
   });
 });

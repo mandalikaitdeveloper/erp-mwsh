@@ -7,7 +7,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { GetPagination } from "../../lib/utils/pagination.js";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
-import { assertCurrentTestEnvironment, isLocalTestDatabaseUrl } from "../test-environment.js";
+import { assertCurrentTestEnvironment, isMigrationTestDatabaseUrl } from "../test-environment.js";
 
 // bun test src/test/migration/purchase-index-plans.test.ts
 // Accept .env.test locally and the disposable database in CI; all fixture DDL
@@ -16,11 +16,7 @@ import { assertCurrentTestEnvironment, isLocalTestDatabaseUrl } from "../test-en
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("Explicit disposable DATABASE_URL required");
 const url = new URL(databaseUrl);
-const ciDatabase = url.hostname === "127.0.0.1" && url.port === "55439"
-  && url.pathname === "/purchase_hardening_test" && url.username === "purchase_test" && !url.search;
-const localDatabase = isLocalTestDatabaseUrl(url);
-if (!['postgres:', 'postgresql:'].includes(url.protocol)
-  || (!ciDatabase && !localDatabase) || url.hash) {
+if (!isMigrationTestDatabaseUrl(url)) {
   throw new Error("Refusing migration test: require a local _test database or the CI purchase_hardening_test database");
 }
 await assertCurrentTestEnvironment(true);
@@ -135,8 +131,11 @@ async function actualPoList(query: QueryPurchaseOrderDTO, legacy = false,
     // The first hydration statement after rows/total; renamed from `aggregates` in d510ebea.
     && statement.getDeclarations().some((declaration) => declaration.getName() === "coverageRows"));
   if (stop < 0) throw new Error("list hydration boundary changed");
-  const helpers = ["PURCHASE_ORDER_PERMISSIONS", "purchaseOrderCategoriesForAction", "supplierCategoryWhere"]
-    .map((name) => `const ${file.getVariableDeclarationOrThrow(name).getText()};`)
+  // The three helpers moved to internal/purchase-order.shared.ts in 18e150a7; po.service imports them.
+  const shared = new Project({ useInMemoryFileSystem: true }).createSourceFile("shared.ts",
+    await Bun.file(new URL("../../modules/application/purchase/internal/purchase-order.shared.ts", import.meta.url)).text());
+  const helpers = ["PURCHASE_ORDER_PERMISSIONS", "purchaseOrderCategoriesForAction", "supplierCategoryFilter", "supplierCategoryWhere"]
+    .map((name) => `const ${shared.getVariableDeclarationOrThrow(name).getText()};`)
     // The list filter moved to a function declaration in d510ebea.
     .concat(file.getFunctionOrThrow("buildPurchaseOrderListWhere").getText()).join("\n");
   // Baseline oracle: original Prisma OR, with the SAME current filter/order

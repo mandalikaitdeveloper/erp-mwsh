@@ -1,11 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { buildPurchaseOrder } from "../fixtures";
+import { buildPurchaseOrder, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
 
 const mockPo: ResponsePurchaseOrderDTO = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: "PO-202609-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier Aroma" },
@@ -141,6 +142,33 @@ describe("po-print (Purchase Order document print)", () => {
         const html = getHtml();
         restore();
         expect(html).toContain("$0,0035");
+    });
+
+    test("prints manual_reason from item_extras matched by item slug, HTML-escaped (AC30)", () => {
+        const { getHtml, restore } = mockPopup();
+        printPurchaseOrder({
+            ...mockPo,
+            item_extras: {
+                "item-1": { manual_reason: "Stok <b>aman</b> & \"tambah\"", wo_open_qty: null },
+                "other-item": { manual_reason: "Alasan baris lain", wo_open_qty: null },
+            },
+        });
+        const html = getHtml();
+        restore();
+        expect(html).toContain("Alasan: Stok &lt;b&gt;aman&lt;/b&gt; &amp; &quot;tambah&quot;");
+        expect(html).not.toContain("<b>aman</b>");
+        expect(html).not.toContain("Alasan baris lain");
+    });
+
+    test("prints no reason line when item_extras is missing or the reason is null", () => {
+        const { getHtml, restore } = mockPopup();
+        printPurchaseOrder({ ...mockPo, item_extras: { "item-1": { manual_reason: null, wo_open_qty: 5 } } });
+        const withNull = getHtml();
+        printPurchaseOrder({ ...mockPo, item_extras: null });
+        const withoutExtras = getHtml();
+        restore();
+        expect(withNull).not.toContain("Alasan:");
+        expect(withoutExtras).not.toContain("Alasan:");
     });
 
     test("omits the IDR column for an IDR-denominated PO", () => {

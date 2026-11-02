@@ -3,7 +3,7 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as poService from "./po.service.js";
-import { RequestPurchaseOrderSchema } from "./po.schema.js";
+import { RequestPurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "./po.schema.js";
 import { z } from "zod";
 import type {
     ParamPurchaseOrderDTO,
@@ -37,7 +37,7 @@ export const detailHandler = async (c: PurchaseContext) => {
 };
 
 export const createDraftHandler = async (c: PurchaseContext) => {
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">>(c, "json");
     const actor = c.get("user");
     const data = await poService.createDraft(body, actor, undefined, actor.email);
     await logActivity(c, "CREATE", `Purchase Order draft dibuat ${data.slug}`);
@@ -46,7 +46,7 @@ export const createDraftHandler = async (c: PurchaseContext) => {
 
 export const replaceDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items" | "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "destination_warehouse_slug" | "po_date" | "items" | "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">>(c, "json");
     const actor = c.get("user");
     const data = await poService.replaceDraft(slug, body, actor, undefined, actor.email);
     await logActivity(c, "UPDATE", `Purchase Order draft diganti ${slug}`);
@@ -55,7 +55,7 @@ export const replaceDraftHandler = async (c: PurchaseContext) => {
 
 export const updateDraftFinancialsHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">> & Pick<z.output<typeof RequestPurchaseOrderSchema>, "charges" | "payment_terms">>(c, "json");
+    const body = getValidated<z.output<typeof RequestPurchaseOrderFinancialsSchema>>(c, "json");
     const actor = c.get("user");
     const data = await poService.updateDraftFinancials(slug, body, actor, actor.email);
     await logActivity(c, "UPDATE", `Biaya/termin Purchase Order draft diubah ${slug}`);

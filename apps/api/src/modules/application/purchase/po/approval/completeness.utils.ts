@@ -1,0 +1,58 @@
+import { Prisma } from "@prisma/client";
+
+// The PO completeness gate (README BR5, BR6, BR10; flow.md → Completeness gate). Pure: the caller
+// reads every input inside its transaction, after the lock step, and passes the values here.
+
+export type CompletenessItem = {
+    slug: string;
+    rmActive: boolean;
+    orderedQty: Prisma.Decimal;
+    unitPrice: Prisma.Decimal;
+    // Master price of the supplier for this RM; undefined when no comparable master price exists.
+    masterPrice: Prisma.Decimal | undefined;
+    overrideReason: string | null;
+    manualReason: string | null;
+    // Σ over the line's WOs of (WO quantity − reserved by other active POs); null without allocation.
+    woOpenQty: Prisma.Decimal | null;
+};
+
+export type CompletenessInput = {
+    supplierActive: boolean;
+    // MISSING: not set. INVALID: in trash or without a destination kind.
+    destinationWarehouse: "OK" | "MISSING" | "INVALID";
+    expectedDeliveryDate: Date | null;
+    exchangeRate: Prisma.Decimal;
+    supplierPayable: Prisma.Decimal;
+    termAmounts: readonly Prisma.Decimal[];
+    chargeTreatments: readonly string[];
+    noAdditionalCharges: boolean;
+    vatExempt: boolean;
+    items: readonly CompletenessItem[];
+};
+
+const hasText = (value: string | null): boolean => value !== null && value.trim().length > 0;
+
+/** Returns the missing field keys, in a fixed order; an empty list means the PO is complete. */
+export function findMissingFields(input: CompletenessInput): string[] {
+    const missing: string[] = [];
+    if (!input.supplierActive) missing.push("supplier");
+    if (input.items.length === 0 || input.items.some((item) => item.orderedQty.lte(0) || item.unitPrice.lte(0))) missing.push("items");
+    for (const item of input.items) {
+        if (!item.rmActive) missing.push(`items[${item.slug}].rm`);
+        if (item.woOpenQty !== null && !item.orderedQty.equals(item.woOpenQty) && !hasText(item.manualReason)) {
+            missing.push(`items[${item.slug}].manual_reason`);
+        }
+        if ((item.masterPrice === undefined || !item.unitPrice.equals(item.masterPrice)) && !hasText(item.overrideReason)) {
+            missing.push(`items[${item.slug}].override_reason`);
+        }
+    }
+    // Same bounds as assertPurchaseExchangeRate; a missing master snapshot is not a gap.
+    if (input.exchangeRate.lte(0) || input.exchangeRate.gt(1_000_000)) missing.push("exchange_rate");
+    if (input.destinationWarehouse !== "OK") missing.push("destination_warehouse");
+    if (input.expectedDeliveryDate === null) missing.push("expected_delivery_date");
+    const termsTotal = input.termAmounts.reduce((sum, amount) => sum.plus(amount), new Prisma.Decimal(0));
+    if (input.termAmounts.length === 0 || !termsTotal.equals(input.supplierPayable)) missing.push("payment_terms");
+    if (input.chargeTreatments.length === 0 && !input.noAdditionalCharges) missing.push("charges");
+    if (!input.chargeTreatments.includes("INPUT_VAT") && !input.vatExempt) missing.push("vat");
+    return missing;
+}

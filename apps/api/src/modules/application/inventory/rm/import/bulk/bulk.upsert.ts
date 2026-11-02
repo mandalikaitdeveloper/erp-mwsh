@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
 import { ForbiddenError } from "../../../../../../lib/errors.js";
+import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../../lib/locks.js";
 import type { ImportMode, RMImportPreviewRow } from "../import.schema.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
@@ -86,6 +87,9 @@ export async function bulkUpsertRawMaterials(
     const supplierIds = [...new Set(
         chunk.map((r) => (r.supplier != null ? supplierMap[r.supplier] : undefined)).filter((id): id is number => id != null),
     )];
+    // BR18: the first statement of the worker chunk transaction (rm-import.worker.ts calls this
+    // function first in it). A chunk with a supplier rewrites the preferred link.
+    if (supplierIds.length > 0) await takeDomainLock(db, SUPPLIER_CATEGORY);
     await lockSuppliers(db, supplierIds);
 
     const phaseUExisting = mode === "update" && slugRows.length > 0

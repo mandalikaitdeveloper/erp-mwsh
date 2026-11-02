@@ -7,6 +7,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { PurchaseOrderListTable } from "@/features/purchase/po/components/po-list-table";
 import { PurchaseOrderListCard } from "@/features/purchase/po/components/po-list-card";
 import { detail } from "@/features/purchase/po/po.service";
+import { WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 vi.mock("@/features/purchase/po/po.service", () => ({ detail: vi.fn() }));
 
@@ -18,6 +19,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
 
 const basePo = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },

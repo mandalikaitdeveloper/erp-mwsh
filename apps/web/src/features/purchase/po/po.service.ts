@@ -30,6 +30,8 @@ import type {
 } from "@erp/shared/purchase/approval/approval.schema";
 import { ResponsePurchaseOrderApprovalPreviewSchema } from "@erp/shared/purchase/approval/approval.schema";
 
+import { ResponsePurchaseSettingsSchema, type ResponsePurchaseSettingsDTO } from "@erp/shared/purchase/po/settings.schema";
+
 const BASE = "/purchase/po";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
@@ -113,6 +115,10 @@ export const listApprovals = (
         ...response,
         items: ResponsePurchaseOrderSchema.array().parse(response.items),
     }));
+
+export const getPurchaseSettings = (): Promise<ResponsePurchaseSettingsDTO> =>
+    apiFetch<ResponsePurchaseSettingsDTO>(`${BASE}/settings`)
+        .then((response) => ResponsePurchaseSettingsSchema.parse(response));
 
 export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`)

@@ -11,13 +11,18 @@ import {
   SupplierCurrency,
 } from "../../enums.js";
 
+// One key per dialog open (BR13). Required since T18: the web sends it on every submit and approve (plan N7).
+const DecisionIdempotencyKeySchema = z.uuid("Idempotency key harus UUID");
+
 export const RequestPurchaseOrderSubmitSchema = z.object({
   expected_version: z.number().int().positive(),
+  idempotency_key: DecisionIdempotencyKeySchema,
 }).strict();
 export type RequestPurchaseOrderSubmitDTO = z.input<typeof RequestPurchaseOrderSubmitSchema>;
 
 export const RequestPurchaseOrderApproveSchema = z.object({
   expected_version: z.number().int().positive(),
+  idempotency_key: DecisionIdempotencyKeySchema,
   // Ignored since approve locks the draft rate (2026-10-23); kept optional so an open tab of the
   // previous web build, which still sends it, is not rejected by .strict().
   expected_exchange_rate_history_id: z.string().min(1).nullable().optional(),

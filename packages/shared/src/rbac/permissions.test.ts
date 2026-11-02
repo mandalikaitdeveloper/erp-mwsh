@@ -2,6 +2,20 @@ import { test, expect } from "bun:test";
 import { PERMISSIONS, getAllPermissions, isValidPermissionKey, getAllPermissionKeys } from "./permissions.ts";
 import { missingPurchaseCapabilityPermissions, purchaseSupplierReadPermission } from "./purchase-capabilities.ts";
 
+test("wo-single-approval: amend and publish keys per category; order no longer covers amend (BR7, BR16)", () => {
+  const all = getAllPermissions();
+  const description = (key: string) => all.find((permission) => permission.key === key)?.description;
+  for (const [category, leaf] of [["fragrance", "fragrance"], ["import", "import"], ["local", "local"]] as const) {
+    const amend = PERMISSIONS.purchase[`${leaf}Amend`];
+    const publish = PERMISSIONS.purchase[`${leaf}Publish`];
+    expect(amend).toBe(`purchase:po:${category}:amend`);
+    expect(publish).toBe(`purchase:po:${category}:publish`);
+    expect(description(amend)).toBe(`Ubah PO terbit ${category}`);
+    expect(description(publish)).toBe(`Terbitkan PO tanpa approval ${category}`);
+    expect(description(`purchase:po:${category}:order`)).toBe(`Order dan cancel Purchase Order ${category}`);
+  }
+});
+
 test("getAllPermissions returns every catalog entry with key/description/module", () => {
   const all = getAllPermissions();
   expect(all.length).toBeGreaterThan(0);
@@ -49,7 +63,7 @@ test("registry has only category-scoped PO lifecycle permissions", () => {
   expect(PERMISSIONS.purchase.localApprove).toBe("purchase:po:local:approve");
   expect(PERMISSIONS.purchase.fragranceCandidateApprove).toBe("purchase:po:fragrance:candidate-approve");
   expect(PERMISSIONS.purchase.localCandidateCorrection).toBe("purchase:po:local:candidate-correction");
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(33);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(39);
 
   for (const legacy of [
     "purchase:po:read",
@@ -301,7 +315,7 @@ test("registers QC Incoming, Goods Issue, and handover permissions", () => {
 
 test("QC permissions do not replace the Purchase category boundary", () => {
   // Access to PO references still needs purchase:po:<category>:read/receive/reverse.
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(33);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(39);
   expect(getAllPermissionKeys().filter((key) => key.startsWith("qc:")).some((key) => /fragrance|import|local/.test(key))).toBe(false);
   expect(isValidPermissionKey("qc:incoming:approve")).toBe(false);
   expect(isValidPermissionKey("qc:read")).toBe(false);

@@ -6,6 +6,7 @@ import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-c
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
 import { generateRMSlug, syncSuppliers } from "../shared/rm-write.shared.js";
+import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../lib/locks.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
@@ -139,6 +140,8 @@ export const detail = async (slug: string, access: SupplierReadAccess = unrestri
 export const create = async (data: RequestRMDTO, actorEmail: string, access: SupplierReadAccess = unrestrictedSupplierAccess): Promise<ResponseRMDTO> => {
     try {
         const rm = await prisma.$transaction(async (tx) => {
+            // BR18: the supplier list sets the preferred link, so it serializes with bulk WO approval first.
+            if (data.suppliers?.length) await takeDomainLock(tx, SUPPLIER_CATEGORY);
             await assertFragranceMaterialWrite(tx, undefined, data.suppliers, access);
             const slug     = await generateRMSlug(tx, data.name);
             const unitId   = (await getOrCreateUnit(tx, data.unit)).id;
@@ -192,6 +195,8 @@ export const update = async (
 ): Promise<ResponseRMDTO> => {
     try {
         const rm = await prisma.$transaction(async (tx) => {
+            // BR18: before the RM row lock, so the global order stays advisory lock → rows.
+            if (data.suppliers !== undefined) await takeDomainLock(tx, SUPPLIER_CATEGORY);
             const existing = await tx.rawMaterial.findFirst({ where: { slug, deleted_at: null } });
             if (!existing) throw new NotFoundError("Raw material tidak ditemukan");
             await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE id = ${existing.id} FOR UPDATE`;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useActionPurchaseOrder, usePurchaseOrderApprovalPreview } from "../../use.po";
+import { useActionPurchaseOrder, useDecisionIdempotencyKey, usePurchaseOrderApprovalPreview } from "../../use.po";
 import { getPreviousOutcomes } from "../../po-corrections";
 import { PoCorrectionOutcomes } from "../po-correction-outcomes";
 import { PoConflictNotice } from "../form/po-conflict-notice";
@@ -47,11 +47,14 @@ export function ApproveDialog({
         if (open) setErrorMessage(null);
     }, [open, po.slug, po.version]);
 
+    const decisionKey = useDecisionIdempotencyKey(open);
+
     const submit = () => {
         approve.mutate(
-            { slug: po.slug, body: { expected_version: currentVersion } },
+            { slug: po.slug, body: { expected_version: currentVersion, idempotency_key: decisionKey.keyFor(`${po.slug}:${currentVersion}`) } },
             {
                 onSuccess: (data) => {
+                    decisionKey.reset();
                     onOpenChange(false);
                     notify({
                         title: "PO Disetujui",

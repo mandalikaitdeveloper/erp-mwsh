@@ -13,7 +13,9 @@ const client = new Client({ connectionString: env.DATABASE_URL });
 const UNIQUE_VIOLATION = "23505";
 const FK_VIOLATION = "23503";
 const CHECK_VIOLATION = "23514";
-const RESTRICT_VIOLATION = "23001";
+// An ON DELETE RESTRICT block reports 23001 from PostgreSQL 17 and 23503 before it (CI runs 16).
+// The catalog check in the RESTRICT test proves the action itself on every version.
+const RESTRICT_VIOLATIONS: readonly (string | null)[] = ["23001", FK_VIOLATION];
 const HASH = "a".repeat(64);
 
 const QC_TABLES = [
@@ -452,9 +454,14 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
   });
 
   test("QC rows block the delete of a referenced PO, receipt item, lot, or warehouse (ON DELETE RESTRICT)", async () => {
-    expect(await sqlState(`DELETE FROM "purchase_receipt_items" WHERE id = 'qcmig-ri-a1'`)).toBe(RESTRICT_VIOLATION);
-    expect(await sqlState(`DELETE FROM "purchase_orders" WHERE id = 'qcmig-po-a'`)).toBe(RESTRICT_VIOLATION);
-    expect(await sqlState(`DELETE FROM "warehouses" WHERE id = 'qcmig-wh-qc'`)).toBe(RESTRICT_VIOLATION);
-    expect(await sqlState(`DELETE FROM "qc_lots" WHERE id = '${LOT_A1}'`)).toBe(RESTRICT_VIOLATION);
+    expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "purchase_receipt_items" WHERE id = 'qcmig-ri-a1'`));
+    expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "purchase_orders" WHERE id = 'qcmig-po-a'`));
+    expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "warehouses" WHERE id = 'qcmig-wh-qc'`));
+    expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "qc_lots" WHERE id = '${LOT_A1}'`));
+    // 23503 alone would also match NO ACTION: the catalog proves RESTRICT on every QC foreign key to these tables.
+    const actions = await client.query<{ action: string }>(`SELECT DISTINCT c.confdeltype::text AS action FROM pg_constraint c
+      WHERE c.contype = 'f' AND c.conrelid::regclass::text LIKE 'qc\\_%'
+        AND c.confrelid::regclass::text IN ('purchase_receipt_items', 'purchase_orders', 'warehouses', 'qc_lots')`);
+    expect(actions.rows.map((row) => row.action)).toEqual(["r"]);
   });
 });

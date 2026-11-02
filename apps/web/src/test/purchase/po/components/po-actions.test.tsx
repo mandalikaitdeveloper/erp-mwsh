@@ -15,6 +15,7 @@ globalThis.ResizeObserver = ResizeObserverMock;
 // cmdk scrolls its active option; jsdom does not implement element scrolling.
 HTMLElement.prototype.scrollIntoView = vi.fn();
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const orderMock = vi.fn();
 const amendMock = vi.fn();
 const cancelMock = vi.fn();
@@ -34,15 +35,18 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     amendPurchaseOrder: (...args: unknown[]) => amendMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
+    getPurchaseSettings: () => Promise.resolve({ po_approval_enabled: true }),
 }));
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
     getRates: (...args: unknown[]) => getRatesMock(...args),
 }));
-vi.mock("@/features/master/charge-category/charge-category.service", () => ({
-    list: () => Promise.resolve({ items: [
-        { id: 1, slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER", default_charge_type: null, default_percent_value: null, is_active: true, is_system: true, created_at: new Date(), updated_at: new Date() },
-    ], total: 1, page: 1, take: 500, query: {} }),
-}));
+// FQ03 (CODE fe r2 F4): mock the feature hook, not the service below it.
+vi.mock("@/features/master/charge-category/use.charge-category-picker", async () => {
+    const { chargeCategorySelectorFake } = await import("../fixtures");
+    return { useChargeCategorySelector: chargeCategorySelectorFake([
+        { slug: "legacy-other", name: "Biaya lain (legacy)", treatment: "LANDED_COST", billed_by: "SUPPLIER" },
+    ]) };
+});
 const setAtomMock = vi.fn();
 vi.mock("jotai", async () => {
     const actual = await vi.importActual<typeof import("jotai")>("jotai");
@@ -53,6 +57,7 @@ import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-d
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { AmendDrawer } from "@/features/purchase/po/components/actions/amend-drawer";
 import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
+import { WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -77,6 +82,7 @@ async function selectAmendDate(label: string, date: string) {
 }
 
 const po: ResponsePurchaseOrderDTO = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -133,6 +139,15 @@ const po: ResponsePurchaseOrderDTO = {
 
 type AmendPurchaseOrderPayload = RequestPurchaseOrderAmendDTO;
 
+// A complete DRAFT at version 3 with a destination warehouse, as the submit dialog receives it from the detail.
+const submittable: ResponsePurchaseOrderDTO = {
+    ...po,
+    status: "DRAFT",
+    version: 3,
+    destination_warehouse: { slug: "wh-rm", name: "Gudang RM" },
+    completeness_missing: [],
+};
+
 describe("PO lifecycle dialogs", () => {
     const open = true;
     const setOpen = vi.fn();
@@ -148,11 +163,11 @@ describe("PO lifecycle dialogs", () => {
 
     test("order dialog submits expected_version", async () => {
         orderMock.mockResolvedValue({ slug: "po-a" });
-        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
+        render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
-            { expected_version: 3 },
+            { expected_version: 3, idempotency_key: expect.stringMatching(UUID_PATTERN) },
         ));
         expect(setOpen).toHaveBeenCalledWith(false);
     });
@@ -161,9 +176,9 @@ describe("PO lifecycle dialogs", () => {
         const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
         orderMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
         detailMock.mockResolvedValue({ ...po, version: 4 });
-        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         expect(screen.getByRole("button", { name: "Muat Ulang Data" })).toBeDefined();
         expect(setOpen).not.toHaveBeenCalledWith(false);
@@ -171,7 +186,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalled());
         fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
-        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4 }));
+        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4, idempotency_key: expect.stringMatching(UUID_PATTERN) }));
     });
 
     test("order reload disables both actions while latest data is loading", async () => {
@@ -179,9 +194,9 @@ describe("PO lifecycle dialogs", () => {
         const latest = deferred<ResponsePurchaseOrderDTO>();
         orderMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
-        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
         expect(await screen.findByRole("alert")).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
 
@@ -197,9 +212,9 @@ describe("PO lifecycle dialogs", () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
         orderMock.mockRejectedValueOnce(conflict);
         detailMock.mockReturnValue(latest.promise);
-        const { unmount } = render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        const { unmount } = render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         unmount();
         latest.resolve({ ...po, version: 4 });
@@ -211,9 +226,9 @@ describe("PO lifecycle dialogs", () => {
 
     test("order 422 shows buyer feedback without stale recovery UI", async () => {
         orderMock.mockRejectedValueOnce(Object.assign(new Error("PO belum lengkap"), { status: 422 }));
-        render(<SubmitDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} destinationWarehouseSlug="wh-rm" />, { wrapper });
+        render(<SubmitDialog open={open} onOpenChange={setOpen} po={submittable} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ajukan approval" }));
         expect((await screen.findByRole("alert")).textContent).toMatch(/po belum lengkap/i);
         expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
     });

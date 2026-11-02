@@ -1,4 +1,6 @@
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { BulkApproveCandidate } from "@/features/purchase/po/candidates/candidates.bulk";
 
 const rmQuantityFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 
@@ -60,4 +62,19 @@ export function workOrderReviewState(row: Pick<ResponseForecastRmDTO, "work_orde
     if (row.work_order_status === "APPROVED") return "approved";
     if (row.recommendation_correction?.quantity != null) return "correction";
     return row.work_order_status === "DRAFT" ? "pending" : "none";
+}
+
+/**
+ * Recommendation row that may join a bulk Work Order approve: status Pending (DRAFT, no open correction)
+ * and a purchase category (AC24). The version comes from the row, so a stale tab fails per row (STALE_RM_WORK_ORDER).
+ */
+export function recommendationBulkCandidate(
+    row: Pick<ResponseForecastRmDTO, "rm_slug" | "work_order_status" | "work_order_id" | "work_order_version" | "recommendation_correction"> & {
+        planning?: { purchase_category?: PurchaseOrderCategoryDTO | null } | null;
+    },
+): BulkApproveCandidate | null {
+    const category = row.planning?.purchase_category ?? null;
+    if (workOrderReviewState(row) !== "pending" || category === null) return null;
+    if (row.work_order_id == null || row.work_order_version == null) return null;
+    return { key: row.rm_slug, workOrderId: row.work_order_id, version: row.work_order_version, category };
 }

@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { PermissionKey } from "@/shared/permissions";
+
+const held = vi.hoisted(() => ({ keys: new Set<string>() }));
+
+// FQ03 (CODE branch w8 F1): a component test mocks the feature hook module, not the service below it. The key
+// lifecycle (FS10, AC18) and the 422 gate (BR5) run the real hooks in submit-dialog.integration.test.tsx.
+type HookSettings = { poApprovalEnabled: boolean; isReady: boolean; isLoading: boolean; isError: boolean; refetch: () => unknown };
+const hookState = vi.hoisted(() => ({
+    settings: { poApprovalEnabled: true, isReady: true, isLoading: false, isError: false, refetch: () => undefined } as HookSettings,
+    mutate: (..._args: unknown[]): unknown => undefined,
+    keyFor: (payload: string): string => `key:${payload}`,
+}));
+vi.mock("@/features/purchase/po/use.po", () => ({
+    useActionPurchaseOrder: () => ({
+        submit: { mutate: (...args: unknown[]) => hookState.mutate(...args), isPending: false },
+        refreshAfterConflict: () => Promise.resolve(undefined),
+    }),
+    usePurchaseSettings: () => hookState.settings,
+    useDecisionIdempotencyKey: () => ({ keyFor: (payload: string) => hookState.keyFor(payload), reset: () => undefined }),
+}));
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (key: PermissionKey) => held.keys.has(key);
+    return { usePermissions: () => ({ has, hasAny: (keys: PermissionKey[]) => keys.some(has), hasAll: (keys: PermissionKey[]) => keys.every(has) }) };
+});
+vi.mock("jotai", async () => {
+    const actual = await vi.importActual<typeof import("jotai")>("jotai");
+    return { ...actual, useSetAtom: () => vi.fn() };
+});
+
+import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
+import { buildPurchaseOrder } from "../fixtures";
+
+const draft = (patch: Record<string, unknown> = {}) => ({
+    ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 10, price: 5 }] }),
+    destination_warehouse: { slug: "wh-rm", name: "Gudang RM" },
+    completeness_missing: [],
+    ...patch,
+});
+
+const settings = (patch: Partial<HookSettings> = {}): HookSettings =>
+    ({ poApprovalEnabled: false, isReady: true, isLoading: false, isError: false, refetch: () => undefined, ...patch });
+
+function renderDialog(po = draft()) {
+    return render(<SubmitDialog open onOpenChange={vi.fn()} po={po} />);
+}
+
+beforeEach(() => {
+    held.keys = new Set(["purchase:po:local:order", "purchase:po:local:publish"]);
+    hookState.settings = settings();
+    hookState.mutate = () => undefined;
+    hookState.keyFor = (payload) => `key:${payload}`;
+});
+
+describe("SubmitDialog checklist (AC10)", () => {
+    test("shows each base row and disables 'Terbitkan PO' while an item is missing", () => {
+        renderDialog(draft({ completeness_missing: ["expected_delivery_date", "vat"] }));
+        expect(screen.getByRole("button", { name: "Terbitkan PO" }).hasAttribute("disabled")).toBe(true);
+        for (const label of ["Supplier dan item", "Gudang tujuan", "Tanggal kirim", "Termin pembayaran", "Biaya tambahan", "PPN"]) {
+            expect(screen.getByText(label)).toBeDefined();
+        }
+        expect(screen.getByTestId("checklist-Tanggal kirim").getAttribute("data-done")).toBe("false");
+        expect(screen.getByTestId("checklist-PPN").getAttribute("data-done")).toBe("false");
+        expect(screen.getByTestId("checklist-Gudang tujuan").getAttribute("data-done")).toBe("true");
+    });
+
+    test("a complete PO enables the button", () => {
+        renderDialog();
+        expect(screen.getByRole("button", { name: "Terbitkan PO" }).hasAttribute("disabled")).toBe(false);
+    });
+
+    test("the checklist is UX only: a null completeness_missing leaves the server gate to decide", () => {
+        renderDialog(draft({ completeness_missing: null }));
+        expect(screen.getByRole("button", { name: "Terbitkan PO" }).hasAttribute("disabled")).toBe(false);
+    });
+});
+
+describe("SubmitDialog flag and publish gating (AC22)", () => {
+    test("flag on: 'Ajukan Approval', and the publish key is not needed", () => {
+        hookState.settings = settings({ poApprovalEnabled: true });
+        held.keys = new Set(["purchase:po:local:order"]);
+        renderDialog();
+        expect(screen.getByRole("button", { name: "Ajukan approval" })).toBeDefined();
+        expect(screen.queryByText("Anda tidak punya akses menerbitkan PO")).toBeNull();
+    });
+
+    test("flag off with the publish key: 'Terbitkan PO' and the note about 'Ubah PO'", () => {
+        renderDialog();
+        expect(screen.getByRole("button", { name: "Terbitkan PO" })).toBeDefined();
+        expect(screen.getByText(/hanya dapat diubah oleh pengguna dengan akses "Ubah PO"/)).toBeDefined();
+    });
+
+    test("flag off without the publish key: the button is hidden and a note says why", () => {
+        held.keys = new Set(["purchase:po:local:order"]);
+        renderDialog();
+        expect(screen.getByText("Anda tidak punya akses menerbitkan PO")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
+    });
+
+    test("publishing calls the submit action with the slug, the version, and the key of the hook", () => {
+        const mutate = vi.fn();
+        hookState.mutate = mutate;
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
+        expect(mutate).toHaveBeenCalledTimes(1);
+        expect(mutate.mock.calls[0]?.[0]).toEqual({ slug: "po-new", body: { expected_version: 1, idempotency_key: "key:po-new:1" } });
+    });
+});
+
+describe("SubmitDialog needs the server mode (s2-F4)", () => {
+    test("while the settings load the fallback shows but submit is blocked", () => {
+        const mutate = vi.fn();
+        hookState.mutate = mutate;
+        hookState.settings = settings({ isReady: false, isLoading: true });
+        renderDialog();
+        const button = screen.getByRole("button", { name: "Memuat pengaturan..." });
+        expect(button.hasAttribute("disabled")).toBe(true);
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
+    test("a settings error blocks submit, shows a message, and retry reads the mode", () => {
+        const refetch = vi.fn();
+        hookState.settings = settings({ isReady: false, isError: true, refetch });
+        renderDialog();
+        expect(screen.getByRole("alert").textContent).toContain("Pengaturan PO gagal dimuat");
+        expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+});
