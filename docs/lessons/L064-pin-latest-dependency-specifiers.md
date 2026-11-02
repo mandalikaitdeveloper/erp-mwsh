@@ -23,6 +23,8 @@ Pin every dependency specifier in `package.json` to a version; never commit `lat
 
 - `grep -rn '"latest"' package.json apps/*/package.json packages/*/package.json` returns nothing.
 - On drift, run `bun install --frozen-lockfile`. Fix the specifier; do not discard the `bun.lock` change.
+- Take each pin from `git show origin/main:bun.lock`, not from the working lockfile. A `bun install` before
+  the pin resolves `latest` again; review r4 F2 caught `@types/bun` 1.4.3 → 1.4.4.
 - Fold target: `backend-verify` and `frontend-verify` dependency step.
 
 ## Evidence
