@@ -90,7 +90,7 @@ describe("HandoverReceiveDialog", () => {
         expect(handoverService.receive).toHaveBeenCalledTimes(1);
     });
 
-    it("finds and receives with an officer account that is not in the first 100 accounts", async () => {
+    it("finds and receives with an officer account that is not on the first page of accounts", async () => {
         permission.userRead = true;
         const account = (id: string, first: string, email: string) => ({
             id, email, status: "ACTIVE" as const, is_restricted: false,
@@ -98,7 +98,10 @@ describe("HandoverReceiveDialog", () => {
             profile: { first_name: first, last_name: null, photo: null, phone: null, whatsapp: null },
             created_at: new Date(), updated_at: new Date(),
         });
-        const firstPage = Array.from({ length: 100 }, (_, index) =>
+        // The claim is "an officer outside the first page is found by a search", not "100 options render":
+        // a short first page with total 101 proves it. 100 jsdom options cost about 1 s per role query and
+        // timed out under full-suite load (follow-up 2026-11-02).
+        const firstPage = Array.from({ length: 3 }, (_, index) =>
             account(`00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`, `Akun ${index + 1}`, `akun${index + 1}@example.com`));
         const officer = account("00000000-0000-4000-8000-000000000101", "Zed", "zed@example.com");
         vi.mocked(userService.list).mockImplementation(async (query) => (query?.search === "zed"
@@ -112,12 +115,10 @@ describe("HandoverReceiveDialog", () => {
 
         await waitFor(() => expect(screen.getByRole("combobox").hasAttribute("disabled")).toBe(false));
         fireEvent.click(screen.getByRole("combobox"));
-        await screen.findByRole("option", { name: /Akun 100/ });
+        await screen.findByRole("option", { name: /Akun 3/ });
         expect(screen.queryByRole("option", { name: /Zed/ })).toBeNull();
         fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "zed" } });
-        // A role query by name costs about 1 s over 100 options in jsdom, so a findByRole retry loop
-        // timed out while the previous page was still shown. Wait on the cheap option count first.
-        await waitFor(() => expect(screen.queryAllByRole("option")).toHaveLength(1), { timeout: 3000 });
+        await waitFor(() => expect(screen.queryAllByRole("option")).toHaveLength(1));
         fireEvent.click(screen.getByRole("option", { name: /Zed/ }));
         expect(userService.list).toHaveBeenLastCalledWith({ status: "ACTIVE", search: "zed", take: 100 });
         // The search is cleared when the list closes; the chosen officer stays on the trigger.

@@ -15,6 +15,7 @@ vi.mock("jotai", async () => {
 });
 
 import { RequestCorrectionDialog } from "@/features/purchase/po/components/actions/request-correction-dialog";
+import * as corrections from "@/features/purchase/po/po-corrections";
 import { buildPurchaseOrder } from "../fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -57,14 +58,19 @@ describe("RequestCorrectionDialog", () => {
         expect(requestCorrectionMock).not.toHaveBeenCalled();
     });
 
-    test("shows a visible message when more than 100 suggestions are entered", async () => {
-        render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(51)} />, { wrapper });
-        fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Banyak koreksi" } });
-        for (const toggle of screen.getAllByRole("button", { name: "Usulkan" })) fireEvent.click(toggle);
-        for (const input of screen.getAllByLabelText("Qty usulan")) fireEvent.change(input, { target: { value: "11" } });
-        for (const input of screen.getAllByLabelText(/^Harga usulan/)) fireEvent.change(input, { target: { value: "999" } });
-        fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
-        expect(await screen.findByText("Maksimal 100 usulan per pengajuan (saat ini 102)")).toBeDefined();
-        expect(requestCorrectionMock).not.toHaveBeenCalled();
-    }, 120_000); // 153 events over 51 rows is slow in jsdom under full-suite load
+    // A form error without a row (the 100 cap) must reach the user. The cap itself is logic and is
+    // proven in po-corrections.test.ts; driving 153 jsdom events here timed out under full-suite load.
+    test("shows a form error without a row as an alert and sends nothing", async () => {
+        const build = vi.spyOn(corrections, "buildCorrectionRequest").mockReturnValue({ errors: {}, formError: "Maksimal 100 usulan per pengajuan (saat ini 102)" });
+        try {
+            render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
+            fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Banyak koreksi" } });
+            fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+            expect((await screen.findByRole("alert")).textContent).toBe("Maksimal 100 usulan per pengajuan (saat ini 102)");
+            expect(build).toHaveBeenCalledTimes(1);
+            expect(requestCorrectionMock).not.toHaveBeenCalled();
+        } finally {
+            build.mockRestore();
+        }
+    });
 });
