@@ -1,6 +1,7 @@
 import { describe, test, expect } from "vitest";
 import { ApiClientError } from "@/lib/api";
 import {
+    answeredByChoice,
     buildSubmitChecklist,
     incompleteKeyMessage,
     incompleteKeyToFormPath,
@@ -99,5 +100,30 @@ describe("incompleteKeyMessage", () => {
         expect(incompleteKeyMessage("vat")).toBe("Pilih biaya PPN atau aktifkan Non-PPN");
         expect(incompleteKeyMessage("charges")).toBe("Tambah biaya atau aktifkan Tanpa biaya tambahan");
         expect(incompleteKeyMessage("something_new")).toBe("Data PO belum lengkap");
+    });
+});
+
+// Whole-branch fix-only round, w6b F1: the editor hides a message once the user's own choice answers its key.
+describe("answeredByChoice", () => {
+    const off = { noAdditionalCharges: false, vatExempt: false };
+
+    test("charges is answered by 'Tanpa biaya tambahan' or by any charge row", () => {
+        expect(answeredByChoice("charges", off, [])).toBe(false);
+        expect(answeredByChoice("charges", { ...off, noAdditionalCharges: true }, [])).toBe(true);
+        expect(answeredByChoice("charges", off, [{ treatment: null }])).toBe(true);
+    });
+
+    test("vat is answered by 'Non-PPN' or by an INPUT_VAT charge, not by another charge", () => {
+        expect(answeredByChoice("vat", off, [])).toBe(false);
+        expect(answeredByChoice("vat", { ...off, vatExempt: true }, [])).toBe(true);
+        expect(answeredByChoice("vat", off, [{ treatment: "INPUT_VAT" }])).toBe(true);
+        expect(answeredByChoice("vat", off, [{ treatment: "LANDED_COST" }])).toBe(false);
+    });
+
+    test("a key the editor cannot answer stays until the server answers", () => {
+        const all = { noAdditionalCharges: true, vatExempt: true };
+        for (const key of ["payment_terms", "expected_delivery_date", "brand_new_key"]) {
+            expect(answeredByChoice(key, all, [{ treatment: "INPUT_VAT" }])).toBe(false);
+        }
     });
 });

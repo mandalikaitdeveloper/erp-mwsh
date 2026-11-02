@@ -91,3 +91,17 @@ export function incompleteKeyMessage(key: string): string {
     const item = itemKey(key);
     return (item ? ITEM_MESSAGES[item.field] : MESSAGES[key]) ?? "Data PO belum lengkap";
 }
+
+/**
+ * True when the editor's own choices already answer a gate key that has no field of its own: `charges` by "Tanpa biaya
+ * tambahan" or any charge row, `vat` by "Non-PPN" or an INPUT_VAT charge. Any other key stays until the server answers.
+ */
+export function answeredByChoice(
+    key: string,
+    flags: { noAdditionalCharges: boolean; vatExempt: boolean },
+    charges: readonly { treatment?: string | null }[],
+): boolean {
+    if (key === "charges") return flags.noAdditionalCharges || charges.length > 0;
+    if (key === "vat") return flags.vatExempt || charges.some((charge) => charge.treatment === "INPUT_VAT");
+    return false;
+}

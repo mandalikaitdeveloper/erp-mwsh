@@ -25,7 +25,7 @@ import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form
 import { destinationWarehouseOptions, linesAllPaired } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
-import { incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
+import { answeredByChoice, incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
@@ -134,7 +134,9 @@ export function PurchaseOrderEditor({
     const queryClient = useQueryClient();
     const [conflict, setConflict] = useState(false);
     const [reloading, setReloading] = useState(false);
-    const [incompleteNotes, setIncompleteNotes] = useState<string[]>([]);
+    // Gate keys without a field of their own (vat, charges, unknown). The messages shown are these minus the keys the
+    // current choices already answer, derived at render so a switch clears its own message (whole-branch w6b F1).
+    const [incompleteKeys, setIncompleteKeys] = useState<string[]>([]);
     const reloadRequest = useRef(0);
     // Authoritative `expected_version` for the next mutation. Starts from the
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
@@ -180,6 +182,11 @@ export function PurchaseOrderEditor({
     const correctionSlice = { items: items.map((item) => ({ ...item })) };
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
+    const watchedNoCharges = useWatch({ control: form.control, name: "no_additional_charges" }) === true;
+    const watchedVatExempt = useWatch({ control: form.control, name: "vat_exempt" }) === true;
+    const incompleteNotes = [...new Set(incompleteKeys
+        .filter((key) => !answeredByChoice(key, { noAdditionalCharges: watchedNoCharges, vatExempt: watchedVatExempt }, watchedCharges))
+        .map(incompleteKeyMessage))];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const rateText = useWatch({ control: form.control, name: "exchange_rate" });
     const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
@@ -279,16 +286,16 @@ export function PurchaseOrderEditor({
             const path = incompleteKeyToFormPath(key, items);
             const formPath = path === null ? null : purchaseOrderFormPath(path);
             if (formPath) form.setError(formPath, { type: "server", message: incompleteKeyMessage(key) });
-            else withoutField.push(incompleteKeyMessage(key));
+            else withoutField.push(key);
         }
         // Keys without a field of their own (vat, charges, unknown) still reach the user as a form message (s1-F4).
-        setIncompleteNotes([...new Set(withoutField)]);
+        setIncompleteKeys([...new Set(withoutField)]);
     }, [form]);
     const missingKey = (initial?.completeness_missing ?? []).join("|");
     useEffect(() => {
         // The messages follow the server list: a reload that brings a complete PO empties it and clears them (w6b F1).
         if (missingKey) markIncomplete(missingKey.split("|"));
-        else setIncompleteNotes([]);
+        else setIncompleteKeys([]);
     }, [missingKey, markIncomplete]);
 
     useEffect(() => {

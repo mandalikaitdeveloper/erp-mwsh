@@ -118,6 +118,34 @@ describe("slug error mapping (AC35)", () => {
         expect(screen.queryByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeNull();
     });
 
+    // CODE branch whole-branch round 2, w6b F1: the user fixes the choice with the prop unchanged. The switch that answers a
+    // key clears that key's message and no other. "vat" is answered by "Non-PPN" and "charges" by "Tanpa biaya tambahan".
+    test("turning on the matching switch removes only the message of that key", async () => {
+        render(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["vat", "charges"] }} />, { wrapper });
+        expect(await screen.findByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
+        expect(screen.getByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
+
+        fireEvent.click(screen.getByRole("switch", { name: "Non-PPN" }));
+
+        await waitFor(() => expect(screen.queryByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeNull());
+        expect(screen.getByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
+
+        fireEvent.click(screen.getByRole("switch", { name: "Tanpa biaya tambahan" }));
+
+        await waitFor(() => expect(screen.queryByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeNull());
+    });
+
+    test("turning the switch off again brings the message back: the PO is incomplete again", async () => {
+        render(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["vat"] }} />, { wrapper });
+        expect(await screen.findByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
+        fireEvent.click(screen.getByRole("switch", { name: "Non-PPN" }));
+        await waitFor(() => expect(screen.queryByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeNull());
+
+        fireEvent.click(screen.getByRole("switch", { name: "Non-PPN" }));
+
+        expect(await screen.findByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
+    });
+
     test("a missing → still missing transition keeps only the remaining message", async () => {
         const { rerender } = render(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["vat", "charges"] }} />, { wrapper });
         expect(await screen.findByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
