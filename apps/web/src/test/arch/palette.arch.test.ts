@@ -24,9 +24,11 @@ function foregroundOnTint(classes: string): boolean {
         byVariant.set(variant, [...(byVariant.get(variant) ?? []), token.slice(cut + 1)]);
     }
     const base = byVariant.get("") ?? [];
-    const isBackground = (utility: string) => utility.startsWith("bg-");
-    const isText = (utility: string) => utility.startsWith("text-");
-    // A variant keeps the base background and text unless it sets its own (`hover:text-x` on a base tint).
+    // Color utilities only: `text-sm` or `bg-clip-text` set no color, so they do not replace an inherited one.
+    const SEMANTIC = "(?:primary|secondary|muted|accent|success|warning|info|destructive|background|foreground|card|popover|border|transparent|white|black|current|inherit)";
+    const isBackground = (utility: string) => new RegExp(`^bg-${SEMANTIC}(?:-foreground)?(?:\\/\\d+)?$`).test(utility);
+    const isText = (utility: string) => new RegExp(`^text-${SEMANTIC}(?:-foreground)?(?:\\/\\d+)?$`).test(utility);
+    // A variant keeps the base background and text color unless it sets its own (`hover:text-x` on a base tint).
     const effective = (variant: string, own: string[]) => variant === ""
         ? own
         : [...(own.some(isBackground) ? [] : base.filter(isBackground)), ...(own.some(isText) ? [] : base.filter(isText)), ...own];
@@ -89,5 +91,8 @@ describe("frontend palette contract", () => {
         expect(foregroundOnTint("bg-warning/10 text-warning hover:text-warning-foreground")).toBe(true);
         expect(foregroundOnTint("bg-warning hover:bg-warning/10 hover:text-warning")).toBe(false);
         expect(foregroundOnTint("bg-warning text-warning-foreground hover:bg-warning/10")).toBe(true);
+        // A size or clip utility is not a color: the white base text stays over the hover tint.
+        expect(foregroundOnTint("bg-warning text-warning-foreground hover:bg-warning/10 hover:text-sm")).toBe(true);
+        expect(foregroundOnTint("bg-warning/10 text-warning hover:text-warning-foreground hover:text-xs")).toBe(true);
     });
 });
