@@ -31,9 +31,11 @@ Checked, no issue:
 - Integrity (FF05, FS09, FS10, FS11): no authority field added to a request; no idempotency key change; no URL change.
   Removing a client rule widens nothing on the server: the server never had that rule.
 - Uploads and downloads: none touched.
-- Dependencies: `bun audit` 80 → 13 advisories (critical 4 → 0, high 30 → 6, moderate 40 → 7, low 6 → 0). The 6 high
+- Dependencies: `bun audit` 80 → 14 advisories (critical 4 → 0, high 30 → 7, moderate 40 → 7, low 6 → 0). The 7 high
   left are `brace-expansion` under `exceljs → archiver` and `googleapis-common → gaxios → rimraf → glob → minimatch`
-  (tooling and archive helpers; a fix needs nested overrides, which Bun 1.3.14 does not apply). All existed on `main`.
+  (archive and Google-client helpers; a fix needs nested overrides, which Bun 1.3.14 does not apply), and
+  `deepmerge-ts` 7.1.5, which `@prisma/config` 7.9.1 pins exactly (an override to 8.x would cross the consumer's major;
+  CODE review F1). All existed on `main`.
 
 Coverage (owasp.md):
 - Broken access control: no change. Injection: none. XSS: improved (TanStack Start, seroval). Idempotency: unchanged.

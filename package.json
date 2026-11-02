@@ -19,8 +19,7 @@
     "source-map-js": "1.2.2",
     "qs": "6.17.1",
     "zod": "4.6.7",
-    "postcss-selector-parser": "6.1.5",
-    "deepmerge-ts": "8.0.2"
+    "postcss-selector-parser": "6.1.5"
   },
   "scripts": {
     "check:bun": "bun scripts/check-bun-version.ts",

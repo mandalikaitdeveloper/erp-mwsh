@@ -22,6 +22,7 @@ Pin `prisma`, `@prisma/client`, and `@prisma/adapter-pg` to one exact version; u
 
 - `apps/api/package.json` pins the three Prisma packages to `7.9.1`.
 - A Prisma upgrade runs the full API suite and adds a test for the P2002 meta shape.
+- `deepmerge-ts` stays at the 7.1.5 that `@prisma/config` 7.9.1 pins; an override to 8.x crosses that major.
 - Fold target: `backend-database` → upgrades.
 
 ## Evidence

@@ -18,7 +18,10 @@ const overrideIssue = (item: ReturnType<typeof line>) =>
 
 describe("WO line reasons (BR6)", () => {
     it("a quantity above the allocation with the master price needs no override reason", () => {
-        expect(overrideIssue(line())).toBeUndefined();
+        // The whole form parses: no other rule (for example on ordered_qty) rejects it in place of the old one.
+        const result = PurchaseOrderFormSchema.safeParse(form(line()));
+        expect(result.error?.issues ?? []).toEqual([]);
+        expect(result.success).toBe(true);
     });
 
     it("a price override still needs the override reason", () => {
