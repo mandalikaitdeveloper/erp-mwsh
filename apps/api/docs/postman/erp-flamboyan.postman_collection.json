@@ -11222,43 +11222,6 @@
               "response": []
             },
             {
-              "name": "Order PO",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/order",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "purchase",
-                    "po",
-                    "{{purchase_po_slug}}",
-                    "order"
-                  ]
-                },
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\"expected_version\":\"{{purchase_po_version}}\"}"
-                }
-              },
-              "response": []
-            },
-            {
               "name": "Amend PO",
               "request": {
                 "method": "PATCH",

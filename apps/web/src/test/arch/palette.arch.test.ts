@@ -9,6 +9,34 @@ const PRINT_FILES = new Set([
 ]);
 const NAMED_COLOR = /\b(?:bg|text|border|ring|from|via|to|divide|placeholder)-(?:slate|zinc|gray|blue|sky|indigo|violet|purple|emerald|green|teal|yellow|amber|orange|red|rose)-\d{2,3}(?:\/[\d.]+)?\b/g;
 const SEMANTIC_SOLID = /bg-(success|warning|info|destructive)\b[^"'`\n]*text-(primary|success|warning|info|destructive)-foreground/g;
+// A `-foreground` token is white, made for the solid background. On a light tint (5–30 %, `bg-warning/10`) it is
+// unreadable; the tint takes the base token (`text-warning`, docs/DESIGN.md → Peringatan). The check reads each class
+// string as a set, so the class order does not matter, and it compares classes of the same variant only
+// (`hover:bg-warning hover:text-warning-foreground` is a solid hover state and stays allowed).
+const CLASS_STRING = /["'`]([^"'`\n]*\b(?:bg|text)-(?:success|warning|info|destructive)[^"'`\n]*)["'`]/g;
+const TINT = /^bg-(?:success|warning|info|destructive)\/(?:[5-9]|[12]\d|30)$/;
+const ON_TINT_FOREGROUND = /^text-(?:success|warning|info|destructive)-foreground$/;
+function foregroundOnTint(classes: string): boolean {
+    const byVariant = new Map<string, string[]>();
+    for (const token of classes.split(/\s+/).filter(Boolean)) {
+        const cut = token.lastIndexOf(":");
+        const variant = cut < 0 ? "" : token.slice(0, cut);
+        byVariant.set(variant, [...(byVariant.get(variant) ?? []), token.slice(cut + 1)]);
+    }
+    const base = byVariant.get("") ?? [];
+    // Color utilities only: `text-sm` or `bg-clip-text` set no color, so they do not replace an inherited one.
+    const SEMANTIC = "(?:primary|secondary|muted|accent|success|warning|info|destructive|background|foreground|card|popover|border|transparent|white|black|current|inherit)";
+    const isBackground = (utility: string) => new RegExp(`^bg-${SEMANTIC}(?:-foreground)?(?:\\/\\d+)?$`).test(utility);
+    const isText = (utility: string) => new RegExp(`^text-${SEMANTIC}(?:-foreground)?(?:\\/\\d+)?$`).test(utility);
+    // A variant keeps the base background and text color unless it sets its own (`hover:text-x` on a base tint).
+    const effective = (variant: string, own: string[]) => variant === ""
+        ? own
+        : [...(own.some(isBackground) ? [] : base.filter(isBackground)), ...(own.some(isText) ? [] : base.filter(isText)), ...own];
+    return [...byVariant.entries()].some(([variant, own]) => {
+        const utilities = effective(variant, own);
+        return utilities.some((utility) => TINT.test(utility)) && utilities.some((utility) => ON_TINT_FOREGROUND.test(utility));
+    });
+}
 
 function sourceFiles(directory: string): string[] {
     return readdirSync(directory).flatMap((entry) => {
@@ -44,10 +72,27 @@ describe("frontend palette contract", () => {
                         .filter((match) => match[1] !== match[2])
                         .map((match) => match[0]),
                 );
+                matches.push(...[...source.matchAll(CLASS_STRING)].map((match) => match[1]!).filter(foregroundOnTint));
                 if (/\bgold(?:-soft|-rule)?\b|Flamboyan Gold/i.test(source)) matches.push("legacy-gold");
                 return matches.length ? [`${relative(SRC_ROOT, path)}: ${[...new Set(matches)].join(", ")}`] : [];
             });
 
         expect(violations).toEqual([]);
+    });
+
+    test("the tint guard ignores class order and compares one variant at a time", () => {
+        expect(foregroundOnTint("bg-warning/10 p-2 text-warning-foreground")).toBe(true);
+        expect(foregroundOnTint("text-warning-foreground p-2 bg-warning/10")).toBe(true);
+        expect(foregroundOnTint("hover:bg-warning/20 hover:text-warning-foreground")).toBe(true);
+        expect(foregroundOnTint("bg-warning/10 text-warning hover:bg-warning hover:text-warning-foreground")).toBe(false);
+        expect(foregroundOnTint("bg-destructive/90 text-destructive-foreground")).toBe(false);
+        expect(foregroundOnTint("bg-warning text-warning-foreground")).toBe(false);
+        // A variant inherits the base background: a white hover text over the base tint is unreadable.
+        expect(foregroundOnTint("bg-warning/10 text-warning hover:text-warning-foreground")).toBe(true);
+        expect(foregroundOnTint("bg-warning hover:bg-warning/10 hover:text-warning")).toBe(false);
+        expect(foregroundOnTint("bg-warning text-warning-foreground hover:bg-warning/10")).toBe(true);
+        // A size or clip utility is not a color: the white base text stays over the hover tint.
+        expect(foregroundOnTint("bg-warning text-warning-foreground hover:bg-warning/10 hover:text-sm")).toBe(true);
+        expect(foregroundOnTint("bg-warning/10 text-warning hover:text-warning-foreground hover:text-xs")).toBe(true);
     });
 });

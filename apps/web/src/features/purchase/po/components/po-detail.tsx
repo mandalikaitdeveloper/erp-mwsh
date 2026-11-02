@@ -145,7 +145,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       </Link>
 
       {pendingApproval && (
-        <Alert variant="default" className="border-warning/50 bg-warning/10 text-warning-foreground">
+        <Alert variant="default" className="border-warning/50 bg-warning/10 text-warning">
           <AlertCircle className="size-4" />
           <AlertDescription className="text-sm font-medium">
             PO sedang menunggu approval. Tidak dapat diubah.

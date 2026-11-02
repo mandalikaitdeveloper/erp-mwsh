@@ -29,6 +29,10 @@ Same checkbox and "Approve terpilih" action in `candidate-work-order-panel.tsx`,
 
 - Line editor: when a WO line quantity differs from `item_extras[<item slug>].wo_open_qty` (more or
   less), the "Alasan qty beda WO" field shows. The submit checklist marks it missing while empty (README BR6).
+  It is the only reason a quantity difference needs (user decision 2026-11-02). The override reason field
+  shows while the user edits the price ("Alasan Override Harga") or when the server returns an override error
+  ("Alasan Override"). The server asks it when the price differs from the master price or when no master price
+  exists (`po.service.ts`); the form asks it for a changed price and for a PO currency that differs from the supplier.
 - Charges section: a "Tanpa biaya tambahan" switch, enabled only when the PO has no charge rows.
 - Tax: a "Non-PPN" switch, enabled only when the PO has no `INPUT_VAT` charge.
 
