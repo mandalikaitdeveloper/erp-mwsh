@@ -247,7 +247,9 @@ describe("PurchaseOrderEditor", () => {
         }
     });
 
-    test("requires an override reason when Work Order allocations do not equal the order quantity", () => {
+    // wo-single-approval BR6 (UIT 2026-11-02): a quantity above the allocation needs `manual_reason` only;
+    // `override_reason` is for a price override, as on the server.
+    test("does not ask an override reason when Work Order allocations do not equal the order quantity", () => {
         const result = PurchaseOrderFormSchema.safeParse({
             destination_warehouse_slug: "warehouse-rm",
             po_date: "2026-08-11",
@@ -260,13 +262,7 @@ describe("PurchaseOrderEditor", () => {
             }],
         });
 
-        expect(result.success).toBe(false);
-        if (!result.success) {
-            expect(result.error.issues).toContainEqual(expect.objectContaining({
-                path: ["items", 0, "override_reason"],
-                message: "Alasan override wajib diisi",
-            }));
-        }
+        expect(result.error?.issues.filter((issue) => issue.path.join(".") === "items.0.override_reason") ?? []).toEqual([]);
     });
 
     test("accepts equal Work Order allocations without an override reason", () => {

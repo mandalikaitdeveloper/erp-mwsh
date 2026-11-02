@@ -165,11 +165,7 @@ export function PoLineEditor({
         setSettledSupplierSlug(supplierSlug);
     }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
     const numericOrderedQty = Number(orderedQty);
-    const allocatedQty = allocations.reduce((total, allocation) => total + Number(allocation.allocated_qty), 0);
     const reasonKind = lineReasonKind({ orderedQty, allocations, woOpenQty: watch(`items.${index}.wo_open_qty`) });
-    const requiresAllocationOverrideReason = allocations.length > 0
-        && Number.isFinite(numericOrderedQty)
-        && numericOrderedQty !== allocatedQty;
     const numericUnitPrice = Number(unitPrice);
     const calculatedSubtotal = Number.isFinite(numericOrderedQty) && Number.isFinite(numericUnitPrice)
         ? numericOrderedQty * numericUnitPrice
@@ -339,12 +335,12 @@ export function PoLineEditor({
                             maxLength={500}
                         />
                     )}
-                    {(isPriceEditing || requiresAllocationOverrideReason || Boolean(errors?.override_reason)) && (
+                    {(isPriceEditing || Boolean(errors?.override_reason)) && (
                         <TextareaForm
                             name={`items.${index}.override_reason`}
                             control={control}
-                            label={isPriceEditing ? "Alasan Override Harga" : "Alasan Override Kuantitas"}
-                            placeholder={isPriceEditing ? "Alasan perubahan harga..." : "Alasan perbedaan qty dan alokasi Work Order..."}
+                            label={isPriceEditing ? "Alasan Override Harga" : "Alasan Override"}
+                            placeholder={isPriceEditing ? "Alasan perubahan harga..." : "Alasan perbedaan harga atau mata uang..."}
                             error={errors?.override_reason}
                             maxLength={500}
                         />

@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { PurchaseOrderFormSchema } from "@/features/purchase/po/components/form/po.form.schema";
+
+// wo-single-approval BR6: a WO line whose quantity differs from the open WO quantity needs one reason,
+// `manual_reason`, which the server gate checks. The server asks `override_reason` only for a price
+// override (po.service.ts), so the form must not ask it for a quantity difference (UIT 2026-11-02).
+const line = (overrides: Record<string, unknown> = {}) => ({
+    rm_slug: "rm-1", ordered_qty: "80", manual_qty: "10", unit_price: "1000", master_unit_price: "1000",
+    allocations: [{ work_order_id: 1, allocated_qty: "70" }], sync_master_price: false,
+    manual_reason: "Sisa stok gudang kurang", override_reason: "", ...overrides,
+});
+const form = (item: ReturnType<typeof line>) => ({
+    supplier_slug: "sup", destination_warehouse_slug: "wh", po_date: "2026-11-02",
+    currency: "IDR" as const, supplier_currency: "IDR" as const, items: [item],
+});
+const overrideIssue = (item: ReturnType<typeof line>) =>
+    PurchaseOrderFormSchema.safeParse(form(item)).error?.issues.find((issue) => issue.path.join(".") === "items.0.override_reason");
+
+describe("WO line reasons (BR6)", () => {
+    it("a quantity above the allocation with the master price needs no override reason", () => {
+        expect(overrideIssue(line())).toBeUndefined();
+    });
+
+    it("a price override still needs the override reason", () => {
+        expect(overrideIssue(line({ unit_price: "1200" }))?.message).toBe("Alasan override harga wajib diisi");
+    });
+});
