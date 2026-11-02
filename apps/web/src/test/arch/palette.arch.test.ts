@@ -9,6 +9,9 @@ const PRINT_FILES = new Set([
 ]);
 const NAMED_COLOR = /\b(?:bg|text|border|ring|from|via|to|divide|placeholder)-(?:slate|zinc|gray|blue|sky|indigo|violet|purple|emerald|green|teal|yellow|amber|orange|red|rose)-\d{2,3}(?:\/[\d.]+)?\b/g;
 const SEMANTIC_SOLID = /bg-(success|warning|info|destructive)\b[^"'`\n]*text-(primary|success|warning|info|destructive)-foreground/g;
+// A `-foreground` token is white, made for the solid background. On a light tint (5–30 %, `bg-warning/10`) it is
+// unreadable; the tint takes the base token (`text-warning`, docs/DESIGN.md → Peringatan).
+const FOREGROUND_ON_TINT = /bg-(?:success|warning|info|destructive)\/(?:[5-9]|[12]\d|30)\b[^"'`\n]*text-(?:success|warning|info|destructive)-foreground\b/g;
 
 function sourceFiles(directory: string): string[] {
     return readdirSync(directory).flatMap((entry) => {
@@ -44,6 +47,7 @@ describe("frontend palette contract", () => {
                         .filter((match) => match[1] !== match[2])
                         .map((match) => match[0]),
                 );
+                matches.push(...[...source.matchAll(FOREGROUND_ON_TINT)].map((match) => match[0]));
                 if (/\bgold(?:-soft|-rule)?\b|Flamboyan Gold/i.test(source)) matches.push("legacy-gold");
                 return matches.length ? [`${relative(SRC_ROOT, path)}: ${[...new Set(matches)].join(", ")}`] : [];
             });

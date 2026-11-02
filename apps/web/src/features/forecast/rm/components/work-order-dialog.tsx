@@ -165,7 +165,7 @@ export function WorkOrderDialog({
                         </div>
                     )}
                     {isApproved && (
-                        <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2 text-xs text-warning-foreground">
+                        <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2 text-xs text-warning">
                             <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
                             <span>
                                 Mengubah kuantitas Work Order yang sudah disetujui akan membuat status kembali ke DRAFT dan memerlukan persetujuan ulang dari Purchasing (Candidates).
