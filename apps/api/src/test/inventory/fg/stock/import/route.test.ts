@@ -88,7 +88,7 @@ describe("POST /api/app/inventory/fg/stock/import/preview", () => {
     const formData = new FormData();
     formData.append(
       "file",
-      new File(["CODE,LOCATION,QTY\nX,Y,1"], "test.csv", { type: "text/csv" }),
+      new File(["CODE,gudang-a\nX,1"], "test.csv", { type: "text/csv" }),
     );
     const res = await app.request(
       "/api/app/inventory/fg/stock/import/preview",

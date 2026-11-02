@@ -60,8 +60,8 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
           </h3>
           <p className="text-sm text-muted-foreground max-w-md mt-2">
             Seret dan lepas file CSV di sini, atau klik tombol di bawah.
-            Format wajib: CODE, LOCATION, CONDITION, QTY.
-            Nilai CONDITION: GOOD atau REJECT.
+            Format: kolom CODE, lalu satu kolom per kode gudang FG atau kode outlet.
+            Semua qty menjadi saldo GOOD.
             Sel kosong dilewati; 0 hanya ditulis bila mengubah stok.
           </p>
         </div>

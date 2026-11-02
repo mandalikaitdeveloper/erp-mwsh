@@ -26,31 +26,32 @@ import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service
 const PREFIX = "rm:stock:import";
 const MAX_ROWS = 5000;
 
-const IMPORT_FORMAT = [
-  RM_STOCK_IMPORT_HEADERS.barcode,
-  RM_STOCK_IMPORT_HEADERS.location,
-  RM_STOCK_IMPORT_HEADERS.condition,
-  RM_STOCK_IMPORT_HEADERS.qty,
-] as const;
+type RawCell = { barcode: string; location: string; qty: string };
 
-type RawCell = { barcode: string; location: string; condition: string; qty: string };
-
-// Only CODE/LOCATION/CONDITION/QTY is accepted (spec §7.1); the old long and wide formats have no CONDITION.
-function conditionFormatCells(headers: string[], dataRows: string[][]): RawCell[] {
-  const missing = IMPORT_FORMAT.filter((header) => !headers.includes(header));
-  if (missing.length > 0) {
-    throw new BadRequestError(
-      `Format file harus ${IMPORT_FORMAT.join("/")}. Kolom tidak ditemukan: ${missing.join(", ")}`,
-    );
+// Stock opname template: BARCODE + one column per RM warehouse slug (one row per material).
+// Every cell sets the GOOD balance; HOLD and REJECT change only through their own documents.
+function warehouseColumnCells(headers: string[], dataRows: string[][], knownLocations: Set<string>): RawCell[] {
+  const validSlugs = [...knownLocations].join(", ");
+  const barcodeIdx = headers.indexOf(RM_STOCK_IMPORT_HEADERS.barcode);
+  const columns = headers.flatMap((header, index) => (index === barcodeIdx ? [] : [{ slug: header.toLowerCase(), index }]));
+  if (barcodeIdx < 0 || columns.length === 0) {
+    throw new BadRequestError(`Format file harus BARCODE diikuti kode gudang RM (${validSlugs})`);
   }
-  const [barcodeIdx, locationIdx, conditionIdx, qtyIdx] = IMPORT_FORMAT.map((header) => headers.indexOf(header));
-  // Empty QTY = not counted; an explicit 0 sets the condition balance to 0.
-  return dataRows.flatMap((r) => {
-    const qty = r[qtyIdx!] ?? "";
-    return qty.trim()
-      ? [{ barcode: r[barcodeIdx!] ?? "", location: r[locationIdx!] ?? "", condition: (r[conditionIdx!] ?? "").trim().toUpperCase(), qty }]
-      : [];
-  });
+  const seen = new Set<string>();
+  for (const { slug } of columns) {
+    if (!knownLocations.has(slug)) {
+      throw new BadRequestError(`Gudang '${slug}' tidak ditemukan. Kode gudang RM yang valid: ${validSlugs}`);
+    }
+    if (seen.has(slug)) throw new BadRequestError(`Kolom gudang '${slug}' duplikat`);
+    seen.add(slug);
+  }
+  // Empty cell = not counted; an explicit 0 sets the GOOD balance to 0.
+  return dataRows.flatMap((r) =>
+    columns.flatMap(({ slug, index }) => {
+      const qty = r[index] ?? "";
+      return qty.trim() ? [{ barcode: r[barcodeIdx] ?? "", location: slug, qty }] : [];
+    }),
+  );
 }
 
 export const preview = async (
@@ -64,7 +65,6 @@ export const preview = async (
 
   const headers = rawRows[0]!.map((h) => h.toUpperCase().trim());
   const dataRows = rawRows.slice(1).filter((r) => r.some((c) => c.trim()));
-  const cells = conditionFormatCells(headers, dataRows);
   if (dataRows.length > MAX_ROWS) {
     throw new PayloadTooLargeError(`File melebihi batas maksimum ${MAX_ROWS} baris`);
   }
@@ -73,16 +73,17 @@ export const preview = async (
     where: { type: { has: "RAW_MATERIAL" }, deleted_at: null },
     select: { slug: true, stock_role: true },
   });
-  // Warehouse slugs are always lowercase (normalizeSlug), so CSV codes are lowercased before matching.
+  // Warehouse slugs are always lowercase (normalizeSlug), so CSV header codes are lowercased before matching.
   const knownLocations = new Set(warehouses.map((w) => w.slug));
   // QC balances change only through QC documents (spec §7.1).
   const qcLocations = new Set(warehouses.filter((w) => w.stock_role === "QC_INCOMING").map((w) => w.slug));
+  const cells = warehouseColumnCells(headers, dataRows, knownLocations);
 
   const parsedRows = cells.map((cell) => {
     const rowObj = {
       [RM_STOCK_IMPORT_HEADERS.barcode]: cell.barcode,
-      [RM_STOCK_IMPORT_HEADERS.location]: cell.location.toLowerCase(),
-      [RM_STOCK_IMPORT_HEADERS.condition]: cell.condition,
+      [RM_STOCK_IMPORT_HEADERS.location]: cell.location,
+      [RM_STOCK_IMPORT_HEADERS.condition]: "GOOD",
       [RM_STOCK_IMPORT_HEADERS.qty]: cell.qty,
     };
     const parsed = RMStockImportRowSchema.safeParse(rowObj);
@@ -90,7 +91,7 @@ export const preview = async (
       return {
         barcode: rowObj[RM_STOCK_IMPORT_HEADERS.barcode],
         location: rowObj[RM_STOCK_IMPORT_HEADERS.location],
-        condition: cell.condition,
+        condition: rowObj[RM_STOCK_IMPORT_HEADERS.condition],
         qty: 0,
         errors: parsed.error.issues.map((i) => i.message),
       };
@@ -124,7 +125,7 @@ export const preview = async (
     const errors = [...r.errors];
     if (errors.length === 0) {
       if ((pairCounts.get(pairKey(r)) ?? 0) > 1)
-        errors.push(`Baris duplikat untuk ${RM_STOCK_IMPORT_HEADERS.barcode}/${RM_STOCK_IMPORT_HEADERS.location}/${RM_STOCK_IMPORT_HEADERS.condition} '${r.barcode}/${r.location}/${r.condition}'`);
+        errors.push(`Baris duplikat untuk BARCODE '${r.barcode}' di gudang '${r.location}'`);
       if (!knownBarcodes.has(r.barcode))
         errors.push(`RM dengan BARCODE '${r.barcode}' tidak ditemukan`);
       if (!knownLocations.has(r.location))
