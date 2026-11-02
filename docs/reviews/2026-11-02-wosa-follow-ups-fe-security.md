@@ -41,6 +41,6 @@ Coverage (owasp.md):
 
 Remediation: not needed
 
-Re-review: `bun run check:security` after this file is committed (output below the commit).
+Re-review: `bun run check:security` → `security-quality: PASS (22 changed files, 1 security scope(s))`.
 
 Status: PASS
