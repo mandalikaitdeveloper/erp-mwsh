@@ -10840,7 +10840,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}]}"
+                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 }
               },
               "response": []
@@ -10875,7 +10875,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":100,\"manual_qty\":0,\"unit_price\":45000,\"allocations\":[{\"work_order_id\":\"{{forecast_work_order_id}}\",\"allocated_qty\":100}]}]}"
+                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":100,\"manual_qty\":0,\"unit_price\":45000,\"allocations\":[{\"work_order_id\":\"{{forecast_work_order_id}}\",\"allocated_qty\":100}]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 }
               },
               "response": []
@@ -10939,7 +10939,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}]}"
+                  "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"rm_slug\":\"alcohol-denatured-96p\",\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 }
               },
               "response": []
@@ -10985,7 +10985,110 @@
                   }
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "422 PO_INCOMPLETE",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/submit",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "submit"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"UnprocessableEntityError\",\n  \"message\": \"Purchase Order belum lengkap\",\n  \"code\": \"PO_INCOMPLETE\",\n  \"details\": {\n    \"missing\": [\n      \"expected_delivery_date\",\n      \"vat\"\n    ]\n  }\n}"
+                },
+                {
+                  "name": "409 IDEMPOTENCY_CONFLICT",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/submit",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "submit"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"<message from the API>\",\n  \"code\": \"IDEMPOTENCY_CONFLICT\"\n}"
+                }
+              ]
             },
             {
               "name": "Update PO Draft Financials",
@@ -11028,7 +11131,59 @@
                   }
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "422 PO_CHARGE_CHOICE_CONFLICT",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/financials",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "financials"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"no_additional_charges\": true,\n  \"vat_exempt\": true\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"UnprocessableEntityError\",\n  \"message\": \"Pilihan biaya bertentangan dengan biaya PO\",\n  \"code\": \"PO_CHARGE_CHOICE_CONFLICT\",\n  \"details\": [\n    {\n      \"path\": [\n        \"no_additional_charges\"\n      ],\n      \"message\": \"Tanpa biaya tambahan tidak boleh disertai biaya\"\n    }\n  ]\n}"
+                }
+              ]
             },
             {
               "name": "Delete PO Draft",
@@ -11133,10 +11288,10 @@
                     "amend"
                   ]
                 },
-                "description": "Amend an ORDERED or PARTIALLY_RECEIVED PO (RequestPurchaseOrderAmendSchema). Prerequisite: an ORDERED USD PO with one UNPAID term (purchase_po_slug, purchase_po_version, purchase_payment_term_slug). Requires purchase:po:<category>:amend (was order before wo-single-approval). Send expected_version + reason and at least one of expected_delivery_date, exchange_rate, currency, items[] (item_slug, unit_price), charges[], payment_terms[] (nominal). exchange_rate (2026-10-23) changes the negotiated rate in the same currency; every IDR snapshot is recomputed and payment_terms are required when the IDR supplier payable moves. 400 AMEND_RATE_PAID_TERM_EXISTS while a term is PAID; 422 when an IDR PO sends a rate other than 1 or nothing changes; 409 STALE_PURCHASE_ORDER_VERSION.",
+                "description": "Amend an ORDERED or PARTIALLY_RECEIVED PO (RequestPurchaseOrderAmendSchema). Prerequisite: an ORDERED USD PO with one UNPAID term (purchase_po_slug, purchase_po_version, purchase_payment_term_slug). Requires purchase:po:<category>:amend (was order before wo-single-approval). Send expected_version + reason and at least one of expected_delivery_date, exchange_rate, currency, items[] (item_slug, unit_price), charges[], payment_terms[] (nominal). exchange_rate (2026-10-23) changes the negotiated rate in the same currency; every IDR snapshot is recomputed and payment_terms are required when the IDR supplier payable moves. 400 AMEND_RATE_PAID_TERM_EXISTS while a term is PAID; 422 when an IDR PO sends a rate other than 1 or nothing changes; 409 STALE_PURCHASE_ORDER_VERSION. no_additional_charges and vat_exempt are sent only when they differ from the stored value; a flag change alone counts as a change. 422 PO_CHARGE_CHOICE_CONFLICT when a flag conflicts with the charges.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Kurs kesepakatan baru\",\n  \"exchange_rate\": 16000,\n  \"payment_terms\": [\n    {\n      \"slug\": \"{{purchase_payment_term_slug}}\",\n      \"amount\": 1000,\n      \"due_date\": \"2026-12-01\"\n    }\n  ]\n}"
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Kurs kesepakatan baru\",\n  \"exchange_rate\": 16000,\n  \"payment_terms\": [\n    {\n      \"slug\": \"{{purchase_payment_term_slug}}\",\n      \"amount\": 1000,\n      \"due_date\": \"2026-12-01\"\n    }\n  ],\n  \"no_additional_charges\": false,\n  \"vat_exempt\": false\n}"
                 }
               },
               "response": []
@@ -11990,7 +12145,58 @@
                   }
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "409 PURCHASE_ORDER_INVALID_STATUS",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/approve",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "approve"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"<message from the API>\",\n  \"code\": \"PURCHASE_ORDER_INVALID_STATUS\"\n}"
+                }
+              ]
             },
             {
               "name": "Request Correction PO",
