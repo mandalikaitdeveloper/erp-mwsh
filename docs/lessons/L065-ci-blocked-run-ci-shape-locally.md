@@ -6,14 +6,14 @@ Keywords: CI, billing, sop-gate, backend-migration, ARCH_ONLY, env, postgres 16,
 ## Symptom
 
 The first CI run after the billing block (PR #191) failed on four problems that local gates did not show.
-All four came from `main`: `bun.lock` drift (L064); an arch test that imports a service and needs
-`DATABASE_URL`; migration tests stale since 18e150a7 or strict about the local port; an SQLSTATE check
-that is `23001` on PostgreSQL 18 and `23503` on 16.
+All four came from `main`. The first was `bun.lock` drift (L064). The second was an arch test that imports
+a service and needs `DATABASE_URL`. The third was migration tests stale since 18e150a7 or strict about the
+local port. The fourth was an SQLSTATE check: `23001` on PostgreSQL 18, `23503` on 16.
 
 ## Cause
 
 From 2026-10-11 to 2026-11-02 no CI job started. The local runs have `.env` and `.env.test`, Postgres 18,
-and port 5432, while CI has no env file, Postgres 16, and the database on port 55439.
+and port 5432. CI has no env file, Postgres 16, and the database on port 55439.
 
 ## Rule
 
