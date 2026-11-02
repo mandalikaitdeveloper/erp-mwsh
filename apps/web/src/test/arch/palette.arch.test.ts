@@ -23,8 +23,17 @@ function foregroundOnTint(classes: string): boolean {
         const variant = cut < 0 ? "" : token.slice(0, cut);
         byVariant.set(variant, [...(byVariant.get(variant) ?? []), token.slice(cut + 1)]);
     }
-    return [...byVariant.values()].some((utilities) =>
-        utilities.some((utility) => TINT.test(utility)) && utilities.some((utility) => ON_TINT_FOREGROUND.test(utility)));
+    const base = byVariant.get("") ?? [];
+    const isBackground = (utility: string) => utility.startsWith("bg-");
+    const isText = (utility: string) => utility.startsWith("text-");
+    // A variant keeps the base background and text unless it sets its own (`hover:text-x` on a base tint).
+    const effective = (variant: string, own: string[]) => variant === ""
+        ? own
+        : [...(own.some(isBackground) ? [] : base.filter(isBackground)), ...(own.some(isText) ? [] : base.filter(isText)), ...own];
+    return [...byVariant.entries()].some(([variant, own]) => {
+        const utilities = effective(variant, own);
+        return utilities.some((utility) => TINT.test(utility)) && utilities.some((utility) => ON_TINT_FOREGROUND.test(utility));
+    });
 }
 
 function sourceFiles(directory: string): string[] {
@@ -76,5 +85,9 @@ describe("frontend palette contract", () => {
         expect(foregroundOnTint("bg-warning/10 text-warning hover:bg-warning hover:text-warning-foreground")).toBe(false);
         expect(foregroundOnTint("bg-destructive/90 text-destructive-foreground")).toBe(false);
         expect(foregroundOnTint("bg-warning text-warning-foreground")).toBe(false);
+        // A variant inherits the base background: a white hover text over the base tint is unreadable.
+        expect(foregroundOnTint("bg-warning/10 text-warning hover:text-warning-foreground")).toBe(true);
+        expect(foregroundOnTint("bg-warning hover:bg-warning/10 hover:text-warning")).toBe(false);
+        expect(foregroundOnTint("bg-warning text-warning-foreground hover:bg-warning/10")).toBe(true);
     });
 });

@@ -262,9 +262,9 @@ describe("PurchaseOrderEditor", () => {
             }],
         });
 
-        expect(result.error?.issues.filter((issue) => issue.path.join(".") === "items.0.override_reason") ?? []).toEqual([]);
-        // No other rule rejects the quantity difference in its place.
-        expect(result.error?.issues.filter((issue) => issue.path.join(".").startsWith("items.0.")) ?? []).toEqual([]);
+        // The whole form parses: no other rule rejects the quantity difference in its place.
+        expect(result.error?.issues ?? []).toEqual([]);
+        expect(result.success).toBe(true);
     });
 
     test("accepts equal Work Order allocations without an override reason", () => {
