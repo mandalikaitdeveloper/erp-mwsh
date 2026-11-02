@@ -26,7 +26,7 @@ Summary of this change only. The full receipt and reversal transitions are in le
 stateDiagram-v2
   [*] --> DRAFT
   DRAFT --> PENDING_APPROVAL: submit, flag ON, gate ok
-  DRAFT --> ORDERED: submit, flag OFF, gate ok (planned)
+  DRAFT --> ORDERED: submit, flag OFF, gate ok
   PENDING_APPROVAL --> ORDERED: approve, gate ok
   PENDING_APPROVAL --> DRAFT: request correction
   ORDERED --> ORDERED: amend (amend key)

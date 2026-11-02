@@ -36,13 +36,13 @@ Fold target: `.agents/skills/backend-database/SKILL.md` → transactions and loc
 `docs/reviews/2026-10-28-wo-single-approval-design-r27.md` through `-r31.md`. The final design
 uses the advisory lock `SUPPLIER_CATEGORY` (README BR18) and one global order (README D14).
 
-2026-10-29, T10: the AC43 race test found a deadlock (`40P01`, 3 of 3 runs) between draft create
-and draft replace of two suppliers that share an RM. It existed on `main` since `b5e3f7b2`.
+2026-10-29, T10: the AC43 race test found a deadlock (`40P01`, 3 of 3 runs). It was between draft
+create and draft replace of two suppliers that share an RM. It existed on `main` since `b5e3f7b2`.
 `lockDraftResources` locked every supplier of the RMs; replace had already locked its own supplier
 in `lockPurchaseOrder`. 32 design review rounds did not find it. Fix: lock only the draft's own
 supplier, and take `SUPPLIER_CATEGORY` shared first in create and replace.
 
 2026-10-29, CODE be-s2 r1 F1: a second inversion in the same writer. The candidate hook locked one WO
-`FOR UPDATE` before replace's id-ordered WO lock, so a merge held a higher WO before the lower ones
-(`40P01`, 2 of 2 runs). A helper that sorts its own ids does not fix an earlier lock in a hook or callback:
-read every callback the writer runs before its ordered lock.
+`FOR UPDATE` before replace's id-ordered WO lock. So a merge held a higher WO before the lower ones
+(`40P01`, 2 of 2 runs). A helper that sorts its own ids does not fix an earlier lock in a hook or
+callback. Read every callback the writer runs before its ordered lock.

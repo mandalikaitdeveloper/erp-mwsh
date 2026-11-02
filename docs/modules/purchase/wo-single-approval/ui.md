@@ -1,6 +1,6 @@
 # One approval at the WO — UI
 
-UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md` (planned).
+UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md`.
 
 ## Recommendation table (`/forecast/rm`, Rekomendasi tab)
 

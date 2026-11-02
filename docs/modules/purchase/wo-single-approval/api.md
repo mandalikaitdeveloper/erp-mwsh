@@ -4,19 +4,19 @@ Base path `/api/app/purchase`. Schemas live in `packages/shared/src/purchase/`; 
 
 | Method | Path | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|
-| POST | `/po/candidates/fragrance/work-order/approve-bulk` | `purchase:po:fragrance:candidate-approve` | 200 results per row | 400 schema (1–100 rows, duplicate id), 401, 403 without the key; per row: the `code` table below | planned |
-| POST | `/po/candidates/general/local/work-order/approve-bulk` | `purchase:po:local:candidate-approve` | same | same | planned |
-| POST | `/po/candidates/general/import/work-order/approve-bulk` | `purchase:po:import:candidate-approve` | same | same | planned |
-| POST | `/po/:slug/submit` | `purchase:po:<category>:order`; with the flag off also `purchase:po:<category>:publish` (service, BR16) | 200 `ResponsePurchaseOrderSchema`; `PENDING_APPROVAL`, or `ORDERED` when the flag is off | see the error table | changed (planned) |
-| POST | `/po/:slug/approve` | `purchase:po:<category>:approve` | 200 `ResponsePurchaseOrderSchema`, `ORDERED` | see the error table | changed (planned) |
-| PATCH | `/po/:slug/amend` | `purchase:po:<category>:amend` (was `order`) | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
-| POST | `/po` (draft create) | `purchase:po:<category>:write` | 201 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
-| PUT | `/po/:slug` (draft replace) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
-| PATCH | `/po/:slug/financials` (charges and terms of a draft) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (planned) |
-| GET | `/po` (list) | any `purchase:po:<category>:read` | 200; each item of `ResponsePurchaseOrderSchema` adds the PO-level fields of the table below; detail-only fields are `null` (one schema for list and detail, `packages/shared/src/purchase/po/po.schema.ts:512-514`) | unchanged | changed (planned) |
-| GET | `/po/:slug` (detail) | any `purchase:po:<category>:read` | 200 `ResponsePurchaseOrderSchema` with every new field of the table below | unchanged | changed (planned) |
-| GET | `/po/approvals` (inbox) | any `purchase:po:<category>:approve` | 200; each item of `ResponsePurchaseOrderSchema` (own mapping, `po/po.service.ts:672-675,774-820`) adds the PO-level fields; detail-only fields `null` | unchanged | changed (planned) |
-| GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `ResponsePurchaseSettingsSchema` (`purchase/po/settings.schema.ts`, planned): `po_approval_enabled` | 401 `UNAUTHORIZED`, 403 `FORBIDDEN` | planned |
+| POST | `/po/candidates/fragrance/work-order/approve-bulk` | `purchase:po:fragrance:candidate-approve` | 200 results per row | 400 schema (1–100 rows, duplicate id), 401, 403 without the key; per row: the `code` table below | implemented |
+| POST | `/po/candidates/general/local/work-order/approve-bulk` | `purchase:po:local:candidate-approve` | same | same | implemented |
+| POST | `/po/candidates/general/import/work-order/approve-bulk` | `purchase:po:import:candidate-approve` | same | same | implemented |
+| POST | `/po/:slug/submit` | `purchase:po:<category>:order`; with the flag off also `purchase:po:<category>:publish` (service, BR16) | 200 `ResponsePurchaseOrderSchema`; `PENDING_APPROVAL`, or `ORDERED` when the flag is off | see the error table | changed (implemented) |
+| POST | `/po/:slug/approve` | `purchase:po:<category>:approve` | 200 `ResponsePurchaseOrderSchema`, `ORDERED` | see the error table | changed (implemented) |
+| PATCH | `/po/:slug/amend` | `purchase:po:<category>:amend` (was `order`) | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (implemented) |
+| POST | `/po` (draft create) | `purchase:po:<category>:write` | 201 `ResponsePurchaseOrderSchema` | see the error table | changed (implemented) |
+| PUT | `/po/:slug` (draft replace) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (implemented) |
+| PATCH | `/po/:slug/financials` (charges and terms of a draft) | `purchase:po:<category>:write` | 200 `ResponsePurchaseOrderSchema` | see the error table | changed (implemented) |
+| GET | `/po` (list) | any `purchase:po:<category>:read` | 200; each item of `ResponsePurchaseOrderSchema` adds the PO-level fields of the table below; detail-only fields are `null` (one schema for list and detail, `packages/shared/src/purchase/po/po.schema.ts:512-514`) | unchanged | changed (implemented) |
+| GET | `/po/:slug` (detail) | any `purchase:po:<category>:read` | 200 `ResponsePurchaseOrderSchema` with every new field of the table below | unchanged | changed (implemented) |
+| GET | `/po/approvals` (inbox) | any `purchase:po:<category>:approve` | 200; each item of `ResponsePurchaseOrderSchema` (own mapping, `po/po.service.ts:672-675,774-820`) adds the PO-level fields; detail-only fields `null` | unchanged | changed (implemented) |
+| GET | `/po/settings` | any `purchase:po:<category>:read` | 200 `ResponsePurchaseSettingsSchema` (`purchase/po/settings.schema.ts`): `po_approval_enabled` | 401 `UNAUTHORIZED`, 403 `FORBIDDEN` | implemented |
 
 Request and response changes of the changed endpoints. Only new fields are listed; every
 other field stays as the code has it today. Every existing error stays too, with these exceptions on submit and approve: a wrong status
@@ -30,7 +30,7 @@ RM, a missing warehouse, and a rate outside the bounds change from 422 `VALIDATI
 | approve | `RequestPurchaseOrderApproveSchema` (same file): `expected_version` | `idempotency_key` (UUID, required) | same |
 | amend | `RequestPurchaseOrderAmendSchema` (`purchase/po/amend/amend.schema.ts`). Its `touched` predicate (`:48-50`) and the service no-change guard (`po/amend/amend.service.ts:178-179`) count a flag change as a change | `no_additional_charges`, `vat_exempt` (optional booleans) | same |
 | draft create, replace | `RequestPurchaseOrderSchema` picks (`purchase/po/po.schema.ts`, route `po/po.route.ts:44,57`) | `no_additional_charges`, `vat_exempt` (optional, no schema default) | same |
-| financials | `RequestPurchaseOrderFinancialsSchema` (`purchase/po/po.schema.ts`, planned). It moves the local `financialsSchema` (`po/po.route.ts:71-75`) into `@erp/shared`. Its refine accepts a request with charges, terms, or a flag; a flag alone is a valid change | `no_additional_charges`, `vat_exempt` (optional) | same |
+| financials | `RequestPurchaseOrderFinancialsSchema` (`purchase/po/po.schema.ts`). It moves the local `financialsSchema` (`po/po.route.ts:71-75`) into `@erp/shared`. Its refine accepts a request with charges, terms, or a flag; a flag alone is a valid change | `no_additional_charges`, `vat_exempt` (optional) | same |
 
 Errors per changed endpoint. Codes come from `apps/api/src/lib/errors.ts` (class default) or the
 named code. Every endpoint also returns 401 `UNAUTHORIZED` without a token, 403 `FORBIDDEN`
@@ -38,24 +38,24 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 
 | Endpoint | HTTP | `code` | When | Status |
 |---|---|---|---|---|
-| submit, approve | 400 | `VALIDATION_ERROR` | No `idempotency_key` | planned |
-| submit, approve | 409 | `IDEMPOTENCY_CONFLICT` | Same key and actor, another payload (BR13) | planned |
-| submit, approve | 422 | `PO_INCOMPLETE` | Gate fails; `details.missing[]` holds the field keys of [flow.md](flow.md#completeness-gate) | planned |
+| submit, approve | 400 | `VALIDATION_ERROR` | No `idempotency_key` | implemented |
+| submit, approve | 409 | `IDEMPOTENCY_CONFLICT` | Same key and actor, another payload (BR13) | implemented |
+| submit, approve | 422 | `PO_INCOMPLETE` | Gate fails; `details.missing[]` holds the field keys of [flow.md](flow.md#completeness-gate) | implemented |
 | submit, approve | 404 | `NOT_FOUND` | PO slug does not exist | existing |
 | submit, approve | 403 | `FORBIDDEN` | No key of the PO category | existing |
 | submit, approve | 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs | existing |
-| submit, approve | 409 | `PURCHASE_ORDER_INVALID_STATUS` | Wrong status for the action (D12). Today 422 `VALIDATION_ERROR` (`po/approval/approval.service.ts:27,180`); the route tests that pin 422 change with it. Preview and correction keep 422: they are outside this change | planned |
+| submit, approve | 409 | `PURCHASE_ORDER_INVALID_STATUS` | Wrong status for the action (D12). Today 422 `VALIDATION_ERROR` (`po/approval/approval.service.ts:27,180`); the route tests that pin 422 change with it. Preview and correction keep 422: they are outside this change | implemented |
 | submit, approve | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
-| submit, approve | 422 | `PO_INCOMPLETE` (`exchange_rate`) | Rate outside the valid bounds; today 422 `VALIDATION_ERROR` "Kurs tidak valid" (`internal/purchase-order.shared.ts:431-435`). No master snapshot is not an error | planned |
+| submit, approve | 422 | `PO_INCOMPLETE` (`exchange_rate`) | Rate outside the valid bounds; today 422 `VALIDATION_ERROR` "Kurs tidak valid" (`internal/purchase-order.shared.ts:431-435`). No master snapshot is not an error | implemented |
 | submit | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule (`approval.service.ts:40`) | existing |
-| approve | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule; today approve does not run it (`approval.service.ts:192-199`); flow.md error order | planned |
+| approve | 422 | `PO_FG_DESTINATION_ITEM` | FG destination item rule; today approve does not run it (`approval.service.ts:192-199`); flow.md error order | implemented |
 | submit, approve | 422 | `VALIDATION_ERROR` | A WO of the PO is not APPROVED (`po/po.service.ts:1155`) | existing |
 | submit (flag off), approve | 409 | `CONFLICT` | Monthly document number passes 9999 (`internal/purchase-order.shared.ts:596-599`) | existing |
 | approve | 403 | `PURCHASE_APPROVAL_HIERARCHY` | Hierarchy BR1 refuses | existing |
 | approve | 403 | `FORBIDDEN` | Approver created or submitted the PO (SoD) | existing |
-| submit | 403 | `FORBIDDEN` | Flag off and no `purchase:po:<category>:publish` (BR16) | planned |
-| amend | 403 | `FORBIDDEN` | No `purchase:po:<category>:amend` (BR7) | planned |
-| amend | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge in the result (BR14) | planned |
+| submit | 403 | `FORBIDDEN` | Flag off and no `purchase:po:<category>:publish` (BR16) | implemented |
+| amend | 403 | `FORBIDDEN` | No `purchase:po:<category>:amend` (BR7) | implemented |
+| amend | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge in the result (BR14) | implemented |
 | amend | 409 | `STALE_PURCHASE_ORDER_VERSION` | Version differs | existing |
 | amend | 404 | `NOT_FOUND` | PO slug does not exist (`lockPurchaseOrder`, `internal/purchase-order.shared.ts:533`) | existing |
 | amend | 400 | `AMEND_CURRENCY_PAID_TERM_EXISTS`, `AMEND_CURRENCY_REQUIRES_ALL_PRICES`, `AMEND_CURRENCY_REQUIRES_CHARGES`, `AMEND_RATE_PAID_TERM_EXISTS`, `AMEND_PAYMENT_TERMS_REQUIRED`, `PAYMENT_TERM_HAS_DOCUMENTS` | Legacy amend rules (`docs/App/purchase/business-flow.md` §6, `po/amend/amend.service.ts`) | existing |
@@ -63,7 +63,7 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 | amend | 400 | `PURCHASE_EXCHANGE_RATE_UNAVAILABLE` | Currency change without a negotiated rate and no valid master snapshot (`po/amend/amend.service.ts:63-69`). A rate-only change does not read a snapshot (`:75-80`) | existing |
 | amend | 409 | `PURCHASE_EXCHANGE_RATE_CHANGED` | Previewed rate snapshot changed | existing |
 | amend | 422 | `VALIDATION_ERROR` | Wrong status, price rules, or no change ("Tidak ada perubahan pada PO", `po/amend/amend.service.ts:178-179`; also a flag sent with its stored value). Term totals are the 400 codes above | existing |
-| draft create, replace, financials | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge (BR11) | planned |
+| draft create, replace, financials | 422 | `PO_CHARGE_CHOICE_CONFLICT` | Flag and conflicting charge (BR11) | implemented |
 | draft create, replace, financials | 422 | `VALIDATION_ERROR` | Draft rules today (price reason, quantity sum, terms) | existing |
 | draft create, replace | 409 | `WORK_ORDER_ALLOCATION_OVERFLOW` | Allocation passes the WO quantity | existing |
 | draft create, replace | 404 | `NOT_FOUND` | Supplier deleted (`po/po.service.ts:1395-1396`, `:1742-1743`) | existing |
@@ -75,7 +75,7 @@ without the route permission, and 400 `VALIDATION_ERROR` on a schema error.
 
 The HTTP status of an existing code is the one its error class sets today; the route tests of the plan assert each row.
 
-Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`, planned):
+Bulk contract (`packages/shared/src/purchase/po/candidates/candidates.schema.ts`):
 
 - `RequestPurchaseRmCandidateBulkApproveSchema`: `rows`, 1–100 items of `work_order_id` and
   `expected_version`; a duplicate `work_order_id` is a 400. Month and year come from the WO row.

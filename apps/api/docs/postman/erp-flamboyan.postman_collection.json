@@ -10783,6 +10783,34 @@
               "response": []
             },
             {
+              "name": "PO Settings",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "settings"
+                  ]
+                },
+                "description": "Requires any purchase:po:<category>:read. 200 { po_approval_enabled } from PURCHASE_PO_APPROVAL_ENABLED. The web reads it to choose 'Ajukan approval' or 'Terbitkan PO'."
+              },
+              "response": []
+            },
+            {
               "name": "Create PO Manual",
               "request": {
                 "method": "POST",
@@ -10917,6 +10945,92 @@
               "response": []
             },
             {
+              "name": "Submit PO",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/submit",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "submit"
+                  ]
+                },
+                "description": "Requires purchase:po:<category>:order; with PURCHASE_PO_APPROVAL_ENABLED=false also purchase:po:<category>:publish (403 without it). idempotency_key (UUID) is required; same key + same body replays, a different body returns 409 IDEMPOTENCY_CONFLICT. 422 PO_INCOMPLETE with details.missing (all gaps). Flag on: 200 PENDING_APPROVAL. Flag off: 200 ORDERED with po_number and an auto-published approval row.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Update PO Draft Financials",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/financials",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "financials"
+                  ]
+                },
+                "description": "Requires purchase:po:<category>:write. DRAFT only. Send expected_version and at least one of charges, payment_terms, no_additional_charges, vat_exempt (RequestPurchaseOrderFinancialsSchema). 422 PO_CHARGE_CHOICE_CONFLICT when no_additional_charges=true with a charge, or vat_exempt=true with an INPUT_VAT charge. 409 STALE_PURCHASE_ORDER_VERSION.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"no_additional_charges\": true,\n  \"vat_exempt\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
               "name": "Delete PO Draft",
               "request": {
                 "method": "DELETE",
@@ -11019,7 +11133,7 @@
                     "amend"
                   ]
                 },
-                "description": "Amend an ORDERED or PARTIALLY_RECEIVED PO (RequestPurchaseOrderAmendSchema). Prerequisite: an ORDERED USD PO with one UNPAID term (purchase_po_slug, purchase_po_version, purchase_payment_term_slug). Requires purchase:po:<category>:order. Send expected_version + reason and at least one of expected_delivery_date, exchange_rate, currency, items[] (item_slug, unit_price), charges[], payment_terms[] (nominal). exchange_rate (2026-10-23) changes the negotiated rate in the same currency; every IDR snapshot is recomputed and payment_terms are required when the IDR supplier payable moves. 400 AMEND_RATE_PAID_TERM_EXISTS while a term is PAID; 422 when an IDR PO sends a rate other than 1 or nothing changes; 409 STALE_PURCHASE_ORDER_VERSION.",
+                "description": "Amend an ORDERED or PARTIALLY_RECEIVED PO (RequestPurchaseOrderAmendSchema). Prerequisite: an ORDERED USD PO with one UNPAID term (purchase_po_slug, purchase_po_version, purchase_payment_term_slug). Requires purchase:po:<category>:amend (was order before wo-single-approval). Send expected_version + reason and at least one of expected_delivery_date, exchange_rate, currency, items[] (item_slug, unit_price), charges[], payment_terms[] (nominal). exchange_rate (2026-10-23) changes the negotiated rate in the same currency; every IDR snapshot is recomputed and payment_terms are required when the IDR supplier payable moves. 400 AMEND_RATE_PAID_TERM_EXISTS while a term is PAID; 422 when an IDR PO sends a rate other than 1 or nothing changes; 409 STALE_PURCHASE_ORDER_VERSION.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Kurs kesepakatan baru\",\n  \"exchange_rate\": 16000,\n  \"payment_terms\": [\n    {\n      \"slug\": \"{{purchase_payment_term_slug}}\",\n      \"amount\": 1000,\n      \"due_date\": \"2026-12-01\"\n    }\n  ]\n}"
@@ -11463,6 +11577,143 @@
               ]
             },
             {
+              "name": "Candidates \u2014 Bulk Approve Work Orders (Fragrance)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/work-order/approve-bulk",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "fragrance",
+                    "work-order",
+                    "approve-bulk"
+                  ]
+                },
+                "description": "Requires purchase:po:fragrance:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates \u2014 Bulk Approve Work Orders (General Local)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/general/local/work-order/approve-bulk",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "general",
+                    "local",
+                    "work-order",
+                    "approve-bulk"
+                  ]
+                },
+                "description": "Requires purchase:po:local:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates \u2014 Bulk Approve Work Orders (General Import)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/general/import/work-order/approve-bulk",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "general",
+                    "import",
+                    "work-order",
+                    "approve-bulk"
+                  ]
+                },
+                "description": "Requires purchase:po:import:candidate-approve. 1\u2013100 rows of { work_order_id, expected_version }, no duplicate id (400). Each row is checked with the single-row rules in one set-based pass; a failed row does not stop the others. 200 { approved_count, failed_count, results[] } in request order, also when every row fails; each row has status APPROVED or FAILED with code NOT_FOUND, RM_PERIOD_FINALIZED, STALE_RM_WORK_ORDER, or NOT_DRAFT.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
               "name": "Candidates \u2014 Save Correction (Scoped)",
               "request": {
                 "method": "PUT",
@@ -11728,10 +11979,10 @@
                     "approve"
                   ]
                 },
-                "description": "Requires purchase:po:<category>:approve. 200 ORDERED PO with po_number. 403 for the creator or submitter (SoD). Position hierarchy (#110): the approver must rank higher than the submitter and sit in the submitter's Division or an ancestor, or hold a cross-division Position; a system account passes the hierarchy but not SoD. 403 PURCHASE_APPROVAL_HIERARCHY otherwise. 409 STALE_VERSION.",
+                "description": "Requires purchase:po:<category>:approve. idempotency_key (UUID) is required; a retry with the same key and body replays the first result, a different body returns 409 IDEMPOTENCY_CONFLICT. The completeness gate runs again: 422 PO_INCOMPLETE with details.missing. 409 PURCHASE_ORDER_INVALID_STATUS when the PO is not PENDING_APPROVAL. 403 for the creator or submitter (SoD) and 403 PURCHASE_APPROVAL_HIERARCHY outside the Position hierarchy. 409 STALE_VERSION. 200 ORDERED PO with po_number.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": 2,\n  \"expected_exchange_rate_history_id\": null\n}",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
