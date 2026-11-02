@@ -80,3 +80,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L061 | 2026-10-28 | database | Before you add a lock, grep every writer of that table and fit all of them into one order. | lock, deadlock, D14, writer, order, advisory, review | active |
 | L062 | 2026-10-28 | process | Keep per-endpoint error tables and per-AC test lists in the plan; module docs name rules and contracts. | design, review, loop, rounds, module-docs, plan, detail, error-table | active |
 | L063 | 2026-11-02 | tooling | While a full API suite runs, start no other `bun test` in `apps/api` except an `ARCH_ONLY=1` run. | bun test, preload, resetDatabase, flushRedis, serial, full suite, test database | active |
+| L064 | 2026-11-02 | tooling | Pin every dependency specifier in `package.json` to a version; never commit `latest`. | bun.lock, frozen-lockfile, latest, CI, sop-gate, drift, dependency, pin | active |
