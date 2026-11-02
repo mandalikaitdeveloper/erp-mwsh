@@ -18,8 +18,13 @@ test("SEC-QC-03: src/modules/** has no legacy receipt writer", async () => {
     expect(offenders).toEqual([]);
 });
 
+// Read the source, not the module: an import loads config/env, and the arch gate runs without a
+// DATABASE_URL in CI (sop-gate, ARCH_ONLY=1).
 test("SEC-QC-03: the receipt service exports no direct receipt writer", async () => {
-    const receiptService = await import("../../modules/application/purchase/po/receipt/receipt.service.js");
-    expect(Object.keys(receiptService).filter((name) => typeof receiptService[name as keyof typeof receiptService] === "function").sort())
-        .toEqual(["createReceiptWithReplayInfo", "reverseReceiptWithReplayInfo"]);
+    const source = await Bun.file(OWNER).text();
+    const exported = [...source.matchAll(/^export\s+(?:async\s+)?(?:function\*?\s+|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/gm)]
+        .map((match) => match[1]!);
+    expect(source).not.toMatch(/^export\s*\{/m);
+    expect(source).not.toMatch(/^export\s+default\b/m);
+    expect(exported.sort()).toEqual(["createReceiptWithReplayInfo", "reverseReceiptWithReplayInfo"]);
 });

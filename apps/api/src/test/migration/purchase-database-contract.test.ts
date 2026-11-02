@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { Client } from "pg";
-import { assertCurrentTestEnvironment, isLocalTestDatabaseUrl } from "../test-environment.js";
+import { assertCurrentTestEnvironment, isMigrationTestDatabaseUrl } from "../test-environment.js";
 
 // Run only this path (preload skips shared DB/Redis resets for migration tests):
 // bun test src/test/migration/purchase-database-contract.test.ts
@@ -15,13 +15,7 @@ const databaseUrl = process.env.DATABASE_URL;
 function assertLocalTestDatabase(): URL {
   if (!databaseUrl) throw new Error("DATABASE_URL must explicitly select the local purchase test database");
   const url = new URL(databaseUrl);
-  const ciDatabase = url.hostname === "127.0.0.1" && url.port === "55439"
-    && url.pathname === "/purchase_hardening_test" && url.username === "purchase_test" && !url.search;
-  const localDatabase = isLocalTestDatabaseUrl(url);
-  if (
-    !["postgres:", "postgresql:"].includes(url.protocol)
-    || (!ciDatabase && !localDatabase) || url.hash
-  ) throw new Error("Refusing migration test: require a local _test database or the CI purchase_hardening_test database");
+  if (!isMigrationTestDatabaseUrl(url)) throw new Error("Refusing migration test: require a local _test database or the CI purchase_hardening_test database");
   return url;
 }
 
