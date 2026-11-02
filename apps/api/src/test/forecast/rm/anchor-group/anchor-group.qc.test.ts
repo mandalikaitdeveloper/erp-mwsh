@@ -19,7 +19,9 @@ const cleanup = async (): Promise<void> => {
 beforeEach(cleanup);
 afterEach(cleanup);
 
-const PERIOD = { month: 10, year: 2026, horizon: 2 };
+// The receipt of receiveAndCount lands in the current Jakarta month, so the read period follows it.
+const currentMonth = jakartaPeriod();
+const PERIOD = { month: currentMonth.getUTCMonth() + 1, year: currentMonth.getUTCFullYear(), horizon: 2 };
 const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
 
 /** A group whose member is the PO RM of the QC context and whose paired FG has the given forecast. */
@@ -29,8 +31,8 @@ const groupOf = async (memberRmId: string, fgId: string, multiplier: number, for
     await prisma.fGRecipeItem.create({ data: { fg_id: fgId, rm_id: memberRmId, quantity: new Prisma.Decimal(multiplier) } });
     await prisma.forecast.create({
         data: {
-            fg_id: fgId, month: 10, year: 2026, base_forecast: new Prisma.Decimal(forecast), final_forecast: new Prisma.Decimal(forecast),
-            model_used: "LINEAR_REGRESSION", status: "DRAFT", forecast_for: monthDate(10, 2026), generated_in: monthDate(10, 2026),
+            fg_id: fgId, month: PERIOD.month, year: PERIOD.year, base_forecast: new Prisma.Decimal(forecast), final_forecast: new Prisma.Decimal(forecast),
+            model_used: "LINEAR_REGRESSION", status: "DRAFT", forecast_for: monthDate(PERIOD.month, PERIOD.year), generated_in: monthDate(PERIOD.month, PERIOD.year),
         },
     });
     await prisma.rmAnchorGroup.create({
