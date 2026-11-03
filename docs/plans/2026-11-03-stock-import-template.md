@@ -1,0 +1,96 @@
+# Plan: stock import CSV template download
+
+Date: 2026-11-03 · Branch: `bugfix/stock-import-wide-format` (flow §2.0; user chose one branch with PR #193) · Tier: Standard
+Modules: legacy docs `apps/api/docs/application/inventory/rm/stock/`, `apps/api/docs/application/inventory/fg/stock/` (no `docs/modules/inventory/`)
+
+## Change brief
+
+The stock opname import (PR #193) accepts only the location-column template: RM `BARCODE,<RM warehouse>...`,
+FG `CODE,<FG warehouse or outlet>...`. Users build that file by hand in a spreadsheet today.
+This change adds a server-rendered CSV template download on each import screen.
+
+- RM template: header `BARCODE` + one column per active `RAW_MATERIAL` warehouse slug that is not `QC_INCOMING`.
+  One row per active Raw Material with a barcode. Qty cells are empty.
+- FG template: header `CODE` + one column per active `FINISH_GOODS` warehouse slug that is not `QC_INCOMING`.
+  Outlets are not columns (user decision 2026-11-03); users may add outlet columns by hand.
+  One row per active Finish Good. Qty cells are empty.
+- The downloaded file re-imports unchanged: the preview returns 0 rows because every cell is empty, and with
+  qty filled it imports as GOOD.
+- Non-goals: prefilled balances, outlet columns, XLSX, a filter on the template rows.
+
+Design note:
+- Approach: `GET /api/app/inventory/rm/stock/import/template` and `GET /api/app/inventory/fg/stock/import/template`.
+  `text/csv; charset=utf-8`, UTF-8 BOM, CRLF, RFC 4180 quoting, formula-prefix escape (S18, export-csv).
+  A template is not a list report, so the `POST /report/csv` path (scope, selection, cap) does not apply.
+  A `GET` with no query is the smallest fit; no `validate` is needed because the route reads no input.
+- Permissions: the existing `inventory:rm-stock:write` / `inventory:fg-stock:write`, the same key as the upload.
+  The template is only useful to an actor who can import. No new key.
+- Activity log: S02 asks a log on mutations only. The template changes no data, so no log [Certain];
+  `logActivity` stays on preview and execute.
+- Data change: none. Contract change: none (`csvResponse` returns a file; no `@erp/shared` DTO).
+- Size: rows = active items (dev: 75 RM, 43 FG). Two reads per template (warehouses, items), no loop query.
+  No 50,000 cap: the import itself caps at 5,000 rows, so the template stays far below the export cap.
+
+Codebase findings (`docs/conventions/discovery.md` §5):
+- `csvResponse` exists: `apps/api/src/lib/api.response.ts:14`. Reuse.
+- Formula-safe writer is copied per service today (`export-csv/references/backend.md` §Service: CSV writer;
+  `inventory/issuance/fg/issuance.service.ts:557`). Two uses here (RM, FG) → one local helper per service,
+  following the existing pattern; no `src/lib/` writer (single-writer file, flow §6.3).
+- Preview location sets: `rm/stock/import/import.service.ts` (RM warehouses, QC set) and
+  `fg/stock/import/import.service.ts` (FG warehouses + outlets). The template reuses the same `where` filters.
+- FE blob download: `apiFetchBlob` (`apps/web/src/lib/api.ts`), `downloadTableReportCsv`
+  (`apps/web/src/lib/utils/table-report.ts:9`). Reuse both.
+- Upload step components: `apps/web/src/features/inventory/{rm,fg}/stock/import/components/steps/upload.tsx`.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | be | service | `apps/api/src/modules/application/inventory/rm/stock/import/import.service.ts`, `apps/api/src/modules/application/inventory/fg/stock/import/import.service.ts`, `apps/api/src/test/inventory/{rm,fg}/stock/import/service.test.ts` | `backend-endpoint`, `backend-testing`, `export-csv`, `import-pipeline` | A04, D09, S18 | `bun run --cwd apps/api test src/test/inventory/rm/stock/import/service.test.ts src/test/inventory/fg/stock/import/service.test.ts` (new `template` tests fail first: header excludes QC and deleted warehouses, rows exclude deleted items, BOM + CRLF, formula escape, preview round trip) | – |
+| T2 | be | endpoint | `apps/api/src/modules/application/inventory/{rm,fg}/stock/import/import.{route,controller}.ts`, `apps/api/src/test/inventory/{rm,fg}/stock/import/route.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing`, `export-csv` | A01, S01, H05 | `bun run --cwd apps/api test src/test/inventory/rm/stock/import/route.test.ts src/test/inventory/fg/stock/import/route.test.ts` (401, 403, 200 `text/csv` fail first); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | T1 |
+| T3 | fe | api-client | `apps/web/src/features/inventory/{rm,fg}/stock/import/import.service.ts`, `use.import.ts`, `apps/web/src/test/inventory/{rm,fg}/stock/import/use.import.test.tsx`, new `apps/web/src/test/inventory/{rm,fg}/stock/import/import.service.test.ts` | `frontend-api-client`, `frontend-testing`, `export-csv` | FA02, FQ07, FT02 | `bun run --cwd apps/web test:logic src/test/inventory/rm/stock/import src/test/inventory/fg/stock/import` (exact `apiFetchBlob` call and hook download/error path fail first) | T2 |
+| T4 | fe | ui | `apps/web/src/features/inventory/{rm,fg}/stock/import/components/steps/upload.tsx`, `apps/web/src/test/inventory/{rm,fg}/stock/import/components.test.tsx` | `frontend-ui`, `frontend-testing`, `export-csv` | DS-N01, FU04 | `bun run --cwd apps/web test:ui src/test/inventory/rm/stock/import src/test/inventory/fg/stock/import` (button calls the action; disabled while pending); visual: `/inventory/rm/stock/import`, `/inventory/fg/stock/import` | T3 |
+| T5 | docs | docs | `apps/api/docs/application/inventory/{rm,fg}/stock/README.md`, `apps/api/docs/application/inventory/{rm,fg}/stock/frontend-integration.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/inventory-stock-condition-fe-uit.md` | `module-documentation` | – | `bun run --cwd apps/api postman:validate`; UIT rows for the template button added (status Not run); runs before the CODE review | T2, T4 |
+
+Notes:
+- N1: Template SQL filters. RM rows: `raw_materials.deleted_at IS NULL AND barcode IS NOT NULL`, ordered by barcode.
+  FG rows: `finish_goods.deleted_at IS NULL`, ordered by code; every `FGStatus` is kept, matching the preview
+  lookup (`deleted_at: null` only). Columns: warehouses with the type, `deleted_at IS NULL`,
+  `stock_role <> 'QC_INCOMING'`, ordered by slug.
+- N2: Header cells hold the stored slug as is (lowercase). The preview matches headers case-insensitively,
+  so the round trip holds and the slug stays exact.
+- N3: Route order: `GET /template` has no param, so it cannot clash with `/preview/:import_id`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | claude-code:claude-opus-5-5 (this session) | `bugfix/stock-import-wide-format` | `apps/api/src/modules/application/inventory/{rm,fg}/stock/import/`, `apps/api/src/test/inventory/{rm,fg}/stock/import/` | `apps/web/`, `packages/` |
+| fe | claude-code:claude-opus-5-5 (this session) | `bugfix/stock-import-wide-format` | `apps/web/src/features/inventory/{rm,fg}/stock/import/`, `apps/web/src/test/inventory/{rm,fg}/stock/import/` | `apps/api/`, `packages/` |
+| docs | plan owner (this session) | `bugfix/stock-import-wide-format` | `apps/api/docs/application/inventory/{rm,fg}/stock/`, Postman collection, `docs/testing/inventory-stock-condition-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude-code:claude-opus-5-5`
+- Doc reviewer: `none` (Standard tier, user roster: code reviewer only)
+- Main executor (be): `claude-code:claude-opus-5-5` (this session)
+- Parallel executors: `none` (fe by this session)
+- Code reviewer: `agy:gemini-3.8-flash-high` (plan mode, no-shell spec, L068)
+- Review cap: 5
+- Finish: `push + draft PR + CI check` (update PR #193 on the same branch)
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Contract SHA: `n/a` (no contract change)
+- Fork SHA: `n/a` (inline, one branch)
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
