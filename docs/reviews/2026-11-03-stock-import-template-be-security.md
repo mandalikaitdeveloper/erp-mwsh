@@ -32,11 +32,23 @@ Coverage (owasp.md):
 - Broken access control: no issue. Injection: none. Security misconfiguration: none.
 - Sensitive data: none. Idempotency and race: not applicable (read only). Vulnerable components: no dependency change.
 
+Dispositions (orchestrator):
+- F1 (low): ACCEPTED. Fixed.
+- F2 (low): REJECTED. The global per-account `rateLimiter` in `apps/api/src/app.ts:78-89` covers every `/api` route.
+  The template is two indexed reads behind a write permission. S15 targets login, refresh, and integration.
+- F3 (info): DEFERRED as a recorded risk. The catalog is far below the 5,000-row import cap (dev: 75 RM, 43 FG).
+
 Remediation:
-- F1: decide with the plan owner. Options: strip a leading `'` in the import cell reader, or document it. Not fixed in this launch.
-- F2: add `rateLimiter({ namespace: "stock-import-template", ... })` to both routes, or record the S15 gap in the plan. Not fixed in this launch.
-- F3: no change. Record the 5,000 item limit in the module docs (docs track).
+- F1: fixed in d19aba04. `preview()` of both import services strips one leading `'` from the BARCODE / CODE cell
+  when the next character is `=`, `+`, `-`, or `@`. An id such as `'X` stays as is. Tests added in both `service.test.ts` files.
+- F2: no change (rejected).
+- F3: no change (deferred). Record the 5,000 item limit in the module docs (docs track).
 
-Re-review: pending (findings are not fixed in this launch).
+Re-review:
+- `bun run --cwd apps/api test src/test/inventory/rm/stock/import src/test/inventory/fg/stock/import`: 113 pass, 0 fail.
+  RED before the fix: 2 fail (the new round-trip tests). GREEN after the fix.
+- `bun run --cwd apps/api check:conventions`: 0 error, 0 warn.
+- `bun run --cwd apps/api check:arch`: 23 pass, 0 fail.
+- `bun run --cwd apps/api typecheck:heap`: no output, clean.
 
-Status: OPEN (3 low or info findings, none high or medium)
+Status: PASS
