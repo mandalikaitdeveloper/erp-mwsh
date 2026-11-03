@@ -7,8 +7,8 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/se
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/settings?section=buffer` (`app/(application)/forecast/settings.tsx`) | Section "Buffer RM": buffer list | `forecast:read` (route guard) | create, edit, switch, delete (`forecast:rm:buffer`) | planned |
-| `/forecast/rm` (all group tabs and Master RM) | Buffer badge per RM row, buffer line in the month detail, quick edit | `forecast:rm:read` | quick create, edit, switch, delete (`forecast:rm:buffer`) | planned |
+| `/forecast/settings?section=buffer` (`app/(application)/forecast/settings.tsx`) | Section "Buffer RM": buffer list | `forecast:read` (route guard) | create, edit, activate, deactivate, delete (`forecast:rm:buffer`) | planned |
+| `/forecast/rm` (Master RM and every group tab) | Chip with the active buffer in the page header | `forecast:rm:read` | pick the active buffer, edit it (`forecast:rm:buffer`) | planned |
 
 ## Wireframes
 
@@ -17,8 +17,9 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/se
 ```wireframe
 Sidebar @sidebar | Pengaturan Forecast @primary
 Panel Pengaturan: Global & Engine | FG Grouping | Growth Bulanan | Grup Anchor | Buffer RM @primary | Audit History
-Cari material | Status: Semua/Aktif/Non-aktif | + Tambah Buffer @primary
-Table @table: Material (nama + barcode) | Buffer % | Status (switch) | Diperbarui | Aksi (edit, hapus)
+Info: "Buffer belum memengaruhi angka forecast." @muted
+Cari nama | Status: Semua/Aktif/Non-aktif | + Tambah Buffer @primary
+Table @table: Nama | Buffer % | Aktif (switch) | Diperbarui | Aksi (edit, hapus)
 < 1 2 3 > @muted
 ```
 
@@ -26,25 +27,29 @@ Table @table: Material (nama + barcode) | Buffer % | Status (switch) | Diperbaru
 
 ```wireframe
 Dialog: Tambah Buffer Forecast RM
-Material (combobox, disabled on edit)
-Buffer (%) [ 10,00 ]
-Aktif [switch]
+Nama [ Lebaran ]
+Buffer (%) [ 25,00 ]
+Aktifkan [switch]  "Buffer aktif lain akan dinonaktifkan." @muted
 Batal | Simpan @primary
 ```
 
-### Forecast RM row and month detail
+### Forecast RM page chip
 
 ```wireframe
-Table @table: Material | ... | Badge "Buffer +10%" @primary (muted "Buffer 10% (non-aktif)", or "Tidak berlaku (grup anchor)")
-Month cell popover: Forecast 1.200 | Buffer 10% = 100 | Total 1.300
-Row action menu: Atur buffer (opens Buffer dialog with the RM fixed)
+Header: Rekomendasi FFO | ... | Chip "Buffer aktif: Normal 10%" @primary (or "Tanpa buffer" @muted)
+Chip click → Dialog: Buffer Forecast RM
+  Radio list: (•) Normal 10% | ( ) Lebaran 25% | ( ) Low season 5% | ( ) Tanpa buffer
+  Link "Kelola buffer" → /forecast/settings?section=buffer
+  Batal | Simpan @primary
 ```
+
+Without `forecast:rm:buffer` the chip is read-only (no dialog).
 
 ## List loading mode (user decision, FD04)
 
 | Screen | Mode | Page size | `maxPages` | `staleTime` | Decided |
 |---|---|---|---|---|---|
-| Buffer RM list | paged (ASSUMPTION) | 20 | – | 30 s | pending user, 2026-11-03 |
+| Buffer RM list | paged | 20 | – | 30 s | 2026-11-03, user ("1 Buffer RM untuk semua"; at most 100 rows) |
 
 ## List state in the URL (FD04)
 
@@ -59,15 +64,15 @@ Row action menu: Atur buffer (opens Buffer dialog with the RM fixed)
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Buffer create | `rm_slug`, `percentage`, `is_active` | 409 → `rm_slug`, 404 → `rm_slug`, 422 → fields | planned |
-| Buffer edit (settings and quick edit) | `percentage`, `is_active` | 404 → toast, 422 → fields | planned |
+| Buffer create and edit | `name`, `percentage`, `is_active` | 409 → `name` (duplicate) or toast (activation race, cap), 422 → fields | planned |
 | Switch in the table | `is_active` only (PATCH) | error → toast, switch reverts | planned |
-| Delete | ConfirmDialog "Hapus buffer forecast <material>?" | 404 → toast | planned |
+| Chip dialog | pick one buffer (PATCH `is_active: true`) or "Tanpa buffer" (PATCH the active one `is_active: false`) | 409 → toast and refetch | planned |
+| Delete | ConfirmDialog "Hapus buffer <nama>?"; for the active one add "Tidak ada buffer aktif setelah ini." | 404 → toast | planned |
 
-After each mutation, invalidate the buffer list and the Forecast RM queries (list and detail).
+After each mutation, invalidate the buffer list and the active buffer query.
 
 ## States
 
 Standard loading, empty ("Belum ada buffer forecast RM"), error, and no-permission states
 (`docs/DESIGN.md`). Without `forecast:rm:buffer` the create, edit, switch, and delete controls
-are hidden; the badge and the month detail stay visible.
+are hidden.

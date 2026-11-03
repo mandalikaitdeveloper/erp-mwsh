@@ -4,58 +4,44 @@
 
 ```mermaid
 stateDiagram-v2
-    [*] --> active: create (forecast:rm:buffer)
-    [*] --> inactive: create with is_active false
-    active --> inactive: switch off
-    inactive --> active: switch on
-    active --> active: edit percentage
-    inactive --> inactive: edit percentage
-    active --> [*]: delete
+    [*] --> inactive: create
+    [*] --> active: create with is_active true (old active → inactive)
+    inactive --> active: activate (old active → inactive)
+    active --> inactive: deactivate, or another buffer activated
+    active --> active: edit name or percentage
+    inactive --> inactive: edit name or percentage
+    active --> [*]: delete (no buffer active afterwards)
     inactive --> [*]: delete
 ```
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| create | Planning admin | RM exists, not deleted, no buffer yet (BR1) | activity log | planned |
-| edit, switch | Planning admin | Buffer exists | activity log; next read uses the new value (BR7) | planned |
-| delete | Planning admin | Buffer exists | activity log; finalized snapshots stay | planned |
+| create | Planning admin | Unique name (BR1), fewer than 100 rows (BR6) | activity log | planned |
+| activate | Planning admin | Buffer exists | In one transaction: old active row off, this row on (BR3); activity log | planned |
+| deactivate, edit | Planning admin | Buffer exists | activity log | planned |
+| delete | Planning admin | Buffer exists | activity log | planned |
 
-## Read flow (live application)
+## Activate (one transaction)
 
 ```mermaid
 sequenceDiagram
-    actor U as User
+    actor U as Planning admin
     participant W as apps/web
-    participant A as apps/api (forecast/rm read)
+    participant A as apps/api
     participant DB as Postgres
-    U->>W: open Forecast RM list or detail
-    W->>A: GET /api/app/forecast/rm
-    A->>DB: load RM forecasts, planning source, overrides, finalized keys
-    A->>DB: load buffers for the page RM ids (one query)
-    A->>A: per RM: skip when anchor group RM (BR9)
-    A->>A: per month: finalized → snapshot %, else active live % (BR8)
-    A->>A: RM_ENGINE: final + base × % ÷ 100 (BR4)
-    A->>A: FG_BOM: source × (1 + % ÷ 100), then override (BR5)
-    A->>A: applyRmPlanning (Total Need, Recommendation)
-    A-->>W: 200 with forecast_buffer and buffer_quantity per month
+    U->>W: switch "Lebaran" on (settings list or Forecast RM chip)
+    W->>A: PATCH /api/app/forecast/rm/buffers/:id { is_active: true }
+    A->>DB: BEGIN
+    A->>DB: UPDATE rm_forecast_buffers SET is_active = false WHERE is_active AND id <> :id
+    A->>DB: UPDATE rm_forecast_buffers SET is_active = true WHERE id = :id
+    A->>DB: COMMIT (partial unique index guards a parallel activation)
+    A-->>W: 200 buffer
+    W->>W: invalidate buffer list and active buffer queries
 ```
 
-The same buffer step runs in every RM read path: list, detail, planning report, report rows,
-and CSV export. One shared function owns it, so no path can skip it.
-
-## Finalize and unfinalize
-
-```mermaid
-sequenceDiagram
-    participant A as apps/api (finalize)
-    participant DB as Postgres
-    A->>DB: lock rm_forecasts rows of the period (FOR UPDATE, existing)
-    A->>DB: UPDATE status FINALIZED, buffer_percentage_snapshot = active buffer % or NULL
-    Note over A,DB: one statement joined to rm_forecast_buffers, same transaction
-    A->>DB: unfinalize: UPDATE status back, buffer_percentage_snapshot = NULL
-```
+A parallel activation that loses the race gets P2002 from the partial unique index. The
+service maps it to 409 "Buffer aktif berubah, muat ulang" (`src/lib/prisma-errors.ts`).
 
 ## Jobs and cross-module calls
 
-None. No BullMQ job. The buffer module is inside `forecast/rm/`; the read services of
-`forecast/rm/internal/` call its shared read function.
+None. No BullMQ job. No forecast read calls the buffer in this change (BR7).
