@@ -39,9 +39,14 @@ const nameTaken = () => new ConflictError("Nama buffer sudah dipakai");
 const activeChanged = () => new ConflictError("Buffer aktif berubah, muat ulang");
 const notFound = () => new NotFoundError("Buffer tidak ditemukan");
 
-/** P2002 on name_key is a taken name; on the partial index it is a lost activation race (BR3). */
-function conflictFor(error: unknown): ConflictError {
-    return isPrismaUniqueErrorOn(error, "name_key") ? nameTaken() : activeChanged();
+/**
+ * P2002 on name_key is a taken name; on the one-active partial index it is a lost activation race (BR3).
+ * Any other P2002 is not ours to explain: return the original error.
+ */
+function conflictFor(error: unknown): unknown {
+    if (isPrismaUniqueErrorOn(error, "name_key")) return nameTaken();
+    if (isPrismaUniqueErrorOn(error, "is_active")) return activeChanged();
+    return error;
 }
 
 export const list = async (query: QueryRmForecastBufferDTO): Promise<PaginatedResponse<ResponseRmForecastBufferDTO, QueryRmForecastBufferDTO>> => {
