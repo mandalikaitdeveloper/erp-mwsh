@@ -90,6 +90,7 @@ describe("BufferChip", () => {
         permissionState.permissions.add(PERMISSIONS.forecast.read);
         hookState.active = normal;
         hookState.choices = { items: [normal, lebaran], total: 2, page: 1, take: 100, query: {} };
+        refetchActiveMock.mockResolvedValue({ data: normal });
     });
 
     test("shows the active buffer name and percentage", () => {
@@ -182,6 +183,35 @@ describe("BufferChip", () => {
 
         await waitFor(() => expect(deactivateMock).toHaveBeenCalledWith(1));
         expect(activateMock).not.toHaveBeenCalled();
+    });
+
+    test("Tanpa buffer with a stale active id sends no PATCH, toasts, and keeps the dialog open", async () => {
+        permissionState.permissions.add(PERMISSIONS.forecastRm.buffer);
+        refetchActiveMock.mockResolvedValueOnce({ data: lebaran });
+        const { store } = renderChip();
+        fireEvent.click(screen.getByRole("button", { name: /Buffer aktif: Normal 10%/ }));
+        const dialog = await screen.findByRole("dialog");
+
+        fireEvent.click(within(dialog).getByRole("radio", { name: "Tanpa buffer" }));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom)).toEqual({ message: "Buffer aktif berubah, muat ulang" }));
+        expect(deactivateMock).not.toHaveBeenCalled();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    test("Tanpa buffer with the active buffer already gone closes with no request", async () => {
+        permissionState.permissions.add(PERMISSIONS.forecastRm.buffer);
+        refetchActiveMock.mockResolvedValueOnce({ data: null });
+        renderChip();
+        fireEvent.click(screen.getByRole("button", { name: /Buffer aktif: Normal 10%/ }));
+        const dialog = await screen.findByRole("dialog");
+
+        fireEvent.click(within(dialog).getByRole("radio", { name: "Tanpa buffer" }));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(deactivateMock).not.toHaveBeenCalled();
     });
 
     test("saving without a change sends no request", async () => {

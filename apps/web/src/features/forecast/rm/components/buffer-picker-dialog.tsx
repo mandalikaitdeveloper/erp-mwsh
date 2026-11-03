@@ -53,8 +53,24 @@ export function BufferPickerDialog({ open, onOpenChange }: BufferPickerDialogPro
         }
         setIsSaving(true);
         try {
-            if (selected === NO_BUFFER) await deactivate.mutateAsync(activeId);
-            else await activate.mutateAsync(selected);
+            if (selected === NO_BUFFER) {
+                // Re-read the active buffer: the id the dialog opened with may be stale.
+                const fresh = await refetchActive();
+                if (fresh.isError) throw fresh.error;
+                const freshId = fresh.data?.id ?? NO_BUFFER;
+                if (freshId === NO_BUFFER) {
+                    onOpenChange(false);
+                    return;
+                }
+                if (freshId !== activeId) {
+                    setError({ message: "Buffer aktif berubah, muat ulang" });
+                    await refetchChoices();
+                    return;
+                }
+                await deactivate.mutateAsync(freshId);
+            } else {
+                await activate.mutateAsync(selected);
+            }
             onOpenChange(false);
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : "";
