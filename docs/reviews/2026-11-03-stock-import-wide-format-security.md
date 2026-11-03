@@ -35,6 +35,6 @@ Coverage (owasp.md):
 
 Remediation: not needed
 
-Re-review: `bun run check:security` → see the result line below.
+Re-review: `bun run check:security` → `security-quality: PASS (15 changed files, 2 security scope(s))` on c0573ae8.
 
 Status: PASS
