@@ -91,7 +91,7 @@ describe("FGStockImportWizard", () => {
     vi.mocked(hooks.useFGStockImportActions).mockReturnValue({
       preview: { mutateAsync: mockPreview, isPending: false } as any,
       execute: { mutateAsync: mockExecute, isPending: false } as any,
-      downloadTemplate: { mutate: mockDownload, isPending: false } as any,
+      downloadTemplate: { mutate: mockDownload, isPending: false } as never,
       invalidateFGStock: mockInvalidate,
     });
     

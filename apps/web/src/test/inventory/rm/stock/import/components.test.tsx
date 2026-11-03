@@ -91,7 +91,7 @@ describe("RMStockImportWizard", () => {
     vi.mocked(hooks.useRMStockImportActions).mockReturnValue({
       preview: { mutateAsync: mockPreview, isPending: false } as any,
       execute: { mutateAsync: mockExecute, isPending: false } as any,
-      downloadTemplate: { mutate: mockDownload, isPending: false } as any,
+      downloadTemplate: { mutate: mockDownload, isPending: false } as never,
       invalidateRMStock: mockInvalidate,
     });
     vi.mocked(hooks.useRMStockImportPreview).mockReturnValue({
