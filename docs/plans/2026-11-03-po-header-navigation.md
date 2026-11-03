@@ -168,3 +168,5 @@ Run security and code review gates under the selected inline workflow.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| PLAN review | – | AGY:gemini-4-argon-high, high | e41bca54 → e41bca54 | Read-only PLAN review | 0 | [Round 1: APPROVED, F1 low accepted as checklist](../reviews/2026-11-03-po-header-navigation-plan-r1.md) |
+| Discovery | – | Codex, this session | b926b4b8 → b926b4b8 | Authenticated ERP desktop and narrow-screen inspection | 0 | System account; status width 453px inside 420px at a 452px viewport; baseline list error recorded in the review file. |
