@@ -142,6 +142,9 @@ Run `frontend-verify` before reporting implementation complete.
 - Actual ERP inspection: original checkout serves web port 3001 and API port 3000.
 - Initial proposal preview: isolated component on port 4178; not a deployed ERP change.
 - Reviewer binary: AGY 1.4.8; model availability verified with `agy models`.
+- Reviewer isolation: `--mode plan --sandbox`; file-view tools only.
+- Safety probes: direct file writes and shell writes were denied with the required restrictions.
+- Plain `--mode plan` alone is insufficient for shell isolation on this installed version.
 
 ## Current proposal state
 
