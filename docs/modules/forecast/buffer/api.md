@@ -9,11 +9,11 @@ Static `/buffers` registers before `/:rm_slug` in `rm-forecast.route.ts`.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/rm/buffers` | List, page and take (D10), search by name, filter `is_active` | `forecast:read` or `forecast:rm:read` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/forecast/rm/buffers/active` | The active buffer, or `null` | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | planned |
-| POST | `/api/app/forecast/rm/buffers` | Create (`name`, `percentage`, `is_active`) | `forecast:rm:buffer` | 201 | 401, 403, 409, 422 | planned |
-| PATCH | `/api/app/forecast/rm/buffers/:id` | Change `name`, `percentage`, and/or `is_active` (activation follows BR3) | `forecast:rm:buffer` | 200 | 401, 403, 404, 409, 422 | planned |
-| DELETE | `/api/app/forecast/rm/buffers/:id` | Hard delete | `forecast:rm:buffer` | 200 | 401, 403, 404 | planned |
+| GET | `/api/app/forecast/rm/buffers` | List, page and take (D10), search by name, filter `is_active` | `forecast:read` or `forecast:rm:read` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/forecast/rm/buffers/active` | The active buffer, or `null` | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | implemented |
+| POST | `/api/app/forecast/rm/buffers` | Create (`name`, `percentage`, `is_active`) | `forecast:rm:buffer` | 201 | 401, 403, 409, 422 | implemented |
+| PATCH | `/api/app/forecast/rm/buffers/:id` | Change `name`, `percentage`, and/or `is_active` (activation follows BR3) | `forecast:rm:buffer` | 200 | 401, 403, 404, 409, 422 | implemented |
+| DELETE | `/api/app/forecast/rm/buffers/:id` | Hard delete | `forecast:rm:buffer` | 200 | 401, 403, 404 | implemented |
 
 `/active` registers before `/:id`. No existing endpoint changes (BR7).
 
@@ -31,9 +31,9 @@ Order: active first, then `name` ascending, then `id`. No `sortBy` parameter.
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 404 | `NOT_FOUND` | Unknown buffer id | planned |
-| 409 | `CONFLICT` | Duplicate name (P2002 on `name_key`); parallel activation lost (P2002 on the partial index); 100 buffers exist | planned |
-| 422 | `VALIDATION_ERROR` | Name empty or over 100 characters; percentage out of 0.01–999.99 or more than 2 decimals; unknown body field (strict); empty PATCH body | planned |
+| 404 | `NOT_FOUND` | Unknown buffer id | implemented |
+| 409 | `CONFLICT` | Duplicate name (P2002 on `name_key`); parallel activation lost (P2002 on the partial index); 100 buffers exist | implemented |
+| 422 | `VALIDATION_ERROR` | Name empty or over 100 characters; percentage out of 0.01–999.99 or more than 2 decimals; unknown body field (strict); empty PATCH body | implemented |
 
 ## Contract changes
 

@@ -1,6 +1,6 @@
 # Forecast — RM forecast buffer
 
-Status: planned ([plan](../../../plans/2026-11-03-forecast-buffer.md))
+Status: implemented ([plan](../../../plans/2026-11-03-forecast-buffer.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/buffer/` (new), contract `packages/shared/src/forecast/rm/buffer.schema.ts` (new), frontend `apps/web/src/features/forecast/settings/` (settings section) and `apps/web/src/features/forecast/rm/` (quick access on the Forecast RM page)
 Base path: `/api/app/forecast/rm/buffers`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
@@ -25,8 +25,8 @@ CRUD and the active switch. It does not change any forecast number.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Planning admin | Create, edit, activate, deactivate, delete a buffer | `forecast:rm:buffer` (new) | all | planned |
-| Forecast user | Read the buffer list and the active buffer | `forecast:read` or `forecast:rm:read` | all | planned |
+| Planning admin | Create, edit, activate, deactivate, delete a buffer | `forecast:rm:buffer` (new) | all | implemented |
+| Forecast user | Read the buffer list and the active buffer | `forecast:read` or `forecast:rm:read` | all | implemented |
 
 A system position passes every permission check. A migration grants `forecast:rm:buffer` to
 every role that holds `forecast:rm:adjust` (same pattern as `forecast:rm:anchor-groups`).
@@ -47,13 +47,13 @@ Out of scope (later change, user decision 2026-11-03):
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | `name` is 1–100 characters, trimmed. Names are unique, case-insensitive and with spaces collapsed (`name_key`). | shared schema + DB unique `name_key` | planned |
-| BR2 | `percentage` is 0.01–999.99 with 2 decimals. | shared schema + DB CHECK | planned |
-| BR3 | At most one buffer is active. Activating a buffer deactivates the other active buffer in the same transaction. Zero active buffers is valid. | DB partial unique index; service transaction | planned |
-| BR4 | Create with `is_active = true` follows BR3. | service | planned |
-| BR5 | Delete is allowed for an active buffer. After the delete, no buffer is active. | service | planned |
-| BR6 | At most 100 buffers exist. | service | planned |
-| BR7 | This change does not alter any forecast value. | scope | planned |
+| BR1 | `name` is 1–100 characters, trimmed. Names are unique, case-insensitive and with spaces collapsed (`name_key`). | shared schema + DB unique `name_key` | implemented |
+| BR2 | `percentage` is 0.01–999.99 with 2 decimals. | shared schema + DB CHECK | implemented |
+| BR3 | At most one buffer is active. Activating a buffer deactivates the other active buffer in the same transaction. Zero active buffers is valid. | DB partial unique index; service transaction | implemented |
+| BR4 | Create with `is_active = true` follows BR3. | service | implemented |
+| BR5 | Delete is allowed for an active buffer. After the delete, no buffer is active. | service | implemented |
+| BR6 | At most 100 buffers exist. | service | implemented |
+| BR7 | This change does not alter any forecast value. | scope | implemented |
 
 Decided for the later forecast change (recorded so it is not asked again): the active buffer
 adds to Final Forecast as one more ratio term, in both modes (`RM_ENGINE` and `FG_BOM`), live
@@ -76,11 +76,11 @@ at read time; the RM of a valid anchor group ignore it; safety stock does not gr
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Client-set fields | Body carries `id`, `name_key`, `created_by`, or unknown fields | 422 (strict schema) | S10 | route test | planned |
-| AB2 | Double create | Same create sent twice in parallel | One 201; the other 409 (P2002 on `name_key`) | D13 | parallel service test | planned |
-| AB3 | Two active | Parallel activation of two buffers | One active row; the loser always gets 409 (P2002 on the partial index), with no retry | BR3, D13 | parallel service test | planned |
-| AB4 | Cross-scope read | Not applicable: buffers belong to no warehouse, outlet, or client scope | — | S09 | N/A | planned |
-| AB5 | Mass rows | Create past the cap | 409 at 100 buffers | BR6 | service test | planned |
+| AB1 | Client-set fields | Body carries `id`, `name_key`, `created_by`, or unknown fields | 422 (strict schema) | S10 | route test | implemented |
+| AB2 | Double create | Same create sent twice in parallel | One 201; the other 409 (P2002 on `name_key`) | D13 | parallel service test | implemented |
+| AB3 | Two active | Parallel activation of two buffers | One active row; the loser always gets 409 (P2002 on the partial index), with no retry | BR3, D13 | parallel service test | implemented |
+| AB4 | Cross-scope read | Not applicable: buffers belong to no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
+| AB5 | Mass rows | Create past the cap | 409 at 100 buffers | BR6 | service test | implemented |
 
 ## SOP decisions
 

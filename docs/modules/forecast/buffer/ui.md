@@ -7,8 +7,8 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/se
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/settings?section=buffer` (`app/(application)/forecast/settings.tsx`) | Section "Buffer RM": buffer list | `forecast:read` (route guard) | create, edit, activate, deactivate, delete (`forecast:rm:buffer`) | planned |
-| `/forecast/rm` (Master RM and every group tab) | Chip with the active buffer in the page header | `forecast:rm:read` | pick the active buffer or "Tanpa buffer" (`forecast:rm:buffer`); no create, edit, or delete here | planned |
+| `/forecast/settings?section=buffer` (`app/(application)/forecast/settings.tsx`) | Section "Buffer RM": buffer list | `forecast:read` (route guard) | create, edit, activate, deactivate, delete (`forecast:rm:buffer`) | implemented |
+| `/forecast/rm` (Master RM and every group tab) | Chip with the active buffer in the page header | `forecast:rm:read` | pick the active buffer or "Tanpa buffer" (`forecast:rm:buffer`); no create, edit, or delete here | implemented |
 
 ## Wireframes
 
@@ -69,10 +69,10 @@ other sections already use. A filter change resets `page` to 1.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Buffer create and edit | `name`, `percentage`, `is_active` | 409 → `name` (duplicate) or toast (activation race, cap), 422 → fields | planned |
-| Switch in the table | `is_active` only (PATCH) | error → toast, switch reverts | planned |
-| Chip dialog | pick one buffer (PATCH `is_active: true`) or "Tanpa buffer" (PATCH the active one `is_active: false`) | 409 → toast and refetch | planned |
-| Delete | ConfirmDialog "Hapus buffer <nama>?"; for the active one add "Tidak ada buffer aktif setelah ini." | 404 → toast | planned |
+| Buffer create and edit | `name`, `percentage`, `is_active` | 409 → `name` (duplicate) or toast (activation race, cap), 422 → fields | implemented |
+| Switch in the table | `is_active` only (PATCH) | error → toast, switch reverts | implemented |
+| Chip dialog | pick one buffer (PATCH `is_active: true`) or "Tanpa buffer" (PATCH the active one `is_active: false`) | 409 → toast and refetch | implemented |
+| Delete | ConfirmDialog "Hapus buffer <nama>?"; for the active one add "Tidak ada buffer aktif setelah ini." | 404 → toast | implemented |
 
 After each mutation, invalidate the buffer list and the active buffer query.
 

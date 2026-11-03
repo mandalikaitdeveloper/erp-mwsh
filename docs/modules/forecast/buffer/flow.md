@@ -16,10 +16,10 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| create | Planning admin | Unique name (BR1), fewer than 100 rows (BR6) | activity log | planned |
-| activate | Planning admin | Buffer exists | In one transaction: old active row off, this row on (BR3); activity log | planned |
-| deactivate, edit | Planning admin | Buffer exists | activity log | planned |
-| delete | Planning admin | Buffer exists | activity log | planned |
+| create | Planning admin | Unique name (BR1), fewer than 100 rows (BR6) | activity log | implemented |
+| activate | Planning admin | Buffer exists | In one transaction: old active row off, this row on (BR3); activity log | implemented |
+| deactivate, edit | Planning admin | Buffer exists | activity log | implemented |
+| delete | Planning admin | Buffer exists | activity log | implemented |
 
 ## Activate (one transaction)
 
