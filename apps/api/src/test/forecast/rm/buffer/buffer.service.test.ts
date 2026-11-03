@@ -103,7 +103,10 @@ describe("buffer service: create", () => {
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(2);
         for (const result of results) {
-            if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 409 });
+            if (result.status === "rejected") {
+                expect(result.reason).toMatchObject({ statusCode: 409 });
+                expect((result.reason as { details?: unknown }).details).toBeUndefined();
+            }
         }
         expect(await prisma.rmForecastBuffer.count()).toBe(100);
     });
@@ -242,6 +245,7 @@ describe("buffer service: update and activation", () => {
         const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
         expect(rejected).toHaveLength(1);
         expect(rejected[0]?.reason).toMatchObject({ statusCode: 409, message: "Buffer aktif berubah, muat ulang" });
+        expect((rejected[0]?.reason as { details?: unknown }).details).toBeUndefined();
     }
 
     test("AC5: two activations held on the same lock leave exactly one active and one 409 (held-lock race)", async () => {

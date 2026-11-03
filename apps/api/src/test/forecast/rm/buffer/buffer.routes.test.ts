@@ -162,6 +162,8 @@ describe("buffers: CRUD and activity log", () => {
     });
 });
 
+const NAME_DETAILS = [{ path: ["name"], message: "Nama buffer sudah dipakai" }];
+
 describe("buffers: errors", () => {
     test("AC4: a duplicate name answers 409, also by case and spaces", async () => {
         await create({ name: "Normal", percentage: 10 });
@@ -169,7 +171,9 @@ describe("buffers: errors", () => {
         const res = await post({ name: " normal ", percentage: 12 });
 
         expect(res.status).toBe(409);
-        expect(((await res.json()) as { message: string }).message).toBe("Nama buffer sudah dipakai");
+        const body = (await res.json()) as { message: string; details?: unknown };
+        expect(body.message).toBe("Nama buffer sudah dipakai");
+        expect(body.details).toEqual(NAME_DETAILS);
         expect(await prisma.rmForecastBuffer.count()).toBe(1);
     });
 
@@ -223,6 +227,9 @@ describe("buffers: errors", () => {
         await create({ name: "One", percentage: 1 });
         const two = await create({ name: "Two", percentage: 2 });
 
-        expect((await patch(two.id, { name: "one" })).status).toBe(409);
+        const res = await patch(two.id, { name: "one" });
+
+        expect(res.status).toBe(409);
+        expect(((await res.json()) as { details?: unknown }).details).toEqual(NAME_DETAILS);
     });
 });

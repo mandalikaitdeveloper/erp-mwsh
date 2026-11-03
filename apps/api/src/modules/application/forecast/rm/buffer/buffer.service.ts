@@ -35,7 +35,7 @@ const toResponse = (row: BufferRow): ResponseRmForecastBufferDTO => ({
 /** BR1: trimmed, spaces collapsed, lower case. The client never sends it. */
 const toNameKey = (name: string): string => name.trim().replace(/\s+/g, " ").toLowerCase();
 
-const nameTaken = () => new ConflictError("Nama buffer sudah dipakai");
+const nameTaken = () => new ConflictError("Nama buffer sudah dipakai", "CONFLICT", [{ path: ["name"], message: "Nama buffer sudah dipakai" }]);
 const activeChanged = () => new ConflictError("Buffer aktif berubah, muat ulang");
 const notFound = () => new NotFoundError("Buffer tidak ditemukan");
 
