@@ -54,9 +54,9 @@ Out of scope of this file:
 | BR6 | At most 100 buffers exist. | service | implemented |
 | BR7 | The CRUD itself does not alter any forecast value; the forecast effect is [apply.md](apply.md) BA1–BA9. | scope | implemented |
 
-Decided for the later forecast change (recorded so it is not asked again): the active buffer
-adds to Final Forecast as one more ratio term, in both modes (`RM_ENGINE` and `FG_BOM`), live
-at read time; the RM of a valid anchor group ignore it; safety stock does not grow with it.
+The forecast effect of the active buffer is designed in [apply.md](apply.md): only while FG
+Forecast is inactive, only for RM in `RM_ENGINE` mode, live at read time, with a snapshot for
+finalized months. Anchor group RM ignore it; safety stock does not grow with it.
 
 ## Acceptance criteria
 
@@ -97,5 +97,5 @@ at read time; the RM of a valid anchor group ignore it; safety stock does not gr
 - Decided 2026-11-03 (user): the buffer belongs to the RM forecast; percentage, not quantity; many named buffers, one active, applied to all RM later ("1 Buffer RM untuk semua nantinya").
 - Decided 2026-11-03 (user): build the CRUD first; do not touch the forecast calculation ("Intinya kita buat CRUD dulu jangan masuk ke FORECAST implementation dulu").
 - Decided 2026-11-03 (user): the setting lives in Forecast Settings and also on the Forecast RM page for a faster edit.
-- Decided 2026-11-03 (user), for the later change: anchor group RM ignore the buffer; safety stock does not grow with it.
+- Decided 2026-11-03 (user), for the forecast effect: anchor group RM ignore the buffer; safety stock does not grow with it. The user later limited the effect to FG Forecast inactive ([apply.md](apply.md) BA1), which replaces the earlier "both modes" note.
 - ASSUMPTION: the Forecast RM chip shows on Master RM and on every group tab. — owner: user

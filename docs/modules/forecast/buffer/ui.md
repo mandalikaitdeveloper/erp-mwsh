@@ -50,7 +50,7 @@ The chip shows only while FG Forecast is inactive (`fg_forecast_active = false` 
 
 ```wireframe
 Cell: 1.300 ↑ with marker "B +10%" @primary (only when buffer_quantity > 0)
-Popover: Forecast 1.200 | Buffer 10% (Normal) = 100 | Total 1.300
+Popover: Forecast 1.200 + Buffer 10% (100) = 1.300
 ```
 
 The cell value is `final_forecast` from the API (already buffered). The marker and popover read

@@ -20,7 +20,8 @@ CSV follow from those monthly numbers.
 - Exists: finalize and unfinalize of an RM period (`rm-forecast.mutation.shared.ts:416,442`) lock rows by status in one transaction.
 - Exists: the response schemas `ResponseForecastRmSchema` and the monthly schema are not `.strict()` (`packages/shared/src/forecast/rm/rm-forecast.schema.ts:64-79,104-150`), so new fields are additive (H06, L034).
 - Exists: the buffer CRUD and `GET /buffers/active` ([api.md](api.md)); the Forecast RM page reads `fg_forecast_active` from the global settings (`apps/web/src/features/forecast/rm/components/index.tsx:107`).
-- Recommendation: one shared read helper loads the active buffer once per request and applies it to the `RM_ENGINE` monthly values after `buildForecastRmResponse` and before `applyRmPlanning`, only when FG Forecast is inactive. Finalized months read a snapshot. Reason: the user wants M1–Mn to show the buffered final forecast with no engine rerun, and finalized months must not change silently.
+- Affected: `applyRmPlanning` overwrites `total_need`, `recommendation_quantity`, and `need_buy` from `sourceMonthly` (`rm-planning.read.shared.ts:189-201`), and `sourceMonthly` in `RM_ENGINE` reads the raw stored `final_forecast` over `readMonths` (`rm-forecast.read.shared.ts:538-546`, detail `:696-704`). `readMonths` has at least two months, so with horizon 1 it holds M2 that `monthly_data` does not. The Others list (`is_others=true`) skips `applyRmPlanning` (`rm-forecast.read.shared.ts:517-519`), so its totals come only from the mapper (`rm-forecast.mapper.utils.ts:109-134`).
+- Recommendation: apply the buffer at the source, not as a patch on the response. One pure function computes the buffered final of one month from (final, base, percentage). The read loads the active buffer once per request (only when FG Forecast is inactive) and resolves a percentage per RM month (BA4). The mapper `buildForecastRmResponse` receives that resolver, so `monthly_data`, `total_forecast`, the base Total Need, `need_buy`, and `need_produce` come out buffered for every caller, the Others list included. In `RM_ENGINE`, `sourceMonthly` uses the same function over every month of `readMonths`, so `applyRmPlanning` computes Total Need and the Recommendation from buffered values. Reason: one function per value removes the double-apply and skip paths, and the user wants M1–Mn buffered with no engine rerun.
 
 ## Business rules
 
@@ -28,11 +29,11 @@ CSV follow from those monthly numbers.
 |---|---|---|---|
 | BA1 | The buffer applies only when FG Forecast is inactive (`fg_forecast_active = false`). With FG Forecast active, no RM gets a buffer, Others RM included. | read helper | planned |
 | BA2 | It applies only to RM in `RM_ENGINE` mode. The RM of a valid anchor group (`FG_BOM` in both modes) never get it. | read helper | planned |
-| BA3 | Buffered final M = round(final M + base M × percentage ÷ 100), never below 0. This equals the stored ratio sum plus the buffer as one more term (`forecast.formula.utils.ts:57-79`). Rounding: `roundForecastQuantity`. | read helper | planned |
+| BA3 | Buffered final M = `roundForecastQuantity`(final M + base M × percentage ÷ 100). This equals the stored ratio sum plus the buffer as one more term (`forecast.formula.utils.ts:57-79`). `buffer_quantity` M = buffered final M − final M, so the popover sums exactly. Base M = 0 gives `buffer_quantity` 0 and an unchanged final. Percentage is > 0 and base ≥ 0, so the result is never below final. Without a buffer for the month: `buffer_percentage` null, `buffer_quantity` 0. | pure function | planned |
 | BA4 | Percentage per month: a FINALIZED month uses `rm_forecasts.buffer_percentage_snapshot` (null → no buffer). Any other month uses the active buffer, or none. | read helper | planned |
 | BA5 | Finalize copies the active buffer percentage into `buffer_percentage_snapshot` of every row it finalizes, in the same transaction (null when no buffer is active). Unfinalize sets it to null. | finalize, unfinalize mutations | planned |
-| BA6 | The buffered final feeds `total_forecast`, Total Need, the planning need (`sourceMonthly`), `need_buy`, the Recommendation, the reports, and the CSV. A planning override still replaces the month need. | read path | planned |
-| BA7 | `need_produce` of the response = max(0, buffered final M1 − current stock) when M1 is actionable; the stored column does not change. | read helper | planned |
+| BA6 | The buffered final feeds `total_forecast`, Total Need, `need_buy`, the Recommendation, the reports, and the CSV. In `RM_ENGINE`, `sourceMonthly` holds the buffered final of every month of `readMonths` (M2 included when the horizon is 1). The Others list gets the same buffered mapper totals without the planning overlay. A planning override still replaces the month need. The buffer is applied once: the mapper and `sourceMonthly` call the same function on the stored row, never on an already buffered value. | mapper + read path | planned |
+| BA7 | `need_produce` of the response = max(0, buffered final M1 − current stock) when M1 is actionable and has a buffer; otherwise the existing value. The stored column does not change. Where `applyRmPlanning` sets `need_produce` today (`FG_BOM` only, `rm-planning.read.shared.ts:206`), nothing changes, because `FG_BOM` gets no buffer. | mapper | planned |
 | BA8 | Safety stock, outlet safety, stock, open PO, base forecast, MAPE, and the stored `final_forecast` do not change. The engine run does not read the buffer. | scope | planned |
 | BA9 | A month without an RM forecast row (preview value) gets the buffer on its preview final, with the same formula. | read helper | planned |
 
@@ -50,7 +51,7 @@ CSV follow from those monthly numbers.
 | AA8 | Planning override 400 on M1. Then the effective need is 400; the monthly `final_forecast` still shows the buffered value. | service test |
 | AA9 | M1 final 1,300 after the buffer, stock 1,000, M1 actionable. Then `need_produce` is 300. | service test |
 | AA10 | Planning report and CSV with buffer 10%. Then their forecast cells equal the list values. | route test |
-| AA11 | FG Forecast inactive and buffer active. The month cell shows the buffered value and a "+10%" buffer marker; its popover shows "Forecast 1.200 + Buffer 10% (100) = 1.300". | UI test |
+| AA11 | FG Forecast inactive and buffer active. The month cell shows the buffered value and a "B +10%" buffer marker; its popover shows "Forecast 1.200 + Buffer 10% (100) = 1.300". | UI test |
 | AA12 | FG Forecast active. Then the "Buffer aktif" chip is hidden on the Forecast RM page, and the settings section shows "Buffer hanya berlaku saat Forecast FG non-aktif." | UI test |
 
 ## Abuse cases
