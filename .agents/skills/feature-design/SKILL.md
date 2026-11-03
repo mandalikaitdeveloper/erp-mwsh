@@ -133,3 +133,4 @@ continue with `feature-plan`.
 | Fill every template "for completeness" | Only the files the change needs |
 | Describe a state machine or layout choice in prose | One card per option on the `design-board` |
 | Write a new spec in `docs/superpowers/specs/` | That folder is history; the module docs are the design |
+| Error tables, per-AC test lists, or lock steps in module docs | Put them in the plan; module docs name rules and contracts (L062) |

@@ -53,7 +53,8 @@ change; no contract change; no committed production source change). State the re
 report. `security` sees committed changes only; run it after the commit that holds the work.
 
 Also run when they apply:
-- `bun audit` after a dependency change (S08, G15).
+- `bun audit` after a dependency change (S08, G15). Pin every dependency specifier to a version; never commit `latest` (L064).
+- Run step 8 alone: arch N1 times out when another suite runs beside it (L069).
 - `migration-test` when a migration or a data migration changed (CI job `backend-migration`).
 
 Race, idempotency, scope, and abuse-case tests (T07, T08, T10 → S05, T11) are normal `bun test`

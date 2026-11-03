@@ -320,7 +320,7 @@ All green, run from the repo root, with output seen in this session:
 
 ```bash
 bun run check:bun                                   # Bun matches the pin
-bun run --cwd apps/api gate                         # conventions + arch + typecheck
+NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate   # conventions + arch + typecheck (L067)
 bun run --cwd packages/shared gate                  # when the contract changed
 bun run --cwd apps/api test                         # serial bun test, needs apps/api/.env.test
 bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
@@ -337,7 +337,7 @@ call the work done.
 All green, with output seen in this session (details in `frontend-verify`):
 
 ```bash
-bun run --cwd apps/web gate        # conventions + arch + typecheck + logic tests
+NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate   # conventions + arch + typecheck + logic tests (L067)
 bun run --cwd apps/web test:ui     # component tests (CI job frontend-ui)
 bun run --cwd apps/web build       # when routes, config, or dependencies changed
 bun run check:security

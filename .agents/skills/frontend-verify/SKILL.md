@@ -63,6 +63,8 @@ bun run check:security
 bun audit
 ```
 
+Pin every dependency specifier in `package.json` to a version; never commit `latest` (L064).
+
 `bun run --cwd apps/web gate` runs steps 1 and the logic tests in one call (`check` +
 `test:logic`). CI (`.github/workflows/sop-gate.yml`) runs the `gate` through Turbo and
 `test:ui` as the separate `frontend-ui` job.

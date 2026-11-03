@@ -119,6 +119,7 @@ const result = await prisma.$transaction(async (tx) => {
 - Every call in the callback uses `tx`. A throw rolls back everything.
 - Lock rows you decide on (`FOR UPDATE`), or take a transaction-scoped advisory lock first
   (`takeLock(tx, RBAC_GRANT)`). Follow the documented lock order (`references/queries.md` → Row locks).
+- Before you add a lock, grep every writer of the table, workers included, and fit all into one order (L061).
 - Counters and stock: `{ increment }`/`{ decrement }` with a `where` guard and a `count` check, or
   `postStockEntries` for stock (D08).
 - No S3, Google, HTTP, or BullMQ calls inside the callback.
@@ -138,3 +139,4 @@ const result = await prisma.$transaction(async (tx) => {
 - [ ] No query inside a loop (D09).
 - [ ] New Prisma enum values equal `@erp/shared/enums` (`bun scripts/check-parity.ts --strict`).
 - [ ] `prisma migrate reset` or a destructive command ran only after the user agreed, and only on a development or `_test` database.
+- [ ] `prisma`, `@prisma/client`, and `@prisma/adapter-pg` pinned to one exact version; an upgrade changes them alone (L066).
