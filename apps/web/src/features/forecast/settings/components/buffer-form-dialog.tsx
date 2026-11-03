@@ -17,6 +17,7 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
+import { isConflictDetailsBody } from "@/features/forecast/settings/conflict-details";
 import { useFormForecastBuffer } from "@/features/forecast/rm/use.buffer";
 import {
     BufferFormSchema,
@@ -82,11 +83,21 @@ export function BufferFormDialog({ open, onOpenChange, initialData }: BufferForm
                 onUnmappedIssue: (message) => form.setError("root", { type: "server", message }),
             });
             if (handled) return;
-            // 409 is a duplicate name when the API names the field (or its message says "nama"),
-            // otherwise an activation race or the cap. The route is not in this worktree: O7 checks the body.
-            if (err.status === 409 && (hasNameDetail(err.body) || /nama/i.test(err.message))) {
-                form.setError("name", { type: "server", message: err.message || "Nama buffer sudah dipakai" });
-                return;
+            // 409 with details is a duplicate name (path → field). A 409 without details
+            // (activation race, cap) goes to a toast.
+            if (err.status === 409 && isConflictDetailsBody(err.body)) {
+                const details = err.body.details;
+                if (details && details.length > 0) {
+                    for (const issue of details) {
+                        const path = Array.isArray(issue.path) ? issue.path.join(".") : (issue.path ?? "");
+                        if (path === "name" || path === "percentage" || path === "is_active") {
+                            form.setError(path as keyof BufferFormValues, { type: "server", message: issue.message });
+                        } else {
+                            form.setError("root", { type: "server", message: issue.message });
+                        }
+                    }
+                    return;
+                }
             }
             setError({ message: err.message || "Gagal menyimpan buffer" });
         }
@@ -135,18 +146,5 @@ export function BufferFormDialog({ open, onOpenChange, initialData }: BufferForm
                 </Form>
             </DialogContent>
         </Dialog>
-    );
-}
-
-function hasNameDetail(body: unknown): boolean {
-    if (typeof body !== "object" || body === null || !("details" in body)) return false;
-    const details: unknown = body.details;
-    return (
-        Array.isArray(details) &&
-        details.some((item: unknown) => {
-            if (typeof item !== "object" || item === null || !("path" in item)) return false;
-            const path: unknown = item.path;
-            return path === "name" || (Array.isArray(path) && path[0] === "name");
-        })
     );
 }

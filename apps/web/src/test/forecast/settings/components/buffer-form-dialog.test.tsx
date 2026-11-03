@@ -135,6 +135,19 @@ describe("BufferFormDialog", () => {
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 
+    test("409 message containing nama but no details goes to a toast, not the name field", async () => {
+        createMock.mockRejectedValueOnce(new ApiClientError(409, "Nama buffer bentrok dengan aktivasi"));
+        const { store } = renderDialog(<BufferFormDialog open onOpenChange={vi.fn()} />);
+
+        fill("Lebaran", "25");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() =>
+            expect(store.get(errorAtom)).toEqual({ message: "Nama buffer bentrok dengan aktivasi" }),
+        );
+        expect(screen.queryByText("Nama buffer bentrok dengan aktivasi")).toBeNull();
+    });
+
     test("422 details map onto the percentage field", async () => {
         createMock.mockRejectedValueOnce(
             new ApiClientError(422, "Validasi gagal", {

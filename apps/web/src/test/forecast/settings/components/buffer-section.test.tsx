@@ -157,6 +157,23 @@ describe("BufferSection", () => {
         expect(toggle.getAttribute("aria-checked")).toBe("false");
     });
 
+    test("disables every switch while one toggle is pending", async () => {
+        permissionState.permissions.add(PERMISSIONS.forecastRm.buffer);
+        let release: (value: unknown) => void = () => {};
+        activateMock.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+        renderSection();
+
+        fireEvent.click(screen.getByRole("switch", { name: "Aktifkan Lebaran" }));
+
+        await waitFor(() =>
+            expect((screen.getByRole("switch", { name: "Aktifkan Normal" }) as HTMLButtonElement).disabled).toBe(true),
+        );
+        release({});
+        await waitFor(() =>
+            expect((screen.getByRole("switch", { name: "Aktifkan Normal" }) as HTMLButtonElement).disabled).toBe(false),
+        );
+    });
+
     test("delete confirm of the active buffer warns that none stays active", async () => {
         permissionState.permissions.add(PERMISSIONS.forecastRm.buffer);
         renderSection();

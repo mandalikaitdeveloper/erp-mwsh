@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Edit2, Plus, Search, Trash2 } from "lucide-react";
 import { useSetAtom } from "jotai";
@@ -67,7 +67,7 @@ export function BufferSection() {
         }
     };
 
-    const columns = useMemo<ColumnDef<ResponseRmForecastBufferDTO>[]>(() => [
+    const columns: ColumnDef<ResponseRmForecastBufferDTO>[] = [
         {
             id: "name",
             header: "Nama",
@@ -90,7 +90,7 @@ export function BufferSection() {
                 const switchEl = (
                     <Switch
                         checked={buffer.is_active}
-                        disabled={pendingToggleId === buffer.id}
+                        disabled={pendingToggleId !== null}
                         aria-label={`Aktifkan ${buffer.name}`}
                         onCheckedChange={(next) => void toggle(buffer, next)}
                     />
@@ -162,8 +162,7 @@ export function BufferSection() {
                 );
             },
         },
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- toggle only reads stable mutation handles
-    ], [pendingToggleId, remove]);
+    ];
 
     return (
         <div className="flex w-full flex-col gap-5">
