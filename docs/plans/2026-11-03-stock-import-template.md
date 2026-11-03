@@ -60,33 +60,35 @@ Notes:
 - N2: Header cells hold the stored slug as is (lowercase). The preview matches headers case-insensitively,
   so the round trip holds and the slug stays exact.
 - N3: Route order: `GET /template` has no param, so it cannot clash with `/preview/:import_id`.
+- N4: T3 needs only the URL of T2, not a DTO (the template is a file). So the fe track runs in parallel with be
+  from the fork SHA; the fe service test asserts the exact path. O7 checks the path against the merged route.
 
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | claude-code:claude-opus-5-5 (this session) | `bugfix/stock-import-wide-format` | `apps/api/src/modules/application/inventory/{rm,fg}/stock/import/`, `apps/api/src/test/inventory/{rm,fg}/stock/import/` | `apps/web/`, `packages/` |
-| fe | claude-code:claude-opus-5-5 (this session) | `bugfix/stock-import-wide-format` | `apps/web/src/features/inventory/{rm,fg}/stock/import/`, `apps/web/src/test/inventory/{rm,fg}/stock/import/` | `apps/api/`, `packages/` |
+| be | claude:sonnet | `bugfix/stock-import-wide-format-be` (`../ERP-FLAMBOYAN-stocktpl-be`) | `apps/api/src/modules/application/inventory/{rm,fg}/stock/import/`, `apps/api/src/test/inventory/{rm,fg}/stock/import/` | `apps/web/`, `packages/` |
+| fe | claude:sonnet | `bugfix/stock-import-wide-format-fe` (`../ERP-FLAMBOYAN-stocktpl-fe`) | `apps/web/src/features/inventory/{rm,fg}/stock/import/`, `apps/web/src/test/inventory/{rm,fg}/stock/import/` | `apps/api/`, `packages/` |
 | docs | plan owner (this session) | `bugfix/stock-import-wide-format` | `apps/api/docs/application/inventory/{rm,fg}/stock/`, Postman collection, `docs/testing/inventory-stock-condition-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `inline`
-- Orchestrator: `none`
+- Execution mode: `1` (Full execution; user 2026-11-03)
+- Transport: `cli`
+- Orchestrator: `claude-code:claude-opus-5-5` (this session)
 - Doc author: `claude-code:claude-opus-5-5`
 - Doc reviewer: `none` (Standard tier, user roster: code reviewer only)
-- Main executor (be): `claude-code:claude-opus-5-5` (this session)
-- Parallel executors: `none` (fe by this session)
+- Main executor (be): `claude:sonnet` (`claude -p`, `--max-budget-usd 5` per launch; user 2026-11-03)
+- Parallel executors: fe `claude:sonnet` (`claude -p`, `--max-budget-usd 5` per launch)
 - Code reviewer: `agy:gemini-3.8-flash-high` (plan mode, no-shell spec, L068)
 - Review cap: 5
 - Finish: `push + draft PR + CI check` (update PR #193 on the same branch)
 - GitHub tracking: `no`
 - Team mode: `solo`
 - Contract SHA: `n/a` (no contract change)
-- Fork SHA: `n/a` (inline, one branch)
+- Fork SHA: `PENDING`
 - Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Environment per track: be → dev `flamboyan_stocktpl_be`, test `flamboyan_stocktpl_be_test`, `REDIS_DB` 3, no API port; fe → Vitest only, no database, no Redis
 
 ## Ledger
 
