@@ -16,25 +16,36 @@ Findings:
 - F1 (low, correctness, D03/T07): no test proves that a PATCH `{ is_active: true }` on an unknown id keeps the current active buffer.
   The service runs `updateMany` first, then `update`. P2025 aborts the transaction, so the rollback restores the old active row. The behavior is correct by construction but unproven.
   Proposed fix: add a route or service test: active "Normal", PATCH `{ is_active: true }` on id 999999 → 404, "Normal" stays active.
+  Disposition: accepted (fixed in 2795906b). Service and route tests prove 404 and the old buffer stays active.
 - F2 (low, error mapping, E03): `conflictFor` maps every P2002 that is not on `name_key` to "Buffer aktif berubah, muat ulang".
   Today the table has only two unique indexes (`name_key`, `rm_forecast_buffers_one_active`) and the primary key, so the mapping is exact. A future unique index would get the wrong message.
   Proposed fix: test `isPrismaUniqueErrorOn(error, "is_active")` explicitly and rethrow other P2002 errors. Only needed when a unique index is added.
+  Disposition: accepted (fixed in 52c1de82, tests in 2795906b). `conflictFor` maps `name_key` and `is_active` explicitly and returns any other P2002 unchanged.
+  Prisma 7.9.1 with adapter-pg reports the partial index as `meta.target` containing `is_active` (test reads the real database error). Guard removal: without the `is_active` mapping the AC5 and F6 tests fail with the raw Prisma error.
 - F3 (low, logging, S26): `logActivity` descriptions put the buffer name (user text, max 100 characters) into the message string.
   The same pattern exists in `anchor-group.controller.ts`. The text goes to the activity log table, not to a header or a redirect. Impact: log readers see user text.
   Proposed fix: none needed while the activity log is a table read through the UI. Record for the later logger change.
+  Disposition: rejected (`anchor-group.controller.ts` uses the same `logActivity` text pattern; the log is a table, not a header or redirect).
 - F4 (low, resource limits, S15/S22): the list uses `contains` with `mode: "insensitive"` on `name` without a trigram index, and the routes have no `rateLimiter`.
   The table holds at most 100 rows (BR6, advisory lock + count), `take` ≤ 100, and `search` ≤ 100 characters, so each query is bounded. No other forecast route has a limiter.
   Proposed fix: none needed at 100 rows.
+  Disposition: rejected (no forecast route has a `rateLimiter`; the table is capped at 100 rows).
 - F5 (info, integrity, D13): the cap of 100 is a service check under `pg_advisory_xact_lock`; no database constraint holds it. A direct SQL insert can pass 100.
   Proposed fix: none; the cap is a soft business limit. The held-lock test proves the lock (guard removed once: the test fails).
+  Disposition: no change.
 - F6 (info, integrity, D12): the parallel activation test starts with no active buffer. A parallel activation of two buffers while a third is active is not tested.
   There, both `updateMany` calls may lock the same old row and both transactions may succeed in turn, so the last one wins and no 409 occurs. This is expected, not observed.
   The partial unique index still guarantees at most one active row. With no active buffer, exactly one wins and the loser gets 409 (AC5 test, index removed once: the loser no longer gets 409).
   Proposed fix: none; README AB3 asks only for one active row.
+  Disposition: accepted as a test (fixed in 2795906b). Observed with a held-lock race and C active: exactly one of A and B wins, the loser gets 409 "Buffer aktif berubah, muat ulang", C is inactive, one row is active. README AB3 is unchanged.
 - F7 (info, integrity): delete has no reference check because no record refers to a buffer yet (README SOP D11). The later forecast change that reads the active buffer must revisit this.
+  Disposition: no change.
+- O1 (medium, integrity, T07, orchestrator finding): the AC5 test used Pattern A (`Promise.allSettled`). If transaction A commits before B starts, B's `updateMany` deactivates A and both succeed, so the "one 409" assertion depended on timing (flaky).
+  Fix: Pattern B in `buffer.service.test.ts`. A test transaction holds `FOR UPDATE` on rows A and B; both `update` calls start with `.then()`; the test waits for 2 lock waiters in `pg_stat_activity`; it releases; it asserts one fulfilled, one 409, one active row.
+  Disposition: accepted (fixed in 2795906b). Guard removal proof: with the `is_active` 409 mapping removed, the AC5 and F6 tests fail with the raw "Unique constraint failed on the fields: (`is_active`)" error; the mapping is restored in 52c1de82.
 
-Remediation: none applied in this launch (the instructions forbid fixes here). F1 is the only item that adds a test.
-Re-review: not run. Run it after the fixes of the code review gate.
+Remediation: F1, F2, F6, O1 fixed in 52c1de82 (service) and 2795906b (tests). F3, F4 rejected; F5, F7 no change.
+Re-review: the backend-security-review checklist was run on the continuation diff `5803fdd8..HEAD` only (service `conflictFor` and test files). No new route, permission, SQL, input, or data exposure. The only service change narrows error mapping and returns the original error for unknown P2002.
 
 Checked, no issue:
 - Authorization (S01): 5 of 5 registrations carry `requirePerm` or `requireAnyPerm` first. Route tests: 401 on all five, 403 with `is_system: false` on POST, PATCH, DELETE for `forecast:read` only, `forecast:rm:read` only, and no key; 200 on both GETs for both read keys; `forecast:rm:buffer` alone cannot read.
