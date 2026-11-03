@@ -85,3 +85,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L066 | 2026-11-02 | database | Pin `prisma`, `@prisma/client`, and `@prisma/adapter-pg` to one exact version; upgrade them on their own. | prisma, upgrade, P2002, meta, driverAdapterError, constraint, isPrismaUniqueErrorOn, audit | active |
 | L067 | 2026-11-03 | tooling | Run the local apps/api gate with NODE_OPTIONS=--max-old-space-size=8192; the default heap aborts typecheck. | typecheck, OOM, SIGABRT, max-old-space-size, NODE_OPTIONS, gate, heap | active |
 | L068 | 2026-11-03 | review | Open every AGY reviewer spec with a rule that forbids shell tools; a denied command ends the run empty. | agy, headless, jetski, reviewer, shell, auto-denied, no output, plan | active |
+| L069 | 2026-11-03 | tooling | Never run another suite beside the full API test; arch N1 times out under parallel load. | N1, check:arch, timeout, arch, parallel, approved-suffix, full-suite | active |
