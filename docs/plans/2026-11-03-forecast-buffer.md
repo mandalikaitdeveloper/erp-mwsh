@@ -78,3 +78,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | launch | – | agy:gemini-3.8-flash-high | – | reviewer smoke probe (agy 1.4.12, `--mode plan`) | pass: `write_file` auto-denied, no file left | `/tmp/forecast-buffer/probe.out` |
 | review-DESIGN-r1 | – | agy:gemini-3.8-flash-high | `0531177a` → `8e7ef59c` | `agy --mode plan --effort high` | REVISE, 3 medium open → fixed | `docs/reviews/2026-11-03-forecast-buffer-design-r1.md` |
 | review-DESIGN-r2 | – | agy:gemini-3.8-flash-high | `8e7ef59c` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-design-r2.md` |
+| review-PLAN-r1 | – | agy:gemini-3.8-flash-high | `1a5ce3ef` → `1a1f50f6` | `agy --mode plan --effort high` | REVISE, 1 medium open → fixed | `docs/reviews/2026-11-03-forecast-buffer-plan-r1.md` |
+| review-PLAN-r2 | – | agy:gemini-3.8-flash-high | `1a1f50f6` | `agy --mode plan --effort high` | APPROVED, 0 high/medium open (1 low: ledger row, fixed) | `docs/reviews/2026-11-03-forecast-buffer-plan-r2.md` |
