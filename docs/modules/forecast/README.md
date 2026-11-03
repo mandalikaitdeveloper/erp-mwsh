@@ -12,3 +12,4 @@ write one subfolder here (`module-documentation` → split rule).
 | FG and RM forecast runs, settings, recipes, percentages, Recommendation | implemented | legacy: `apps/api/docs/application/forecast/` |
 | Anchor groups (Kertas Tester and Kertas Absorb) | implemented | [`anchor-group/`](anchor-group/README.md) |
 | Work Order approval and correction in Recommendation | implemented | legacy: `apps/api/docs/application/forecast/rm/README.md` → Work Order review from Recommendation; plan [`2026-10-23-recommendation-approval`](../../plans/2026-10-23-recommendation-approval.md) |
+| RM forecast buffer (percentage per RM, active flag, live on read) | designed | [`buffer/`](buffer/README.md) |
