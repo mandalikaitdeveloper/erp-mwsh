@@ -64,10 +64,19 @@ No route file under `apps/web/src/app/` changes: the settings route already read
 - Finish: stop before push
 - GitHub tracking: no
 - Team mode: solo
-- Contract SHA: `PENDING`
+- Contract SHA: `48057678` (T2; merged into `feature/forecast-buffer` at `3c0ae7eb`)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `b926b4b8` (main at branch creation)
-- Environment per track: `PENDING` (O3: contract and be get `flamboyan_fbuf_<track>` and `flamboyan_fbuf_<track>_test`, `REDIS_DB` 3 and 4; fe runs Vitest only)
+- Environment per track:
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` (test) | Command scope |
+  |---|---|---|---|---|---|
+  | contract (settled) | `../ERP-FLAMBOYAN-fbuf-contract` | `flamboyan_fbuf_contract` | `flamboyan_fbuf_contract_test` | 3 | `test:migration`, shared gate |
+  | be | `../ERP-FLAMBOYAN-fbuf-be` | `flamboyan_fbuf_be` | `flamboyan_fbuf_be_test` | 4 | `apps/api` tests under `src/test/forecast/rm/buffer/`, api gate |
+  | fe | `../ERP-FLAMBOYAN-fbuf-fe` | none | none | none | Vitest only |
+  | orchestrator (O7) | `feature/forecast-buffer` main checkout | none (`.env` is remote: never run Prisma there) | reuses the be slot after be settles | 4 | baseline verify |
+
+  All URLs carry no query string (L070). The main checkout `apps/api/.env` points at a remote database: no Prisma command runs there.
 
 ## Ledger
 
@@ -80,3 +89,12 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN-r2 | – | agy:gemini-3.8-flash-high | `8e7ef59c` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-design-r2.md` |
 | review-PLAN-r1 | – | agy:gemini-3.8-flash-high | `1a5ce3ef` → `1a1f50f6` | `agy --mode plan --effort high` | REVISE, 1 medium open → fixed | `docs/reviews/2026-11-03-forecast-buffer-plan-r1.md` |
 | review-PLAN-r2 | – | agy:gemini-3.8-flash-high | `1a1f50f6` | `agy --mode plan --effort high` | APPROVED, 0 high/medium open (1 low: ledger row, fixed) | `docs/reviews/2026-11-03-forecast-buffer-plan-r2.md` |
+| launch | – | claude:sonnet | – | worker smoke probe (claude 2.1.316, cli, `CLAUDE_WORKER_TOOLS`) | pass: 2 commits, Postgres and Redis reachable, no file left; CLI rejects `env DATABASE_URL=*` rules → exact rules per URL | `/tmp/forecast-buffer/probe-worker.out` |
+| launch | T1 phase A | claude:sonnet | `dc7870e4` → uncommitted schema | `launch-claude-worker.sh … contract-a.spec` | checkpoint (schema edited) | `/tmp/forecast-buffer/contract-a.out` |
+| task | T1 create-only | claude-code:claude-opus-5-5 | – | `env DATABASE_URL=<contract dev> bunx prisma migrate dev --create-only` ×2 | 0; second call applied the first migration (L071) | `20261103081732_rm_forecast_buffers`, `20261103081755_rm_forecast_buffer_permission` |
+| launch | T1 phase B, T2 | claude:sonnet | `dc7870e4` → uncommitted | `contract-b.spec` | checkpoint: zsh glob on `?schema=public` (L070) | `/tmp/forecast-buffer/contract-b.out` |
+| launch | T1 phase B, T2 (continuation) | claude:sonnet | `dc7870e4` → `48057678` | `contract-c.spec` | succeeded | `/tmp/forecast-buffer/contract-c.out` |
+| task | T1 | claude:sonnet | `dc7870e4` → `286920e5` | `bun run test:migration` | 0 (177 pass, 3 skip); RED `relation "rm_forecast_buffers" does not exist` | `apps/api/src/test/migration/rm-forecast-buffer.test.ts` |
+| task | T2 | claude:sonnet | `286920e5` → `48057678` | `bun run --cwd packages/shared gate` | 0 (1006 pass); RED `Cannot find module './buffer.schema.ts'` | `packages/shared/src/forecast/rm/buffer.schema.test.ts` |
+| cleanup | T1 | claude-code:claude-opus-5-5 | – | recreate `flamboyan_fbuf_contract`, `migrate deploy` | 0; CHECK present, checksum `7ffbdc14…` equals file | L071 |
+| verify | contract lock | claude-code:claude-opus-5-5 | `3c0ae7eb` | `bun run --cwd packages/shared gate`; `bun run check:parity` | 0 (1006 pass); 0 error | this session |
