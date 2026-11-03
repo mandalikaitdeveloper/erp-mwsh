@@ -28,6 +28,7 @@ Locations: Warehouses with the type `RAW_MATERIAL` only. RM has no outlet locati
 | Stock list per location, as of one month | `GET /` |
 | Stock summary, a month range per item (default 7 months, max 12) | `GET /summary` |
 | Manual adjust of `GOOD` (IN/OUT) | `POST /adjust` |
+| Import template download (CSV) | `GET /import/template` |
 | Import preview (CSV) | `POST /import/preview` |
 | Get the cached preview rows | `GET /import/preview/:import_id` |
 | Import execute (async, BullMQ) | `POST /import/execute` |
@@ -456,11 +457,13 @@ The CSV is the stock opname template: `BARCODE`, then one column for each `RAW_M
 | 1 | `GET` | `/api/app/inventory/rm/stock` | `inventory:rm-stock:read` | query `QueryRMStockSchema` | 200 | 401, 403, 422 |
 | 2 | `GET` | `/api/app/inventory/rm/stock/summary` | `inventory:rm-stock:read` | query `QueryRMStockSummarySchema` | 200 | 400 (`from` after `to`, or a range above 12 months), 401, 403, 422 |
 | 3 | `POST` | `/api/app/inventory/rm/stock/adjust` | `inventory:rm-stock:write` | json `RequestAdjustRMStockSchema` | 201, 200 (replay) | 400, 401, 403, 404, 409, 422 |
+| 4a | `GET` | `/api/app/inventory/rm/stock/import/template` | `inventory:rm-stock:write` | none | 200 `text/csv` | 401, 403 |
 | 4 | `POST` | `/api/app/inventory/rm/stock/import/preview` | `inventory:rm-stock:write` | multipart `file` (CSV) | 201 | 400, 401, 403, 413 |
 | 5 | `GET` | `/api/app/inventory/rm/stock/import/preview/:import_id` | `inventory:rm-stock:read` | param `ParamRMStockImportSchema` | 200 | 401, 403, 404, 422 |
 | 6 | `POST` | `/api/app/inventory/rm/stock/import/execute` | `inventory:rm-stock:write` | json `RequestExecuteRMStockImportSchema` | 202 | 400, 401, 403, 409, 422 |
 | 7 | `GET` | `/api/app/inventory/rm/stock/import/status/:import_id` | `inventory:rm-stock:read` | param `ParamRMStockImportSchema` | 200 | 401, 403, 404, 422 |
 
+- `GET /import/template` returns the stock opname template: `BARCODE`, then one column per active `RAW_MATERIAL` warehouse slugs that are not `QC_INCOMING`; one row per active item with a barcode; every qty cell is empty. UTF-8 BOM, CRLF, RFC 4180 quoting. An item id that starts with `=`, `+`, `-`, or `@` is written with a leading `'`; the preview strips that `'` again, so the file re-imports. Read only: no activity log.
 - `importRoute` is mounted with `rmStockRoute.route("/import", importRoute)` before the stock paths.
 - The adjust writes one activity log on 201: `Stock RM <rm_name> @<location_code> bulan <period_month>: <mode> <qty> (<reason>)`. A replay writes no log.
 - `execute` writes the activity log `Import stock RM #<import_id> bulan <period_month>`.

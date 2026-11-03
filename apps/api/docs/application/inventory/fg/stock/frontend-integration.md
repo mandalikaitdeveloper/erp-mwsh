@@ -257,6 +257,9 @@ sequenceDiagram
     participant FE
     participant BE
 
+    User->>FE: Optional: "Unduh Template" on the upload step
+    FE->>BE: GET /inventory/fg/stock/import/template
+    BE-->>FE: 200 text/csv (saved as template-import-stok-fg.csv)
     User->>FE: Upload CSV (CODE, then one column per FG warehouse code or outlet code)
     FE->>BE: POST /inventory/fg/stock/import/preview (multipart file)
     BE-->>FE: 201 { import_id, total, valid, invalid, rows, createdAt }

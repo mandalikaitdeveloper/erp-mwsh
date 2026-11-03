@@ -256,6 +256,9 @@ sequenceDiagram
     participant FE
     participant BE
 
+    User->>FE: Optional: "Unduh Template" on the upload step
+    FE->>BE: GET /inventory/rm/stock/import/template
+    BE-->>FE: 200 text/csv (saved as template-import-stok-rm.csv)
     User->>FE: Upload CSV (BARCODE, then one column per RM warehouse code)
     FE->>BE: POST /inventory/rm/stock/import/preview (multipart file)
     BE-->>FE: 201 { import_id, total, valid, invalid, rows, createdAt }

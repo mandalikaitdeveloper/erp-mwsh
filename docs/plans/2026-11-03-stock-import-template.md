@@ -86,8 +86,8 @@ Notes:
 - GitHub tracking: `no`
 - Team mode: `solo`
 - Contract SHA: `n/a` (no contract change)
-- Fork SHA: `PENDING`
-- Base commit: `PENDING`
+- Fork SHA: `95f2a1ae`
+- Base commit: `95f2a1ae`
 - Environment per track: be → dev `flamboyan_stocktpl_be`, test `flamboyan_stocktpl_be_test`, `REDIS_DB` 3, no API port; fe → Vitest only, no database, no Redis
 
 ## Ledger
@@ -96,3 +96,12 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| probe | O3 | claude:sonnet (2.1.316) | 95f2a1ae → (throwaway) | worker probe in /tmp worktree | 0 | both commits, bun 1.3.14, pg_isready, PONG; 3 `env DATABASE_URL=*` allow rules rejected by the CLI and dropped |
+| launch | T1–T2 | claude:sonnet | 95f2a1ae → 4962275a | `claude -p … --max-budget-usd 5 < spec-be.md` | 0 | `/tmp/stock-import-wide/out-be.md`; RED `template is not a function`, 404 → GREEN 109 pass; checkpoint, security OPEN F1–F3 |
+| launch | T3–T4 | claude:sonnet | 95f2a1ae → 5b4cbd21 | `claude -p … --max-budget-usd 5 < spec-fe.md` | 0 | `/tmp/stock-import-wide/out-fe.md`; RED → GREEN logic 8, ui 10; checkpoint, security PASS; worker skipped REQUIRED SKILL reads |
+| security | fe | claude-code:claude-opus-5-5 | 5b4cbd21 | orchestrator check of diff and tests | – | O-F1 low: 2 added `as any` casts in tests → accepted |
+| continuation | fe | claude:sonnet | 5b4cbd21 → 81287d34 | `claude -p … < spec-fe-cont.md` | 0 | casts → `as never`; conventions 0 error, arch 10, typecheck clean, logic 8, ui 10; succeeded |
+| security | be | claude-code:claude-opus-5-5 | 4962275a | dispositions | – | F1 accepted (formula escape round trip); F2 rejected (global limiter `app.ts:78-89`); F3 deferred (risk); O-F2 cosmetic accepted |
+| continuation | be | claude:sonnet | 4962275a → 884872d6 | `claude -p … < spec-be-cont.md` | 0 | F1 RED 2 fail → GREEN 113 pass; conventions 0, arch 23, typecheck clean; evidence Status PASS; succeeded |
+| merge | O7 | claude-code:claude-opus-5-5 | 95f2a1ae → 6ba92fe6 | `git merge --no-ff` be, fe | 0 | no conflict |
+| docs | T5 | claude-code:claude-opus-5-5 | 6ba92fe6 → (this commit) | `bun run --cwd apps/api postman:validate`; `git diff --check` | 0 | JSON valid; README, frontend-integration, Postman, UIT U22a–U22c |
