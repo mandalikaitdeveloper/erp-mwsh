@@ -81,4 +81,5 @@ Screenshots remain in the session scratch directory under po-header-execution.
 ## Pending workflow
 
 T1 is committed. The user approved the security checkpoint on 2026-11-03.
-T2 module documentation is complete. The Gemini CODE review is pending.
+T2 module documentation is complete. Gemini approved the whole-branch CODE review without findings.
+The CODE checkpoint awaits the user. Final frontend verification remains pending.
