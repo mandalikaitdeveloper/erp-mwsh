@@ -77,6 +77,7 @@ export const PERMISSION_PREREQUISITES = {
   "forecast:rm:workorder-write": ["forecast:rm:read"],
   "forecast:rm:horizon-settings": ["forecast:rm:read"],
   "forecast:rm:anchor-groups": [],
+  "forecast:rm:buffer": [],
   "forecast:recipe:read": [],
   "forecast:recipe:write": ["forecast:recipe:read"],
   "warehouse:read": [],
