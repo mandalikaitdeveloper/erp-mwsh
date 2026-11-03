@@ -29,13 +29,13 @@ CRUD and the active switch. It does not change any forecast number.
 | Forecast user | Read the buffer list and the active buffer | `forecast:read` or `forecast:rm:read` | all | planned |
 
 A system position passes every permission check. A migration grants `forecast:rm:buffer` to
-every position that holds `forecast:rm:adjust` (same pattern as `forecast:rm:anchor-groups`).
+every role that holds `forecast:rm:adjust` (same pattern as `forecast:rm:anchor-groups`).
 
 ## Scope
 
 In scope:
 - Buffer CRUD in a new Forecast Settings section "Buffer RM": create, edit name and percentage, activate, deactivate, delete.
-- Quick access on the Forecast RM page: a chip with the active buffer ("Buffer aktif: Normal 10%" or "Tanpa buffer") that opens a dialog to pick the active buffer or edit it.
+- Quick access on the Forecast RM page: a chip with the active buffer ("Buffer aktif: Normal 10%" or "Tanpa buffer") that opens a dialog to pick the active buffer or choose "Tanpa buffer". Create, edit, and delete stay in Forecast Settings.
 
 Out of scope (later change, user decision 2026-11-03):
 - Any effect on forecast numbers: RM run, list, detail, Total Need, Recommendation, reports, exports.
@@ -78,7 +78,7 @@ at read time; the RM of a valid anchor group ignore it; safety stock does not gr
 |---|---|---|---|---|---|---|
 | AB1 | Client-set fields | Body carries `id`, `name_key`, `created_by`, or unknown fields | 422 (strict schema) | S10 | route test | planned |
 | AB2 | Double create | Same create sent twice in parallel | One 201; the other 409 (P2002 on `name_key`) | D13 | parallel service test | planned |
-| AB3 | Two active | Parallel activation of two buffers | One active row; the loser retries inside the transaction or gets 409 | BR3, D13 | parallel service test | planned |
+| AB3 | Two active | Parallel activation of two buffers | One active row; the loser always gets 409 (P2002 on the partial index), with no retry | BR3, D13 | parallel service test | planned |
 | AB4 | Cross-scope read | Not applicable: buffers belong to no warehouse, outlet, or client scope | — | S09 | N/A | planned |
 | AB5 | Mass rows | Create past the cap | 409 at 100 buffers | BR6 | service test | planned |
 

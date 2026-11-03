@@ -8,7 +8,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/se
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/forecast/settings?section=buffer` (`app/(application)/forecast/settings.tsx`) | Section "Buffer RM": buffer list | `forecast:read` (route guard) | create, edit, activate, deactivate, delete (`forecast:rm:buffer`) | planned |
-| `/forecast/rm` (Master RM and every group tab) | Chip with the active buffer in the page header | `forecast:rm:read` | pick the active buffer, edit it (`forecast:rm:buffer`) | planned |
+| `/forecast/rm` (Master RM and every group tab) | Chip with the active buffer in the page header | `forecast:rm:read` | pick the active buffer or "Tanpa buffer" (`forecast:rm:buffer`); no create, edit, or delete here | planned |
 
 ## Wireframes
 
@@ -39,11 +39,11 @@ Batal | Simpan @primary
 Header: Rekomendasi FFO | ... | Chip "Buffer aktif: Normal 10%" @primary (or "Tanpa buffer" @muted)
 Chip click → Dialog: Buffer Forecast RM
   Radio list: (•) Normal 10% | ( ) Lebaran 25% | ( ) Low season 5% | ( ) Tanpa buffer
-  Link "Kelola buffer" → /forecast/settings?section=buffer
+  Link "Kelola buffer" → /forecast/settings?section=buffer (inside <Can perm={PERMISSIONS.forecast.read}>: the settings route guard needs forecast:read)
   Batal | Simpan @primary
 ```
 
-Without `forecast:rm:buffer` the chip is read-only (no dialog).
+Without `forecast:rm:buffer` the chip is read-only (no dialog). The chip reads `GET /buffers/active`. The dialog reads `GET /buffers` with `take: 100` (the BR6 cap), so every buffer is a choice.
 
 ## List loading mode (user decision, FD04)
 
@@ -56,9 +56,14 @@ Without `forecast:rm:buffer` the chip is read-only (no dialog).
 | URL param | Control | Default |
 |---|---|---|
 | `section` | settings sidebar | `global` |
-| `buffer_search` | search input | empty |
-| `buffer_status` | select (Semua, Aktif, Non-aktif) | Semua |
-| `buffer_page` | pagination | 1 |
+| `search` | search input (`useDebouncedUrlInput`) | empty |
+| `is_active` | select (Semua → absent, Aktif → `true`, Non-aktif → `false`) | absent |
+| `page`, `take` | pagination | 1, 20 |
+
+The fields come from the shared buffer query schema. `ForecastSettingsSearchSchema`
+(`apps/web/src/features/forecast/settings/use.settings.ts:70-103`) adds `is_active` and adds
+`"buffer"` to the section values; `search`, `page`, and `take` reuse the shared fields the
+other sections already use. A filter change resets `page` to 1.
 
 ## Forms
 

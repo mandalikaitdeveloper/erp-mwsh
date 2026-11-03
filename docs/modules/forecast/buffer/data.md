@@ -26,7 +26,7 @@ The table has no foreign key. The buffer applies to all RM (README → Purpose).
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `RmForecastBuffer` (`rm_forecast_buffers`) | Named buffer percentage; one row may be active | `name_key` unique; CHECK `percentage > 0 AND percentage <= 999.99`; partial unique index on `(is_active) WHERE is_active` | `@@index([updated_at])` | planned |
+| `RmForecastBuffer` (`rm_forecast_buffers`) | Named buffer percentage; one row may be active | `name` VarChar(100), `name_key` VarChar(100) unique; `percentage` `@db.Decimal(5, 2)` with CHECK `percentage > 0 AND percentage <= 999.99`; `@@unique([is_active], where: raw("is_active = true"), map: "rm_forecast_buffers_one_active")` | None beyond the two unique indexes; the table holds at most 100 rows (BR6) | planned |
 
 No new enum.
 
@@ -45,6 +45,6 @@ No new enum.
 ## Data rules
 
 - `name_key` unique (BR1). A duplicate create or rename fails with P2002 → 409.
-- Partial unique index `rm_forecast_buffers_one_active` on `(is_active) WHERE is_active` (BR3). Prisma cannot declare it: the migration adds it by SQL (`--create-only`). A second active row fails with P2002.
-- CHECK `rm_forecast_buffers_percentage_check` (BR2), added by SQL in the same migration.
-- The permission migration inserts `forecast:rm:buffer` and grants it to every position that holds `forecast:rm:adjust`.
+- Partial unique index `rm_forecast_buffers_one_active` (BR3), declared in `schema.prisma` with `where: raw(...)` (preview feature `partialIndexes`, `schema.prisma:4`; same form as `schema.prisma:259,1834`). A second active row fails with P2002.
+- CHECK `rm_forecast_buffers_percentage_check` (BR2). Prisma cannot declare a CHECK: the migration adds it by SQL (`--create-only`).
+- A data-only migration appends `forecast:rm:buffer` to `roles.permissions` of every role that holds `forecast:rm:adjust` (pattern: `20261021090000_rm_anchor_group_permission`).
