@@ -18,6 +18,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { useActionUnfinalizeForecastRm, useForecastRmQuery, useForecastRmTableState } from "../use.rm";
 import { UnfinalizeForecastDialog } from "@/features/forecast/components/unfinalize-dialog";
 import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
+import { BufferChip } from "./buffer-chip";
 import { RunForecastRmDialog } from "./run-dialog";
 import { FinalizeForecastRmDialog } from "./finalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
@@ -215,6 +216,7 @@ export function ForecastRmList() {
                         {table.group === "TESTER" && forecasts?.some(row => row.planning?.anchor?.anchor_overridden) && (
                             <Badge variant="outline" className="border-warning/40 bg-warning/10 text-xs text-warning">Anchor di-override</Badge>
                         )}
+                        <BufferChip />
                     </div>
                     <p className="text-sm text-muted-foreground">{table.group ? (fgForecastActive ? "Kebutuhan bahan dari Forecast FG dan resep, Safety Stock, stok, serta Open PO." : "Forecast bahan baku dari Sales, Safety Stock, stok, serta Open PO.") : "Forecast bahan baku dari Sales, Safety Stock, dan stok."}</p>
                 </div>

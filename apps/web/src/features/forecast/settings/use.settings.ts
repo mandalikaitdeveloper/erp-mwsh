@@ -36,6 +36,10 @@ import {
     QueryRmAnchorGroupSchema,
     type QueryRmAnchorGroupDTO,
 } from "@erp/shared/forecast/rm/anchor-group.schema";
+import {
+    QueryRmForecastBufferSchema,
+    type QueryRmForecastBufferDTO,
+} from "@erp/shared/forecast/rm/buffer.schema";
 import { settingsQueries, settingsKeys } from "./settings.queries";
 import * as settingsService from "./settings.service";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
@@ -57,7 +61,7 @@ function invalidateForecastData(qc: ReturnType<typeof useQueryClient>) {
 
 /* ─── WORKSPACE SECTION (FE-only URL state) ────────────────────────────────── */
 
-export const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history", "anchor"] as const;
+export const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history", "anchor", "buffer"] as const;
 export type ForecastSettingsSection = (typeof FORECAST_SETTINGS_SECTION_VALUES)[number];
 
 const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
@@ -75,6 +79,12 @@ const sharedPaginationSearchFields = z.object({
 const sharedAnchorSearchFields = z
     .object({
         search: QueryRmAnchorGroupSchema.shape.search,
+    })
+    .partial();
+
+const sharedBufferSearchFields = z
+    .object({
+        is_active: QueryRmForecastBufferSchema.shape.is_active,
     })
     .partial();
 
@@ -99,6 +109,7 @@ export const ForecastSettingsSearchSchema = z
         section: sectionSchema.catch("global").optional(),
         ...sharedPaginationSearchFields.shape,
         ...sharedAnchorSearchFields.shape,
+        ...sharedBufferSearchFields.shape,
         ...sharedHistorySearchFields.shape,
     })
     .superRefine((value, ctx) => {
@@ -402,6 +413,44 @@ export function useAnchorGroupTableState() {
         setPage: (page: number) => patch({ page }),
         setPageSize: (take: number) => patch({ take, page: 1 }),
         debouncedSearch,
+    };
+}
+
+/* ─── TABLE STATE: BUFFER RM ────────────────────────────────────────────────── */
+
+export function useBufferTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+
+    const patch = useCallback(
+        (next: Partial<ForecastSettingsRouteSearch>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const commitSearch = useCallback((value: string) => {
+        void patch({ search: value || undefined, page: 1 });
+    }, [patch]);
+    const { value: searchInput, setValue: setSearchInput } =
+        useDebouncedUrlInput(search.search ?? "", commitSearch);
+
+    const queryParams = useMemo<QueryRmForecastBufferDTO>(
+        () => ({
+            page: search.page ?? 1,
+            take: search.take ?? 20,
+            search: search.search || undefined,
+            is_active: search.is_active,
+        }),
+        [search.page, search.take, search.search, search.is_active],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        setIsActive: (is_active: boolean | undefined) => patch({ is_active, page: 1 }),
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
     };
 }
 

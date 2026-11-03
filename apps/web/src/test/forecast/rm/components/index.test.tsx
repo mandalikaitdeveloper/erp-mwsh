@@ -23,6 +23,13 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => planningMocks.search,
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
+vi.mock("@/features/forecast/rm/buffer.service", () => ({
+    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} }),
+    active: vi.fn().mockResolvedValue(null),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+}));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: () => true, hasAny: () => true }),
 }));
