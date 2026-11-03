@@ -7,7 +7,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (lifecycle tabs only) | any `purchase:po:<category>:read` | "+ Buat PO" (write key of the tab category) | implemented |
+| `/purchase/po` | One PO list: category tabs, status tabs, "Per PO" / "Per Item" view (lifecycle tabs only) | any `purchase:po:<category>:read` | "+ Buat PO" (the category's draft capability bundle) | implemented |
 | `/purchase/po/$slug` | PO detail | `purchase:po:<category>:read` | next action + "⋯" menu (BR5) | implemented |
 | `/purchase/po/approvals` | Persetujuan PO | any approve key | approve, request correction | implemented (label change only) |
 | `/purchase/po/deleted-drafts` | Draf Terhapus | any read key | – | implemented (label change only) |
@@ -15,6 +15,32 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 | `/purchase/discrepancy` | Laporan Selisih Terima | – | – | removed |
 | `/purchase/docs` | Panduan Purchase | – | – | removed |
 | `/purchase/po/create`, `/purchase/po/$slug/edit` | Unlinked create and edit routes | – | – | removed |
+
+## List header and navigation
+
+Status: implemented.
+
+The list header uses Poppins and the existing operational blue palette (DS-C01, DS-T01).
+Its title uses natural casing and a solid primary color.
+The subtitle describes the task: "Kelola pesanan dan pantau penerimaan barang."
+
+- Desktop: the create action sits beside the title, at the right edge.
+- Narrow screens: the create action sits below the title and description.
+- Categories: a compact bordered selector follows the visible "Kategori" label.
+- The active category uses a solid primary background and its matching foreground.
+- Statuses: a separate underline tab row follows the categories.
+- The active status uses a primary label and underline.
+- Both groups retain the shared Radix keyboard behavior and visible focus indicators.
+- Each group scrolls inside its own container when its options exceed the available width.
+
+The parent page still filters categories by read permission.
+The create action requires `purchaseCapabilityPermissions(category, "draft")`.
+This bundle includes category read/write and the editor's lookup permissions.
+Category and status callbacks keep the existing URL patches and list loading mode.
+The local header component composes the shared Tabs primitive without changing it.
+
+Verification: [PO header evidence](../../../reviews/2026-11-03-po-header-layout-fe-security.md).
+The evidence distinguishes system-account browser checks from limited-permission unit checks.
 
 ## Sidebar
 
@@ -45,12 +71,15 @@ Active state (L060): the six category links redirect, so each declares `activeOn
 ### List `/purchase/po`
 
 ```wireframe
-Sidebar @sidebar | Pesanan Pembelian (PO) @primary
-Fragrance | Impor | Lokal @tabs
+Sidebar @sidebar | Pesanan Pembelian (PO) @primary | + Buat PO @primary
+Kelola pesanan dan pantau penerimaan barang. @muted
+Kategori: Fragrance | Impor | Lokal @tabs
 Draf | Dipesan | Sebagian Diterima | Diterima | Dibatalkan @tabs
-Cari No. PO / supplier | Supplier | Periode | Per PO / Per Item | + Buat PO @primary
 Kebutuhan dari WO (only on tab Draf) @card
-Table (virtual rows, loads more on scroll) @table
+Per PO / Per Item (lifecycle tabs only) @tabs
+Cari No. PO / supplier | Supplier | Periode | Filter
+Table (existing infinite + virtual mode) @table
+Muat lagi @muted
 Memuat… @muted
 ```
 

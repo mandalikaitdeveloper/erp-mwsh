@@ -177,3 +177,5 @@ Run security and code review gates under the selected inline workflow.
 | Baseline | T1 | Codex, this session | 3a1cb602 → 3a1cb602 | Existing list UI and architecture suites | 0 | Six UI tests and ten architecture tests passed on committed production source. |
 | Build | T1 | Codex, this session | 3a1cb602 → ae23e4ce | frontend-ui; focused UI suite; typecheck; palette gate; authenticated browser matrix | 0 | Eight UI tests, ten architecture tests, and typecheck passed. Full-app screenshots at 390px, 768px, and 1440px. PLAN F1 checks addressed; no new lesson. |
 | Security | T1 | Codex, this session | ae23e4ce → ae23e4ce | frontend-security-review | 0 | [No findings; checkpoint pending](../reviews/2026-11-03-po-header-layout-fe-security.md). T2 and CODE review remain pending. |
+| Gate approval | T1 | User | 2c7c8000 → 2c7c8000 | User approved the security checkpoint | n/a | "Lanjutkan ke T2 dan review kode". |
+| Docs | T2 | Codex, this session | 2c7c8000 → T2 commit | module-documentation; source and link comparison | 0 | Header treatment, capability bundle, responsive behavior, and wireframe documented. PRD sub-status set to implemented. No new lesson. |
