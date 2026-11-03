@@ -6,7 +6,7 @@ import * as warehouseService from "../../../../../modules/application/warehouse/
 import * as importService from "../../../../../modules/application/inventory/fg/stock/import/import.service.js";
 import { processFGStockImportJob } from "../../../../../modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.js";
 
-// S05 Langkah 2b: CONDITION flows from the preview cache through the worker to the bulk writer.
+// Stock opname rows flow from the preview cache through the worker to the bulk writer as GOOD.
 const ACTOR = "fg-stock-worker.test@test.local";
 const period = currentPeriodMonth();
 const periodMonth = new Date(`${period}-01T00:00:00.000Z`);
@@ -37,23 +37,21 @@ const runJob = (importId: string) => processFGStockImportJob({
 });
 
 describe("processFGStockImportJob — preview to worker to balance", () => {
-    test("GOOD, REJECT, and QTY 0 rows set only their own condition at a warehouse and an outlet", async () => {
+    test("warehouse and outlet columns set only GOOD; REJECT stays", async () => {
         await prisma.fGStock.createMany({ data: [
             { fg_id: ids.fg, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 90 },
             { fg_id: ids.fg, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 10 },
             { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", period_month: periodMonth, qty: 4 },
         ] });
-        const preview = await importService.preview(Buffer.from(
-            "CODE,LOCATION,CONDITION,QTY\nFG-WRK-1,fg-wrk-wh,GOOD,100\nFG-WRK-1,FG-WRK-OUT,REJECT,6\nFG-WRK-1,fg-wrk-wh,REJECT,0\n",
-        ), ACTOR);
-        expect(preview.valid).toBe(3);
+        const preview = await importService.preview(Buffer.from("CODE,FG-WRK-WH,fg-wrk-out\nFG-WRK-1,100,0\n"), ACTOR);
+        expect(preview.valid).toBe(2);
 
         const result = await runJob(preview.import_id);
-        expect(result).toMatchObject({ total: 3, applied: 3, skipped: 0 });
+        expect(result).toMatchObject({ total: 2, applied: 2, skipped: 0 });
         expect(await balance(ids.wh, "GOOD")).toBe(100);
-        expect(await balance(ids.wh, "REJECT")).toBe(0);
-        expect(await balance(ids.outlet, "REJECT")).toBe(6);
-        expect(await balance(ids.outlet, "GOOD")).toBe(4);
+        expect(await balance(ids.wh, "REJECT")).toBe(10);
+        expect(await balance(ids.outlet, "GOOD")).toBe(0);
+        expect(await balance(ids.outlet, "REJECT")).toBeNull();
     });
 });
 

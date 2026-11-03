@@ -5,6 +5,7 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { FetchError } from "@/lib/utils/error";
+import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import { invalidateAllRMStockCaches } from "../use.stock";
 import { rmStockImportQueries } from "./import.queries";
 import * as rmStockImportService from "./import.service";
@@ -51,9 +52,23 @@ export function useRMStockImportActions() {
     onError: (err) => FetchError(err, setError),
   });
 
+  const downloadTemplate = useMutation<Blob, ApiClientError, void>({
+    mutationKey: ["inventory.rm.stock.import", "template"],
+    mutationFn: () => rmStockImportService.downloadTemplate(),
+    onSuccess: (blob) => {
+      downloadTableReportCsv(blob, "template-import-stok-rm.csv");
+      setNotif({
+        title: "Template Import Stok",
+        message: "Template berhasil diunduh",
+      });
+    },
+    onError: (err) => FetchError(err, setError),
+  });
+
   return {
     preview,
     execute,
+    downloadTemplate,
     invalidateRMStock: () =>
       Promise.all([invalidateAllRMStockCaches(qc), invalidateRecipeBom(qc)]),
   };

@@ -7806,6 +7806,36 @@
                   "name": "Import",
                   "item": [
                     {
+                      "name": "Download Template",
+                      "request": {
+                        "method": "GET",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/fg/stock/import/template",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "fg",
+                            "stock",
+                            "import",
+                            "template"
+                          ]
+                        },
+                        "description": "Unduh template CSV stock opname: header CODE + kode gudang FG aktif (tanpa QC_INCOMING, tanpa outlet), satu baris per FG aktif, sel qty kosong. Permission inventory:fg-stock:write. 200 text/csv; 401; 403."
+                      },
+                      "response": []
+                    },
+                    {
                       "name": "Preview Upload",
                       "request": {
                         "method": "POST",
@@ -9654,6 +9684,36 @@
                 {
                   "name": "Import",
                   "item": [
+                    {
+                      "name": "Download Template",
+                      "request": {
+                        "method": "GET",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "url": {
+                          "raw": "{{base_url}}/api/app/inventory/rm/stock/import/template",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "inventory",
+                            "rm",
+                            "stock",
+                            "import",
+                            "template"
+                          ]
+                        },
+                        "description": "Unduh template CSV stock opname: header BARCODE + kode gudang RM aktif (tanpa QC_INCOMING), satu baris per RM aktif yang punya barcode, sel qty kosong. Permission inventory:rm-stock:write. 200 text/csv; 401; 403."
+                      },
+                      "response": []
+                    },
                     {
                       "name": "Preview Upload",
                       "request": {

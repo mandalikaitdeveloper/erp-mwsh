@@ -1,5 +1,5 @@
 // apps/web/src/features/inventory/fg/stock/import/import.service.ts
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type {
   ResponseFGStockImportDTO,
   ResponseFGStockImportPreviewDTO,
@@ -28,6 +28,9 @@ export const execute = (
     method: "POST",
     json: body,
   });
+
+export const downloadTemplate = (): Promise<Blob> =>
+  apiFetchBlob(`${BASE}/template`, { headers: { Accept: "text/csv" } });
 
 export const getStatus = (
   importId: string,

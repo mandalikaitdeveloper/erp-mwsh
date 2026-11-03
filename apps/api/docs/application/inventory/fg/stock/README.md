@@ -28,6 +28,7 @@ Locations: Warehouses with the type `FINISH_GOODS` and outlets.
 | Stock list per location, as of one month | `GET /` |
 | Stock summary, a month range per item (default 7 months, max 12) | `GET /summary` |
 | Manual adjust of `GOOD` (IN/OUT) | `POST /adjust` |
+| Import template download (CSV) | `GET /import/template` |
 | Import preview (CSV) | `POST /import/preview` |
 | Get the cached preview rows | `GET /import/preview/:import_id` |
 | Import execute (async, BullMQ) | `POST /import/execute` |
@@ -443,18 +444,18 @@ export type FGStockImportJobPayload = z.infer<
 >;
 ```
 
+The CSV is the stock opname template: `CODE`, then one column for each `FINISH_GOODS` warehouse code or outlet code (one row for each Finish Good). Example: `CODE,GFG-PRD,OUT-01`.
+
 | Column | Rule |
 | --- | --- |
 | `CODE` | Required, 1 to 100 characters. Must match an active Finish Good. |
-| `LOCATION` | Required, 1 to 255 characters. |
-| `CONDITION` | `GOOD` or `REJECT`. `HOLD` is invalid: `CONDITION wajib GOOD atau REJECT`. |
-| `QTY` | An integer from 0 to 1,000,000,000 (`FGStockNonnegativeQuantitySchema`). `0` sets the balance to 0. An empty cell skips the row. |
+| `<location code>` | Header matches a `FINISH_GOODS` warehouse slug or an outlet `code`, without case. The row keeps the stored form. Cell is QTY: an integer from 0 to 1,000,000,000 (`FGStockNonnegativeQuantitySchema`). `0` sets the balance to 0. An empty cell is skipped. |
 
-- The header row must contain `CODE`, `LOCATION`, `CONDITION`, and `QTY`, without case. Other columns are ignored.
-- The old long format (`CODE,LOCATION,QTY`) and the old wide format (one column for each location) are not accepted.
-- `LOCATION` matches a `FINISH_GOODS` warehouse slug or an outlet `code`, without case. The row keeps the stored form of the location.
-- A row for a `QC_INCOMING` warehouse is invalid.
-- Two rows with the same `CODE`, `LOCATION`, and `CONDITION` are both invalid.
+- Every cell sets the `GOOD` balance of that Finish Good and location. The `REJECT` balance does not change (user decision 2026-11-03).
+- An unknown, ambiguous, or duplicate location header, or a file without `CODE` or without a location column, fails the preview with 400.
+- The long formats (`CODE,LOCATION,QTY` and `CODE,LOCATION,CONDITION,QTY`) are not accepted.
+- A cell for a `QC_INCOMING` warehouse is invalid.
+- Two rows with the same `CODE` make the cells of both rows invalid for each shared location.
 - `execute` requires `period_month` (`YYYY-MM`) in the correction window.
 
 ---
@@ -466,11 +467,13 @@ export type FGStockImportJobPayload = z.infer<
 | 1 | `GET` | `/api/app/inventory/fg/stock` | `inventory:fg-stock:read` | query `QueryFGStockSchema` | 200 | 401, 403, 422 |
 | 2 | `GET` | `/api/app/inventory/fg/stock/summary` | `inventory:fg-stock:read` | query `QueryFGStockSummarySchema` | 200 | 400 (`from` after `to`, or a range above 12 months), 401, 403, 422 |
 | 3 | `POST` | `/api/app/inventory/fg/stock/adjust` | `inventory:fg-stock:write` | json `RequestAdjustFGStockSchema` | 201, 200 (replay) | 400, 401, 403, 404, 409, 422 |
+| 4a | `GET` | `/api/app/inventory/fg/stock/import/template` | `inventory:fg-stock:write` | none | 200 `text/csv` | 401, 403 |
 | 4 | `POST` | `/api/app/inventory/fg/stock/import/preview` | `inventory:fg-stock:write` | multipart `file` (CSV) | 201 | 400, 401, 403, 413 |
 | 5 | `GET` | `/api/app/inventory/fg/stock/import/preview/:import_id` | `inventory:fg-stock:read` | param `ParamFGStockImportSchema` | 200 | 401, 403, 404, 422 |
 | 6 | `POST` | `/api/app/inventory/fg/stock/import/execute` | `inventory:fg-stock:write` | json `RequestExecuteFGStockImportSchema` | 202 | 400, 401, 403, 409, 422 |
 | 7 | `GET` | `/api/app/inventory/fg/stock/import/status/:import_id` | `inventory:fg-stock:read` | param `ParamFGStockImportSchema` | 200 | 401, 403, 404, 422 |
 
+- `GET /import/template` returns the stock opname template: `CODE`, then one column per active `FINISH_GOODS` warehouse slugs that are not `QC_INCOMING` (no outlet columns); one row per active item; every qty cell is empty. UTF-8 BOM, CRLF, RFC 4180 quoting. An item id that starts with `=`, `+`, `-`, or `@` is written with a leading `'`; the preview strips that `'` again, so the file re-imports. Read only: no activity log.
 - `importRoute` is mounted with `fgStockRoute.route("/import", importRoute)` before the stock paths.
 - The adjust writes one activity log on 201: `Stock FG <fg_code> @<location_code> bulan <period_month>: <mode> <qty> (<reason>)`. A replay writes no log.
 - `execute` writes the activity log `Import stock FG #<import_id> bulan <period_month>`.
@@ -582,7 +585,8 @@ All errors use the shape `{ success: false, error, message, code }`.
 | 400 | `BAD_REQUEST` | `Format file tidak valid. Hanya .csv yang diterima` | MIME type not in the CSV allowlist. |
 | 400 | `BAD_REQUEST` | `Ukuran file melebihi batas 10 MB` | File larger than 10 MB. |
 | 400 | `BAD_REQUEST` | `File kosong atau hanya berisi header` | No data row. |
-| 400 | `BAD_REQUEST` | `Format file harus CODE/LOCATION/CONDITION/QTY. Kolom tidak ditemukan: <columns>` | A required header is missing. |
+| 400 | `BAD_REQUEST` | `Format file harus CODE diikuti kode gudang FG / kode outlet` | `CODE` or every location column is missing. |
+| 400 | `BAD_REQUEST` | `Lokasi '<header>' tidak ditemukan (gunakan kode gudang FG atau kode outlet)`, `Lokasi '<header>' ambigu`, `Kolom lokasi '<header>' duplikat` | A location header is invalid. |
 | 413 | `PAYLOAD_TOO_LARGE` | `File melebihi batas maksimum 5000 baris` | More than 5000 data rows. |
 | 404 | `NOT_FOUND` | `Import preview tidak ditemukan atau sudah kadaluarsa` | Get preview: cache expired, or another owner. |
 | 400 | `BAD_REQUEST` | `Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)` | Execute: `period_month` outside the correction window. |
@@ -593,7 +597,7 @@ All errors use the shape `{ success: false, error, message, code }`.
 Row errors in the preview (`rows[].errors`):
 
 - Zod messages of `FGStockImportRowSchema`, for example `CODE wajib diisi`, `CONDITION wajib GOOD atau REJECT`, `QTY harus >= 0`.
-- `Baris duplikat untuk CODE/LOCATION/CONDITION '<id>/<location>/<condition>'`
+- `Baris duplikat untuk CODE '<id>' di lokasi '<location>'`
 - `FG dengan CODE '<code>' tidak ditemukan`
 - `Lokasi '<location>' tidak ditemukan`
 - `Lokasi '<location>' adalah gudang QC_INCOMING; saldonya hanya berubah melalui dokumen QC`
@@ -613,7 +617,7 @@ Worker warnings (`result.warnings`) name rows that the worker skipped:
 | --- | --- | --- |
 | `stock.service.test.ts` | `stockService.list`; `stockService.summary`; `stockService.adjust`; `stockService readers — condition balances (S04, ST-03/ST-09)`; `stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)`; `stockService.adjust — races (review r1 F2/F3)` | `bun test src/test/inventory/fg/stock/stock.service.test.ts` |
 | `stock.routes.test.ts` | `GET /api/app/inventory/fg/stock`; `GET /api/app/inventory/fg/stock/summary`; `POST /api/app/inventory/fg/stock/adjust` | `bun test src/test/inventory/fg/stock/stock.routes.test.ts` |
-| `import/service.test.ts` | `stockImportService.preview`; `stockImportService.preview — CONDITION format (S05, ST-15)`; `stockImportService.preview — long format location casing`; `stockImportService.execute`; `stockImportService.getPreview / getStatus` | `bun test src/test/inventory/fg/stock/import/service.test.ts` |
+| `import/service.test.ts` | `stockImportService.preview`; `stockImportService.preview — CODE + location columns, GOOD only`; `stockImportService.execute`; `stockImportService.getPreview / getStatus` | `bun test src/test/inventory/fg/stock/import/service.test.ts` |
 | `import/bulk.test.ts` | `applyFGStockImport`; `applyFGStockImport zero rows`; `applyFGStockImport — CONDITION rows (S05, ST-15)`; `applyFGStockImport — target month only (spec §7.1, review r1 F1)` | `bun test src/test/inventory/fg/stock/import/bulk.test.ts` |
 | `import/worker.test.ts` | `processFGStockImportJob — preview to worker to balance`; `processFGStockImportJob — cached rows are parsed again (SEC-BE-07)`; `processFGStockImportJob — stock_role race (review r1 F2)` | `bun test src/test/inventory/fg/stock/import/worker.test.ts` |
 | `import/route.test.ts` | `POST /api/app/inventory/fg/stock/import/preview`; `POST /api/app/inventory/fg/stock/import/execute`; `GET /api/app/inventory/fg/stock/import/preview/:import_id`; `GET /api/app/inventory/fg/stock/import/status/:import_id` | `bun test src/test/inventory/fg/stock/import/route.test.ts` |

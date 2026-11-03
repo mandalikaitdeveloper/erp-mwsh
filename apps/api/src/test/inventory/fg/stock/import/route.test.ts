@@ -14,6 +14,7 @@ const previewSpy = spyOn(importService, "preview");
 const getPreviewSpy = spyOn(importService, "getPreview");
 const executeSpy = spyOn(importService, "execute");
 const getStatusSpy = spyOn(importService, "getStatus");
+const templateSpy = spyOn(importService, "template");
 
 beforeAll(async () => {
   superToken = await encryptAccess({
@@ -40,9 +41,35 @@ afterEach(() => {
   getPreviewSpy.mockClear();
   executeSpy.mockClear();
   getStatusSpy.mockClear();
+  templateSpy.mockClear();
 });
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+describe("GET /api/app/inventory/fg/stock/import/template", () => {
+  const url = "/api/app/inventory/fg/stock/import/template";
+
+  test("401 without token", async () => {
+    const res = await app.request(url);
+    expect(res.status).toBe(401);
+    expect(templateSpy).not.toHaveBeenCalled();
+  });
+
+  test("403 without inventory:fg-stock:write", async () => {
+    const res = await app.request(url, { headers: auth(noPermToken) });
+    expect(res.status).toBe(403);
+    expect(templateSpy).not.toHaveBeenCalled();
+  });
+
+  test("200 text/csv attachment", async () => {
+    templateSpy.mockResolvedValueOnce(Buffer.from("﻿CODE,wh\r\nFG-1,\r\n", "utf8"));
+    const res = await app.request(url, { headers: auth(superToken) });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toStartWith("text/csv");
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="fg-stock-import-template.csv"');
+    expect(templateSpy).toHaveBeenCalledTimes(1);
+  });
+});
 const IMPORT_ID = crypto.randomUUID();
 
 describe("POST /api/app/inventory/fg/stock/import/preview", () => {
@@ -88,7 +115,7 @@ describe("POST /api/app/inventory/fg/stock/import/preview", () => {
     const formData = new FormData();
     formData.append(
       "file",
-      new File(["CODE,LOCATION,QTY\nX,Y,1"], "test.csv", { type: "text/csv" }),
+      new File(["CODE,gudang-a\nX,1"], "test.csv", { type: "text/csv" }),
     );
     const res = await app.request(
       "/api/app/inventory/fg/stock/import/preview",

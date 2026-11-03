@@ -5,6 +5,7 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { invalidateRecipeBom } from "@/lib/recipe-bom-cache";
 import { FetchError } from "@/lib/utils/error";
+import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import { invalidateAllFGStockCaches } from "../reject/use.reject";
 import { fgStockImportQueries } from "./import.queries";
 import * as fgStockImportService from "./import.service";
@@ -51,9 +52,23 @@ export function useFGStockImportActions() {
     onError: (err) => FetchError(err, setError),
   });
 
+  const downloadTemplate = useMutation<Blob, ApiClientError, void>({
+    mutationKey: ["inventory.fg.stock.import", "template"],
+    mutationFn: () => fgStockImportService.downloadTemplate(),
+    onSuccess: (blob) => {
+      downloadTableReportCsv(blob, "template-import-stok-fg.csv");
+      setNotif({
+        title: "Template Import Stok",
+        message: "Template berhasil diunduh",
+      });
+    },
+    onError: (err) => FetchError(err, setError),
+  });
+
   return {
     preview,
     execute,
+    downloadTemplate,
     invalidateFGStock: () =>
       Promise.all([invalidateAllFGStockCaches(qc), invalidateRecipeBom(qc)]),
   };

@@ -28,6 +28,7 @@ Locations: Warehouses with the type `RAW_MATERIAL` only. RM has no outlet locati
 | Stock list per location, as of one month | `GET /` |
 | Stock summary, a month range per item (default 7 months, max 12) | `GET /summary` |
 | Manual adjust of `GOOD` (IN/OUT) | `POST /adjust` |
+| Import template download (CSV) | `GET /import/template` |
 | Import preview (CSV) | `POST /import/preview` |
 | Get the cached preview rows | `GET /import/preview/:import_id` |
 | Import execute (async, BullMQ) | `POST /import/execute` |
@@ -433,18 +434,18 @@ export type RMStockImportJobPayload = z.infer<
 >;
 ```
 
+The CSV is the stock opname template: `BARCODE`, then one column for each `RAW_MATERIAL` warehouse code (one row for each material). Example: `BARCODE,GRM-PRD,GRM-KDN,GRM-MAN`.
+
 | Column | Rule |
 | --- | --- |
 | `BARCODE` | Required, 1 to 50 characters. Must match an active Raw Material. |
-| `LOCATION` | Required, 1 to 255 characters. |
-| `CONDITION` | `GOOD`, `HOLD`, or `REJECT`. The preview changes the cell to uppercase. |
-| `QTY` | 0 to 1,000,000,000, with a maximum of 2 decimals (`RMStockNonnegativeQuantitySchema`). `0` sets the balance to 0. An empty cell skips the row. |
+| `<warehouse code>` | Header matches a `RAW_MATERIAL` warehouse slug, without case. Cell is QTY: 0 to 1,000,000,000, with a maximum of 2 decimals (`RMStockNonnegativeQuantitySchema`). `0` sets the balance to 0. An empty cell is skipped. |
 
-- The header row must contain `BARCODE`, `LOCATION`, `CONDITION`, and `QTY`, without case. Other columns are ignored.
-- The old long format (`BARCODE,LOCATION,QTY`) and the old wide format (one column for each location) are not accepted.
-- `LOCATION` matches a `RAW_MATERIAL` warehouse slug. The preview changes the cell to lowercase before it matches.
-- A row for a `QC_INCOMING` warehouse is invalid.
-- Two rows with the same `BARCODE`, `LOCATION`, and `CONDITION` are both invalid.
+- Every cell sets the `GOOD` balance of that material and warehouse. `HOLD` and `REJECT` balances do not change (user decision 2026-11-03).
+- An unknown warehouse header, a duplicate warehouse header, or a file without `BARCODE` or without a warehouse column fails the preview with 400.
+- The long formats (`BARCODE,LOCATION,QTY` and `BARCODE,LOCATION,CONDITION,QTY`) are not accepted.
+- A cell for a `QC_INCOMING` warehouse is invalid.
+- Two rows with the same `BARCODE` make the cells of both rows invalid for each shared warehouse.
 - `execute` requires `period_month` (`YYYY-MM`) in the correction window.
 
 ---
@@ -456,11 +457,13 @@ export type RMStockImportJobPayload = z.infer<
 | 1 | `GET` | `/api/app/inventory/rm/stock` | `inventory:rm-stock:read` | query `QueryRMStockSchema` | 200 | 401, 403, 422 |
 | 2 | `GET` | `/api/app/inventory/rm/stock/summary` | `inventory:rm-stock:read` | query `QueryRMStockSummarySchema` | 200 | 400 (`from` after `to`, or a range above 12 months), 401, 403, 422 |
 | 3 | `POST` | `/api/app/inventory/rm/stock/adjust` | `inventory:rm-stock:write` | json `RequestAdjustRMStockSchema` | 201, 200 (replay) | 400, 401, 403, 404, 409, 422 |
+| 4a | `GET` | `/api/app/inventory/rm/stock/import/template` | `inventory:rm-stock:write` | none | 200 `text/csv` | 401, 403 |
 | 4 | `POST` | `/api/app/inventory/rm/stock/import/preview` | `inventory:rm-stock:write` | multipart `file` (CSV) | 201 | 400, 401, 403, 413 |
 | 5 | `GET` | `/api/app/inventory/rm/stock/import/preview/:import_id` | `inventory:rm-stock:read` | param `ParamRMStockImportSchema` | 200 | 401, 403, 404, 422 |
 | 6 | `POST` | `/api/app/inventory/rm/stock/import/execute` | `inventory:rm-stock:write` | json `RequestExecuteRMStockImportSchema` | 202 | 400, 401, 403, 409, 422 |
 | 7 | `GET` | `/api/app/inventory/rm/stock/import/status/:import_id` | `inventory:rm-stock:read` | param `ParamRMStockImportSchema` | 200 | 401, 403, 404, 422 |
 
+- `GET /import/template` returns the stock opname template: `BARCODE`, then one column per active `RAW_MATERIAL` warehouse slugs that are not `QC_INCOMING`; one row per active item with a barcode; every qty cell is empty. UTF-8 BOM, CRLF, RFC 4180 quoting. An item id that starts with `=`, `+`, `-`, or `@` is written with a leading `'`; the preview strips that `'` again, so the file re-imports. Read only: no activity log.
 - `importRoute` is mounted with `rmStockRoute.route("/import", importRoute)` before the stock paths.
 - The adjust writes one activity log on 201: `Stock RM <rm_name> @<location_code> bulan <period_month>: <mode> <qty> (<reason>)`. A replay writes no log.
 - `execute` writes the activity log `Import stock RM #<import_id> bulan <period_month>`.
@@ -572,7 +575,8 @@ All errors use the shape `{ success: false, error, message, code }`.
 | 400 | `BAD_REQUEST` | `Format file tidak valid. Hanya .csv yang diterima` | MIME type not in the CSV allowlist. |
 | 400 | `BAD_REQUEST` | `Ukuran file melebihi batas 10 MB` | File larger than 10 MB. |
 | 400 | `BAD_REQUEST` | `File kosong atau hanya berisi header` | No data row. |
-| 400 | `BAD_REQUEST` | `Format file harus BARCODE/LOCATION/CONDITION/QTY. Kolom tidak ditemukan: <columns>` | A required header is missing. |
+| 400 | `BAD_REQUEST` | `Format file harus BARCODE diikuti kode gudang RM (<slugs>)` | `BARCODE` or every warehouse column is missing. |
+| 400 | `BAD_REQUEST` | `Gudang '<slug>' tidak ditemukan. Kode gudang RM yang valid: <slugs>`, `Kolom gudang '<slug>' duplikat` | A warehouse header is invalid. |
 | 413 | `PAYLOAD_TOO_LARGE` | `File melebihi batas maksimum 5000 baris` | More than 5000 data rows. |
 | 404 | `NOT_FOUND` | `Import preview tidak ditemukan atau sudah kadaluarsa` | Get preview: cache expired, or another owner. |
 | 400 | `BAD_REQUEST` | `Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)` | Execute: `period_month` outside the correction window. |
@@ -583,7 +587,7 @@ All errors use the shape `{ success: false, error, message, code }`.
 Row errors in the preview (`rows[].errors`):
 
 - Zod messages of `RMStockImportRowSchema`, for example `BARCODE wajib diisi`, `CONDITION wajib GOOD, HOLD, atau REJECT`, `QTY harus >= 0`.
-- `Baris duplikat untuk BARCODE/LOCATION/CONDITION '<id>/<location>/<condition>'`
+- `Baris duplikat untuk BARCODE '<id>' di gudang '<location>'`
 - `RM dengan BARCODE '<barcode>' tidak ditemukan`
 - `Lokasi '<location>' tidak ditemukan`
 - `Lokasi '<location>' adalah gudang QC_INCOMING; saldonya hanya berubah melalui dokumen QC`
@@ -603,7 +607,7 @@ Worker warnings (`result.warnings`) name rows that the worker skipped:
 | --- | --- | --- |
 | `stock.service.test.ts` | `stockService.list`; `stockService.summary`; `stockService.adjust`; `stockService readers — condition balances (S04, ST-03/ST-09)`; `stockService.adjust — conditions and idempotency (S05, ST-05/ST-10)`; `stockService.adjust — races (review r1 F2/F3)` | `bun test src/test/inventory/rm/stock/stock.service.test.ts` |
 | `stock.routes.test.ts` | `GET /api/app/inventory/rm/stock`; `GET /api/app/inventory/rm/stock/summary`; `POST /api/app/inventory/rm/stock/adjust` | `bun test src/test/inventory/rm/stock/stock.routes.test.ts` |
-| `import/service.test.ts` | `rmStockImportService.preview`; `rmStockImportService.preview — CONDITION format (S05, ST-15)`; `rmStockImportService.preview — long format location casing`; `rmStockImportService.execute`; `rmStockImportService.getPreview / getStatus` | `bun test src/test/inventory/rm/stock/import/service.test.ts` |
+| `import/service.test.ts` | `rmStockImportService.preview`; `rmStockImportService.preview — BARCODE + warehouse columns, GOOD only`; `rmStockImportService.execute`; `rmStockImportService.getPreview / getStatus` | `bun test src/test/inventory/rm/stock/import/service.test.ts` |
 | `import/bulk.test.ts` | `applyRMStockImport`; `applyRMStockImport zero rows`; `applyRMStockImport — CONDITION rows (S05, ST-15)`; `applyRMStockImport — target month only (spec §7.1, review r1 F1)` | `bun test src/test/inventory/rm/stock/import/bulk.test.ts` |
 | `import/worker.test.ts` | `processRMStockImportJob — preview to worker to balance`; `processRMStockImportJob — cached rows are parsed again (SEC-BE-07)`; `processRMStockImportJob — stock_role race (review r1 F2)` | `bun test src/test/inventory/rm/stock/import/worker.test.ts` |
 | `import/route.test.ts` | `POST /api/app/inventory/rm/stock/import/preview`; `POST /api/app/inventory/rm/stock/import/execute`; `GET /api/app/inventory/rm/stock/import/preview/:import_id`; `GET /api/app/inventory/rm/stock/import/status/:import_id` | `bun test src/test/inventory/rm/stock/import/route.test.ts` |

@@ -256,7 +256,10 @@ sequenceDiagram
     participant FE
     participant BE
 
-    User->>FE: Upload CSV (BARCODE, LOCATION, CONDITION, QTY)
+    User->>FE: Optional: "Unduh Template" on the upload step
+    FE->>BE: GET /inventory/rm/stock/import/template
+    BE-->>FE: 200 text/csv (saved as template-import-stok-rm.csv)
+    User->>FE: Upload CSV (BARCODE, then one column per RM warehouse code)
     FE->>BE: POST /inventory/rm/stock/import/preview (multipart file)
     BE-->>FE: 201 { import_id, total, valid, invalid, rows, createdAt }
     User->>FE: Select the target month, then execute
@@ -273,11 +276,12 @@ sequenceDiagram
 
 | Case | API behavior |
 | --- | --- |
-| A file without `CONDITION` (old format) | 400 `Format file harus BARCODE/LOCATION/CONDITION/QTY. Kolom tidak ditemukan: CONDITION` |
-| `QTY` empty | The row is skipped. It is not in `rows`. |
-| `QTY 0` | Sets the condition balance of the target month to 0. |
-| Row for a `QC_INCOMING` warehouse | The row is invalid in the preview. |
-| Same `BARCODE`, `LOCATION`, `CONDITION` twice | Both rows are invalid. |
+| A long-format file (`LOCATION`, `CONDITION`, `QTY` columns) | 400: the location headers are not known codes. |
+| Every cell | Sets the `GOOD` balance only. Other conditions do not change. |
+| Cell empty | The cell is skipped. It is not in `rows`. |
+| Cell `0` | Sets the `GOOD` balance of the target month to 0. |
+| Column for a `QC_INCOMING` warehouse | Its cells are invalid in the preview. |
+| Same `BARCODE` in two rows | The cells of both rows are invalid. |
 | Later months | `execute` changes the target month only. Later month rows keep their values. |
 | Preview older than 300 s | `GET .../preview/:import_id` returns 404 and `execute` returns 400. Upload the file again. |
 | Second execute for the same `import_id` | 409 `Proses import sedang berjalan` while the lock exists. |

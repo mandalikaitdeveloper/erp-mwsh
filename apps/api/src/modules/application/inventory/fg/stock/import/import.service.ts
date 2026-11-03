@@ -26,32 +26,74 @@ import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service
 const PREFIX = "fg:stock:import";
 const MAX_ROWS = 5000;
 
-const IMPORT_FORMAT = [
-  FG_STOCK_IMPORT_HEADERS.code,
-  FG_STOCK_IMPORT_HEADERS.location,
-  FG_STOCK_IMPORT_HEADERS.condition,
-  FG_STOCK_IMPORT_HEADERS.qty,
-] as const;
+type RawCell = { code: string; location: string; qty: string };
 
-type RawCell = { code: string; location: string; condition: string; qty: string };
+// The template writes `'` before an item id that starts with a formula prefix (S18).
+// Strip one such `'` so the downloaded template re-imports.
+const stripFormulaEscape = (value: string): string => (/^'[=+\-@]/.test(value) ? value.slice(1) : value);
 
-// Only CODE/LOCATION/CONDITION/QTY is accepted (spec §7.1); the old long and wide formats have no CONDITION.
-function conditionFormatCells(headers: string[], dataRows: string[][]): RawCell[] {
-  const missing = IMPORT_FORMAT.filter((header) => !headers.includes(header));
-  if (missing.length > 0) {
-    throw new BadRequestError(
-      `Format file harus ${IMPORT_FORMAT.join("/")}. Kolom tidak ditemukan: ${missing.join(", ")}`,
-    );
+// Stock opname template: CODE + one column per FG warehouse slug or outlet code (one row per item).
+// Every cell sets the GOOD balance; REJECT changes only through its own documents.
+function locationColumnCells(
+  headers: string[],
+  dataRows: string[][],
+  locationByUpper: Map<string, string>,
+  ambiguous: Set<string>,
+): RawCell[] {
+  const codeIdx = headers.indexOf(FG_STOCK_IMPORT_HEADERS.code);
+  const columns = headers.flatMap((header, index) => (index === codeIdx ? [] : [{ header, index }]));
+  if (codeIdx < 0 || columns.length === 0) {
+    throw new BadRequestError("Format file harus CODE diikuti kode gudang FG / kode outlet");
   }
-  const [codeIdx, locationIdx, conditionIdx, qtyIdx] = IMPORT_FORMAT.map((header) => headers.indexOf(header));
-  // Empty QTY = not counted; an explicit 0 sets the condition balance to 0.
-  return dataRows.flatMap((r) => {
-    const qty = r[qtyIdx!] ?? "";
-    return qty.trim()
-      ? [{ code: r[codeIdx!] ?? "", location: r[locationIdx!] ?? "", condition: (r[conditionIdx!] ?? "").trim().toUpperCase(), qty }]
-      : [];
+  const seen = new Set<string>();
+  const resolved = columns.map(({ header, index }) => {
+    if (ambiguous.has(header)) throw new BadRequestError(`Lokasi '${header}' ambigu`);
+    const location = locationByUpper.get(header);
+    if (!location) {
+      throw new BadRequestError(`Lokasi '${header}' tidak ditemukan (gunakan kode gudang FG atau kode outlet)`);
+    }
+    if (seen.has(location)) throw new BadRequestError(`Kolom lokasi '${header}' duplikat`);
+    seen.add(location);
+    return { location, index };
   });
+  // Empty cell = not counted; an explicit 0 sets the GOOD balance to 0.
+  return dataRows.flatMap((r) =>
+    resolved.flatMap(({ location, index }) => {
+      const qty = r[index] ?? "";
+      return qty.trim() ? [{ code: stripFormulaEscape(r[codeIdx] ?? ""), location, qty }] : [];
+    }),
+  );
 }
+
+// CSV cell writer (RFC 4180 quoting). A text cell that starts with a formula prefix gets a leading
+// apostrophe so a spreadsheet does not run it (S18).
+const csvCell = (value: string): string => {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
+
+// Stock opname template: CODE + one empty column per active non-QC FG warehouse (no outlets),
+// one row per active Finish Good. Re-imports unchanged (empty cell = not counted).
+export const template = async (): Promise<Buffer> => {
+  const [warehouses, fgs] = await Promise.all([
+    prisma.warehouse.findMany({
+      where: { type: { has: "FINISH_GOODS" }, deleted_at: null, stock_role: { not: "QC_INCOMING" } },
+      select: { slug: true },
+      orderBy: { slug: "asc" },
+    }),
+    prisma.finishGood.findMany({
+      where: { deleted_at: null },
+      select: { code: true },
+      orderBy: { code: "asc" },
+    }),
+  ]);
+  const empty = warehouses.map(() => "");
+  const lines = [
+    [FG_STOCK_IMPORT_HEADERS.code, ...warehouses.map((w) => w.slug)].map(csvCell).join(","),
+    ...fgs.map((f) => [csvCell(f.code), ...empty].join(",")),
+  ];
+  return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
+};
 
 export const preview = async (
   buffer: Buffer,
@@ -64,7 +106,6 @@ export const preview = async (
 
   const headers = rawRows[0]!.map((h) => h.toUpperCase().trim());
   const dataRows = rawRows.slice(1).filter((r) => r.some((c) => c.trim()));
-  const cells = conditionFormatCells(headers, dataRows);
   if (dataRows.length > MAX_ROWS) {
     throw new PayloadTooLargeError(`File melebihi batas maksimum ${MAX_ROWS} baris`);
   }
@@ -94,14 +135,13 @@ export const preview = async (
     if (locationByUpper.has(key)) ambiguous.add(key);
     locationByUpper.set(key, location);
   }
-  const canonicalLocation = (value: string) =>
-    ambiguous.has(value.toUpperCase()) ? value : (locationByUpper.get(value.toUpperCase()) ?? value);
+  const cells = locationColumnCells(headers, dataRows, locationByUpper, ambiguous);
 
   const parsedRows = cells.map((cell) => {
     const rowObj = {
       [FG_STOCK_IMPORT_HEADERS.code]: cell.code,
-      [FG_STOCK_IMPORT_HEADERS.location]: canonicalLocation(cell.location),
-      [FG_STOCK_IMPORT_HEADERS.condition]: cell.condition,
+      [FG_STOCK_IMPORT_HEADERS.location]: cell.location,
+      [FG_STOCK_IMPORT_HEADERS.condition]: "GOOD",
       [FG_STOCK_IMPORT_HEADERS.qty]: cell.qty,
     };
     const parsed = FGStockImportRowSchema.safeParse(rowObj);
@@ -109,7 +149,7 @@ export const preview = async (
       return {
         code: rowObj[FG_STOCK_IMPORT_HEADERS.code],
         location: rowObj[FG_STOCK_IMPORT_HEADERS.location],
-        condition: cell.condition,
+        condition: rowObj[FG_STOCK_IMPORT_HEADERS.condition],
         qty: 0,
         errors: parsed.error.issues.map((i) => i.message),
       };
@@ -140,7 +180,7 @@ export const preview = async (
     const errors = [...r.errors];
     if (errors.length === 0) {
       if ((pairCounts.get(pairKey(r)) ?? 0) > 1)
-        errors.push(`Baris duplikat untuk ${FG_STOCK_IMPORT_HEADERS.code}/${FG_STOCK_IMPORT_HEADERS.location}/${FG_STOCK_IMPORT_HEADERS.condition} '${r.code}/${r.location}/${r.condition}'`);
+        errors.push(`Baris duplikat untuk CODE '${r.code}' di lokasi '${r.location}'`);
       if (!knownCodes.has(r.code))
         errors.push(`FG dengan CODE '${r.code}' tidak ditemukan`);
       if (!knownLocations.has(r.location))

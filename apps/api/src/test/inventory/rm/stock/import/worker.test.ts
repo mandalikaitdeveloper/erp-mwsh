@@ -6,7 +6,7 @@ import * as warehouseService from "../../../../../modules/application/warehouse/
 import * as importService from "../../../../../modules/application/inventory/rm/stock/import/import.service.js";
 import { processRMStockImportJob } from "../../../../../modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.js";
 
-// S05 Langkah 2b: CONDITION flows from the preview cache through the worker to the bulk writer.
+// Stock opname rows flow from the preview cache through the worker to the bulk writer as GOOD.
 const ACTOR = "rm-stock-worker.test@test.local";
 const period = currentPeriodMonth();
 const periodMonth = new Date(`${period}-01T00:00:00.000Z`);
@@ -35,35 +35,29 @@ const runJob = (importId: string) => processRMStockImportJob({
 });
 
 describe("processRMStockImportJob — preview to worker to balance", () => {
-    test("GOOD, REJECT, and QTY 0 rows set only their own condition", async () => {
+    test("a warehouse column sets only GOOD; HOLD and REJECT stay", async () => {
         await prisma.rMStock.createMany({ data: [
             { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 90 },
             { rm_id: ids.rm, location_id: ids.wh, stock_condition: "HOLD", period_month: periodMonth, qty: 3 },
             { rm_id: ids.rm, location_id: ids.wh, stock_condition: "REJECT", period_month: periodMonth, qty: 10 },
         ] });
-        const preview = await importService.preview(Buffer.from(
-            "BARCODE,LOCATION,CONDITION,QTY\nRM-WRK-1,rm-wrk-wh,GOOD,100\nRM-WRK-1,rm-wrk-wh,REJECT,7\nRM-WRK-1,rm-wrk-wh,HOLD,0\n",
-        ), ACTOR);
-        expect(preview.valid).toBe(3);
+        const preview = await importService.preview(Buffer.from("BARCODE,RM-WRK-WH\nRM-WRK-1,100\n"), ACTOR);
+        expect(preview.valid).toBe(1);
 
         const result = await runJob(preview.import_id);
-        expect(result).toMatchObject({ total: 3, applied: 3, unchanged: 0, skipped: 0 });
+        expect(result).toMatchObject({ total: 1, applied: 1, unchanged: 0, skipped: 0 });
         expect(await balance("GOOD")).toBe(100);
-        expect(await balance("REJECT")).toBe(7);
-        expect(await balance("HOLD")).toBe(0);
-        const movements = await prisma.stockMovement.findMany({ where: { entity_id: ids.rm }, orderBy: { stock_condition: "asc" } });
-        expect(movements.map((m) => [m.stock_condition, m.type, Number(m.qty)])).toEqual([
-            ["GOOD", "IN", 10],
-            ["HOLD", "OUT", 3],
-            ["REJECT", "OUT", 3],
-        ]);
+        expect(await balance("HOLD")).toBe(3);
+        expect(await balance("REJECT")).toBe(10);
+        const movements = await prisma.stockMovement.findMany({ where: { entity_id: ids.rm } });
+        expect(movements.map((m) => [m.stock_condition, m.type, Number(m.qty)])).toEqual([["GOOD", "IN", 10]]);
     });
 
-    test("a REJECT row never adds to GOOD", async () => {
-        const preview = await importService.preview(Buffer.from("BARCODE,LOCATION,CONDITION,QTY\nRM-WRK-1,rm-wrk-wh,REJECT,4.5\n"), ACTOR);
+    test("an explicit 0 sets GOOD to 0", async () => {
+        await prisma.rMStock.create({ data: { rm_id: ids.rm, location_id: ids.wh, stock_condition: "GOOD", period_month: periodMonth, qty: 4.5 } });
+        const preview = await importService.preview(Buffer.from("BARCODE,rm-wrk-wh\nRM-WRK-1,0\n"), ACTOR);
         await runJob(preview.import_id);
-        expect(await balance("REJECT")).toBe(4.5);
-        expect(await prisma.rMStock.count({ where: { rm_id: ids.rm, stock_condition: "GOOD" } })).toBe(0);
+        expect(await balance("GOOD")).toBe(0);
     });
 });
 

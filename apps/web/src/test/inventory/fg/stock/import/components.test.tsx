@@ -20,6 +20,23 @@ describe("FGStockImportWizard", () => {
   const mockPreview = vi.fn();
   const mockExecute = vi.fn();
   const mockInvalidate = vi.fn();
+  const mockDownload = vi.fn();
+
+  test("Unduh Template calls the download action once and disables while pending", () => {
+    const view = render(<RootProvider><FGStockImportWizard /></RootProvider>);
+    const button = screen.getByRole("button", { name: /Unduh Template/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    vi.mocked(hooks.useFGStockImportActions).mockReturnValue({
+      preview: { mutateAsync: mockPreview, isPending: false } as never,
+      execute: { mutateAsync: mockExecute, isPending: false } as never,
+      downloadTemplate: { mutate: mockDownload, isPending: true } as never,
+      invalidateFGStock: mockInvalidate,
+    });
+    view.rerender(<RootProvider><FGStockImportWizard /></RootProvider>);
+    expect((screen.getByRole("button", { name: /Unduh Template/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
 
   test("invalidates applied stock once when an import terminates with failure", async () => {
     mockPreview.mockResolvedValueOnce({ import_id: "failed-import" });
@@ -56,6 +73,7 @@ describe("FGStockImportWizard", () => {
       vi.mocked(hooks.useFGStockImportActions).mockReturnValue({
         preview: { mutateAsync: mockPreview, isPending: false } as never,
         execute: { mutateAsync: mockExecute, isPending: false } as never,
+        downloadTemplate: { mutate: mockDownload, isPending: false } as never,
         invalidateFGStock: () => mockInvalidate(),
       });
       view.rerender(<RootProvider><FGStockImportWizard /></RootProvider>);
@@ -73,6 +91,7 @@ describe("FGStockImportWizard", () => {
     vi.mocked(hooks.useFGStockImportActions).mockReturnValue({
       preview: { mutateAsync: mockPreview, isPending: false } as any,
       execute: { mutateAsync: mockExecute, isPending: false } as any,
+      downloadTemplate: { mutate: mockDownload, isPending: false } as never,
       invalidateFGStock: mockInvalidate,
     });
     
