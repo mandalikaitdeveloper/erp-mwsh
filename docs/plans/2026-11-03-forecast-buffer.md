@@ -65,7 +65,7 @@ No route file under `apps/web/src/app/` changes: the settings route already read
 - GitHub tracking: no
 - Team mode: solo
 - Contract SHA: `48057678` (T2; merged into `feature/forecast-buffer` at `3c0ae7eb`)
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `fb2aaf3e`
 - Base commit: `b926b4b8` (main at branch creation)
 - Environment per track:
 
@@ -114,3 +114,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | verify | O7 baseline | claude-code:claude-opus-5-5 | `1faaa04b` | `check:bun`; `prisma validate`; migrate status (be dev, be test); api gate (8192); full `apps/api test` (be slot); web gate (8192); web `test:ui`; web build; `check:security`; `check-parity --strict`; `check:workflow` | 0 each: api 4431 pass; web logic 2121, ui 1339; conventions 1 pre-existing warn (`purchase/po/components/index.tsx` 407 lines, untouched) | `/tmp/forecast-buffer/*.log` |
 | review-CODE-r1 | branch slice be | agy:gemini-3.8-flash-high | `c12ae776` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-code-branch-r1-be.md` |
 | review-CODE-r1 | branch slice fe | agy:gemini-3.8-flash-high | `c12ae776` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-code-branch-r1-fe.md` |
+| verify | branch-finish | claude-code:claude-opus-5-5 | `82296d31` | `check-protected-branch`; `check-commit-msg --range origin/main..HEAD`; `test:migration` (be test slot); `check:arch` in an env-less worktree (L065); `lessons.ts check`; `postman:validate` | 0 each (38 subjects ok, 3 length warnings); migration 177 pass 3 skip; arch 23 pass; lessons ok | this session; no code change after the O7 baseline (`git diff 1faaa04b..HEAD -- apps packages` empty) |
+| lessons | – | claude-code:claude-opus-5-5 | – | incidents: contract checkpoint (zsh glob) → L070; second create-only applied the first migration → L071; L071 committed with a failing check (chained `&&` after `tail`) → fixed by amend, no lesson (one-step slip); AC5 Pattern A race test → covered by integrity.md (L036), no new lesson | – | `docs/lessons/L070-*.md`, `docs/lessons/L071-*.md` |
