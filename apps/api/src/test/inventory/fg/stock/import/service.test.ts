@@ -428,4 +428,50 @@ describe("stockImportService.template", () => {
     expect(result.valid).toBe(1);
     expect(result.rows[0]).toMatchObject({ code: fg.code, location: `${TPL}std`, condition: "GOOD", qty: 7 });
   });
+
+  async function createFgWithCode(code: string, n: number) {
+    return prisma.finishGood.create({
+      data: {
+        code,
+        slug: `stkimp-fg-esc-${n}`,
+        name: `Import Test Esc ${n}`,
+        category: { create: { slug: `stkimp-cat-esc-${n}`, name: `StkImp Cat Esc ${n}` } },
+        size: { create: { size: 99100 + n } },
+        unit: { create: { slug: `pcs-imp-esc-${n}`, name: "PCS" } },
+      },
+    });
+  }
+
+  async function fillFirstCell(codeCell: string) {
+    const all = lines(await importService.template());
+    const col = all[0]!.split(",").indexOf(`${TPL}std`);
+    const filled = all.map((l) => {
+      if (!l.startsWith(`${codeCell},`)) return l;
+      const cells = l.split(",");
+      cells[col] = "5";
+      return cells.join(",");
+    });
+    return importService.preview(Buffer.from(filled.join("\r\n") + "\r\n"), ACTOR);
+  }
+
+  test("round trip: template formula escape on a code starting with = or - is stripped on preview", async () => {
+    await seedTplWarehouse("std");
+    await createFgWithCode("=STKIMP-FG-E1", 1);
+    await createFgWithCode("-STKIMP-FG-E2", 2);
+    const eq = await fillFirstCell("'=STKIMP-FG-E1");
+    expect(eq.total).toBe(1);
+    expect(eq.valid).toBe(1);
+    expect(eq.rows[0]).toMatchObject({ code: "=STKIMP-FG-E1", condition: "GOOD", qty: 5 });
+    const dash = await fillFirstCell("'-STKIMP-FG-E2");
+    expect(dash.valid).toBe(1);
+    expect(dash.rows[0]).toMatchObject({ code: "-STKIMP-FG-E2" });
+  });
+
+  test("a code starting with ' not followed by a formula prefix is kept as is", async () => {
+    await seedTplWarehouse("std");
+    await createFgWithCode("'STKIMP-FG-A1", 3);
+    const result = await fillFirstCell("'STKIMP-FG-A1");
+    expect(result.valid).toBe(1);
+    expect(result.rows[0]).toMatchObject({ code: "'STKIMP-FG-A1" });
+  });
 });

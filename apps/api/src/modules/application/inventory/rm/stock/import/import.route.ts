@@ -18,7 +18,7 @@ const importRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 importRoute.get("/template", requirePerm("inventory:rm-stock:write"), templateHandler);
 
-importRoute.post("/preview",requirePerm("inventory:rm-stock:write"), previewHandler);
+importRoute.post("/preview", requirePerm("inventory:rm-stock:write"), previewHandler);
 
 importRoute.get(
   "/preview/:import_id",

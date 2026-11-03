@@ -390,4 +390,37 @@ describe("rmStockImportService.template", () => {
     expect(result.valid).toBe(1);
     expect(result.rows[0]).toMatchObject({ barcode: rm.barcode, location: `${TPL}std`, condition: "GOOD", qty: 7 });
   });
+
+  async function fillFirstCell(barcodeCell: string) {
+    const all = lines(await importService.template());
+    const col = all[0]!.split(",").indexOf(`${TPL}std`);
+    const filled = all.map((l) => {
+      if (!l.startsWith(`${barcodeCell},`)) return l;
+      const cells = l.split(",");
+      cells[col] = "5";
+      return cells.join(",");
+    });
+    return importService.preview(Buffer.from(filled.join("\r\n") + "\r\n"), ACTOR);
+  }
+
+  test("round trip: template formula escape on a barcode starting with = or - is stripped on preview", async () => {
+    await seedTplWarehouse("std");
+    await seedRm("=RM-SKIMP-TPL-E1");
+    await seedRm("-RM-SKIMP-TPL-E2");
+    const eq = await fillFirstCell("'=RM-SKIMP-TPL-E1");
+    expect(eq.total).toBe(1);
+    expect(eq.valid).toBe(1);
+    expect(eq.rows[0]).toMatchObject({ barcode: "=RM-SKIMP-TPL-E1", condition: "GOOD", qty: 5 });
+    const dash = await fillFirstCell("'-RM-SKIMP-TPL-E2");
+    expect(dash.valid).toBe(1);
+    expect(dash.rows[0]).toMatchObject({ barcode: "-RM-SKIMP-TPL-E2" });
+  });
+
+  test("a barcode starting with ' not followed by a formula prefix is kept as is", async () => {
+    await seedTplWarehouse("std");
+    await seedRm("'RM-SKIMP-TPL-A1");
+    const result = await fillFirstCell("'RM-SKIMP-TPL-A1");
+    expect(result.valid).toBe(1);
+    expect(result.rows[0]).toMatchObject({ barcode: "'RM-SKIMP-TPL-A1" });
+  });
 });

@@ -28,6 +28,10 @@ const MAX_ROWS = 5000;
 
 type RawCell = { code: string; location: string; qty: string };
 
+// The template writes `'` before an item id that starts with a formula prefix (S18).
+// Strip one such `'` so the downloaded template re-imports.
+const stripFormulaEscape = (value: string): string => (/^'[=+\-@]/.test(value) ? value.slice(1) : value);
+
 // Stock opname template: CODE + one column per FG warehouse slug or outlet code (one row per item).
 // Every cell sets the GOOD balance; REJECT changes only through its own documents.
 function locationColumnCells(
@@ -56,7 +60,7 @@ function locationColumnCells(
   return dataRows.flatMap((r) =>
     resolved.flatMap(({ location, index }) => {
       const qty = r[index] ?? "";
-      return qty.trim() ? [{ code: r[codeIdx] ?? "", location, qty }] : [];
+      return qty.trim() ? [{ code: stripFormulaEscape(r[codeIdx] ?? ""), location, qty }] : [];
     }),
   );
 }

@@ -28,6 +28,10 @@ const MAX_ROWS = 5000;
 
 type RawCell = { barcode: string; location: string; qty: string };
 
+// The template writes `'` before an item id that starts with a formula prefix (S18).
+// Strip one such `'` so the downloaded template re-imports.
+const stripFormulaEscape = (value: string): string => (/^'[=+\-@]/.test(value) ? value.slice(1) : value);
+
 // Stock opname template: BARCODE + one column per RM warehouse slug (one row per material).
 // Every cell sets the GOOD balance; HOLD and REJECT change only through their own documents.
 function warehouseColumnCells(headers: string[], dataRows: string[][], knownLocations: Set<string>): RawCell[] {
@@ -49,7 +53,7 @@ function warehouseColumnCells(headers: string[], dataRows: string[][], knownLoca
   return dataRows.flatMap((r) =>
     columns.flatMap(({ slug, index }) => {
       const qty = r[index] ?? "";
-      return qty.trim() ? [{ barcode: r[barcodeIdx] ?? "", location: slug, qty }] : [];
+      return qty.trim() ? [{ barcode: stripFormulaEscape(r[barcodeIdx] ?? ""), location: slug, qty }] : [];
     }),
   );
 }
