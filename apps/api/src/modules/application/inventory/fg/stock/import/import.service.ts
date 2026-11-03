@@ -61,6 +61,36 @@ function locationColumnCells(
   );
 }
 
+// CSV cell writer (RFC 4180 quoting). A text cell that starts with a formula prefix gets a leading
+// apostrophe so a spreadsheet does not run it (S18).
+const csvCell = (value: string): string => {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
+
+// Stock opname template: CODE + one empty column per active non-QC FG warehouse (no outlets),
+// one row per active Finish Good. Re-imports unchanged (empty cell = not counted).
+export const template = async (): Promise<Buffer> => {
+  const [warehouses, fgs] = await Promise.all([
+    prisma.warehouse.findMany({
+      where: { type: { has: "FINISH_GOODS" }, deleted_at: null, stock_role: { not: "QC_INCOMING" } },
+      select: { slug: true },
+      orderBy: { slug: "asc" },
+    }),
+    prisma.finishGood.findMany({
+      where: { deleted_at: null },
+      select: { code: true },
+      orderBy: { code: "asc" },
+    }),
+  ]);
+  const empty = warehouses.map(() => "");
+  const lines = [
+    [FG_STOCK_IMPORT_HEADERS.code, ...warehouses.map((w) => w.slug)].map(csvCell).join(","),
+    ...fgs.map((f) => [csvCell(f.code), ...empty].join(",")),
+  ];
+  return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
+};
+
 export const preview = async (
   buffer: Buffer,
   ownerEmail: string,

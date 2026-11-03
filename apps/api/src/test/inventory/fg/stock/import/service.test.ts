@@ -329,3 +329,103 @@ describe("stockImportService.getPreview / getStatus", () => {
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });
+
+describe("stockImportService.template", () => {
+  const TPL = "stkimp-tpl-";
+
+  async function seedTplWarehouse(
+    suffix: string,
+    data: { stock_role?: "QC_INCOMING"; deleted?: boolean; type?: ("FINISH_GOODS" | "RAW_MATERIAL")[] } = {},
+  ) {
+    return prisma.warehouse.create({
+      data: {
+        slug: `${TPL}${suffix}`,
+        name: `FG Tpl ${suffix}`,
+        type: data.type ?? ["FINISH_GOODS"],
+        stock_role: data.stock_role ?? "STANDARD",
+        deleted_at: data.deleted ? new Date() : null,
+        updated_by: ACTOR,
+      },
+    });
+  }
+
+  afterEach(async () => {
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: TPL } } });
+  });
+
+  const lines = (buf: Buffer) => buf.toString("utf8").replace(/^﻿/, "").split("\r\n").filter(Boolean);
+
+  test("header lists active non-QC FG warehouses only, no outlet column", async () => {
+    await seedTplWarehouse("std");
+    await seedTplWarehouse("qc", { stock_role: "QC_INCOMING", type: ["FINISH_GOODS", "RAW_MATERIAL"] });
+    await seedTplWarehouse("gone", { deleted: true });
+    await seedTplWarehouse("rmonly", { type: ["RAW_MATERIAL"] });
+    await seedOutlet();
+    const header = lines(await importService.template())[0]!.split(",");
+    expect(header[0]).toBe("CODE");
+    expect(header).toContain(`${TPL}std`);
+    expect(header).not.toContain(`${TPL}qc`);
+    expect(header).not.toContain(`${TPL}gone`);
+    expect(header).not.toContain(`${TPL}rmonly`);
+    expect(header).not.toContain("STKIMP-OUT");
+  });
+
+  test("rows hold active finish goods; qty cells are empty", async () => {
+    await seedTplWarehouse("std");
+    const live = await seedFg("STKIMP-FG-T01");
+    const gone = await seedFg("STKIMP-FG-T02");
+    await prisma.finishGood.update({ where: { id: gone.id }, data: { deleted_at: new Date() } });
+
+    const all = lines(await importService.template());
+    const cols = all[0]!.split(",").length;
+    const row = all.find((l) => l.startsWith(`${live.code},`))!;
+    expect(row).toBeDefined();
+    expect(row.split(",").length).toBe(cols);
+    expect(all.some((l) => l.startsWith("STKIMP-FG-T02"))).toBe(false);
+    for (const l of all.slice(1)) expect(l.split(",").slice(1).every((c) => c === "")).toBe(true);
+  });
+
+  test("buffer starts with UTF-8 BOM and uses CRLF", async () => {
+    const buf = await importService.template();
+    expect([...buf.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(buf.toString("utf8")).toContain("\r\n");
+    expect(buf.toString("utf8").replace(/\r\n/g, "")).not.toContain("\n");
+  });
+
+  test("code starting with = is escaped", async () => {
+    await seedTplWarehouse("std");
+    await prisma.finishGood.create({
+      data: {
+        code: "=STKIMP-FG-T09",
+        slug: "stkimp-fg-t09",
+        name: "Import Test =T09",
+        category: { create: { slug: "stkimp-cat-t09", name: "StkImp Cat T09" } },
+        size: { create: { size: 99009 } },
+        unit: { create: { slug: "pcs-imp-t09", name: "PCS" } },
+      },
+    });
+    const all = lines(await importService.template());
+    expect(all.some((l) => l.startsWith("'=STKIMP-FG-T09,"))).toBe(true);
+    expect(all.some((l) => l.startsWith("=STKIMP-FG-T09"))).toBe(false);
+  });
+
+  test("round trip: empty template previews 0 rows; one filled cell is 1 valid GOOD row", async () => {
+    await seedTplWarehouse("std");
+    const fg = await seedFg("STKIMP-FG-T03");
+    const buf = await importService.template();
+    expect((await importService.preview(buf, ACTOR)).total).toBe(0);
+
+    const all = lines(buf);
+    const col = all[0]!.split(",").indexOf(`${TPL}std`);
+    const filled = all.map((l) => {
+      if (!l.startsWith(`${fg.code},`)) return l;
+      const cells = l.split(",");
+      cells[col] = "7";
+      return cells.join(",");
+    });
+    const result = await importService.preview(Buffer.from(filled.join("\r\n") + "\r\n"), ACTOR);
+    expect(result.total).toBe(1);
+    expect(result.valid).toBe(1);
+    expect(result.rows[0]).toMatchObject({ code: fg.code, location: `${TPL}std`, condition: "GOOD", qty: 7 });
+  });
+});
