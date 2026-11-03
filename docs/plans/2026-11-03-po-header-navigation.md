@@ -56,6 +56,8 @@ No new data request is needed for the visual design.
 
 ### Codebase findings
 
+These references describe the unchanged base at commit `b926b4b8`, before the uncommitted draft.
+
 - Exists: heading, create action, and both tab groups in `apps/web/src/features/purchase/po/components/index.tsx:164`.
 - Exists: category filtering and URL patches in `apps/web/src/features/purchase/po/components/index.tsx:100`.
 - Reuse: Radix Tabs composition in `apps/web/src/components/ui/tabs.tsx:6`.
