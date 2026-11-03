@@ -39,4 +39,4 @@ Order: active first, then `name` ascending, then `id`. No `sortBy` parameter.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-03 | New buffer endpoints | no | TBD |
+| 2026-11-03 | New buffer endpoints | no | [plan](../../../plans/2026-11-03-forecast-buffer.md) |

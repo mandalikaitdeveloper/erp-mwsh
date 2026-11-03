@@ -1,6 +1,6 @@
 # Forecast — RM forecast buffer
 
-Status: designed (plan path TBD by `feature-plan`)
+Status: planned ([plan](../../../plans/2026-11-03-forecast-buffer.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/buffer/` (new), contract `packages/shared/src/forecast/rm/buffer.schema.ts` (new), frontend `apps/web/src/features/forecast/settings/` (settings section) and `apps/web/src/features/forecast/rm/` (quick access on the Forecast RM page)
 Base path: `/api/app/forecast/rm/buffers`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)

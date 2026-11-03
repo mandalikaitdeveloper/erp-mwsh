@@ -51,7 +51,7 @@ No route file under `apps/web/src/app/` changes: the settings route already read
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user 2026-11-03)
 - Transport: `cli`
 - Orchestrator: `claude-code:claude-opus-5-5` (this session)
 - Doc author: `claude-code:claude-opus-5-5`
