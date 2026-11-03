@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po/components/index.tsx, apps/web/src/features/purchase/po/components/po-list-header.tsx, apps/web/src/test/purchase/po/components/index.test.tsx
 Findings: none
 Remediation: not needed
-Re-review: The changed-source checklist passed. The scanner result follows after execution.
+Re-review: security-quality: PASS (10 changed files, 1 security scope(s)); verify-greps: no hit (6a-6i, 117 added lines).
 Status: PASS
 
 ## Scope and source
@@ -46,7 +46,7 @@ Status: PASS
 - New assertions cover category URL patches and create-action capability requirements.
 - Architecture and palette gate: four files and ten tests passed on final T1 source.
 - Final T1 typecheck: passed with the existing API declarations available.
-- verify-greps: no hit across 118 added source lines.
+- verify-greps: no hit across 117 added source lines on the committed diff.
 - Both production files are under 400 lines: list 373, header 82.
 - Presentation uses visual evidence rather than a test that asserts class names.
 - Broad logic/UI suites from the unchanged production draft remain historical evidence only.
