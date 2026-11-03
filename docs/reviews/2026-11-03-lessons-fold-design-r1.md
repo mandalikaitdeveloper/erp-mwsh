@@ -80,4 +80,4 @@ Limitations:
   that the arch run times out under that load. `backend-testing` now says: "An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069)."
 - F5 (low) ACCEPTED. The L069 line moved from "Also run when they apply" into the step 8 row of the `backend-verify` table.
 
-Fix commit: see round 2.
+Fix commit: 8c7fa6c0. Round 2: `docs/reviews/2026-11-03-lessons-fold-design-r2.md` (APPROVED).
