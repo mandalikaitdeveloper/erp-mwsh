@@ -4,7 +4,7 @@ import { Plus, AlertTriangle, FileText } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PurchaseOrderListHeader } from "./po-list-header";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import {
     toPurchaseOrderLineQuery,
@@ -162,17 +162,14 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
 
     return (
         <div className="flex w-full flex-col gap-5">
-            {/* Header */}
-            <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                        Pesanan Pembelian (PO)
-                    </h1>
-                    <p className="text-sm text-muted-foreground font-medium">
-                        Pantau dan kelola Pesanan Pembelian (PO).
-                    </p>
-                </div>
-                {canCreate && (
+            <PurchaseOrderListHeader
+                category={activeCategory}
+                categories={readableCategories}
+                onCategoryChange={(value) => handlePatchSearch({ category: value as PurchaseOrderCategory })}
+                status={activeStatus}
+                statuses={STATUS_TABS}
+                onStatusChange={(value) => handlePatchSearch({ status: value as StatusTabValue })}
+                actions={canCreate && (
                     <PurchaseOrderDrawerButton
                         open={createOpen}
                         onOpenChange={setCreateOpen}
@@ -183,37 +180,7 @@ export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
                         Buat PO
                     </PurchaseOrderDrawerButton>
                 )}
-            </div>
-
-            {/* Category Tabs (AC1: only readable categories rendered) */}
-            {readableCategories.length > 0 && (
-                <Tabs
-                    value={activeCategory}
-                    onValueChange={(val) => handlePatchSearch({ category: val as PurchaseOrderCategory })}
-                >
-                    <TabsList>
-                        {readableCategories.map((cat) => (
-                            <TabsTrigger key={cat.value} value={cat.value}>
-                                {cat.label}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                </Tabs>
-            )}
-
-            {/* Status Tabs */}
-            <Tabs
-                value={activeStatus}
-                onValueChange={(val) => handlePatchSearch({ status: val as StatusTabValue })}
-            >
-                <TabsList>
-                    {STATUS_TABS.map((tab) => (
-                        <TabsTrigger key={tab.value} value={tab.value}>
-                            {tab.label}
-                        </TabsTrigger>
-                    ))}
-                </TabsList>
-            </Tabs>
+            />
 
             {/* Candidates Card (AC3: Draf tab only) */}
             {isDraftTab && (
