@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
+import { isPrismaUniqueErrorOn } from "../../../../lib/prisma-errors.js";
 import * as bufferService from "../../../../modules/application/forecast/rm/buffer/buffer.service.js";
 import * as rmForecastService from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { ResponseRmForecastBufferSchema } from "../../../../modules/application/forecast/rm/buffer/buffer.schema.js";
@@ -199,21 +201,101 @@ describe("buffer service: update and activation", () => {
         expect(await activeRows()).toHaveLength(1);
     });
 
-    test("AC5: two parallel activations of two buffers leave exactly one active and one 409", async () => {
+    test("F1: activating an unknown id answers 404 and the old active buffer stays active", async () => {
+        const normal = await bufferService.create(input({ name: "Normal", is_active: true }), ACTOR);
+
+        await expect(bufferService.update(999_999, { is_active: true }, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+
+        expect((await activeRows()).map((row) => row.id)).toEqual([normal.id]);
+    });
+
+    // Hold the row locks of the given buffers in a test transaction, so service calls queue behind it.
+    async function holdRowLocks(ids: number[]): Promise<{ release: () => Promise<void> }> {
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        let taken!: () => void;
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM rm_forecast_buffers WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+            taken();
+            await released;
+        }, { timeout: 20_000 });
+        await lockTaken;
+        return { release: async () => { release(); await holder; } };
+    }
+
+    async function raceActivations(ids: [number, number]): Promise<PromiseSettledResult<unknown>[]> {
+        const holder = await holdRowLocks(ids);
+        const calls = ids.map((id) =>
+            bufferService.update(id, { is_active: true }, ACTOR).then(
+                (value): PromiseSettledResult<unknown> => ({ status: "fulfilled", value }),
+                (reason: unknown): PromiseSettledResult<unknown> => ({ status: "rejected", reason }),
+            ),
+        );
+        await waitUntil(async () => (await lockWaiters()) >= 2);
+        await holder.release();
+        return Promise.all(calls);
+    }
+
+    function expectOneWinnerOneConflict(results: PromiseSettledResult<unknown>[]): void {
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]?.reason).toMatchObject({ statusCode: 409, message: "Buffer aktif berubah, muat ulang" });
+    }
+
+    test("AC5: two activations held on the same lock leave exactly one active and one 409 (held-lock race)", async () => {
         const a = await bufferService.create(input({ name: "A" }), ACTOR);
         const b = await bufferService.create(input({ name: "B" }), ACTOR);
 
-        const results = await Promise.allSettled([
-            bufferService.update(a.id, { is_active: true }, ACTOR),
-            bufferService.update(b.id, { is_active: true }, ACTOR),
-        ]);
+        const results = await raceActivations([a.id, b.id]);
 
+        expectOneWinnerOneConflict(results);
         expect(await activeRows()).toHaveLength(1);
-        const fulfilled = results.filter((result) => result.status === "fulfilled");
-        const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
-        expect(fulfilled).toHaveLength(1);
-        expect(rejected).toHaveLength(1);
-        expect(rejected[0]?.reason).toMatchObject({ statusCode: 409, message: "Buffer aktif berubah, muat ulang" });
+    });
+
+    test("F6: with a third buffer C active, parallel activation of A and B leaves one active, one 409, C inactive", async () => {
+        const c = await bufferService.create(input({ name: "C", is_active: true }), ACTOR);
+        const a = await bufferService.create(input({ name: "A" }), ACTOR);
+        const b = await bufferService.create(input({ name: "B" }), ACTOR);
+
+        const results = await raceActivations([a.id, b.id]);
+
+        expectOneWinnerOneConflict(results);
+        const rows = await activeRows();
+        expect(rows).toHaveLength(1);
+        expect([a.id, b.id]).toContain(rows[0]!.id);
+        expect((await prisma.rmForecastBuffer.findUniqueOrThrow({ where: { id: c.id } })).is_active).toBe(false);
+    });
+
+    test("F2: the database error of the one-active index and of name_key are told apart by constraint", async () => {
+        await bufferService.create(input({ name: "Taken", is_active: true }), ACTOR);
+
+        const activeError = await prisma.rmForecastBuffer
+            .create({ data: { name: "Second", name_key: "second", percentage: 5, is_active: true } })
+            .catch((error: unknown) => error);
+        const nameError = await prisma.rmForecastBuffer
+            .create({ data: { name: "TAKEN", name_key: "taken", percentage: 5 } })
+            .catch((error: unknown) => error);
+
+        expect(isPrismaUniqueErrorOn(activeError, "is_active")).toBe(true);
+        expect(isPrismaUniqueErrorOn(activeError, "name_key")).toBe(false);
+        expect(isPrismaUniqueErrorOn(nameError, "name_key")).toBe(true);
+        expect(isPrismaUniqueErrorOn(nameError, "is_active")).toBe(false);
+    });
+
+    test("F2: a P2002 on any other constraint is rethrown unchanged, not mapped to a 409", async () => {
+        const buffer = await bufferService.create(input({ name: "Other" }), ACTOR);
+        const foreign = Object.assign(new Error("Unique constraint failed"), { code: "P2002", meta: { target: ["other_key"] } });
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy; replace the property in this test only.
+        const original = prisma.$transaction;
+        prisma.$transaction = mock(() => Promise.reject(foreign));
+        try {
+            await expect(bufferService.update(buffer.id, { percentage: 6 }, ACTOR)).rejects.toBe(foreign);
+            await expect(bufferService.create(input(), ACTOR)).rejects.toBe(foreign);
+        } finally {
+            prisma.$transaction = original;
+        }
     });
 });
 

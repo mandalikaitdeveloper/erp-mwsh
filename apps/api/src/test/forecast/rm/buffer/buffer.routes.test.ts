@@ -210,6 +210,15 @@ describe("buffers: errors", () => {
         expect(logs).toHaveLength(0);
     });
 
+    test("F1: PATCH is_active true on an unknown id answers 404 and the old buffer stays active", async () => {
+        const normal = await create({ name: "Normal", percentage: 10, is_active: true });
+
+        expect((await patch(999_999, { is_active: true })).status).toBe(404);
+
+        const rows = await prisma.rmForecastBuffer.findMany({ where: { is_active: true } });
+        expect(rows.map((row) => row.id)).toEqual([normal.id]);
+    });
+
     test("PATCH with a taken name answers 409", async () => {
         await create({ name: "One", percentage: 1 });
         const two = await create({ name: "Two", percentage: 2 });
