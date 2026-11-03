@@ -28,6 +28,8 @@ The table has no foreign key. The buffer applies to all RM (README → Purpose).
 |---|---|---|---|---|
 | `RmForecastBuffer` (`rm_forecast_buffers`) | Named buffer percentage; one row may be active | `name` VarChar(100), `name_key` VarChar(100) unique; `percentage` `@db.Decimal(5, 2)` with CHECK `percentage > 0 AND percentage <= 999.99`; `@@unique([is_active], where: raw("is_active = true"), map: "rm_forecast_buffers_one_active")` | None beyond the two unique indexes; the table holds at most 100 rows (BR6) | implemented |
 
+| `RMForecast` (`rm_forecasts`) | New nullable column `buffer_percentage_snapshot` (`@db.Decimal(5, 2)`): the active buffer percentage copied at finalize ([apply.md](apply.md) BA5) | CHECK `buffer_percentage_snapshot IS NULL OR buffer_percentage_snapshot > 0` (SQL in the migration) | none | planned |
+
 No new enum.
 
 ## Normalization
@@ -35,6 +37,7 @@ No new enum.
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
 | `RmForecastBuffer` (`rm_forecast_buffers`) | `id`, `name_key` | `name_key` is a stored derived value of `name` (trim, collapse spaces, lower case). It exists for the unique index, as in `forecast_groups.name_key` | BCNF |
+| `RMForecast.buffer_percentage_snapshot` | `rm_id, month, year` | Stored value of the buffer at finalize: a later buffer change must not alter a finalized month (apply.md BA4) | BCNF |
 
 ## Delete strategy (D11)
 

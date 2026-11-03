@@ -15,7 +15,15 @@ Static `/buffers` registers before `/:rm_slug` in `rm-forecast.route.ts`.
 | PATCH | `/api/app/forecast/rm/buffers/:id` | Change `name`, `percentage`, and/or `is_active` (activation follows BR3) | `forecast:rm:buffer` | 200 | 401, 403, 404, 409, 422 | implemented |
 | DELETE | `/api/app/forecast/rm/buffers/:id` | Hard delete | `forecast:rm:buffer` | 200 | 401, 403, 404 | implemented |
 
-`/active` registers before `/:id`. No existing endpoint changes (BR7).
+`/active` registers before `/:id`. The CRUD changes no existing endpoint (BR7).
+
+Changed read endpoints ([apply.md](apply.md), additive, H06):
+
+| Endpoint | Change | Status |
+|---|---|---|
+| `GET /api/app/forecast/rm` (list), `GET /api/app/forecast/rm/:rm_slug` (detail) | Row: `forecast_buffer` (`name`, `percentage`) or `null`. Month: `buffer_percentage` (number or null), `buffer_quantity` (number, 0 when none). `final_forecast`, `total_forecast`, Total Need, planning fields, and `need_produce` include the buffer when apply.md BA1–BA2 hold | planned |
+| `GET /api/app/forecast/rm/export`, planning report, report rows, report CSV | Use the buffered values (they call the list read); no new CSV column | planned |
+| `PATCH /api/app/forecast/rm/finalize`, `/unfinalize` | Also set or clear `buffer_percentage_snapshot` (apply.md BA5); same request and response | planned |
 
 ## List query
 

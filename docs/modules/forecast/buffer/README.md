@@ -3,14 +3,14 @@
 Status: implemented ([plan](../../../plans/2026-11-03-forecast-buffer.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/buffer/` (new), contract `packages/shared/src/forecast/rm/buffer.schema.ts` (new), frontend `apps/web/src/features/forecast/settings/` (settings section) and `apps/web/src/features/forecast/rm/` (quick access on the Forecast RM page)
 Base path: `/api/app/forecast/rm/buffers`
-Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
+Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md) · [apply to the RM forecast](apply.md)
 
 ## Purpose
 
 A planner keeps a list of named **forecast buffers** for raw materials (RM), for example
 "Normal 10%", "Lebaran 25%", "Low season 5%". Exactly one buffer, or none, is active at a time.
-A later change will apply the active buffer to every RM forecast. This change builds only the
-CRUD and the active switch. It does not change any forecast number.
+This file covers the CRUD and the active switch (implemented). [apply.md](apply.md) covers the
+second step: the active buffer raises the monthly RM forecast while FG Forecast is inactive.
 
 ## Codebase findings
 
@@ -37,9 +37,8 @@ In scope:
 - Buffer CRUD in a new Forecast Settings section "Buffer RM": create, edit name and percentage, activate, deactivate, delete.
 - Quick access on the Forecast RM page: a chip with the active buffer ("Buffer aktif: Normal 10%" or "Tanpa buffer") that opens a dialog to pick the active buffer or choose "Tanpa buffer". Create, edit, and delete stay in Forecast Settings.
 
-Out of scope (later change, user decision 2026-11-03):
-- Any effect on forecast numbers: RM run, list, detail, Total Need, Recommendation, reports, exports.
-- A snapshot on finalize. Rules for anchor group RM and safety stock (decided below for the later change).
+Out of scope of this file:
+- The effect on forecast numbers and the finalize snapshot: see [apply.md](apply.md).
 - A buffer per RM, per planning group, or per period. A buffer in quantity units. A buffer for FG.
 - A buffer entry in the Forecast Settings Audit History. The activity log records each change.
 
@@ -53,7 +52,7 @@ Out of scope (later change, user decision 2026-11-03):
 | BR4 | Create with `is_active = true` follows BR3. | service | implemented |
 | BR5 | Delete is allowed for an active buffer. After the delete, no buffer is active. | service | implemented |
 | BR6 | At most 100 buffers exist. | service | implemented |
-| BR7 | This change does not alter any forecast value. | scope | implemented |
+| BR7 | The CRUD itself does not alter any forecast value; the forecast effect is [apply.md](apply.md) BA1–BA9. | scope | implemented |
 
 Decided for the later forecast change (recorded so it is not asked again): the active buffer
 adds to Final Forecast as one more ratio term, in both modes (`RM_ENGINE` and `FG_BOM`), live
@@ -88,7 +87,7 @@ at read time; the RM of a valid anchor group ignore it; safety stock does not gr
 |---|---|---|
 | D11 | Hard delete | Configuration only; no record refers to a buffer yet. The activity log keeps the trace |
 | D10, FD04 | List paged, take ≤ 100, sort by active first, then name. Mode: paged | At most 100 rows; same as the anchor group list |
-| H06 | Additive only: new endpoints, no change to existing responses | BR7 |
+| H06 | Additive only: new endpoints, no change to existing responses (the read changes are in [apply.md](apply.md) → SOP decisions) | BR7 |
 | S05 | No row scope; permission only | Planning configuration is global |
 | J02 | n/a: no job | Single-row writes |
 | D13 | Unique `name_key`; partial unique index `WHERE is_active`; CHECK on percentage | The database holds BR1–BR3 under parallel requests |

@@ -17,7 +17,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/se
 ```wireframe
 Sidebar @sidebar | Pengaturan Forecast @primary
 Panel Pengaturan: Global & Engine | FG Grouping | Growth Bulanan | Grup Anchor | Buffer RM @primary | Audit History
-Info: "Buffer belum memengaruhi angka forecast." @muted
+Info: "Buffer hanya berlaku saat Forecast FG non-aktif." @muted
 Cari nama | Status: Semua/Aktif/Non-aktif | + Tambah Buffer @primary
 Table @table: Nama | Buffer % | Aktif (switch) | Diperbarui | Aksi (edit, hapus)
 < 1 2 3 > @muted
@@ -44,6 +44,18 @@ Chip click → Dialog: Buffer Forecast RM
 ```
 
 Without `forecast:rm:buffer` the chip is read-only (no dialog). The chip reads `GET /buffers/active`. The dialog reads `GET /buffers` with `take: 100` (the BR6 cap), so every buffer is a choice.
+The chip shows only while FG Forecast is inactive (`fg_forecast_active = false` from the global settings query); with FG Forecast active it is hidden ([apply.md](apply.md) AA12). Status: planned.
+
+### Forecast RM month cell (apply.md AA11)
+
+```wireframe
+Cell: 1.300 ↑ with marker "B +10%" @primary (only when buffer_quantity > 0)
+Popover: Forecast 1.200 | Buffer 10% (Normal) = 100 | Total 1.300
+```
+
+The cell value is `final_forecast` from the API (already buffered). The marker and popover read
+`buffer_percentage` and `buffer_quantity`; the frontend computes nothing. The existing
+additional-ratio marker stays. Status: planned.
 
 ## List loading mode (user decision, FD04)
 
