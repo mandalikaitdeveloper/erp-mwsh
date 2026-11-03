@@ -25,6 +25,12 @@ Remediation:
 3. Disable all switches while any toggle is pending (`pendingToggleId !== null`).
 4. Not needed for security.
 
+Dispositions:
+1. Disposition: accepted (fixed in `dda35e91`). Remediation: on Simpan with "Tanpa buffer", `buffer-picker-dialog.tsx` calls `refetchActive()` first. No active buffer: close, no request. Fresh id differs from the opening id: toast "Buffer aktif berubah, muat ulang", refetch choices, keep the dialog open, no PATCH. Fresh id equal: `PATCH is_active:false` on the fresh id. A failed refetch goes to the existing error toast. Tests: `buffer-chip.test.tsx` (stale id, no active buffer), RED then GREEN.
+2. Disposition: accepted (fixed in `2c031c50`). Remediation: removed the `/nama/i` match and `hasNameDetail` from `buffer-form-dialog.tsx`. A 409 with `details` maps each `path` to a form field (`name`, `percentage`, `is_active`), else to root. A 409 without details goes to a toast. `isConflictDetailsBody` moved to `settings/conflict-details.ts` and both dialogs import it. Tests: `buffer-form-dialog.test.tsx` (details path name, no details, "nama" message without details), RED then GREEN. The backend 409 body shape is still unverified here: the backend track sends it.
+3. Disposition: accepted (fixed in `2c031c50`). Remediation: `buffer-section.tsx` switches use `disabled={pendingToggleId !== null}`. Test: `buffer-section.test.tsx` (other row's switch disabled while one toggle is pending), RED then GREEN.
+4. Disposition: accepted (fixed in `2c031c50`). Remediation: removed the `useMemo` and the `eslint-disable-next-line`; `columns` is a plain array per render. The old memo never held, because the mutation result objects change each render. `check:conventions`: 0 error.
+
 Checked, no issue:
 - Authorization (FS01): the settings route and the RM route already have `requirePermission`. The new section is inside `forecast:read`. Create, edit, switch, and delete sit inside `<Can perm={PERMISSIONS.forecastRm.buffer}>`. The chip is read-only without that key. The key comes from `PERMISSIONS`. The scope entry `forecast-rm-buffer` is registered. Hiding is UX only; the backend `requirePerm` is the authority (verify after merge).
 - Tokens (FS02): no Web Storage, no token in a URL or query key. No server-side store write.
@@ -58,6 +64,16 @@ Coverage (owasp.md):
 - API9 Inventory: n/a.
 - API10 Third-party APIs: n/a.
 
-Re-review: pending. `bun run check:security` is not run in this launch because `Status` is `OPEN`. The orchestrator disposes of findings 1 to 3 in the review loop, then sets `Status: PASS` and records the command output here.
+Re-review: ran the frontend-security-review checklist on the continuation diff `4ef68e41..2c031c50` only (picker dialog, buffer form dialog, buffer section, `conflict-details.ts`, anchor-group dialog import, tests). Result: no new finding.
+- FS01/FS02/FS05/FS11: no permission, token, env, or URL change.
+- FS03: 409 `issue.message` renders as form text. No HTML sink.
+- FS06: the error toast shows `ApiClientError.message` or a generic text. No stack, no `console.*`.
+- FS07/FS08: no new call. The picker reuses the `refetch` of the existing `bufferQueries.active` query.
+- FS09: the PATCH id now comes from a fresh server read. No client-owned authority field is sent.
+- FS10: all switches lock while a toggle runs. The backend unique index stays the final guard.
+- Form paths from 409 details are limited to `name`, `percentage`, `is_active`; other paths go to root. The anchor-group dialog behavior is unchanged: the helper moved verbatim.
+- Open: the backend 409 `details` shape (`path: ["name"]`) is not verified in this worktree. Check it after the backend merge.
+- This is a builder self-check of the checklist. It is not the code review gate.
+`bun run check:security` was not run in this launch (not in the track checks). The orchestrator runs it after commit of this file.
 
-Status: OPEN
+Status: PASS
