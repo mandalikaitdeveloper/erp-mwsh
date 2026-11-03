@@ -98,3 +98,17 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | task | T2 | claude:sonnet | `286920e5` → `48057678` | `bun run --cwd packages/shared gate` | 0 (1006 pass); RED `Cannot find module './buffer.schema.ts'` | `packages/shared/src/forecast/rm/buffer.schema.test.ts` |
 | cleanup | T1 | claude-code:claude-opus-5-5 | – | recreate `flamboyan_fbuf_contract`, `migrate deploy` | 0; CHECK present, checksum `7ffbdc14…` equals file | L071 |
 | verify | contract lock | claude-code:claude-opus-5-5 | `3c0ae7eb` | `bun run --cwd packages/shared gate`; `bun run check:parity` | 0 (1006 pass); 0 error | this session |
+| launch | T3, T4, security | claude:sonnet | `fb2aaf3e` → `5803fdd8` | `be.spec` | checkpoint (security: 4 low, 3 info) | `/tmp/forecast-buffer/be.out` |
+| launch | T5, T6, T7, security | claude:sonnet | `fb2aaf3e` → `4ef68e41` | `fe.spec` | checkpoint (security: 3 low, 1 note) | `/tmp/forecast-buffer/fe.out` |
+| task | T3 | claude:sonnet | `fb2aaf3e` → `ccace235` | `bun run --cwd apps/api test src/test/forecast/rm/buffer/` | 0 | `buffer.service.test.ts` |
+| task | T4 | claude:sonnet | `ccace235` → `28c469e0` | same + api gate parts | 0 | `buffer.routes.test.ts` |
+| task | T5 | claude:sonnet | `fb2aaf3e` → `0366639d` | `test:logic` buffer service, queries, hooks | 0 (17 pass); RED missing module | `apps/web/src/test/forecast/rm/` |
+| task | T6 | claude:sonnet | `0366639d` → `54d8b2cc` | `test:logic src/test/forecast/settings src/test/rbac`; `test:ui src/test/forecast/settings` | 0; RED `useBufferTableState is not a function` | `apps/web/src/test/forecast/settings/` |
+| task | T7 | claude:sonnet | `54d8b2cc` → `68cea60f` | `test:ui …/buffer-chip.test.tsx` | 0; RED missing module | `buffer-chip.test.tsx` |
+| security | be | claude:sonnet | `5803fdd8` → `e00e3afd`, `fa1e490a` | backend-security-review; continuation F1, F2, O1 (AC5 Pattern B), F6; fe #2 details | PASS, 0 high/medium open; F3, F4 rejected with evidence | `docs/reviews/2026-11-03-forecast-buffer-be-security.md` |
+| security | fe | claude:sonnet | `4ef68e41` → `35995e2c` | frontend-security-review; continuation findings 1–4 | PASS, 0 high/medium open | `docs/reviews/2026-11-03-forecast-buffer-fe-security.md` |
+| verify | be settle | claude-code:claude-opus-5-5 | `fa1e490a` | rerun `bun run --cwd apps/api test src/test/forecast/rm/buffer/` (be slot) | 0 (42 pass) | this session |
+| verify | fe settle | claude-code:claude-opus-5-5 | `35995e2c` | rerun `test:ui src/test/forecast/settings …/buffer-chip.test.tsx` | 0 (228 pass) | this session |
+| task | O7 merge | claude-code:claude-opus-5-5 | → `502e321d`, `6258fd2e` | `git merge --no-ff` be, fe | 0, no conflict | – |
+| task | T8 | claude-code:claude-opus-5-5 | `6258fd2e` → `1faaa04b` | `bun run --cwd apps/api postman:validate`; `git diff --check` | 0; Postman diff 236 added / 0 removed | module docs, PRD, Postman, `docs/testing/forecast-buffer-fe-uit.md` |
+| verify | O7 baseline | claude-code:claude-opus-5-5 | `1faaa04b` | `check:bun`; `prisma validate`; migrate status (be dev, be test); api gate (8192); full `apps/api test` (be slot); web gate (8192); web `test:ui`; web build; `check:security`; `check-parity --strict`; `check:workflow` | 0 each: api 4431 pass; web logic 2121, ui 1339; conventions 1 pre-existing warn (`purchase/po/components/index.tsx` 407 lines, untouched) | `/tmp/forecast-buffer/*.log` |
