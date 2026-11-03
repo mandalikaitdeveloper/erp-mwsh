@@ -42,7 +42,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 5 | `arch` | `bun run check:arch` in `apps/api` (`ARCH_ONLY=1`, no database) | A01–A08, J07 |
 | 6 | `typecheck` | `bun run typecheck:heap` in `apps/api` | G13 |
 | 7 | `shared` | `bun run gate` in `packages/shared` (R009 + `tsc` + `bun test`) | H01, H02 |
-| 8 | `test` | `bun run test` in `apps/api` (serial, needs `.env.test`, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step) | T01–T08, T11 |
+| 8 | `test` | `bun run test` in `apps/api` (serial, needs `.env.test`, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
 | 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@erp/shared/enums`, BE ↔ FE modules) | D06, H07 |
 | 10 | `web` | `bunx turbo run typecheck --filter=@erp/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@erp/api` first, then type-checks the web app against the new route types and schemas) | H06 |
 | 11 | `security` | `bun run check:security` (BSEC001–BSEC005 on `main..HEAD` + the evidence file) | S01, H02, D04, H04, J06 |
@@ -53,7 +53,7 @@ change; no contract change; no committed production source change). State the re
 report. `security` sees committed changes only; run it after the commit that holds the work.
 
 Also run when they apply:
-- `bun audit` after a dependency change (S08, G15).
+- `bun audit` after a dependency change (S08, G15). Pin every dependency specifier to a version; never commit `latest` (L064).
 - `migration-test` when a migration or a data migration changed (CI job `backend-migration`).
 
 Race, idempotency, scope, and abuse-case tests (T07, T08, T10 → S05, T11) are normal `bun test`

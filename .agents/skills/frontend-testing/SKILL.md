@@ -137,10 +137,11 @@ After a yes:
    the scope first. If a fixture or permission is missing, mark the case blocked and ask.
 3. Setup: Postgres and Redis up; `apps/api/.env` on the dev database; seeded once
    (`SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed`); `python3 -m playwright install chromium` once; credentials
-   in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them).
+   in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them). On a restored production dump,
+   start the API with dummy S3 values; `/me` presigns avatars (L058).
 4. Run API on `:3000` and web on `:3001` (`bun run dev` at the root, or in `apps/api` and
-   `apps/web`). Drive only `http://localhost:3001`: the refresh cookie is `SameSite=Strict`
-   and reaches the API only through the Vite `/api` proxy.
+   `apps/web`). Set `VITE_API_URL` to the API origin and serve the web on a `CORS_ORIGINS` port.
+   The Vite `/api` proxy does not serve browser calls (L053).
 5. Log in with `scripts/browser_session.py` (`login()` and `shot()`). Before you judge a
    page, wait for one of its elements (`page.wait_for_selector(...)`). Do not wait for
    `networkidle`: it never settles on the Vite dev server.
@@ -149,6 +150,7 @@ After a yes:
    cases. Report a partial run as partial.
 7. Landing on `/` instead of the module means the account lacks the permission
    (`requirePermission` redirects). Use a lower-privileged seeded account to check a denial.
+   A limited-permission case stays browser-not-run when only a super-admin session ran (L054).
 8. Record evidence with the format in `docs/testing/browser-ui.md`. Screenshots go to
    `/tmp/erp-browser-evidence/` and are never committed. Afterwards remove only your own
    scratch: `rm -rf /tmp/erp-browser-evidence`. Never delete under `apps/` (flow §8.1).

@@ -54,6 +54,8 @@ Then run the two repo checks that CI also runs, on the final commit:
    Every frontend feature folder and route folder must match a backend module that has a
    `*.route.ts`.
 
+While CI cannot run, also run the arch gate without env files and `test:migration` before the PR (L065).
+
 Earlier output does not count once the code changed after it. A step that cannot run
 (Postgres or Redis down, no `apps/api/.env.test`) makes the readiness
 `Implementation complete` at most; say which step.

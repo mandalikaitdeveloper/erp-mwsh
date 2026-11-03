@@ -89,8 +89,10 @@ bun run --cwd ../../packages/shared test                         # contract test
 ```
 
 Run the affected files while you work, with the package timeout:
-`bun test --serial --timeout 60000 <files>` (L029). Run the full suite once in `backend-verify`. Never `.skip`,
-`.only`, `.todo`, or weaken a test to get green (T05).
+`bun test --serial --timeout 60000 <files>` (L029). Run the full suite once in `backend-verify`.
+While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).
+An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
+Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 
 ## Sandbox and local services
 

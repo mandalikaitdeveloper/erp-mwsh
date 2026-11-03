@@ -25,7 +25,7 @@ Rules:
    - Codex CLI: `codex exec -s read-only`.
    - Claude Code: only the `Read`, `Grep`, and `Glob` tools; no Bash, not even `git`
      (`git diff`, `git log`, and `git show` accept `--output=<file>` and can write files).
-   - AGY CLI: `--mode plan`.
+   - AGY CLI: `--mode plan`. Open the spec with a no-shell rule: file-view tools and absolute paths only (L068).
    - OpenCode: never a reviewer (its plan agent still wrote a file in the probe).
    At the CODE stage, and for a workflow-docs review, the author writes the diff to
    `/tmp/<topic>/review-<sha>.diff` and passes that path. The reviewer reads the file and does
