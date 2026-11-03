@@ -140,8 +140,8 @@ After a yes:
    in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them). On a restored production dump,
    start the API with dummy S3 values; `/me` presigns avatars (L058).
 4. Run API on `:3000` and web on `:3001` (`bun run dev` at the root, or in `apps/api` and
-   `apps/web`). Set `VITE_API_URL` to the API origin and serve the web on a `CORS_ORIGINS` port:
-   the Vite `/api` proxy does not serve browser calls (L053).
+   `apps/web`). Set `VITE_API_URL` to the API origin and serve the web on a `CORS_ORIGINS` port.
+   The Vite `/api` proxy does not serve browser calls (L053).
 5. Log in with `scripts/browser_session.py` (`login()` and `shot()`). Before you judge a
    page, wait for one of its elements (`page.wait_for_selector(...)`). Do not wait for
    `networkidle`: it never settles on the Vite dev server.

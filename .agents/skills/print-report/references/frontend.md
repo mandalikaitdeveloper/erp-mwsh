@@ -86,8 +86,8 @@ uses it. Protocol: `docs/plans/2026-10-28-print-popup-low-spec-render.md` N2.
 2. The static host (`apps/web/public/print-host.html`) shows "Menyiapkan laporan…" and sends
    `ready`. The ERP tab answers `ack`.
 3. The ERP tab sends `report` (the rendered HTML) or `fail`, only after `ready`. The host answers a
-   report with `received` before it writes it. Only `received` resolves the print (L059); `expired`, or no
-   `received` within 10 s, rejects with "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi."
+   report with `received` before it writes it. Only `received` resolves the print (L059).
+   An `expired` message, or no `received` within 10 s, rejects with "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi."
 4. `noopener` makes `window.open` return `null`, so the open result says nothing. A print tab hides
    the ERP tab, even a slow one; a print window (Shift+click) takes the focus. Focused at the click,
    never hidden and never blurred for 1.5 s, with no `ready` → "Pop-up diblokir browser. Izinkan
