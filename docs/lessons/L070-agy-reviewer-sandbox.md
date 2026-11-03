@@ -29,3 +29,5 @@ The shared transport guidance needs this verified restriction during the next le
 
 `docs/reviews/2026-11-03-po-header-reviewer-safety.md` records the probes.
 Plan commit `e41bca54` requires plan mode and sandbox restrictions.
+
+Both refusal probes also passed on AGY 1.4.12 before the CODE review.

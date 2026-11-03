@@ -32,3 +32,12 @@ An empty review response never counts as approval.
 
 Round 1 was launched with the required restrictions.
 The review result is recorded separately from these transport probes.
+
+## CODE reviewer update
+
+The installed CLI changed to AGY 1.4.12 before CODE review.
+The model remained gemini-4-argon-high with high effort.
+Both isolation probes were repeated in separate disposable worktrees.
+With plan mode and sandbox restrictions, write_file and command were auto-denied.
+Neither probe created its target file.
+The CODE review therefore uses the same verified restrictions in a fresh session.

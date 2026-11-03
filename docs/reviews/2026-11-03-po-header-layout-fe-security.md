@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po/components/index.tsx, apps/web/src/features/purchase/po/components/po-list-header.tsx, apps/web/src/test/purchase/po/components/index.test.tsx
 Findings: none
 Remediation: not needed
-Re-review: security-quality: PASS (10 changed files, 1 security scope(s)); verify-greps: no hit (6a-6i, 117 added lines).
+Re-review: security-quality: PASS (11 changed files, 1 security scope(s)); verify-greps: no hit (6a-6i, 117 added lines).
 Status: PASS
 
 ## Scope and source

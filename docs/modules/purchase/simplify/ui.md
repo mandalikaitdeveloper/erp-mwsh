@@ -19,6 +19,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/`.
 ## List header and navigation
 
 Status: implemented.
+Plan: [PO header and navigation](../../../plans/2026-11-03-po-header-navigation.md).
 
 The list header uses Poppins and the existing operational blue palette (DS-C01, DS-T01).
 Its title uses natural casing and a solid primary color.
