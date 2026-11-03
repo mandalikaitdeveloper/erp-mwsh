@@ -112,8 +112,7 @@ trusted, and every new worktree path is one. Pass the allowlist on the command l
 CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(bun scripts/*)" \
   "Bash(bun --version)" "Bash(bun audit*)" "Bash(bunx turbo *)" "Bash(bunx tsc *)" \
   "Bash(bunx vitest *)" "Bash(bunx prisma generate*)" "Bash(bunx prisma migrate deploy*)" \
-  "Bash(bunx prisma migrate status*)" "Bash(env DATABASE_URL=* bunx prisma migrate deploy*)" \
-  "Bash(env DATABASE_URL=* bunx prisma migrate status*)" "Bash(env DATABASE_URL=* bunx prisma generate*)" "Bash(git status *)" "Bash(git ls-files *)" \
+  "Bash(bunx prisma migrate status*)" "Bash(git status *)" "Bash(git ls-files *)" \
   "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" "Bash(git add *)" "Bash(git commit *)" \
   "Bash(git rev-parse *)" "Bash(git symbolic-ref *)" "Bash(git worktree list*)" \
   "Bash(pg_isready*)" "Bash(redis-cli ping*)" "Bash(redis-cli -n *)" \
@@ -121,6 +120,12 @@ CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(b
   "Bash(codegraph explore *)" "Bash(codegraph query *)" "Bash(codegraph callers *)" \
   "Bash(codegraph callees *)" "Bash(codegraph impact *)" "Bash(codegraph affected *)")
 ```
+
+For a `contract` or `be` worker, append one exact rule per track URL:
+`"Bash(env DATABASE_URL=<url> bunx prisma migrate deploy)"` and the same for `migrate status`.
+Claude CLI rejects a wildcard before the subcommand. Write each URL without a query string
+(`?schema=public` is the Postgres default): zsh globs an unquoted `?`, and the exact rule cannot
+match a quoted form (L070).
 
 Keep this list equal to the toolchain, git, and codegraph entries of `permissions.allow` in
 `.claude/settings.json`; workers run only the track checks, so the skill script entries are not
