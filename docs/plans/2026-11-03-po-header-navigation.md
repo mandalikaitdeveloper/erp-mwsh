@@ -173,3 +173,7 @@ Run security and code review gates under the selected inline workflow.
 | Discovery | – | Codex, this session | b926b4b8 → b926b4b8 | Authenticated ERP desktop and narrow-screen inspection | 0 | System account; status width 453px inside 420px at a 452px viewport; baseline list error recorded in the review file. |
 | Approval | – | User | 5fdc42fa → 5fdc42fa | User approved the reviewed plan | n/a | "Setujui rancangan"; execution mode requested separately. |
 | Mode | – | User | 804545a6 → 804545a6 | User selected Full execution | n/a | Mode 1; fixed review gates still require approval. |
+| Context | T1 | Codex, this session | 3a1cb602 → 3a1cb602 | feature-context-load for purchase/po | 0 | Module UI/API, canonical DTOs and capabilities, approval-list neighbor, and anti-patterns loaded. No new lesson. |
+| Baseline | T1 | Codex, this session | 3a1cb602 → 3a1cb602 | Existing list UI and architecture suites | 0 | Six UI tests and ten architecture tests passed on committed production source. |
+| Build | T1 | Codex, this session | 3a1cb602 → ae23e4ce | frontend-ui; focused UI suite; typecheck; palette gate; authenticated browser matrix | 0 | Eight UI tests, ten architecture tests, and typecheck passed. Full-app screenshots at 390px, 768px, and 1440px. PLAN F1 checks addressed; no new lesson. |
+| Security | T1 | Codex, this session | ae23e4ce → ae23e4ce | frontend-security-review | 0 | [No findings; checkpoint pending](../reviews/2026-11-03-po-header-layout-fe-security.md). T2 and CODE review remain pending. |
