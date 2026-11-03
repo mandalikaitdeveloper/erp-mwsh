@@ -105,3 +105,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | continuation | be | claude:sonnet | 4962275a → 884872d6 | `claude -p … < spec-be-cont.md` | 0 | F1 RED 2 fail → GREEN 113 pass; conventions 0, arch 23, typecheck clean; evidence Status PASS; succeeded |
 | merge | O7 | claude-code:claude-opus-5-5 | 95f2a1ae → 6ba92fe6 | `git merge --no-ff` be, fe | 0 | no conflict |
 | docs | T5 | claude-code:claude-opus-5-5 | 6ba92fe6 → (this commit) | `bun run --cwd apps/api postman:validate`; `git diff --check` | 0 | JSON valid; README, frontend-integration, Postman, UIT U22a–U22c |
+| verify | O7 baseline | claude-code:claude-opus-5-5 | 4539194f | api gate; web gate; web test:ui; check:parity --strict; check:security; api test (full) | 0 / 0 / 0 / 0 / 0 / 1 | gates green; ui 1306; security PASS 40 files; full API 4388 pass, 1 fail = N1 arch timeout under parallel load, `check:arch` alone 23 pass (no lesson: L-memory known, see precommit note) |
+| review | CODE r1 | agy:gemini-3.8-flash-high | 4539194f | `agy --mode plan … < spec-tpl-r1.md` | 0 | `docs/reviews/2026-11-03-stock-import-template-code-branch-r1.md` APPROVED, no findings |
