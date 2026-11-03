@@ -26,7 +26,8 @@ export function RMStockImportWizard() {
   const [step, setStep] = useState<Step>("upload");
   const [importId, setImportId] = useState<string | null>(null);
 
-  const { preview, execute, invalidateRMStock } = useRMStockImportActions();
+  const { preview, execute, downloadTemplate, invalidateRMStock } =
+    useRMStockImportActions();
   const { data: previewData, isLoading: previewLoading } =
     useRMStockImportPreview(importId || "");
   const {
@@ -170,7 +171,12 @@ export function RMStockImportWizard() {
       {renderHeader()}
 
       {step === "upload" && (
-        <UploadStep onUpload={onUpload} isPending={preview.isPending} />
+        <UploadStep
+          onUpload={onUpload}
+          isPending={preview.isPending}
+          onDownloadTemplate={() => downloadTemplate.mutate()}
+          isDownloadingTemplate={downloadTemplate.isPending}
+        />
       )}
 
       {step === "preview" && (
