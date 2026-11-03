@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { sendSuccess } from "../../../../../../lib/api.response.js";
+import { sendSuccess, csvResponse } from "../../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../../lib/validator.js";
 import { logActivity } from "../../../../../../lib/activity-logger.js";
 import { GetUploadedFile } from "../../../../../../lib/get.file.js";
@@ -9,6 +9,11 @@ import type {
   ParamRMStockImportDTO,
 } from "./import.schema.js";
 import type { RequestUser } from "../../../../../../types/index.js";
+
+export const templateHandler = async (c: Context) => {
+  const buffer = await importService.template();
+  return csvResponse(buffer, "rm-stock-import-template.csv");
+};
 
 export const previewHandler = async (c: Context) => {
   const buffer = await GetUploadedFile(c);

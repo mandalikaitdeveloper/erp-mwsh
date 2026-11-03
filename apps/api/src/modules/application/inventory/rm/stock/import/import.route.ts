@@ -10,10 +10,13 @@ import {
   getPreviewHandler,
   executeHandler,
   getStatusHandler,
+  templateHandler,
 } from "./import.controller.js";
 import type { RequestUser } from "../../../../../../types/index.js";
 
 const importRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+importRoute.get("/template", requirePerm("inventory:rm-stock:write"), templateHandler);
 
 importRoute.post("/preview", requirePerm("inventory:rm-stock:write"), previewHandler);
 

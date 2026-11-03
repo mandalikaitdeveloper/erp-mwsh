@@ -28,6 +28,10 @@ const MAX_ROWS = 5000;
 
 type RawCell = { barcode: string; location: string; qty: string };
 
+// The template writes `'` before an item id that starts with a formula prefix (S18).
+// Strip one such `'` so the downloaded template re-imports.
+const stripFormulaEscape = (value: string): string => (/^'[=+\-@]/.test(value) ? value.slice(1) : value);
+
 // Stock opname template: BARCODE + one column per RM warehouse slug (one row per material).
 // Every cell sets the GOOD balance; HOLD and REJECT change only through their own documents.
 function warehouseColumnCells(headers: string[], dataRows: string[][], knownLocations: Set<string>): RawCell[] {
@@ -49,10 +53,40 @@ function warehouseColumnCells(headers: string[], dataRows: string[][], knownLoca
   return dataRows.flatMap((r) =>
     columns.flatMap(({ slug, index }) => {
       const qty = r[index] ?? "";
-      return qty.trim() ? [{ barcode: r[barcodeIdx] ?? "", location: slug, qty }] : [];
+      return qty.trim() ? [{ barcode: stripFormulaEscape(r[barcodeIdx] ?? ""), location: slug, qty }] : [];
     }),
   );
 }
+
+// CSV cell writer (RFC 4180 quoting). A text cell that starts with a formula prefix gets a leading
+// apostrophe so a spreadsheet does not run it (S18).
+const csvCell = (value: string): string => {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
+
+// Stock opname template: BARCODE + one empty column per active non-QC RM warehouse,
+// one row per active Raw Material with a barcode. Re-imports unchanged (empty cell = not counted).
+export const template = async (): Promise<Buffer> => {
+  const [warehouses, rms] = await Promise.all([
+    prisma.warehouse.findMany({
+      where: { type: { has: "RAW_MATERIAL" }, deleted_at: null, stock_role: { not: "QC_INCOMING" } },
+      select: { slug: true },
+      orderBy: { slug: "asc" },
+    }),
+    prisma.rawMaterial.findMany({
+      where: { deleted_at: null, barcode: { not: null } },
+      select: { barcode: true },
+      orderBy: { barcode: "asc" },
+    }),
+  ]);
+  const empty = warehouses.map(() => "");
+  const lines = [
+    [RM_STOCK_IMPORT_HEADERS.barcode, ...warehouses.map((w) => w.slug)].map(csvCell).join(","),
+    ...rms.map((r) => [csvCell(r.barcode ?? ""), ...empty].join(",")),
+  ];
+  return Buffer.from(`﻿${lines.join("\r\n")}\r\n`, "utf8");
+};
 
 export const preview = async (
   buffer: Buffer,
