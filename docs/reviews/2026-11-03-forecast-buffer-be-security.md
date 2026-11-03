@@ -45,6 +45,7 @@ Findings:
   Disposition: accepted (fixed in 2795906b). Guard removal proof: with the `is_active` 409 mapping removed, the AC5 and F6 tests fail with the raw "Unique constraint failed on the fields: (`is_active`)" error; the mapping is restored in 52c1de82.
 
 Remediation: F1, F2, F6, O1 fixed in 52c1de82 (service) and 2795906b (tests). F3, F4 rejected; F5, F7 no change.
+Remediation: the duplicate-name 409 now carries `details` `[{ path: ["name"], message }]` (fe-security #2), so the web form maps it without a message match. The activation-race and cap 409 keep no details. Commit: 3b67a072.
 Re-review: the backend-security-review checklist was run on the continuation diff `5803fdd8..HEAD` only (service `conflictFor` and test files). No new route, permission, SQL, input, or data exposure. The only service change narrows error mapping and returns the original error for unknown P2002.
 
 Checked, no issue:
