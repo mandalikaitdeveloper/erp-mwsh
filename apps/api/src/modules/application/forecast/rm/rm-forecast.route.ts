@@ -48,6 +48,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
 import recommendationSettingsRoute from "./recommendation-settings/recommendation-settings.route.js";
 import anchorGroupRoute from "./anchor-group/anchor-group.route.js";
+import bufferRoute from "./buffer/buffer.route.js";
 
 const rmForecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -58,6 +59,7 @@ rmForecastRoute.post("/report/csv", requirePerm("forecast:rm:read"), bodyLimit({
 rmForecastRoute.route("/run", runRmRoute);
 rmForecastRoute.route("/settings", recommendationSettingsRoute);
 rmForecastRoute.route("/anchor-groups", anchorGroupRoute);
+rmForecastRoute.route("/buffers", bufferRoute);
 rmForecastRoute.patch(
     "/manual-update",
     requirePerm("forecast:rm:adjust"),
