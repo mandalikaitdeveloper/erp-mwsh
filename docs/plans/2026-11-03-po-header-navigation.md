@@ -122,7 +122,7 @@ Run `frontend-verify` before reporting implementation complete.
 
 ## Execution Context
 
-- Execution mode: `PENDING`; ask after plan approval.
+- Execution mode: `1` (Full execution), selected by the user on 2026-11-03.
 - Plan approval: approved by the user on 2026-11-03; response: "Setujui rancangan".
 - Transport: inline; reviewer uses read-only CLI transport.
 - Orchestrator: none.
@@ -138,7 +138,8 @@ Run `frontend-verify` before reporting implementation complete.
 - Contract SHA: n/a; no contract lock is required.
 - Fork SHA: `b926b4b8`.
 - Base commit: `b926b4b8`; origin/main when the worktree was created and checked again.
-- Environment per track: frontend-only. No worktree database or Redis slot is needed.
+- Environment per track: frontend-only; full worktree app on port 3002, existing API on port 3000.
+- Database and Redis: no worktree database, migrations, worker, or backend tests are needed.
 - Actual ERP inspection: original checkout serves web port 3001 and API port 3000.
 - Initial proposal preview: isolated component on port 4178; not a deployed ERP change.
 - Reviewer binary: AGY 1.4.8; model availability verified with `agy models`.
@@ -171,3 +172,4 @@ Run security and code review gates under the selected inline workflow.
 | PLAN review | – | AGY:gemini-4-argon-high, high | e41bca54 → e41bca54 | Read-only PLAN review | 0 | [Round 1: APPROVED, F1 low accepted as checklist](../reviews/2026-11-03-po-header-navigation-plan-r1.md) |
 | Discovery | – | Codex, this session | b926b4b8 → b926b4b8 | Authenticated ERP desktop and narrow-screen inspection | 0 | System account; status width 453px inside 420px at a 452px viewport; baseline list error recorded in the review file. |
 | Approval | – | User | 5fdc42fa → 5fdc42fa | User approved the reviewed plan | n/a | "Setujui rancangan"; execution mode requested separately. |
+| Mode | – | User | 804545a6 → 804545a6 | User selected Full execution | n/a | Mode 1; fixed review gates still require approval. |
