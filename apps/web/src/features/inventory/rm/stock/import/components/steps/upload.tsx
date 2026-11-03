@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Upload, FileText, Loader2 } from "lucide-react";
+import { Upload, FileText, Loader2, Download } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -7,9 +7,16 @@ import { cn } from "@/lib/utils";
 interface UploadStepProps {
   onUpload: (e: React.ChangeEvent<HTMLInputElement> | File) => void;
   isPending: boolean;
+  onDownloadTemplate: () => void;
+  isDownloadingTemplate: boolean;
 }
 
-export function UploadStep({ onUpload, isPending }: UploadStepProps) {
+export function UploadStep({
+  onUpload,
+  isPending,
+  onDownloadTemplate,
+  isDownloadingTemplate,
+}: UploadStepProps) {
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -62,6 +69,7 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
             Format: kolom BARCODE, lalu satu kolom per kode gudang RM.
             Semua qty menjadi saldo GOOD.
             Sel kosong dilewati; 0 hanya ditulis bila mengubah stok.
+            Unduh template: daftar BARCODE RM aktif dan kolom gudang RM (tanpa QC).
           </p>
         </div>
         <div className="flex flex-col items-center gap-4">
@@ -91,6 +99,19 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
               )}
               Pilih File
             </label>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onDownloadTemplate}
+            disabled={isDownloadingTemplate}
+          >
+            {isDownloadingTemplate ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="mr-2 h-4 w-4" />
+            )}
+            Unduh Template
           </Button>
           <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
             Format: CSV (Max 10MB)

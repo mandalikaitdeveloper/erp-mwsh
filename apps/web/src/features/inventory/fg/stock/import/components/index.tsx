@@ -29,7 +29,8 @@ export function FGStockImportWizard() {
   const [step, setStep] = useState<Step>("upload");
   const [importId, setImportId] = useState<string | null>(null);
 
-  const { preview, execute, invalidateFGStock } = useFGStockImportActions();
+  const { preview, execute, downloadTemplate, invalidateFGStock } =
+    useFGStockImportActions();
   const { data: previewData, isLoading: previewLoading } =
     useFGStockImportPreview(importId || "");
   const {
@@ -176,6 +177,8 @@ export function FGStockImportWizard() {
         <UploadStep
           onUpload={onUpload}
           isPending={preview.isPending}
+          onDownloadTemplate={() => downloadTemplate.mutate()}
+          isDownloadingTemplate={downloadTemplate.isPending}
         />
       )}
 
