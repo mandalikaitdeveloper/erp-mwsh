@@ -45,6 +45,8 @@ export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [...RBAC_READ_PERMISSIONS];
 
 export type SidebarItemConfig = {
   title?: string;
+  /** Search aliases inherited by descendant destinations. */
+  keywords?: readonly string[];
   /** Section divider label rendered as an uppercase heading, not a link. */
   label?: string;
   url?: string;
@@ -71,6 +73,7 @@ export type SidebarItemConfig = {
 
 export type SidebarGroupConfig = {
   label?: string;
+  keywords?: readonly string[];
   items: SidebarItemConfig[];
 };
 
@@ -88,12 +91,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     items: [
       {
         title: "Daftar Produk",
+        keywords: ["barang jadi", "finished goods", "fg"],
         url: "/inventory/fg",
         icon: Tags,
         perm: PERMISSIONS.inventory.fgRead,
       },
       {
         title: "Daftar RM",
+        keywords: ["bahan baku", "raw material"],
         url: "/inventory/rm",
         icon: Recycle,
         perm: PERMISSIONS.inventory.rmRead,
@@ -112,6 +117,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       {
         title: "Suppliers",
+        keywords: ["supplier", "pemasok"],
         icon: Factory,
         perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
         items: [
@@ -149,6 +155,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     items: [
       {
         title: "Forecast FG",
+        keywords: ["barang jadi", "finished goods"],
         icon: TrendingUp,
         perm: [
           PERMISSIONS.forecast.read,
@@ -185,6 +192,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
 
       {
         title: "Forecast RM",
+        keywords: ["forecast rm", "bahan baku", "raw material"],
         icon: TrendingUpDown,
         perm: PERMISSIONS.forecastRm.read,
         items: [
@@ -235,6 +243,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   },
   {
     label: "Purchasing",
+    keywords: ["po", "pembelian"],
     items: [
       {
         title: "Approval PO",
@@ -357,6 +366,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     items: [
       {
         title: "Produk Jadi (FG)",
+        keywords: ["barang jadi", "finished goods"],
         icon: Boxes,
         perm: [
           PERMISSIONS.inventory.fgRead,
@@ -385,6 +395,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       {
         title: "Bahan Baku (RM)",
+        keywords: ["raw material"],
         icon: Container,
         perm: [
           PERMISSIONS.inventory.rmRead,
@@ -475,12 +486,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         items: [
           {
             title: "Finished Good",
+            keywords: ["barang jadi", "finished goods", "fg"],
             url: "/inventory/issuance/fg",
             icon: Boxes,
             perm: PERMISSIONS.inventory.fgIssuanceRead,
           },
           {
             title: "Raw Material",
+            keywords: ["bahan baku", "rm"],
             url: "/inventory/issuance/rm",
             icon: Recycle,
             perm: PERMISSIONS.inventory.rmIssuanceRead,
