@@ -1,6 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
+import { applyRmForecastBuffer } from "@erp/shared/forecast/rm/buffer.schema";
+import {
+    NO_RM_FORECAST_BUFFER,
+    resolveMonthBufferPercentage,
+    type RmForecastBufferContext,
+} from "../buffer/buffer.read.shared.js";
 import type {
     ForecastRmPeriod,
     SalesHistory,
@@ -58,6 +64,7 @@ export function buildForecastRmResponse(
     openPoQuantity = 0,
     openPoMonthly: ResponseForecastRmDTO["open_po_monthly"] = [],
     correction: ResponseForecastRmDTO["recommendation_correction"] = null,
+    bufferContext: RmForecastBufferContext = NO_RM_FORECAST_BUFFER,
 ): ResponseForecastRmDTO {
     const effectiveHorizon = Math.min(
         rm.forecast_param?.total_need_horizon ?? monthsWindow.length,
@@ -81,12 +88,16 @@ export function buildForecastRmResponse(
         const isActionable =
             f?.is_actionable ??
             (m.month === monthsWindow[0]!.month && m.year === monthsWindow[0]!.year);
-        const finalFc: number | null = f
+        const storedFinal: number = f
             ? Number(f.final_forecast)
             : (() => {
                   const previewRatio = (isActionable ? ssRatio + addSsRatio : 0) + perMonthAddRatio;
                   return baseFc * (1 + previewRatio / 100);
               })();
+        // BA3, BA4, BA9: buffer the stored (or preview) value once, with the month's percentage.
+        const bufferPercentage = resolveMonthBufferPercentage(bufferContext, f);
+        const buffered = applyRmForecastBuffer(storedFinal, baseFc, bufferPercentage);
+        const finalFc: number | null = buffered.final;
         cumulativeNeed += finalFc ?? 0;
         return {
             month: m.month,
@@ -103,6 +114,8 @@ export function buildForecastRmResponse(
             model_used: f?.model_used ?? null,
             actual_sales: null,
             need_buy: cumulativeNeed > netStock,
+            buffer_percentage: bufferPercentage !== null && baseFc !== 0 ? bufferPercentage : null,
+            buffer_quantity: buffered.buffer_quantity,
         };
     });
 
@@ -118,6 +131,25 @@ export function buildForecastRmResponse(
         .reduce((sum, month) => sum + (month.final_forecast ?? 0), 0);
     const availableStock = netStock + openPoQuantity;
 
+    // BA7: live need_produce from the buffered M1 final; unchanged without a buffer or when M1 is not actionable.
+    const anchorMonthData = monthly_data[0]!;
+    const storedNeedProduce = anchorForecast
+        ? Number(anchorForecast.need_produce)
+        : anchorSs
+          ? Number(anchorSs.need_produce)
+          : 0;
+    const needProduce =
+        anchorMonthData.is_actionable && anchorMonthData.buffer_percentage != null
+            ? Math.max(0, (anchorMonthData.final_forecast ?? 0) - currentStock)
+            : storedNeedProduce;
+    const bufferedMonth = monthly_data.find((m) => m.buffer_percentage != null);
+    const forecastBuffer =
+        !bufferContext.enabled || !bufferedMonth
+            ? null
+            : bufferContext.active
+              ? { name: bufferContext.active.name, percentage: bufferContext.active.percentage }
+              : { name: null, percentage: bufferedMonth.buffer_percentage as number };
+
     return {
         rm_slug: rm.slug,
         rm_code: rm.barcode,
@@ -127,11 +159,7 @@ export function buildForecastRmResponse(
         lead_time: leadTime,
         moq,
         current_stock: currentStock,
-        need_produce: anchorForecast
-            ? Number(anchorForecast.need_produce)
-            : anchorSs
-              ? Number(anchorSs.need_produce)
-              : 0,
+        need_produce: needProduce,
         total_forecast: totalForecast,
         safety_stock: safetyStockQty,
         safety_stock_outlet: 0,
@@ -169,5 +197,6 @@ export function buildForecastRmResponse(
         work_order_approved_by: workOrder?.approved_by ?? null,
         work_order_approved_at: workOrder?.approved_at ?? null,
         recommendation_correction: correction,
+        forecast_buffer: forecastBuffer,
     };
 }
