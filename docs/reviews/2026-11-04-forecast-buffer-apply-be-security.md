@@ -5,8 +5,8 @@ Diff reviewed: `git diff 2eba6209..HEAD` (T11 `640e380e`, T12 `e2031c9d`, T13 `a
 Scope: apps/api (forecast/rm: buffer.read.shared.ts, rm-forecast.mapper.utils.ts, rm-forecast.read.shared.ts, rm-forecast.mutation.shared.ts, rm-planning.scope.shared.ts, rm-forecast.db.shared.ts)
 Skill: backend-security-review
 Findings: no must-fix finding. Two should-fix findings: F1 LIKE wildcards in the new Others sort branch (S22, D04); F2 unbounded stock aggregation in the buffered sort join (S22, D09).
-Remediation: proposed, not applied in this launch (see below).
-Re-review: not run yet; run after the fixes land.
+Remediation: F1 and F2 fixed in d3f3878a and 361f5584; O2 test added in 5c1c23f7.
+Re-review: re-ran the backend-security-review checklist on the continuation diff only (`git diff e010a608..HEAD`): no new finding.
 Status: PASS
 
 ## Routes and permissions
@@ -20,11 +20,16 @@ The new response fields `forecast_buffer`, `buffer_percentage`, `buffer_quantity
    The branch now also serves the paged, non-report list while the buffer applies. It builds `rm.name ILIKE %search%` by hand. The old paged branch used Prisma `contains`, which escapes `%` and `_`.
    Risk: a search of `%` or `_` matches every row. Low impact: read-only, bounded by `take`.
    Proposed fix: escape `\`, `%`, `_` in the bound value and add `ESCAPE '\'`, or share one escaped-search helper with the report branch.
+   Disposition: accepted (fixed in d3f3878a). Both `ILIKE` uses of the branch (name contains, barcode prefix) use a local `escapeLike` and `ESCAPE '\'`. Test F1 (search `%` and `_`) failed before the fix. Follow-up: `escapeLike` now exists in the issuance services and here. A shared `src/lib` helper is allowed (A08 only forbids lib importing modules) but is outside this plan's ownership.
 
 2. **F2 — `rm-planning.scope.shared.ts` `bufferedNeedProduceSql` join — whole-month stock aggregation (S22, D09).**
    The `bstk` subquery sums `rm_stocks` for the anchor month for all RMs, and `baseCte` repeats it in the count, candidate, and page queries. It runs only for `sortBy=need_produce` with an active buffer.
    Risk: slower sort on a large `rm_stocks` month; a repeated request raises DB load.
    Proposed fix: use a `LEFT JOIN LATERAL (SELECT SUM(s.qty) … WHERE s.rm_id = rm.id …)` so the sum runs per candidate row, or filter by the candidate RM ids. Check `EXPLAIN` on the test database.
+   Disposition: accepted (fixed in 361f5584). The join is now `LEFT JOIN LATERAL` with `s.rm_id = <rmId>`, so the sum can use the `(period_month, rm_id)` index per candidate row. Existing T13 sort tests stay green (8 pass before and after). `EXPLAIN` was not run: no psql in this session. Run it on a real-size database before merge.
+
+3. **O2 — orchestrator, low — AA6 did not compare the monthly final (T01).**
+   Disposition: accepted (test added in 5c1c23f7). AA6 now compares `monthly_data[].final_forecast` with and without the buffer on the list path, and adds the same checks on the detail path (`getForecastRmDetail`, anchor RM). Both passed at once: the anchor branch already kept unbuffered finals, so this test is a characterization, not a RED to GREEN.
 
 ## Coverage
 
