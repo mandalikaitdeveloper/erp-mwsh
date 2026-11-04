@@ -16,6 +16,12 @@ import {
 } from "./rm-forecast.mapper.utils.js";
 import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
 import { fetchDirectIssuanceMap } from "./rm-forecast.issuance.shared.js";
+import {
+    NO_RM_FORECAST_BUFFER,
+    bufferedStoredFinal,
+    loadRmForecastBufferContext,
+    type RmForecastBufferContext,
+} from "../buffer/buffer.read.shared.js";
 
 export { fetchDirectIssuanceMap };
 import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.js";
@@ -280,6 +286,8 @@ export const getForecastRm = async (
     const pagination = report ? Prisma.empty : Prisma.sql`LIMIT ${take} OFFSET ${skip}`;
     const useDirectIssuance = query.is_others === true;
     const fgForecastActive = await fetchFgForecastActive(db);
+    // N2: one buffer query per request, none while FG Forecast is active (BA1).
+    const bufferContext = await loadRmForecastBufferContext(db, fgForecastActive);
 
     let rmIds: string[];
     let total: number;
@@ -495,6 +503,24 @@ export const getForecastRm = async (
         updated_by: row.updated_by, updated_at: row.updated_at,
     }]));
 
+    // Others consumers keep the engine mapper (no planning overlay). Regular RM gets the planning overlay.
+    // The planning inputs load before the mapper: BA2 needs the anchor flag to skip the buffer.
+    const planning = !useDirectIssuance
+        ? await Promise.all([
+              fetchPlanningOverrideMap(db, rmIds, readPeriods),
+              fetchPlanningFinalizedKeys(db, rmIds, readPeriods),
+              loadRmPlanningSource(db, rmIds, {
+                  month: anchorMonth,
+                  year: anchorYear,
+                  horizon,
+              }, outletSafetyStock),
+              fetchPlanningGroupMap(db, rmIds),
+              loadQcRmStock(db, rmIds, anchorMonth, anchorYear),
+          ])
+        : null;
+    const bufferFor = (rm: SelectedRM): RmForecastBufferContext =>
+        rm.is_others || !planning?.[2].get(rm.id)?.anchor ? bufferContext : NO_RM_FORECAST_BUFFER;
+
     const batchItems: ResponseForecastRmDTO[] = orderedRms.map((rm) =>
         buildForecastRmResponse(
             rm,
@@ -511,23 +537,12 @@ export const getForecastRm = async (
             openPoByRm.get(rm.id) ?? 0,
             openPoMonthlyByRm.get(rm.id) ?? [],
             correctionByRm.get(rm.id) ?? null,
+            bufferFor(rm),
         ),
     );
 
-    // Others consumers keep the existing engine mapper untouched. Regular RM
-    // gets the planning overlay derived from the selected source mode.
-    if (!useDirectIssuance) {
-        const [overrideMap, lockedKeys, planningSource, groupMap, qcByRm] = await Promise.all([
-            fetchPlanningOverrideMap(db, rmIds, readPeriods),
-            fetchPlanningFinalizedKeys(db, rmIds, readPeriods),
-            loadRmPlanningSource(db, rmIds, {
-                month: anchorMonth,
-                year: anchorYear,
-                horizon,
-            }, outletSafetyStock),
-            fetchPlanningGroupMap(db, rmIds),
-            loadQcRmStock(db, rmIds, anchorMonth, anchorYear),
-        ]);
+    if (planning) {
+        const [overrideMap, lockedKeys, planningSource, groupMap, qcByRm] = planning;
         orderedRms.forEach((rm, index) => {
             const response = batchItems[index];
             if (!response) return;
@@ -542,7 +557,7 @@ export const getForecastRm = async (
                           const row = (forecastsByRm.get(rm.id) ?? []).find(
                               (f) => f.month === period.month && f.year === period.year,
                           );
-                          return row ? Number(row.final_forecast) : 0;
+                          return bufferedStoredFinal(bufferFor(rm), row);
                       });
             const groupInfo = groupMap.get(rm.id);
             applyRmPlanning(response, {
@@ -599,6 +614,10 @@ export const getForecastRmDetail = async (
     // A group RM follows the FG path in both modes and needs no RM run (AC6b).
     const inValidGroup = fgForecastActive ? false : (await loadValidAnchorGroups(db, [rm_id])).length > 0;
     const usesFgBom = !rm.is_others && (fgForecastActive || inValidGroup);
+    // BA2: an anchor group RM never gets the buffer (inValidGroup is false while FG Forecast is active, which BA1 covers).
+    const bufferContext = inValidGroup && !rm.is_others
+        ? NO_RM_FORECAST_BUFFER
+        : await loadRmForecastBufferContext(db, fgForecastActive);
     if (!usesFgBom) {
         const anchorForecast = await db.rMForecast.findFirst({
             where: { rm_id, month, year },
@@ -682,6 +701,7 @@ export const getForecastRmDetail = async (
             quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
             version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
         } : null,
+        bufferContext,
     );
 
     const mode = usesFgBom ? "FG_BOM" : "RM_ENGINE";
@@ -700,7 +720,7 @@ export const getForecastRmDetail = async (
                   const row = forecasts.find(
                       (f) => f.month === period.month && f.year === period.year,
                   );
-                  return row ? Number(row.final_forecast) : 0;
+                  return bufferedStoredFinal(bufferContext, row);
               });
     applyRmPlanning(response, {
         rm,
