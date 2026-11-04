@@ -74,3 +74,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN-r1 | – | agy:gemini-3.8-flash-high | `f7bdf012` → `ba0bae25` | `agy --mode plan --effort high` | REVISE, 2 high + 2 medium → fixed | `docs/reviews/2026-11-03-forecast-buffer-apply-design-r1.md` |
 | review-DESIGN-r2 | – | agy:gemini-3.8-flash-high | `ba0bae25` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-apply-design-r2.md` |
 | design | BA10 | claude-code:claude-opus-5-5 | `28946057` → `083c43bc` | user decision 2026-11-04 (sort follows the buffered need) | – | apply.md BA10, AA13; reviewed with this plan |
+| review-PLAN-r1 | – | agy:gemini-3.8-flash-high | `f7ad26b3` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-04-forecast-buffer-apply-plan-r1.md` |
