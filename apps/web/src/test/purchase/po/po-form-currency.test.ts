@@ -9,10 +9,10 @@ const base = {
 };
 
 describe("draft currency rules", () => {
-    it("requires override_reason on every line when the PO currency differs from the supplier", () => {
+    // Hotfix 2026-11-04 (user decision): override_reason and the destination warehouse are temporarily optional.
+    it("accepts a line without override_reason when the PO currency differs from the supplier", () => {
         const result = PurchaseOrderFormSchema.safeParse({ ...base, items: [{ ...base.items[0], master_unit_price: null }] });
-        expect(result.error?.issues.find((i) => i.path.join(".") === "items.0.override_reason")?.message)
-            .toBe("Alasan wajib diisi karena mata uang PO berbeda dari supplier");
+        expect(result.error?.issues.find((i) => i.path.join(".") === "items.0.override_reason")).toBeUndefined();
     });
     it("rejects sync_master_price when currencies differ", () => {
         const result = PurchaseOrderFormSchema.safeParse({ ...base, items: [{ ...base.items[0], override_reason: "USD", sync_master_price: true }] });

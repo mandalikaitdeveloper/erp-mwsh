@@ -22,11 +22,11 @@ type ChecklistRow = { label: string; done: boolean };
 type ChecklistSpec = { label: string; matches: (key: string) => boolean; always: boolean };
 
 // Rows of the submit dialog (ui.md → Submit dialog). Reason and rate rows show only while missing.
-// Hotfix 2026-11-04: delivery date, terms, charges, and VAT are temporarily optional on the server gate, so their rows
+// Hotfix 2026-11-04: warehouse, delivery date, terms, charges, and VAT are temporarily optional on the server gate, so their rows
 // are hidden (`always: false`) and show only if the server lists the key again. Set `always: true` to restore them.
 const CHECKLIST: readonly ChecklistSpec[] = [
     { label: "Supplier dan item", always: true, matches: (key) => key === "supplier" || key === "items" || itemKey(key)?.field === "rm" },
-    { label: "Gudang tujuan", always: true, matches: (key) => key === "destination_warehouse" },
+    { label: "Gudang tujuan", always: false, matches: (key) => key === "destination_warehouse" },
     { label: "Tanggal kirim", always: false, matches: (key) => key === "expected_delivery_date" },
     { label: "Termin pembayaran", always: false, matches: (key) => key === "payment_terms" },
     { label: "Biaya tambahan", always: false, matches: (key) => key === "charges" },

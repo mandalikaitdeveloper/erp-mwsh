@@ -49,3 +49,16 @@ describe("findMissingFields temporarily optional keys", () => {
         expect(findMissingFields(complete({ termAmounts: [d(400)] }))).toEqual(["payment_terms"]);
     });
 });
+
+// Hotfix 2026-11-04 (user decision, round 2): line reasons and a missing warehouse are temporarily optional.
+describe("findMissingFields temporarily optional reasons and warehouse", () => {
+    test("a WO quantity difference and a price override without reasons are not listed", () => {
+        const item = { slug: "poi-a", rmActive: true, orderedQty: d(120), unitPrice: d(150), masterPrice: d(100), overrideReason: null, manualReason: null, woOpenQty: d(100) };
+        expect(findMissingFields(complete({ items: [item] }))).toEqual([]);
+    });
+
+    test("a missing warehouse is not listed; a warehouse in trash still is", () => {
+        expect(findMissingFields(complete({ destinationWarehouse: "MISSING" }))).toEqual([]);
+        expect(findMissingFields(complete({ destinationWarehouse: "INVALID" }))).toEqual(["destination_warehouse"]);
+    });
+});

@@ -49,7 +49,8 @@ export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputS
 });
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
-    destination_warehouse_slug: z.string({ error: "Gudang tujuan wajib dipilih" }).trim().min(1, "Gudang tujuan wajib dipilih"),
+    // Hotfix 2026-11-04 (user decision): the destination warehouse is temporarily optional.
+    destination_warehouse_slug: z.string().trim().optional(),
     po_date: z.string().min(1, "Tanggal PO wajib diisi"),
     expected_delivery_date: z.string().nullable().optional(),
     exchange_rate: optionalNumericText,
@@ -67,15 +68,9 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
         seenRmSlugs.add(item.rm_slug);
         const ordered = Number(item.ordered_qty);
         const allocated = item.allocations.reduce((sum, allocation) => sum + Number(allocation.allocated_qty), 0);
-        const hasPriceOverride = item.master_unit_price !== null
-            && item.master_unit_price !== undefined
-            && completeNumericText.test(item.master_unit_price)
-            && completeNumericText.test(item.unit_price)
-            && Number(item.unit_price) !== Number(item.master_unit_price);
         if (completeNumericText.test(item.ordered_qty) && ordered < allocated) ctx.addIssue({ code: "custom", path: ["items", index, "ordered_qty"], message: "Qty Pesan tidak boleh lebih kecil dari total alokasi Work Order" });
         // A WO quantity difference needs only `manual_reason` (BR6, server gate); `override_reason` is for a price.
-        if (hasPriceOverride && !currencyMismatch && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan override harga wajib diisi" });
-        if (currencyMismatch && !(item.override_reason ?? "").trim()) ctx.addIssue({ code: "custom", path: ["items", index, "override_reason"], message: "Alasan wajib diisi karena mata uang PO berbeda dari supplier" });
+        // Hotfix 2026-11-04 (user decision): `override_reason` is temporarily optional, for a price override and a currency mismatch.
         if (currencyMismatch && item.sync_master_price === true) ctx.addIssue({ code: "custom", path: ["items", index, "sync_master_price"], message: "Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier" });
     });
     if (value.currency && value.currency !== "IDR") {

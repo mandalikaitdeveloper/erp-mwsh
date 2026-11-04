@@ -198,7 +198,9 @@ User decisions 2026-11-04 (hotfix `hotfix/po-draft-date-optional-fields`):
 - BR5, BR10: until further notice, the gate does not list `expected_delivery_date`, `payment_terms`, `charges`, or `vat`.
   The checks stay in `completeness.utils.ts` (`TEMPORARILY_OPTIONAL_KEYS`). Terms that are given must still equal the supplier payable.
 - The submit dialog hides those four checklist rows unless the server lists the key.
-- The closed-month PO date rule runs at submit only. Draft create and replace accept a past PO date.
+- The closed-month PO date rule is off at draft save and at submit (round 2, same day).
+- Round 2 also makes `manual_reason`, `override_reason`, and an unset `destination_warehouse` optional at draft
+  save and in the gate. A warehouse in trash or without a destination kind is still refused.
 - BR16: publishing with the flag off needs a new `publish` key; the migration grants it to `order` holders; no separate reason.
 
 ## Open questions

@@ -338,7 +338,7 @@ export function PurchaseOrderEditor({
                             <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" error={form.formState.errors.po_date} required /></div>
                             <div><DatePickerForm name="expected_delivery_date" control={form.control} label="Perkiraan Pengiriman" placeholder="Pilih tanggal (opsional)" clearable error={form.formState.errors.expected_delivery_date} /></div>
                             <div>
-                                <EnhancedCreatableCombobox name="destination_warehouse_slug" label="Gudang Tujuan" placeholder="Pilih gudang tujuan" options={warehouseOptions} isLoading={warehouseQuery.isLoading} isError={warehouseQuery.isError} refetch={warehouseQuery.refetch} allowCreate={false} required />
+                                <EnhancedCreatableCombobox name="destination_warehouse_slug" label="Gudang Tujuan" placeholder="Pilih gudang tujuan" options={warehouseOptions} isLoading={warehouseQuery.isLoading} isError={warehouseQuery.isError} refetch={warehouseQuery.refetch} allowCreate={false} />
                                 <p className="mt-1 text-[10px] text-muted-foreground">Wajib diisi untuk menyimpan Draf PO. Gudang FG hanya tersedia bila semua item Kertas Tester (punya FG pasangan).</p>
                             </div>
                         </div>

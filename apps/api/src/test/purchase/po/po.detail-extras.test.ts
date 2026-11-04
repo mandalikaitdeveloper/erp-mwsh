@@ -87,7 +87,8 @@ const draftOf = (lines: ReturnType<typeof woLine>[], poDate = new Date()) =>
 const json = (token: string) => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" });
 
 describe("AC28 / D09: item_extras.wo_open_qty", () => {
-    test("WO 100 with 30 on another PO gives wo_open_qty 70; the gate lists the reason only for a line of 80", async () => {
+    // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
+    test("WO 100 with 30 on another PO gives wo_open_qty 70; the gate does not list the reason for a line of 80", async () => {
         await draftOf([woLine(0, 30)], nextMonth());
         const at80 = await draftOf([woLine(0, 70)]);
         // 70 + 30 fills the WO; move the line to 80 directly, as a manual quantity of 10 would.
@@ -97,7 +98,7 @@ describe("AC28 / D09: item_extras.wo_open_qty", () => {
 
         const itemSlug = response.items?.[0]?.slug ?? "";
         expect(response.item_extras?.[itemSlug]).toEqual({ manual_reason: null, wo_open_qty: 70 });
-        expect(response.completeness_missing).toContain(`items[${itemSlug}].manual_reason`);
+        expect(response.completeness_missing).not.toContain(`items[${itemSlug}].manual_reason`);
     });
 
     test("a line equal to the open WO quantity has no reason gap", async () => {

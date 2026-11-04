@@ -283,7 +283,8 @@ describe("PurchaseOrderEditor", () => {
         expect(result.success).toBe(true);
     });
 
-    test("requires an override reason when the entered price differs from the loaded master price", () => {
+    // Hotfix 2026-11-04 (user decision): override_reason and the destination warehouse are temporarily optional.
+    test("accepts a price that differs from the loaded master price without a reason", () => {
         const result = PurchaseOrderFormSchema.safeParse({
             destination_warehouse_slug: "warehouse-rm",
             po_date: "2026-08-11",
@@ -297,13 +298,7 @@ describe("PurchaseOrderEditor", () => {
             }],
         });
 
-        expect(result.success).toBe(false);
-        if (!result.success) {
-            expect(result.error.issues).toContainEqual(expect.objectContaining({
-                path: ["items", 0, "override_reason"],
-                message: "Alasan override harga wajib diisi",
-            }));
-        }
+        expect(result.success).toBe(true);
     });
 
     test("accepts a price override when its reason is present", () => {
@@ -335,20 +330,15 @@ describe("PurchaseOrderEditor", () => {
         expect(result.success).toBe(true);
     });
 
-    test("form schema requires a destination warehouse before a draft can be saved", () => {
+    // Hotfix 2026-11-04 (user decision): override_reason and the destination warehouse are temporarily optional.
+    test("form schema saves a draft without a destination warehouse", () => {
         const result = PurchaseOrderFormSchema.safeParse({
             supplier_slug: "sup-a",
             po_date: "2026-08-11",
             items: [{ rm_slug: "rm-a", ordered_qty: "1", manual_qty: "1", unit_price: "100", allocations: [] }],
         });
 
-        expect(result.success).toBe(false);
-        if (!result.success) {
-            expect(result.error.issues).toContainEqual(expect.objectContaining({
-                path: ["destination_warehouse_slug"],
-                message: "Gudang tujuan wajib dipilih",
-            }));
-        }
+        expect(result.error?.issues.find((issue) => issue.path.join(".") === "destination_warehouse_slug")).toBeUndefined();
     });
 
     beforeEach(() => {
@@ -454,7 +444,8 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(await screen.findByRole("option", { name: /Gudang RM/i }));
     }
 
-    test("blocks create and points to Gudang Tujuan when no warehouse is selected", async () => {
+    // Hotfix 2026-11-04 (user decision): override_reason and the destination warehouse are temporarily optional.
+    test("creates a draft when no warehouse is selected", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
@@ -462,8 +453,8 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
-        expect(await screen.findByText("Gudang tujuan wajib dipilih")).toBeDefined();
-        expect(createDraftMock).not.toHaveBeenCalled();
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalled());
+        expect(screen.queryByText("Gudang tujuan wajib dipilih")).toBeNull();
     });
 
     test("does not render the master-price checkbox before an RM is selected", () => {

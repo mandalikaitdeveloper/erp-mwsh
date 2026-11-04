@@ -1011,7 +1011,8 @@ describe("purchase PO boundary and domain errors", () => {
         });
     });
 
-    test("price override validation returns the field detail path", async () => {
+    // Hotfix 2026-11-04 (user decision): override_reason is temporarily optional.
+    test("a price override without a reason saves the draft", async () => {
         const response = await app.request("/api/app/purchase/po", {
             method: "POST",
             headers: json(createToken),
@@ -1029,14 +1030,7 @@ describe("purchase PO boundary and domain errors", () => {
             }),
         });
 
-        expect(response.status).toBe(422);
-        expect(await response.json()).toMatchObject({
-            code: "VALIDATION_ERROR",
-            details: [{
-                path: ["items", 0, "override_reason"],
-                message: "Alasan override harga wajib diisi",
-            }],
-        });
+        expect(response.status).toBe(201);
     });
 
     test("general-only write with unclassifiable RM returns generic 403", async () => {

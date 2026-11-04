@@ -44,7 +44,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     const missing = serverMissing ?? po.completeness_missing ?? [];
     const checklist = buildSubmitChecklist(missing);
     const complete = missing.length === 0;
-    const hasWarehouse = Boolean(po.destination_warehouse?.slug);
+    // Hotfix 2026-11-04 (user decision): an unset destination warehouse no longer blocks submit.
     // Flag off: a Role with `order` but no `publish` cannot publish (BR16). The server answers 403 either way.
     const blockedByPublishKey = settings.isReady && publishing && !canPublish;
     const actionLabel = publishing ? "Terbitkan PO" : "Ajukan approval";
@@ -116,14 +116,6 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                         <AlertDescription className="text-xs">Anda tidak punya akses menerbitkan PO</AlertDescription>
                     </Alert>
                 )}
-                {!hasWarehouse && (
-                    <Alert variant="destructive" className="py-2.5">
-                        <AlertCircle className="size-4" aria-hidden />
-                        <AlertDescription className="text-xs">
-                            Pilih gudang tujuan sebelum {publishing ? "menerbitkan PO" : "mengajukan approval"}.
-                        </AlertDescription>
-                    </Alert>
-                )}
                 {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
                 {settings.isError && !settings.isReady && (
                     <Alert variant="destructive" className="py-2.5">
@@ -139,7 +131,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                         <Button size="sm" onClick={() => void settings.refetch()}>Coba lagi</Button>
                     )}
                     {!blockedByPublishKey && !(settings.isError && !settings.isReady) && (
-                        <Button size="sm" disabled={!settings.isReady || submitPurchaseOrder.isPending || isReloading || !hasWarehouse || !complete} onClick={submit}>
+                        <Button size="sm" disabled={!settings.isReady || submitPurchaseOrder.isPending || isReloading || !complete} onClick={submit}>
                             {!settings.isReady ? "Memuat pengaturan..." : submitPurchaseOrder.isPending ? "Memproses..." : actionLabel}
                         </Button>
                     )}
