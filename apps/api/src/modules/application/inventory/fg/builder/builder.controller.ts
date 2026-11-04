@@ -30,20 +30,30 @@ const assertConditionalPerms = (c: Context, body: RequestFGBuilderDTO): void => 
     if (body.create_paired_rm || hasNewRM) need.push(PERMISSIONS.inventory.rmWrite);
     if (hasExistingRM) need.push(PERMISSIONS.inventory.rmRead);
     if (body.create_paired_rm || items.length > 0) need.push(PERMISSIONS.forecastRecipe.write);
-    if (suppliers.some((s) => s.supplier_slug != null)) need.push(PERMISSIONS.supplier.read);
     if (suppliers.some((s) => s.supplier != null)) need.push(PERMISSIONS.supplier.create);
 
     for (const perm of new Set(need)) {
         if (!hasPerm(c, perm)) throw new ForbiddenError(`Akses ditolak: butuh permission ${perm}`);
     }
+    // A slug link needs the read key of that supplier's master. The service checks
+    // the key per supplier (general vs fragrance); here the caller needs at least one.
+    const access = supplierAccess(c);
+    if (suppliers.some((s) => s.supplier_slug != null) && !access.general && !access.fragrance) {
+        throw new ForbiddenError(`Akses ditolak: butuh permission ${PERMISSIONS.supplier.read}`);
+    }
 };
+
+const supplierAccess = (c: Context): builderService.SupplierLinkAccess => ({
+    general: hasPerm(c, PERMISSIONS.supplier.read),
+    fragrance: hasPerm(c, PERMISSIONS.supplier.fragranceRead),
+});
 
 export const createHandler = async (c: Context) => {
     const body = getValidated<RequestFGBuilderDTO>(c, "json");
     assertConditionalPerms(c, body);
 
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await builderService.create(body, actorEmail);
+    const data = await builderService.create(body, actorEmail, supplierAccess(c));
 
     await logActivity(
         c, "CREATE",

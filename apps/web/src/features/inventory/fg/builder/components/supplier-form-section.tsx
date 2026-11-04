@@ -8,8 +8,11 @@ import { SelectForm } from "@/components/ui/form/select";
 import { Input } from "@/components/ui/input";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useSupplierQuery } from "@/features/suppliers/use.supplier";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import type { FGBuilderFormValues } from "../builder.schema";
+
+// A slug link needs the read key of that supplier's master (general or fragrance).
+const SUPPLIER_READ_KEYS = [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead];
 
 type SupplierArrayPath = "paired_rm_suppliers" | `recipe.items.${number}.rm.suppliers`;
 type SupplierRowPath = `${SupplierArrayPath}.${number}`;
@@ -36,7 +39,7 @@ export function SupplierFormSection({ name, label }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-sm font-semibold">{label}</h4>
         <div className="flex flex-wrap gap-2">
-          <Can perm={PERMISSIONS.supplier.read}>
+          <Can anyOf={SUPPLIER_READ_KEYS}>
             <Button type="button" variant="outline" size="sm" onClick={() => append({ supplier_slug: "", unit_price: 0, is_preferred: fields.length === 0 })}>
               <Plus className="mr-2 h-4 w-4" />Supplier tersedia
             </Button>
@@ -86,7 +89,7 @@ function SupplierRow({ path }: { path: SupplierRowPath }) {
           </div>
         </Can>
       ) : (
-        <Can perm={PERMISSIONS.supplier.read}><ExistingSupplier path={path} /></Can>
+        <Can anyOf={SUPPLIER_READ_KEYS}><ExistingSupplier path={path} /></Can>
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <InputForm required type="number" step="0.0001" control={form.control} name={`${path}.unit_price`} label="HARGA" />
@@ -100,7 +103,7 @@ function SupplierRow({ path }: { path: SupplierRowPath }) {
 function ExistingSupplier({ path }: { path: SupplierRowPath }) {
   const form = useFormContext<FGBuilderFormValues>();
   const [search, setSearch] = useState("");
-  const { data: suppliers, isLoading, isError } = useSupplierQuery({ search, take: 50 });
+  const { suppliers, isLoading, isError } = useReadableSupplierOptions({ search, take: 50 });
   return (
     <div className="space-y-2">
       <Input aria-label="Cari supplier" placeholder="Cari nama supplier..." value={search} onChange={(event) => setSearch(event.target.value)} />

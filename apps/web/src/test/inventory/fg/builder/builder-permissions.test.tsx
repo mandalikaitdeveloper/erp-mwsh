@@ -8,9 +8,9 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { SupplierFormSection } from "@/features/inventory/fg/builder/components/supplier-form-section";
 import { StepProduct } from "@/features/inventory/fg/builder/components/step-product";
 import type { FGBuilderFormValues } from "@/features/inventory/fg/builder/builder.schema";
-import { useSupplierQuery } from "@/features/suppliers/use.supplier";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 
-vi.mock("@/features/suppliers/use.supplier", () => ({ useSupplierQuery: vi.fn(() => ({ data: [] })) }));
+vi.mock("@/features/suppliers/use.supplier-options", () => ({ useReadableSupplierOptions: vi.fn(() => ({ suppliers: [], isLoading: false, isError: false })) }));
 vi.mock("@/features/master/size/use.size-picker", () => ({ useSizeSelector: () => ({ options: [] }) }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({ useUnitSelector: () => ({ options: [] }) }));
 vi.mock("@/features/master/fg-category/use.fg-category-picker", () => ({ useFGCategorySelector: () => ({ options: [] }) }));
@@ -39,20 +39,20 @@ describe("builder permissions and suppliers", () => {
   });
   test("without supplier read, mounting an empty supplier section makes no query", () => {
     setup(["inventory:fg:write"], <SupplierFormSection name="paired_rm_suppliers" label="Suppliers" />);
-    expect(useSupplierQuery).not.toHaveBeenCalled();
+    expect(useReadableSupplierOptions).not.toHaveBeenCalled();
   });
   test("read-only supplier users can select existing suppliers but cannot create inline", () => {
     setup(["supplier:read"], <SupplierFormSection name="paired_rm_suppliers" label="Suppliers" />);
     expect(screen.queryByRole("button", { name: "Supplier baru" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Supplier tersedia" }));
-    expect(useSupplierQuery).toHaveBeenCalled();
+    expect(useReadableSupplierOptions).toHaveBeenCalled();
     expect(screen.queryByLabelText(/NAMA SUPPLIER BARU/)).toBeNull();
   });
   test("supplier creators can create inline without issuing a supplier read query", () => {
     setup(["supplier:create"], <SupplierFormSection name="paired_rm_suppliers" label="Suppliers" />);
     fireEvent.click(screen.getByRole("button", { name: "Supplier baru" }));
     expect(screen.getByLabelText(/NAMA SUPPLIER BARU/)).toBeTruthy();
-    expect(useSupplierQuery).not.toHaveBeenCalled();
+    expect(useReadableSupplierOptions).not.toHaveBeenCalled();
   });
   test("preferred supplier is selected exclusively using radios", async () => {
     setup(["supplier:create"], <SupplierFormSection name="paired_rm_suppliers" label="Suppliers" />);

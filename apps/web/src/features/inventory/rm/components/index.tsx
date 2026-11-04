@@ -34,7 +34,7 @@ import {
 } from "../use.rm";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
-import { useRMSupplierOptions } from "../use.rm-supplier-options";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { useRMSheetSync } from "../sheet/use.sheet";
 import { RMColumns } from "./table/columns";
 import { RMSheetSyncDrawer } from "./rm-sheet-sync-drawer";
@@ -76,7 +76,7 @@ export function RMList() {
 
     const { options: unitOptions } = useUnitSelector();
     const { options: categoryOptions } = useRMCategorySelector();
-    const { options: readableSuppliers } = useRMSupplierOptions();
+    const { suppliers: readableSuppliers } = useReadableSupplierOptions();
     const supplierOptions = useMemo(
         () => readableSuppliers.map((s) => ({ value: s.slug, label: s.name })),
         [readableSuppliers],
