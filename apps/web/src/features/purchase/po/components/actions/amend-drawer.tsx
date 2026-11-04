@@ -43,7 +43,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     const { rates, isLoading: ratesLoading } = useExchangeRates();
     const {
         source, initial, state, patch, changeCurrency, updateTerms, reset, currencyChanged, rateChanged, rateUnavailable, masterRate,
-        before, after, supplierPayableChanged, termSummary, pricesMissing, categoriesMissing, hasPaid, newTermDueDate, syncDisabledReason,
+        before, after, supplierPayableChanged, termSummary, pricesMissing, qtyErrors, categoriesMissing, hasPaid, newTermDueDate, syncDisabledReason,
     } = useAmendDrawerState({ open, po, rates });
     const knownCategories = useMemo(() => (source.charges ?? []).map((charge) => ({ slug: charge.category.slug, name: charge.category.name, treatment: charge.treatment, billed_by: charge.billed_by })), [source.charges]);
     const picker = useChargeCategorySelector({ extraOptions: knownCategories });
@@ -82,6 +82,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         form.clearErrors();
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Alasan amend wajib diisi" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
+        if (qtyErrors.some((error) => error !== null)) return setFormError("Periksa qty item");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
         if (rateUnavailable) return setFormError(`Kurs ${state.currency} wajib diisi`);
         if (termSummary.error) return setFormError(termSummary.error);

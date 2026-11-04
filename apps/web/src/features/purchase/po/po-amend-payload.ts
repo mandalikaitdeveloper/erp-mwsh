@@ -13,7 +13,8 @@ export type AmendSnapshot = {
     // Negotiated rate; undefined lets a currency change take the master rate by snapshot id.
     exchangeRate?: number;
     exchangeRateHistoryId: string | null;
-    items: Array<{ slug: string; unitPrice: number; syncMasterPrice: boolean }>;
+    // orderedQty: new line quantity (hotfix 2026-11-04); undefined keeps the stored quantity.
+    items: Array<{ slug: string; unitPrice: number; orderedQty?: number; syncMasterPrice: boolean }>;
     charges: AmendCharge[];
     terms: Array<{ slug?: string; amount: number; due_date: string }>;
     // "Tanpa biaya tambahan" and "Non-PPN" (BR14). Optional so an older caller sends none.
@@ -45,12 +46,21 @@ export function buildPurchaseOrderAmendPayload(input: {
     } else if (current.currency !== "IDR" && current.exchangeRate !== undefined && current.exchangeRate !== initial.exchangeRate) {
         payload.exchange_rate = current.exchangeRate;
     }
-    const initialPrice = new Map(initial.items.map((item) => [item.slug, item.unitPrice]));
+    const initialBySlug = new Map(initial.items.map((item) => [item.slug, item]));
     // sync_master_price only travels with a real price change (amend changes the PO, not master data alone).
-    const items = current.items.filter((item) => currencyChanged || initialPrice.get(item.slug) !== item.unitPrice);
-    if (items.length > 0) {
-        payload.items = items.map((item) => ({ item_slug: item.slug, unit_price: item.unitPrice, ...(item.syncMasterPrice ? { sync_master_price: true } : {}) }));
-    }
+    const items = current.items.flatMap((item) => {
+        const before = initialBySlug.get(item.slug);
+        const priceChanged = currencyChanged || before?.unitPrice !== item.unitPrice;
+        const qtyChanged = item.orderedQty !== undefined && before?.orderedQty !== item.orderedQty;
+        if (!priceChanged && !qtyChanged) return [];
+        return [{
+            item_slug: item.slug,
+            ...(priceChanged ? { unit_price: item.unitPrice } : {}),
+            ...(qtyChanged ? { ordered_qty: item.orderedQty } : {}),
+            ...(priceChanged && item.syncMasterPrice ? { sync_master_price: true } : {}),
+        }];
+    });
+    if (items.length > 0) payload.items = items;
     if (currencyChanged || chargeKey(initial.charges) !== chargeKey(current.charges)) {
         payload.charges = current.charges.map((charge) => ({
             label: charge.label.trim(), charge_type: charge.charge_type, category_slug: charge.category_slug,

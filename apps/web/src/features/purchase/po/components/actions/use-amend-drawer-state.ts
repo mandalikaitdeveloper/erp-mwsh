@@ -3,13 +3,18 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@/features/master/exchange-rate/exchange-rate.schema";
 import { calculateAmendTotals, rebalanceAmendTerms, rescaleAmendTerms, summarizeAmendTerms, type AmendTermRow } from "../../po-amend-calc";
-import { amendStateFromDetail, chargesFromState, type AmendState } from "./amend-form";
+import { amendQtyError, amendStateFromDetail, chargesFromState, type AmendLine, type AmendState } from "./amend-form";
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 // Local calendar day (Jakarta users), not the UTC day that toISOString() would give before 07:00 WIB.
 const today = (): string => {
     const now = new Date();
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+// Effective quantity of a line after the typed ordered quantity (hotfix 2026-11-04); an invalid text keeps the stored one.
+const lineEffectiveQty = (line: AmendLine): number => {
+    const typed = Number(line.qty);
+    return line.qty.trim() !== "" && Number.isFinite(typed) && typed > 0 ? typed - line.cancelledQty : line.effectiveQty;
 };
 const masterRateFor = (rates: ResponseExchangeRateDTO | undefined, currency: SupplierCurrencyDTO): number | undefined =>
     currency === "IDR" ? 1 : rates?.rates[currency];
@@ -37,7 +42,7 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
     const rateUnavailable = rate === undefined;
     const rateChanged = currencyChanged || rate !== source.exchange_rate;
     const before = calculateAmendTotals(initial.lines.map((l) => ({ effectiveQty: l.effectiveQty, unitPrice: l.initialPrice })), chargesFromState(initial.charges), source.exchange_rate);
-    const after = calculateAmendTotals(state.lines.map((l) => ({ effectiveQty: l.effectiveQty, unitPrice: Number(l.price) || 0 })), chargesFromState(state.charges), typeof rate === "number" ? rate : 0);
+    const after = calculateAmendTotals(state.lines.map((l) => ({ effectiveQty: lineEffectiveQty(l), unitPrice: Number(l.price) || 0 })), chargesFromState(state.charges), typeof rate === "number" ? rate : 0);
 
     // Totals move → rebalance through the last unlocked term; right after a currency switch the original shares are rescaled.
     const initialTerms = initial.terms;
@@ -92,6 +97,7 @@ export function useAmendDrawerState({ open, po, rates }: { open: boolean; po: Re
         termSummary: summarizeAmendTerms(state.terms, after.supplierPayable),
         categoriesMissing: state.charges.some((charge) => charge.category_slug === ""),
         pricesMissing: state.lines.some((line) => line.price.trim() === "" || !Number.isFinite(Number(line.price))),
+        qtyErrors: state.lines.map((line) => amendQtyError(line.qty, line.minQty)),
         hasPaid: initial.terms.some((term) => term.locked),
         newTermDueDate: () => state.expectedDeliveryDate || today(),
         syncDisabledReason: supplierCurrency === undefined ? "Mata uang supplier tidak diketahui"

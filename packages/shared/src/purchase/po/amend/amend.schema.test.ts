@@ -24,11 +24,12 @@ describe("RequestPurchaseOrderAmendSchema", () => {
     expect(parsed.error?.issues[0]?.message).toBe("Minimal satu perubahan wajib diisi");
   });
 
-  test("rejects unknown fields such as qty, notes and supplier", () => {
+  // Hotfix 2026-11-04: ordered_qty is now an amend field; other line fields stay unknown.
+  test("rejects unknown fields such as notes, supplier, and a line manual_qty", () => {
     for (const extra of [{ notes: "x" }, { supplier_slug: "s" }]) {
       expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, expected_delivery_date: null, ...extra }).success).toBe(false);
     }
-    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-1", unit_price: 1, ordered_qty: 5 }] }).success).toBe(false);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-1", unit_price: 1, manual_qty: 5 }] }).success).toBe(false);
   });
 
   test("rejects an empty items array", () => {
@@ -94,5 +95,31 @@ describe("wo-single-approval: amend flags (BR14, AC33 schema part)", () => {
 
   test("rejects a non-boolean flag", () => {
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, vat_exempt: "true" }).success).toBe(false);
+  });
+});
+
+// Hotfix 2026-11-04: an open PO line can change its ordered quantity.
+describe("amend ordered_qty", () => {
+  test("accepts a quantity-only line", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-a", ordered_qty: 12 }] }).success).toBe(true);
+  });
+
+  test("accepts quantity and price together", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-a", ordered_qty: 12, unit_price: 900 }] }).success).toBe(true);
+  });
+
+  test("rejects a line with neither price nor quantity", () => {
+    const result = RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-a" }] });
+    expect(result.error?.issues[0]?.message).toBe("Harga atau qty baru wajib diisi");
+  });
+
+  test("rejects sync_master_price without a price", () => {
+    const result = RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-a", ordered_qty: 12, sync_master_price: true }] });
+    expect(result.error?.issues[0]?.path).toEqual(["items", 0, "sync_master_price"]);
+  });
+
+  test("rejects a zero or negative quantity", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-a", ordered_qty: 0 }] }).success).toBe(false);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-a", ordered_qty: -1 }] }).success).toBe(false);
   });
 });

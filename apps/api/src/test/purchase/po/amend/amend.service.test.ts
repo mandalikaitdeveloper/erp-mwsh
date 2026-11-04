@@ -7,6 +7,7 @@ import { cancelPurchaseOrder, createDraft } from "../../../../modules/applicatio
 import { payPurchaseOrderPaymentTerm } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { seedLegacyReceipt } from "../../receipt/receipt.fixtures.js";
 
 const ACTOR = "po-amend@test.local";
 const RM_ID = "rm-po-amend-001";
@@ -24,12 +25,20 @@ async function cleanup() {
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
+        const receipts = await prisma.purchaseReceipt.findMany({ where: { po: { supplier_id: supplierId } }, select: { id: true, items: { select: { stock_movement_id: true } } } });
+        await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receipts.map((row) => row.id) } } });
+        await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receipts.map((row) => row.id) } } });
+        await prisma.stockMovement.deleteMany({ where: { id: { in: receipts.flatMap((row) => row.items.flatMap((item) => item.stock_movement_id === null ? [] : [item.stock_movement_id])) } } });
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
         await prisma.supplierMaterial.deleteMany({ where: { supplier_id: supplierId } });
         await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
     }
+    await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: [RM_ID, RM2_ID] } } });
+    if (warehouseId) await prisma.rMStock.deleteMany({ where: { location_id: warehouseId } });
     await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
     if (warehouseId) { await prisma.warehouse.deleteMany({ where: { id: warehouseId } }); warehouseId = ""; }
     if (snapshotIds.length) { await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: snapshotIds.splice(0) } } }); }
@@ -566,5 +575,115 @@ describe("amendPurchaseOrder — term documents", () => {
         });
         expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { term_slug: po.terms[1]!.slug, deleted_at: null } })).toBe(1);
         expect(await prisma.purchaseOrderPaymentTerm.count({ where: { slug: po.terms[1]!.slug } })).toBe(1);
+    });
+});
+
+// Hotfix 2026-11-04 (user decision): an open PO (ORDERED, PARTIALLY_RECEIVED) can change a line quantity.
+describe("amendPurchaseOrder — ordered quantity", () => {
+    const receive = async (slug: string, qty: number) => {
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true, items: { select: { id: true, rm_id: true }, orderBy: { rm_id: "asc" } } } });
+        await seedLegacyReceipt({ po_id: po.id, po_item_ids: [po.items[0]!.id], rm_ids: [po.items[0]!.rm_id], warehouse_id: warehouseId }, [{ item_index: 0, qty }], { actor: ACTOR });
+        return (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).version;
+    };
+
+    test("raises a manual line quantity and recomputes line, charges, totals, and terms", async () => {
+        const po = await ordered({ charges: [{ label: "PPN", charge_type: "PERCENT", percent_value: 10, category_slug: LEGACY_CHARGE_CATEGORY_SLUG }], terms: [{ percent_of_total: 100, due_date: due("2026-12-01") }] });
+        const { data, activity } = await amend(po.slug, {
+            expected_version: po.version, reason: "Supplier tambah qty",
+            items: [{ item_slug: po.items[0]!.slug, ordered_qty: 12 }],
+            payment_terms: [{ slug: po.terms[0]!.slug, amount: 1, due_date: "2026-12-01" }],
+        });
+        // subtotal 12*1000 + 5*2000 = 22000; PPN 10% = 2200; total 24200
+        expect(data).toMatchObject({ subtotal_amount: 22000, total_amount: 24200, status: "ORDERED" });
+        expect(activity).toContain("qty 1 item");
+        const item = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.items[0]!.id } });
+        expect([item.ordered_qty.toFixed(2), item.manual_qty.toFixed(2), item.line_total?.toFixed(2)]).toEqual(["12.00", "12.00", "12000.00"]);
+        const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: po.slug } } });
+        expect(terms.map((t) => t.amount.toFixed(2))).toEqual(["24200.00"]);
+        const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
+        expect(audit.before).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, ordered_qty: 10, unit_price: 1000 }] });
+        expect(audit.after).toMatchObject({ items: [{ item_slug: po.items[0]!.slug, ordered_qty: 12, unit_price: 1000 }] });
+    });
+
+    test("changes quantity and price of one line in one amend", async () => {
+        const po = await ordered();
+        const { data } = await amend(po.slug, { expected_version: po.version, reason: "Nego", items: [{ item_slug: po.items[0]!.slug, ordered_qty: 8, unit_price: 1100 }] });
+        // 8*1100 + 5*2000 = 18800
+        expect(data.subtotal_amount).toBe(18800);
+    });
+
+    test("refuses a quantity below the received quantity; equal to it closes the line", async () => {
+        const po = await ordered();
+        const version = await receive(po.slug, 6);
+
+        await expect(amend(po.slug, { expected_version: version, reason: "Kurangi", items: [{ item_slug: po.items[0]!.slug, ordered_qty: 5 }] }))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "ordered_qty"] }] });
+
+        const { data } = await amend(po.slug, { expected_version: version, reason: "Tutup sisa", items: [{ item_slug: po.items[0]!.slug, ordered_qty: 6 }] });
+        expect(data.items?.find((item) => item.slug === po.items[0]!.slug)).toMatchObject({ ordered_qty: 6, open_qty: 0 });
+        expect(data.status).toBe("PARTIALLY_RECEIVED");
+    });
+
+    test("a cut to the received quantity on one line keeps the PO open while another line is open", async () => {
+        const po = await ordered();
+        const version = await receive(po.slug, 4);
+        const { data } = await amend(po.slug, { expected_version: version, reason: "Selesai", items: [
+            { item_slug: po.items[0]!.slug, ordered_qty: 4 },
+        ] });
+        expect(data.status).toBe("PARTIALLY_RECEIVED");
+        // The second line has no receipt; it stays open, so the PO is not RECEIVED yet.
+        expect(data.items?.find((item) => item.slug === po.items[1]!.slug)?.open_qty).toBe(5);
+    });
+
+    test("refuses a quantity below the cancelled quantity", async () => {
+        const po = await ordered();
+        const cancelled = await cancelPurchaseOrder(po.slug, { expected_version: po.version, reason: "Batal 3", cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 3, manual_cancel_qty: 3, allocation_cancellations: [] }] }, system, ACTOR);
+        await expect(amend(po.slug, { expected_version: cancelled.version, reason: "Kurangi", items: [{ item_slug: po.items[0]!.slug, ordered_qty: 2 }] }))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "ordered_qty"] }] });
+    });
+
+    test("a WO line lowers manual quantity first, then its PO allocations from the newest WO; the Work Order itself is unchanged", async () => {
+        const woA = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 9, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        const draft = await createDraft({
+            supplier_slug: "po-amend-supplier", po_date: poDate,
+            items: [{ rm_slug: RM_ID, ordered_qty: 12, manual_qty: 2, manual_reason: "Extra", unit_price: 1000, allocations: [
+                { work_order_id: woA.id, allocated_qty: 6 }, { work_order_id: woB.id, allocated_qty: 4 },
+            ] }],
+        }, system, undefined, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
+        const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+        const itemSlug = approved.items![0]!.slug;
+
+        // 12 → 7 (cut 5): manual 2 → 0, then the newest WO (B) 4 → 1. WO A keeps 6.
+        const { data } = await amend(draft.slug, { expected_version: approved.version, reason: "Kurangi", items: [{ item_slug: itemSlug, ordered_qty: 7 }] });
+
+        const item = data.items![0]!;
+        expect([item.ordered_qty, item.manual_qty]).toEqual([7, 0]);
+        expect(item.allocations.map((row) => [row.work_order_id, row.allocated_qty]).sort()).toEqual([[woA.id, 6], [woB.id, 1]].sort());
+        const workOrders = await prisma.rMWorkOrder.findMany({ where: { id: { in: [woA.id, woB.id] } }, orderBy: { id: "asc" } });
+        expect(workOrders.map((wo) => wo.quantity.toFixed(2))).toEqual(["100.00", "100.00"]);
+
+        // A raise goes to the manual quantity; allocations stay.
+        const raised = await amend(draft.slug, { expected_version: data.version, reason: "Tambah", items: [{ item_slug: itemSlug, ordered_qty: 9 }] });
+        expect([raised.data.items![0]!.ordered_qty, raised.data.items![0]!.manual_qty]).toEqual([9, 2]);
+    });
+
+    test("refuses a quantity change on a DRAFT and a CANCELLED PO", async () => {
+        const draft = await createDraft({ supplier_slug: "po-amend-supplier", po_date: poDate, items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }] }, system, undefined, ACTOR);
+        await expect(amend(draft.slug, { expected_version: draft.version, reason: "x", items: [{ item_slug: draft.items![0]!.slug, ordered_qty: 3 }] }))
+            .rejects.toMatchObject({ statusCode: 422 });
+    });
+
+    test("a cut that leaves no effective quantity on the whole PO is refused; cancel is the path for that", async () => {
+        const po = await ordered();
+        const cancelled = await cancelPurchaseOrder(po.slug, { expected_version: po.version, reason: "Batal sebagian", cancellations: [
+            { item_slug: po.items[0]!.slug, cancel_qty: 3, manual_cancel_qty: 3, allocation_cancellations: [] },
+            { item_slug: po.items[1]!.slug, cancel_qty: 5, manual_cancel_qty: 5, allocation_cancellations: [] },
+        ] }, system, ACTOR);
+        await expect(amend(po.slug, { expected_version: cancelled.version, reason: "Nol", items: [{ item_slug: po.items[0]!.slug, ordered_qty: 3 }] }))
+            .rejects.toMatchObject({ statusCode: 422, message: "Qty baru membatalkan seluruh PO; gunakan Batalkan Sisa PO" });
+        expect((await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: po.items[0]!.id } })).ordered_qty.toFixed(2)).toBe("10.00");
     });
 });
