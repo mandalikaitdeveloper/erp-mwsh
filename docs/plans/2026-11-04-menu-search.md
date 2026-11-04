@@ -211,6 +211,7 @@ Stop before push. Do not create a PR, issue, or milestone.
 - Detected CLIs: Claude Code 2.1.310; Codex CLI 0.164.0; AGY 1.4.12; OpenCode 1.18.31.
 - Browser/E2E authorization: requested on 2026-11-04 after T4 behavior tests passed; response pending. No application browser check has run.
 - User plan approval: approved on 2026-11-04; user replied "oke continue" after the approval request.
+- Current checkpoint: frontend security PASS; waiting for user approval before independent CODE review. Browser authorization remains pending.
 
 ## Ledger
 
@@ -231,3 +232,5 @@ Stop before push. Do not create a PR, issue, or milestone.
 | Build | T3 | Codex | `7cb0b66b` → this commit | Menu search UI suite; typecheck | 0 | 10 behavior tests passed with real Dialog and Command primitives. Covers keyboard selection, focus, revocation, redirects, context, and no intent preloading. Labels fixed after accessibility assertions failed; L075 records the guard. Logs: `/tmp/menu-search/t3-{red,green,types}.log`. |
 | Build | T4 | Codex | `8607ddbb` → this commit | Keyboard logic; layout UI; typecheck | 0 | RED before extraction and shortcut wiring; GREEN with 5 keyboard tests and 47 layout tests. Ctrl+B and editing behavior remain covered. Visual checks await separate browser authorization. No new incident lesson. Logs: `/tmp/menu-search/t4-{keyboard-red,keyboard-green,ui-red,ui-green,types}.log`. |
 | Documentation | T5 | Codex | `82d8ff70` → this commit | Local Markdown link check; `git diff --check` | 0 | Added cross-cutting navigation documentation and AC1–9 UIT mapping. Five local links resolve. Browser evidence, CODE review, and final gates remain pending. No new incident lesson. |
+| Security | Frontend checkpoint | Codex | `086df486` → this commit | `frontend-security-review`; `bun run check:security` | 0 | No findings. `security-quality: PASS (29 changed files, 1 security scope(s))`. Evidence: `docs/reviews/2026-11-04-menu-search-fe-security.md`. Awaiting user go-ahead before CODE review. |
+| Execution close-out | Lessons and worktree | Codex | Security checkpoint | `lessons.ts check`; `git diff --check` | 0 | Lessons L073, L074, and L075 cover review, runtime, and accessible-label incidents. Initial test-fixture corrections followed the existing schema and ungated menu metadata; no new rule was needed. No push or PR. |

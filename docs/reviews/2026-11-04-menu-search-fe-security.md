@@ -1,0 +1,75 @@
+# Frontend security evidence — menu search
+
+Skill: frontend-security-review
+Scope: apps/web/src/components/layout, apps/web/src/lib/keyboard.ts, apps/web/src/app/(application)/route.tsx
+Findings: none
+Remediation: not needed
+Re-review: Manual checklist completed against 086df486. `bun run check:security` exited 0: `security-quality: PASS (29 changed files, 1 security scope(s))`.
+Status: PASS
+
+Reviewer: Codex, building session; this is the security gate, not the independent CODE review.
+Compared production changes with execution base `43c2b9ee`.
+Reviewed 11 changed production files and their existing permission, settings-query, and destination dependencies.
+
+## Entry points
+
+| Entry | Chain and authorization |
+|---|---|
+| Topbar search and Ctrl/Cmd+K | `MenuSearch` → `useNavigation` → existing permission and query hooks |
+| Sidebar links | `SidebarNav` → `useNavigation`; `navigationTarget` preserves existing destination helpers |
+| Account dropdown links | `AccountMenuItems` → shared account metadata → `Can` with the existing system read keys |
+| Forecast settings read | `useGlobalSettings` → settings queries/service → `GET /forecast/settings`; backend requires forecast or RM read |
+| Purchase settings read | `usePurchaseSettings` → PO queries/service → `GET /purchase/po/settings`; backend requires a purchase category read key |
+| Approval count read | `usePendingApprovalCount` → PO queries/service → `GET /purchase/po/approvals`; backend requires a purchase approval key |
+| Application shell | Existing authenticated bootstrap is unchanged; only the editable-target helper moved |
+
+The API paths above use the existing `apiFetch` application prefix.
+No new endpoint, destination guard, permission key, mutation, or service call was added.
+
+## Checked, no issue
+
+- FS01: Search receives the same filtered tree as the sidebar, including ancestor permissions and `allOf` constraints.
+- FS01: Account settings retain the existing permission array; own-profile links keep their existing self-service behavior.
+- FS01: Bypasses remain in the existing permission hook and auth atoms.
+- FS01: Permission changes remove visible results; selection resolves against current results.
+- FS02, FA07: No token persistence, server store write, session bootstrap change, or auth cache was added.
+- FA02, FD03: Existing query hooks retain permission-based enablement and the existing service transport.
+- FA06: Query observers remain mounted while search is closed; query text does not control their inputs.
+- FS03: React renders labels as text; query text never becomes markup or executable code.
+- FS04: Selection resolves static catalog metadata; query text cannot supply a URL.
+- FS04: The shared adapter rejects absent, absolute, and protocol-relative destinations.
+- FS05, FS06: No environment variable, secret, console output, stack rendering, or error transport changed.
+- FS09–FS11: Search performs no mutation and stores no personal data in its URL or storage.
+- FU05: Real primitive tests cover accessible names, focus restoration, keyboard selection, and blocked shortcut contexts.
+- Dependencies: Manifests and lockfile are unchanged; dependency audit is not applicable.
+
+## Coverage (owasp.md)
+
+- Idempotency: n/a; no write action or submission was added.
+- Race conditions: not found; revoked results disappear before selection, and tests reject stale Enter selections.
+- N+1: not found; no per-result API call exists, and command items cannot trigger router intent preloading.
+- A01 Access control / API1 / API5 / API7: not found; shared visibility and existing backend read permissions were checked. Tenant isolation is n/a (S09).
+- A02 Misconfiguration / API8: n/a; configuration and headers are unchanged. The existing frontend CSP gap is outside this change.
+- A03 Supply chain: n/a; no dependency changed, and setup used the frozen lockfile.
+- A04 Cryptography: n/a; no secret, credential, cookie, or cryptographic operation changed.
+- A05 Injection: not found; user text is matched locally and never rendered as HTML or used as a target.
+- A06 Insecure design / API6: not found; abuse cases cover hidden menus, revoked permissions, arbitrary text, and passive result exploration.
+- A07 Authentication / API2: n/a; authenticated bootstrap and refresh behavior are unchanged.
+- A08 Data integrity: n/a; no writes, queues, callbacks, or activity-log behavior changed.
+- A09 Logging and alerting: n/a; no logs, secrets, or alerts were added or changed.
+- A10 Exceptional conditions: not found; empty results cannot navigate, and unavailable settings retain existing sidebar defaults.
+- API3 Object properties: n/a; no request body or response contract changed.
+- API4 Resource consumption: not found; matching uses a finite local catalog without per-query network requests.
+- API9 Inventory: n/a; no endpoint or API version changed.
+- API10 Third-party APIs: n/a; no external integration or outbound request was added.
+
+## Evidence and limits
+
+- T1 layout logic and master-unit RBAC: 188 passed; existing layout UI: 24 passed.
+- T2 layout logic: 200 passed, including permission filtering, aliases, and distinct targets.
+- T4 layout UI: 47 passed; keyboard logic: 5 passed; TypeScript check: exit 0.
+- Component tests use mocked router and feature-query boundaries with real UI primitives.
+- Browser layout and authenticated destination loading remain unverified; browser authorization is pending.
+- Independent CODE review and final broad gates remain pending.
+
+Inline checkpoint: wait for the user's go-ahead before CODE review, as required by the approved execution mode.

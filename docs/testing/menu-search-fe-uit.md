@@ -20,6 +20,7 @@ They do not establish browser layout or authenticated destination loading.
 | T4 keyboard helper | 5 passed | `/tmp/menu-search/t4-keyboard-green.log` |
 | T4 complete layout UI suite | 47 passed | `/tmp/menu-search/t4-ui-green.log` |
 | T4 TypeScript check | Exit 0 | `/tmp/menu-search/t4-types.log` |
+| Frontend security review and scan | PASS; no findings | [Security evidence](../reviews/2026-11-04-menu-search-fe-security.md) |
 
 The plan ledger records the earlier RED runs and the pre-change baseline.
 Temporary logs are local evidence; test sources and this report are committed.
