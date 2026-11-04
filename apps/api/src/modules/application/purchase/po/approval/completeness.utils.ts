@@ -34,7 +34,10 @@ const hasText = (value: string | null): boolean => value !== null && value.trim(
 
 // Hotfix 2026-11-04 (user decision): these keys are temporarily optional at submit and approve.
 // The checks stay in place; remove a key from this set to require it again.
-const TEMPORARILY_OPTIONAL_KEYS: ReadonlySet<string> = new Set(["expected_delivery_date", "payment_terms", "charges", "vat"]);
+// A warehouse in trash or without a destination kind stays listed; only an unset warehouse is optional.
+const TEMPORARILY_OPTIONAL_KEYS: ReadonlySet<string> = new Set([
+    "expected_delivery_date", "payment_terms", "charges", "vat", "destination_warehouse", "manual_reason", "override_reason",
+]);
 const required = (key: string): boolean => !TEMPORARILY_OPTIONAL_KEYS.has(key);
 
 /** Returns the missing field keys, in a fixed order; an empty list means the PO is complete. */
@@ -44,16 +47,16 @@ export function findMissingFields(input: CompletenessInput): string[] {
     if (input.items.length === 0 || input.items.some((item) => item.orderedQty.lte(0) || item.unitPrice.lte(0))) missing.push("items");
     for (const item of input.items) {
         if (!item.rmActive) missing.push(`items[${item.slug}].rm`);
-        if (item.woOpenQty !== null && !item.orderedQty.equals(item.woOpenQty) && !hasText(item.manualReason)) {
+        if (item.woOpenQty !== null && !item.orderedQty.equals(item.woOpenQty) && !hasText(item.manualReason) && required("manual_reason")) {
             missing.push(`items[${item.slug}].manual_reason`);
         }
-        if ((item.masterPrice === undefined || !item.unitPrice.equals(item.masterPrice)) && !hasText(item.overrideReason)) {
+        if ((item.masterPrice === undefined || !item.unitPrice.equals(item.masterPrice)) && !hasText(item.overrideReason) && required("override_reason")) {
             missing.push(`items[${item.slug}].override_reason`);
         }
     }
     // Same bounds as assertPurchaseExchangeRate; a missing master snapshot is not a gap.
     if (input.exchangeRate.lte(0) || input.exchangeRate.gt(1_000_000)) missing.push("exchange_rate");
-    if (input.destinationWarehouse !== "OK") missing.push("destination_warehouse");
+    if (input.destinationWarehouse === "INVALID" || (input.destinationWarehouse === "MISSING" && required("destination_warehouse"))) missing.push("destination_warehouse");
     if (input.expectedDeliveryDate === null && required("expected_delivery_date")) missing.push("expected_delivery_date");
     const termsTotal = input.termAmounts.reduce((sum, amount) => sum.plus(amount), new Prisma.Decimal(0));
     // Terms that are given must still equal the supplier payable, also while terms are optional.

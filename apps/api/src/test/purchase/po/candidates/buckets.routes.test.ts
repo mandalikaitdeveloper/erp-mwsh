@@ -439,7 +439,8 @@ describe("fragrance candidate scoped workflow", () => {
       headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
       body: JSON.stringify({ ...(await workOrderFields(fragranceRm)), ...body(fragranceSupplier) }),
     });
-    expect(response.status).toBe(422);
+    // Hotfix 2026-11-04: the mixed line no longer fails on a missing override_reason; authorization still passes.
+    expect(response.status).toBe(201);
   });
 });
 beforeEach(async () => {

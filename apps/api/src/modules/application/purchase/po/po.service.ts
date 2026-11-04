@@ -975,20 +975,9 @@ function validateDraftItems(
                 }],
             );
         }
-        const defaultPrice = ctx.currencyMismatch ? undefined : supplierMaterial?.unitPrice;
         const unitPrice = new Prisma.Decimal(item.unit_price);
-        if (
-            (defaultPrice === undefined || !unitPrice.equals(defaultPrice)) &&
-            !item.override_reason
-        ) {
-            throw new ValidationError(
-                `Perubahan harga pada ${item.rm_slug} wajib disertai alasan`,
-                [{
-                    path: ["items", index, "override_reason"],
-                    message: "Alasan override harga wajib diisi",
-                }],
-            );
-        }
+        // Hotfix 2026-11-04 (user decision): a price that differs from the master price no longer needs
+        // `override_reason` at draft save. The submit gate keeps the check behind TEMPORARILY_OPTIONAL_KEYS.
 
         for (const allocation of item.allocations ?? []) {
             const info = workOrderInfos.get(allocation.work_order_id);

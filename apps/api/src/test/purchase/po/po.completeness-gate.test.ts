@@ -85,7 +85,7 @@ describe("completeness gate at submit", () => {
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).status).toBe("DRAFT");
     });
 
-    test("AC27: inactive supplier and missing warehouse come back in one 422; no term is not listed", async () => {
+    test("AC27: an inactive supplier is listed; a missing warehouse and no term are not", async () => {
         const draft = await draftOf([woLine(100)], false);
         await completeDraftForGate(draft.slug);
         await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug: draft.slug } } });
@@ -93,10 +93,11 @@ describe("completeness gate at submit", () => {
 
         const missing = await missingOf(submit(draft.slug));
 
-        expect(missing).toEqual(["supplier", "destination_warehouse"]);
+        expect(missing).toEqual(["supplier"]);
     });
 
-    test("AC7 / AB4: 120 or 80 against an open WO of 100 needs manual_reason; the draft itself saves", async () => {
+    // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
+    test("AC7 / AB4: 120 or 80 against an open WO of 100 without manual_reason passes the gate", async () => {
         for (const line of [() => woLine(100, 20), () => woLine(80)]) {
             const draft = await draftOf([line()]);
             await completeDraftForGate(draft.slug);
@@ -104,7 +105,8 @@ describe("completeness gate at submit", () => {
             await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { manual_reason: null } });
             const slug = (await detail(draft.slug, system)).items?.[0]?.slug;
 
-            expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].manual_reason`]);
+            expect(slug).toBeDefined();
+            expect((await submit(draft.slug)).status).toBe("PENDING_APPROVAL");
             await cleanup();
             await prisma.supplier.create({ data: { code: `GT${RUN}`, slug: `gt-${RUN}`, name: `GT ${RUN}`, source: "LOCAL", currency: "IDR" } }).then(async (supplier) => {
                 supplierId = supplier.id;
@@ -172,7 +174,8 @@ describe("completeness gate at submit", () => {
 });
 
 describe("item keys and the route (AC35, AB3)", () => {
-    test("AC35: only the line without a reason is named, by its slug", async () => {
+    // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
+    test("AC35: only the line with a zero price is named, by its slug", async () => {
         const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_B, month: 8, year: 2026, quantity: 50, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
         const draft = await draftOf([
             woLine(80),
@@ -181,13 +184,15 @@ describe("item keys and the route (AC35, AB3)", () => {
         await completeDraftForGate(draft.slug);
         const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, select: { slug: true, rm_id: true } });
         const lineA = items.find((item) => item.rm_id === RM_A);
-        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug }, rm_id: RM_A }, data: { manual_reason: null } });
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug }, rm_id: RM_A }, data: { manual_reason: null, unit_price: 0 } });
 
-        expect(await missingOf(submit(draft.slug))).toEqual([`items[${lineA?.slug}].manual_reason`]);
+        expect(lineA).toBeDefined();
+        expect(await missingOf(submit(draft.slug))).toEqual(["items"]);
     });
 
     test("AB3: POST /submit on an incomplete draft returns 422 PO_INCOMPLETE through the route", async () => {
         const draft = await draftOf([woLine(100)], false);
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { unit_price: 0 } });
         const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, email: "admin@test.local", role: "admin", is_system: true, perms: [] });
 
         const response = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {

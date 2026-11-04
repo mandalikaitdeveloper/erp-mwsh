@@ -152,7 +152,7 @@ describe("POST /:slug/submit (AC20)", () => {
 
     test("422 PO_INCOMPLETE for an incomplete draft", async () => {
         const slug = await draft(false);
-        await prisma.purchaseOrder.update({ where: { slug }, data: { destination_warehouse_id: null } });
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug } }, data: { unit_price: 0 } });
         const res = await post(orderToken, slug, "submit", keyed(1));
 
         expect(res.status).toBe(422);
@@ -208,14 +208,14 @@ describe("POST /:slug/submit (AC20)", () => {
         expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR" });
     });
 
-    test("422 VALIDATION_ERROR for a PO date in a closed month", async () => {
+    // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
+    test("200 for a PO date in a closed month", async () => {
         const slug = await draft();
         await prisma.purchaseOrder.update({ where: { slug }, data: { po_date: new Date(Date.now() - 40 * 86_400_000) } });
 
         const res = await post(orderToken, slug, "submit", keyed(1));
 
-        expect(res.status).toBe(422);
-        expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+        expect(res.status).toBe(200);
     });
 
     test("422 PO_FG_DESTINATION_ITEM for an RM without an FG pair to an FG warehouse", async () => {

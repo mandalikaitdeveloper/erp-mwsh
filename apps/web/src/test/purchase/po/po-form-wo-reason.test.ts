@@ -24,7 +24,8 @@ describe("WO line reasons (BR6)", () => {
         expect(result.success).toBe(true);
     });
 
-    it("a price override still needs the override reason", () => {
-        expect(overrideIssue(line({ unit_price: "1200" }))?.message).toBe("Alasan override harga wajib diisi");
+    // Hotfix 2026-11-04 (user decision): override_reason and the destination warehouse are temporarily optional.
+    it("a price override no longer needs the override reason", () => {
+        expect(overrideIssue(line({ unit_price: "1200" }))).toBeUndefined();
     });
 });

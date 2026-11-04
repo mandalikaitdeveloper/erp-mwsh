@@ -1277,21 +1277,17 @@ describe("Purchase Order draft lifecycle", () => {
         });
     });
 
-    test("does not let selected sync bypass override reason validation", async () => {
-        await expect(createDraft({
+    // Hotfix 2026-11-04 (user decision): override_reason is temporarily optional.
+    test("selected sync without override reason saves the draft and the master price", async () => {
+        const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{
                 rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
                 unit_price: 1500, sync_master_price: true, allocations: [],
             }],
-        }, ACTOR)).rejects.toMatchObject({
-            message: expect.stringContaining("Perubahan harga"),
-            details: [{
-                path: ["items", 0, "override_reason"],
-                message: "Alasan override harga wajib diisi",
-            }],
-        });
+        }, ACTOR);
+        expect(created.items![0]).toMatchObject({ unit_price: 1500, override_reason: null });
     });
 
     test("creates a MANUAL draft at version one", async () => {
@@ -1314,6 +1310,15 @@ describe("Purchase Order draft lifecycle", () => {
 
         const replaced = await replaceDraft(created.slug, { supplier_slug: "po-svc-supplier", po_date: inMonth(-2, 15), items, expected_version: 1 }, ACTOR);
         expect(replaced).toMatchObject({ status: "DRAFT", po_date: inMonth(-2, 15) });
+    });
+
+    // Hotfix 2026-11-04: a draft line priced off the master price saves without override_reason.
+    test("saves a draft line priced off the master price without a reason", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 987654, allocations: [] }],
+        }, ACTOR);
+        expect(created.items![0]).toMatchObject({ unit_price: 987654, override_reason: null });
     });
 
     test("creates and reads a free-sample line with zero unit_price", async () => {
@@ -1564,21 +1569,18 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR)).rejects.toThrow("Work Order tidak boleh duplikat dalam satu item");
     });
 
-    test("rejects a price change without an override reason", async () => {
-        await expect(createDraft({
+    // Hotfix 2026-11-04 (user decision): override_reason is temporarily optional.
+    test("accepts a price change without an override reason", async () => {
+        const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 900, allocations: [] }],
-        }, ACTOR)).rejects.toMatchObject({
-            message: expect.stringContaining("Perubahan harga"),
-            details: [{
-                path: ["items", 0, "override_reason"],
-                message: "Alasan override harga wajib diisi",
-            }],
-        });
+        }, ACTOR);
+        expect(created.items![0]).toMatchObject({ unit_price: 900, override_reason: null });
     });
 
-    test("requires an override reason when the supplier has no catalogue price for the RM", async () => {
+    // Hotfix 2026-11-04 (user decision): override_reason is temporarily optional.
+    test("accepts a line without override reason when the supplier has no catalogue price for the RM", async () => {
         await prisma.supplierMaterial.deleteMany({
             where: { supplier_id: supplierId, raw_material_id: RM_ID },
         });
@@ -1587,7 +1589,7 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 0, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("Perubahan harga");
+        }, ACTOR)).resolves.toMatchObject({ status: "DRAFT" });
     });
 
     test("rejects concurrent over-reservation of a Work Order", async () => {
@@ -2905,10 +2907,11 @@ describe("Purchase Order draft currency", () => {
         expect(po.currency).toBe("IDR");
     });
 
-    test("honours a different currency and requires override_reason on every line", async () => {
+    // Hotfix 2026-11-04 (user decision): override_reason is temporarily optional.
+    test("honours a different currency without override_reason", async () => {
         await expect(createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] }] }, ACTOR))
-            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "override_reason"] }] });
+            .resolves.toMatchObject({ currency: "USD" });
         const po = await createDraft({ ...base(), currency: "USD", exchange_rate: 16000, exchange_rate_date: inMonth(0, 10),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0.07, override_reason: "Harga USD", allocations: [] }] }, ACTOR);
         expect(po).toMatchObject({ currency: "USD", exchange_rate: 16000 });

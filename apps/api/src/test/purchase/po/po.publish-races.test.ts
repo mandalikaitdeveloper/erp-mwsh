@@ -135,7 +135,8 @@ const missingOf = (outcome: Settled<unknown> | undefined): string[] => {
 };
 
 describe("AC15: submit and approve wait on the WO lock and read the reservation after that commit", () => {
-    test("submit waits; the other PO releases 10 while it holds the WO lock; the gate sees open 80 for a line of 70", async () => {
+    // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
+    test("submit waits; the other PO releases 10 while it holds the WO lock; the PO of 70 against open 80 is submitted", async () => {
         const otherAllocation = await otherPoHolding(30);
         const slug = await gateReadyDraft(70);
         const itemSlug = (await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } }, select: { slug: true } })).slug;
@@ -145,11 +146,12 @@ describe("AC15: submit and approve wait on the WO lock and read the reservation 
             await holder.query("UPDATE po_work_order_allocations SET allocated_qty = 20 WHERE id = $1", [otherAllocation]);
         }, [{ start: () => submit(slug, 1), waitersAfter: 1 }]);
 
-        expect(missingOf(outcome)).toEqual([`items[${itemSlug}].manual_reason`]);
-        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("DRAFT");
+        expect(itemSlug).toBeDefined();
+        expect(outcome?.ok).toBe(true);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("PENDING_APPROVAL");
     });
 
-    test("approve waits; the other PO releases 10 while it holds the WO lock; the gate refuses and the PO stays pending", async () => {
+    test("approve waits; the other PO releases 10 while it holds the WO lock; the PO is approved", async () => {
         const otherAllocation = await otherPoHolding(30);
         const slug = await gateReadyDraft(70);
         const submitted = await submit(slug, 1);
@@ -160,10 +162,11 @@ describe("AC15: submit and approve wait on the WO lock and read the reservation 
             await holder.query("UPDATE po_work_order_allocations SET allocated_qty = 20 WHERE id = $1", [otherAllocation]);
         }, [{ start: () => approve(slug, submitted.version), waitersAfter: 1 }]);
 
-        expect(missingOf(outcome)).toEqual([`items[${itemSlug}].manual_reason`]);
+        expect(itemSlug).toBeDefined();
+        expect(outcome?.ok).toBe(true);
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, include: { approvals: true } });
-        expect(po.status).toBe("PENDING_APPROVAL");
-        expect(po.approvals.map((row) => row.decision)).toEqual(["PENDING"]);
+        expect(po.status).toBe("ORDERED");
+        expect(po.approvals.map((row) => row.decision)).toEqual(["APPROVED"]);
     });
 });
 
@@ -179,12 +182,14 @@ describe("AC38: the closed month at submit and approve", () => {
         expect(ordered.po_number).not.toBeNull();
     });
 
-    test("a DRAFT dated in a closed month is refused at submit with 422", async () => {
+    // Hotfix 2026-11-04 (user decision): the closed-month rule is off at submit too.
+    test("a DRAFT dated in a closed month is submitted", async () => {
         const slug = await gateReadyDraft(100);
         await prisma.purchaseOrder.update({ where: { slug }, data: { po_date: new Date(Date.now() - 40 * 86_400_000) } });
 
-        await expect(submit(slug, 1)).rejects.toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
-        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("DRAFT");
+        const submitted = await submit(slug, 1);
+
+        expect(submitted.status).not.toBe("DRAFT");
     });
 });
 

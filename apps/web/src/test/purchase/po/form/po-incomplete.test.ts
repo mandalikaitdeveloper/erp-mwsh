@@ -31,9 +31,9 @@ describe("parseIncompleteKeys", () => {
 });
 
 describe("buildSubmitChecklist (AC10)", () => {
-    test("lists the two base rows, all done when nothing is missing (hotfix 2026-11-04: four rows hidden)", () => {
+    test("lists the one base row, all done when nothing is missing (hotfix 2026-11-04: five rows hidden)", () => {
         const rows = buildSubmitChecklist([]);
-        expect(rows.map((row) => row.label)).toEqual(["Supplier dan item", "Gudang tujuan"]);
+        expect(rows.map((row) => row.label)).toEqual(["Supplier dan item"]);
         expect(rows.every((row) => row.done)).toBe(true);
     });
 
@@ -42,7 +42,6 @@ describe("buildSubmitChecklist (AC10)", () => {
         const byLabel = Object.fromEntries(rows.map((row) => [row.label, row.done]));
         expect(byLabel).toEqual({
             "Supplier dan item": false,
-            "Gudang tujuan": true,
             "Tanggal kirim": false,
             "PPN": false,
         });

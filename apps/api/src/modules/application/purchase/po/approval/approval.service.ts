@@ -11,7 +11,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, Validati
 import { canDecide, lockDecisionParties } from "../../../../../lib/rbac/approval-hierarchy.js";
 import { DIVISION_TREE, takeSharedLock } from "../../../../../lib/rbac/locks.js";
 import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms } from "../../internal/purchase-order.shared.js";
-import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, assertPoDateIsNotInClosedMonth, assertFgDestinationItems, type PublishLockState } from "../po.service.js";
+import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, assertFgDestinationItems, type PublishLockState } from "../po.service.js";
 import { findMissingFields } from "./completeness.utils.js";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../internal/purchase-order.shared.js";
@@ -129,7 +129,8 @@ export const submitPurchaseOrder = async (
             stalePurchaseOrder();
         }
 
-        assertPoDateIsNotInClosedMonth(po.po_date);
+        // Hotfix 2026-11-04 (user decision): the closed-month PO date rule is temporarily off.
+        // Call assertPoDateIsNotInClosedMonth(po.po_date) here to restore it.
         // BR16: with the PO approval off, submit publishes and needs the publish key too.
         const publishNow = !env.PURCHASE_PO_APPROVAL_ENABLED;
         if (publishNow) assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "publish");
