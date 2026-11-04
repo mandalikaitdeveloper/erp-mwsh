@@ -1,0 +1,209 @@
+# Plan: menu search
+
+Date: 2026-11-04 · Branch: `feature/menu-search` · Job: feature · Tier: Standard
+Scope: frontend application navigation, outside a business feature folder.
+Status: awaiting PLAN review and user approval. Implementation has not started.
+
+## Change brief
+
+Add a menu search dialog to the authenticated application topbar.
+Users can open it with a button or Ctrl+K / Cmd+K, then select a destination.
+Search covers permitted sidebar links and account links, using names, parent labels, and curated aliases.
+An empty query shows all available destinations in navigation order, grouped by their existing section.
+Results display the menu title and its parent path to distinguish repeated names.
+The existing navigation configuration, permissions, feature settings, and destination behavior remain authoritative.
+No database, endpoint, wire contract, permission key, dependency, or business workflow changes are required.
+Non-goals: searching records, detail pages requiring identifiers, executing actions, recent history, favorites, typo correction, and dark mode.
+
+### Approved decisions
+
+The user selected `1A, 2A, 3A, 4A` on 2026-11-04:
+
+- D1: Include sidebar and account menus, including Profil Saya and Daftar Alamat.
+- D2: Match names, groups, and common aliases, including PO, pembelian, and bahan baku.
+- D3: Show all available menus before typing, grouped like the sidebar.
+- D4: Use this inline session for planning and frontend execution.
+- D5: Use `claude:opus`, effort `high`, for PLAN and CODE reviews, with two rounds per stage.
+- D6: Stop before push. Do not create GitHub issues or milestones.
+
+### Design note
+
+Keep navigation metadata and derived helpers in `apps/web/src/components/layout/`.
+Extract the existing sidebar visibility calculation into a shared hook consumed by the sidebar and search.
+Reuse the existing settings queries and permission checker; typing never requests data or triggers per-result requests.
+Extract account link metadata so the account dropdown and search cannot drift.
+Keep account links in their current dropdowns; append the search-only group `Akun Saya` after sidebar groups.
+
+Flatten visible links after applying ancestor permissions, `perm`, `allOf`, forecast settings, and approval-inbox visibility.
+Preserve the current pending-count behavior: an unknown count does not hide the approval inbox.
+React to permission and settings changes while the dialog is open.
+Never execute a selection that has disappeared from the current permitted result set.
+
+Derive identity from destination and navigation parameters, including `rmPlanningGroup`, rather than title or list position.
+Preserve each forecast RM group even when several links share `/forecast/rm`.
+Deduplicate equivalent destinations across sidebar and account menus.
+For `/settings`, keep the sidebar title `Struktur Organisasi` and add account label `Pengaturan` as a search alias.
+Preserve account dropdown labels, permissions, order, and close callbacks.
+
+Share destination resolution between sidebar links and search selections.
+Reuse `rmPlanningNavigation` and `recipeForecastHandoff`, including their current-context handling and reset behavior.
+Keep purchase links and their existing route redirects intact.
+Only configured internal destinations can be selected; query text never becomes a navigation target.
+Navigate through TanStack Router and close the dialog after an accepted selection, including the current page.
+
+Normalize case, surrounding whitespace, repeated whitespace, and punctuation separators.
+Require every query word to match a substring in the combined title, parent labels, and aliases.
+Keep group and item order stable; this version has no relevance scoring or fuzzy matching.
+Add aliases to existing metadata, including parent metadata inherited by children; do not create a second route registry.
+Initial aliases cover `po` / `pembelian`, `bahan baku` / `raw material`, `barang jadi` / `finished goods`, and `supplier` / `pemasok`.
+Treat a normalized empty query as the full available catalog.
+Use the local `Command` with automatic filtering disabled, so aliases and multiword matching use one matcher.
+
+Compose the dialog from existing `Dialog`, `Command`, `Button`, and `Kbd` primitives.
+Place an accessible dialog title inside `DialogContent`; do not modify unrelated shared primitives.
+Keep all query and open state local to the mounted search component; clear the query on each new opening.
+The desktop trigger shows `Cari menu` and a shortcut hint; mobile keeps an accessible search icon.
+Show `Menu tidak ditemukan` when no destination matches.
+Focus the input on opening. Escape closes the dialog and restores focus to the trigger or original connected focus target.
+Arrow keys select results; Enter opens the selected destination once. Empty results cannot navigate.
+
+ASSUMPTION A1: Ignore the global shortcut during text editing, composition, key repeat, or another open modal.
+Reuse the shell's editable-target check through a small shared DOM helper; preserve Ctrl+B behavior.
+An open search dialog keeps focus when its shortcut is pressed again.
+ASSUMPTION A2: Render the finite local catalog in a scrollable list, without pagination, truncation, or virtualization.
+FD04 concerns server-backed page lists; this transient navigation selector does not write its query into the URL.
+Plan approval also accepts A1 and A2. Neither changes a business rule.
+
+```mermaid
+flowchart LR
+    A[Sidebar configuration] --> C[Existing visibility rules]
+    B[Account link configuration] --> C
+    C --> D[Visible navigation catalog]
+    D --> E[Local matching]
+    E --> F[Grouped search results]
+    F --> G[Shared destination resolution]
+    G --> H[TanStack Router]
+    C --> I[Existing sidebar and account menus]
+```
+
+### Dialog sketch
+
+```wireframe
+Cari menu @primary | Tutup @muted
+Ketik nama menu, misalnya stok atau pembelian
+Inventory @muted
+Stok FG — Inventory › Produk Jadi (FG)
+Summary Stok FG — Inventory › Produk Jadi (FG)
+Akun Saya @muted
+Profil Saya — Akun Saya
+↑ ↓ Pilih · Enter Buka · Esc Tutup @muted
+```
+
+## Codebase findings
+
+- Exists: navigation metadata and permission fields (`apps/web/src/components/layout/sidebar.config.ts:46`, `:82`, `:675`).
+- Exists: dynamic forecast and approval visibility (`apps/web/src/components/layout/sidebar-nav.tsx:234`; `sidebar.config.ts:700`, `:743`).
+- Exists: account dropdown links and the `/settings` duplicate (`apps/web/src/components/layout/account-menu-items.tsx:16`; `sidebar.config.ts:573`).
+- Exists: RM group navigation and recipe context (`apps/web/src/components/layout/sidebar-nav.tsx:55`; `apps/web/src/features/forecast/rm/planning-navigation.ts:10`; `apps/web/src/features/forecast/recipe/recipe-search.ts:52`).
+- Reuse: `usePermissions` and existing feature query hooks; no feature service imports (`apps/web/src/features/auth/use.permissions.ts:24`; `sidebar-nav.tsx:235`).
+- Reuse: `Dialog`, `Command`, `Button`, and `Kbd` primitives (`apps/web/src/components/ui/{dialog,command,button,kbd}.tsx`).
+- Reuse: editable-target detection for shortcuts (`apps/web/src/app/(application)/route.tsx:15`, `:105`).
+- Affected: desktop sidebar, mobile sheet, topbar, and both account dropdowns (`apps/web/src/app/(application)/route.tsx:122`; `apps/web/src/components/layout/{sidebar,topbar,account-menu-items}.tsx`).
+- Affected tests: `apps/web/src/test/layout/{sidebar.permissions.test.ts,sidebar-nav.test.tsx,account-menu-items.test.tsx,sidebar.redirect-active.test.ts}` and `apps/web/src/test/master-unit/rbac.test.ts`.
+- Not found: a global menu search, shared search aliases, or shortcut K handler in `apps/web/src/`.
+- Discovery: CodeGraph MCP, CLI, and local index were unavailable. Findings use direct reads and text search.
+- Precedent: `docs/plans/2026-10-26-sidebar-regroup.md:3` classifies shared-shell navigation work as Standard, frontend only.
+- Practice: [shadcn Command](https://ui.shadcn.com/docs/components/radix/command) provides the existing command-menu primitives.
+- Practice: [cmdk documentation](https://github.com/dip/cmdk) supports controlled filtering and item selection.
+- Recommendation: derive search from current navigation metadata and share visibility and destination rules to prevent menu drift.
+
+## Acceptance and verification mapping
+
+| ID | Expected behavior | Verification owner |
+|---|---|---|
+| AC1 | Empty search includes every visible sidebar destination and permitted account destination, once per distinct target. | T1, T2, T3 |
+| AC2 | Missing ancestor permissions, missing `allOf`, forecast toggles, and approval state match the sidebar. Super-admin behavior remains unchanged. | T1, T3 |
+| AC3 | Case, whitespace, punctuation, aliases, and query words spanning parent and child labels match deterministically. | T2 |
+| AC4 | Repeated titles show parent context. `/settings` merges aliases; RM group destinations remain distinct. | T2, T3 |
+| AC5 | Mouse and Enter selections use the same destination semantics as sidebar links, including purchase redirects and forecast context. | T1, T3 |
+| AC6 | Trigger and shortcuts work; input focuses; arrows select; Escape restores focus; unavailable or empty selections cannot navigate. | T3, T4 |
+| AC7 | Permission changes remove results immediately. Input text cannot create external URLs or execute actions. Typing creates no requests. | T2, T3 |
+| AC8 | Desktop and mobile have usable triggers, bounded scrolling, readable breadcrumbs, and no page overflow. | T4, T5 visual checklist |
+| AC9 | Reopening clears the query. Ctrl+B, text editing, other modals, and unmount cleanup retain expected behavior. | T3, T4 |
+
+## Tasks
+
+Paths in this table are relative to the repository root. Each task is one commit.
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | auth | `apps/web/src/components/layout/{use.navigation.ts,account-menu.config.ts,navigation-target.ts,account-menu-items.tsx,sidebar-nav.tsx}`; `apps/web/src/test/layout/{use.navigation.test.tsx,navigation-target.test.ts,account-menu-items.test.tsx,sidebar-nav.test.tsx}` | `frontend-auth`, `frontend-testing` | FS01, FA03, FA06, FT05, FQ01, FQ03, FQ04 | Fail first: `bun run --cwd apps/web test:logic src/test/layout` for the shared visibility hook and destination helper. Cover AC1–2, AC5; settings loading/error defaults, all RM groups, recipe horizons, and preserved purchase URLs. Then `bun run --cwd apps/web test:ui src/test/layout` and `bun run --cwd apps/web test:logic src/test/master-unit/rbac.test.ts`; keep existing sidebar and account assertions. | – |
+| T2 | fe | ui | `apps/web/src/components/layout/{sidebar.config.ts,account-menu.config.ts,navigation-search.ts}`; `apps/web/src/test/layout/{navigation-search.test.ts,sidebar.permissions.test.ts}` | `frontend-ui`, `frontend-testing` | FT01, FT08, FS01, FS03, FS04, FQ01 | Fail first: `bun run --cwd apps/web test:logic src/test/layout`. Cover AC1, AC3–4, AC7: alias inheritance, mixed case, separators, multiword input, empty/unmatched input, canonical target deduplication, distinct RM groups, and permission-filtered catalogs. Run existing active-path and redirect regression tests in the same folder. | T1 |
+| T3 | fe | ui | `apps/web/src/components/layout/menu-search.tsx`; `apps/web/src/test/layout/menu-search.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FU01, FU04, FU05, FU08, FS01, FT08, FQ02, FQ03, DS-A02, DS-A04 | `bun run --cwd apps/web test:ui src/test/layout/menu-search.test.tsx` covers AC1–2, AC4–7, AC9. Exercise real primitives, both click and Enter, current-page selection, focus, Escape, no results, re-open reset, permission revocation, and destination search parameters. Assert typing and selection introduce no new service calls. Visual styling requires evidence in T4, not snapshot tests. | T1, T2 |
+| T4 | fe | ui | `apps/web/src/components/layout/{topbar.tsx,menu-search.tsx}`; `apps/web/src/lib/keyboard.ts`; `apps/web/src/app/(application)/route.tsx`; `apps/web/src/test/layout/{topbar.test.tsx,menu-search.test.tsx}`; `apps/web/src/test/lib/keyboard.test.ts` | `frontend-ui`, `frontend-route`, `frontend-testing` | FT05, FU01, FU02, FU03, FU05, FQ01, FQ02, FQ06, DS-L02, DS-L04, DS-L05 | Fail first: `bun run --cwd apps/web test:logic src/test/lib/keyboard.test.ts`. Then `bun run --cwd apps/web test:ui src/test/layout` covers AC6, AC9: Ctrl/Cmd+K, blocked contexts, listener cleanup, one dialog, and unchanged Ctrl+B. Visual: topbar and dialog at desktop and 390px; long labels, scrolling, empty results, and collapsed sidebar. Browser checks require separate user approval. | T3 |
+| T5 | docs | docs | `docs/modules/navigation.md`; `docs/modules/README.md`; `docs/testing/menu-search-fe-uit.md`; this plan's ledger | `module-documentation` | FU08, FQ06, DS-L06 | Map AC1–9 to the UIT checklist and actual evidence. Document menu and alias maintenance, visibility, destinations, shortcuts, and limitations. Add a cross-cutting navigation document, not a business module row. Mark implementation status honestly; list any unavailable visual evidence. Verify local links. | T4 |
+
+T2 contains pure UI helpers, so FQ01 requires RED → GREEN despite its `ui` layer label.
+T3–T4 component tests cover concrete keyboard, navigation, and permission risks; presentation-only details use visual evidence.
+Do not edit forecast or purchase domain helpers. Extract shell adapters around those helpers and keep their existing tests.
+Do not move feature-dependent navigation helpers into `src/lib/`; only the DOM keyboard helper belongs there.
+No labels or public exports are removed. Searches found no existing Topbar-specific or Ctrl+B tests; T4 supplies focused coverage.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| fe | Codex, this session | `/Users/jojo/Documents/Kuj/ERP-FLAMBOYAN-menu-search` · `feature/menu-search` | T1–T4 source and test files; generated `apps/web/src/routeTree.gen.ts` only if generation requires it | `apps/api/`, `packages/`, feature services, package manifests, lockfile, agent instructions |
+| docs | Codex, this session | Same worktree and branch | This plan; T5 documentation; `docs/reviews/2026-11-04-menu-search-*.md`; incident lessons only when required | Production source and contracts |
+
+## Gates and finish
+
+The current request authorizes the plan and its review only. Do not run implementation tasks before plan approval and execution-mode selection.
+Before implementation, prepare dependencies and API declarations following `frontend-verify` and transports L024; use the pinned Bun version.
+Unit tests use mocked boundaries; no database or Redis service is required for this frontend track.
+Do not copy development database credentials into this worktree for planning or unit tests.
+
+After T5, run `frontend-security-review` and write `docs/reviews/2026-11-04-menu-search-fe-security.md`.
+The inline security and CODE gates stop for the user, as specified in flow §5.
+Run one independent whole-branch CODE review with `claude:opus`, effort `high`, capped at two rounds.
+Run bounded verification under `frontend-verify` and `branch-finish`:
+
+- `bun run check:bun`
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`
+- `bun run --cwd apps/web test:ui`
+- `bun run --cwd apps/web build` because T4 touches the application route.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts`
+- `bun run check:parity`
+- `bun run check:security`
+- `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
+
+Skip shared/backend test gates and dependency audit when their scope remains unchanged.
+Report browser verification as pending until separately authorized and observed; a build does not establish visual correctness.
+Stop before push. Do not create a PR, issue, or milestone.
+
+## Execution Context
+
+- Execution mode: `PENDING` — ask only after plan approval.
+- Transport: `inline`; independent reviewers use the Claude CLI in read-only mode.
+- Orchestrator: `none`
+- Doc author: Codex, this session (OpenAI family).
+- Doc reviewer: `claude:opus`, effort `high` (Anthropic family).
+- Main executor: Codex, this session, frontend only; no contract or backend track.
+- Parallel executors: `none`
+- Code reviewer: `claude:opus`, effort `high` (Anthropic family).
+- Review cap: PLAN 2; whole-branch CODE 2; no DESIGN stage.
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Contract SHA: `n/a` — no contract change or lock.
+- Fork SHA: `81a58484fe6171e0c57deec251a5850e297833b5` (local `main` when the isolated worktree was created).
+- Base commit: `PENDING` — confirm against current main before execution.
+- Environment per track: `PENDING` — confirm dependencies and declarations before execution; databases and Redis are not needed for unit tests.
+- Detected CLIs: Claude Code 2.1.310; Codex CLI 0.164.0; AGY 1.4.12; OpenCode 1.18.31.
+- Browser/E2E authorization: not requested; only the offline plan viewer is opened during planning.
+- User plan approval: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
