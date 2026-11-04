@@ -151,7 +151,9 @@ describe("POST /:slug/submit (AC20)", () => {
     });
 
     test("422 PO_INCOMPLETE for an incomplete draft", async () => {
-        const res = await post(orderToken, await draft(false), "submit", keyed(1));
+        const slug = await draft(false);
+        await prisma.purchaseOrder.update({ where: { slug }, data: { destination_warehouse_id: null } });
+        const res = await post(orderToken, slug, "submit", keyed(1));
 
         expect(res.status).toBe(422);
         expect(await res.json()).toMatchObject({ code: "PO_INCOMPLETE" });
@@ -300,7 +302,7 @@ describe("POST /:slug/approve (AC20)", () => {
     test("422 PO_INCOMPLETE for a pending PO that became incomplete", async () => {
         const slug = await draft();
         const version = await pendingVersion(slug);
-        await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug } } });
+        await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po: { slug } }, data: { amount: 1 } });
 
         const res = await post(approveToken, slug, "approve", keyed(version));
 

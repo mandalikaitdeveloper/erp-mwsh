@@ -1494,7 +1494,6 @@ export const createDraft = async (
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
-    assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     const poSlug = makeSlug("po");
     // Draft create writes false for an omitted flag (the column default).
     const choices = resolveChargeChoices({ no_additional_charges: false, vat_exempt: false }, body);
@@ -1840,7 +1839,6 @@ export const replaceDraft = async (
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
-    assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     return prisma
         .$transaction(async (tx) => {
             // First statement (BR18), before the PO and Supplier row lock: the same order as the supplier writers.

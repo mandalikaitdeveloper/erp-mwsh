@@ -32,6 +32,11 @@ export type CompletenessInput = {
 
 const hasText = (value: string | null): boolean => value !== null && value.trim().length > 0;
 
+// Hotfix 2026-11-04 (user decision): these keys are temporarily optional at submit and approve.
+// The checks stay in place; remove a key from this set to require it again.
+const TEMPORARILY_OPTIONAL_KEYS: ReadonlySet<string> = new Set(["expected_delivery_date", "payment_terms", "charges", "vat"]);
+const required = (key: string): boolean => !TEMPORARILY_OPTIONAL_KEYS.has(key);
+
 /** Returns the missing field keys, in a fixed order; an empty list means the PO is complete. */
 export function findMissingFields(input: CompletenessInput): string[] {
     const missing: string[] = [];
@@ -49,10 +54,12 @@ export function findMissingFields(input: CompletenessInput): string[] {
     // Same bounds as assertPurchaseExchangeRate; a missing master snapshot is not a gap.
     if (input.exchangeRate.lte(0) || input.exchangeRate.gt(1_000_000)) missing.push("exchange_rate");
     if (input.destinationWarehouse !== "OK") missing.push("destination_warehouse");
-    if (input.expectedDeliveryDate === null) missing.push("expected_delivery_date");
+    if (input.expectedDeliveryDate === null && required("expected_delivery_date")) missing.push("expected_delivery_date");
     const termsTotal = input.termAmounts.reduce((sum, amount) => sum.plus(amount), new Prisma.Decimal(0));
-    if (input.termAmounts.length === 0 || !termsTotal.equals(input.supplierPayable)) missing.push("payment_terms");
-    if (input.chargeTreatments.length === 0 && !input.noAdditionalCharges) missing.push("charges");
-    if (!input.chargeTreatments.includes("INPUT_VAT") && !input.vatExempt) missing.push("vat");
+    // Terms that are given must still equal the supplier payable, also while terms are optional.
+    const noTerms = input.termAmounts.length === 0;
+    if ((noTerms && required("payment_terms")) || (!noTerms && !termsTotal.equals(input.supplierPayable))) missing.push("payment_terms");
+    if (input.chargeTreatments.length === 0 && !input.noAdditionalCharges && required("charges")) missing.push("charges");
+    if (!input.chargeTreatments.includes("INPUT_VAT") && !input.vatExempt && required("vat")) missing.push("vat");
     return missing;
 }
