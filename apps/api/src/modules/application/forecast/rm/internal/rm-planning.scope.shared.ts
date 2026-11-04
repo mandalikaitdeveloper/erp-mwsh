@@ -42,14 +42,14 @@ export const bufferedNeedProduceSql = (input: {
     const f = input.forecast;
     const pct = Prisma.sql`(CASE WHEN ${f}.status = 'FINALIZED' THEN ${f}.buffer_percentage_snapshot ELSE ${input.buffer.active?.percentage ?? null}::numeric END)`;
     const join = Prisma.sql`
-        LEFT JOIN (
-            SELECT s.rm_id, SUM(s.qty) AS qty
+        LEFT JOIN LATERAL (
+            SELECT SUM(s.qty) AS qty
             FROM rm_stocks s
-            WHERE s.period_month = ${monthDate(input.anchor.year, input.anchor.month)}
+            WHERE s.rm_id = ${input.rmId}
+              AND s.period_month = ${monthDate(input.anchor.year, input.anchor.month)}
               AND s.stock_condition = 'GOOD'
               AND NOT EXISTS (SELECT 1 FROM warehouses w WHERE w.id = s.location_id AND w.stock_role = 'QC_INCOMING')
-            GROUP BY s.rm_id
-        ) bstk ON bstk.rm_id = ${input.rmId}
+        ) bstk ON TRUE
     `;
     const expr = Prisma.sql`(CASE WHEN ${f}.is_actionable AND ${f}.base_forecast <> 0 AND ${pct} IS NOT NULL
         THEN GREATEST(0, ROUND(${f}.final_forecast + ${f}.base_forecast * ${pct} / 100) - COALESCE(bstk.qty, 0))
