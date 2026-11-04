@@ -58,6 +58,54 @@ describe("rm_forecast_buffers migration", () => {
         await expect(insertBuffer("mig-test-active-b", 20, true)).rejects.toThrow();
     });
 
+    test("rm_forecasts.buffer_percentage_snapshot is a nullable numeric(5,2)", async () => {
+        const rows = await prisma.$queryRaw<
+            Array<{ is_nullable: string; data_type: string; numeric_precision: number; numeric_scale: number }>
+        >`
+            SELECT is_nullable, data_type, numeric_precision, numeric_scale FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'rm_forecasts'
+              AND column_name = 'buffer_percentage_snapshot'`;
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ is_nullable: "YES", data_type: "numeric", numeric_precision: 5, numeric_scale: 2 });
+    });
+
+    test("creates the named snapshot CHECK on rm_forecasts", async () => {
+        const rows = await prisma.$queryRaw<ConstraintRow[]>`
+            SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+            WHERE conrelid = 'rm_forecasts'::regclass AND contype = 'c'
+              AND conname = 'rm_forecasts_buffer_percentage_snapshot_check'`;
+        expect(rows).toHaveLength(1);
+        expect(rows[0].def).toContain("buffer_percentage_snapshot");
+    });
+
+    test("snapshot CHECK rejects 0 and negatives, NULL and bounds pass the CHECK", async () => {
+        // The CHECK runs before the deferred-style FK trigger: a missing rm_id fails on the FK
+        // only when the CHECK passes. This avoids creating a real raw material row.
+        const insert = (snapshot: number | null) =>
+            prisma.$executeRaw`
+                INSERT INTO "rm_forecasts"
+                    ("rm_id", "month", "year", "base_forecast", "final_forecast", "forecast_for", "generated_in",
+                     "buffer_percentage_snapshot", "updated_at")
+                VALUES ('mig-test-missing-rm', 1, 2099, 0, 0, '2099-01-01', '2099-01-01', ${snapshot}, now())`;
+        const message = async (snapshot: number | null) => {
+            try {
+                await insert(snapshot);
+                return "inserted";
+            } catch (error) {
+                return String(error);
+            }
+        };
+        expect(await message(0)).toContain("rm_forecasts_buffer_percentage_snapshot_check");
+        expect(await message(-1)).toContain("rm_forecasts_buffer_percentage_snapshot_check");
+        // 1000 never reaches the CHECK: numeric(5,2) overflows first.
+        expect(await message(1000)).toContain("numeric field overflow");
+        for (const ok of [null, 0.01, 999.99]) {
+            const result = await message(ok);
+            expect(result).not.toContain("rm_forecasts_buffer_percentage_snapshot_check");
+            expect(result).not.toBe("inserted");
+        }
+    });
+
     test("permission SQL grants the key only to roles holding forecast:rm:adjust, and is idempotent", async () => {
         const run = async (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => {
             const division = await tx.division.create({ data: { name: "Mig Test", slug: "mig-test-division" } });

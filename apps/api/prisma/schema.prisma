@@ -1673,6 +1673,7 @@ model RMForecast {
   absolute_error   Decimal?       @db.Decimal(18, 2)
   mape             Decimal?       @db.Decimal(12, 4)
   need_produce     Decimal        @default(0) @db.Decimal(18, 2)
+  buffer_percentage_snapshot Decimal? @db.Decimal(5, 2)
   is_actionable    Boolean        @default(false)
   forecast_for     DateTime       @db.Date
   generated_in     DateTime       @db.Date
