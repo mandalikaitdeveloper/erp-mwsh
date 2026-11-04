@@ -209,6 +209,14 @@ describe("builder business errors carry field paths", () => {
         expect(res.status).toBe(403);
     });
 
+    test("403 when an inline supplier name resolves to a fragrance supplier without supplier:fragrance:read", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "ffo-inline", code: "FFO-I", name: "FFO Inline", is_fragrance: true } });
+        const token = await mint(["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "supplier:read", "supplier:create"]);
+        const res = await post({ fg: baseFG, create_paired_rm: true, paired_rm_suppliers: [{ supplier: { name: "FFO Inline", country: "ID" }, unit_price: 1 }] }, token);
+        expect(res.status).toBe(403);
+        expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(0);
+    });
+
     test("invalid paired supplier points at paired_rm_suppliers", async () => {
         const token = await mint(["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "supplier:read"]);
         const res = await post({ fg: baseFG, create_paired_rm: true, paired_rm_suppliers: [{ supplier_slug: "missing", unit_price: 1 }] }, token);

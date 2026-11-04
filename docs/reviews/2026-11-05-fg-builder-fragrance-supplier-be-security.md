@@ -7,7 +7,8 @@ Tier: Bug, track `be`, branch `bugfix/fg-builder-fragrance-supplier`, diff `main
 Entry points reviewed: 1
 - `POST /inventory/fg/builder` (`builder.controller.ts`, `requirePerm("inventory:fg:write")` unchanged). A supplier link by slug now needs `supplier:read` or `supplier:fragrance:read` at the controller, and the service checks the key per linked supplier inside the transaction (`assertSupplierLinkAccess` in `supplier-resolve.shared.ts`).
 
-Findings: none
+Findings: 1
+- [MEDIUM] Inline supplier entries bypassed the per-supplier check. `getOrCreateSupplier` resolves an inline `supplier.name` to an existing row by normalized slug, so a `supplier:create` holder could link an existing fragrance supplier by typing its name. Disposition: fixed in the same branch. `linkedSupplierSlugs` now includes `normalizeSlug(entry.supplier.name)` for inline entries, so `assertSupplierLinkAccess` covers both link forms. Test: 403 for an inline name that resolves to a fragrance supplier with `supplier:read` + `supplier:create` only, no link row written.
 
 Checked, no issue:
 - Authorization: the old rule required `supplier:read` for every slug link, which also let a `supplier:read` holder link a fragrance supplier. The new per-supplier check closes that: a fragrance slug needs `supplier:fragrance:read`, a general slug needs `supplier:read`. Same polarity as `assertFragranceMaterialWrite` in `rm.service.ts`. Tests: 403 for a fragrance slug with `supplier:read` only, 201 with `supplier:fragrance:read` only, 403 for a general slug with `supplier:fragrance:read` only.
@@ -16,8 +17,8 @@ Checked, no issue:
 - Information leak: the 403 message names no supplier. The query selects `is_fragrance` only.
 - Raw SQL, N+1, jobs, uploads, secrets, logs: no change. One `findMany` with `slug IN (...)` per request.
 
-Remediation: not needed
+Remediation: done, see finding 1.
 
-Re-review: not needed, no findings.
+Re-review: done on the fixed diff, no open finding. Builder route tests 20 passed, API gate green.
 
 Status: PASS

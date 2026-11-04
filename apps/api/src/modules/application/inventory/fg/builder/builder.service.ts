@@ -12,6 +12,7 @@ import { generateUniqueFGSlug } from "../fg.utils.js";
 import { FG_INCLUDE, mapFGResponse } from "../fg.service.js";
 import { createRMWithParams, syncSuppliers } from "../../shared/rm-write.shared.js";
 import { assertSupplierLinkAccess, type SupplierLinkAccess } from "../../shared/supplier-resolve.shared.js";
+import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 export type { SupplierLinkAccess };
 import { enqueueSupplierSheetSync } from "../../../suppliers/sheet/sheet.queue.js";
 import { enqueueFGSheetSync } from "../sheet/sheet.queue.js";
@@ -46,10 +47,16 @@ export const BUILDER_TRANSACTION_OPTIONS = { timeout: 15_000, maxWait: 10_000 } 
 
 const unrestrictedSupplierAccess: SupplierLinkAccess = { general: true, fragrance: true };
 
+// An inline entry resolves to an existing supplier by its normalized name
+// (getOrCreateSupplier), so its slug goes through the same access check.
 const linkedSupplierSlugs = (data: RequestFGBuilderDTO): string[] => [
     ...(data.create_paired_rm ? data.paired_rm_suppliers ?? [] : []),
     ...(data.recipe?.items ?? []).flatMap((item) => (item.mode === "NEW" ? item.rm.suppliers ?? [] : [])),
-].flatMap((entry) => (entry.supplier_slug ? [entry.supplier_slug] : []));
+].flatMap((entry) => {
+    if (entry.supplier_slug) return [entry.supplier_slug];
+    if (entry.supplier) return [normalizeSlug(entry.supplier.name)];
+    return [];
+});
 
 export const create = async (
     data: RequestFGBuilderDTO,
