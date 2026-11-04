@@ -48,7 +48,7 @@ export function ForecastMonthCell({
     const bufferQty = found.buffer_quantity ?? 0;
     const hasBuffer = bufferQty > 0;
     const bufferPct = formatQuantity(found.buffer_percentage ?? 0, 2);
-    const TrendIcon =found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
+    const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
     const trendColor = found.trend === "UP" ? "text-success" : found.trend === "DOWN" ? "text-destructive" : "text-muted-foreground";
 
     const cellContent = (

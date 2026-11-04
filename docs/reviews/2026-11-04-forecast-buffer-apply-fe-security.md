@@ -23,5 +23,6 @@ Checked, no issue:
 Remediation: not needed
 
 Re-review: not needed, no findings. Track checks green on `8d191d01`: `check:conventions` 0 error (1 pre-existing warn in `purchase/po/components/index.tsx`), `check:arch` 10 passed, `typecheck:heap` clean, `test:logic src/test/forecast` 496 passed, `test:ui src/test/forecast` 512 passed, `check:parity` 0 error.
+Continuation diff (formatting only) re-checked: no change in behavior, Status stays PASS.
 
 Status: PASS
