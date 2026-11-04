@@ -2,7 +2,7 @@
 
 Date: 2026-11-04 · Branch: `feature/menu-search` · Job: feature · Tier: Standard
 Scope: frontend application navigation, outside a business feature folder.
-Status: awaiting PLAN review and user approval. Implementation has not started.
+Status: approved by the user; execution mode pending. Implementation has not started.
 
 ## Change brief
 
@@ -210,7 +210,7 @@ Stop before push. Do not create a PR, issue, or milestone.
 - Environment per track: `PENDING` — confirm dependencies and declarations before execution; databases and Redis are not needed for unit tests.
 - Detected CLIs: Claude Code 2.1.310; Codex CLI 0.164.0; AGY 1.4.12; OpenCode 1.18.31.
 - Browser/E2E authorization: not requested; only the offline plan viewer is opened during planning.
-- User plan approval: `PENDING`
+- User plan approval: approved on 2026-11-04; user replied "oke continue" after the approval request.
 
 ## Ledger
 
@@ -221,3 +221,4 @@ Stop before push. Do not create a PR, issue, or milestone.
 | Preview | Local board | Codex | `cdf781a3` | `render-board.ts --plan docs/plans/2026-11-04-menu-search.md --open` | 0 | HTML generated and Chrome tab observed. Browser policy blocked file-scheme content inspection; diagram appearance remains unverified. |
 | PLAN review | R2 | claude:opus, high | `95ceffb4` | Resumed read-only reviewer; `/tmp/menu-search/plan-review-r3.out` | 0 | APPROVED; F1–F7 closed, zero findings. Full response: `docs/reviews/2026-11-04-menu-search-plan-r3.md`. Current phase: awaiting user plan approval; execution mode remains PENDING. |
 | Planning close-out | Documentation | Codex | `95ceffb4` | `git diff --check`; `lessons.ts check`; `render-board.ts --plan` | 0 | Only documentation changed. Lessons: L073; L004 reused. No application build or tests. Offline viewer generated; visual inspection blocked by browser file-URL policy. |
+| Approval | User plan approval | User | `156ad889` | Chat reply: "oke continue" | n/a | Plan approved. Scope and task requirements are unchanged. Execution mode has not been selected. |
