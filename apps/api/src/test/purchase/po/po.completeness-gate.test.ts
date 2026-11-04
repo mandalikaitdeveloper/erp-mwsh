@@ -67,17 +67,25 @@ const missingOf = async (call: Promise<unknown>): Promise<string[]> => {
 };
 
 describe("completeness gate at submit", () => {
-    test("AC6: no payment term and no delivery date are listed; nothing changes", async () => {
+    // Hotfix 2026-11-04: delivery date, terms, charges, and VAT are temporarily optional (completeness.utils.ts).
+    test("AC6: no payment term, no delivery date, and no charge or VAT choice pass the gate", async () => {
         const draft = await draftOf([woLine(100)]);
-        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { no_additional_charges: true, vat_exempt: true } });
 
-        const missing = await missingOf(submit(draft.slug));
+        const submitted = await submit(draft.slug);
 
-        expect(missing).toEqual(["expected_delivery_date", "payment_terms"]);
+        expect(submitted.status).not.toBe("DRAFT");
+    });
+
+    test("AC6: a term total that differs from the supplier payable is listed; nothing changes", async () => {
+        const draft = await draftOf([woLine(100)]);
+        await completeDraftForGate(draft.slug);
+        await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po: { slug: draft.slug } }, data: { amount: 1 } });
+
+        expect(await missingOf(submit(draft.slug))).toEqual(["payment_terms"]);
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).status).toBe("DRAFT");
     });
 
-    test("AC27: inactive supplier, missing warehouse, and no term come back in one 422", async () => {
+    test("AC27: inactive supplier and missing warehouse come back in one 422; no term is not listed", async () => {
         const draft = await draftOf([woLine(100)], false);
         await completeDraftForGate(draft.slug);
         await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug: draft.slug } } });
@@ -85,7 +93,7 @@ describe("completeness gate at submit", () => {
 
         const missing = await missingOf(submit(draft.slug));
 
-        expect(missing).toEqual(["supplier", "destination_warehouse", "payment_terms"]);
+        expect(missing).toEqual(["supplier", "destination_warehouse"]);
     });
 
     test("AC7 / AB4: 120 or 80 against an open WO of 100 needs manual_reason; the draft itself saves", async () => {
@@ -179,7 +187,7 @@ describe("item keys and the route (AC35, AB3)", () => {
     });
 
     test("AB3: POST /submit on an incomplete draft returns 422 PO_INCOMPLETE through the route", async () => {
-        const draft = await draftOf([woLine(100)]);
+        const draft = await draftOf([woLine(100)], false);
         const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, email: "admin@test.local", role: "admin", is_system: true, perms: [] });
 
         const response = await app.request(`/api/app/purchase/po/${draft.slug}/submit`, {
@@ -210,7 +218,7 @@ describe("completeness gate at approve", () => {
         const draft = await draftOf([woLine(100)]);
         await completeDraftForGate(draft.slug);
         const submitted = await submit(draft.slug);
-        await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug: draft.slug } } });
+        await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po: { slug: draft.slug } }, data: { amount: 1 } });
 
         expect(await missingOf(approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, "approver@test.local"))).toEqual(["payment_terms"]);
 

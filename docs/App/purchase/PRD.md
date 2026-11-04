@@ -158,7 +158,7 @@ Konsekuensi termin yang harus dipahami: validasi Σ persen = 100% dan aturan "te
 | # | Invarian | Ditegakkan saat |
 |---|---|---|
 | **BR-1** | Satu RM tidak boleh muncul lebih dari sekali **di dalam PO yang sama**. PO `MANUAL` boleh memakai RM yang sudah berada pada PO aktif lain untuk pembelian tambahan/urgent; `FORECAST_WORK_ORDER`/`MIXED` tetap dibatasi satu PO aktif per bulan kalender | Create/replace draft + constraint unik `(po_id, rm_id)` |
-| **BR-2** | `po_date` tidak boleh mendahului bulan berjalan | Create draft, replace draft, publish |
+| **BR-2** | `po_date` tidak boleh mendahului bulan berjalan | Submit (publish). Since 2026-11-04 draft create and replace no longer check it |
 | **BR-3** | `ordered_qty` item = `manual_qty` + Σ `allocated_qty` | Create/replace draft |
 | **BR-4** | Satu Work Order tidak boleh muncul dua kali dalam satu item | Create/replace draft |
 | **BR-5** | Work Order yang dialokasikan harus milik RM yang sama dengan item | Create/replace draft |

@@ -58,9 +58,12 @@ describe("SubmitDialog checklist (AC10)", () => {
     test("shows each base row and disables 'Terbitkan PO' while an item is missing", () => {
         renderDialog(draft({ completeness_missing: ["expected_delivery_date", "vat"] }));
         expect(screen.getByRole("button", { name: "Terbitkan PO" }).hasAttribute("disabled")).toBe(true);
-        for (const label of ["Supplier dan item", "Gudang tujuan", "Tanggal kirim", "Termin pembayaran", "Biaya tambahan", "PPN"]) {
+        for (const label of ["Supplier dan item", "Gudang tujuan", "Tanggal kirim", "PPN"]) {
             expect(screen.getByText(label)).toBeDefined();
         }
+        // Hotfix 2026-11-04: an optional row is hidden while the server does not list its key.
+        expect(screen.queryByText("Termin pembayaran")).toBeNull();
+        expect(screen.queryByText("Biaya tambahan")).toBeNull();
         expect(screen.getByTestId("checklist-Tanggal kirim").getAttribute("data-done")).toBe("false");
         expect(screen.getByTestId("checklist-PPN").getAttribute("data-done")).toBe("false");
         expect(screen.getByTestId("checklist-Gudang tujuan").getAttribute("data-done")).toBe("true");

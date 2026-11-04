@@ -100,7 +100,7 @@ Out of scope:
 | BR17 | Amend that changes a flag writes the flag before and after into its `AMENDED` change row and the activity summary. The strict amend audit schema does not change; the detail exposes the flag changes in `amend_choice_changes` ([api.md](api.md)). | service | implemented |
 | BR18 | One transaction-scoped advisory lock `SUPPLIER_CATEGORY` serializes the candidate category with bulk WO approval. Every writer of `Supplier.source`, `Supplier.is_fragrance`, `Supplier.deleted_at`, or `SupplierMaterial.is_preferred` takes it exclusive as its first statement; bulk WO approval, draft create, and draft replace take it shared as their first statement. Writers: `suppliers/supplier.service.ts` and `suppliers/fragrance/fragrance.service.ts` (update, delete, restore, clean trash), `suppliers/import/bulk/bulk.upsert.ts` and `suppliers/fragrance/import/bulk/bulk.upsert.ts` (import workers), `inventory/shared/supplier-resolve.shared.ts` (create), `inventory/shared/rm-write.shared.ts` and `inventory/rm/import/bulk/bulk.upsert.ts` (preferred link). The key lives beside the RBAC keys (`src/lib/rbac/locks.ts` pattern). | service (suppliers, inventory, purchase) | implemented |
 | BR12 | Every writer that changes a WO allocation on an existing PO (replace, delete, remainder cancel, submit, approve) locks the affected WO rows `FOR UPDATE` in id order after the PO row lock. Draft create locks the WO rows before it inserts the new PO (SOP D14). | service | implemented |
-| BR10 | The PO header `expected_delivery_date` is required at submit. A line date stays optional and overrides the header for that line. | service (gate) | implemented |
+| BR10 | The PO header `expected_delivery_date` is required at submit (temporarily optional since 2026-11-04, see User decisions). A line date stays optional and overrides the header for that line. | service (gate) | implemented |
 | BR8 | The migration adds `purchase:po:<category>:amend` to each Role that holds `purchase:po:<category>:order`. User decision 2026-10-28. | data migration | implemented |
 | BR9 | The approval controls, the inbox menu, and the "Menunggu persetujuan" step are hidden when the flag is off and no PO is pending. The API reads the flag; the web app gets it from a read endpoint, never from a `VITE_` variable. | API + UI | implemented |
 
@@ -192,6 +192,13 @@ User decisions 2026-10-28, from the design questions and review r1–r2:
 - BR10: the header delivery date is required at submit.
 - BR2: bulk approval continues per row; it is not all-or-nothing.
 - BR6: the reason is required whenever the line quantity differs from the open WO quantity.
+
+User decisions 2026-11-04 (hotfix `hotfix/po-draft-date-optional-fields`):
+
+- BR5, BR10: until further notice, the gate does not list `expected_delivery_date`, `payment_terms`, `charges`, or `vat`.
+  The checks stay in `completeness.utils.ts` (`TEMPORARILY_OPTIONAL_KEYS`). Terms that are given must still equal the supplier payable.
+- The submit dialog hides those four checklist rows unless the server lists the key.
+- The closed-month PO date rule runs at submit only. Draft create and replace accept a past PO date.
 - BR16: publishing with the flag off needs a new `publish` key; the migration grants it to `order` holders; no separate reason.
 
 ## Open questions
