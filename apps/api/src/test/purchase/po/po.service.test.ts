@@ -1304,17 +1304,16 @@ describe("Purchase Order draft lifecycle", () => {
         expect(result.items![0]).toMatchObject({ ordered_qty: 100, open_qty: 100, manual_qty: 100 });
     });
 
-    test("rejects a draft PO dated in a closed month", async () => {
-        const now = new Date();
-        const closedMonth = new Date(
-            Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
-        );
+    // Hotfix 2026-11-04: the closed-month rule runs at submit only, so a draft may hold a past PO date.
+    test("saves and replaces a draft PO dated in a closed month", async () => {
+        const closedMonth = inMonth(-1, 1);
+        const items = [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }];
 
-        await expect(createDraft({
-            supplier_slug: "po-svc-supplier",
-            po_date: closedMonth,
-            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("bulan berjalan");
+        const created = await createDraft({ supplier_slug: "po-svc-supplier", po_date: closedMonth, items }, ACTOR);
+        expect(created).toMatchObject({ status: "DRAFT", po_date: closedMonth });
+
+        const replaced = await replaceDraft(created.slug, { supplier_slug: "po-svc-supplier", po_date: inMonth(-2, 15), items, expected_version: 1 }, ACTOR);
+        expect(replaced).toMatchObject({ status: "DRAFT", po_date: inMonth(-2, 15) });
     });
 
     test("creates and reads a free-sample line with zero unit_price", async () => {

@@ -125,7 +125,7 @@ For a `contract` or `be` worker, append one exact rule per track URL:
 `"Bash(env DATABASE_URL=<url> bunx prisma migrate deploy)"` and the same for `migrate status`.
 Claude CLI rejects a wildcard before the subcommand. Write each URL without a query string
 (`?schema=public` is the Postgres default): zsh globs an unquoted `?`, and the exact rule cannot
-match a quoted form (L070).
+match a quoted form (L071).
 
 Keep this list equal to the toolchain, git, and codegraph entries of `permissions.allow` in
 `.claude/settings.json`; workers run only the track checks, so the skill script entries are not

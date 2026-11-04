@@ -76,7 +76,7 @@ No route file under `apps/web/src/app/` changes: the settings route already read
   | fe | `../ERP-FLAMBOYAN-fbuf-fe` | none | none | none | Vitest only |
   | orchestrator (O7) | `feature/forecast-buffer` main checkout | none (`.env` is remote: never run Prisma there) | reuses the be slot after be settles | 4 | baseline verify |
 
-  All URLs carry no query string (L070). The main checkout `apps/api/.env` points at a remote database: no Prisma command runs there.
+  All URLs carry no query string (L071). The main checkout `apps/api/.env` points at a remote database: no Prisma command runs there.
 
 ## Ledger
 
@@ -91,12 +91,12 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r2 | – | agy:gemini-3.8-flash-high | `1a1f50f6` | `agy --mode plan --effort high` | APPROVED, 0 high/medium open (1 low: ledger row, fixed) | `docs/reviews/2026-11-03-forecast-buffer-plan-r2.md` |
 | launch | – | claude:sonnet | – | worker smoke probe (claude 2.1.316, cli, `CLAUDE_WORKER_TOOLS`) | pass: 2 commits, Postgres and Redis reachable, no file left; CLI rejects `env DATABASE_URL=*` rules → exact rules per URL | `/tmp/forecast-buffer/probe-worker.out` |
 | launch | T1 phase A | claude:sonnet | `dc7870e4` → uncommitted schema | `launch-claude-worker.sh … contract-a.spec` | checkpoint (schema edited) | `/tmp/forecast-buffer/contract-a.out` |
-| task | T1 create-only | claude-code:claude-opus-5-5 | – | `env DATABASE_URL=<contract dev> bunx prisma migrate dev --create-only` ×2 | 0; second call applied the first migration (L071) | `20261103081732_rm_forecast_buffers`, `20261103081755_rm_forecast_buffer_permission` |
-| launch | T1 phase B, T2 | claude:sonnet | `dc7870e4` → uncommitted | `contract-b.spec` | checkpoint: zsh glob on `?schema=public` (L070) | `/tmp/forecast-buffer/contract-b.out` |
+| task | T1 create-only | claude-code:claude-opus-5-5 | – | `env DATABASE_URL=<contract dev> bunx prisma migrate dev --create-only` ×2 | 0; second call applied the first migration (L072) | `20261103081732_rm_forecast_buffers`, `20261103081755_rm_forecast_buffer_permission` |
+| launch | T1 phase B, T2 | claude:sonnet | `dc7870e4` → uncommitted | `contract-b.spec` | checkpoint: zsh glob on `?schema=public` (L071) | `/tmp/forecast-buffer/contract-b.out` |
 | launch | T1 phase B, T2 (continuation) | claude:sonnet | `dc7870e4` → `48057678` | `contract-c.spec` | succeeded | `/tmp/forecast-buffer/contract-c.out` |
 | task | T1 | claude:sonnet | `dc7870e4` → `286920e5` | `bun run test:migration` | 0 (177 pass, 3 skip); RED `relation "rm_forecast_buffers" does not exist` | `apps/api/src/test/migration/rm-forecast-buffer.test.ts` |
 | task | T2 | claude:sonnet | `286920e5` → `48057678` | `bun run --cwd packages/shared gate` | 0 (1006 pass); RED `Cannot find module './buffer.schema.ts'` | `packages/shared/src/forecast/rm/buffer.schema.test.ts` |
-| cleanup | T1 | claude-code:claude-opus-5-5 | – | recreate `flamboyan_fbuf_contract`, `migrate deploy` | 0; CHECK present, checksum `7ffbdc14…` equals file | L071 |
+| cleanup | T1 | claude-code:claude-opus-5-5 | – | recreate `flamboyan_fbuf_contract`, `migrate deploy` | 0; CHECK present, checksum `7ffbdc14…` equals file | L072 |
 | verify | contract lock | claude-code:claude-opus-5-5 | `3c0ae7eb` | `bun run --cwd packages/shared gate`; `bun run check:parity` | 0 (1006 pass); 0 error | this session |
 | launch | T3, T4, security | claude:sonnet | `fb2aaf3e` → `5803fdd8` | `be.spec` | checkpoint (security: 4 low, 3 info) | `/tmp/forecast-buffer/be.out` |
 | launch | T5, T6, T7, security | claude:sonnet | `fb2aaf3e` → `4ef68e41` | `fe.spec` | checkpoint (security: 3 low, 1 note) | `/tmp/forecast-buffer/fe.out` |
@@ -115,4 +115,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-r1 | branch slice be | agy:gemini-3.8-flash-high | `c12ae776` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-code-branch-r1-be.md` |
 | review-CODE-r1 | branch slice fe | agy:gemini-3.8-flash-high | `c12ae776` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-code-branch-r1-fe.md` |
 | verify | branch-finish | claude-code:claude-opus-5-5 | `82296d31` | `check-protected-branch`; `check-commit-msg --range origin/main..HEAD`; `test:migration` (be test slot); `check:arch` in an env-less worktree (L065); `lessons.ts check`; `postman:validate` | 0 each (38 subjects ok, 3 length warnings); migration 177 pass 3 skip; arch 23 pass; lessons ok | this session; no code change after the O7 baseline (`git diff 1faaa04b..HEAD -- apps packages` empty) |
-| lessons | – | claude-code:claude-opus-5-5 | – | incidents: contract checkpoint (zsh glob) → L070; second create-only applied the first migration → L071; L071 committed with a failing check (chained `&&` after `tail`) → fixed by amend, no lesson (one-step slip); AC5 Pattern A race test → covered by integrity.md (L036), no new lesson | – | `docs/lessons/L070-*.md`, `docs/lessons/L071-*.md` |
+| lessons | – | claude-code:claude-opus-5-5 | – | incidents: contract checkpoint (zsh glob) → L071; second create-only applied the first migration → L072; L072 committed with a failing check (chained `&&` after `tail`) → fixed by amend, no lesson (one-step slip); AC5 Pattern A race test → covered by integrity.md (L036), no new lesson | – | `docs/lessons/L071-*.md`, `docs/lessons/L072-*.md` |

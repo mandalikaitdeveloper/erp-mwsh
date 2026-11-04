@@ -284,6 +284,8 @@ Skala spacing mengikuti Tailwind (kelipatan 4px).
   bg-muted/50 p-4 md:flex-row md:items-center md:justify-between`; kiri =
   search + filter, kanan = bulk action + tombol create. Tombol reset hanya
   muncul saat filter aktif. Kontrol filter `h-9 text-xs bg-card`.
+  Place the create action in the page header when using the
+  [category and status tab pattern](#list-header-with-category-and-status-tabs).
 
 Aturan:
 
@@ -429,6 +431,45 @@ padanan status). Hint KPI `text-[10px] text-muted-foreground`.
 **Data table** — `DataTable`; setiap sel header dan body WAJIB punya border
 baris dan kolom. Header sticky `bg-muted`, `text-[9px] uppercase
 text-muted-foreground`. Kolom sortable memakai `SortableHeader`.
+
+#### List header with category and status tabs
+
+Use this pattern when one operational list has both a category and a lifecycle
+status. Show only the groups the feature needs. Keep search and other filters
+in the filter row below the tabs.
+
+```text
+Pesanan Pembelian (PO)                             [+ Buat PO]
+Kelola pesanan dan pantau penerimaan barang.
+
+Kategori   [ Fragrance | Impor | Lokal ]
+Draf      Dipesan      Sebagian Diterima      Diterima      Dibatalkan
+────
+Search and filters
+List content
+```
+
+| Part | Treatment |
+| --- | --- |
+| Title and description | Use natural casing and `text-2xl font-bold tracking-tight text-primary` on the `h1`. Use `text-sm text-muted-foreground` for a short task description. Keep the inherited Poppins font. |
+| Primary action | Place one primary action beside the title on desktop. Move it below the description on narrow screens. Keep the feature's existing permission checks. |
+| Category | Add a visible label. Use a compact group with `bg-card` and `border-border`. Pair the active `bg-primary` with `text-primary-foreground`. |
+| Lifecycle status | Use a separate flat tab row. Mark the active status with `text-primary` and a primary underline. Use semantic status colors for badges in the list. |
+
+Compose the groups with `Tabs`, `TabsList`, and `TabsTrigger`. Give each group
+its own accessible name. Preserve keyboard navigation and visible focus.
+Allow each tab row to scroll within its own container. Keep the page full width
+and prevent horizontal page overflow (DS-L01, DS-L02, DS-L05, DS-A02).
+
+Keep category and status in the URL. Keep permission and data logic in the
+feature. For new screens, keep the header usable during a filter change.
+Show loading in the list region while the new result arrives.
+
+Before review, check both groups at desktop width and at 390px. Check selection
+with the keyboard and browser Back. Simulate a slow response to check that the
+header stays visible and the list does not show rows under the wrong filter.
+
+Visual reference: [PO list header](../apps/web/src/features/purchase/po/components/po-list-header.tsx).
 
 **Status badge**
 

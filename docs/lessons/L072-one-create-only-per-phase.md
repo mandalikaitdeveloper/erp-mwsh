@@ -1,4 +1,4 @@
-# L071 — Second create-only applies the first migration
+# L072 — Second create-only applies the first migration
 
 Date: 2026-11-03 · Area: database · Source: execution · Status: active
 Keywords: migrate, create-only, checksum, drift, data-only, migration

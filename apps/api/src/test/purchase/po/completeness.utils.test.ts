@@ -38,3 +38,14 @@ describe("findMissingFields exchange_rate (BR5)", () => {
         expect(findMissingFields(complete({ exchangeRate: d(1_000_000) }))).toEqual([]);
     });
 });
+
+// Hotfix 2026-11-04 (user decision): delivery date, payment terms, charges, and VAT are temporarily optional at submit.
+describe("findMissingFields temporarily optional keys", () => {
+    test("no delivery date, no term, and no charge or VAT choice are not listed", () => {
+        expect(findMissingFields(complete({ expectedDeliveryDate: null, termAmounts: [], noAdditionalCharges: false, vatExempt: false }))).toEqual([]);
+    });
+
+    test("terms that are given must still equal the supplier payable", () => {
+        expect(findMissingFields(complete({ termAmounts: [d(400)] }))).toEqual(["payment_terms"]);
+    });
+});

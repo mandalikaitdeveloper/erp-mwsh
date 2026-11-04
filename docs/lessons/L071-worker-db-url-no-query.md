@@ -1,4 +1,4 @@
-# L070 — Worker DATABASE_URL without a query string
+# L071 — Worker DATABASE_URL without a query string
 
 Date: 2026-11-03 · Area: tooling · Source: execution · Status: active
 Keywords: zsh, glob, DATABASE_URL, allowedTools, worker, prisma, migrate
