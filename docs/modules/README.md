@@ -32,3 +32,4 @@ Cross-module docs in this folder:
 | File | Status | Purpose |
 |---|---|---|
 | [`table-reports.md`](table-reports.md) | implemented | CSV and print contract for the list datasets of several modules |
+| [`navigation.md`](navigation.md) | in progress | Shared shell menu search; implemented on its branch, with review and final verification pending |
