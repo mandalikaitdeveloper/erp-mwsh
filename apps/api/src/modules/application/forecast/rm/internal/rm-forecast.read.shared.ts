@@ -51,6 +51,9 @@ import {
 const DEFAULT_FORECAST_HORIZON = 4;
 
 const OPEN_PO_HISTORY_MONTHS = 24;
+
+// Escape LIKE wildcards so a search term matches literally (used with ESCAPE '\').
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 const OPEN_PO_HORIZON_MONTHS = 12;
 
 type OpenPoMonthlyRow = {
@@ -296,7 +299,7 @@ export const getForecastRm = async (
     // BA10: while the buffer applies, the Others need_produce sort runs in SQL on the buffered value.
     const bufferedOthersSort = useDirectIssuance && query.sortBy === "need_produce" && bufferContext.enabled;
     if ((report || bufferedOthersSort) && useDirectIssuance) {
-        const search = query.search ? Prisma.sql`AND (rm.name ILIKE ${`%${query.search}%`} OR rm.barcode ILIKE ${`${query.search}%`})` : Prisma.empty;
+        const search = query.search ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')` : Prisma.empty;
         const usesForecast = query.status !== undefined || query.sortBy === "need_produce";
         const forecastJoin = usesForecast ? Prisma.sql`JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${anchorMonth} AND f.year = ${anchorYear}` : Prisma.empty;
         const status = query.status ? Prisma.sql`AND f.status = ${query.status}::"ForecastStatus"` : Prisma.empty;
@@ -366,7 +369,7 @@ export const getForecastRm = async (
         if (latest) {
             const isOthers = query.is_others ?? false;
             const searchSql = query.search
-                ? Prisma.sql`AND (rm.name ILIKE ${`%${query.search}%`} OR rm.barcode ILIKE ${`${query.search}%`})`
+                ? Prisma.sql`AND (rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\' OR rm.barcode ILIKE ${`${escapeLike(query.search)}%`} ESCAPE '\\')`
                 : Prisma.empty;
             const statusJoin = query.status
                 ? Prisma.sql`JOIN rm_forecasts rmf ON rmf.rm_id = rm.id AND rmf.year = ${anchorYear} AND rmf.month = ${anchorMonth} AND rmf.status = ${query.status}::"ForecastStatus"`

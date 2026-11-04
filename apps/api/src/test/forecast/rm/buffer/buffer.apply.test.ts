@@ -242,6 +242,17 @@ describe("RM forecast buffer on reads", () => {
         expect(row.forecast_buffer).toEqual({ name: "Normal", percentage: 10 });
     });
 
+    test.each(["%", "_"])("F1: Others list sorted by need_produce treats search %p as a literal", async (search) => {
+        await seedBuffer(10);
+        const rm = await seedRm("F1", true);
+        await seedRow({ rmId: rm.id, month: 10, base: 1000, final: 1200 });
+        const plain = await getForecastRm(prisma, query({ is_others: true, sortBy: "need_produce" }));
+        expect(plain.items.some((item) => item.rm_code === `${PREFIX}F1`)).toBe(true);
+        const result = await getForecastRm(prisma, query({ is_others: true, sortBy: "need_produce", search }));
+        expect(result.items).toHaveLength(0);
+        expect(result.total).toBe(0);
+    });
+
     test("AA8: a planning override replaces the need; monthly final keeps the buffered value", async () => {
         await seedBuffer(10);
         const rm = await seedRm("A8");
