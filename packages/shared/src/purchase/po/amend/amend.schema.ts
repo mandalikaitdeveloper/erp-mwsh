@@ -6,6 +6,7 @@ import {
   PurchaseExchangeRateSchema,
   PurchaseOrderChargeInputSchema,
   PurchasePositiveMoneySchema,
+  PurchaseQuantitySchema,
 } from "../po.schema.js";
 
 const uniqueBy = <T>(key: (row: T) => string | undefined, field: string, message: string) =>
@@ -19,11 +20,20 @@ const uniqueBy = <T>(key: (row: T) => string | undefined, field: string, message
     });
   };
 
+// A line sends a new price, a new ordered quantity, or both (hotfix 2026-11-04: quantity amend).
 const AmendItemSchema = z.object({
   item_slug: z.string().trim().min(1).max(255),
-  unit_price: UnitPriceSchema,
+  unit_price: UnitPriceSchema.optional(),
+  ordered_qty: PurchaseQuantitySchema.optional(),
   sync_master_price: z.boolean().optional(),
-}).strict();
+}).strict().superRefine((value, ctx) => {
+  if (value.unit_price === undefined && value.ordered_qty === undefined) {
+    ctx.addIssue({ code: "custom", path: ["unit_price"], message: "Harga atau qty baru wajib diisi" });
+  }
+  if (value.sync_master_price === true && value.unit_price === undefined) {
+    ctx.addIssue({ code: "custom", path: ["sync_master_price"], message: "Harga master hanya disimpan bersama harga baru" });
+  }
+});
 
 const AmendPaymentTermSchema = z.object({
   slug: z.string().trim().min(1).max(255).optional(),

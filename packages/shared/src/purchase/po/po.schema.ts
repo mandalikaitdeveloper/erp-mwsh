@@ -381,7 +381,8 @@ export const PurchaseOrderAmendAuditSchema = z.object({
   currency: z.enum(SupplierCurrency).optional(),
   exchange_rate: z.number().positive().optional(),
   exchange_rate_history_id: z.string().nullable().optional(),
-  items: z.array(z.object({ item_slug: z.string(), rm_name: z.string(), unit_price: z.number().nonnegative() }).strict()).optional(),
+  // ordered_qty: present on both sides when the amend changed the line quantity (hotfix 2026-11-04).
+  items: z.array(z.object({ item_slug: z.string(), rm_name: z.string(), unit_price: z.number().nonnegative(), ordered_qty: z.number().positive().optional() }).strict()).optional(),
   charges: z.array(z.object({
     label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
     percent_value: z.number().nullable(), amount: z.number().nonnegative(),

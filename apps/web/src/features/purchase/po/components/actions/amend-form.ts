@@ -5,7 +5,11 @@ import type { AmendCharge, AmendSnapshot } from "../../po-amend-payload";
 import type { AmendTermRow } from "../../po-amend-calc";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 
-export type AmendLine = { slug: string; label: string; uom: string | null; effectiveQty: number; initialPrice: number; price: string; syncMasterPrice: boolean };
+// Hotfix 2026-11-04: `qty` is the new ordered quantity as typed; `minQty` is the server floor.
+export type AmendLine = {
+    slug: string; label: string; uom: string | null; effectiveQty: number; initialPrice: number; price: string; syncMasterPrice: boolean;
+    cancelledQty: number; initialQty: number; qty: string; minQty: number;
+};
 export type AmendState = {
     expectedDeliveryDate: string;
     currency: SupplierCurrencyDTO;
@@ -20,6 +24,20 @@ export type AmendState = {
 };
 export type AmendFormValues = AmendState & Pick<RequestPurchaseOrderAmendDTO, "reason">;
 
+/** Lowest ordered quantity of a line: cancelled + received + legacy missing + still in Incoming (server floor). */
+export function amendLineMinQty(item: { cancelled_qty: number; qc?: { supplier_received_qty: number; legacy_settled_missing_qty: number; active_incoming_qty: number } }): number {
+    const qc = item.qc;
+    return Math.round((item.cancelled_qty + (qc ? qc.supplier_received_qty + qc.legacy_settled_missing_qty + qc.active_incoming_qty : 0)) * 100) / 100;
+}
+
+export function amendQtyError(text: string, minQty: number): string | null {
+    const value = Number(text);
+    if (text.trim() === "" || !Number.isFinite(value)) return "Qty wajib diisi";
+    if (value <= 0) return "Qty harus lebih dari 0";
+    if (value < minQty) return `Qty minimal ${minQty.toLocaleString("id-ID")}`;
+    return null;
+}
+
 const day = (value: Date | string | null | undefined): string => (value ? new Date(value).toISOString().slice(0, 10) : "");
 
 export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
@@ -30,6 +48,7 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
         lines: (po.items ?? []).map((item) => ({
             slug: item.slug, label: `${item.rm.code ?? ""} ${item.rm.name}`.trim(), uom: item.rm.uom,
             effectiveQty: item.ordered_qty - item.cancelled_qty, initialPrice: item.unit_price, price: String(item.unit_price), syncMasterPrice: false,
+            cancelledQty: item.cancelled_qty, initialQty: item.ordered_qty, qty: String(item.ordered_qty), minQty: amendLineMinQty(item),
         })),
         charges: (po.charges ?? []).map((charge) => ({
             label: charge.label, charge_type: charge.charge_type, category_slug: charge.category.slug, billed_by: charge.billed_by, treatment: charge.treatment,
@@ -51,7 +70,7 @@ export function snapshotFromState(state: AmendState, exchangeRateHistoryId: stri
         currency: state.currency,
         exchangeRate: state.currency === "IDR" ? 1 : Number(state.exchangeRate),
         exchangeRateHistoryId,
-        items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), syncMasterPrice: line.syncMasterPrice })),
+        items: state.lines.map((line) => ({ slug: line.slug, unitPrice: Number(line.price), orderedQty: Number(line.qty), syncMasterPrice: line.syncMasterPrice })),
         charges: chargesFromState(state.charges),
         terms: state.terms.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: term.due_date })),
         flags: state.flags,
@@ -64,7 +83,7 @@ export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrenc
     return input.targetCurrency === "IDR" ? null : input.ratesId;
 }
 
-const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
+const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
 
 // Only paths the drawer renders become field errors; everything else must surface as a global message.
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.

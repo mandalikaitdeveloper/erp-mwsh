@@ -95,13 +95,24 @@ require `expected_version`; cancel requires `expected_version` + `reason` +
 term is PAID with `AMEND_RATE_PAID_TERM_EXISTS`, IDR must stay 1), `currency`
 (with `exchange_rate`, or else `expected_exchange_rate_history_id`: the latest
 `/master/exchange-rates` `id` for a foreign currency, `null` for IDR),
-`items[]` (`item_slug`, `unit_price`, optional `sync_master_price` — send only
-rows whose price changed), `charges[]` (full replace), and `payment_terms[]`
+`items[]` (`item_slug`, `unit_price?`, `ordered_qty?`, optional `sync_master_price` with a price — send only
+rows whose price or quantity changed), `charges[]` (full replace), and `payment_terms[]`
 (`slug?`, `amount`, `due_date` — **nominal**, not percent). The server lets the
 last UNPAID term absorb the remainder, keeps PAID terms locked, and requires
 terms whenever a PO with terms changes its **supplier payable** (2026-10-14: a
 change limited to third-party charges does not). Build the body with
 `buildPurchaseOrderAmendPayload` (`features/purchase/po/po-amend-payload.ts`).
+
+**Quantity amend (2026-11-04, hotfix).** `items[].ordered_qty` changes a line of an
+`ORDERED` or `PARTIALLY_RECEIVED` PO. The lowest value is cancelled + supplier received
++ legacy missing + quantity in active Incoming documents; a lower value returns 422
+`VALIDATION_ERROR` on `items.<i>.ordered_qty`. A raise goes to `manual_qty`. A cut takes the
+active `manual_qty` first, then the PO allocations from the newest Work Order (an allocation
+that reaches 0 is removed). The Work Order rows never change. Line totals, charges, totals,
+and the status (coverage) are recomputed. A PO with terms must resend `payment_terms` when the
+supplier payable moves (same rule as a price change). A cut that leaves the whole PO without
+effective quantity returns 422: use the cancel action. The `AMENDED` audit adds
+`items[].ordered_qty` on both sides for a changed quantity.
 
 **Charge categories (2026-10-14).** Every charge input — draft create/replace,
 `PATCH /:slug/financials`, amend — is

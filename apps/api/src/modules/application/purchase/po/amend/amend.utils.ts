@@ -97,3 +97,57 @@ export function resolveAmendPaymentTerms(input: {
         paidBy: row.old?.paid_by ?? null,
     }));
 }
+
+export type AmendQtyAllocation = {
+    id: string;
+    month: number;
+    year: number;
+    workOrderId: number;
+    allocated: Prisma.Decimal;
+    cancelled: Prisma.Decimal;
+};
+
+export type AmendQtyPlan = {
+    manualQty: Prisma.Decimal;
+    // Allocations whose allocated_qty changes; a row that reaches 0 is listed in `removed` instead.
+    allocations: Array<{ id: string; allocated: Prisma.Decimal }>;
+    removed: string[];
+};
+
+/**
+ * Split a new ordered quantity of an open PO line (hotfix 2026-11-04). A raise goes to the manual
+ * quantity. A cut takes the uncancelled manual quantity first, then the PO allocations from the newest
+ * Work Order. The Work Order rows themselves never change. The caller checks the lower bound first.
+ */
+export function planAmendLineQuantity(input: {
+    ordered: Prisma.Decimal;
+    cancelled: Prisma.Decimal;
+    manual: Prisma.Decimal;
+    allocations: readonly AmendQtyAllocation[];
+    next: Prisma.Decimal;
+}): AmendQtyPlan {
+    const delta = input.next.minus(input.ordered);
+    if (delta.greaterThanOrEqualTo(0)) return { manualQty: input.manual.plus(delta), allocations: [], removed: [] };
+
+    const allocationCancelled = input.allocations.reduce((sum, row) => sum.plus(row.cancelled), ZERO);
+    const manualActive = input.manual.minus(input.cancelled.minus(allocationCancelled));
+    let rest = delta.negated();
+    const fromManual = Prisma.Decimal.min(rest, Prisma.Decimal.max(manualActive, ZERO));
+    rest = rest.minus(fromManual);
+
+    const allocations: AmendQtyPlan["allocations"] = [];
+    const removed: string[] = [];
+    const newestFirst = [...input.allocations].sort((left, right) =>
+        right.year - left.year || right.month - left.month || right.workOrderId - left.workOrderId);
+    for (const row of newestFirst) {
+        if (rest.lessThanOrEqualTo(0)) break;
+        const take = Prisma.Decimal.min(rest, row.allocated.minus(row.cancelled));
+        if (take.lessThanOrEqualTo(0)) continue;
+        rest = rest.minus(take);
+        const allocated = row.allocated.minus(take);
+        if (allocated.equals(0)) removed.push(row.id);
+        else allocations.push({ id: row.id, allocated });
+    }
+    if (rest.greaterThan(0)) throw new Error("planAmendLineQuantity: the cut is larger than the active quantity");
+    return { manualQty: input.manual.minus(fromManual), allocations, removed };
+}
