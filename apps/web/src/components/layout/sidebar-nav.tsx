@@ -1,21 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { usePermissions } from "@/features/auth/use.permissions";
-import { recipeForecastHandoff } from "@/features/forecast/recipe/recipe-search";
-import { rmPlanningNavigation } from "@/features/forecast/rm/planning-navigation";
-import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
-import { PERMISSIONS } from "@/shared/permissions";
-import { PURCHASE_ORDER_READ_PERMISSIONS, anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
-import { usePendingApprovalCount, usePurchaseSettings } from "@/features/purchase/po/use.po";
+import { useNavigation } from "./use.navigation";
+import { navigationTarget } from "./navigation-target";
 import {
     type SidebarItemConfig,
-    applyApprovalInbox,
-    SIDEBAR_GROUPS,
-    filterSidebarGroups,
     isActiveOnTarget,
     isPathActive,
     isSidebarLeafActive,
@@ -47,14 +39,14 @@ function LeafItem({
     collapsed?: boolean;
 }) {
     const currentSearch = useRouterState({ select: (state) => state.location.search });
-    if (!item.url) return null;
+    const target = navigationTarget(item, pathname, currentSearch);
+    if (!target) return null;
     const active = isSidebarLeafActive(item, pathname, currentSearch);
     const Icon = item.icon;
 
     return (
         <Link
-            to={item.url}
-            search={item.rmPlanningGroup !== undefined ? rmPlanningNavigation(pathname, currentSearch, item.rmPlanningGroup) : item.url === "/forecast/recipe" ? recipeForecastHandoff(pathname, currentSearch) : undefined}
+            {...target}
             aria-current={active ? "page" : undefined}
             onClick={onNavigate}
             title={collapsed ? item.title : undefined}
@@ -232,21 +224,7 @@ export function SidebarNav({
     collapsed?: boolean;
 }) {
     const pathname = useRouterState({ select: (s) => s.location.pathname });
-    const { hasAny } = usePermissions();
-    const { data: settings } = useGlobalSettings(hasAny([PERMISSIONS.forecastRm.read]));
-    const fgForecastActive = settings?.fg_forecast_active ?? true;
-
-    const canApprove = hasAny(anyPurchaseApprovePermission());
-    const { poApprovalEnabled } = usePurchaseSettings(hasAny(PURCHASE_ORDER_READ_PERMISSIONS));
-    const { count: pendingCount } = usePendingApprovalCount(canApprove);
-
-    const groups = useMemo(
-        () => applyApprovalInbox(
-            filterSidebarGroups(SIDEBAR_GROUPS, (perm) => hasAny(Array.isArray(perm) ? perm : [perm]), fgForecastActive),
-            { approvalEnabled: poApprovalEnabled, pendingCount },
-        ),
-        [hasAny, fgForecastActive, poApprovalEnabled, pendingCount],
-    );
+    const { sidebarGroups: groups } = useNavigation();
 
     return (
         <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-5">

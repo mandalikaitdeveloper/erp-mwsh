@@ -1,8 +1,7 @@
-import { MapPin, Settings, User } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DropdownMenuGroup, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Can } from "@/components/auth/can";
-import { SYSTEM_ADMIN_PERMS } from "./sidebar.config";
+import { ACCOUNT_MENU_ITEMS } from "./account-menu.config";
 
 type AccountMenuItemsProps = {
   /** Called after a link is followed, so the mobile drawer can close itself. */
@@ -16,26 +15,20 @@ type AccountMenuItemsProps = {
 export function AccountMenuItems({ onNavigate }: AccountMenuItemsProps) {
   return (
     <DropdownMenuGroup>
-      <DropdownMenuItem asChild>
-        <Link to="/me" onClick={onNavigate}>
-          <User />
-          <span>Profil Saya</span>
-        </Link>
-      </DropdownMenuItem>
-      <DropdownMenuItem asChild>
-        <Link to="/me/address" onClick={onNavigate}>
-          <MapPin />
-          <span>Daftar Alamat</span>
-        </Link>
-      </DropdownMenuItem>
-      <Can anyOf={SYSTEM_ADMIN_PERMS}>
-        <DropdownMenuItem asChild>
-          <Link to="/settings" onClick={onNavigate}>
-            <Settings />
-            <span>Pengaturan</span>
-          </Link>
-        </DropdownMenuItem>
-      </Can>
+      {ACCOUNT_MENU_ITEMS.map(item => {
+        const Icon = item.icon;
+        return (
+          <Can key={item.url} anyOf={item.perm ? Array.isArray(item.perm) ? item.perm : [item.perm] : undefined}
+            allOf={item.allOf ? [...item.allOf] : undefined}>
+            <DropdownMenuItem asChild>
+              <Link to={item.url} onClick={onNavigate}>
+                {Icon && <Icon />}
+                <span>{item.title}</span>
+              </Link>
+            </DropdownMenuItem>
+          </Can>
+        );
+      })}
     </DropdownMenuGroup>
   );
 }
