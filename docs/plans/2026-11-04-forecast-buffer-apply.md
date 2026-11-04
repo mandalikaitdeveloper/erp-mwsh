@@ -60,7 +60,7 @@ Notes:
 - Finish: push to PR #195 + CI check (user 2026-11-03)
 - GitHub tracking: no
 - Team mode: solo
-- Contract SHA: `PENDING`
+- Contract SHA: `36047c34` (T9 `9d24930c`, `0eef4c89`; T10 `1c688ecc`; mapper fixture fix `36047c34`; fast-forward of `feature/forecast-buffer`)
 - Fork SHA: `PENDING`
 - Base commit: `01eae32c` (PR #195 head before this plan); branch base `b926b4b8`
 - Environment per track:
@@ -84,3 +84,10 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN-r2 | – | agy:gemini-3.8-flash-high | `ba0bae25` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-apply-design-r2.md` |
 | design | BA10 | claude-code:claude-opus-5-5 | `28946057` → `083c43bc` | user decision 2026-11-04 (sort follows the buffered need) | – | apply.md BA10, AA13; reviewed with this plan |
 | review-PLAN-r1 | – | agy:gemini-3.8-flash-high | `f7ad26b3` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-04-forecast-buffer-apply-plan-r1.md` |
+| launch | T9 phase A | claude:sonnet | `c3a4b491` → uncommitted schema | `apply-contract-a.spec` | checkpoint (schema edited) | `/tmp/forecast-buffer/apply-contract-a.out` |
+| task | T9 create-only | claude-code:claude-opus-5-5 | – | `env DATABASE_URL=<contract dev> bunx prisma migrate dev --create-only --name rm_forecast_buffer_snapshot` (once, L071) | 0; SQL = one ADD COLUMN, no DROP | `20261104034921_rm_forecast_buffer_snapshot` |
+| launch | T9 phase B, T10 | claude:sonnet | `c3a4b491` → `1c688ecc` | `apply-contract-b.spec` | checkpoint: api typecheck TS2741 in `rm-forecast.mapper.test.ts` fixtures (new required field) | `/tmp/forecast-buffer/apply-contract-b.out` |
+| task | T9 | claude:sonnet | `c3a4b491` → `9d24930c`, `0eef4c89` | `bun run test:migration` | 0 (180 pass, 3 skip); RED `column … does not exist` | `apps/api/src/test/migration/rm-forecast-buffer.test.ts` |
+| task | T10 | claude:sonnet | `0eef4c89` → `1c688ecc` | `bun run --cwd packages/shared gate` | 0 (1014 pass); RED `forecast_buffer` stripped | `packages/shared/src/forecast/rm/*.test.ts` |
+| launch | contract fix | claude:sonnet | `1c688ecc` → `36047c34` | `apply-contract-fix.spec` (add `buffer_percentage_snapshot: null` to mapper fixtures) | 0; typecheck 0, mapper test 11 pass | `/tmp/forecast-buffer/apply-contract-fix.out`; no lesson (expected fallout of a new required Prisma field; the plan should have listed the fixture file) |
+| verify | contract lock | claude-code:claude-opus-5-5 | `36047c34` | `_prisma_migrations.checksum` vs `shasum -a 256` (dev, test); shared gate; `check:parity`; api and web `typecheck:heap` | equal `a8070b37…` both; 1014 pass; 0 error; 0; 0 | this session |
