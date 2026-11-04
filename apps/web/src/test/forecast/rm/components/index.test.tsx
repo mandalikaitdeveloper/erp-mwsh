@@ -323,6 +323,19 @@ describe("ForecastRmList", () => {
         expect(within(code.parentElement!).getByRole("button")).toBeTruthy();
     });
 
+    test("hides the buffer chip while FG forecast is active", async () => {
+        renderList();
+        await screen.findByText("RM-001");
+        expect(screen.queryByText("Tanpa buffer")).toBeNull();
+    });
+
+    test("shows the buffer chip while FG forecast is inactive", async () => {
+        const settings = await getGlobalSettings();
+        vi.mocked(getGlobalSettings).mockResolvedValueOnce({ ...settings, fg_forecast_active: false });
+        renderList();
+        expect(await screen.findByText("Tanpa buffer")).toBeTruthy();
+    });
+
     test("renders the RM row from the list query", async () => {
         renderList();
         expect(await screen.findByText("Kain Katun")).toBeTruthy();

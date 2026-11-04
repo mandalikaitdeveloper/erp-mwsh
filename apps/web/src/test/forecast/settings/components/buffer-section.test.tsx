@@ -98,7 +98,7 @@ describe("BufferSection", () => {
     test("shows the no-effect info line, names, and comma-decimal percentages", () => {
         renderSection();
 
-        expect(screen.getByText("Buffer belum memengaruhi angka forecast.")).toBeTruthy();
+        expect(screen.getByText("Buffer hanya berlaku saat Forecast FG non-aktif.")).toBeTruthy();
         expect(screen.getByText("Normal")).toBeTruthy();
         expect(screen.getByText("25,5%")).toBeTruthy();
         expect(screen.getByText("10%")).toBeTruthy();
