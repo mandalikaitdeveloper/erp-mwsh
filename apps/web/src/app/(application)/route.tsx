@@ -9,18 +9,9 @@ import { clearSessionAtom, currentUserAtom } from "@/features/auth/auth.store";
 import * as authService from "@/features/auth/auth.service";
 import { ApiClientError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { isEditableTarget } from "@/lib/keyboard";
 
 const SIDEBAR_COLLAPSED_KEY = "flamboyan.sidebar.collapsed";
-
-function isEditableTarget(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement)) return false;
-    return (
-        target.isContentEditable ||
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT"
-    );
-}
 
 /**
  * Account jadi non-ACTIVE/terhapus saat sesi berjalan → BE `/api/auth/me`

@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MenuSearch } from "@/components/layout/menu-search";
 import { PERMISSIONS } from "@/shared/permissions";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 Element.prototype.scrollIntoView ??= () => {};
@@ -35,6 +37,55 @@ beforeEach(() => {
     vi.clearAllMocks();
     state.permissions = null; state.fgActive = false; state.approvalEnabled = true; state.pending = 0;
     state.location = { pathname: "/", search: {} };
+});
+
+describe("menu search shortcut", () => {
+    it.each([{ ctrlKey: true }, { metaKey: true }])("opens with %o K and restores the original focus", async modifier => {
+        render(<><MenuSearch /><Button>Asal</Button></>);
+        const opener = screen.getByRole("button", { name: "Asal" });
+        opener.focus();
+        expect(fireEvent.keyDown(opener, { key: "k", ...modifier })).toBe(false);
+        const input = screen.getByRole("combobox", { name: "Cari menu" });
+        await waitFor(() => expect(document.activeElement).toBe(input));
+        expect(screen.getAllByRole("dialog")).toHaveLength(1);
+        expect(fireEvent.keyDown(input, { key: "K", ...modifier })).toBe(false);
+        expect(document.activeElement).toBe(input);
+        expect(screen.getAllByRole("dialog")).toHaveLength(1);
+        fireEvent.keyDown(input, { key: "Escape" });
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
+    it.each(["input", "textarea", "select", "contenteditable"])("ignores editing in %s", tag => {
+        render(<MenuSearch />);
+        const target = document.createElement(tag === "contenteditable" ? "div" : tag);
+        if (tag === "contenteditable") Object.defineProperty(target, "isContentEditable", { value: true });
+        document.body.append(target);
+        try {
+            expect(fireEvent.keyDown(target, { key: "k", ctrlKey: true })).toBe(true);
+            expect(screen.queryByRole("dialog")).toBeNull();
+        } finally { target.remove(); }
+    });
+
+    it.each([{ repeat: true }, { isComposing: true }, { altKey: true }])("ignores key events with %o", event => {
+        render(<MenuSearch />);
+        expect(fireEvent.keyDown(window, { key: "k", ctrlKey: true, ...event })).toBe(true);
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("ignores another modal and plain K", () => {
+        render(<><MenuSearch /><Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Form lain</DialogTitle></DialogContent></Dialog></>);
+        expect(fireEvent.keyDown(window, { key: "k", ctrlKey: true })).toBe(true);
+        expect(fireEvent.keyDown(window, { key: "k" })).toBe(true);
+        expect(screen.getAllByRole("dialog")).toHaveLength(1);
+        expect(screen.queryByRole("dialog", { name: "Cari menu" })).toBeNull();
+    });
+
+    it("removes the global listener on unmount", () => {
+        const view = render(<MenuSearch />);
+        view.unmount();
+        expect(fireEvent.keyDown(window, { key: "k", ctrlKey: true })).toBe(true);
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
 });
 
 async function openSearch() {

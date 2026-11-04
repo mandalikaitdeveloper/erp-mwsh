@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
+import { isEditableTarget } from "@/lib/keyboard";
 import { buildNavigationCatalog, searchNavigation } from "./navigation-search";
 import { navigationTarget } from "./navigation-target";
 import { useNavigation } from "./use.navigation";
@@ -24,7 +25,7 @@ export function MenuSearch() {
     const selectedValue = results.some(entry => entry.id === selected) ? selected : results[0]?.id ?? "";
     const groups = [...new Set(results.map(entry => entry.group))];
 
-    function changeOpen(nextOpen: boolean) {
+    const changeOpen = useCallback((nextOpen: boolean) => {
         if (nextOpen) {
             openerRef.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
                 ? document.activeElement : triggerRef.current;
@@ -32,7 +33,25 @@ export function MenuSearch() {
             setSelected("");
         }
         setOpen(nextOpen);
-    }
+    }, []);
+
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k" || event.altKey || event.defaultPrevented) return;
+            const ownDialog = inputRef.current?.closest('[role="dialog"]');
+            if (open && event.target instanceof Node && ownDialog?.contains(event.target)) {
+                event.preventDefault();
+                inputRef.current?.focus();
+                return;
+            }
+            if (open || event.isComposing || event.repeat || isEditableTarget(event.target)) return;
+            if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [aria-modal="true"]')) return;
+            event.preventDefault();
+            changeOpen(true);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [open, changeOpen]);
 
     function selectDestination(id: string) {
         const entry = results.find(result => result.id === id);

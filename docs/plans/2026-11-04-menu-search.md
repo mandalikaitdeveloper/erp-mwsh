@@ -209,7 +209,7 @@ Stop before push. Do not create a PR, issue, or milestone.
 - Base commit: `43c2b9ee0606947769d399ddc813aca374243cc2` — execution baseline; merge-base with local main is `81a58484fe6171e0c57deec251a5850e297833b5`.
 - Environment per track: isolated worktree; Bun 1.3.14; frozen-lockfile install completed; API declarations generated. Vitest uses installed Node 22.19.0 as its child runtime through a command-local PATH, with Bun as launcher. Set CI=1 and NODE_OPTIONS=--max-old-space-size=8192 for bounded verification. No database, Redis, API server, or Vite server is used for unit tests.
 - Detected CLIs: Claude Code 2.1.310; Codex CLI 0.164.0; AGY 1.4.12; OpenCode 1.18.31.
-- Browser/E2E authorization: not requested; only the offline plan viewer is opened during planning.
+- Browser/E2E authorization: requested on 2026-11-04 after T4 behavior tests passed; response pending. No application browser check has run.
 - User plan approval: approved on 2026-11-04; user replied "oke continue" after the approval request.
 
 ## Ledger
@@ -229,3 +229,4 @@ Stop before push. Do not create a PR, issue, or milestone.
 | Build | T1 | Codex | `a8648bff` → this commit | Layout logic; master-unit RBAC; layout UI; typecheck | 0 | New hook and destination suites failed before implementation. Then 188 logic tests and 24 UI tests passed. Existing defaults, permission bypasses, RM groups, and recipe context remain covered. Logs: `/tmp/menu-search/t1-{hook-red,target-red,logic-green,ui,types}.log`. |
 | Build | T2 | Codex | `df0decf4` → this commit | `test:logic src/test/layout` | 0 | RED before the catalog helper existed; GREEN with 200 tests. Covers aliases, parent context, stable order, settings deduplication, five RM targets, and active-path regressions. Logs: `/tmp/menu-search/t2-{red,green}.log`. |
 | Build | T3 | Codex | `7cb0b66b` → this commit | Menu search UI suite; typecheck | 0 | 10 behavior tests passed with real Dialog and Command primitives. Covers keyboard selection, focus, revocation, redirects, context, and no intent preloading. Labels fixed after accessibility assertions failed; L075 records the guard. Logs: `/tmp/menu-search/t3-{red,green,types}.log`. |
+| Build | T4 | Codex | `8607ddbb` → this commit | Keyboard logic; layout UI; typecheck | 0 | RED before extraction and shortcut wiring; GREEN with 5 keyboard tests and 47 layout tests. Ctrl+B and editing behavior remain covered. Visual checks await separate browser authorization. No new incident lesson. Logs: `/tmp/menu-search/t4-{keyboard-red,keyboard-green,ui-red,ui-green,types}.log`. |
