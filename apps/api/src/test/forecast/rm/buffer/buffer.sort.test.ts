@@ -65,7 +65,7 @@ async function seedRm(suffix: string, input: { base: number; final: number; stoc
 const query = (extra: Record<string, unknown> = {}) => ({
     start_month: ANCHOR.month, start_year: ANCHOR.year, horizon: 2, search: PREFIX, ...extra,
 });
-const codes = (items: Array<{ rm_code: string }>) => items.map((item) => item.rm_code);
+const codes = (items: Array<{ rm_code: string | null }>) => items.map((item) => item.rm_code);
 
 // AA13: stored need 0 for both, buffered need A = 50, B = 80.
 async function seedAA13(others = false) {
