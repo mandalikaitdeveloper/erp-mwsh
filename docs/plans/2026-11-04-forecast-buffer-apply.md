@@ -47,7 +47,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user 2026-11-04)
 - Transport: `cli`
 - Orchestrator: `claude-code:claude-opus-5-5` (this session)
 - Doc author: `claude-code:claude-opus-5-5`
@@ -63,7 +63,16 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
 - Base commit: `01eae32c` (PR #195 head before this plan); branch base `b926b4b8`
-- Environment per track: `PENDING` (O3: `flamboyan_fbap_<track>` and `_test` for contract and be, `REDIS_DB` 3 and 4, URLs without a query string, L070)
+- Environment per track:
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` (test) | Command scope |
+  |---|---|---|---|---|---|
+  | contract | `../ERP-FLAMBOYAN-fbap-contract` | `flamboyan_fbap_contract` | `flamboyan_fbap_contract_test` | 3 | `test:migration`, shared gate |
+  | be | `../ERP-FLAMBOYAN-fbap-be` | `flamboyan_fbap_be` | `flamboyan_fbap_be_test` | 4 | `apps/api` tests under `src/test/forecast/rm/`, api gate |
+  | fe | `../ERP-FLAMBOYAN-fbap-fe` | none | none | none | Vitest only |
+  | orchestrator (O7) | main checkout | none (remote `.env`: no Prisma there) | reuses the be slot after be settles | 4 | baseline verify |
+
+  URLs carry no query string (L070).
 
 ## Ledger
 

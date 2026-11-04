@@ -1,6 +1,6 @@
 # Forecast — RM forecast buffer — Apply to the RM forecast
 
-Status: planned (plan path TBD by `feature-plan`)
+Status: planned ([plan](../../../plans/2026-11-04-forecast-buffer-apply.md))
 Parent: [README](README.md) (CRUD, implemented). This file designs the second step: the active
 buffer raises the monthly RM forecast M1–Mn. Data: [data.md](data.md) → `RMForecast` snapshot.
 API: [api.md](api.md) → Changed read endpoints. UI: [ui.md](ui.md) → Forecast RM.
