@@ -89,3 +89,5 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L070 | 2026-11-03 | review | Run AGY reviewers with plan mode, sandbox restrictions, and a no-shell prompt after verifying write refusal. | agy, reviewer, plan, sandbox, run_command, read-only | active |
 | L071 | 2026-11-03 | tooling | Give a headless worker database URLs without a query string; zsh globs the ? and the exact allow rule fails. | zsh, glob, DATABASE_URL, allowedTools, worker, prisma, migrate | active |
 | L072 | 2026-11-03 | database | Run migrate dev --create-only once per phase; create a data-only migration folder by hand, never by a second call. | migrate, create-only, checksum, drift, data-only, migration | active |
+| L073 | 2026-11-04 | frontend | When a master list splits per permission key, update every frontend picker and filter that reads it. | supplier, fragrance, picker, permission, 403, rbac, master | active |
+| L073 | 2026-11-04 | frontend | When a master list splits per permission key, update every frontend picker and filter that reads it. | supplier, fragrance, picker, permission, 403, rbac, master | active |

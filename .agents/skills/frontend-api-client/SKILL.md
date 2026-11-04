@@ -159,6 +159,7 @@ A call per row in a loop is an HTTP N+1. Ask the backend for a batch endpoint (`
 - [ ] A new endpoint has a service function with an explicit return type and a service test (FQ01, FQ07).
 - [ ] A changed list query keeps the params in the key, so cached pages do not mix (FD05).
 - [ ] Every mutation invalidates the root key with `type: "all"`.
+- [ ] A list endpoint split per permission key (for example `supplier:read` vs `supplier:fragrance:read`): grep every reader of its `queryKey` and gate each with `skipToken` by the key, in every feature (L073).
 
 ## References
 
