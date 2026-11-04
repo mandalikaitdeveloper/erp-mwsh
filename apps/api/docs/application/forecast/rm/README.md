@@ -279,3 +279,14 @@ are server-projected in RM units. JSON Outlet totals are captured once for each
 regular RM list/report, then reused across result chunks. No persisted snapshots
 or migrations are introduced; finalized reads remain live. RM Others retains
 its independent existing calculation and is outside this regular-RM extension.
+
+## Forecast buffer on reads (2026-11-04)
+
+While FG Forecast is inactive, every RM in `RM_ENGINE` mode (Others RM included, anchor group RM
+excluded) reads its monthly final forecast with the active forecast buffer added:
+`round(final + base × percentage ÷ 100)`. Total Need, the Recommendation, `need_produce`, the
+`need_produce` sort, the reports, and the CSV follow. A FINALIZED month uses
+`rm_forecasts.buffer_percentage_snapshot`, which finalize copies from the active buffer and
+unfinalize clears. The engine run and the stored `final_forecast` do not change. New response
+fields: row `forecast_buffer`, month `buffer_percentage` and `buffer_quantity`. Design and rules:
+`docs/modules/forecast/buffer/apply.md`; plan `docs/plans/2026-11-04-forecast-buffer-apply.md`.

@@ -1,7 +1,7 @@
 # Forecast RM buffer FE UIT
 
 Status: not run (browser verification needs the user's go-ahead, `frontend-testing`).
-FE source of the controls in this document: branch `feature/forecast-buffer`, merge commit `6258fd2e`.
+FE source of the controls in this document: branch `feature/forecast-buffer`, merge commits `6258fd2e` (CRUD) and `3f53fadb` (apply).
 If a control or a message changes after that commit, mark the case
 `TBD <!-- verify after FE implementation -->` and check it again.
 
@@ -33,7 +33,7 @@ Use non-system accounts for every case. A system position passes every permissio
 
 | ID | Actor | Steps | Expected result | Result |
 | --- | --- | --- | --- | --- |
-| U-01 | A2 | Open `/forecast/settings?section=buffer` | Sidebar item "Buffer RM" active; info line "Buffer belum memengaruhi angka forecast."; no "Tambah Buffer", switch, edit, or delete control | Not run |
+| U-01 | A2 | Open `/forecast/settings?section=buffer` | Sidebar item "Buffer RM" active; info line "Buffer hanya berlaku saat Forecast FG non-aktif."; no "Tambah Buffer", switch, edit, or delete control | Not run |
 | U-02 | A1 | "Tambah Buffer": name "Normal", 10,00, Aktifkan on, Simpan | 201; row "Normal" 10,00 active; helper "Buffer aktif lain akan dinonaktifkan." shown in the dialog | Not run |
 | U-03 | A1 | Create "Lebaran" 25 and "Low season" 5 inactive | Both listed inactive, after "Normal" (active first, then name) | Not run |
 | U-04 | A1 | Create " normal " | Field error on Nama: "Nama buffer sudah dipakai"; dialog stays open | Not run |
@@ -46,6 +46,10 @@ Use non-system accounts for every case. A system position passes every permissio
 | U-11 | A1 | Chip → "Tanpa buffer" while another session activated a different buffer | Message "Buffer aktif berubah, muat ulang"; dialog stays open; no change sent | Not run |
 | U-12 | A3 | Open `/forecast/rm` | Chip visible, read-only (no dialog); no "Kelola buffer" link | Not run |
 | U-13 | A1 | Chip dialog → "Kelola buffer" | Opens `/forecast/settings?section=buffer` | Not run |
+| U-14 | A1 | FG Forecast non-aktif, buffer "Normal" 10% aktif; buka `/forecast/rm` (Master RM) | Sel bulan M1 menampilkan final ber-buffer dengan penanda "B +10%"; tooltip "Forecast … + Buffer 10% (…) = …" | Not run |
+| U-15 | A1 | FG Forecast aktif; buka `/forecast/rm` | Chip "Buffer aktif" tidak tampil; sel bulan tanpa penanda buffer | Not run |
+| U-16 | A1 | FG Forecast non-aktif; finalize periode dengan buffer 10%, lalu aktifkan buffer 25% | Bulan FINALIZED tetap memakai 10%; bulan DRAFT memakai 25% | Not run |
+| U-17 | A1 | FG Forecast non-aktif; sort Need Produce desc | Urutan mengikuti Need Produce yang tampil (sudah ber-buffer) | Not run |
 
 ## Evidence
 

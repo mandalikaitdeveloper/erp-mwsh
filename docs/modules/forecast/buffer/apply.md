@@ -1,6 +1,6 @@
 # Forecast — RM forecast buffer — Apply to the RM forecast
 
-Status: planned ([plan](../../../plans/2026-11-04-forecast-buffer-apply.md))
+Status: implemented ([plan](../../../plans/2026-11-04-forecast-buffer-apply.md))
 Parent: [README](README.md) (CRUD, implemented). This file designs the second step: the active
 buffer raises the monthly RM forecast M1–Mn. Data: [data.md](data.md) → `RMForecast` snapshot.
 API: [api.md](api.md) → Changed read endpoints. UI: [ui.md](ui.md) → Forecast RM.
@@ -27,16 +27,16 @@ CSV follow from those monthly numbers.
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BA1 | The buffer applies only when FG Forecast is inactive (`fg_forecast_active = false`). With FG Forecast active, no RM gets a buffer, Others RM included. | read helper | planned |
-| BA2 | It applies only to RM in `RM_ENGINE` mode. The RM of a valid anchor group (`FG_BOM` in both modes) never get it. | read helper | planned |
-| BA3 | Buffered final M = `roundForecastQuantity`(final M + base M × percentage ÷ 100). This equals the stored ratio sum plus the buffer as one more term (`forecast.formula.utils.ts:57-79`). `buffer_quantity` M = buffered final M − final M, so the popover sums exactly. Base M = 0 gives `buffer_quantity` 0 and an unchanged final. Percentage is > 0 and base ≥ 0, so the result is never below final. Without a buffer for the month: `buffer_percentage` null, `buffer_quantity` 0. | pure function | planned |
-| BA4 | Percentage per month: a FINALIZED month uses `rm_forecasts.buffer_percentage_snapshot` (null → no buffer). Any other month uses the active buffer, or none. | read helper | planned |
-| BA5 | Finalize copies the active buffer percentage into `buffer_percentage_snapshot` of every row it finalizes, in the same transaction (null when no buffer is active). Unfinalize sets it to null. | finalize, unfinalize mutations | planned |
-| BA6 | The buffered final feeds `total_forecast`, Total Need, `need_buy`, the Recommendation, the reports, and the CSV. In `RM_ENGINE`, `sourceMonthly` holds the buffered final of every month of `readMonths` (M2 included when the horizon is 1). The Others list gets the same buffered mapper totals without the planning overlay. A planning override still replaces the month need. The buffer is applied once: the mapper and `sourceMonthly` call the same function on the stored row, never on an already buffered value. | mapper + read path | planned |
-| BA7 | `need_produce` of the response = max(0, buffered final M1 − current stock) when M1 is actionable and has a buffer; otherwise the existing value. The stored column does not change. Where `applyRmPlanning` sets `need_produce` today (`FG_BOM` only, `rm-planning.read.shared.ts:206`), nothing changes, because `FG_BOM` gets no buffer. | mapper | planned |
-| BA10 | `sortBy=need_produce` while FG Forecast is inactive orders by the buffered `need_produce` of the anchor month, computed in SQL with the same formula: `GREATEST(0, ROUND(final + base × pct ÷ 100) − operational stock)` for an actionable row (`pct` = snapshot for FINALIZED, else the active buffer). Operational stock is the `loadOperationalRmStock` sum (GOOD, anchor month, outside `QC_INCOMING`). Anchor group RM keep their existing FG-path sort. The Others list `sortBy=need_produce` uses the same expression. User decision 2026-11-04. | scope SQL | planned |
-| BA8 | Safety stock, outlet safety, stock, open PO, base forecast, MAPE, and the stored `final_forecast` do not change. The engine run does not read the buffer. | scope | planned |
-| BA9 | A month without an RM forecast row (preview value) gets the buffer on its preview final, with the same formula. | read helper | planned |
+| BA1 | The buffer applies only when FG Forecast is inactive (`fg_forecast_active = false`). With FG Forecast active, no RM gets a buffer, Others RM included. | read helper | implemented |
+| BA2 | It applies only to RM in `RM_ENGINE` mode. The RM of a valid anchor group (`FG_BOM` in both modes) never get it. | read helper | implemented |
+| BA3 | Buffered final M = `roundForecastQuantity`(final M + base M × percentage ÷ 100). This equals the stored ratio sum plus the buffer as one more term (`forecast.formula.utils.ts:57-79`). `buffer_quantity` M = buffered final M − final M, so the popover sums exactly. Base M = 0 gives `buffer_quantity` 0 and an unchanged final. Percentage is > 0 and base ≥ 0, so the result is never below final. Without a buffer for the month: `buffer_percentage` null, `buffer_quantity` 0. | pure function | implemented |
+| BA4 | Percentage per month: a FINALIZED month uses `rm_forecasts.buffer_percentage_snapshot` (null → no buffer). Any other month uses the active buffer, or none. | read helper | implemented |
+| BA5 | Finalize copies the active buffer percentage into `buffer_percentage_snapshot` of every row it finalizes, in the same transaction (null when no buffer is active). Unfinalize sets it to null. | finalize, unfinalize mutations | implemented |
+| BA6 | The buffered final feeds `total_forecast`, Total Need, `need_buy`, the Recommendation, the reports, and the CSV. In `RM_ENGINE`, `sourceMonthly` holds the buffered final of every month of `readMonths` (M2 included when the horizon is 1). The Others list gets the same buffered mapper totals without the planning overlay. A planning override still replaces the month need. The buffer is applied once: the mapper and `sourceMonthly` call the same function on the stored row, never on an already buffered value. | mapper + read path | implemented |
+| BA7 | `need_produce` of the response = max(0, buffered final M1 − current stock) when M1 is actionable and has a buffer; otherwise the existing value. The stored column does not change. Where `applyRmPlanning` sets `need_produce` today (`FG_BOM` only, `rm-planning.read.shared.ts:206`), nothing changes, because `FG_BOM` gets no buffer. | mapper | implemented |
+| BA10 | `sortBy=need_produce` while FG Forecast is inactive orders by the buffered `need_produce` of the anchor month, computed in SQL with the same formula: `GREATEST(0, ROUND(final + base × pct ÷ 100) − operational stock)` for an actionable row (`pct` = snapshot for FINALIZED, else the active buffer). Operational stock is the `loadOperationalRmStock` sum (GOOD, anchor month, outside `QC_INCOMING`). Anchor group RM keep their existing FG-path sort. The Others list `sortBy=need_produce` uses the same expression. User decision 2026-11-04. | scope SQL | implemented |
+| BA8 | Safety stock, outlet safety, stock, open PO, base forecast, MAPE, and the stored `final_forecast` do not change. The engine run does not read the buffer. | scope | implemented |
+| BA9 | A month without an RM forecast row (preview value) gets the buffer on its preview final, with the same formula. | read helper | implemented |
 
 ## Acceptance criteria
 
@@ -60,9 +60,9 @@ CSV follow from those monthly numbers.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB6 | Rewrite a finalized period | Change or activate a buffer to raise a finalized month | Finalized months keep the snapshot | BA4, BA5 | service test | planned |
-| AB7 | Race with finalize | Activate a buffer while finalize runs | The snapshot equals the buffer that was active when finalize read it in its transaction; finalize reads the active buffer after it locks the rows | BA5, D14 | service test | planned |
-| AB8 | Extreme numbers | 999.99% on a large base | Result stays within the existing numeric bounds; read does not fail | BA3 | service test | planned |
+| AB6 | Rewrite a finalized period | Change or activate a buffer to raise a finalized month | Finalized months keep the snapshot | BA4, BA5 | service test | implemented |
+| AB7 | Race with finalize | Activate a buffer while finalize runs | The snapshot equals the buffer that was active when finalize read it in its transaction; finalize reads the active buffer after it locks the rows | BA5, D14 | service test | implemented |
+| AB8 | Extreme numbers | 999.99% on a large base | Result stays within the existing numeric bounds; read does not fail | BA3 | service test | implemented |
 
 ## SOP decisions
 

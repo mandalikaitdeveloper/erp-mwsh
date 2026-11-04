@@ -21,9 +21,9 @@ Changed read endpoints ([apply.md](apply.md), additive, H06):
 
 | Endpoint | Change | Status |
 |---|---|---|
-| `GET /api/app/forecast/rm` (list), `GET /api/app/forecast/rm/:rm_slug` (detail) | Row: `forecast_buffer` (`name`, `percentage`) or `null`. Month: `buffer_percentage` (number or null), `buffer_quantity` (number, 0 when none). `final_forecast`, `total_forecast`, Total Need, planning fields, and `need_produce` include the buffer when apply.md BA1–BA2 hold | planned |
-| `GET /api/app/forecast/rm/export`, planning report, report rows, report CSV | Use the buffered values (they call the list read); no new CSV column | planned |
-| `PATCH /api/app/forecast/rm/finalize`, `/unfinalize` | Also set or clear `buffer_percentage_snapshot` (apply.md BA5); same request and response | planned |
+| `GET /api/app/forecast/rm` (list), `GET /api/app/forecast/rm/:rm_slug` (detail) | Row: `forecast_buffer` (`name`, `percentage`) or `null`. Month: `buffer_percentage` (number or null), `buffer_quantity` (number, 0 when none). `final_forecast`, `total_forecast`, Total Need, planning fields, and `need_produce` include the buffer when apply.md BA1–BA2 hold | implemented |
+| `GET /api/app/forecast/rm/export`, planning report, report rows, report CSV | Use the buffered values (they call the list read); no new CSV column | implemented |
+| `PATCH /api/app/forecast/rm/finalize`, `/unfinalize` | Also set or clear `buffer_percentage_snapshot` (apply.md BA5); same request and response | implemented |
 
 ## List query
 

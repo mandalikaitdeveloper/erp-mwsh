@@ -28,7 +28,7 @@ The table has no foreign key. The buffer applies to all RM (README → Purpose).
 |---|---|---|---|---|
 | `RmForecastBuffer` (`rm_forecast_buffers`) | Named buffer percentage; one row may be active | `name` VarChar(100), `name_key` VarChar(100) unique; `percentage` `@db.Decimal(5, 2)` with CHECK `percentage > 0 AND percentage <= 999.99`; `@@unique([is_active], where: raw("is_active = true"), map: "rm_forecast_buffers_one_active")` | None beyond the two unique indexes; the table holds at most 100 rows (BR6) | implemented |
 
-| `RMForecast` (`rm_forecasts`) | New nullable column `buffer_percentage_snapshot` (`@db.Decimal(5, 2)`): the active buffer percentage copied at finalize ([apply.md](apply.md) BA5) | CHECK `buffer_percentage_snapshot IS NULL OR buffer_percentage_snapshot > 0` (SQL in the migration) | none | planned |
+| `RMForecast` (`rm_forecasts`) | New nullable column `buffer_percentage_snapshot` (`@db.Decimal(5, 2)`): the active buffer percentage copied at finalize ([apply.md](apply.md) BA5) | CHECK `buffer_percentage_snapshot IS NULL OR buffer_percentage_snapshot > 0` (SQL in the migration) | none | implemented |
 
 No new enum.
 
