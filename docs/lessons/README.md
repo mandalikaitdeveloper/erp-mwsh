@@ -90,3 +90,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L071 | 2026-11-03 | tooling | Give a headless worker database URLs without a query string; zsh globs the ? and the exact allow rule fails. | zsh, glob, DATABASE_URL, allowedTools, worker, prisma, migrate | active |
 | L072 | 2026-11-03 | database | Run migrate dev --create-only once per phase; create a data-only migration folder by hand, never by a second call. | migrate, create-only, checksum, drift, data-only, migration | active |
 | L073 | 2026-11-04 | frontend | Disable intent preloading for searchable navigation results when selection alone should load destination data. | menu, search, preload, router, navigation | active |
+| L074 | 2026-11-04 | tooling | Use a supported child runtime for each package script; Bun's launcher does not override executable shebangs. | bun, shebang, runtime, prisma, build | active |

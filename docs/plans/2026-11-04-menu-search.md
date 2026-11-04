@@ -2,7 +2,7 @@
 
 Date: 2026-11-04 · Branch: `feature/menu-search` · Job: feature · Tier: Standard
 Scope: frontend application navigation, outside a business feature folder.
-Status: approved by the user; execution mode pending. Implementation has not started.
+Status: approved by the user; full execution authorized. Preflight passed; implementation is in progress.
 
 ## Change brief
 
@@ -167,7 +167,7 @@ No labels or public exports are removed. Searches found no existing Topbar-speci
 
 ## Gates and finish
 
-The current request authorizes the plan and its review only. Do not run implementation tasks before plan approval and execution-mode selection.
+The user approved the plan and selected full execution on 2026-11-04. Inline review gates remain mandatory.
 Before implementation, prepare dependencies and API declarations following `frontend-verify` and transports L024; use the pinned Bun version.
 Unit tests use mocked boundaries; no database or Redis service is required for this frontend track.
 Do not copy development database credentials into this worktree for planning or unit tests.
@@ -192,7 +192,7 @@ Stop before push. Do not create a PR, issue, or milestone.
 
 ## Execution Context
 
-- Execution mode: `PENDING` — ask only after plan approval.
+- Execution mode: `1` — Full execution; user selected 1 on 2026-11-04.
 - Transport: `inline`; independent reviewers use the Claude CLI in read-only mode.
 - Orchestrator: `none`
 - Doc author: Codex, this session (OpenAI family).
@@ -206,8 +206,8 @@ Stop before push. Do not create a PR, issue, or milestone.
 - Team mode: `solo`
 - Contract SHA: `n/a` — no contract change or lock.
 - Fork SHA: `81a58484fe6171e0c57deec251a5850e297833b5` (local `main` when the isolated worktree was created).
-- Base commit: `PENDING` — confirm against current main before execution.
-- Environment per track: `PENDING` — confirm dependencies and declarations before execution; databases and Redis are not needed for unit tests.
+- Base commit: `43c2b9ee0606947769d399ddc813aca374243cc2` — execution baseline; merge-base with local main is `81a58484fe6171e0c57deec251a5850e297833b5`.
+- Environment per track: isolated worktree; Bun 1.3.14; frozen-lockfile install completed; API declarations generated. Vitest uses installed Node 22.19.0 as its child runtime through a command-local PATH, with Bun as launcher. Set CI=1 and NODE_OPTIONS=--max-old-space-size=8192 for bounded verification. No database, Redis, API server, or Vite server is used for unit tests.
 - Detected CLIs: Claude Code 2.1.310; Codex CLI 0.164.0; AGY 1.4.12; OpenCode 1.18.31.
 - Browser/E2E authorization: not requested; only the offline plan viewer is opened during planning.
 - User plan approval: approved on 2026-11-04; user replied "oke continue" after the approval request.
@@ -222,3 +222,7 @@ Stop before push. Do not create a PR, issue, or milestone.
 | PLAN review | R2 | claude:opus, high | `95ceffb4` | Resumed read-only reviewer; `/tmp/menu-search/plan-review-r3.out` | 0 | APPROVED; F1–F7 closed, zero findings. Full response: `docs/reviews/2026-11-04-menu-search-plan-r3.md`. Current phase: awaiting user plan approval; execution mode remains PENDING. |
 | Planning close-out | Documentation | Codex | `95ceffb4` | `git diff --check`; `lessons.ts check`; `render-board.ts --plan` | 0 | Only documentation changed. Lessons: L073; L004 reused. No application build or tests. Offline viewer generated; visual inspection blocked by browser file-URL policy. |
 | Approval | User plan approval | User | `156ad889` | Chat reply: "oke continue" | n/a | Plan approved. Scope and task requirements are unchanged. Execution mode has not been selected. |
+| Mode | Full execution | User | `43c2b9ee` | Chat reply: "1" | n/a | Mode 1 selected. Inline security and CODE checkpoints remain mandatory. |
+| Setup | Dependencies and declarations | Codex | `43c2b9ee` | `bun install --frozen-lockfile`; `bun --bun run --cwd apps/api build` | 0 | Lockfile unchanged; Prisma generated and API declarations emitted. Initial default-runtime build failed before generation. L074. |
+| Setup | Test runtime | Codex | `43c2b9ee` | `bun --bun run --cwd apps/web test:logic`; supported-runtime layout retry | 1 → 0 | Forced-Bun Vitest failed 168 files. Bun launching Vitest with Node 22.19.0 passed 167 layout tests. L074 updated; no test or gate weakened. |
+| Baseline | Frontend | Codex | `43c2b9ee` | Supported-runtime `apps/web gate`; `test:ui src/test/layout` | 0 | 0 convention errors/warnings; 10 architecture checks; typecheck passed; 2126 logic tests; 24 navigation component tests. Logs: `/tmp/menu-search/baseline-web-gate.log`, `/tmp/menu-search/baseline-layout-ui.log`. |
