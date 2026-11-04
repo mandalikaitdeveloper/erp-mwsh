@@ -35,6 +35,7 @@ import {
 } from "./rm-planning.read.shared.js";
 import {
     fetchPlanningGroupMap,
+    bufferedNeedProduceSql,
     fetchRmPlanningScope,
 } from "./rm-planning.scope.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
@@ -292,7 +293,9 @@ export const getForecastRm = async (
     let rmIds: string[];
     let total: number;
 
-    if (report && useDirectIssuance) {
+    // BA10: while the buffer applies, the Others need_produce sort runs in SQL on the buffered value.
+    const bufferedOthersSort = useDirectIssuance && query.sortBy === "need_produce" && bufferContext.enabled;
+    if ((report || bufferedOthersSort) && useDirectIssuance) {
         const search = query.search ? Prisma.sql`AND (rm.name ILIKE ${`%${query.search}%`} OR rm.barcode ILIKE ${`${query.search}%`})` : Prisma.empty;
         const usesForecast = query.status !== undefined || query.sortBy === "need_produce";
         const forecastJoin = usesForecast ? Prisma.sql`JOIN rm_forecasts f ON f.rm_id = rm.id AND f.month = ${anchorMonth} AND f.year = ${anchorYear}` : Prisma.empty;
@@ -305,8 +308,15 @@ export const getForecastRm = async (
         const direction = query.sortOrder === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
         const latest = query.sortBy === "need_produce" ? null : await fetchLatestRmIssuancePeriod(db);
         const issuanceJoin = latest ? Prisma.sql`LEFT JOIN (SELECT rm_id, SUM(qty) AS qty FROM rm_issuances WHERE year=${latest.year} AND month=${latest.month} GROUP BY rm_id) iss ON iss.rm_id=rm.id` : Prisma.empty;
-        const order = query.sortBy === "need_produce" ? Prisma.sql`f.need_produce ${direction}, rm.id ASC` : latest ? Prisma.sql`COALESCE(iss.qty,0) DESC, rm.id ASC` : query.status || query.sortBy === "code" ? Prisma.sql`rm.barcode ${direction}, rm.id ASC` : Prisma.sql`rm.updated_at ${direction}, rm.id ASC`;
-        const ids = await db.$queryRaw<Array<{ id: string }>>`SELECT rm.id FROM raw_materials rm ${forecastJoin} ${issuanceJoin} ${predicate} ORDER BY ${order}`;
+        const buffered = bufferedNeedProduceSql({
+            forecast: Prisma.sql`f`,
+            rmId: Prisma.sql`rm.id`,
+            anchor: { month: anchorMonth, year: anchorYear },
+            buffer: bufferContext,
+            stored: Prisma.sql`f.need_produce`,
+        });
+        const order = query.sortBy === "need_produce" ? Prisma.sql`${buffered.expr} ${direction}, rm.id ASC` : latest ? Prisma.sql`COALESCE(iss.qty,0) DESC, rm.id ASC` : query.status || query.sortBy === "code" ? Prisma.sql`rm.barcode ${direction}, rm.id ASC` : Prisma.sql`rm.updated_at ${direction}, rm.id ASC`;
+        const ids = await db.$queryRaw<Array<{ id: string }>>`SELECT rm.id FROM raw_materials rm ${forecastJoin} ${buffered.join} ${issuanceJoin} ${predicate} ORDER BY ${order} ${pagination}`;
         rmIds = ids.map(row => row.id);
     } else if (!useDirectIssuance) {
         const scope = await fetchRmPlanningScope(db, {
@@ -319,6 +329,7 @@ export const getForecastRm = async (
             sortOrder: query.sortOrder ?? "asc",
             anchor: { month: anchorMonth, year: anchorYear },
             activeMode: fgForecastActive,
+            buffer: bufferContext,
             report,
             skip,
             take,
