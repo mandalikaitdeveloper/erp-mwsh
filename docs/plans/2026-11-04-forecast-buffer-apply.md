@@ -1,0 +1,76 @@
+# Plan: apply the RM forecast buffer to the Forecast RM M1–Mn
+
+Date: 2026-11-04 · Branch: `feature/forecast-buffer` (flow §2.0; user chose the PR #195 branch) · Tier: Full
+Modules: [forecast/buffer → apply.md](../modules/forecast/buffer/apply.md) (approved 2026-11-03, DESIGN r2 APPROVED; BA10 added 2026-11-04 by user decision)
+Previous plan on this branch: [2026-11-03-forecast-buffer](2026-11-03-forecast-buffer.md) (CRUD, implemented)
+
+## Change brief
+
+While FG Forecast is inactive, every monthly final forecast of an `RM_ENGINE` RM includes the
+active buffer at read time ([apply.md → Business rules](../modules/forecast/buffer/apply.md#business-rules)).
+Total Need, the Recommendation, `need_produce`, the `need_produce` sort, the reports, and the
+CSV follow. Finalized months read a snapshot taken at finalize. The Forecast RM month cell shows
+a buffer marker and a popover; the "Buffer aktif" chip hides while FG Forecast is active.
+
+Non-goals: no engine change (stored `base_forecast`, `final_forecast`, MAPE stay); no buffer in
+`FG_BOM` mode or for anchor group RM; no safety stock change; no new CSV column.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T9 | contract | migration | `apps/api/prisma/schema.prisma` (`RMForecast.buffer_percentage_snapshot Decimal? @db.Decimal(5, 2)`), `apps/api/prisma/migrations/<ts>_rm_forecast_buffer_snapshot/migration.sql` (column + CHECK `rm_forecasts_buffer_percentage_snapshot_check`), `apps/api/src/test/migration/rm-forecast-buffer.test.ts` (extend) | `backend-database` | D01, D07, D13 | Two phases (`orchestrator` O4; ONE `--create-only` call, L071): schema edit → main session `migrate dev --create-only` → worker adds the CHECK, applies, compares `_prisma_migrations.checksum` with `shasum -a 256` of the file. From `apps/api`: `env DATABASE_URL=<contract dev> bunx prisma migrate deploy`; `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test> bunx prisma migrate deploy`; `bun run test:migration` (new cases fail first: column nullable Decimal(5,2), CHECK rejects 0 and accepts null) | – |
+| T10 | contract | shared contract | `packages/shared/src/forecast/rm/rm-forecast.schema.ts` (row `forecast_buffer` nullable object `{ name: string \| null, percentage: number }` optional; month `buffer_percentage` number nullable optional, `buffer_quantity` number optional), `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts`, `packages/shared/src/forecast/rm/buffer.schema.ts` (pure `applyRmForecastBuffer(final, base, percentage)` → `{ final, buffer_quantity }`, N1) + `buffer.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 (L034: no `.strict()` response) | `bun run --cwd packages/shared test` (fails first: old responses without the new fields still parse; new fields parse; BA3 table: 1,200/1,000/10 → 1,300/100; base 0 → unchanged/0; rounding half up); `bun run --cwd packages/shared gate`; `bun run check:parity` | T9 |
+| T11 | be | service (read) | `apps/api/src/modules/application/forecast/rm/buffer/buffer.read.shared.ts` (new: `loadRmForecastBufferContext(db, fgForecastActive)`, `resolveMonthBufferPercentage`), `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts` (list + detail: context once per request, mapper resolver, `sourceMonthly` over all `readMonths`), `apps/api/src/test/forecast/rm/buffer/buffer.apply.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | A04, D09, H06, T01, T09 | `bun run --cwd apps/api test src/test/forecast/rm/buffer/ src/test/forecast/rm/rm-forecast.mapper.test.ts src/test/forecast/rm/rm-forecast.read.shared.test.ts src/test/forecast/rm/rm-planning.read.test.ts` (fail first: AA1, AA2, AA3, AA4 read side, AA6, AA7, AA8, AA9, BA9 preview month, BA6 horizon 1 with M2 buffered in `sourceMonthly`, AB8 999.99%; one buffer query per request, N2) | T10 |
+| T12 | be | service (finalize) | `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mutation.shared.ts` (finalize sets, unfinalize clears the snapshot, N3), `apps/api/src/test/forecast/rm/rm-forecast.mutation.shared.test.ts` | `backend-database`, `backend-testing` | D03, D12, D14, T07 | `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.mutation.shared.test.ts src/test/forecast/rm/buffer/` (fail first: AA5; AA4 full cycle; AB6; AB7 held-lock race: buffer activation waits on finalize, snapshot equals the buffer read inside the finalize transaction, guard removed once) | T11 |
+| T13 | be | scope SQL (sort) | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.scope.shared.ts` (`persisted_need` → buffered expression when FG Forecast is inactive, N4), `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts` (Others `sortBy=need_produce` branches, N4), `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D04, D05, D09, T02 | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.scope.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts src/test/forecast/rm/buffer/` (fail first: AA13 regular and Others; AA10 report and CSV cells equal list values; no buffer → order equals today); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | T12 |
+| T14 | fe | ui (month cell) | `apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx`, `apps/web/src/test/forecast/rm/components/forecast-month-cell.test.tsx` | `frontend-ui`, `frontend-testing` | DS-N01–N04, FU04, FT02 | `bun run --cwd apps/web test:ui src/test/forecast/rm/components/forecast-month-cell.test.tsx` (fail first: AA11 marker "B +10%" only when `buffer_quantity > 0`; popover text "Forecast 1.200 + Buffer 10% (100) = 1.300" from API fields; no buffer → cell unchanged; additional-ratio marker still shown); visual: `/forecast/rm` | T10 |
+| T15 | fe | ui (chip, settings info) | `apps/web/src/features/forecast/rm/components/buffer-chip.tsx` or `index.tsx` (hide while `fg_forecast_active`), `apps/web/src/features/forecast/settings/components/buffer-section.tsx` (info text), `apps/web/src/test/forecast/rm/components/buffer-chip.test.tsx`, `apps/web/src/test/forecast/rm/components/index.test.tsx`, `apps/web/src/test/forecast/settings/components/buffer-section.test.tsx` | `frontend-ui`, `frontend-testing` | FS01, FU04 | `bun run --cwd apps/web test:ui src/test/forecast/rm/components/buffer-chip.test.tsx src/test/forecast/rm/components/index.test.tsx src/test/forecast/settings/components/buffer-section.test.tsx` (fail first: AA12 chip hidden with FG active, shown with FG inactive; settings info "Buffer hanya berlaku saat Forecast FG non-aktif."); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | T10 |
+| T16 | docs | docs | `docs/modules/forecast/buffer/` (apply.md, data.md, api.md, ui.md statuses `implemented`, plan path), `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/application/forecast/rm/README.md` (one paragraph: buffer on reads, link to apply.md), `docs/testing/forecast-buffer-fe-uit.md` (U-01 text, new cases for AA11–AA13) | `module-documentation` | – | Links resolve; statuses `implemented`; `git diff --check`; no new endpoint, so no Postman change (record "Postman: no change" in the ledger); runs after the merge, before the whole-branch CODE review | T13, T15 |
+
+Notes:
+- N1: One pure function in `@erp/shared` (`applyRmForecastBuffer`) computes the buffered final and `buffer_quantity` with the same rounding as `roundForecastQuantity` (`apps/api/src/modules/application/forecast/internal/forecast.formula.utils.ts`: `Math.round`, non-finite → 0). The backend uses it in the mapper and in `sourceMonthly`; the frontend does not compute buffers (it reads the API fields). The shared test fixes the rounding table so the two places cannot drift.
+- N2: `loadRmForecastBufferContext` runs one query for the active buffer, and only when `fg_forecast_active` is false; with FG Forecast active it returns "no buffer" without a query. The snapshot comes with the already-loaded `rm_forecasts` rows (add `buffer_percentage_snapshot` to their select; no extra query). Anchor group membership already comes from `loadRmPlanningSource` (`sourceEntry.anchor`) and the detail's `inValidGroup`; reuse them. Apply order per month: resolve pct (FINALIZED → snapshot, else active) → `applyRmForecastBuffer` on the stored row (never on a buffered value) → mapper totals → `sourceMonthly` → `applyRmPlanning`.
+- N3: Lock order for finalize (L061): finalize keeps its `rm_forecasts … FOR UPDATE`, then reads the active buffer with `SELECT … FROM rm_forecast_buffers WHERE is_active FOR SHARE` inside the same transaction, then one `UPDATE … SET status = 'FINALIZED', buffer_percentage_snapshot = <pct or NULL>`. Buffer activation (`buffer.service.ts` update/create with `is_active`) takes no `rm_forecasts` lock, so no cycle exists. Grep every writer of `rm_forecasts.status` before the change and list them in the report.
+- N4: Sort SQL. The buffered need of the anchor month: `GREATEST(0, ROUND(rmf.final_forecast + rmf.base_forecast * pct / 100) - stock)` when `rmf.is_actionable`, else 0; `pct` = `rmf.buffer_percentage_snapshot` when `rmf.status = 'FINALIZED'`, else the active buffer percentage passed in as a parameter (`NULL` → stored `need_produce`). `stock` joins the same operational stock as `loadOperationalRmStock` (GOOD, anchor month, not `QC_INCOMING`). Tagged templates only (D04). With FG Forecast active or no active buffer the SQL is unchanged. Check `ROUND` half-up on numeric equals `Math.round` for the positive values used (the shared test in T10 and one route test cover a .5 case).
+- N5: The `fe` track starts from the contract SHA (T10). T14 and T15 read only `@erp/shared` fields and the existing settings query; they do not wait for T11–T13.
+- N6: Recheck at O7: the CRUD tests from plan 2026-11-03 still pass (the settings info text changes in T15).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet | `feature/forecast-buffer-apply-contract` (`../ERP-FLAMBOYAN-fbap-contract`) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/rm-forecast-buffer.test.ts`, `packages/shared/src/forecast/rm/` | `apps/web/`, `apps/api/src/modules/` |
+| be | claude:sonnet | `feature/forecast-buffer-apply-be` (`../ERP-FLAMBOYAN-fbap-be`) | `apps/api/src/modules/application/forecast/rm/buffer/`, `apps/api/src/modules/application/forecast/rm/internal/`, `apps/api/src/test/forecast/rm/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | claude:sonnet | `feature/forecast-buffer-apply-fe` (`../ERP-FLAMBOYAN-fbap-fe`) | `apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx`, `buffer-chip.tsx`, `index.tsx`, `apps/web/src/features/forecast/settings/components/buffer-section.tsx`, `apps/web/src/test/forecast/` | `apps/api/`, `packages/` |
+| docs | orchestrator (this session) | `feature/forecast-buffer`, after the merge | `docs/modules/forecast/`, `docs/prd/README.md`, `apps/api/docs/application/forecast/rm/README.md`, `docs/testing/forecast-buffer-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli`
+- Orchestrator: `claude-code:claude-opus-5-5` (this session)
+- Doc author: `claude-code:claude-opus-5-5`
+- Doc reviewer: `agy:gemini-3.8-flash-high` (effort high, `--mode plan`)
+- Main executor (contract + be): `claude:sonnet`
+- Parallel executors: `fe = claude:sonnet`
+- Code reviewer: `agy:gemini-3.8-flash-high` (effort high, `--mode plan`); the whole-branch CODE review covers `b926b4b8..HEAD` again (CRUD + apply), user decision 2026-11-03
+- Review cap: 5 per stage (Full)
+- Cost cap per Claude worker launch: USD 15
+- Finish: push to PR #195 + CI check (user 2026-11-03)
+- GitHub tracking: no
+- Team mode: solo
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `01eae32c` (PR #195 head before this plan); branch base `b926b4b8`
+- Environment per track: `PENDING` (O3: `flamboyan_fbap_<track>` and `_test` for contract and be, `REDIS_DB` 3 and 4, URLs without a query string, L070)
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| review-DESIGN-r1 | – | agy:gemini-3.8-flash-high | `f7bdf012` → `ba0bae25` | `agy --mode plan --effort high` | REVISE, 2 high + 2 medium → fixed | `docs/reviews/2026-11-03-forecast-buffer-apply-design-r1.md` |
+| review-DESIGN-r2 | – | agy:gemini-3.8-flash-high | `ba0bae25` | `agy --mode plan --effort high` | APPROVED, 0 open | `docs/reviews/2026-11-03-forecast-buffer-apply-design-r2.md` |
+| design | BA10 | claude-code:claude-opus-5-5 | `28946057` → `083c43bc` | user decision 2026-11-04 (sort follows the buffered need) | – | apply.md BA10, AA13; reviewed with this plan |
