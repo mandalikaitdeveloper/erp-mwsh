@@ -34,6 +34,7 @@ CSV follow from those monthly numbers.
 | BA5 | Finalize copies the active buffer percentage into `buffer_percentage_snapshot` of every row it finalizes, in the same transaction (null when no buffer is active). Unfinalize sets it to null. | finalize, unfinalize mutations | planned |
 | BA6 | The buffered final feeds `total_forecast`, Total Need, `need_buy`, the Recommendation, the reports, and the CSV. In `RM_ENGINE`, `sourceMonthly` holds the buffered final of every month of `readMonths` (M2 included when the horizon is 1). The Others list gets the same buffered mapper totals without the planning overlay. A planning override still replaces the month need. The buffer is applied once: the mapper and `sourceMonthly` call the same function on the stored row, never on an already buffered value. | mapper + read path | planned |
 | BA7 | `need_produce` of the response = max(0, buffered final M1 − current stock) when M1 is actionable and has a buffer; otherwise the existing value. The stored column does not change. Where `applyRmPlanning` sets `need_produce` today (`FG_BOM` only, `rm-planning.read.shared.ts:206`), nothing changes, because `FG_BOM` gets no buffer. | mapper | planned |
+| BA10 | `sortBy=need_produce` while FG Forecast is inactive orders by the buffered `need_produce` of the anchor month, computed in SQL with the same formula: `GREATEST(0, ROUND(final + base × pct ÷ 100) − operational stock)` for an actionable row (`pct` = snapshot for FINALIZED, else the active buffer). Operational stock is the `loadOperationalRmStock` sum (GOOD, anchor month, outside `QC_INCOMING`). Anchor group RM keep their existing FG-path sort. The Others list `sortBy=need_produce` uses the same expression. User decision 2026-11-04. | scope SQL | planned |
 | BA8 | Safety stock, outlet safety, stock, open PO, base forecast, MAPE, and the stored `final_forecast` do not change. The engine run does not read the buffer. | scope | planned |
 | BA9 | A month without an RM forecast row (preview value) gets the buffer on its preview final, with the same formula. | read helper | planned |
 
@@ -52,6 +53,7 @@ CSV follow from those monthly numbers.
 | AA9 | M1 final 1,300 after the buffer, stock 1,000, M1 actionable. Then `need_produce` is 300. | service test |
 | AA10 | Planning report and CSV with buffer 10%. Then their forecast cells equal the list values. | route test |
 | AA11 | FG Forecast inactive and buffer active. The month cell shows the buffered value and a "B +10%" buffer marker; its popover shows "Forecast 1.200 + Buffer 10% (100) = 1.300". | UI test |
+| AA13 | FG Forecast inactive, buffer 10%: RM A final 1,000 base 1,000 stock 1,050 (stored need 0, buffered need 50) and RM B final 1,000 base 1,000 stock 1,020 (stored 0, buffered 80). Then `sortBy=need_produce&sortOrder=desc` lists B before A, in the regular list and in the Others list. | route test |
 | AA12 | FG Forecast active. Then the "Buffer aktif" chip is hidden on the Forecast RM page, and the settings section shows "Buffer hanya berlaku saat Forecast FG non-aktif." | UI test |
 
 ## Abuse cases
@@ -76,4 +78,5 @@ CSV follow from those monthly numbers.
 - Decided 2026-11-03 (user): build on `feature/forecast-buffer` (PR #195); CODE review of #195 runs again.
 - Decided 2026-11-03 (user): the buffer applies only when FG Forecast is inactive; the Forecast RM chip is hidden when FG Forecast is active; Others RM follow the same rule.
 - Decided 2026-11-03 (user): `need_produce` is recomputed live; finalized months use a snapshot taken at finalize.
+- Decided 2026-11-04 (user): the `need_produce` sort follows the buffered value (BA10).
 - Decided earlier (README): anchor group RM ignore the buffer; safety stock does not grow with it.
