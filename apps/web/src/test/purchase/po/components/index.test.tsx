@@ -3,6 +3,7 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { PERMISSIONS } from "@/shared/permissions";
 
 const feedMock = vi.fn();
 const linesFeedMock = vi.fn();
@@ -117,6 +118,30 @@ describe("PurchaseOrderListPage", () => {
         // View mode toggle should not be present
         expect(screen.queryByRole("button", { name: /per po/i })).toBeNull();
         expect(screen.queryByRole("button", { name: /per item/i })).toBeNull();
+    });
+
+    test("the create action requires both category write and lookup permissions", () => {
+        renderList();
+        expect(screen.queryByRole("button", { name: "Buat PO" })).toBeNull();
+
+        cleanup();
+        heldPermissions.add(PERMISSIONS.master.chargeCategoryRead);
+        renderList();
+        expect(screen.getByRole("button", { name: "Buat PO" })).toBeDefined();
+
+        cleanup();
+        heldPermissions.delete(PERMISSIONS.purchase.localWrite);
+        renderList();
+        expect(screen.queryByRole("button", { name: "Buat PO" })).toBeNull();
+    });
+
+    test("changing category patches only the selected category", () => {
+        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        renderList({ category: "LOCAL", status: "ORDERED", page: 3, take: 50 });
+
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Impor" }));
+
+        expect(patchSearchMock.mock.calls).toEqual([[{ category: "IMPORT" }]]);
     });
 
     test("AC3: lifecycle tab renders view mode toggle and hides WO card", async () => {
