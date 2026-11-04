@@ -166,7 +166,7 @@ export function BufferSection() {
 
     return (
         <div className="flex w-full flex-col gap-5">
-            <p className="text-xs text-muted-foreground">Buffer belum memengaruhi angka forecast.</p>
+            <p className="text-xs text-muted-foreground">Buffer hanya berlaku saat Forecast FG non-aktif.</p>
 
             <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-center md:justify-between">
                 <div className="flex w-full flex-col gap-3 md:flex-row md:items-center">
