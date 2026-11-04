@@ -10,7 +10,9 @@ import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, storedChargeChoices } from "../po.service.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
 import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
-import { resolveAmendPaymentTerms, type ResolvedAmendTerm } from "./amend.utils.js";
+import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type ResolvedAmendTerm } from "./amend.utils.js";
+import { loadSupplierCoverageForItems } from "../../internal/purchase.coverage.shared.js";
+import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders } from "../../internal/purchase-order.shared.js";
 
 export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string };
 
@@ -47,7 +49,7 @@ export const amendPurchaseOrder = async (
             if (existingTerms.some((term) => term.status === "PAID")) {
                 throw new BadRequestError("Mata uang tidak dapat diganti selama ada termin yang sudah dibayar", "AMEND_CURRENCY_PAID_TERM_EXISTS");
             }
-            const priced = new Set((body.items ?? []).map((item) => item.item_slug));
+            const priced = new Set((body.items ?? []).filter((item) => item.unit_price !== undefined).map((item) => item.item_slug));
             if (items.some((item) => !priced.has(item.slug))) {
                 throw new BadRequestError("Ganti mata uang wajib menyertakan harga baru untuk semua item", "AMEND_CURRENCY_REQUIRES_ALL_PRICES");
             }
@@ -84,11 +86,47 @@ export const amendPurchaseOrder = async (
         const rateChanged = currencyChanged || !rate.equals(po.exchange_rate);
 
         const itemBySlug = new Map(items.map((item) => [item.slug, item]));
-        const priceInputs = (body.items ?? []).map((input, index) => {
+        const lineInputs = (body.items ?? []).map((input, index) => {
             const item = itemBySlug.get(input.item_slug);
             if (!item) throw new ValidationError("Item PO tidak ditemukan", [{ path: ["items", index, "item_slug"], message: "Item bukan milik Purchase Order ini" }]);
-            return { item, index, unitPrice: new Prisma.Decimal(input.unit_price), sync: input.sync_master_price === true };
+            return { item, index, input };
         });
+        const priceInputs = lineInputs.flatMap(({ item, index, input }) => input.unit_price === undefined ? []
+            : [{ item, index, unitPrice: new Prisma.Decimal(input.unit_price), sync: input.sync_master_price === true }]);
+
+        // Hotfix 2026-11-04: a line quantity can change on an open PO. Lower bound: cancelled + received
+        // + legacy missing + quantity still in Incoming documents. Work Order rows never change.
+        const qtyInputs = lineInputs.flatMap(({ item, index, input }) => input.ordered_qty === undefined || item.ordered_qty.equals(input.ordered_qty) ? []
+            : [{ item, index, orderedQty: new Prisma.Decimal(input.ordered_qty) }]);
+        const qtyPlans = new Map<string, AmendQtyPlan>();
+        if (qtyInputs.length > 0) {
+            // BR12: a writer that moves a reservation holds the WO rows (same order as cancel: PO, items, WOs).
+            await lockAllocatedWorkOrders(tx, po.id);
+            const coverage = new Map((await loadSupplierCoverageForItems(tx, qtyInputs.map((row) => row.item.id))).map((row) => [row.po_item_id, row]));
+            const allocationRows = await tx.pOWorkOrderAllocation.findMany({
+                where: { po_item_id: { in: qtyInputs.map((row) => row.item.id) } },
+                select: { id: true, po_item_id: true, work_order_id: true, allocated_qty: true, cancelled_qty: true, work_order: { select: { month: true, year: true } } },
+            });
+            for (const { item, index, orderedQty } of qtyInputs) {
+                const line = coverage.get(item.id);
+                const floor = item.cancelled_qty
+                    .plus(line?.supplier_received_qty ?? 0)
+                    .plus(line?.legacy_missing_qty ?? 0)
+                    .plus(line?.active_incoming_qty ?? 0);
+                if (orderedQty.lessThan(floor)) {
+                    const message = `Qty minimal ${floor.toFixed(2)} (sudah dibatalkan, diterima, atau sedang di Incoming)`;
+                    throw new ValidationError(message, [{ path: ["items", index, "ordered_qty"], message }]);
+                }
+                qtyPlans.set(item.id, planAmendLineQuantity({
+                    ordered: item.ordered_qty, cancelled: item.cancelled_qty, manual: item.manual_qty, next: orderedQty,
+                    allocations: allocationRows.filter((row) => row.po_item_id === item.id).map((row) => ({
+                        id: row.id, workOrderId: row.work_order_id, month: row.work_order.month, year: row.work_order.year,
+                        allocated: row.allocated_qty, cancelled: row.cancelled_qty,
+                    })),
+                }));
+            }
+        }
+        const qtyBySlug = new Map(qtyInputs.map((input) => [input.item.slug, input.orderedQty]));
 
         const syncInputs = priceInputs.filter((input) => input.sync);
         const syncWrites: Array<{ supplierMaterialId: number; unitPrice: Prisma.Decimal }> = [];
@@ -115,13 +153,15 @@ export const amendPurchaseOrder = async (
         }
 
         const priceBySlug = new Map(priceInputs.map((input) => [input.item.slug, input.unitPrice]));
-        const nextLines = items.map((item) => ({ item, unitPrice: priceBySlug.get(item.slug) ?? item.unit_price }));
+        const nextLines = items.map((item) => ({ item, unitPrice: priceBySlug.get(item.slug) ?? item.unit_price, orderedQty: qtyBySlug.get(item.slug) ?? item.ordered_qty }));
         const pricedLines = currencyChanged ? nextLines : nextLines.filter((line) => !line.unitPrice.equals(line.item.unit_price));
-        // A rate change moves every IDR line snapshot, but the audit lists only re-priced lines.
-        const snapshotLines = rateChanged ? nextLines : pricedLines;
+        const qtyLines = nextLines.filter((line) => !line.orderedQty.equals(line.item.ordered_qty));
+        // The audit lists re-priced and re-quantified lines; a rate change moves every IDR line snapshot.
+        const changedLines = nextLines.filter((line) => pricedLines.includes(line) || qtyLines.includes(line));
+        const snapshotLines = rateChanged ? nextLines : changedLines;
 
         const chargeRows = await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
-        const financialsTouched = rateChanged || body.items !== undefined || body.charges !== undefined;
+        const financialsTouched = rateChanged || body.items !== undefined || body.charges !== undefined || qtyLines.length > 0;
         const chargeInputs: ChargeInput[] = body.charges === undefined
             ? chargeInputsFromRows(chargeRows)
             : await resolveChargeCategories(tx, body.charges, po.id);
@@ -131,7 +171,7 @@ export const amendPurchaseOrder = async (
         assertChargeChoices(choices, chargeInputs);
         const choiceChanges = (["no_additional_charges", "vat_exempt"] as const).filter((field) => choices[field] !== storedChoices[field]);
         const computed = financialsTouched
-            ? calculatePurchaseOrderTotals(nextLines.map((line) => ({ orderedQty: line.item.ordered_qty.minus(line.item.cancelled_qty), unitPrice: line.unitPrice })), rate, chargeInputs)
+            ? calculatePurchaseOrderTotals(nextLines.map((line) => ({ orderedQty: line.orderedQty.minus(line.item.cancelled_qty), unitPrice: line.unitPrice })), rate, chargeInputs)
             : null;
         if (computed) assertPurchaseTotalsWithinBounds(computed);
         const amounts = computed ?? {
@@ -182,21 +222,39 @@ export const amendPurchaseOrder = async (
             : body.expected_delivery_date === null ? null : new Date(body.expected_delivery_date);
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
-        if (!etaChanged && !rateChanged && pricedLines.length === 0 && !chargesChanged && !termsChanged && choiceChanges.length === 0) {
+        if (!etaChanged && !rateChanged && pricedLines.length === 0 && qtyLines.length === 0 && !chargesChanged && !termsChanged && choiceChanges.length === 0) {
             throw new ValidationError("Tidak ada perubahan pada PO");
         }
 
         if (snapshotLines.length > 0) {
             const rows = snapshotLines.map((line) => {
-                const snap = lineSnapshot(line.item.ordered_qty, line.unitPrice, rate);
-                return Prisma.sql`(${line.item.id}, ${line.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.unit_price_idr.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.line_total.toFixed(2)}::numeric, ${snap.line_total_idr.toFixed(2)}::numeric)`;
+                const snap = lineSnapshot(line.orderedQty, line.unitPrice, rate);
+                const manualQty = qtyPlans.get(line.item.id)?.manualQty ?? line.item.manual_qty;
+                return Prisma.sql`(${line.item.id}, ${line.unitPrice.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.unit_price_idr.toFixed(UNIT_PRICE_DECIMALS)}::numeric, ${snap.line_total.toFixed(2)}::numeric, ${snap.line_total_idr.toFixed(2)}::numeric, ${line.orderedQty.toFixed(2)}::numeric, ${manualQty.toFixed(2)}::numeric)`;
             });
             await tx.$executeRaw(Prisma.sql`
                 UPDATE purchase_order_items AS i
-                SET unit_price = v.unit_price, unit_price_idr = v.unit_price_idr, line_total = v.line_total, line_total_idr = v.line_total_idr, updated_at = NOW() AT TIME ZONE 'UTC'
-                FROM (VALUES ${Prisma.join(rows)}) AS v(id, unit_price, unit_price_idr, line_total, line_total_idr)
+                SET unit_price = v.unit_price, unit_price_idr = v.unit_price_idr, line_total = v.line_total, line_total_idr = v.line_total_idr,
+                    ordered_qty = v.ordered_qty, manual_qty = v.manual_qty, updated_at = NOW() AT TIME ZONE 'UTC'
+                FROM (VALUES ${Prisma.join(rows)}) AS v(id, unit_price, unit_price_idr, line_total, line_total_idr, ordered_qty, manual_qty)
                 WHERE i.id = v.id
             `);
+        }
+        const allocationWrites = [...qtyPlans.values()].flatMap((plan) => plan.allocations);
+        const allocationRemovals = [...qtyPlans.values()].flatMap((plan) => plan.removed);
+        if (allocationWrites.length > 0) {
+            await tx.$executeRaw(Prisma.sql`
+                UPDATE po_work_order_allocations AS a
+                SET allocated_qty = v.allocated_qty, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
+                FROM (VALUES ${Prisma.join(allocationWrites.map((row) => Prisma.sql`(${row.id}::text, ${row.allocated.toFixed(2)}::numeric)`))}) AS v(id, allocated_qty)
+                WHERE a.id = v.id
+            `);
+        }
+        if (allocationRemovals.length > 0) await tx.pOWorkOrderAllocation.deleteMany({ where: { id: { in: allocationRemovals } } });
+        // A cut down to the received quantity can close a line, so the status follows the new coverage.
+        const nextStatus = qtyLines.length > 0 ? await derivePurchaseOrderStatusFromDb(tx, po.id) : po.status;
+        if (nextStatus === "CANCELLED") {
+            throw new ValidationError("Qty baru membatalkan seluruh PO; gunakan Batalkan Sisa PO");
         }
         if (syncWrites.length > 0) {
             await tx.$executeRaw(Prisma.sql`
@@ -254,31 +312,35 @@ export const amendPurchaseOrder = async (
                 subtotal_amount: amounts.subtotalAmount, subtotal_amount_idr: amounts.subtotalAmountIdr,
                 total_amount: amounts.totalAmount, total_amount_idr: amounts.totalAmountIdr,
                 supplier_payable_amount: amounts.supplierPayableAmount, supplier_payable_amount_idr: amounts.supplierPayableAmountIdr,
-                payment_status: nextPaymentStatus, version: po.version + 1, updated_by: actorEmail,
+                payment_status: nextPaymentStatus, status: nextStatus, version: po.version + 1, updated_by: actorEmail,
                 ...choices,
             },
         });
         if (updated.count !== 1) stalePurchaseOrder();
 
-        const auditChanged = etaChanged || rateChanged || pricedLines.length > 0 || chargesChanged || choiceChanges.length > 0;
+        const auditChanged = etaChanged || rateChanged || changedLines.length > 0 || chargesChanged || choiceChanges.length > 0;
         // BR17: a changed flag goes into both sides of the AMENDED row; the detail reads it back.
         const choiceSide = (values: ChargeChoices) => Object.fromEntries(choiceChanges.map((field) => [field, values[field]]));
-        const hasMoney = pricedLines.length > 0 || chargesChanged || totalChanged || supplierPayableChanged;
+        const hasMoney = changedLines.length > 0 || chargesChanged || totalChanged || supplierPayableChanged;
         if (auditChanged) {
             const categoryIds = [...new Set([...chargeRows.map((row) => row.category_id), ...amounts.resolvedCharges.map((charge) => charge.categoryId)])];
             const categoryNames = new Map((await tx.purchaseChargeCategory.findMany({ where: { id: { in: categoryIds } }, select: { id: true, name: true } }))
                 .map((row) => [row.id, row.name]));
-            const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: pricedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
+            const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: changedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
                 .map((row) => [row.id, row.rm_name_snapshot]));
             const side = (version: number, eta: Date | null, currency: string, exchangeRate: Prisma.Decimal, snapshot: string | null,
                 price: (line: (typeof nextLines)[number]) => Prisma.Decimal,
+                qty: (line: (typeof nextLines)[number]) => Prisma.Decimal,
                 charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; percent_value: number | null; amount: number; category_name: string; treatment: PurchaseChargeTreatment; billed_by: PurchaseChargeBilledBy }>,
                 totals: { subtotal: Prisma.Decimal; total: Prisma.Decimal; totalIdr: Prisma.Decimal; supplierPayable: Prisma.Decimal; supplierPayableIdr: Prisma.Decimal }) => ({
                 version, expected_delivery_date: iso(eta), ...choiceSide(version === po.version ? storedChoices : choices),
                 // Money values are only meaningful with their currency, which may change in a later amend.
                 ...(rateChanged ? { currency, exchange_rate: exchangeRate.toNumber(), exchange_rate_history_id: snapshot }
                     : hasMoney ? { currency } : {}),
-                ...(pricedLines.length > 0 ? { items: pricedLines.map((line) => ({ item_slug: line.item.slug, rm_name: names.get(line.item.id) ?? "", unit_price: price(line).toNumber() })) } : {}),
+                ...(changedLines.length > 0 ? { items: changedLines.map((line) => ({
+                    item_slug: line.item.slug, rm_name: names.get(line.item.id) ?? "", unit_price: price(line).toNumber(),
+                    ...(qtyLines.includes(line) ? { ordered_qty: qty(line).toNumber() } : {}),
+                })) } : {}),
                 ...(chargesChanged ? { charges } : {}),
                 ...(totalChanged || supplierPayableChanged ? {
                     subtotal_amount: totals.subtotal.toNumber(), total_amount: totals.total.toNumber(), total_amount_idr: totals.totalIdr.toNumber(),
@@ -287,11 +349,11 @@ export const amendPurchaseOrder = async (
             });
             await tx.purchaseOrderChange.create({ data: {
                 po_id: po.id, type: "AMENDED", reason: body.reason, created_by: actorEmail,
-                before: side(po.version, po.expected_delivery_date, po.currency, po.exchange_rate, po.exchange_rate_history_id, (line) => line.item.unit_price,
+                before: side(po.version, po.expected_delivery_date, po.currency, po.exchange_rate, po.exchange_rate_history_id, (line) => line.item.unit_price, (line) => line.item.ordered_qty,
                     chargeRows.map((row) => ({ label: row.label, charge_type: row.charge_type, percent_value: row.percent_value?.toNumber() ?? null, amount: row.amount.toNumber(),
                         category_name: categoryNames.get(row.category_id) ?? "", treatment: row.treatment, billed_by: row.billed_by })),
                     { subtotal: po.subtotal_amount, total: po.total_amount, totalIdr: po.total_amount_idr, supplierPayable: po.supplier_payable_amount, supplierPayableIdr: po.supplier_payable_amount_idr }),
-                after: side(po.version + 1, nextEta, nextCurrency, rate, historyId, (line) => line.unitPrice,
+                after: side(po.version + 1, nextEta, nextCurrency, rate, historyId, (line) => line.unitPrice, (line) => line.orderedQty,
                     amounts.resolvedCharges.map((charge) => ({ label: charge.label, charge_type: charge.chargeType, percent_value: charge.percentValue?.toNumber() ?? null, amount: charge.amount.toNumber(),
                         category_name: categoryNames.get(charge.categoryId) ?? "", treatment: charge.treatment, billed_by: charge.billedBy })),
                     { subtotal: amounts.subtotalAmount, total: amounts.totalAmount, totalIdr: amounts.totalAmountIdr, supplierPayable: amounts.supplierPayableAmount, supplierPayableIdr: amounts.supplierPayableAmountIdr }),
@@ -318,6 +380,7 @@ export const amendPurchaseOrder = async (
             currencyChanged ? `mata uang ${po.currency}→${nextCurrency}` : null,
             !currencyChanged && rateChanged ? `kurs ${po.exchange_rate.toNumber()}→${rate.toNumber()}` : null,
             pricedLines.length > 0 ? `harga ${pricedLines.length} item` : null,
+            qtyLines.length > 0 ? `qty ${qtyLines.length} item` : null,
             chargesChanged ? "biaya" : null,
             termsChanged ? "termin" : null,
             ...choiceChanges.map((field) => `${CHOICE_LABELS[field]} ${storedChoices[field]}→${choices[field]}`),

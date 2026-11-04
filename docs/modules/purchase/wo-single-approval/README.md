@@ -201,6 +201,10 @@ User decisions 2026-11-04 (hotfix `hotfix/po-draft-date-optional-fields`):
 - The closed-month PO date rule is off at draft save and at submit (round 2, same day).
 - Round 2 also makes `manual_reason`, `override_reason`, and an unset `destination_warehouse` optional at draft
   save and in the gate. A warehouse in trash or without a destination kind is still refused.
+- Quantity amend on an open PO (`ORDERED`, `PARTIALLY_RECEIVED`): the amend drawer can change a line quantity.
+  The quantity cannot go below cancelled + received + Incoming. A cut lowers `manual_qty` first, then the PO
+  allocations from the newest Work Order. The Work Order rows never change. Terms follow the amend price rule.
+  Contract: `apps/api/docs/application/purchase/po/frontend-integration.md` → Quantity amend.
 - BR16: publishing with the flag off needs a new `publish` key; the migration grants it to `order` holders; no separate reason.
 
 ## Open questions

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amendSnapshotId, amendFieldPath } from "@/features/purchase/po/components/actions/amend-form";
+import { amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError } from "@/features/purchase/po/components/actions/amend-form";
 
 describe("amendSnapshotId", () => {
     it("keeps the PO snapshot while the currency is unchanged", () => {
@@ -33,5 +33,21 @@ describe("amendFieldPath", () => {
         expect(amendFieldPath(["charges", 1, "category_slug"])).toBe("charges.1.category_slug");
         expect(amendFieldPath(["charges", 1, "charge_type"])).toBeNull();
         expect(amendFieldPath([])).toBeNull();
+    });
+});
+
+// Hotfix 2026-11-04: the lowest quantity of an open PO line matches the server floor.
+describe("amendLineMinQty and amendQtyError", () => {
+    const qc = { active_incoming_qty: 2, received_qc_qty: 0, count_adjustment_qty: 0, in_qc_qty: 0, supplier_received_qty: 4, legacy_settled_missing_qty: 1, supplier_open_qty: 0 };
+    it("adds cancelled, received, legacy missing, and Incoming quantity", () => {
+        expect(amendLineMinQty({ cancelled_qty: 3, qc })).toBe(10);
+        expect(amendLineMinQty({ cancelled_qty: 0, qc: undefined })).toBe(0);
+    });
+    it("reports an empty, non-numeric, zero, or too-low quantity", () => {
+        expect(amendQtyError("", 0)).toBe("Qty wajib diisi");
+        expect(amendQtyError("abc", 0)).toBe("Qty wajib diisi");
+        expect(amendQtyError("0", 0)).toBe("Qty harus lebih dari 0");
+        expect(amendQtyError("9", 10)).toBe("Qty minimal 10");
+        expect(amendQtyError("10", 10)).toBeNull();
     });
 });

@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils";
 import type { SupplierCurrencyDTO } from "@erp/shared";
-import type { AmendLine, AmendFormValues } from "./amend-form";
+import { amendQtyError, type AmendLine, type AmendFormValues } from "./amend-form";
 
 export function AmendPriceLines({ lines, currency, syncDisabledReason, fieldErrors, onChange }: {
     lines: AmendLine[];
@@ -17,17 +17,28 @@ export function AmendPriceLines({ lines, currency, syncDisabledReason, fieldErro
     onChange: (index: number, patch: Partial<AmendLine>) => void;
 }) {
     const { control } = useFormContext<AmendFormValues>();
-    return <section className="flex flex-col gap-3" aria-label="Harga item">
-        <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Harga Item</h3>
+    return <section className="flex flex-col gap-3" aria-label="Qty dan harga item">
+        <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Qty dan Harga Item</h3>
         {lines.map((line, index) => {
             const price = Number(line.price);
             const changed = line.price !== "" && price !== line.initialPrice;
-            return <Card key={line.slug} className={`rounded-md py-0 shadow-none ${changed ? "border-info/25 bg-info/5" : "border-border"}`}>
-                <CardContent className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_160px_120px] sm:items-center">
+            const qty = Number(line.qty);
+            const qtyChanged = line.qty !== "" && qty !== line.initialQty;
+            const qtyError = fieldErrors[`items.${index}.ordered_qty`] ?? amendQtyError(line.qty, line.minQty);
+            const effectiveQty = Number.isFinite(qty) && qty > 0 ? qty - line.cancelledQty : line.effectiveQty;
+            return <Card key={line.slug} className={`rounded-md py-0 shadow-none ${changed || qtyChanged ? "border-info/25 bg-info/5" : "border-border"}`}>
+                <CardContent className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_120px_160px_120px] sm:items-start">
                     <div className="min-w-0">
                         <p className="break-words text-sm font-bold text-foreground">{line.label}</p>
-                        <p className="text-[11px] text-muted-foreground">Qty efektif {line.effectiveQty.toLocaleString("id-ID")} {line.uom ?? ""}
+                        <p className="text-[11px] text-muted-foreground">Qty efektif {effectiveQty.toLocaleString("id-ID")} {line.uom ?? ""}
+                            {qtyChanged && <span className="ml-2 line-through">{line.initialQty.toLocaleString("id-ID")}</span>}
                             {changed && <span className="ml-2 line-through">{formatUnitPrice(line.initialPrice, currency)}</span>}</p>
+                        {line.minQty > 0 && <p className="text-[11px] text-muted-foreground">Minimal {line.minQty.toLocaleString("id-ID")} (dibatalkan, diterima, atau di Incoming)</p>}
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                        <InputForm name={`lines.${index}.qty`} control={control} label="Qty pesan" inputMode="decimal" aria-label={`Qty pesan ${line.label}`}
+                            aria-invalid={Boolean(qtyError)} error={qtyError ? { message: qtyError } : undefined}
+                            onChange={(event) => onChange(index, { qty: event.target.value })} className="bg-card text-right text-xs tabular-nums" />
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
                         <InputForm name={`lines.${index}.price`} control={control} label="Harga baru" inputMode="decimal" aria-label={`Harga baru ${line.label}`}
@@ -37,9 +48,9 @@ export function AmendPriceLines({ lines, currency, syncDisabledReason, fieldErro
                     </div>
                     <div className="min-w-0 text-right">
                         <p className="text-[9px] uppercase text-muted-foreground">Total item</p>
-                        <p className="break-words text-sm font-bold tabular-nums text-foreground">{Number.isFinite(price) ? formatCurrencyAmount(price * line.effectiveQty, currency) : "—"}</p>
+                        <p className="break-words text-sm font-bold tabular-nums text-foreground">{Number.isFinite(price) ? formatCurrencyAmount(price * effectiveQty, currency) : "—"}</p>
                     </div>
-                    <FormField control={control} name={`lines.${index}.syncMasterPrice`} render={({ field }) => <FormItem className="sm:col-span-3">
+                    <FormField control={control} name={`lines.${index}.syncMasterPrice`} render={({ field }) => <FormItem className="sm:col-span-4">
                         <div className="flex items-center gap-2">
                             <FormControl><Checkbox checked={!syncDisabledReason && changed && field.value} disabled={Boolean(syncDisabledReason) || !changed}
                                 onCheckedChange={(checked) => { field.onChange(checked === true); onChange(index, { syncMasterPrice: checked === true }); }}
@@ -49,7 +60,7 @@ export function AmendPriceLines({ lines, currency, syncDisabledReason, fieldErro
                         </div>
                     </FormItem>} />
                     {["item_slug", "sync_master_price"].map((field) => fieldErrors[`items.${index}.${field}`]).filter(Boolean).map((message) =>
-                        <p key={message} className="text-xs text-destructive sm:col-span-3">{message}</p>)}
+                        <p key={message} className="text-xs text-destructive sm:col-span-4">{message}</p>)}
                 </CardContent>
             </Card>;
         })}

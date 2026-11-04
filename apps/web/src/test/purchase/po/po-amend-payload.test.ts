@@ -68,3 +68,19 @@ describe("buildPurchaseOrderAmendPayload", () => {
         expect(() => build({})).toThrow("Tidak ada perubahan pada PO");
     });
 });
+
+// Hotfix 2026-11-04: an open PO line can change its ordered quantity.
+describe("buildPurchaseOrderAmendPayload ordered quantity", () => {
+    it("sends a quantity-only line without a price", () => {
+        expect(build({ items: [{ slug: "poi-1", unitPrice: 1000, orderedQty: 12, syncMasterPrice: false }, initial.items[1]!] }))
+            .toEqual({ expected_version: 4, reason: "Revisi", items: [{ item_slug: "poi-1", ordered_qty: 12 }] });
+    });
+    it("sends quantity and price together on one line", () => {
+        expect(build({ items: [{ slug: "poi-1", unitPrice: 1100, orderedQty: 12, syncMasterPrice: false }, initial.items[1]!] }))
+            .toMatchObject({ items: [{ item_slug: "poi-1", unit_price: 1100, ordered_qty: 12 }] });
+    });
+    it("an unchanged quantity sends nothing", () => {
+        const withQty: AmendSnapshot = { ...initial, items: initial.items.map((item) => ({ ...item, orderedQty: 10 })) };
+        expect(() => buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "x", initial: withQty, current: withQty })).toThrow("Tidak ada perubahan pada PO");
+    });
+});
