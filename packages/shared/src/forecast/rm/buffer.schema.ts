@@ -6,6 +6,23 @@ import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 const MIN_PERCENTAGE = 0.01;
 const MAX_PERCENTAGE = 999.99;
 
+/**
+ * Applies the buffer percentage to one monthly final forecast: final + base × percentage ÷ 100,
+ * rounded half up to a whole unit. Mirrors `roundForecastQuantity` in apps/api
+ * `forecast.formula.utils.ts`. It is the single source for the backend mapper and `sourceMonthly`
+ * (plan N1). A null percentage, a zero base, or a non-finite result leaves the final unchanged.
+ */
+export function applyRmForecastBuffer(
+  final: number,
+  base: number,
+  percentage: number | null,
+): { final: number; buffer_quantity: number } {
+  if (percentage === null || base === 0) return { final, buffer_quantity: 0 };
+  const buffered = Math.round(final + (base * percentage) / 100);
+  if (!Number.isFinite(buffered)) return { final, buffer_quantity: 0 };
+  return { final: buffered, buffer_quantity: buffered - final };
+}
+
 const hasMaxDecimals = (value: number, decimals: number) => Number(value.toFixed(decimals)) === value;
 
 const bufferName = z.string().trim().min(1, "Nama buffer wajib diisi").max(100, "Nama buffer maksimal 100 karakter");

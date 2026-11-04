@@ -244,6 +244,36 @@ describe("Forecast RM contracts", () => {
     expect(ResponseForecastRmSchema.parse({ ...base, mape: null }).mape).toBeNull();
   });
 
+  test("buffer read fields are additive: old response parses, new fields parse, null forecast_buffer parses", () => {
+    const base = {
+      rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", z_value: 1.65, lead_time: 14, moq: 0,
+      current_stock: 100, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
+      safety_percentage: 0, mape: null, sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+      monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 0, effective_safety_stock: 0,
+      total_need: 0, total_need_horizon_effective: 1, net_stock: 100, recommendation_quantity: 0,
+      open_po_quantity: 0, open_po_monthly: [], available_stock: 100, total_need_horizon: null,
+      work_order_status: null, work_order_quantity: null,
+    };
+    const month = {
+      month: 1, year: 2026, base_forecast: 1000, final_forecast: 1300, trend: "STABLE", status: null,
+      is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0,
+      model_used: null, actual_sales: null, need_buy: false,
+    };
+    expect(ResponseForecastRmSchema.safeParse({ ...base, monthly_data: [month] }).success).toBe(true);
+    const withNew = ResponseForecastRmSchema.parse({
+      ...base,
+      forecast_buffer: { name: "Lebaran", percentage: 10 },
+      monthly_data: [{ ...month, buffer_percentage: 10, buffer_quantity: 100 }],
+    });
+    expect(withNew.forecast_buffer).toEqual({ name: "Lebaran", percentage: 10 });
+    expect(withNew.monthly_data[0]?.buffer_quantity).toBe(100);
+    expect(ResponseForecastRmSchema.parse({ ...base, forecast_buffer: null }).forecast_buffer).toBeNull();
+    expect(
+      ResponseForecastRmSchema.parse({ ...base, monthly_data: [{ ...month, buffer_percentage: null }] })
+        .monthly_data[0]?.buffer_percentage,
+    ).toBeNull();
+  });
+
   test("QueryForecastRmSchema strips recipe_sales_months/recipe_horizon_months (no longer valid params)", () => {
     const parsed = QueryForecastRmSchema.safeParse({ recipe_sales_months: 3, recipe_horizon_months: 1 });
     expect(parsed.success).toBe(true);

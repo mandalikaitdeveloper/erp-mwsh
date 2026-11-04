@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applyRmForecastBuffer,
   QueryRmForecastBufferSchema,
   ParamRmForecastBufferSchema,
   RequestRmForecastBufferSchema,
@@ -127,5 +128,22 @@ describe("buffer responses", () => {
     expect(ResponseActiveRmForecastBufferSchema.parse(null)).toBeNull();
     expect(ResponseActiveRmForecastBufferSchema.parse(unit)?.id).toBe(1);
     expect(ResponseActiveRmForecastBufferSchema.safeParse(undefined).success).toBe(false);
+  });
+});
+
+describe("applyRmForecastBuffer", () => {
+  test.each([
+    [1200, 1000, 10, 1300, 100],
+    [0, 0, 10, 0, 0],
+    [1200, 0, 10, 1200, 0],
+    [1000, 1000, null, 1000, 0],
+    [100, 5, 10, 101, 1],
+    [1000, 1000, 999.99, 11000, 10000],
+  ])("final %p base %p percentage %p -> final %p quantity %p", (final, base, percentage, expectedFinal, quantity) => {
+    expect(applyRmForecastBuffer(final, base, percentage)).toEqual({ final: expectedFinal, buffer_quantity: quantity });
+  });
+
+  test("a non-finite result leaves the final unchanged", () => {
+    expect(applyRmForecastBuffer(100, Number.NaN, 10)).toEqual({ final: 100, buffer_quantity: 0 });
   });
 });
