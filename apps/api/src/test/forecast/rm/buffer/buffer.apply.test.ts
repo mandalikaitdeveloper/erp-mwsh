@@ -210,13 +210,20 @@ describe("RM forecast buffer on reads", () => {
         }
         await seedRow({ rmId: anchor.id, month: 10, base: 1000, final: 1200 });
         const withBuffer = await listRow("A6A");
+        const withBufferDetail = await getForecastRmDetail(prisma, anchor.slug, 10, 2026, 2);
         await prisma.rmForecastBuffer.deleteMany({});
         const without = await listRow("A6A");
+        const withoutDetail = await getForecastRmDetail(prisma, anchor.slug, 10, 2026, 2);
         expect(withBuffer.planning?.source).toBe("FG_BOM");
         expect(withBuffer.planning?.monthly.map((m) => m.source_need)).toEqual(without.planning?.monthly.map((m) => m.source_need));
         expect(withBuffer.total_need).toBe(without.total_need);
         expect(withBuffer.forecast_buffer ?? null).toBeNull();
         expect(withBuffer.monthly_data[0]!.buffer_percentage ?? null).toBeNull();
+        expect(withBuffer.monthly_data.map((m) => m.final_forecast)).toEqual(without.monthly_data.map((m) => m.final_forecast));
+        expect(withBufferDetail.planning?.source).toBe("FG_BOM");
+        expect(withBufferDetail.monthly_data.map((m) => m.final_forecast)).toEqual(withoutDetail.monthly_data.map((m) => m.final_forecast));
+        expect(withBufferDetail.planning?.monthly.map((m) => m.source_need)).toEqual(withoutDetail.planning?.monthly.map((m) => m.source_need));
+        expect(withBufferDetail.forecast_buffer ?? null).toBeNull();
         await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
         await prisma.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
         await prisma.fGRecipe.deleteMany({ where: { fg_id: fg.id } });
