@@ -31,6 +31,8 @@ The user selected `1A, 2A, 3A, 4A` on 2026-11-04:
 Keep navigation metadata and derived helpers in `apps/web/src/components/layout/`.
 Extract the existing sidebar visibility calculation into a shared hook consumed by the sidebar and search.
 Reuse the existing settings queries and permission checker; typing never requests data or triggers per-result requests.
+Mount the visibility hook in the always-mounted topbar search component, outside dialog content.
+Keep query-hook arguments independent of dialog state and search text; existing background query refreshes retain their normal behavior.
 Extract account link metadata so the account dropdown and search cannot drift.
 Keep account links in their current dropdowns; append the search-only group `Akun Saya` after sidebar groups.
 
@@ -49,19 +51,25 @@ Share destination resolution between sidebar links and search selections.
 Reuse `rmPlanningNavigation` and `recipeForecastHandoff`, including their current-context handling and reset behavior.
 Keep purchase links and their existing route redirects intact.
 Only configured internal destinations can be selected; query text never becomes a navigation target.
-Navigate through TanStack Router and close the dialog after an accepted selection, including the current page.
+Render results as `CommandItem` selections, without anchors or router links.
+Call TanStack Router navigation only from the accepted selection handler; hovering and arrow movement never preload destinations.
+Close the dialog after an accepted selection, including the current page. (L073)
 
 Normalize case, surrounding whitespace, repeated whitespace, and punctuation separators.
-Require every query word to match a substring in the combined title, parent labels, and aliases.
+Require every query word to match the start of a normalized word in the title, parent labels, or aliases.
+Thus `po` matches the purchase alias but does not match the middle of `import`.
 Keep group and item order stable; this version has no relevance scoring or fuzzy matching.
 Add aliases to existing metadata, including parent metadata inherited by children; do not create a second route registry.
 Initial aliases cover `po` / `pembelian`, `bahan baku` / `raw material`, `barang jadi` / `finished goods`, and `supplier` / `pemasok`.
+Keep `forecast rm` as an explicit parent alias when the visible parent label becomes `Rekomendasi`.
 Treat a normalized empty query as the full available catalog.
 Use the local `Command` with automatic filtering disabled, so aliases and multiword matching use one matcher.
 
 Compose the dialog from existing `Dialog`, `Command`, `Button`, and `Kbd` primitives.
 Place an accessible dialog title inside `DialogContent`; do not modify unrelated shared primitives.
-Keep all query and open state local to the mounted search component; clear the query on each new opening.
+Keep all query and open state local to the mounted search component.
+Clear the query in the opening event handler, not through an effect that copies state.
+Disable the primitive close button and provide a local `DialogClose` with a `Button` labelled `Tutup`.
 The desktop trigger shows `Cari menu` and a shortcut hint; mobile keeps an accessible search icon.
 Show `Menu tidak ditemukan` when no destination matches.
 Focus the input on opening. Escape closes the dialog and restores focus to the trigger or original connected focus target.
@@ -69,7 +77,8 @@ Arrow keys select results; Enter opens the selected destination once. Empty resu
 
 ASSUMPTION A1: Ignore the global shortcut during text editing, composition, key repeat, or another open modal.
 Reuse the shell's editable-target check through a small shared DOM helper; preserve Ctrl+B behavior.
-An open search dialog keeps focus when its shortcut is pressed again.
+Handle shortcut events inside the open search dialog before editable-target checks: prevent the browser default and retain input focus.
+Then apply A1 to events outside the search dialog. An open dialog never opens a second instance.
 ASSUMPTION A2: Render the finite local catalog in a scrollable list, without pagination, truncation, or virtualization.
 FD04 concerns server-backed page lists; this transient navigation selector does not write its query into the URL.
 Plan approval also accepts A1 and A2. Neither changes a business rule.
@@ -123,11 +132,11 @@ Profil Saya — Akun Saya
 |---|---|---|
 | AC1 | Empty search includes every visible sidebar destination and permitted account destination, once per distinct target. | T1, T2, T3 |
 | AC2 | Missing ancestor permissions, missing `allOf`, forecast toggles, and approval state match the sidebar. Super-admin behavior remains unchanged. | T1, T3 |
-| AC3 | Case, whitespace, punctuation, aliases, and query words spanning parent and child labels match deterministically. | T2 |
+| AC3 | Case, whitespace, punctuation, aliases, and word prefixes spanning parent and child labels match deterministically. | T2 |
 | AC4 | Repeated titles show parent context. `/settings` merges aliases; RM group destinations remain distinct. | T2, T3 |
 | AC5 | Mouse and Enter selections use the same destination semantics as sidebar links, including purchase redirects and forecast context. | T1, T3 |
 | AC6 | Trigger and shortcuts work; input focuses; arrows select; Escape restores focus; unavailable or empty selections cannot navigate. | T3, T4 |
-| AC7 | Permission changes remove results immediately. Input text cannot create external URLs or execute actions. Typing creates no requests. | T2, T3 |
+| AC7 | Permission changes remove results immediately. Input text cannot create external URLs or execute actions. Typing and result exploration create no search-triggered requests. | T2, T3 |
 | AC8 | Desktop and mobile have usable triggers, bounded scrolling, readable breadcrumbs, and no page overflow. | T4, T5 visual checklist |
 | AC9 | Reopening clears the query. Ctrl+B, text editing, other modals, and unmount cleanup retain expected behavior. | T3, T4 |
 
@@ -138,9 +147,9 @@ Paths in this table are relative to the repository root. Each task is one commit
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | fe | auth | `apps/web/src/components/layout/{use.navigation.ts,account-menu.config.ts,navigation-target.ts,account-menu-items.tsx,sidebar-nav.tsx}`; `apps/web/src/test/layout/{use.navigation.test.tsx,navigation-target.test.ts,account-menu-items.test.tsx,sidebar-nav.test.tsx}` | `frontend-auth`, `frontend-testing` | FS01, FA03, FA06, FT05, FQ01, FQ03, FQ04 | Fail first: `bun run --cwd apps/web test:logic src/test/layout` for the shared visibility hook and destination helper. Cover AC1–2, AC5; settings loading/error defaults, all RM groups, recipe horizons, and preserved purchase URLs. Then `bun run --cwd apps/web test:ui src/test/layout` and `bun run --cwd apps/web test:logic src/test/master-unit/rbac.test.ts`; keep existing sidebar and account assertions. | – |
-| T2 | fe | ui | `apps/web/src/components/layout/{sidebar.config.ts,account-menu.config.ts,navigation-search.ts}`; `apps/web/src/test/layout/{navigation-search.test.ts,sidebar.permissions.test.ts}` | `frontend-ui`, `frontend-testing` | FT01, FT08, FS01, FS03, FS04, FQ01 | Fail first: `bun run --cwd apps/web test:logic src/test/layout`. Cover AC1, AC3–4, AC7: alias inheritance, mixed case, separators, multiword input, empty/unmatched input, canonical target deduplication, distinct RM groups, and permission-filtered catalogs. Run existing active-path and redirect regression tests in the same folder. | T1 |
-| T3 | fe | ui | `apps/web/src/components/layout/menu-search.tsx`; `apps/web/src/test/layout/menu-search.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FU01, FU04, FU05, FU08, FS01, FT08, FQ02, FQ03, DS-A02, DS-A04 | `bun run --cwd apps/web test:ui src/test/layout/menu-search.test.tsx` covers AC1–2, AC4–7, AC9. Exercise real primitives, both click and Enter, current-page selection, focus, Escape, no results, re-open reset, permission revocation, and destination search parameters. Assert search adds no search-specific or per-result requests; normal destination loading remains allowed. Visual styling requires evidence in T4, not snapshot tests. | T1, T2 |
-| T4 | fe | ui | `apps/web/src/components/layout/{topbar.tsx,menu-search.tsx}`; `apps/web/src/lib/keyboard.ts`; `apps/web/src/app/(application)/route.tsx`; `apps/web/src/test/layout/{topbar.test.tsx,menu-search.test.tsx}`; `apps/web/src/test/lib/keyboard.test.ts` | `frontend-ui`, `frontend-route`, `frontend-testing` | FT05, FU01, FU02, FU03, FU05, FQ01, FQ02, FQ06, DS-L02, DS-L04, DS-L05 | Fail first: `bun run --cwd apps/web test:logic src/test/lib/keyboard.test.ts`. Then `bun run --cwd apps/web test:ui src/test/layout` covers AC6, AC9: Ctrl/Cmd+K, blocked contexts, listener cleanup, one dialog, and unchanged Ctrl+B. Visual: topbar and dialog at desktop and 390px; long labels, scrolling, empty results, and collapsed sidebar. Browser checks require separate user approval. | T3 |
+| T2 | fe | ui | `apps/web/src/components/layout/{sidebar.config.ts,account-menu.config.ts,navigation-search.ts}`; `apps/web/src/test/layout/{navigation-search.test.ts,sidebar.permissions.test.ts}` | `frontend-ui`, `frontend-testing` | FT01, FT08, FS01, FS03, FS04, FQ01 | Fail first: `bun run --cwd apps/web test:logic src/test/layout`. Cover AC1, AC3–4, AC7: alias inheritance, mixed case, separators, multiword input, empty/unmatched input, canonical target deduplication, distinct RM groups, and permission-filtered catalogs. Pin `po` results to purchase terms, excluding import-only matches. Test `forecast rm` against visible `Rekomendasi` children with active/loading settings. Run existing active-path and redirect regressions. | T1 |
+| T3 | fe | ui | `apps/web/src/components/layout/menu-search.tsx`; `apps/web/src/test/layout/menu-search.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FU01, FU04, FU05, FU08, FS01, FT05, FT08, FQ02, FQ03, DS-A02, DS-A04 | `bun run --cwd apps/web test:ui src/test/layout/menu-search.test.tsx` covers AC1–2, AC4–7, AC9. Exercise real primitives, both click and Enter, current-page selection, focus, Escape, no results, re-open reset, permission revocation, and destination search parameters. Assert results are not anchors; hovering and arrow movement call neither navigation nor preloading. Assert stable visibility-hook arguments across opening and typing. Normal destination loading remains allowed. Visual styling requires evidence in T4, not snapshot tests. | T1, T2 |
+| T4 | fe | ui | `apps/web/src/components/layout/{topbar.tsx,menu-search.tsx}`; `apps/web/src/lib/keyboard.ts`; `apps/web/src/app/(application)/route.tsx`; `apps/web/src/test/layout/{topbar.test.tsx,menu-search.test.tsx}`; `apps/web/src/test/lib/keyboard.test.ts` | `frontend-ui`, `frontend-route`, `frontend-testing` | FT05, FU01, FU02, FU03, FU05, FQ01, FQ02, FQ06, DS-L02, DS-L04, DS-L05 | Fail first: `bun run --cwd apps/web test:logic src/test/lib/keyboard.test.ts`. Then `bun run --cwd apps/web test:ui src/test/layout` covers AC6, AC9: Ctrl/Cmd+K, blocked contexts, listener cleanup, one dialog, and unchanged Ctrl+B. Repeating Ctrl/Cmd+K inside the search input prevents the browser default and retains focus. Visual: topbar and dialog at desktop and 390px; long labels, scrolling, empty results, and collapsed sidebar. Browser checks require separate user approval. | T3 |
 | T5 | docs | docs | `docs/modules/navigation.md`; `docs/modules/README.md`; `docs/testing/menu-search-fe-uit.md`; this plan's ledger | `module-documentation` | FU08, FQ06, DS-L06 | Map AC1–9 to the UIT checklist and actual evidence. Document menu and alias maintenance, visibility, destinations, shortcuts, and limitations. Add a cross-cutting navigation document, not a business module row. Mark implementation status honestly; list any unavailable visual evidence. Verify local links. | T4 |
 
 T2 contains pure UI helpers, so FQ01 requires RED → GREEN despite its `ui` layer label.
@@ -208,3 +217,5 @@ Stop before push. Do not create a PR, issue, or milestone.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | PLAN launch | R1 | claude:opus, high | `8b633a4f` | Read-only Claude CLI; prompt and output in `/tmp/menu-search/plan-review-r1.*` | 1 | API connection failed with `ENOTFOUND`; no verdict. L004 applies: a failed review is not approval. |
+| PLAN review | R1, launch 2 | claude:opus, high | `cdf781a3` | Read-only review; `/tmp/menu-search/plan-review-r2.out` | 0 | REVISE: F1 medium and F2–F7 low. All accepted; plan clarified before round 2. Lesson L073 records intent-preload risk. |
+| Preview | Local board | Codex | `cdf781a3` | `render-board.ts --plan docs/plans/2026-11-04-menu-search.md --open` | 0 | HTML generated and Chrome tab observed. Browser policy blocked file-scheme content inspection; diagram appearance remains unverified. |
