@@ -11,6 +11,8 @@ import {
 import { generateUniqueFGSlug } from "../fg.utils.js";
 import { FG_INCLUDE, mapFGResponse } from "../fg.service.js";
 import { createRMWithParams, syncSuppliers } from "../../shared/rm-write.shared.js";
+import { assertSupplierLinkAccess, type SupplierLinkAccess } from "../../shared/supplier-resolve.shared.js";
+export type { SupplierLinkAccess };
 import { enqueueSupplierSheetSync } from "../../../suppliers/sheet/sheet.queue.js";
 import { enqueueFGSheetSync } from "../sheet/sheet.queue.js";
 import { enqueueRMSheetSync } from "../../rm/sheet/sheet.queue.js";
@@ -42,9 +44,17 @@ type CreatedRM = { id: string; slug: string };
 // payload can exceed (P2028 → full rollback of an otherwise valid request).
 export const BUILDER_TRANSACTION_OPTIONS = { timeout: 15_000, maxWait: 10_000 } as const;
 
+const unrestrictedSupplierAccess: SupplierLinkAccess = { general: true, fragrance: true };
+
+const linkedSupplierSlugs = (data: RequestFGBuilderDTO): string[] => [
+    ...(data.create_paired_rm ? data.paired_rm_suppliers ?? [] : []),
+    ...(data.recipe?.items ?? []).flatMap((item) => (item.mode === "NEW" ? item.rm.suppliers ?? [] : [])),
+].flatMap((entry) => (entry.supplier_slug ? [entry.supplier_slug] : []));
+
 export const create = async (
     data: RequestFGBuilderDTO,
     actorEmail: string,
+    supplierAccess: SupplierLinkAccess = unrestrictedSupplierAccess,
 ): Promise<ResponseFGBuilderDTO> => {
     try {
         const result = await prisma.$transaction(async (tx) => {
@@ -52,6 +62,7 @@ export const create = async (
             const writesSuppliers = Boolean(data.create_paired_rm && data.paired_rm_suppliers?.length)
                 || (data.recipe?.items ?? []).some((item) => item.mode === "NEW" && Boolean(item.rm.suppliers?.length));
             if (writesSuppliers) await takeDomainLock(tx, SUPPLIER_CATEGORY);
+            await assertSupplierLinkAccess(tx, linkedSupplierSlugs(data), supplierAccess);
 
             // --- 1. FG -------------------------------------------------------
             const sizeRec = await getOrCreateSize(tx, Number(data.fg.size));

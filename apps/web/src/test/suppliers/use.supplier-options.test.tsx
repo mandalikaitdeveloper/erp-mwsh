@@ -15,7 +15,7 @@ vi.mock("@/features/suppliers/fragrance/fragrance.service", () => ({ list: vi.fn
 
 import * as supplierService from "@/features/suppliers/supplier.service";
 import * as fragranceService from "@/features/suppliers/fragrance/fragrance.service";
-import { useRMSupplierOptions } from "@/features/inventory/rm/use.rm-supplier-options";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 
 const supplierListMock = vi.mocked(supplierService.list);
 const fragranceListMock = vi.mocked(fragranceService.list);
@@ -35,13 +35,13 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-describe("useRMSupplierOptions", () => {
+describe("useReadableSupplierOptions", () => {
     it("lists fragrance suppliers for an account with supplier:fragrance:read only", async () => {
         permissionState.permissions.add("supplier:fragrance:read");
         fragranceListMock.mockResolvedValue(page([row("ffo-a", "Fragrance A")]) as never);
-        const { result } = renderHook(() => useRMSupplierOptions(), { wrapper });
-        await waitFor(() => expect(result.current.options).toHaveLength(1));
-        expect(result.current.options[0]).toEqual({ slug: "ffo-a", name: "Fragrance A", currency: "IDR", country: "ID" });
+        const { result } = renderHook(() => useReadableSupplierOptions(), { wrapper });
+        await waitFor(() => expect(result.current.suppliers).toHaveLength(1));
+        expect(result.current.suppliers[0]).toMatchObject({ slug: "ffo-a", name: "Fragrance A" });
         expect(supplierListMock).not.toHaveBeenCalled();
         expect(fragranceListMock).toHaveBeenCalledTimes(1);
     });
@@ -51,14 +51,25 @@ describe("useRMSupplierOptions", () => {
         permissionState.permissions.add("supplier:fragrance:read");
         supplierListMock.mockResolvedValue(page([row("gen-a", "General A")]) as never);
         fragranceListMock.mockResolvedValue(page([row("ffo-a", "Fragrance A")]) as never);
-        const { result } = renderHook(() => useRMSupplierOptions(), { wrapper });
-        await waitFor(() => expect(result.current.options).toHaveLength(2));
-        expect(result.current.options.map((o) => o.slug)).toEqual(["gen-a", "ffo-a"]);
+        const { result } = renderHook(() => useReadableSupplierOptions(), { wrapper });
+        await waitFor(() => expect(result.current.suppliers).toHaveLength(2));
+        expect(result.current.suppliers.map((o) => o.slug)).toEqual(["gen-a", "ffo-a"]);
+    });
+
+    it("passes the search term to both lists", async () => {
+        permissionState.permissions.add("supplier:read");
+        permissionState.permissions.add("supplier:fragrance:read");
+        supplierListMock.mockResolvedValue(page([]) as never);
+        fragranceListMock.mockResolvedValue(page([]) as never);
+        renderHook(() => useReadableSupplierOptions({ search: "rose", take: 50 }), { wrapper });
+        await waitFor(() => expect(fragranceListMock).toHaveBeenCalledTimes(1));
+        expect(supplierListMock).toHaveBeenCalledWith({ take: 50, search: "rose" });
+        expect(fragranceListMock).toHaveBeenCalledWith({ take: 50, search: "rose" });
     });
 
     it("fetches nothing without a supplier read key", async () => {
-        const { result } = renderHook(() => useRMSupplierOptions(), { wrapper });
-        expect(result.current.options).toEqual([]);
+        const { result } = renderHook(() => useReadableSupplierOptions(), { wrapper });
+        expect(result.current.suppliers).toEqual([]);
         expect(supplierListMock).not.toHaveBeenCalled();
         expect(fragranceListMock).not.toHaveBeenCalled();
     });

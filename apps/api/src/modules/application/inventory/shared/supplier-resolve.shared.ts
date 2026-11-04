@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { buildSupplierCode } from "../../../../lib/supplier-code.js";
 
@@ -61,4 +61,20 @@ export const getOrCreateSupplier = async (
         select: { id: true },
     });
     return { id: created.id, slug, created: true };
+};
+
+export type SupplierLinkAccess = { general: boolean; fragrance: boolean };
+
+// A supplier link by slug needs the read key of that supplier's master:
+// `supplier:read` for a general supplier, `supplier:fragrance:read` for a
+// fragrance supplier. Unknown slugs pass here; resolveSupplierBySlug reports them.
+export const assertSupplierLinkAccess = async (
+    tx: Prisma.TransactionClient,
+    slugs: readonly string[],
+    access: SupplierLinkAccess,
+): Promise<void> => {
+    if (slugs.length === 0 || (access.general && access.fragrance)) return;
+    const rows = await tx.supplier.findMany({ where: { slug: { in: [...slugs] } }, select: { is_fragrance: true } });
+    const blocked = rows.some((row) => (row.is_fragrance ? !access.fragrance : !access.general));
+    if (blocked) throw new ForbiddenError("Tidak memiliki akses untuk menghubungkan supplier ini.");
 };

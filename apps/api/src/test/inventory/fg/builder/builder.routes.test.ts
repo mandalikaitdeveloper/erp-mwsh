@@ -186,6 +186,29 @@ describe("builder business errors carry field paths", () => {
         expect((await res.json()).details?.[0]?.path).toEqual(["recipe", "items", 0, "rm_slug"]);
     });
 
+    test("403 when linking a fragrance supplier by slug without supplier:fragrance:read", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "ffo-builder", code: "FFO-B", name: "FFO builder", is_fragrance: true } });
+        const token = await mint(["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "supplier:read"]);
+        const res = await post({ fg: baseFG, create_paired_rm: true, paired_rm_suppliers: [{ supplier_slug: supplier.slug, unit_price: 1 }] }, token);
+        expect(res.status).toBe(403);
+        expect(await prisma.finishGood.findUnique({ where: { code: baseFG.code } })).toBeNull();
+    });
+
+    test("201 when linking a fragrance supplier by slug with supplier:fragrance:read only", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "ffo-builder", code: "FFO-B", name: "FFO builder", is_fragrance: true } });
+        const token = await mint(["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "supplier:fragrance:read"]);
+        const res = await post({ fg: baseFG, create_paired_rm: true, paired_rm_suppliers: [{ supplier_slug: supplier.slug, unit_price: 1 }] }, token);
+        expect(res.status).toBe(201);
+        expect(await prisma.supplierMaterial.count({ where: { supplier_id: supplier.id } })).toBe(1);
+    });
+
+    test("403 when linking a general supplier by slug with supplier:fragrance:read only", async () => {
+        const supplier = await prisma.supplier.create({ data: { slug: "gen-builder", code: "GEN-B", name: "General builder", is_fragrance: false } });
+        const token = await mint(["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "supplier:fragrance:read"]);
+        const res = await post({ fg: baseFG, create_paired_rm: true, paired_rm_suppliers: [{ supplier_slug: supplier.slug, unit_price: 1 }] }, token);
+        expect(res.status).toBe(403);
+    });
+
     test("invalid paired supplier points at paired_rm_suppliers", async () => {
         const token = await mint(["inventory:fg:write", "inventory:rm:write", "forecast:recipe:write", "supplier:read"]);
         const res = await post({ fg: baseFG, create_paired_rm: true, paired_rm_suppliers: [{ supplier_slug: "missing", unit_price: 1 }] }, token);
