@@ -121,11 +121,12 @@ CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(b
   "Bash(codegraph callees *)" "Bash(codegraph impact *)" "Bash(codegraph affected *)")
 ```
 
-For a `contract` or `be` worker, append one exact rule per track URL:
-`"Bash(env DATABASE_URL=<url> bunx prisma migrate deploy)"` and the same for `migrate status`.
-Claude CLI rejects a wildcard before the subcommand. Write each URL without a query string
-(`?schema=public` is the Postgres default): zsh globs an unquoted `?`, and the exact rule cannot
-match a quoted form (L071).
+For a `contract` or `be` worker, append two exact rules for each track URL (dev and test):
+`"Bash(env DATABASE_URL=<url> bunx prisma migrate deploy)"` and
+`"Bash(env DATABASE_URL=<url> bunx prisma migrate status)"`.
+Claude CLI rejects a wildcard before the subcommand. Write each URL without a query string (L071).
+Postgres uses the `public` schema by default. zsh globs an unquoted `?`, and an exact rule cannot
+match a quoted URL.
 
 Keep this list equal to the toolchain, git, and codegraph entries of `permissions.allow` in
 `.claude/settings.json`; workers run only the track checks, so the skill script entries are not

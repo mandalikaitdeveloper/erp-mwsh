@@ -106,8 +106,8 @@ worker allow list (`references/transports.md` §2). A migration task therefore r
    The command is on the `ask` list, so the user approves it (O3 step 3). `--create-only`
    writes `prisma/migrations/<ts>_<name>/migration.sql` and applies nothing.
    Run it once per phase: it first applies every pending migration. A second, data-only
-   migration gets a hand-made folder with a later timestamp (L072). After phase B, compare the
-   `_prisma_migrations.checksum` of each new migration on the track dev database with
+   migration gets a hand-made folder with a later timestamp (L072). After phase B, check each
+   new migration on the track dev database. Compare its `_prisma_migrations.checksum` with
    `shasum -a 256` of its file.
 3. **Phase B (worker, continuation).** The worker reads the SQL and removes each statement
    that the change did not intend, for example a `DROP` of an object outside the change
