@@ -7160,6 +7160,242 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Buffers",
+              "description": "RM forecast buffers: named percentages, at most one active. CRUD only; no effect on forecast numbers yet. Base path: /api/app/forecast/rm/buffers. Read: forecast:read or forecast:rm:read. Write: forecast:rm:buffer. Duplicate name: 409 with details path name; lost activation race: 409 without details.",
+              "item": [
+                {
+                  "name": "List buffers",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/buffers?page=1&take=20&search=&is_active=",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "buffers"
+                      ],
+                      "query": [
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "20"
+                        },
+                        {
+                          "key": "search",
+                          "value": ""
+                        },
+                        {
+                          "key": "is_active",
+                          "value": ""
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Active buffer",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/buffers/active",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "buffers",
+                        "active"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Create buffer",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"name\": \"Normal\",\n  \"percentage\": 10,\n  \"is_active\": true\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/buffers",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "buffers"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Update buffer",
+                  "request": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"name\": \"Normal\",\n  \"percentage\": 12.5\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/buffers/{{buffer_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "buffers",
+                        "{{buffer_id}}"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Activate buffer",
+                  "request": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"is_active\": true\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/buffers/{{buffer_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "buffers",
+                        "{{buffer_id}}"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Deactivate buffer",
+                  "request": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"is_active\": false\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/buffers/{{buffer_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "buffers",
+                        "{{buffer_id}}"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Delete buffer",
+                  "request": {
+                    "method": "DELETE",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/buffers/{{buffer_id}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "buffers",
+                        "{{buffer_id}}"
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ]
         }

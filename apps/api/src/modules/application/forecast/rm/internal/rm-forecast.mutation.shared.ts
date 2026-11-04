@@ -428,12 +428,24 @@ export const finalizeForecastRmPeriod = async (
             ORDER BY rm_id ASC
             FOR UPDATE
         `;
-        return tx.rMForecast.updateMany({
-            where: { month, year, status: { in: ["DRAFT", "ADJUSTED"] } },
-            data: { status: "FINALIZED", updated_by: actorEmail },
-        });
+        // N3, D14: lock order is rm_forecasts first, then the active buffer. FOR SHARE makes a concurrent
+        // activation wait for this transaction, so the snapshot is the buffer that was active here.
+        const buffers = await tx.$queryRaw<Array<{ percentage: Prisma.Decimal }>>`
+            SELECT percentage FROM "rm_forecast_buffers"
+            WHERE is_active = true
+            FOR SHARE
+        `;
+        const snapshot = buffers[0]?.percentage ?? null;
+        return tx.$executeRaw`
+            UPDATE "rm_forecasts"
+            SET status = 'FINALIZED'::"ForecastStatus",
+                buffer_percentage_snapshot = ${snapshot}::numeric,
+                updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
+            WHERE month = ${month} AND year = ${year}
+              AND status IN ('DRAFT', 'ADJUSTED')
+        `;
     });
-    return { count: result.count };
+    return { count: result };
 };
 
 // Reverses finalize for an RM period: rows return to ADJUSTED when a manual
@@ -457,6 +469,7 @@ export const unfinalizeForecastRmPeriod = async (
         return tx.$executeRaw`
             UPDATE "rm_forecasts"
             SET status = CASE WHEN adjusted_at IS NULL THEN 'DRAFT'::"ForecastStatus" ELSE 'ADJUSTED'::"ForecastStatus" END,
+                buffer_percentage_snapshot = NULL,
                 updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
             WHERE month = ${month} AND year = ${year}
               AND status = 'FINALIZED'

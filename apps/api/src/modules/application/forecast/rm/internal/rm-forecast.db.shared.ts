@@ -13,6 +13,7 @@ export type ForecastRmReadDb = Pick<
     | "fGRecipeItem"
     | "fGIssuance"
     | "forecastSetting"
+    | "rmForecastBuffer"
     | "rMWorkOrder"
     | "rMRecommendationCorrection"
     | "rmAnchorGroup"

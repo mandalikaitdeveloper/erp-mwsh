@@ -99,6 +99,7 @@ export const PERMISSION_LEVELS = {
   "forecast:rm:workorder-write": "manage",
   "forecast:rm:horizon-settings": "full",
   "forecast:rm:anchor-groups": "full",
+  "forecast:rm:buffer": "full",
   "forecast:recipe:read": "view",
   "forecast:recipe:write": "manage",
   "warehouse:read": "view",

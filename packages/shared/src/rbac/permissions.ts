@@ -94,6 +94,7 @@ const CATALOG = {
     workOrderWrite: { key: "forecast:rm:workorder-write", description: "Buat, edit, dan reset Work Order RM" },
     horizonSettings: { key: "forecast:rm:horizon-settings", description: "Atur horizon kebutuhan & Open PO rekomendasi RM per kategori (berlaku untuk semua user)" },
     anchorGroups: { key: "forecast:rm:anchor-groups", description: "Kelola grup anchor RM: kertas tester, konversi, yield" },
+    buffer: { key: "forecast:rm:buffer", description: "Kelola buffer forecast RM (tambah, ubah, aktifkan, hapus)" },
   },
   forecastRecipe: {
     read:  { key: "forecast:recipe:read",  description: "Lihat resep (BOM) FG→RM" },

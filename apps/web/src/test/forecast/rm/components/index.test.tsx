@@ -23,6 +23,13 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => planningMocks.search,
 }));
 vi.mock("@/features/forecast/rm/planning.service", () => ({ report: vi.fn() }));
+vi.mock("@/features/forecast/rm/buffer.service", () => ({
+    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} }),
+    active: vi.fn().mockResolvedValue(null),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+}));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: () => true, hasAny: () => true }),
 }));
@@ -314,6 +321,19 @@ describe("ForecastRmList", () => {
         const code = await screen.findByText("RM-001");
         expect(screen.getByRole("button", { name: "Run Forecast" })).toBeTruthy();
         expect(within(code.parentElement!).getByRole("button")).toBeTruthy();
+    });
+
+    test("hides the buffer chip while FG forecast is active", async () => {
+        renderList();
+        await screen.findByText("RM-001");
+        expect(screen.queryByText("Tanpa buffer")).toBeNull();
+    });
+
+    test("shows the buffer chip while FG forecast is inactive", async () => {
+        const settings = await getGlobalSettings();
+        vi.mocked(getGlobalSettings).mockResolvedValueOnce({ ...settings, fg_forecast_active: false });
+        renderList();
+        expect(await screen.findByText("Tanpa buffer")).toBeTruthy();
     });
 
     test("renders the RM row from the list query", async () => {

@@ -38,6 +38,7 @@ describe("permission dependencies", () => {
         expect(permissionPrerequisites(PERMISSIONS.inventory.issuanceChannelManage)).toEqual([]);
         expect(permissionPrerequisites("forecast:settings")).toEqual([]);
         expect(permissionPrerequisites("forecast:rm:anchor-groups")).toEqual([]);
+        expect(permissionPrerequisites("forecast:rm:buffer")).toEqual([]);
     });
 
     test("each PO write key needs its draft bundle", () => {

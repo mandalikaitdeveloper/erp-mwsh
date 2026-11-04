@@ -2,7 +2,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
-import { Settings, Layers, TrendingUp, History, Anchor } from "lucide-react";
+import { Settings, Layers, TrendingUp, History, Anchor, ShieldPlus } from "lucide-react";
 import type { ForecastSettingsSection } from "@/features/forecast/settings/use.settings";
 
 interface SettingsSidebarProps {
@@ -16,6 +16,7 @@ export const SECTIONS: { key: ForecastSettingsSection; label: string; icon: Reac
     { key: "groups", label: "FG Grouping", icon: <Layers className="size-4" /> },
     { key: "growth", label: "Growth Bulanan", icon: <TrendingUp className="size-4" /> },
     { key: "anchor", label: "Grup Anchor", icon: <Anchor className="size-4" /> },
+    { key: "buffer", label: "Buffer RM", icon: <ShieldPlus className="size-4" /> },
     { key: "history", label: "Audit History", icon: <History className="size-4" /> },
 ];
 

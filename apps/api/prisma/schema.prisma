@@ -525,6 +525,23 @@ model RmRecommendationSetting {
   @@map("rm_recommendation_settings")
 }
 
+// Named RM forecast buffer percentage. At most one row is active (partial unique).
+// CHECK rm_forecast_buffers_percentage_check is added by SQL in migration phase B.
+model RmForecastBuffer {
+  id         Int      @id @default(autoincrement())
+  name       String   @db.VarChar(100)
+  name_key   String   @unique @db.VarChar(100)
+  percentage Decimal  @db.Decimal(5, 2)
+  is_active  Boolean  @default(false)
+  created_by String?  @db.VarChar(100)
+  updated_by String?  @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([is_active], where: raw("is_active = true"), map: "rm_forecast_buffers_one_active")
+  @@map("rm_forecast_buffers")
+}
+
 model ForecastGroup {
   id         String   @id @default(uuid())
   name       String   @db.VarChar(100)
@@ -1656,6 +1673,7 @@ model RMForecast {
   absolute_error   Decimal?       @db.Decimal(18, 2)
   mape             Decimal?       @db.Decimal(12, 4)
   need_produce     Decimal        @default(0) @db.Decimal(18, 2)
+  buffer_percentage_snapshot Decimal? @db.Decimal(5, 2)
   is_actionable    Boolean        @default(false)
   forecast_for     DateTime       @db.Date
   generated_in     DateTime       @db.Date

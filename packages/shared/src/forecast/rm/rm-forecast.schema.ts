@@ -76,6 +76,9 @@ const forecastRmMonthlyDataSchema = z.object({
   model_used: ForecastModelEnumSchema.nullable(),
   actual_sales: z.number().nullable(),
   need_buy: z.boolean(),
+  // Additive: buffer percentage applied to this month (null = none) and the quantity it added.
+  buffer_percentage: z.number().nullable().optional(),
+  buffer_quantity: z.number().optional(),
 });
 
 const forecastRmSafetyStockSummarySchema = z.object({
@@ -147,6 +150,8 @@ export const ResponseForecastRmSchema = z.object({
     version: z.number().int().nonnegative(), updated_by: z.string().nullable(), updated_at: zDate.nullable(),
   }).nullable().optional(),
   planning: ResponseRmPlanningSchema.optional(),
+  // Additive: the buffer applied to the monthly forecast of this row; null or absent = none.
+  forecast_buffer: z.object({ name: z.string().nullable(), percentage: z.number() }).nullable().optional(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 
