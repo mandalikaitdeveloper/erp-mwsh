@@ -1,7 +1,7 @@
 // apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { cn, formatQuantity } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { AddRatioPopover } from "./add-ratio-popover";
@@ -45,7 +45,10 @@ export function ForecastMonthCell({
     const locked = readOnly || found.status === "FINALIZED";
     const hasAddRatio = found.additional_ratio !== 0;
     const finalFc = found.final_forecast ?? found.base_forecast;
-    const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
+    const bufferQty = found.buffer_quantity ?? 0;
+    const hasBuffer = bufferQty > 0;
+    const bufferPct = formatQuantity(found.buffer_percentage ?? 0, 2);
+    const TrendIcon =found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
     const trendColor = found.trend === "UP" ? "text-success" : found.trend === "DOWN" ? "text-destructive" : "text-muted-foreground";
 
     const cellContent = (
@@ -62,6 +65,11 @@ export function ForecastMonthCell({
                     )}
                 >
                     {found.additional_ratio > 0 ? "+" : ""}{found.additional_ratio}%
+                </span>
+            )}
+            {hasBuffer && (
+                <span className="absolute -bottom-1.5 -right-1.5 rounded-full bg-info px-1 text-[8px] font-black text-info-foreground">
+                    B +{bufferPct}%
                 </span>
             )}
         </>
@@ -143,6 +151,12 @@ export function ForecastMonthCell({
                         </>
                     )}
                 </div>
+
+                {hasBuffer && (
+                    <p className="rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] font-bold tabular-nums text-info">
+                        {`Forecast ${formatForecastQty(finalFc - bufferQty)} + Buffer ${bufferPct}% (${formatForecastQty(bufferQty)}) = ${formatForecastQty(finalFc)}`}
+                    </p>
+                )}
 
                 <div className="flex items-end justify-between border-t border-border pt-2">
                     <div>

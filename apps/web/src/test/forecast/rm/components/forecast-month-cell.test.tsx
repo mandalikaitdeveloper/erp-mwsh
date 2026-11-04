@@ -140,3 +140,48 @@ describe("ForecastMonthCell (RM) tooltip", () => {
         expect(screen.getByText("120")).toBeTruthy();
     });
 });
+
+describe("ForecastMonthCell (RM) buffer marker", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        permissionState.permissions = new Set(["forecast:rm:adjust"]);
+    });
+
+    const buffered: ResponseForecastRmDTO = {
+        ...row,
+        monthly_data: [{ ...month, additional_ratio: 0, final_forecast: 1300, buffer_percentage: 10, buffer_quantity: 100 }],
+    };
+
+    test("shows the buffer marker and the breakdown line from the API fields", async () => {
+        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={buffered} />, { wrapper });
+        expect(screen.getByText("B +10%")).toBeTruthy();
+
+        const trigger = screen.getByRole("button", { name: /ubah forecast kain katun periode jan 2026/i });
+        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Forecast 1.200 + Buffer 10% (100) = 1.300")).toBeTruthy();
+    });
+
+    test("keeps the additional-ratio marker next to the buffer marker", () => {
+        const both: ResponseForecastRmDTO = {
+            ...row,
+            monthly_data: [{ ...month, additional_ratio: 5, final_forecast: 1300, buffer_percentage: 10, buffer_quantity: 100 }],
+        };
+        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={both} />, { wrapper });
+        expect(screen.getByText("B +10%")).toBeTruthy();
+        expect(screen.getByText("+5%")).toBeTruthy();
+    });
+
+    test("shows no marker when buffer_quantity is 0 or absent", () => {
+        const zero: ResponseForecastRmDTO = {
+            ...row,
+            monthly_data: [{ ...month, buffer_percentage: 10, buffer_quantity: 0 }],
+        };
+        const { unmount } = render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={zero} />, { wrapper });
+        expect(screen.queryByText(/^B \+/)).toBeNull();
+        unmount();
+        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={row} />, { wrapper });
+        expect(screen.queryByText(/^B \+/)).toBeNull();
+    });
+});
