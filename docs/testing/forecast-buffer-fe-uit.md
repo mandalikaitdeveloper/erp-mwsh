@@ -46,10 +46,10 @@ Use non-system accounts for every case. A system position passes every permissio
 | U-11 | A1 | Chip → "Tanpa buffer" while another session activated a different buffer | Message "Buffer aktif berubah, muat ulang"; dialog stays open; no change sent | Not run |
 | U-12 | A3 | Open `/forecast/rm` | Chip visible, read-only (no dialog); no "Kelola buffer" link | Not run |
 | U-13 | A1 | Chip dialog → "Kelola buffer" | Opens `/forecast/settings?section=buffer` | Not run |
-| U-14 | A1 | FG Forecast non-aktif, buffer "Normal" 10% aktif; buka `/forecast/rm` (Master RM) | Sel bulan M1 menampilkan final ber-buffer dengan penanda "B +10%"; tooltip "Forecast … + Buffer 10% (…) = …" | Not run |
-| U-15 | A1 | FG Forecast aktif; buka `/forecast/rm` | Chip "Buffer aktif" tidak tampil; sel bulan tanpa penanda buffer | Not run |
-| U-16 | A1 | FG Forecast non-aktif; finalize periode dengan buffer 10%, lalu aktifkan buffer 25% | Bulan FINALIZED tetap memakai 10%; bulan DRAFT memakai 25% | Not run |
-| U-17 | A1 | FG Forecast non-aktif; sort Need Produce desc | Urutan mengikuti Need Produce yang tampil (sudah ber-buffer) | Not run |
+| U-14 | A1 | FG Forecast inactive, buffer "Normal" 10% active; open `/forecast/rm` (Master RM) | The M1 cell shows the buffered final with the marker "B +10%"; tooltip "Forecast … + Buffer 10% (…) = …" | Not run |
+| U-15 | A1 | FG Forecast active; open `/forecast/rm` | No "Buffer aktif" chip; no buffer marker in the month cells | Not run |
+| U-16 | A1 | FG Forecast inactive; finalize a period with buffer 10% active, then activate a 25% buffer | FINALIZED months keep 10%; DRAFT months use 25% | Not run |
+| U-17 | A1 | FG Forecast inactive; sort Need Produce descending | The order follows the displayed (buffered) Need Produce | Not run |
 
 ## Evidence
 
