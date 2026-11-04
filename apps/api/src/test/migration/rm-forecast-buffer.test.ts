@@ -75,7 +75,7 @@ describe("rm_forecast_buffers migration", () => {
             WHERE conrelid = 'rm_forecasts'::regclass AND contype = 'c'
               AND conname = 'rm_forecasts_buffer_percentage_snapshot_check'`;
         expect(rows).toHaveLength(1);
-        expect(rows[0].def).toContain("buffer_percentage_snapshot");
+        expect(rows[0]?.def).toContain("buffer_percentage_snapshot");
     });
 
     test("snapshot CHECK rejects 0 and negatives, NULL and bounds pass the CHECK", async () => {
