@@ -154,3 +154,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r3 | – | codex:gpt-6.1-sol medium | 8c5d587e | `codex exec -s read-only` | REVISE, 2 medium open → fixed in c9d35352 (plus user change e0c806af) | `docs/reviews/2026-11-05-prodev-new-launching-plan-r3.md` |
 | review-PLAN-r4 (attempt 1) | – | codex:gpt-6.1-sol medium | c9d35352 | `codex exec -s read-only` | no verdict: Codex usage limit ("try again at 8:39 PM") | not kept |
 | review-PLAN-r4 | – | agy:gemini-3.8-flash-high (user choice) | fad1c6dc | `agy --mode plan --print` | APPROVED, 0 open | `docs/reviews/2026-11-05-prodev-new-launching-plan-r4.md` |
+| review-CHANGE-r1 (modal flow, user mockup) | – | agy:gemini-3.8-flash-high | 6fb97e0d | `agy --mode plan --print` | REVISE, 1 high + 4 medium → fixed in 523fff60 | `docs/reviews/2026-11-05-prodev-new-launching-change-r1.md` |
+| review-CHANGE-r2 (fix-only) | – | agy:gemini-3.8-flash-high | 523fff60 | `agy --mode plan --print` | APPROVED, 0 open | `docs/reviews/2026-11-05-prodev-new-launching-change-r2.md` |
