@@ -1,6 +1,6 @@
 # Navigation and menu search
 
-Status: implemented and verified on `feature/menu-search`; independent CODE review and branch finish remain pending.
+Status: implemented and verified on `feature/menu-search`. Review outcomes and readiness are recorded in the plan ledger.
 Plan: [Menu search](../plans/2026-11-04-menu-search.md).
 Verification: [Menu search UIT](../testing/menu-search-fe-uit.md).
 

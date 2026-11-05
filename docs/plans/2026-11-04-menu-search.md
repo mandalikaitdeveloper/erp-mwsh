@@ -2,7 +2,7 @@
 
 Date: 2026-11-04 · Branch: `feature/menu-search` · Job: feature · Tier: Standard
 Scope: frontend application navigation, outside a business feature folder.
-Status: implementation and verification passed; independent CODE review and branch finish remain pending.
+Status: implementation and verification passed. Review outcomes and branch readiness are recorded in the ledger.
 
 ## Change brief
 
@@ -217,7 +217,8 @@ Stop before push. Do not create a PR, issue, or milestone.
 - Browser/E2E authorization: approved on 2026-11-05 for desktop and 390px checks. The resumed run passed Developer visual and interaction checks at 1600×802 and 390×844.
 - Browser environment: API from the unchanged main checkout on localhost:3000; frontend from this worktree on localhost:3002. Use VITE_API_URL=http://localhost:3000 (L053). Development database: erp_v1. Start no worker, seed, or migration for these navigation checks.
 - User plan approval: approved on 2026-11-04; user replied "oke continue" after the approval request.
-- Current checkpoint: frontend security PASS; waiting for user approval before independent CODE review. Developer browser checks passed; restricted-account and additional state cases remain unverified.
+- Security checkpoint: PASS. The user reported checking the UI and authorized continuing in the 2026-11-05 review-confirmation exchange.
+- CODE review and branch readiness: see the ledger. Restricted-account and additional browser state cases remain unverified.
 - Sidebar follow-up: user approved the below-logo placement on 2026-11-05. Desktop, collapsed-sidebar, and 390px drawer checks passed.
 - Follow-up verification: frontend gate, full UI suite, build, verification greps, parity, security, and lessons check passed.
 
@@ -251,3 +252,5 @@ Stop before push. Do not create a PR, issue, or milestone.
 | Browser | Sidebar placement, 2026-11-05 | Codex | Sidebar placement diff | Chrome; Developer session; 1600×764 and 390×844 CSS viewports | Pass, scoped | Checked expanded/collapsed sidebar, mobile opening/canceling, focus return, Ctrl+K, and destination selection. Purchase navigation succeeded; destination list loading failed. UIT records this limit. Viewport and sidebar restored; owned servers stopped. |
 | Verification | Sidebar placement | Codex | Sidebar placement diff | Frontend gate; full UI suite; build; verify-greps; parity; security; lessons | 0 | 0 convention findings, 10 architecture checks, TypeScript, 2164 logic tests, and 1374 UI tests passed. Build passed with dependency warnings. No route-tree or dependency change. Logs: `/tmp/menu-search/sidebar-{gate,full-ui,build}.log`. |
 | Close-out | Sidebar placement | Codex | Sidebar placement diff | `git diff --check`; lessons check | 0 | No new incident lesson; the relocation is an approved product choice. Independent CODE review remains pending. No push or PR. |
+| Continuation | CODE review authorization | User | `e4fd6fac` | Chat reply: "sudah aku cek" after the review-continuation question | n/a | User UI check recorded. Continue with the previously selected read-only Claude Opus reviewer at high effort. Stop before push remains in effect. |
+| Review preparation | Documentation status | Codex | `e4fd6fac` → this commit | Documentation diff and local link checks | 0 | Marked the navigation index implemented and centralized gate outcomes in the ledger before CODE review. Production source is unchanged. No lesson: routine close-out preparation. |

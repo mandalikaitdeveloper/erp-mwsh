@@ -2,7 +2,7 @@
 
 Feature: [Navigation and menu search](../modules/navigation.md).
 Plan: [2026-11-04 menu search](../plans/2026-11-04-menu-search.md).
-Status: behavior tests and scoped Developer browser checks passed. Independent CODE review and final broad gates remain pending.
+Status: frontend gate, UI tests, build, and scoped Developer browser checks passed. Review outcomes are recorded in the plan ledger.
 
 ## Automated evidence
 
