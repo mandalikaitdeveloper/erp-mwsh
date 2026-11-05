@@ -1,0 +1,102 @@
+# Plan: FAVOURITE FG in RM planning
+
+Date: 2026-11-05 · Branch: `bugfix/favourite-rm-planning` (flow §2.0) · Tier: Standard
+Modules: [forecast](../modules/forecast/README.md)
+
+## Change brief
+
+RM planning counts only `ACTIVE` FG. Forecast FG counts `ACTIVE` and `FAVOURITE`
+(`FORECAST_ELIGIBLE_FG_STATUSES`, `forecast/internal/forecast.types.shared.ts:3`). An RM that only a
+FAVOURITE FG uses is missing from Forecast RM in active mode and with a group filter. Its need is
+0, so no Work Order exists and the RM never reaches PO "Kebutuhan dari WO".
+
+User decision (2026-11-05): FAVOURITE behaves like ACTIVE in every RM planning path.
+`NEW_LAUNCHING` stays excluded. A future module "Prodev" will plan New Launching FG with its own
+forecast; Purchasing keeps one PO flow. This plan records that decision and does not build Prodev.
+
+Design note:
+- Approach: one eligibility source. `BOM_ELIGIBLE_FG_STATUSES` takes the value of
+  `FORECAST_ELIGIBLE_FG_STATUSES`, and the three hard-coded `ACTIVE` predicates in RM planning use
+  it (see N1).
+- Permissions: none. Data change: none (no migration). Contract change: none (`@erp/shared`
+  unchanged). Frontend: none.
+- Codebase findings (`docs/conventions/discovery.md` §5):
+  - `recipe/recipe-bom.shared.ts:25` `BOM_ELIGIBLE_FG_STATUSES = ["ACTIVE"]`. Used by
+    `loadBomProjection` (`:47`), `recipe/materials/materials.service.ts:54`,
+    `rm/internal/rm-planning.source.shared.ts:88`, `rm/internal/rm-planning.scope.shared.ts:250`.
+  - Hard-coded `ACTIVE`: `rm/internal/rm-planning.scope.shared.ts:133` (`LATEST_DEMAND_JOIN`,
+    default order), `rm/internal/rm-forecast.bom.shared.ts:22` (`fetchBomSalesMap`, RM history
+    and RM_ENGINE input), `rm/anchor-group/anchor-group.read.shared.ts:251` (`fgActive`, BR11).
+  - Not affected: PO candidates (`purchase/po/candidates/candidates.service.ts:298-317`), Work
+    Order save (`rm/rm-forecast.service.ts:234`), Open PO per RM
+    (`rm/internal/rm-forecast.read.shared.ts:777`). None reads FG status.
+  - The rule came from `5290b5f8` (2026-10-06) and `d76e8b4d` (2026-10-07). The recipe README and
+    anchor-group BR11/AC6 state it.
+  - L055: `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts:214` asserts that a
+    FAVOURITE FG has no projection. T1 owns and inverts it. No test outside `forecast` uses
+    these symbols (`builder.bom.test.ts` uses its own BOM helper).
+- Non-goals: Prodev; any NEW_LAUNCHING behavior; Recipes BOM browsing (`recipeWhereSql`
+  already shows FAVOURITE); finalized periods (frozen, unchanged).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | be | service | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.source.test.ts` | `backend-dev-flow`, `backend-testing` | A04, A05, T01 | `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.shared.test.ts src/test/forecast/recipe/materials.service.test.ts src/test/forecast/rm/rm-planning.source.test.ts` fails first on: FAVOURITE FG has a BOM projection; FAVOURITE recipe counts in Materials; FAVOURITE recipe counts in RM planning source. NEW_LAUNCHING, DISCONTINUE, PENDING stay excluded. Then passes | – |
+| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.scope.shared.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.bom.shared.ts`, `apps/api/src/modules/application/forecast/rm/anchor-group/anchor-group.read.shared.ts`, `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.bom.shared.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | A04, A05, D04, T01 | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.scope.test.ts src/test/forecast/rm/rm-forecast.bom.shared.test.ts src/test/forecast/rm/rm-planning.anchor.test.ts` fails first on: RM used only by a FAVOURITE FG is listed in active mode and with a group filter; default order counts FAVOURITE issuance; `fetchBomSalesMap` counts FAVOURITE issuance; a group with one FAVOURITE member FG keeps its anchor eligible (BR11). A NEW_LAUNCHING-only RM stays out. Then passes; then `bun run --cwd apps/api test src/test/forecast/` | T1 |
+| T3 | docs | docs | `docs/modules/forecast/README.md`, `docs/modules/forecast/anchor-group/README.md`, `docs/modules/forecast/anchor-group/flow.md`, `apps/api/docs/application/forecast/recipe/README.md`, `apps/api/docs/application/forecast/recipe/frontend-integration.md`, `docs/prd/README.md` | `module-documentation` | – | `rg -n "ACTIVE FG\|ACTIVE only\|ACTIVE\` only\|one ACTIVE member" docs/modules/forecast apps/api/docs/application/forecast/recipe` returns no stale rule; BR11, AC6, README:22, flow.md:65 say ACTIVE or FAVOURITE; forecast README records the NEW_LAUNCHING → Prodev decision; PRD has a Prodev row with status `idea`; runs before the last CODE review | T2 |
+
+No Prisma schema change. Inspected models: `FinishGood.status` (`FGStatus`, `schema.prisma:340-346`),
+`FGRecipeItem`, `RMWorkOrder`. No `@erp/shared` change, so there is no contract task.
+
+Notes (only decisions a skill template cannot show):
+- N1: One source. `BOM_ELIGIBLE_FG_STATUSES` keeps its name and takes the value of
+  `FORECAST_ELIGIBLE_FG_STATUSES`, so its four callers change no code. The three hard-coded
+  predicates use the same constant. `rm-forecast.bom.shared.ts` imports it from
+  `forecast/internal/forecast.types.shared.ts`, not from `recipe/`, to keep the RM engine free of
+  the recipe module. The `fgActive` field keeps its name (wider rename is out of scope); its
+  meaning becomes "member FG is planning-eligible".
+- N2: Effect on stored data. `fetchBomSalesMap` feeds RM history and the RM_ENGINE run, so the
+  next RM run of an open period can produce a higher need. Finalized periods stay frozen. Existing
+  Work Orders do not change; a user re-saves them from Recommendation.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | claude:opus-5.5 (this session) | `bugfix/favourite-rm-planning` | `apps/api/src/modules/application/forecast/`, `apps/api/src/test/forecast/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| docs | plan owner (this session) | `bugfix/favourite-rm-planning`, after T2 | `docs/modules/forecast/`, `apps/api/docs/application/forecast/recipe/`, `docs/prd/README.md`, `docs/reviews/`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:opus-5.5`
+- Doc reviewer: `codex:gpt-6-luna` effort `medium`
+- Main executor (contract + be): `claude:opus-5.5` (this session)
+- Parallel executors (fe, be-<module>, or `none`): `none`
+- Code reviewer: `codex:gpt-6-luna` effort `high`
+- Review cap: `5`
+- Finish: `stop before push`
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Contract SHA: `n/a`
+- Fork SHA (track worktrees start here): `n/a`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
