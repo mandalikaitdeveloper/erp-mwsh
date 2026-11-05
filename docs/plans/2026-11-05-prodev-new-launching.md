@@ -149,3 +149,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | review-DESIGN-r1…r9 | – | codex:gpt-6-luna high (r1–r4), codex:gpt-6.1-sol medium (r5–r9) | aa6f0bb3 → 3ae9852c | `codex exec -s read-only` | APPROVED at r9, 0 open | `docs/reviews/2026-11-05-prodev-new-launching-design-r1.md` … `-r9.md` |
+| review-PLAN-r1 | – | codex:gpt-6.1-sol medium | ef149e86 | `codex exec -s read-only` | REVISE, 2 high + 7 medium open → fixed in 39f55802 | `docs/reviews/2026-11-05-prodev-new-launching-plan-r1.md` |
+| review-PLAN-r2 | – | codex:gpt-6.1-sol medium | 39f55802 | `codex exec -s read-only` | REVISE, 3 medium open → fixed in 8c5d587e | `docs/reviews/2026-11-05-prodev-new-launching-plan-r2.md` |
+| review-PLAN-r3 | – | codex:gpt-6.1-sol medium | 8c5d587e | `codex exec -s read-only` | REVISE, 2 medium open → fixed in c9d35352 (plus user change e0c806af) | `docs/reviews/2026-11-05-prodev-new-launching-plan-r3.md` |
+| review-PLAN-r4 | – | codex:gpt-6.1-sol medium | c9d35352 | `codex exec -s read-only` | no verdict: Codex usage limit ("try again at 8:39 PM"); user chose to wait and rerun the same reviewer | `/tmp/prodev-new-launching/plan-r4.out.log` (not kept) |
