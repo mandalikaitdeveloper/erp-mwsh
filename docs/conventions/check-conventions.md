@@ -20,6 +20,8 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R007 | warn  | single update/delete/upsert needs try/catch (P2025/P2002) |
 | R008 | warn  | Exported function return type in `src/modules/**` uses `unknown` — use specific DTO instead |
 | R009 | error | No Zod-import `z.coerce.*` in any production `src/**/*.{ts,tsx}` file — strict contract; tests and generated files are excluded |
+| R010 | error | Raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, or `LOCALTIMESTAMP` in production string or template literals |
+| R011 | error | Inside a `$transaction` callback, a call passes the callback client to every `TransactionClient` parameter, and never uses the global `prisma` |
 
 Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
 `scripts/conventions/index.ts`. Add a rule: create the file, register it, add
@@ -35,6 +37,9 @@ a unit test under `src/test/conventions/`.
   declaration, e.g. auth). R002/R003/R007 use it so neither style is missed.
 - R003/R007 are heuristics: they match call receivers starting with `prisma`
   or `tx`. Acceptable for a lint; tighten only if false positives appear.
+- R011 resolves each callee through the type checker, also across imports. It checks only the
+  calls inside a `$transaction` callback; a helper that forgets to forward `db` stays a review
+  item (`docs/architecture/0005-dependency-direction.md`).
 
 ## Frontend mirror
 
