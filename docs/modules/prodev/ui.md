@@ -78,7 +78,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Projection create and edit | group name, members with role, reference group, member reference, launch month and year, horizon, `version` (edit) | 409 → form message; 422 → fields | planned |
+| Projection create and edit | group name, members with role, reference group, member reference, launch month and year, horizon, `version` (edit) | 400 (member or reference not allowed) → form message naming the FG; 409 → form message; 422 → fields | planned |
 | Forecast adjust | member, month, year, final forecast | 409 → toast; 422 → field | planned |
 | Recommendation corrections (bulk) | rows of RM, quantity or clear, reason (at most 100) | 422 → row | planned |
 | Draft Work Orders (bulk) | Periode WO, rows of RM and quantity with `expected_work_order_id` and `expected_version`, one `idempotency_key` per dialog open | 409 → toast and reload; 422 → row | planned |

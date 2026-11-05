@@ -22,8 +22,8 @@ Base path: `/api/app/prodev`. Every endpoint returns 401 without a valid session
 | GET | `/projections/:id/forecast` | Prodev FG forecast per member and month | `prodev:read` | 200 | 401, 403, 404 | planned |
 | PATCH | `/projections/:id/forecast` | Manual final forecast for one member and month | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | GET | `/projections/:id/recommendation` | Prodev Forecast RM and Recommendation per RM, paged (BR5, BR7); no stock or Open PO field (BR6) | `prodev:read` | 200 | 400, 401, 403, 404 | planned |
-| PUT | `/projections/:id/recommendation/corrections` | Bulk set or clear corrections per RM, at most 100 rows | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| POST | `/projections/:id/work-orders` | Upsert DRAFT Prodev Work Orders for selected RM; with `idempotency_key`; at most 100 rows, each with `expected_work_order_id` and `expected_version` (BR18) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
+| PUT | `/projections/:id/recommendation/corrections` | Bulk set or clear corrections per RM, at most 100 rows | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
+| POST | `/projections/:id/work-orders` | Upsert DRAFT Prodev Work Orders for selected RM; with `idempotency_key`; at most 100 rows, each with `expected_work_order_id` and `expected_version` (BR18) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
 | POST | `/projections/:id/finish` | Selesai Proyeksi (BR13) | `prodev:finish` | 200 | 401, 403, 404, 409 | planned |
 
 ## List query
@@ -45,7 +45,8 @@ The Recommendation list takes `page`, `take`, and `search` (RM name or code). It
 | 409 | `CONFLICT` | Stale `version`; stale `expected_work_order_id` or `expected_version` on a Work Order row; group name taken; FG already in a Projection; finish or edit on a `FINISHED` Projection; finish with a `DRAFT` Prodev Work Order; delete with a Prodev Work Order; Work Order upsert on an `APPROVED` row | planned |
 | 400 | `BAD_REQUEST` | Business rule (`BadRequestError`): member not `NEW_LAUNCHING`; reference not `ACTIVE`/`FAVOURITE`; member without reference | planned |
 | 409 | `IDEMPOTENCY_CONFLICT` | Work Order upsert: same `idempotency_key`, other payload | planned |
-| 422 | `VALIDATION_ERROR` | Route validator (Zod, `validate` default): unknown fields (strict), horizon or launch out of range, malformed ids or quantities, more than 100 rows | planned |
+| 413 | `PAYLOAD_TOO_LARGE` | Bulk corrections or Work Order upsert body over 256 KiB (`bodyLimit`) | planned |
+| 422 | `VALIDATION_ERROR` | Route validator (Zod, `validate` default): unknown fields (strict), horizon or launch out of range, malformed ids or quantities, more than 100 rows, a string over its `.max()` | planned |
 | 404 | `NOT_FOUND` | Unknown Projection; unknown RM in a correction | planned |
 
 ## Changes in other modules
