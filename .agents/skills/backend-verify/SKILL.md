@@ -1,6 +1,6 @@
 ---
 name: backend-verify
-description: Required quality gate before claiming any backend work is done — runs the Bun pin check, Prisma validate/generate, migrate status on the development and test databases, check:conventions (R001–R010), check:arch (archunit), the API typecheck, the @erp/shared gate, the serial bun test suite against the test Postgres and Redis, the BE↔FE parity check, the web typecheck against the new contract, and check:security, then reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, after a backend refactor, or when the user asks "will CI pass?", "CI lolos?", even for a one-line change.
+description: Required quality gate before claiming any backend work is done — runs the Bun pin check, Prisma validate/generate, migrate status on the development and test databases, check:conventions (R001–R011), check:arch (archunit), the API typecheck, the @erp/shared gate, the serial bun test suite against the test Postgres and Redis, the BE↔FE parity check, the web typecheck against the new contract, and check:security, then reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, after a backend refactor, or when the user asks "will CI pass?", "CI lolos?", even for a one-line change.
 ---
 
 # Backend Quality Gate
@@ -38,7 +38,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrat
 | 1 | `bun` | `bun scripts/check-bun-version.ts` (Bun equals `packageManager`) | AGENTS.md pin |
 | 2 | `prisma` | `bunx prisma validate`, `bunx prisma generate` in `apps/api` (needs the workspace install) | D06 |
 | 3 | `migrate` | `bunx prisma migrate status` for the development database (exported `DATABASE_URL`, else `apps/api/.env`) and the test database (`apps/api/.env.test`, must be `_test`) | D01 |
-| 4 | `conventions` | `bun run check:conventions` in `apps/api` (R001–R010) | G01, G02, S02, D03, D04, H01, H02, H05, A01, E03 |
+| 4 | `conventions` | `bun run check:conventions` in `apps/api` (R001–R011) | G01, G02, S02, D03, D04, H01, H02, H05, A01, A05, E03 |
 | 5 | `arch` | `bun run check:arch` in `apps/api` (`ARCH_ONLY=1`, no database) | A01–A08, J07 |
 | 6 | `typecheck` | `bun run typecheck:heap` in `apps/api` | G13 |
 | 7 | `shared` | `bun run gate` in `packages/shared` (R009 + `tsc` + `bun test`) | H01, H02 |
@@ -73,6 +73,7 @@ Load tests are not part of this gate (T12). They run only after the user says ye
 | conventions R001 | `any`, `as any`, `Record<string, any>`, `Function` | Concrete types, `unknown` + narrowing (G01) |
 | conventions R002 | Mutating handler without `logActivity` | Add it after the service call (S02) |
 | conventions R003 | Two writes without `$transaction` | Wrap them (D03) |
+| conventions R011 | A call in a `$transaction` callback without `tx`, or with the global `prisma` | Pass `tx`; call `tx.<model>` (D03, A05) |
 | conventions R004/R005/R006/R009 | `c.json`, schema without DTO or a derived export, no default export, `z.coerce` | `sendSuccess`; base pairs only; `export default`; `zQueryNumber`/strict types |
 | arch L1–L3, D1 | Wrong import direction, Prisma outside the service | Move the code to its layer (A04) |
 | arch S1 | Cross-feature service import | A `src/lib/` primitive or a job (A02) |

@@ -132,6 +132,6 @@ bun run check:arch
 bun run gate
 ```
 
-`check:conventions` enforces R001–R010; `check:arch` enforces the structural
+`check:conventions` enforces R001–R011; `check:arch` enforces the structural
 rules. `gate` runs both checks plus TypeScript. The repository-wide gate is
 `bunx turbo run gate`, which also runs the frontend and shared-package gates.

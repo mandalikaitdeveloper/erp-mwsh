@@ -92,3 +92,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L073 | 2026-11-04 | frontend | When a master list splits per permission key, update every frontend picker and filter that reads it. | supplier, fragrance, picker, permission, 403, rbac, master | active |
 | L073 | 2026-11-04 | frontend | When a master list splits per permission key, update every frontend picker and filter that reads it. | supplier, fragrance, picker, permission, 403, rbac, master | active |
 | L074 | 2026-11-05 | frontend | After you change the hooks a component calls, run every test file that renders it, in any folder. | vi.mock, hook, test:ui, scoped, QueryClient, stale-mock | active |
+| L075 | 2026-11-05 | tooling | In a ts-morph convention rule, resolve types and symbols through the type checker, never by source text. | ts-morph, check-conventions, R011, alias, type checker, TransactionClient, symbol | active |

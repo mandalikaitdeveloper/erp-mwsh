@@ -29,6 +29,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | R008 exported function returns `unknown` (warn) | conv | G02 |
 | R009 no `z.coerce.*` (also in `packages/shared`) | conv | H02 |
 | R010 raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP` (#147, `apps/api/docs/DATABASE.md` → Timestamps in raw SQL) | conv | D04 |
+| R011 inside a `$transaction` callback, every `TransactionClient` argument is the callback client, and no call uses the global `prisma` | conv | D03, A05 |
 | L1, L2, L3 layer import direction | arch | A04 |
 | D1 only the service imports `config/prisma.ts` | arch | A04 |
 | B1 `src/lib/**` does not import `src/modules/**` | arch | A08 |
@@ -84,7 +85,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | A02 | MUST NOT import another top-level feature from a service; share through `src/lib/` or `@erp/shared` | arch (S1) + review |
 | A03 | MUST keep imports acyclic in `src/modules/**` and `src/lib/**` | arch (C1, C2) |
 | A04 | MUST keep layers: route → controller → service → schema; only the service imports `config/prisma`; a service never imports `hono` | arch (L1–L3, D1) + review |
-| A05 | MUST keep data access in the service (functional exports, no repository layer); a function that may join a caller's transaction takes `db: Prisma.TransactionClient = prisma` | arch (N2b) + review |
+| A05 | MUST keep data access in the service (functional exports, no repository layer); a function that may join a caller's transaction takes `db: Prisma.TransactionClient = prisma` | arch (N2b) + conv (R011) + review |
 | A06 | MUST create singletons only in `src/config/` (`prisma`, `redisClient`, `bullConnection`, `env`) and mount routes only in the parent route; no DI container, no second `PrismaClient` | review |
 | A07 | MUST NOT create a class or interface with one implementation, or a static-class service; external IO stays in a small `src/lib/` module that tests can `spyOn` | review |
 | A08 | MUST keep `src/lib/**` business-agnostic: it never imports `src/modules/**` | arch (B1) |
@@ -105,7 +106,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 |---|---|---|
 | D01 | MUST create migrations with `prisma migrate dev`, one logical change each; MUST NOT edit an applied or merged migration; a fix is a new migration | verify (`migrate status`) + review |
 | D02 | MUST index every FK and every column used in `where`/`orderBy`/join of a frequent query (`@@index`, `@unique`, GIN trigram for `contains`) | review |
-| D03 | MUST wrap two or more writes that belong together in one `prisma.$transaction(async (tx) => …)` | conv (R003) + review |
+| D03 | MUST wrap two or more writes that belong together in one `prisma.$transaction(async (tx) => …)`, and pass `tx` to every helper it calls | conv (R003, R011) + review |
 | D04 | MUST write raw SQL only as tagged templates (`$queryRaw\`…\``, `Prisma.sql`, `Prisma.join`); never `$queryRawUnsafe`/`$executeRawUnsafe`; `Prisma.raw` only for code constants | sec (BSEC003) + review |
 | D05 | MUST take dynamic sort columns from a `z.enum` whitelist in `@erp/shared` and map them in code, never from raw input | review |
 | D06 | MUST keep the Prisma schema valid and the client generated, and keep Prisma enums equal to `@erp/shared/enums` | verify (`prisma validate`, `parity`) |

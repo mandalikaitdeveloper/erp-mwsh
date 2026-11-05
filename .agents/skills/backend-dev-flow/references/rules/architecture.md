@@ -90,7 +90,8 @@ ERP has no repository layer (N2b). A service:
 - keeps shared query pieces as module-private helpers: `const standardIncludes = {…} as const`,
   `buildReportWhere(query)`, `mapResponse(row)`;
 - takes `db: Prisma.TransactionClient = prisma` when a caller may pass its transaction
-  (`resolveSupplierExportRows(query, ids, db = prisma)`);
+  (`resolveSupplierExportRows(query, ids, db = prisma)`); inside a `$transaction` callback, R011
+  rejects a call that omits `tx` or passes the global `prisma`;
 - maps rows to the `Response<F>DTO` before it returns (H04); converts `Decimal` deliberately.
 
 ## A06 — Wiring
@@ -115,6 +116,10 @@ database and tests use the real one (T04). External IO lives in a small `src/lib
 plain functions or one client class (`src/lib/s3.ts`, `GoogleSheetsClient` in
 `src/lib/google-sheets.ts`). Tests replace it with `spyOn` (`backend-testing` →
 `references/external-io.md`).
+
+An interface is allowed when two or more implementations exist in production code. A test double
+is not a second implementation. `docs/architecture/0005-dependency-direction.md` maps each DI and
+DIP term (port, adapter, composition root, unit of work) to the form this repo uses.
 
 ## A08 — `src/lib/` stays business-agnostic (B1)
 
