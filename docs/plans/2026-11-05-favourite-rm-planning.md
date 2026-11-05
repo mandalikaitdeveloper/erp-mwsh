@@ -42,9 +42,9 @@ Design note:
 
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | service | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.source.test.ts` | `backend-dev-flow`, `backend-testing` | A04, A05, T01 | `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.shared.test.ts src/test/forecast/recipe/materials.service.test.ts src/test/forecast/rm/rm-planning.source.test.ts` fails first on: FAVOURITE FG has a BOM projection; FAVOURITE recipe counts in Materials; FAVOURITE recipe counts in RM planning source. NEW_LAUNCHING, DISCONTINUE, PENDING stay excluded. Then passes | – |
-| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.scope.shared.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.bom.shared.ts`, `apps/api/src/modules/application/forecast/rm/anchor-group/anchor-group.read.shared.ts`, `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.bom.shared.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | A04, A05, D04, T01 | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.scope.test.ts src/test/forecast/rm/rm-forecast.bom.shared.test.ts src/test/forecast/rm/rm-planning.anchor.test.ts` fails first on: RM used only by a FAVOURITE FG is listed in active mode and with a group filter; default order counts FAVOURITE issuance; `fetchBomSalesMap` counts FAVOURITE issuance; a group with one FAVOURITE member FG keeps its anchor eligible (BR11). A NEW_LAUNCHING-only RM stays out. Then passes; then `bun run --cwd apps/api test src/test/forecast/` | T1 |
-| T3 | docs | docs | `docs/modules/forecast/README.md`, `docs/modules/forecast/anchor-group/README.md`, `docs/modules/forecast/anchor-group/flow.md`, `apps/api/docs/application/forecast/recipe/README.md`, `apps/api/docs/application/forecast/recipe/frontend-integration.md`, `docs/prd/README.md` | `module-documentation` | – | `rg -n "ACTIVE FG\|ACTIVE only\|ACTIVE\` only\|one ACTIVE member" docs/modules/forecast apps/api/docs/application/forecast/recipe` returns no stale rule; BR11, AC6, README:22, flow.md:65 say ACTIVE or FAVOURITE; forecast README records the NEW_LAUNCHING → Prodev decision; PRD has a Prodev row with status `idea`; runs before the last CODE review | T2 |
+| T1 | be | service | `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.source.test.ts` | `backend-dev-flow`, `backend-testing` | A04, A05, T01 | `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.shared.test.ts src/test/forecast/recipe/materials.service.test.ts src/test/forecast/rm/rm-planning.source.test.ts` fails first on: FAVOURITE FG has a BOM projection; FAVOURITE recipe counts in Materials; FAVOURITE recipe counts in RM planning source. Guards (pass before and after, see N3): for each of `loadBomProjection`, Materials, and RM planning source, one case each for PENDING, DISCONTINUE, NEW_LAUNCHING stays excluded. Then passes | – |
+| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-planning.scope.shared.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.bom.shared.ts`, `apps/api/src/modules/application/forecast/rm/anchor-group/anchor-group.read.shared.ts`, `apps/api/src/test/forecast/rm/rm-planning.scope.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.bom.shared.test.ts`, `apps/api/src/test/forecast/rm/rm-planning.anchor.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | A04, A05, D04, T01 | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.scope.test.ts src/test/forecast/rm/rm-forecast.bom.shared.test.ts src/test/forecast/rm/rm-planning.anchor.test.ts` fails first on: RM used only by a FAVOURITE FG is listed in active mode and with a group filter; default order counts FAVOURITE issuance; `fetchBomSalesMap` counts FAVOURITE issuance; a group with one FAVOURITE member FG keeps its anchor eligible (BR11). Guards (pass before and after, see N3): for each of scope listing, default order, `fetchBomSalesMap`, and anchor eligibility, one case each for PENDING, DISCONTINUE, NEW_LAUNCHING stays excluded. Then passes; then `bun run --cwd apps/api test src/test/forecast/` | T1 |
+| T3 | docs | docs | `docs/modules/forecast/README.md`, `docs/modules/forecast/anchor-group/README.md`, `docs/modules/forecast/anchor-group/flow.md`, `apps/api/docs/application/forecast/recipe/README.md`, `apps/api/docs/application/forecast/recipe/frontend-integration.md`, `docs/prd/README.md` | `module-documentation` | – | Read each location in N4 and confirm its expected text. Then `rg -n -w "ACTIVE" docs/modules/forecast apps/api/docs/application/forecast/recipe`: every hit that gates BOM or RM planning names FAVOURITE too, or is listed in N4 as unrelated. Runs before the last CODE review | T2 |
 
 No Prisma schema change. Inspected models: `FinishGood.status` (`FGStatus`, `schema.prisma:340-346`),
 `FGRecipeItem`, `RMWorkOrder`. No `@erp/shared` change, so there is no contract task.
@@ -59,6 +59,25 @@ Notes (only decisions a skill template cannot show):
 - N2: Effect on stored data. `fetchBomSalesMap` feeds RM history and the RM_ENGINE run, so the
   next RM run of an open period can produce a higher need. Finalized periods stay frozen. Existing
   Work Orders do not change; a user re-saves them from Recommendation.
+- N3: The excluded statuses already fail today, so their cases cannot fail first. They are
+  regression guards against a wider constant (for example "every status except DISCONTINUE").
+  Each guard is a separate assertion, so a failure names the status and the gate.
+- N4: T3 locations and the expected text after the change.
+
+  | Location | Expected text |
+  |---|---|
+  | `docs/modules/forecast/anchor-group/README.md:22` | Active mode keeps RM in a recipe of an ACTIVE or FAVOURITE FG |
+  | `docs/modules/forecast/anchor-group/README.md:82` (BR11) | Anchor eligible when one member FG is ACTIVE or FAVOURITE |
+  | `docs/modules/forecast/anchor-group/README.md:103` (AC6) | "one ACTIVE or FAVOURITE member FG" |
+  | `docs/modules/forecast/anchor-group/flow.md:64-65` | Recipe line in an ACTIVE or FAVOURITE FG; anchor with one ACTIVE or FAVOURITE member FG |
+  | `apps/api/docs/application/forecast/recipe/README.md:11-14` | BOM calculations and RM/Recommendation source use ACTIVE and FAVOURITE (the Forecast FG statuses); NEW_LAUNCHING stays excluded until Prodev |
+  | `apps/api/docs/application/forecast/recipe/README.md:565` | "BOM uses ACTIVE and FAVOURITE FG" |
+  | `apps/api/docs/application/forecast/recipe/frontend-integration.md:24`, `:608` | ACTIVE and FAVOURITE FG contribute |
+  | `docs/modules/forecast/README.md` | A decision line: NEW_LAUNCHING FG is outside Forecast and RM planning until the Prodev module; Purchasing keeps one PO flow |
+  | `docs/prd/README.md` | A Prodev row (New Launching FG planning, separate forecast, one PO flow) with status `idea` |
+
+  Unrelated `ACTIVE` hits that stay: `fg_forecast_active` setting text, account or supplier
+  status, and lines that already say ACTIVE/FAVOURITE.
 
 ## Ownership
 
