@@ -14,7 +14,7 @@ Base path: `/api/app/prodev`. Every endpoint returns 401 without a valid session
 | POST | `/projections` | Create Projection, group, members, member BOMs; copy sales (one transaction; `bodyLimit` 512 KiB) | `prodev:manage` | 201 | 400, 401, 403, 409, 413, 422 | planned |
 | PUT | `/projections/:id` | Edit with `version`: group, members, references, member BOMs, period (`bodyLimit` 512 KiB) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
 | DELETE | `/projections/:id` | Delete (BR17) | `prodev:manage` | 200 | 401, 403, 404, 409 | planned |
-| GET | `/fg-options` | `NEW_LAUNCHING` FG without a Projection; with `group_name`, marks the FG whose normalized name matches and gives each a suggested role (BR1) | `prodev:manage` | 200 | 401, 403 | planned |
+| GET | `/fg-options` | `NEW_LAUNCHING` FG without a Projection, with a suggested role; with `group_name` and `reference_group_id`, also returns the step-2 rows: one per reference member with the matching FG or none (BR1) | `prodev:manage` | 200 | 401, 403 | planned |
 | GET | `/reference-groups` | Groups with `ACTIVE` or `FAVOURITE` members, paged, search by name | `prodev:manage` | 200 | 401, 403, 422 | planned |
 | GET | `/reference-groups/:id/members` | Members with role, paged (take ≤ 100), to fill step 2 (BR2) | `prodev:manage` | 200 | 401, 403, 404, 422 | planned |
 | GET | `/reference-fg/:fg_slug/bom` | BOM lines of one reference FG, to fill step 3 (BR15); 400 when it has more than 200 lines, with the line count | `prodev:manage` | 200 | 400, 401, 403, 404 | planned |

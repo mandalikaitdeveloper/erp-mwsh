@@ -35,22 +35,21 @@ saves all steps. Closing a changed modal asks `ConfirmDialog` "Perubahan belum d
 the same modal with the saved values; "Edit BOM" opens it at step 3.
 
 ```wireframe
-Dialog "Proyeksi New Launching" | Stepper: 1 Grup & FG > 2 Referensi > 3 BOM > 4 Periode
-[Step 1] Nama grup [input]
-FG NEW_LAUNCHING [multi-select, auto-selected by group name] | + Tambah FG
-Table @table: FG (kode, nama) | Role [select: Main Bottle / Vial / Atomizer / Single / —, auto] | Hapus
+Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BOM > 4 Periode
+[Step 1] Nama grup baru [input] | Grup referensi [combobox: ACTIVE / FAVOURITE groups]
+Table @table (read-only): FG referensi | Role | Status | Penjualan 6 bln
 Batal | Lanjut @primary
 ```
 
 ```wireframe
-Dialog "Proyeksi New Launching" | Stepper: 1 Grup & FG > 2 Referensi > 3 BOM > 4 Periode
-[Step 2] Grup referensi [combobox: ACTIVE / FAVOURITE groups]
-Table @table: FG baru | Role | FG referensi [select, auto = same role; required when role is empty]
+Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BOM > 4 Periode
+[Step 2] Table @table: FG referensi | Role | FG baru [select NEW_LAUNCHING, auto = name + same role] | Ikut [checkbox; a row without a match is skipped]
++ Tambah FG (role not in the reference; pick its reference FG)
 Kembali | Lanjut @primary
 ```
 
 ```wireframe
-Dialog "Proyeksi New Launching" | Stepper: 1 Grup & FG > 2 Referensi > 3 BOM > 4 Periode
+Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BOM > 4 Periode
 [Step 3] Tabs per FG baru: FG A | FG B | FG C @muted
 Info (only after a copy): "BOM disalin dari <FG referensi>. Periksa dan ubah bila berbeda."
 Table @table: RM [combobox, Prodev RM lookup] | Qty | Hitung per ukuran [checkbox] | Hapus
@@ -59,7 +58,7 @@ Kembali | Lanjut @primary
 ```
 
 ```wireframe
-Dialog "Proyeksi New Launching" | Stepper: 1 Grup & FG > 2 Referensi > 3 BOM > 4 Periode
+Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BOM > 4 Periode
 [Step 4] Bulan launch [month picker] | Horizon (bulan) [1–12] | "Rencana: Feb 2027 – Apr 2027"
 Ringkasan: Grup, jumlah FG, referensi, jumlah baris BOM per FG
 Kembali | Simpan @primary
@@ -105,7 +104,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Projection modal (4 steps) | step 1: group name, members with role; step 2: reference group, member reference; step 3: BOM items per member (RM, quantity, "Hitung per ukuran"); step 4: launch month and year, horizon; `version` (edit) | 400 (member or reference not allowed) → message on the step that holds the FG; 409 → form message; 422 → field on its step, and the modal opens that step | planned |
+| Projection modal (4 steps) | step 1: group name, reference group; step 2: one row per reference member with its new FG (auto-filled) or skipped, plus added FG with a manual reference; step 3: BOM items per member (RM, quantity, "Hitung per ukuran"); step 4: launch month and year, horizon; `version` (edit) | 400 (member or reference not allowed) → message on the step that holds the FG; 409 → form message; 422 → field on its step, and the modal opens that step | planned |
 | Forecast adjust | member, month, year, final forecast, `version` | 409 → toast and reload; 422 → field | planned |
 | Recommendation corrections (bulk) | rows of RM, target quantity or clear, reason, `version` (at most 100) | 409 → toast and reload; 422 → row | planned |
 | Discard draft Work Orders | `ConfirmDialog`: "Draft WO yang dipilih akan dihapus."; rows of `work_order_id` and `expected_version` | 409 → toast and reload | planned |

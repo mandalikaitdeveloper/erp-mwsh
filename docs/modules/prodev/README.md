@@ -103,7 +103,7 @@ control.
 
 In scope:
 - Move the pure planning helpers to `apps/api/src/lib/planning/` (no behavior change).
-- Projection CRUD in a 4-step modal (group and FG, reference, BOM, period) with its `ForecastGroup`.
+- Projection CRUD in a 4-step modal (group and reference, new FG, BOM, period) with its `ForecastGroup`.
 - Reference mapping per role, with an override per member; a sales copy; a Prodev forecast run and adjustment.
 - Prodev Forecast RM (read through the BOM) and Prodev Recommendation with corrections.
 - Draft Prodev Work Orders (save, discard); approval and PO through the existing PO Candidate.
@@ -120,8 +120,8 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | A Projection owns one `ForecastGroup`. Every member is a non-deleted, non-Others FG with status `NEW_LAUNCHING`. An FG is in one Projection only. The form suggests every `NEW_LAUNCHING` FG whose normalized name matches the group name, with a role from `resolveRole`; the user removes, adds, or re-roles members, or clears a role. | service + unique index; suggestion endpoint | planned |
-| BR2 | The reference is one `ForecastGroup` whose members are `ACTIVE` or `FAVOURITE`. Each new member maps to the reference member with the same role; Prodev can override the reference FG per member. A member without a role gets no automatic reference. A member without a reference blocks save (400). | service | planned |
+| BR1 | A Projection owns one `ForecastGroup`. Every member is a non-deleted, non-Others FG with status `NEW_LAUNCHING`. An FG is in one Projection only. Step 1 takes the group name and the reference group (user decision 2026-11-05, mockup). Step 2 shows one row per reference member and fills it with the `NEW_LAUNCHING` FG whose normalized name matches the group name and whose role (`resolveRole`) equals that member's role. The user changes the FG of a row, skips a row, or adds an FG whose role the reference lacks, with a manual reference. | service + unique index; suggestion endpoint | planned |
+| BR2 | The reference is one `ForecastGroup` whose members are `ACTIVE` or `FAVOURITE`. Each new member maps to the reference member of its step-2 row; an added FG maps to the reference FG the user picks. A member without a reference blocks save (400). | service | planned |
 | BR3 | Save copies the monthly sales (sum of `FGIssuance.qty` over channels) of each reference FG for the `sales_history_months` window before the launch month. An edit that removes a member deletes its copy and forecast rows. An edit that changes a member's reference FG, or the launch month, copies again and deletes the forecast rows of the member (a new run is needed). Work Orders stay; Prodev discards them (BR20). | service, one transaction | planned |
 | BR4 | The Prodev run, per member: series = the copied sales; `runForecastEngine` with the chosen model (default `AUTO`); forecast from the launch month for `horizon` months (1–12), rounded as the General MODEL run. Safety = Z × MAE × the General lead-time factor (`forecast.formula.utils.ts:30`), with the member's `z_value` and `lead_time` and the global `use_lead_time`. A manual adjustment replaces `final_forecast` of one month; safety stays. Rows go to `ProdevForecast` only, never `forecasts`. | service | planned |
 | BR5 | Prodev need per month = `final_forecast`, gross. It never subtracts FG stock, because the approved Prodev Work Orders already cover what was bought (BR7). Prodev RM need = need × the BOM of the new FG, with the moved conversion helpers. Prodev need never enters the General Forecast RM or the General Recommendation. | service | planned |
@@ -165,7 +165,7 @@ Out of scope:
 | AC20 | Given the RBAC role editor, when it lists permissions, then a "Prodev" scope holds the three `prodev:*` keys with levels view, manage, and full; none is under "Lainnya"; choosing `prodev:manage` also selects `prodev:read`. | logic + UI test |
 | AC21 | Given an actor with `prodev:read`, then the sidebar shows the group "Prodev" after PPIC with "Proyeksi New Launching"; without it, the group is hidden. | UI test |
 | AC16 | Given a `DRAFT` Prodev Work Order, when Prodev discards it with the right version, then it is gone and finish is allowed; for an `APPROVED` one, 409. | service + route test |
-| AC17 | Given a group name "Aurora" and three `NEW_LAUNCHING` FG named "AURORA 100" (code `PP100E-AURORA`, size 100), "AURORA 2" (code `V2E-AURORA`, size 2), and "AURORA" (category atomizer), all normalizing to "AURORA", when the suggestion loads, then all three are selected as MAIN_BOTTLE, VIAL, and ATOMIZER. | service + UI test |
+| AC17 | Given the group name "Aurora", the reference SERENITY with 4 members (SERENITY 100 MAIN_BOTTLE, SERENITY 2 VIAL, SERENITY ATOMIZER ATOMIZER, SERENITY 30 SINGLE), and three `NEW_LAUNCHING` FG "AURORA 100" (`PP100E-AURORA`, size 100), "AURORA 2" (`V2E-AURORA`, size 2), and "AURORA" (category atomizer), all normalizing to "AURORA", when step 2 loads, then it shows 4 rows: three filled with AURORA 100, AURORA 2, and AURORA, and the SERENITY 30 row empty and skipped. | service + UI test |
 | AC18 | Given a new member whose reference FG has 4 BOM lines, when step 3 opens, then the member holds the same 4 lines; after one quantity changes and the user saves, the recipe has the changed line. Given an edit of a member with a saved BOM, when step 3 opens, then it shows the saved lines, and "Salin ulang" replaces them only after the confirmation. | service + UI test |
 | AC19 | Given an `OPEN` member, when `PUT /api/app/forecast/recipe/:fg_slug` or a Recipe import row targets it, then 409 or a row error, and the BOM is unchanged. | route + import test |
 
