@@ -78,7 +78,7 @@ Notes (only decisions a skill template cannot show):
 - Finish: stop before push
 - GitHub tracking: `no`
 - Team mode: `solo` (`docs/team.md`)
-- Contract SHA: `PENDING`
+- Contract SHA: `e44f7193` (T1)
 - Fork SHA (track worktrees start here): `n/a` (inline, no track worktrees)
 - Base commit: `30541e92`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): one inline checkout — dev `flamboyan_ipo` with `REDIS_DB=12`, test `flamboyan_ipo_test` with `REDIS_DB=13`, API port 3000, Vite port 3001 (2026-11-05)
@@ -91,3 +91,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | design-review | – | `codex:gpt-6.1-sol` | `78ecbc7c` → `a13b3a76` | DESIGN r1–r4, `codex exec -s read-only` | 0 | `docs/reviews/2026-11-05-integration-purchase-order-design-r1.md` … `-r4.md`; r4 APPROVED |
 | plan-review | – | `codex:gpt-6.1-sol` | `3c3bb7c2` → `780428d4` | PLAN r1–r3, `codex exec -s read-only` | 0 | `docs/reviews/2026-11-05-integration-purchase-order-plan-r1.md` … `-r3.md`; r3 APPROVED |
+| baseline | – | `claude:claude-opus-5-5` | `1beae760` | `check:bun`; shared gate; api gate; web gate; `check:parity`; api `test src/test/integration/`; web `test:ui src/test/integration-client` | 0 | 1019 shared pass; web 2167 pass; parity 0/0; api integration 100 pass; web ui 9 pass (`/tmp/integration-purchase-order/baseline/`) |
+| T1 | contract | `claude:claude-opus-5-5` | `1beae760` → `e44f7193` | `cd packages/shared && bun test src/integration` (RED: module missing, 2 fail; GREEN 58 pass); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | shared gate 1032 pass (first run failed `tsc` on a test fixture type, fixed with `z.input`); parity 0/0; api and web typecheck 3/3 tasks; no lesson — one-step fixture type fix |
