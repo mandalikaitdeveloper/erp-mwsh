@@ -47,7 +47,8 @@ Answer these with evidence (`path:line`) before you ask the user anything:
 3. Which permission keys (`packages/shared/src/rbac/permissions.ts`), error codes
    (`apps/api/src/lib/errors.ts`), and `@erp/shared` schemas and DTOs
    (`packages/shared/src/<module>/`) exist that the change must follow.
-4. Which other modules call the code you will change (blast radius).
+4. Which other modules call the code you will change (blast radius). For a Prisma compound key,
+   check the model of each call: models share key names. Also search the table name for raw SQL (L076).
 5. What is missing: write "not found" for each item you searched for and did not find.
 
 Tools, in this order:
