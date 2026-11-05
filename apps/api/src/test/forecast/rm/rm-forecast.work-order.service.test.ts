@@ -8,6 +8,7 @@ import {
     saveWorkOrder,
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { approveWorkOrderWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
+import { loadRmPlanningSource } from "../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
 
 const RM_ID = "rm-work-order-race";
 const RM_SLUG = "rm-work-order-race";
@@ -90,12 +91,22 @@ describe("Work Order on a finalized period", () => {
         try {
             await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
             await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: RM_ID, quantity: 2 } });
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, month: 3, year: 2026, base_forecast: 25, final_forecast: 25,
+                    model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                    forecast_for: new Date(Date.UTC(2026, 2, 1)), generated_in: new Date(Date.UTC(2026, 2, 1)),
+                },
+            });
             await finalize(3, 2026);
+            const source = await loadRmPlanningSource(prisma, [RM_ID], { month: 3, year: 2026, horizon: 1 });
+            expect(source.get(RM_ID)?.monthly[0]?.toNumber()).toBe(50);
 
             await expect(saveWorkOrder({ rm_slug: RM_SLUG, month: 3, year: 2026, work_order_quantity: 50, expected_work_order_id: null, expected_version: 0 }, ACTOR))
                 .rejects.toMatchObject({ statusCode: 409, code: "RM_PERIOD_FINALIZED" });
             expect(await prisma.rMWorkOrder.count({ where: { rm_id: RM_ID, month: 3, year: 2026 } })).toBe(0);
         } finally {
+            await prisma.forecast.deleteMany({ where: { fg_id: fg.id } });
             await prisma.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
             await prisma.fGRecipe.deleteMany({ where: { fg_id: fg.id } });
             await prisma.finishGood.delete({ where: { id: fg.id } });
