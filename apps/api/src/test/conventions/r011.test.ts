@@ -99,6 +99,21 @@ test("R011: follows a type alias of TransactionClient and a local alias of the g
     expect(r011.check(p).map((item) => item.line)).toEqual([6, 7]);
 });
 
+test("R011: follows a TransactionClient type imported under another name", () => {
+    const p = project({
+        "/src/config/prisma-types.ts": "export type TransactionClient = { item: { create(a: unknown): Promise<unknown> } };\n",
+        [SERVICE]:
+            HEADER +
+            'import type { TransactionClient as Db } from "../../../config/prisma-types.js";\n' +
+            "const save = async (id: string, db?: Db) => db?.item.create({ id });\n" +
+            "export const run = () => prisma.$transaction(async (tx) => {\n" +
+            "  await save('a');\n" +
+            "  await save('b', tx);\n" +
+            "});\n",
+    });
+    expect(r011.check(p).map((item) => item.line)).toEqual([5]);
+});
+
 test("R011: ignores a client whose name only starts with prisma", () => {
     const p = project({
         [SERVICE]:

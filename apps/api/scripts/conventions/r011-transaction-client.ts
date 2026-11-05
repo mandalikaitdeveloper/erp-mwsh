@@ -22,15 +22,18 @@ const resolvedSymbol = (node: Node | undefined): MorphSymbol | undefined => {
     return symbol?.isAlias() ? (symbol.getAliasedSymbol() ?? symbol) : symbol;
 };
 
-// `Prisma.TransactionClient`, a union that holds it, or a type alias of either (`type Tx = …`).
+// `Prisma.TransactionClient` by its resolved symbol (also when imported under another name), a
+// union that holds it, or a type alias of either (`type Tx = …`). An unresolved name falls back to its text.
 const isTransactionClientType = (typeNode: TypeNode | undefined, depth = 0): boolean => {
     if (typeNode === undefined || depth > MAX_ALIAS_DEPTH) return false;
     if (Node.isUnionTypeNode(typeNode)) {
         return typeNode.getTypeNodes().some((member) => isTransactionClientType(member, depth));
     }
     if (!Node.isTypeReference(typeNode)) return false;
-    if (TRANSACTION_CLIENT_TYPE.test(typeNode.getTypeName().getText())) return true;
-    return (resolvedSymbol(typeNode.getTypeName())?.getDeclarations() ?? []).some(
+    const symbol = resolvedSymbol(typeNode.getTypeName());
+    if (symbol === undefined) return TRANSACTION_CLIENT_TYPE.test(typeNode.getTypeName().getText());
+    if (symbol.getName() === "TransactionClient") return true;
+    return symbol.getDeclarations().some(
         (decl) => Node.isTypeAliasDeclaration(decl) && isTransactionClientType(decl.getTypeNode(), depth + 1),
     );
 };
