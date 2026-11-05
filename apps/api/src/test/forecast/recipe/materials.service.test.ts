@@ -40,7 +40,7 @@ async function unitAndCategory() {
   return { unit, category };
 }
 
-async function createFG(suffix: string, options: { size?: number; status?: "ACTIVE" | "FAVOURITE" | "PENDING"; isOthers?: boolean } = {}) {
+async function createFG(suffix: string, options: { size?: number; status?: "PENDING" | "ACTIVE" | "FAVOURITE" | "DISCONTINUE" | "NEW_LAUNCHING"; isOthers?: boolean } = {}) {
   let sizeId: number | undefined;
   if (options.size !== undefined) {
     const size = await prisma.finishGoodSize.upsert({ where: { size: options.size }, create: { size: options.size }, update: {} });
@@ -217,6 +217,30 @@ describe("materialsService.detail", () => {
     await prisma.finishGood.update({ where: { id: deleted.id }, data: { deleted_at: new Date() } });
 
     const result = await detail(rm.slug, PERIOD);
+    expect(result.affected_fg_count).toBe(0);
+    expect(result.allocations).toEqual([]);
+  });
+
+  test("counts a FAVOURITE FG usage like an ACTIVE FG usage", async () => {
+    const rm = await createRM("FAV");
+    const favourite = await createFG("FAV", { status: "FAVOURITE" });
+    await setRecipe(favourite.id, [{ rmId: rm.id, quantity: 2 }]);
+    await setForecast(favourite.id, 10, 2026, 50);
+
+    const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
+
+    expect(result.affected_fg_count).toBe(1);
+    expect(result.total_requirement).toBe(100);
+  });
+
+  test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("excludes a %s FG usage", async (status) => {
+    const rm = await createRM(`EX-${status}`);
+    const fg = await createFG(`EX-${status}`, { status });
+    await setRecipe(fg.id, [{ rmId: rm.id, quantity: 2 }]);
+    await setForecast(fg.id, 10, 2026, 50);
+
+    const result = await detail(rm.slug, { ...PERIOD, horizon: 1 });
+
     expect(result.affected_fg_count).toBe(0);
     expect(result.allocations).toEqual([]);
   });

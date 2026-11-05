@@ -120,8 +120,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo`
 - Contract SHA: `n/a`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `829b3f7f`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): be: `flamboyan`, `flamboyan_test`, `REDIS_DB` 2 (dev 1), no server ports (tests only)
 
 ## GitHub
 
@@ -137,3 +137,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | be | claude:opus-5.5 | `829b3f7f` → `829b3f7f` | `bun run --cwd apps/api test:setup` (9 pending test-DB migrations), then `bun run --cwd apps/api test` on the 7 T1/T2 test files | 0 | 88 pass, 0 fail; first run 53 fail on P2021 `qc_attachments` missing in `flamboyan_test` (environment); no lesson: test DB lag after pull is covered by AGENTS.md Local setup |

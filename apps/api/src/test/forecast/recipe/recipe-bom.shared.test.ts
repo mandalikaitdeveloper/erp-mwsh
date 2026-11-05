@@ -28,6 +28,8 @@ const createCountingDatabase = <T extends object>(database: T): { db: T; callCou
   return { db: wrap(database), callCount: () => calls };
 };
 
+type FgStatus = "PENDING" | "ACTIVE" | "FAVOURITE" | "DISCONTINUE" | "NEW_LAUNCHING";
+
 async function cleanup() {
   await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
   await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
@@ -35,7 +37,7 @@ async function cleanup() {
 beforeEach(cleanup);
 afterEach(cleanup);
 
-async function createFG(suffix: string, options: { isOthers?: boolean; status?: "ACTIVE" | "FAVOURITE" | "PENDING"; size?: number; deleted?: boolean } = {}) {
+async function createFG(suffix: string, options: { isOthers?: boolean; status?: FgStatus; size?: number; deleted?: boolean } = {}) {
   let sizeId: number | undefined;
   if (options.size !== undefined) {
     const size = await prisma.finishGoodSize.upsert({ where: { size: options.size }, create: { size: options.size }, update: {} });
@@ -176,6 +178,24 @@ describe("loadBomProjection", () => {
     expect(projection.size).toBe(0);
   });
 
+  test("projects a FAVOURITE FG like an ACTIVE FG", async () => {
+    const favourite = await createFG("FAVOURITE", { status: "FAVOURITE" });
+    await createForecast(favourite.id, 10, 2026, { base: 100 });
+
+    const projection = await loadBomProjection(prisma, [favourite.id], ANCHOR);
+
+    expect(projection.get(favourite.id)?.projection.forecast[0]?.amount).toEqual({ available: true, value: 100 });
+  });
+
+  test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("excludes a %s FG from the projection", async (status) => {
+    const fg = await createFG(status, { status });
+    await createForecast(fg.id, 10, 2026, { base: 100 });
+
+    const projection = await loadBomProjection(prisma, [fg.id], ANCHOR);
+
+    expect(projection.has(fg.id)).toBe(false);
+  });
+
   test("empty input performs no database calls", async () => {
     const counting = createCountingDatabase(prisma);
     const projection = await loadBomProjection(counting.db, [], ANCHOR);
@@ -212,5 +232,7 @@ test("legacy Safety and chronological stock use real persisted rows", async () =
   result = await loadBomProjection(prisma, [fg.id], ANCHOR);
   expect(result.get(fg.id)?.projection.safety_stock).toEqual({ available: true, value: 8 });
   await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "FAVOURITE" } });
+  expect((await loadBomProjection(prisma, [fg.id], ANCHOR)).size).toBe(1);
+  await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
   expect((await loadBomProjection(prisma, [fg.id], ANCHOR)).size).toBe(0);
 });

@@ -187,6 +187,28 @@ describe("loadRmPlanningSource", () => {
         expect(history.has(`${rm.id}|2026|9`)).toBe(false);
     });
 
+    test("counts a FAVOURITE FG recipe like an ACTIVE FG recipe", async () => {
+        const rm = await createRm("FAV");
+        const favourite = await createFg({ status: "FAVOURITE" });
+        await createRecipe(favourite.id, [{ rm_id: rm.id, quantity: 2 }]);
+        await createForecast(favourite.id, 10, 2026, 100);
+
+        const source = await loadRmPlanningSource(prisma, [rm.id], ANCHOR);
+
+        expect(source.get(rm.id)?.monthly.map((value) => value.toNumber())).toEqual([200, 0]);
+    });
+
+    test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("excludes a %s FG recipe from the source", async (status) => {
+        const rm = await createRm(`EX-${status}`);
+        const fg = await createFg({ status });
+        await createRecipe(fg.id, [{ rm_id: rm.id, quantity: 2 }]);
+        await createForecast(fg.id, 10, 2026, 100);
+
+        const source = await loadRmPlanningSource(prisma, [rm.id], ANCHOR);
+
+        expect(source.has(rm.id)).toBe(false);
+    });
+
     test("empty input performs no database calls", async () => {
         let calls = 0;
         const db = new Proxy(prisma, {
