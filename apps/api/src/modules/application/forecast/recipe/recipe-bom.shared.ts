@@ -9,6 +9,7 @@ import { loadForecastOutletSafetyStock } from "../internal/forecast.outlet-safet
 import { loadOpeningFgStock } from "../internal/forecast.stock.shared.js";
 import {
   FG_SELECT,
+  FORECAST_ELIGIBLE_FG_STATUSES,
   makeZeroSalesHistory,
   type ForecastPeriod,
 } from "../internal/forecast.types.shared.js";
@@ -22,7 +23,8 @@ export type BomFgProjectionEntry = {
   projection: BomFgProjection;
 };
 
-export const BOM_ELIGIBLE_FG_STATUSES = ["ACTIVE"] as const;
+// BOM and RM planning count the same FG statuses as Forecast FG. NEW_LAUNCHING stays out until Prodev.
+export const BOM_ELIGIBLE_FG_STATUSES = FORECAST_ELIGIBLE_FG_STATUSES;
 const HISTORY_MONTHS = 4;
 
 export const loadBomProjection = async (

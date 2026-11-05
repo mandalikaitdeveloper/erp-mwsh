@@ -9,7 +9,7 @@ const createdSizeIds: number[] = [];
 async function seedBom(opts: {
     quantity?: number;
     useSizeCalc?: boolean;
-    fgActive?: boolean;
+    fgStatus?: "PENDING" | "ACTIVE" | "FAVOURITE" | "DISCONTINUE" | "NEW_LAUNCHING";
     fgOthers?: boolean;
     fgDeleted?: boolean;
     issuanceQty?: number;
@@ -35,7 +35,7 @@ async function seedBom(opts: {
             code: `${fixture}FG`,
             slug: `${fixture}FG`.toLowerCase(),
             name: "BOM FG",
-            status: opts.fgActive === undefined ? "ACTIVE" : (opts.fgActive ? "ACTIVE" : "PENDING"),
+            status: opts.fgStatus ?? "ACTIVE",
             is_others: opts.fgOthers ?? false,
             size_id: size?.id ?? null,
             updated_by: "bom-test@local",
@@ -111,8 +111,14 @@ describe("fetchBomSalesMap", () => {
         expect(map.size).toBe(0);
     });
 
-    test("skips non-ACTIVE (PENDING) FG recipes entirely", async () => {
-        const { rm } = await seedBom({ fgActive: false });
+    test("explodes FAVOURITE FG issuance like ACTIVE FG issuance", async () => {
+        const { rm } = await seedBom({ fgStatus: "FAVOURITE", quantity: 2 });
+        const map = await fetchBomSalesMap(prisma, [rm.id], [{ year: 2025, month: 11 }]);
+        expect(map.get(`${rm.id}|2025|11`)).toBe(400);
+    });
+
+    test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("skips %s FG recipes entirely", async (status) => {
+        const { rm } = await seedBom({ fgStatus: status });
         const map = await fetchBomSalesMap(prisma, [rm.id], [{ year: 2025, month: 11 }]);
         expect(map.size).toBe(0);
     });

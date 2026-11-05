@@ -62,7 +62,8 @@ The scope SQL (`rm-planning.scope.shared.ts`) joins `rm_anchor_group_items`. The
 - `group = TESTER` when the RM has an item, else `preferred_group` (BR11).
 - The existing filters stay: `is_others = false` and not deleted. Where the recipe filter applies
   (active mode, or any `group` filter; `rm-planning.scope.shared.ts:144`), it keeps an RM with a
-  recipe line in an ACTIVE FG, **or** the anchor of a valid group with one ACTIVE member FG
+  recipe line in an ACTIVE or FAVOURITE FG, **or** the anchor of a valid group with one ACTIVE or
+  FAVOURITE member FG
   (README BR11, AC6).
 - Only valid groups join (README BR6a). The read computes validity once per request for all
   groups, in one batched query.

@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { FORECAST_ELIGIBLE_FG_STATUSES } from "../../internal/forecast.types.shared.js";
 
 export type AnchorGroupReadDb = Pick<PrismaClient, "rmAnchorGroup" | "fGRecipeItem">;
 
@@ -187,7 +188,7 @@ export type AnchorGroupContextMember = {
     yieldPerUnit: Prisma.Decimal;
     /** Saved `total_need_horizon` of the member RM; null when unset. */
     horizon: number | null;
-    /** The paired FG is ACTIVE (BR11: the anchor is eligible when one member FG is ACTIVE). */
+    /** The paired FG is ACTIVE or FAVOURITE (BR11: the anchor is eligible when one member FG is). */
     fgActive: boolean;
 };
 
@@ -248,7 +249,7 @@ export const loadValidAnchorGroups = async (db: AnchorGroupReadDb, rmIds: string
                     fg_id: item.rm.paired_fg_id,
                     yieldPerUnit: item.yield_per_anchor_unit,
                     horizon: item.rm.forecast_param?.total_need_horizon ?? null,
-                    fgActive: item.rm.paired_fg?.status === "ACTIVE",
+                    fgActive: FORECAST_ELIGIBLE_FG_STATUSES.some((status) => status === item.rm.paired_fg?.status),
                 }]
                 : [],
         );

@@ -10,8 +10,12 @@ Browsing list/detail, pagination totals, CSV and print reports exclude FG with
 status `DISCONTINUE` or `NEW_LAUNCHING`; direct detail requests return404.
 Stored recipes remain intact for later activation. Pending/Active/Favourite
 composition browsing retains its existing behavior. Actual BOM calculations and
-RM/Recommendation source allocation remain `ACTIVE` only. Live Forecast FG
-remains `ACTIVE/FAVOURITE`; finalized Forecast membership remains frozen.
+RM/Recommendation source allocation use the Forecast FG statuses `ACTIVE` and
+`FAVOURITE` (`FORECAST_ELIGIBLE_FG_STATUSES`, since 2026-11-05). `NEW_LAUNCHING`
+stays excluded until the planned Prodev module. Finalized Forecast membership
+remains frozen. A FINALIZED RM period keeps its stored rows and its Work Order
+lock; its FG_BOM Recommendation is read live from the current recipe and FG
+status.
 
 ## 1. Scope and endpoints
 
@@ -562,7 +566,7 @@ Update shared contract, scoped logic tests, migration/index evidence, docs and P
 
 ### Legacy BOM calculation correction (2026-10-06)
 
-BOM uses ACTIVE FG only. Canonical gross Forecast (MODEL/percentage mapper semantics) is reduced by opening FG stock once, chronologically, then rounded with `Math.round`. Missing Forecast contributes zero. Each ingredient requirement is `floor(round(net Forecast) × quantity × size factor)`; flagged missing/zero size has factor zero. Duplicate lines are floored separately before aggregation. Historical material usage floors actual issuance directly without rounding actual first.
+BOM uses ACTIVE and FAVOURITE FG. Canonical gross Forecast (MODEL/percentage mapper semantics) is reduced by opening FG stock once, chronologically, then rounded with `Math.round`. Missing Forecast contributes zero. Each ingredient requirement is `floor(round(net Forecast) × quantity × size factor)`; flagged missing/zero size has factor zero. Duplicate lines are floored separately before aggregation. Historical material usage floors actual issuance directly without rounding actual first.
 
 Safety target uses actual issuance from the last three months (missing months = 0): `round(sum(actual)/3 × percentage)`. Positive configured safety percentage takes precedence; Others defaults to 25%, other FG to 0%. Persisted Forecast Safety Stock is not used. Safety material conversion also floors per ingredient. Total requirement excludes the separate Safety target. Stock gap is `floor(max(0, exact-month RM stock) - total requirement)`.
 

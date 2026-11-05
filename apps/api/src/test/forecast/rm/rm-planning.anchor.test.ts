@@ -133,6 +133,24 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
         expect(memberRow!.planning!.monthly[0]).toMatchObject({ source_need: 500 });
     });
 
+    test("BR11: a group whose member FG is FAVOURITE keeps its anchor and member in the TESTER tab", async () => {
+        const { fg, anchor, member } = await createTesterGroup();
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "FAVOURITE" } });
+
+        const result = await rmForecastService.get(testerQuery());
+
+        expect(result.items.map((row) => row.rm_slug)).toEqual([anchor.slug, member.slug]);
+    });
+
+    test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("BR11: a group whose only member FG is %s has no row in the TESTER tab", async (status) => {
+        const { fg } = await createTesterGroup();
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status } });
+
+        const result = await rmForecastService.get(testerQuery());
+
+        expect(result.total).toBe(0);
+    });
+
     test("a TESTER row keeps the purchase category of its preferred supplier; without one it is null", async () => {
         const { anchor, member } = await createTesterGroup();
         const supplier = await prisma.supplier.create({
