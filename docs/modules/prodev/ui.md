@@ -13,7 +13,7 @@ Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).
 | PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source; rows keyed by `work_order_id`; no correction control on a Prodev bucket | existing | existing | planned |
 | Sidebar | Item "Proyeksi New Launching" in the existing PPIC group (DS-L06) | `prodev:read` | — | planned |
 | Forecast RM Recommendation (existing, `apps/web/src/features/forecast/rm/`) | Column "Cadangan Prodev", shown only when a row has a value above 0 (BR8) | existing | existing | planned |
-| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation, read from `GET .../po/:slug/prodev-sources` (BR11) | existing | existing | planned |
+| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation, read from `GET .../po/prodev-sources?po_item_ids=`, one call per page of lines (BR11) | existing | existing | planned |
 
 ## Wireframes
 

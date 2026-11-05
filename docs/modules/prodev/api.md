@@ -64,11 +64,11 @@ The Recommendation list takes `page`, `take`, and `search` (RM name or code). It
 | `GET`/`PUT`/`DELETE /api/app/forecast/settings/groups[/:id]` | Hide and refuse a group of an `OPEN` Projection (BR12) | no | planned |
 | `PUT`/`DELETE /api/app/forecast/recipe/:fg_slug`, Recipe import | FG row lock first; 409 or row error for an `OPEN` member (BR12, BR15, BR19) | no (new error case) | planned |
 | Forecast RM list, detail, reports, Work Order save and reset | Open PO unchanged; supply = stock + "Di QC" + Open PO − reservation + finished supply, also for the anchor-group coverage (BR8, BR16); additive row field `prodev_reservation` ("Cadangan Prodev"); Work Orders are General only (BR10) | no (additive field, values change) | planned |
-| `GET /api/app/purchase/po/:slug/prodev-sources` (new) | Per PO line: the Projection names of its Prodev allocations, for the "Termasuk Prodev" label (BR11); same read permissions as the PO detail; the strict PO item schema does not change (L034) | no (new endpoint) | planned |
+| `GET /api/app/purchase/po/prodev-sources?po_item_ids=` (new) | For up to 100 PO lines, possibly of several POs: the Projection names of each line's Prodev allocations, for the "Termasuk Prodev" label (BR11); the PO read permissions; lines the actor cannot read are left out; the strict PO item schema does not change (L034) | no (new endpoint) | planned |
 | PO Candidate approve (`.../work-order/approve`, `.../approve-bulk`) | Locks the Work Order by id and RM for both sources (BR10); self-approval of a Prodev Work Order → 403, or a `FAILED` bulk row with code `SELF_APPROVAL` (BR21); a Prodev bucket has `correction: null` | no (new error case, new enum value) | planned |
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-05 | New `prodev` contract; additive fields on the candidate bucket and Forecast RM row; bulk code `SELF_APPROVAL`; new PO endpoint `prodev-sources` | no | [plan](../../plans/2026-11-05-prodev-new-launching.md) |
+| 2026-11-05 | New `prodev` contract; additive fields on the candidate bucket and Forecast RM row; bulk code `SELF_APPROVAL`; new PO endpoint `prodev-sources` (batch) | no | [plan](../../plans/2026-11-05-prodev-new-launching.md) |
