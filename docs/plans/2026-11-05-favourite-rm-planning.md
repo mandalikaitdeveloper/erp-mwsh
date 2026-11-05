@@ -62,6 +62,11 @@ Notes (only decisions a skill template cannot show):
 - N3: The excluded statuses already fail today, so their cases cannot fail first. They are
   regression guards against a wider constant (for example "every status except DISCONTINUE").
   Each guard is a separate assertion, so a failure names the status and the gate.
+  Fixtures: T2 replaces the `fgActive?: boolean` option of `seedBom`
+  (`apps/api/src/test/forecast/rm/rm-forecast.bom.shared.test.ts:9-13`) with an FG status option
+  (default `ACTIVE`; existing `fgActive: false` cases become `PENDING`). T1 and T2 extend each
+  other helper that creates an FG in their listed test files the same way when it cannot set
+  every `FGStatus` value.
 - N4: T3 locations and the expected text after the change.
 
   | Location | Expected text |
