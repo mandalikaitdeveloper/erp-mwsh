@@ -1,4 +1,11 @@
-import { Node, SyntaxKind, type CallExpression, type ParameterDeclaration } from "ts-morph";
+import {
+    Node,
+    SyntaxKind,
+    type CallExpression,
+    type ParameterDeclaration,
+    type Symbol as MorphSymbol,
+    type TypeNode,
+} from "ts-morph";
 import {
     type ConventionRule,
     type Violation,
@@ -7,6 +14,49 @@ import {
 } from "./_shared.js";
 
 const TRANSACTION_CLIENT_TYPE = /\bTransactionClient\b/;
+const MAX_ALIAS_DEPTH = 5;
+
+// The declaring symbol of a name, through an import alias when needed.
+const resolvedSymbol = (node: Node | undefined): MorphSymbol | undefined => {
+    const symbol = node?.getSymbol();
+    return symbol?.isAlias() ? (symbol.getAliasedSymbol() ?? symbol) : symbol;
+};
+
+// `Prisma.TransactionClient`, a union that holds it, or a type alias of either (`type Tx = …`).
+const isTransactionClientType = (typeNode: TypeNode | undefined, depth = 0): boolean => {
+    if (typeNode === undefined || depth > MAX_ALIAS_DEPTH) return false;
+    if (Node.isUnionTypeNode(typeNode)) {
+        return typeNode.getTypeNodes().some((member) => isTransactionClientType(member, depth));
+    }
+    if (!Node.isTypeReference(typeNode)) return false;
+    if (TRANSACTION_CLIENT_TYPE.test(typeNode.getTypeName().getText())) return true;
+    return (resolvedSymbol(typeNode.getTypeName())?.getDeclarations() ?? []).some(
+        (decl) => Node.isTypeAliasDeclaration(decl) && isTransactionClientType(decl.getTypeNode(), depth + 1),
+    );
+};
+
+// The `prisma` singleton of `src/config/prisma.ts`, directly or through a local alias
+// (`const client = prisma`). An unresolved name falls back to its text.
+const isGlobalClient = (expr: Node, depth = 0): boolean => {
+    if (!Node.isIdentifier(expr) || depth > MAX_ALIAS_DEPTH) return false;
+    const symbol = resolvedSymbol(expr);
+    if (symbol === undefined) return expr.getText() === "prisma";
+    return symbol.getDeclarations().some((decl) => {
+        if (!Node.isVariableDeclaration(decl)) return false;
+        if (decl.getName() === "prisma" && decl.getSourceFile().getFilePath().endsWith("/config/prisma.ts")) {
+            return true;
+        }
+        const init = decl.getInitializer();
+        return init !== undefined && isGlobalClient(init, depth + 1);
+    });
+};
+
+// The leftmost name of a property chain: `prisma` in `prisma.item.create`.
+const chainRoot = (target: Node): Node | undefined => {
+    let expr = target.asKind(SyntaxKind.PropertyAccessExpression)?.getExpression();
+    while (Node.isPropertyAccessExpression(expr)) expr = expr.getExpression();
+    return expr;
+};
 
 // The parameters of the function a call resolves to, through an import alias when needed.
 const calleeParameters = (call: CallExpression): ParameterDeclaration[] | undefined => {
@@ -16,9 +66,7 @@ const calleeParameters = (call: CallExpression): ParameterDeclaration[] | undefi
         : Node.isPropertyAccessExpression(expr)
           ? expr.getNameNode()
           : undefined;
-    let symbol = name?.getSymbol();
-    if (symbol?.isAlias()) symbol = symbol.getAliasedSymbol() ?? symbol;
-    for (const decl of symbol?.getDeclarations() ?? []) {
+    for (const decl of resolvedSymbol(name)?.getDeclarations() ?? []) {
         const fn = Node.isVariableDeclaration(decl) ? decl.getInitializer() : decl;
         if (
             Node.isArrowFunction(fn) ||
@@ -35,7 +83,8 @@ const calleeParameters = (call: CallExpression): ParameterDeclaration[] | undefi
 // R011 — A function that may join a caller's transaction takes `db: Prisma.TransactionClient = prisma`
 // (A05). Inside `prisma.$transaction(async (tx) => …)`, a call that omits that argument, or passes the
 // global `prisma`, compiles but runs outside the transaction (D03). A direct `prisma.<model>` or
-// `prisma.$queryRaw` call in the callback does the same. Calls resolve through the type checker.
+// `prisma.$queryRaw` call in the callback does the same. Callees, type aliases, and client aliases
+// resolve through the type checker.
 export const r011: ConventionRule = {
     id: "R011",
     severity: "error",
@@ -51,11 +100,8 @@ export const r011: ConventionRule = {
                 if (txName === undefined) continue;
 
                 const globalClientUse = (node: Node, target: Node): boolean => {
-                    const receiver = target
-                        .asKind(SyntaxKind.PropertyAccessExpression)
-                        ?.getExpression()
-                        .getText();
-                    if (receiver === undefined || !/^prisma\b/.test(receiver)) return false;
+                    const root = chainRoot(target);
+                    if (root === undefined || !isGlobalClient(root)) return false;
                     violations.push(
                         violation(
                             "R011",
@@ -78,12 +124,10 @@ export const r011: ConventionRule = {
 
                     const params = calleeParameters(inner);
                     const index =
-                        params?.findIndex((p) =>
-                            TRANSACTION_CLIENT_TYPE.test(p.getTypeNode()?.getText() ?? ""),
-                        ) ?? -1;
+                        params?.findIndex((p) => isTransactionClientType(p.getTypeNode())) ?? -1;
                     if (index < 0) return;
-                    const arg = inner.getArguments()[index]?.getText();
-                    if (arg === undefined || arg === "prisma" || arg === "undefined") {
+                    const arg = inner.getArguments()[index];
+                    if (arg === undefined || arg.getText() === "undefined" || isGlobalClient(arg)) {
                         violations.push(
                             violation(
                                 "R011",

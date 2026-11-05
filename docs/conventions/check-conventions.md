@@ -37,7 +37,8 @@ a unit test under `src/test/conventions/`.
   declaration, e.g. auth). R002/R003/R007 use it so neither style is missed.
 - R003/R007 are heuristics: they match call receivers starting with `prisma`
   or `tx`. Acceptable for a lint; tighten only if false positives appear.
-- R011 resolves each callee through the type checker, also across imports. It checks only the
+- R011 resolves each callee, each `TransactionClient` type alias, and each local alias of
+  `prisma` through the type checker, also across imports. It checks only the
   calls inside a `$transaction` callback; a helper that forgets to forward `db` stays a review
   item (`docs/architecture/0005-dependency-direction.md`).
 

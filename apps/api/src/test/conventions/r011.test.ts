@@ -83,6 +83,34 @@ test("R011: resolves a helper imported from another file", () => {
     expect(r011.check(p).map((item) => item.line)).toEqual([5]);
 });
 
+test("R011: follows a type alias of TransactionClient and a local alias of the global client", () => {
+    const p = project({
+        [SERVICE]:
+            HEADER +
+            "type Tx = Prisma.TransactionClient;\n" +
+            "const save = async (id: string, db: Tx | undefined = prisma) => db?.item.create({ id });\n" +
+            "const client = prisma;\n" +
+            "export const run = () => prisma.$transaction(async (tx) => {\n" +
+            "  await save('a');\n" +
+            "  await client.item.create({ id: 'b' });\n" +
+            "  await save('c', tx);\n" +
+            "});\n",
+    });
+    expect(r011.check(p).map((item) => item.line)).toEqual([6, 7]);
+});
+
+test("R011: ignores a client whose name only starts with prisma", () => {
+    const p = project({
+        [SERVICE]:
+            HEADER +
+            "const prismaReplica = { item: { create: async (a: unknown) => a } };\n" +
+            "export const run = () => prisma.$transaction(async (tx) => {\n" +
+            "  await prismaReplica.item.create({ id: 'a' });\n" +
+            "});\n",
+    });
+    expect(r011.check(p)).toEqual([]);
+});
+
 test("R011: ignores test files", () => {
     const p = project({
         "/src/test/stock/stock.test.ts":
