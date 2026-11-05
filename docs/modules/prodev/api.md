@@ -20,10 +20,11 @@ Base path: `/api/app/prodev`. Every endpoint returns 401 without a valid session
 | GET | `/projections/:id/bom` | BOM lines of each member (BR15) | `prodev:read` | 200 | 401, 403, 404 | planned |
 | POST | `/projections/:id/run` | Run the Prodev forecast (BR4) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | GET | `/projections/:id/forecast` | Prodev FG forecast per member and month | `prodev:read` | 200 | 401, 403, 404 | planned |
-| PATCH | `/projections/:id/forecast` | Manual final forecast for one member and month | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
+| PATCH | `/projections/:id/forecast` | Manual final forecast for one member and month, with the row `version` (BR22) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | GET | `/projections/:id/recommendation` | Prodev Forecast RM and Recommendation per RM, paged (BR5, BR7); no stock or Open PO field (BR6) | `prodev:read` | 200 | 400, 401, 403, 404 | planned |
-| PUT | `/projections/:id/recommendation/corrections` | Bulk set or clear corrections per RM, at most 100 rows | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
+| PUT | `/projections/:id/recommendation/corrections` | Bulk set or clear the target per RM, at most 100 rows, each with its `version` (BR7, BR22) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
 | POST | `/projections/:id/work-orders` | Upsert DRAFT Prodev Work Orders for selected RM; with `idempotency_key`; at most 100 rows, each with `expected_work_order_id` and `expected_version` (BR18) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
+| DELETE | `/projections/:id/work-orders` | Discard `DRAFT` Prodev Work Orders, at most 100 rows, each with `work_order_id` and `expected_version` (BR20) | `prodev:manage` | 200 | 401, 403, 404, 409, 413, 422 | planned |
 | POST | `/projections/:id/finish` | Selesai Proyeksi (BR13) | `prodev:finish` | 200 | 401, 403, 404, 409 | planned |
 
 ## List query
@@ -55,16 +56,16 @@ The Recommendation list takes `page`, `take`, and `search` (RM name or code). It
 |---|---|---|---|
 | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/:rm_slug/suppliers` (buckets) | Bucket adds optional `work_order_source`: `GENERAL`, or `PRODEV` with Projection id, name, and FG names | no (additive) | planned |
 | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}` | Candidate rows count General and Prodev approved Work Orders | no (values only) | planned |
-| `PATCH /api/app/inventory/fg/:slug`, `PATCH /api/app/inventory/fg/status/:slug`, `PATCH /api/app/inventory/fg/forecast-eligibility`, `DELETE /api/app/inventory/fg/:slug` | 409 when the write changes the status, sets Others, or deletes an `OPEN` member (BR12) | no (new error case) | planned |
-| FG import and FG sheet sync | Row error for an `OPEN` member whose status changes (BR12) | no | planned |
+| `PATCH /api/app/inventory/fg/:slug`, `PATCH /api/app/inventory/fg/status/:slug`, `PATCH /api/app/inventory/fg/forecast-eligibility`, `DELETE /api/app/inventory/fg/:slug` | FG row lock first; 409 when the write changes the status, Others flag, deletion, group, or role (`forecast_group_change`) of an `OPEN` member (BR12, BR19) | no (new error case) | planned |
+| FG import and FG sheet sync | FG row lock first; row error for an `OPEN` member whose status changes (BR12, BR19) | no | planned |
 | `GET`/`PUT`/`DELETE /api/app/forecast/settings/groups[/:id]` | Hide and refuse a group of an `OPEN` Projection (BR12) | no | planned |
 | `GET /api/app/forecast/recipe/:fg_slug` | Opens a `NEW_LAUNCHING` FG (BR15) | no | planned |
-| Forecast RM list, detail, reports, Work Order save and reset | Open PO unchanged; the Recommendation subtracts the Prodev reservation (BR8) and adds the finished supply (BR16); additive row field `prodev_reservation` ("Cadangan Prodev"); Work Orders are General only (BR10) | no (additive field, values change) | planned |
+| Forecast RM list, detail, reports, Work Order save and reset | Open PO unchanged; supply = stock + "Di QC" + Open PO − reservation + finished supply, also for the anchor-group coverage (BR8, BR16); additive row field `prodev_reservation` ("Cadangan Prodev"); Work Orders are General only (BR10) | no (additive field, values change) | planned |
 | `GET /api/app/purchase/po/:slug` and PO draft reads | PO line adds optional `prodev_projections` (name per Prodev allocation) for the "Termasuk Prodev" label (BR11) | no (additive) | planned |
-| PO Candidate approve (`.../work-order/approve`, `.../approve-bulk`) | Finds the Work Order by id for both sources (BR10) | no | planned |
+| PO Candidate approve (`.../work-order/approve`, `.../approve-bulk`) | Locks the Work Order by id and RM for both sources (BR10); 403 when the approver created or last changed a Prodev Work Order (BR21) | no (new error case) | planned |
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-05 | New `prodev` contract; additive candidate bucket field | no | [plan](../../plans/2026-11-05-prodev-new-launching.md) |
+| 2026-11-05 | New `prodev` contract; additive fields on the candidate bucket, Forecast RM row, and PO line | no | [plan](../../plans/2026-11-05-prodev-new-launching.md) |

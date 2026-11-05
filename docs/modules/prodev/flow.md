@@ -7,7 +7,7 @@ Business rules (BR) are in [README.md](README.md#business-rules). Tables are in 
 ```mermaid
 stateDiagram-v2
     [*] --> OPEN: create (prodev:manage)
-    OPEN --> OPEN: edit, run, adjust, draft Work Orders (prodev:manage)
+    OPEN --> OPEN: edit, run, adjust, save or discard draft Work Orders (prodev:manage)
     OPEN --> [*]: delete, no Prodev Work Order (prodev:manage)
     OPEN --> FINISHED: Selesai Proyeksi (prodev:finish)
     FINISHED --> [*]
@@ -50,53 +50,58 @@ sequenceDiagram
     F->>F: next General FG run reads sales copy for months without FGIssuance (BR14)
 ```
 
-## Recommendation formulas (BR6–BR8)
+## Recommendation formulas (BR5–BR8, BR16)
 
 Stock and PO are one pool that PPIC owns (BR6). Prodev reads neither.
 
-Prodev Recommendation, one Projection, one RM (BR7):
+Prodev Recommendation, one Projection, one RM (BR5, BR7):
 
-1. Need per month = Σ over new FG of (Prodev `need_produce` × BOM line), with the Recipes
-   conversion and floor rules.
+1. Need per month = Σ over new FG of (Prodev `final_forecast` × BOM line), gross, with the
+   Recipes conversion and floor rules.
 2. Projection need = Σ need from the launch month to launch + horizon − 1. Safety = Σ new FG
-   safety × BOM line.
-3. Ordered = approved quantity of every Prodev Work Order of this Projection, any month.
-4. Recommendation = max(0, Projection need + safety − ordered). A correction replaces it.
+   safety (BR4) × BOM line.
+3. Target = the correction if set, else Projection need + safety.
+4. Ordered = approved quantity of every Prodev Work Order of this Projection, any month.
+5. Recommendation = max(0, target − ordered).
 
-General Recommendation, one RM (BR8, BR16):
+General Recommendation, one RM (BR8, BR16). The anchor-group member coverage uses the same supply:
 
-1. Reservation = active PO allocations of Prodev Work Orders of `OPEN` Projections, on PO lines
-   in the Open PO window this Recommendation reads or with received quantity.
-2. Finished supply = approved quantity of Prodev Work Orders of `FINISHED` Projections not yet
-   allocated to a PO, with a period up to the last month of the horizon.
-3. Recommendation = max(0, horizon need + Total SS − (stock + Open PO − reservation + finished
-   supply)).
+1. Reservation = the part of active allocations of Prodev Work Orders of `OPEN` Projections that
+   sits on PO lines counted in Open PO (same window) or already received.
+2. Finished supply = approved quantity of Prodev Work Orders of `FINISHED` Projections, with a
+   period up to the last month of the horizon, minus the part of their allocations on lines counted
+   in Open PO or received.
+3. Supply = stock + "Di QC" + Open PO − reservation + finished supply.
+4. Recommendation = max(0, horizon need + Total SS − supply).
 
-| Event (RM: PPIC need 500, stock 300; Prodev need 100) | Stock | Open PO | Reservation | PPIC supply | Prodev ordered |
-|---|---|---|---|---|---|
-| Prodev Work Order 100 approved, no PO | 300 | 0 | 0 | 300 | 100 |
-| PO line of 100 made from it | 300 | 100 | 100 | 300 | 100 |
-| PO received | 400 | 0 | 100 | 300 | 100 |
-| Selesai Proyeksi | 400 | 0 | 0 | 400; the new FG need is now in the PPIC forecast | — |
+| Event (RM: PPIC need 500, stock 300; Prodev Work Order 100) | Stock | Open PO | Reservation | Finished supply | PPIC supply | Prodev ordered |
+|---|---|---|---|---|---|---|
+| Work Order approved, no PO | 300 | 0 | 0 | 0 | 300 | 100 |
+| Added to a `DRAFT` PO | 300 | 0 | 0 | 0 | 300 | 100 |
+| PO `ORDERED` | 300 | 100 | 100 | 0 | 300 | 100 |
+| PO received | 400 | 0 | 100 | 0 | 300 | 100 |
+| Selesai Proyeksi | 400 | 0 | 0 | 0 | 400; the new FG need is now in the PPIC forecast | — |
+| Finish before the PO: Work Order approved, unallocated | 300 | 0 | 0 | 100 | 400 | — |
+| … then `DRAFT` PO, then `ORDERED` | 300 | 0 → 100 | 0 | 100 → 0 | 400 | — |
 
 ## Cross-module calls
 
+No module imports a file of another top-level feature (A02). Shared pure helpers live in
+`apps/api/src/lib/planning/` (A08). A module reads another module's tables through Prisma in its
+own service.
+
 | Caller → callee | What | Rule | Status |
 |---|---|---|---|
-| prodev → forecast engine | `runForecastEngine` on the copied series | BR4 | planned |
-| prodev → recipe BOM helpers | FG need → RM need | BR5 | planned |
-| prodev → forecast stock helpers | opening FG stock of the new FG, for its `need_produce` | BR4 | planned |
-| forecast RM Recommendation → Prodev Work Orders and allocations | reservation of `OPEN` Projections; finished supply | BR8, BR16 | planned |
-| forecast RM Work Order paths | General-only lookup (`prodev_projection_id IS NULL`); approve by id | BR10, BR18 | planned |
-| purchase PO read → allocations | "Termasuk Prodev" label on a PO line | BR11 | planned |
-| purchase candidates → Work Orders | General and Prodev buckets with a source field | BR11 | planned |
-| inventory FG update → prodev | refuse a status change of an `OPEN` member | BR12 | planned |
-| forecast settings groups → prodev | hide and refuse a group of an `OPEN` Projection | BR12 | planned |
-| forecast FG run → prodev sales copy | seed history after finish | BR14 | planned |
-
-A module calls another module's shared helper, not its `*.service.ts` (A-rules). The plan names
-the shared files.
+| forecast and prodev → `src/lib/planning` | `runForecastEngine`, lead-time factor, BOM conversion, `allocateStock` (moved, no behavior change) | A02, A08, BR4, BR5 | planned |
+| prodev → tables `fg_issuances`, `fg_recipe_items`, `finish_good_forecast_params`, `forecast_groups` | sales copy, BOM, member params, group writes | BR1–BR5 | planned |
+| forecast RM planning → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | reservation and finished supply, in the General Recommendation and the anchor coverage | BR8, BR16 | planned |
+| forecast RM Work Order paths | General-only lookup (`prodev_projection_id IS NULL`); approve by id and RM; no self-approval of a Prodev source | BR10, BR18, BR21 | planned |
+| purchase candidates and PO read → tables `rm_work_orders`, `prodev_projections` | bucket source; "Termasuk Prodev" line label | BR11 | planned |
+| inventory FG writers, import, sheet sync → table `prodev_projection_members` | FG row lock, then refuse a member change (409 or row error) | BR12, BR19 | planned |
+| forecast settings groups → table `prodev_projections` | hide and refuse a group of an `OPEN` Projection | BR12 | planned |
+| forecast FG run → table `prodev_sales_copies` | seed history after finish | BR14 | planned |
+| prodev web → Recipe route | link `/forecast/recipe?edit=<fg_slug>` | BR15 | planned |
 
 ## Jobs
 
-None. The Prodev run is a direct call (README → SOP decisions, J02).
+None. The Prodev run is a direct call (README → SOP decisions, C01 and S22).

@@ -9,9 +9,10 @@ Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/prodev` (`app/(application)/prodev/index.tsx`) | Projection list | `prodev:read` | "Tambah Proyeksi" (`prodev:manage`) | planned |
-| `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit, delete, run, adjust, corrections, draft Work Orders (`prodev:manage`); "Selesai Proyeksi" (`prodev:finish`) | planned |
+| `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit, delete, run, adjust, corrections, save and discard draft Work Orders (`prodev:manage`); "Edit BOM" link (`forecast:recipe:write`); "Selesai Proyeksi" (`prodev:finish`) | planned |
 | PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source | existing | existing | planned |
-| Sidebar | New group "Prodev" → "Proyeksi New Launching" | `prodev:read` | — | planned |
+| Sidebar | Item "Proyeksi New Launching" in the existing PPIC group (DS-L06) | `prodev:read` | — | planned |
+| Recipe (existing, `/forecast/recipe`) | Search param `edit=<fg_slug>` opens the editor dialog for that FG, `NEW_LAUNCHING` included (BR15) | `forecast:recipe:read` | edit (`forecast:recipe:write`) | planned |
 | Forecast RM Recommendation (existing, `apps/web/src/features/forecast/rm/`) | Column "Cadangan Prodev", shown only when a row has a value above 0 (BR8) | existing | existing | planned |
 | PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation (BR11) | existing | existing | planned |
 
@@ -45,7 +46,7 @@ Sidebar @sidebar | <Nama grup> · Status badge | Edit | Hapus @destructive | Sel
 Tabs: Ringkasan | Penjualan | BOM | Forecast FG | Rekomendasi RM
 [Forecast FG] Run Forecast @primary | Table @table: FG | Role | M1 … Mn (base / final, edit) | Safety | Need
 [Rekomendasi RM] Search RM | Bulk koreksi | Periode WO [month] | Buat Draft WO @primary
-Table @table: RM | Kebutuhan Proyeksi | Safety | Sudah dipesan (WO approved) | Rekomendasi | Koreksi | WO Prodev
+Table @table: RM | Kebutuhan Proyeksi | Safety | Target (koreksi) | Sudah dipesan (WO approved) | Rekomendasi | WO Prodev (status) | Buang draft
 < 1 2 3 > @muted
 ```
 
@@ -79,8 +80,9 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
 | Projection create and edit | group name, members with role, reference group, member reference, launch month and year, horizon, `version` (edit) | 400 (member or reference not allowed) → form message naming the FG; 409 → form message; 422 → fields | planned |
-| Forecast adjust | member, month, year, final forecast | 409 → toast; 422 → field | planned |
-| Recommendation corrections (bulk) | rows of RM, quantity or clear, reason (at most 100) | 422 → row | planned |
+| Forecast adjust | member, month, year, final forecast, `version` | 409 → toast and reload; 422 → field | planned |
+| Recommendation corrections (bulk) | rows of RM, target quantity or clear, reason, `version` (at most 100) | 409 → toast and reload; 422 → row | planned |
+| Discard draft Work Orders | `ConfirmDialog`: "Draft WO yang dipilih akan dihapus."; rows of `work_order_id` and `expected_version` | 409 → toast and reload | planned |
 | Draft Work Orders (bulk) | Periode WO, rows of RM and quantity with `expected_work_order_id` and `expected_version`, one `idempotency_key` per dialog open | 409 → toast and reload; 422 → row | planned |
 | Finish confirm | `ConfirmDialog`: "FG akan berstatus ACTIVE dan masuk forecast reguler." | 409 → toast | planned |
 
@@ -88,7 +90,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 
 - Empty list: "Belum ada Proyeksi" with "Tambah Proyeksi" for `prodev:manage`.
 - Forecast FG tab before the first run: "Forecast belum dijalankan" and the run button.
-- Rekomendasi RM without a BOM line: row message "FG belum punya BOM" with a link to the Recipe
-  editor (`forecast:recipe:write`).
+- Rekomendasi RM without a BOM line: row message "FG belum punya BOM", with the "Edit BOM" link
+  (`/forecast/recipe?edit=<fg_slug>`) only for `forecast:recipe:write`; read-only text otherwise.
 - A `FINISHED` Projection: every edit action is hidden; a badge "Selesai".
 - Loading, error, and no-permission states follow `docs/DESIGN.md`.
