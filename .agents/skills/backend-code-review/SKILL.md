@@ -40,7 +40,7 @@ say that it is a self-review, and be stricter, not looser.
    (`.agents/prompt-review.md` rule 6): the author runs them and puts the output in the review
    spec. The reviewer reads that evidence.
    ```bash
-   bun run --cwd apps/api check:conventions        # R001–R010 (G01, S02, D03, H05, H01, A01, E03, G02, H02, D04)
+   bun run --cwd apps/api check:conventions        # R001–R011 (G01, S02, D03, H05, H01, A01, E03, G02, H02, D04, D03/A05)
    bun run --cwd apps/api check:arch               # L1–L3, D1, B1, C1, C2, N1, N2, N2b, S1, Q1–Q4 (A01–A08, J07)
    bun run --cwd apps/api typecheck                # G13
    bun run check:security                          # BSEC001–BSEC005 on committed changes

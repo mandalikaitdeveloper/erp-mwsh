@@ -7,7 +7,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/se
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/settings?section=buffer` (`app/(application)/forecast/settings.tsx`) | Section "Buffer RM": buffer list | `forecast:read` (route guard) | create, edit, activate, deactivate, delete (`forecast:rm:buffer`) | implemented |
+| `/forecast/settings?section=buffer` (`app/(application)/forecast/settings.tsx`) | Section "Buffer RM": buffer list, shown only while FG Forecast is inactive | `forecast:read` (route guard) | create, edit, activate, deactivate, delete (`forecast:rm:buffer`) | implemented |
 | `/forecast/rm` (Master RM and every group tab) | Chip with the active buffer in the page header | `forecast:rm:read` | pick the active buffer or "Tanpa buffer" (`forecast:rm:buffer`); no create, edit, or delete here | implemented |
 
 ## Wireframes
@@ -17,11 +17,14 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/se
 ```wireframe
 Sidebar @sidebar | Pengaturan Forecast @primary
 Panel Pengaturan: Global & Engine | FG Grouping | Growth Bulanan | Grup Anchor | Buffer RM @primary | Audit History
-Info: "Buffer hanya berlaku saat Forecast FG non-aktif." @muted
 Cari nama | Status: Semua/Aktif/Non-aktif | + Tambah Buffer @primary
 Table @table: Nama | Buffer % | Aktif (switch) | Diperbarui | Aksi (edit, hapus)
 < 1 2 3 > @muted
 ```
+
+The sidebar shows "Buffer RM" only while FG Forecast is inactive (`fg_forecast_active = false`
+from the global settings query). With FG Forecast active, the section is hidden and
+`?section=buffer` opens Global & Engine ([apply.md](apply.md) AA12). Status: implemented.
 
 ### Buffer dialog (create and edit)
 

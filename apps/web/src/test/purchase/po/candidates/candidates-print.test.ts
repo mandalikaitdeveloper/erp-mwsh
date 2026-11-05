@@ -3,7 +3,7 @@ import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/e
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { renderCandidatesPrintHtml } from "@/features/purchase/po/candidates/candidates-print";
 
-vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
 
 const idrRow: ResponsePurchaseRmCandidateBucketDTO = {

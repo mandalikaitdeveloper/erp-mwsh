@@ -51,3 +51,9 @@ No production code, application tests, or build ran during planning.
 Lessons: L073 records the review finding. L004 governs the first launch failure.
 The file-preview inspection was blocked by browser policy; no workaround was attempted.
 No additional lesson duplicates that explicit platform restriction.
+
+## Historical lesson identifiers after main sync
+
+The reviewer reply above retains its original identifiers and lesson counts.
+For menu search records, L073 is now L078, L074 is L079, and L075 is L080.
+The existing main lessons retain L073–L075. L076 and L077 are unchanged.

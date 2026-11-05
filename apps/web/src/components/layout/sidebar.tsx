@@ -43,9 +43,13 @@ export function Sidebar({ onNavigate, collapsed = false, onSearch }: SidebarProp
 
       {/* Brand */}
       <div className={cn("flex h-14 shrink-0 items-center gap-3 px-5", collapsed && "justify-center px-0")}>
-        <span className="grid size-8 place-items-center rounded-md bg-gradient-to-br from-accent to-primary text-[15px] font-black text-primary-foreground shadow-card">
-          {brand.initial}
-        </span>
+        <img
+          src="/favicon.svg"
+          alt={collapsed ? brand.name : ""}
+          width={32}
+          height={32}
+          className="size-8 shrink-0 rounded-md shadow-card"
+        />
         {!collapsed && (
           <div className="flex flex-col leading-none">
             <span className="text-sm font-bold tracking-tight">

@@ -184,3 +184,9 @@ No visual styling changed; the prior desktop and 390px placement evidence remain
 The animation regression uses real Dialog and Command primitives with simulated live computed styles in jsdom.
 It is not a new browser animation test.
 Lessons: L076, L077.
+
+## Historical lesson identifiers after main sync
+
+The reviewer reply above retains its original identifiers and lesson counts.
+For menu search records, L073 is now L078, L074 is L079, and L075 is L080.
+The existing main lessons retain L073–L075. L076 and L077 are unchanged.

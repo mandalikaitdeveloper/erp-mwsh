@@ -4,7 +4,7 @@ import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SupplierPicker, mergeSupplierOptions, type SupplierOption } from "./supplier-picker";
-import { useSupplierQuery } from "@/features/suppliers/use.supplier";
+import { useReadableSupplierOptions } from "@/features/suppliers/use.supplier-options";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils";
 import type { RequestRMDTO, RequestSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
@@ -23,13 +23,14 @@ export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: rea
         control: form.control,
         name: "suppliers",
     });
-    // The top-level supplier master powers the picker + currency lookup.
-    const { data: supplierList } = useSupplierQuery({ take: 100 });
-    // The master list is capped and active-only; keep the RM's already-linked
+    // The supplier masters the account can read (general and/or fragrance) power
+    // the picker + currency lookup.
+    const { suppliers: readableSuppliers } = useReadableSupplierOptions();
+    // The master lists are capped and active-only; keep the RM's already-linked
     // suppliers (which may be outside the page or trashed) selectable/visible.
     const supplierOptions = useMemo(
         () => mergeSupplierOptions(
-            supplierList.map((supplier) => ({
+            readableSuppliers.map((supplier) => ({
                 slug: supplier.slug,
                 name: supplier.name,
                 currency: supplier.currency,
@@ -37,7 +38,7 @@ export function RMSupplierTable({ fallbackSuppliers }: { fallbackSuppliers?: rea
             })),
             fallbackSuppliers ?? [],
         ),
-        [supplierList, fallbackSuppliers],
+        [readableSuppliers, fallbackSuppliers],
     );
 
     const setPreferred = (index: number) => {

@@ -119,7 +119,7 @@ const orderSql = (input: RmPlanningScopeInput): Prisma.Sql => {
 
 /**
  * Default-order join: per-RM demand derived from the latest FG-issuance month,
- * exploded through the recipe exactly like `fetchBomSalesMap` (ACTIVE, non-deleted
+ * exploded through the recipe exactly like `fetchBomSalesMap` (BOM-eligible, non-deleted
  * FG; `use_size_calc` applies the FG size). Others RM add their latest-month RM
  * issuance instead (they have no recipe). Expressed as SQL so the page stays
  * database-paginated. Empty/missing issuance ⇒ every demand is NULL (order falls
@@ -130,7 +130,8 @@ const LATEST_DEMAND_JOIN = Prisma.sql`
         SELECT ri.rm_id,
             SUM(iss.qty * ri.quantity * CASE WHEN ri.use_size_calc THEN COALESCE(sz.size, 1) ELSE 1 END) AS demand_qty
         FROM fg_recipe_items ri
-        JOIN finish_goods fg ON fg.id = ri.fg_id AND fg.deleted_at IS NULL AND fg.status = 'ACTIVE'
+        JOIN finish_goods fg ON fg.id = ri.fg_id AND fg.deleted_at IS NULL
+            AND fg.status::text IN (${Prisma.join([...BOM_ELIGIBLE_FG_STATUSES])})
         LEFT JOIN finish_good_sizes sz ON sz.id = fg.size_id
         JOIN (
             SELECT fi.fg_id, SUM(fi.qty)::numeric AS qty

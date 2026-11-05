@@ -1,4 +1,4 @@
-# L075 — Command menu accessible labels
+# L080 — Command menu accessible labels
 
 Date: 2026-11-04 · Area: frontend · Source: execution · Status: active
 Keywords: cmdk, accessibility, label, command

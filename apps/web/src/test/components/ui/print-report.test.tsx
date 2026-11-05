@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { PrintReport } from "@/components/ui/print-report";
 import { brand } from "@/lib/brand";
 
-vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 
 describe("PrintReport Component (Canonical Print Design)", () => {
     const mockColumns = [

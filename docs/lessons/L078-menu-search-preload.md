@@ -1,4 +1,4 @@
-# L073 — Prevent search hover preloading
+# L078 — Prevent search hover preloading
 
 Date: 2026-11-04 · Area: frontend · Source: review · Status: active
 Keywords: menu, search, preload, router, navigation
@@ -21,7 +21,7 @@ Disable intent preloading for searchable navigation results when selection alone
 
 `docs/plans/2026-11-04-menu-search.md` requires CommandItem selections without anchors.
 Task T3 requires hover and keyboard tests that reject navigation and preloading before selection.
-This test guard is planned; implementation has not started.
+The menu search regression tests reject preloading before selection.
 
 ## Evidence
 

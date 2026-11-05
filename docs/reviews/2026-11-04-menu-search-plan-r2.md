@@ -116,3 +116,9 @@ Limitations: I did not read beyond line 150 of `topbar.tsx` (the file has 113 li
 The F7 UI label is `Rekomendasi`; the unchanged sidebar supplies that exact label.
 The fixes change plan requirements only. Production code and application tests remain untouched.
 The remaining low findings clarify this design; L073 records the reusable architectural risk.
+
+## Historical lesson identifiers after main sync
+
+The reviewer reply above retains its original identifiers and lesson counts.
+For menu search records, L073 is now L078, L074 is L079, and L075 is L080.
+The existing main lessons retain L073–L075. L076 and L077 are unchanged.

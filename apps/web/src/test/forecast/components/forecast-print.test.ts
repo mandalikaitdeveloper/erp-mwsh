@@ -4,7 +4,7 @@ import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { downloadCsv, printForecast, printForecastOthers, printForecastRm, renderMaterialForecastPrint, renderRecommendationPrint } from "@/features/forecast/components/forecast-print";
 
-vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 
 function fixture(monthly_data: ResponseForecastDTO["monthly_data"] = []): ResponseForecastDTO {
     return {

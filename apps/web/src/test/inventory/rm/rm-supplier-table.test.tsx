@@ -7,9 +7,9 @@ import { createStore } from "jotai/vanilla";
 import { FormProvider, useForm } from "react-hook-form";
 import type { ReactNode } from "react";
 
-// The supplier table now sources its options from the top-level supplier master.
-vi.mock("@/features/suppliers/use.supplier", () => ({
-    useSupplierQuery: vi.fn().mockReturnValue({ data: [], meta: undefined }),
+// The supplier table sources its options from the permission-aware supplier hook.
+vi.mock("@/features/suppliers/use.supplier-options", () => ({
+    useReadableSupplierOptions: vi.fn().mockReturnValue({ suppliers: [], isLoading: false, isError: false }),
 }));
 
 import { RMSupplierTable } from "@/features/inventory/rm/components/rm-supplier-table";

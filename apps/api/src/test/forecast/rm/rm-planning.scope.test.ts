@@ -14,6 +14,8 @@ const DEC = { month: 12, year: 2026 };
 const JAN = { month: 1, year: 2027 };
 
 async function cleanup(): Promise<void> {
+    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: RM_PREFIX } } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: RM_PREFIX } } });
     await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.fGRecipeItem.deleteMany({ where: { recipe: { fg: { code: { startsWith: RM_PREFIX } } } } });
     await prisma.fGRecipe.deleteMany({ where: { fg: { code: { startsWith: RM_PREFIX } } } });
@@ -189,6 +191,59 @@ describe("fetchRmPlanningScope", () => {
             const recommendation = await fetchRmPlanningScope(prisma, { ...base, sortBy, group: "FFO", activeMode: false, search: RM_PREFIX });
             expect(recommendation).toEqual({ rmIds: [shared.id], total: 1 });
         }
+    });
+
+    test("lists an RM that only a FAVOURITE FG uses, in FG BOM scope and with a group filter", async () => {
+        const favouriteOnly = await createRm("FAV-ONLY");
+        const fg = await prisma.finishGood.create({ data: {
+            code: `${RM_PREFIX}FG-FAV`, slug: `${RM_PREFIX}fg-fav`.toLowerCase(), name: "FAV", status: "FAVOURITE", updated_by: ACTOR,
+        } });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: favouriteOnly.id, quantity: 1 } });
+        await attach(favouriteOnly.id, (await createSupplier("FAV", { is_fragrance: true, source: "LOCAL" })).id, true);
+
+        for (const sortBy of [undefined, "code", "need_produce"] as const) {
+            expect(await fetchRmPlanningScope(prisma, { ...base, sortBy, activeMode: true, search: RM_PREFIX }))
+                .toEqual({ rmIds: [favouriteOnly.id], total: 1 });
+            expect(await fetchRmPlanningScope(prisma, { ...base, sortBy, group: "FFO", search: RM_PREFIX }))
+                .toEqual({ rmIds: [favouriteOnly.id], total: 1 });
+        }
+    });
+
+    test.each(["PENDING", "DISCONTINUE", "NEW_LAUNCHING"] as const)("excludes an RM that only a %s FG uses from FG BOM scope and a group filter", async (status) => {
+        const tag = status.slice(0, 3);
+        const rm = await createRm(`ONLY-${tag}`);
+        const fg = await prisma.finishGood.create({ data: {
+            code: `${RM_PREFIX}FG-${status}`, slug: `${RM_PREFIX}fg-${status}`.toLowerCase(), name: status, status, updated_by: ACTOR,
+        } });
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 1 } });
+        await attach(rm.id, (await createSupplier(`O${tag}`, { is_fragrance: true, source: "LOCAL" })).id, true);
+
+        expect(await fetchRmPlanningScope(prisma, { ...base, activeMode: true, search: RM_PREFIX })).toEqual({ rmIds: [], total: 0 });
+        expect(await fetchRmPlanningScope(prisma, { ...base, group: "FFO", search: RM_PREFIX })).toEqual({ rmIds: [], total: 0 });
+    });
+
+    test("default order counts FAVOURITE FG issuance like ACTIVE; PENDING, DISCONTINUE, and NEW_LAUNCHING issuance count zero", async () => {
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${RM_PREFIX}CH-DEMAND`, name: "Scope demand", created_by: ACTOR } });
+        const seed = async (status: "ACTIVE" | "FAVOURITE" | "PENDING" | "DISCONTINUE" | "NEW_LAUNCHING", qty: number) => {
+            const rm = await createRm(`DEM-${status}`);
+            const fg = await prisma.finishGood.create({ data: {
+                code: `${RM_PREFIX}FG-DEM-${status}`, slug: `${RM_PREFIX}fg-dem-${status}`.toLowerCase(), name: status, status, updated_by: ACTOR,
+            } });
+            await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ACTOR } });
+            await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 1 } });
+            // The far-future month is the latest FG issuance month, so only these rows drive the order.
+            await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2099, month: 1, qty, created_by: ACTOR } });
+            return rm;
+        };
+        const active = await seed("ACTIVE", 100);
+        const favourite = await seed("FAVOURITE", 300);
+        const excluded = [await seed("PENDING", 900), await seed("DISCONTINUE", 900), await seed("NEW_LAUNCHING", 900)];
+
+        const scope = await fetchRmPlanningScope(prisma, { ...base, sortBy: undefined, search: `${RM_PREFIX}DEM` });
+
+        expect(scope.rmIds).toEqual([favourite.id, active.id, ...excluded.map((rm) => rm.id).sort()]);
     });
 
     test("group filters never leak an invalid supplier", async () => {

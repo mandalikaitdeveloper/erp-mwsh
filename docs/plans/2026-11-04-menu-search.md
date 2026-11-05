@@ -54,7 +54,7 @@ Keep purchase links and their existing route redirects intact.
 Only configured internal destinations can be selected; query text never becomes a navigation target.
 Render results as `CommandItem` selections, without anchors or router links.
 Call TanStack Router navigation only from the accepted selection handler; hovering and arrow movement never preload destinations.
-Close the dialog after an accepted selection, including the current page. (L073)
+Close the dialog after an accepted selection, including the current page. (L078)
 
 Normalize case, surrounding whitespace, repeated whitespace, and punctuation separators.
 Require every query word to match the start of a normalized word in the title, parent labels, or aliases.
@@ -265,3 +265,5 @@ Stop before push. Do not create a PR, issue, or milestone.
 | CODE review | Round 2, fix slice | claude:opus, high | `0a0130f5` | Read-only Claude CLI; actual model claude-opus-5-5; PID 6625 | 0 | APPROVED. All 12 fix files covered. R1 F1/F3/F4/F5 closed; no high/medium finding. One new low type-precision concern accepted and deferred. Full reply: [CODE review R2](../reviews/2026-11-05-menu-search-code-branch-r2.md). No repository writes by the reviewer. |
 | Risk disposition | R2 F1 and R1 F2 | Codex | `0a0130f5` | Checked current predicate callers and the reviewer evidence | n/a | Current callers exit or skip the predicate's false branch, so navigation behavior is correct. Defer type precision and unmeasured render optimization. Review cap reached. No new lesson: no current failing path; follow-ups are recorded in R2. |
 | Branch finish | Local handoff | Codex | `0a0130f5` → this commit | Final source verification; independent approval; documentation and lessons close-out | 0 | Ready for PR. The user's preceding go-ahead closes the inline CODE checkpoint. Later changes add only review records and ledger rows. No push, PR, merge, or cleanup. Keep the worktree. Lessons: L076, L077. |
+| Authorization | Sync and draft PR | User | `e6db2114` | Chat: "sync dengan latest lanjut push dan buat draft PR-nya" | n/a | Supersedes the earlier stop-before-push preference. Sync latest main, verify, push, and create a draft PR. No merge or cleanup. |
+| Main sync | Lesson identifier conflict | Codex | `e6db2114` + `34488a4c` | Merge origin/main; preserve both lesson sets | Resolved | Main already used L073–L075. Menu search lessons now use L078–L080; L076–L077 stay unchanged. Removed one identical duplicate main index row. Historical IDs are mapped in the lesson index and review notes. No new lesson: routine merge reconciliation. |

@@ -21,7 +21,7 @@ Recipes list and material routes require forecast:recipe:read. The list prefetch
 
 List/count/detail and CSV/print browsing omit `DISCONTINUE` and `NEW_LAUNCHING`
 FGs. Opening their detail directly returns404; no recipe data is deleted.
-Material calculations and RM/Recommendation allocations consume only ACTIVE FG.
+Material calculations and RM/Recommendation allocations consume ACTIVE and FAVOURITE FG. NEW_LAUNCHING stays excluded until the Prodev module.
 
 BOM calculations (implemented): `GET /` items carry an optional `calculation` (`ResponseFGRecipeBOMSchema`) with four history months, horizon Forecast, Safety Stock, and per-ingredient requirements matched by `line_index`. `GET /materials/:rm_slug` returns `ResponseRecipeMaterialSchema`; import `QueryRecipeMaterialSchema`/`ResponseRecipeMaterialSchema` from `@erp/shared/forecast/recipe/materials/materials.schema`. The material response is a discriminated union on `commercial_access`: when false, no `commercial` field is present. Cache keys must include anchor, horizon, scope, and slug.
 
@@ -605,4 +605,4 @@ Material detail follows the legacy layout: material/code and authorized supplier
 
 ### Superseding legacy correction
 
-Effective BOM horizon is at least four months (requested 1–3 normalize to 4); routes replace URL horizon with the effective value. Sales and Forecast occupy grouped columns; expanded material rows group Needs Buy by month alongside BOM quantity and Safety. API performs rounding/flooring; FE formats only. Missing Forecast is zero, Safety derives from latest three actual issuance months, and ACTIVE FG alone contributes. RM stock is exact selected-month stock clamped to zero. See README legacy formula section for full rules and unavailable production bookings.
+Effective BOM horizon is at least four months (requested 1–3 normalize to 4); routes replace URL horizon with the effective value. Sales and Forecast occupy grouped columns; expanded material rows group Needs Buy by month alongside BOM quantity and Safety. API performs rounding/flooring; FE formats only. Missing Forecast is zero, Safety derives from latest three actual issuance months, and ACTIVE and FAVOURITE FG contribute. RM stock is exact selected-month stock clamped to zero. See README legacy formula section for full rules and unavailable production bookings.
