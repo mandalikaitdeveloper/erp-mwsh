@@ -91,3 +91,4 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L072 | 2026-11-03 | database | Run migrate dev --create-only once per phase; create a data-only migration folder by hand, never by a second call. | migrate, create-only, checksum, drift, data-only, migration | active |
 | L073 | 2026-11-04 | frontend | When a master list splits per permission key, update every frontend picker and filter that reads it. | supplier, fragrance, picker, permission, 403, rbac, master | active |
 | L073 | 2026-11-04 | frontend | When a master list splits per permission key, update every frontend picker and filter that reads it. | supplier, fragrance, picker, permission, 403, rbac, master | active |
+| L074 | 2026-11-05 | tooling | In a ts-morph convention rule, resolve types and symbols through the type checker, never by source text. | ts-morph, check-conventions, R011, alias, type checker, TransactionClient, symbol | active |

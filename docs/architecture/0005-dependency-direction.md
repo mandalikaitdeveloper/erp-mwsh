@@ -52,7 +52,7 @@ Choose the implementation in `src/config/` or in the caller, never through a con
   transaction. R011 checks the calls inside a `$transaction` callback. It resolves each callee
   through the type checker, which adds about 3 seconds to `check:conventions`.
 - R011 follows a type alias of `TransactionClient` and a local alias of `prisma`
-  (`const client = prisma`). It does not follow the client through an object property or a
+  (`const client = prisma`), up to five alias steps. It does not follow the client through an object property or a
   function return value.
 - R011 does not check a helper that receives `db` and forgets to forward it to the next helper.
   The code review checks these cases (D03).
