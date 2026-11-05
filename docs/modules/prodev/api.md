@@ -21,7 +21,7 @@ Base path: `/api/app/prodev`. Every endpoint returns 401 without a valid session
 | POST | `/projections/:id/run` | Run the Prodev forecast (BR4) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | GET | `/projections/:id/forecast` | Prodev FG forecast per member and month | `prodev:read` | 200 | 401, 403, 404 | planned |
 | PATCH | `/projections/:id/forecast` | Manual final forecast for one member and month | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| GET | `/projections/:id/recommendation` | Prodev Forecast RM and Recommendation per RM, paged (BR5–BR7) | `prodev:read` | 200 | 400, 401, 403, 404 | planned |
+| GET | `/projections/:id/recommendation` | Prodev Forecast RM and Recommendation per RM, paged (BR5, BR7); no stock or Open PO field (BR6) | `prodev:read` | 200 | 400, 401, 403, 404 | planned |
 | PUT | `/projections/:id/recommendation/corrections` | Bulk set or clear corrections | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | POST | `/projections/:id/work-orders` | Upsert DRAFT Prodev Work Orders for selected RM; each row carries `expected_work_order_id` and `expected_version` (BR18) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | POST | `/projections/:id/finish` | Selesai Proyeksi (BR13) | `prodev:finish` | 200 | 401, 403, 404, 409 | planned |
@@ -36,7 +36,7 @@ Base path: `/api/app/prodev`. Every endpoint returns 401 without a valid session
 | `sortBy` | `created_at`, `launch` | `created_at` |
 | `sortOrder` | `asc`, `desc` | `desc` |
 
-The Recommendation list takes `page`, `take`, `month`, `year`, and `search` (RM name or code).
+The Recommendation list takes `page`, `take`, and `search` (RM name or code). It covers the whole Projection; the Work Order upsert carries its own `month` and `year` (BR7).
 
 ## Error cases
 
@@ -57,7 +57,8 @@ The Recommendation list takes `page`, `take`, `month`, `year`, and `search` (RM 
 | FG import and FG sheet sync | Row error for an `OPEN` member whose status changes (BR12) | no | planned |
 | `GET`/`PUT`/`DELETE /api/app/forecast/settings/groups[/:id]` | Hide and refuse a group of an `OPEN` Projection (BR12) | no | planned |
 | `GET /api/app/forecast/recipe/:fg_slug` | Opens a `NEW_LAUNCHING` FG (BR15) | no | planned |
-| Forecast RM list, detail, reports, Work Order save and reset | Open PO excludes the Prodev share of open Projections (BR8); Work Orders are General only (BR10); the Recommendation subtracts the unallocated approved quantity of Work Orders of finished Projections (BR16) | no (values only) | planned |
+| Forecast RM list, detail, reports, Work Order save and reset | Open PO unchanged; the Recommendation subtracts the Prodev reservation (BR8) and adds the finished supply (BR16); additive row field `prodev_reservation` ("Cadangan Prodev"); Work Orders are General only (BR10) | no (additive field, values change) | planned |
+| `GET /api/app/purchase/po/:slug` and PO draft reads | PO line adds optional `prodev_projections` (name per Prodev allocation) for the "Termasuk Prodev" label (BR11) | no (additive) | planned |
 | PO Candidate approve (`.../work-order/approve`, `.../approve-bulk`) | Finds the Work Order by id for both sources (BR10) | no | planned |
 
 ## Contract changes

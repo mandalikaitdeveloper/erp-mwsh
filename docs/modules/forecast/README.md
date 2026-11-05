@@ -15,7 +15,7 @@ write one subfolder here (`module-documentation` → split rule).
 | RM forecast buffer: named buffers, one active (CRUD) | implemented ([plan](../../plans/2026-11-03-forecast-buffer.md)) | [`buffer/`](buffer/README.md) |
 | RM forecast buffer applied to the RM forecast M1–Mn while FG Forecast is inactive | implemented ([plan](../../plans/2026-11-04-forecast-buffer-apply.md)) | [`buffer/apply.md`](buffer/apply.md) |
 | FAVOURITE FG counted like ACTIVE in BOM and RM planning | implemented ([plan](../../plans/2026-11-05-favourite-rm-planning.md)) | legacy: `apps/api/docs/application/forecast/recipe/README.md` |
-| Prodev integration: General Open PO without the Prodev share, Work Order source, settings hide Prodev groups, seed history after finish | planned | [`../prodev/`](../prodev/README.md) (BR8–BR14) |
+| Prodev integration: Prodev reservation in the General Recommendation, Work Order source, settings hide Prodev groups, seed history after finish | planned | [`../prodev/`](../prodev/README.md) (BR8–BR14) |
 
 ## Decisions
 

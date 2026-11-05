@@ -12,6 +12,8 @@ Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).
 | `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit, delete, run, adjust, corrections, draft Work Orders (`prodev:manage`); "Selesai Proyeksi" (`prodev:finish`) | planned |
 | PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source | existing | existing | planned |
 | Sidebar | New group "Prodev" → "Proyeksi New Launching" | `prodev:read` | — | planned |
+| Forecast RM Recommendation (existing, `apps/web/src/features/forecast/rm/`) | Column "Cadangan Prodev", shown only when a row has a value above 0 (BR8) | existing | existing | planned |
+| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation (BR11) | existing | existing | planned |
 
 ## Wireframes
 
@@ -42,8 +44,8 @@ Batal | Simpan @primary
 Sidebar @sidebar | <Nama grup> · Status badge | Edit | Hapus @destructive | Selesai Proyeksi @primary
 Tabs: Ringkasan | Penjualan | BOM | Forecast FG | Rekomendasi RM
 [Forecast FG] Run Forecast @primary | Table @table: FG | Role | M1 … Mn (base / final, edit) | Safety | Need
-[Rekomendasi RM] Periode [month] | Search RM | Bulk koreksi | Buat Draft WO @primary
-Table @table: RM | Kebutuhan | Safety | Open PO Prodev | Stok eksklusif | Rekomendasi | Koreksi | WO Prodev
+[Rekomendasi RM] Search RM | Bulk koreksi | Periode WO [month] | Buat Draft WO @primary
+Table @table: RM | Kebutuhan Proyeksi | Safety | Sudah dipesan (WO approved) | Rekomendasi | Koreksi | WO Prodev
 < 1 2 3 > @muted
 ```
 
@@ -70,7 +72,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 | `status` | select | all |
 | `page`, `take` | pagination | 1, 20 |
 | `tab` (detail) | tabs | `ringkasan` |
-| `month`, `year` (detail, Rekomendasi RM) | month picker | current month |
+| `month`, `year` (detail, Rekomendasi RM) | "Periode WO" month picker for new draft Work Orders | current month |
 
 ## Forms
 
