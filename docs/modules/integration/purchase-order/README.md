@@ -74,7 +74,7 @@ Out of scope:
 |---|---|---|
 | AC1 | Given a client with all three PO scopes, when it reads every list page, then it gets exactly the open numbered POs, with no duplicate and no gap. | route test |
 | AC2 | Given a client with only the local scope, when it lists, then it gets only `LOCAL` POs; a `FRAGRANCE` or `IMPORT` number on the detail gets 404. | route test |
-| AC3 | Given a supplier whose `source` changes from `LOCAL` to `IMPORT`, when a local-only client reads its PO, then the PO is not in the list and the detail gets 404. | route test |
+| AC3 | Given a supplier whose `source` changes from `LOCAL` to `IMPORT`, when a local-only client reads its PO, then the PO is not in the list and the detail gets 404. | service test "moves the POs of a supplier from LOCAL to IMPORT for category-scoped clients" |
 | AC4 | Given receipts, reversals, count corrections, amendments, a remainder cancel, and legacy `missing_qty`, when the client reads a PO, then each line's quantities equal the ERP PO detail. | service test |
 | AC5 | Given the client dialog, when the admin ticks the group and clicks Simpan, then the client holds all three PO scopes and the docs panel shows no "Client ini belum punya izin" pill on either PO endpoint. | form logic test, visual |
 | AC6 | Given the docs panel of any client, when it opens, then it shows both PO endpoints and does not throw. | UI test |

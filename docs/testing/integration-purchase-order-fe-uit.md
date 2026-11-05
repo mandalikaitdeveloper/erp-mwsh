@@ -1,6 +1,6 @@
 # Integration purchase order FE UIT
 
-Status: 8 Pass, 0 Fail, 2 Not run on 2026-11-06.
+Status: 8 Pass, 0 Fail, 3 Not run on 2026-11-06.
 FE source of the controls in this document: branch `feature/integration-purchase-order`, commit `fd0070bd`
 (browser run). Later FE commit `a01d762f` moves the category labels to `integration-client.labels.ts` and changes
 the `take` example to `take=50`; the controls and messages below did not change.
@@ -20,8 +20,8 @@ the `take` example to `take=50`; the controls and messages below did not change.
 
 | Actor | Permission keys | Use |
 | --- | --- | --- |
-| A1 seeded local developer account (system position) | every key | U-01 to U-08 (display and form rules only) |
-| A2 integration read-only | `system:integration:read` | U-09, U-10: no "Ubah" or "Tambah Client" control |
+| A1 seeded local developer account (system position) | every key | U-01 to U-08, U-10, U-11 (display and form rules only) |
+| A2 integration read-only | `system:integration:read` | U-09: no "Ubah" or "Tambah Client" control |
 
 A1 is a system position. It proves no permission rule; the permission gates of this screen did not change.
 
@@ -32,6 +32,7 @@ A1 is a system position. It proves no permission rule; the permission gates of t
 | F1 | Client `smoke_fragrance`: catalog, outlet stock, PO fragrance | `create` and `createKey` of the integration-client service on `flamboyan_ipo` (plan ledger T5) |
 | F2 | Client `smoke_nopo`: catalog, outlet stock | Same as F1 |
 | F3 | Client `smoke_full`: every scope | `apps/api/scripts/seed-integration-client.ts smoke_full` |
+| F4 | A client with only the three PO scopes | Not created; the AC9 case did not run in the browser |
 
 ## Case matrix
 
@@ -47,6 +48,7 @@ A1 is a system position. It proves no permission rule; the permission gates of t
 | U-08 | A1 | F2 "Ubah" at 375 px, tick the group | Sub boxes in one row; no horizontal scroll | Pass (B8) |
 | U-09 | A2 | Open `/integration-client/smoke_fragrance` | No "Ubah" control | Not run: no seeded integration read-only account |
 | U-10 | A1 | F3 "Ubah", untick the group, click "Simpan" | Client keeps only non-PO scopes (AC8 save path) | Not run: write case; covered by `integration-client.form.test.ts` |
+| U-11 | A1 | F4 "Ubah", untick the group, click "Simpan" | "Pilih minimal 1 scope"; no request; the client keeps its scopes (AC9) | Not run: no F4 fixture; covered by `integration-client.form.test.ts` → "AC9: a client with only PO scopes cannot save after unticking the group" |
 
 ## Network proof
 
@@ -64,4 +66,4 @@ No case wrote data. The fixtures stay in `flamboyan_ipo`, the disposable worktre
 
 | Date | Tester | Commit | Result |
 | --- | --- | --- | --- |
-| 2026-11-06 | Claude Code `claude-opus-5-5` (built-in browser) | `fd0070bd` | 8 Pass, 2 Not run |
+| 2026-11-06 | Claude Code `claude-opus-5-5` (built-in browser) | `fd0070bd` | 8 Pass, 3 Not run |
