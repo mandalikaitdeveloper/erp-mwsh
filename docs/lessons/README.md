@@ -108,3 +108,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L078 | 2026-11-04 | frontend | Disable intent preloading for searchable navigation results when selection alone should load destination data. | menu, search, preload, router, navigation | active |
 | L079 | 2026-11-04 | tooling | Use a supported child runtime for each package script; Bun's launcher does not override executable shebangs. | bun, shebang, runtime, prisma, build, vitest | active |
 | L080 | 2026-11-04 | frontend | Set the command root and list labels through their label props; verify accessible names with real primitives. | cmdk, accessibility, label, command | active |
+| L081 | 2026-11-05 | backend | In a test, restore every fixture field that a prefix cleanup uses to find its rows, in finally. | cleanup, prefix, fixture, barcode, afterEach, P2003, cascade, bun test | active |
