@@ -32,6 +32,7 @@ The list scrolls within the dialog; it has no pagination or virtualization.
 Opening focuses the search input and clears the previous query.
 Closing restores focus to the connected original control or the clicked search trigger.
 Selecting the current destination also closes the dialog.
+Selections from a closing dialog are ignored while its exit animation completes.
 An unmatched query shows **Menu tidak ditemukan**; Enter does nothing.
 
 The opening shortcut ignores text editing, composition, repeated key events, and another open modal.

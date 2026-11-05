@@ -62,6 +62,8 @@ export function MenuSearch({ children, onNavigate }: MenuSearchProps) {
     }, [open, changeOpen]);
 
     function selectDestination(id: string) {
+        // Closing content remains mounted during its exit animation (L076).
+        if (!open) return;
         const entry = results.find(result => result.id === id);
         if (!entry) return;
         const target = navigationTarget(entry.item, location.pathname, location.search);

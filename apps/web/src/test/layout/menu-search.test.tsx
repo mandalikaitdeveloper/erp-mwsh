@@ -192,6 +192,41 @@ describe("menu search dialog", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
+    it.each(["click", "Enter"])("ignores another %s while the selected dialog animates out", async action => {
+        const readStyle = window.getComputedStyle.bind(window);
+        const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+            const style = readStyle(element, pseudo);
+            if (element.getAttribute("data-slot") === "dialog-content") {
+                // jsdom does not provide the live animation styles that Radix reads in browsers.
+                Object.defineProperty(style, "animationName", {
+                    get: () => element.getAttribute("data-state") === "closed" ? "menu-close" : "menu-open",
+                });
+            }
+            return style;
+        });
+        const onNavigate = vi.fn();
+        const view = render(<MenuSearch onNavigate={onNavigate}>
+            {onOpen => <MenuSearchTrigger onOpen={onOpen} />}
+        </MenuSearch>);
+        try {
+            const { input } = await openSearch();
+            const dialog = screen.getByRole("dialog", { name: "Cari menu" });
+            const option = screen.getByRole("option", { name: "Dashboard Umum" });
+            const select = () => action === "click"
+                ? fireEvent.click(option)
+                : fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+            select();
+            expect(dialog.getAttribute("data-state")).toBe("closed");
+            expect(dialog.isConnected).toBe(true);
+            select();
+            expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/", search: undefined });
+            expect(onNavigate).toHaveBeenCalledOnce();
+        } finally {
+            view.unmount();
+            styles.mockRestore();
+        }
+    });
+
     it("supports ArrowDown, ArrowUp, and Enter without navigating before selection", async () => {
         render(<SearchFixture />);
         const { input } = await openSearch();

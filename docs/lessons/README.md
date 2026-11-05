@@ -90,5 +90,7 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L071 | 2026-11-03 | tooling | Give a headless worker database URLs without a query string; zsh globs the ? and the exact allow rule fails. | zsh, glob, DATABASE_URL, allowedTools, worker, prisma, migrate | active |
 | L072 | 2026-11-03 | database | Run migrate dev --create-only once per phase; create a data-only migration folder by hand, never by a second call. | migrate, create-only, checksum, drift, data-only, migration | active |
 | L073 | 2026-11-04 | frontend | Disable intent preloading for searchable navigation results when selection alone should load destination data. | menu, search, preload, router, navigation | active |
-| L074 | 2026-11-04 | tooling | Use a supported child runtime for each package script; Bun's launcher does not override executable shebangs. | bun, shebang, runtime, prisma, build | active |
+| L074 | 2026-11-04 | tooling | Use a supported child runtime for each package script; Bun's launcher does not override executable shebangs. | bun, shebang, runtime, prisma, build, vitest | active |
 | L075 | 2026-11-04 | frontend | Set the command root and list labels through their label props; verify accessible names with real primitives. | cmdk, accessibility, label, command | active |
+| L076 | 2026-11-05 | frontend | Reject selection callbacks after a dialog starts closing, even while its exit animation retains the content. | dialog, animation, selection, navigation, duplicate, radix | active |
+| L077 | 2026-11-05 | docs | Reconcile verification summaries against the latest observed implementation before requesting code review. | evidence, verification, status, history, summary, review | active |

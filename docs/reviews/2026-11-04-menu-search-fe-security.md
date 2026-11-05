@@ -4,12 +4,12 @@ Skill: frontend-security-review
 Scope: apps/web/src/components/layout, apps/web/src/lib/keyboard.ts, apps/web/src/app/(application)/route.tsx
 Findings: none
 Remediation: not needed
-Re-review: Manual checklist refreshed for the sidebar placement diff from ce2bcaa7. The committed scan exited 0: `security-quality: PASS (30 changed files, 1 security scope(s))`.
+Re-review: Manual checklist refreshed for the authorized review fixes against `8c009203`. FS01–FS11 passed. The plan ledger records final committed scan results.
 Status: PASS
 
 Reviewer: Codex, building session; this is the security gate, not the independent CODE review.
 Compared production changes with execution base `43c2b9ee`.
-Reviewed 11 changed production files and their existing permission, settings-query, and destination dependencies.
+Reviewed 12 changed production files, including `menu-search-trigger.tsx`, and their existing permission, settings-query, and destination dependencies.
 
 ## Entry points
 
@@ -69,10 +69,10 @@ No new endpoint, destination guard, permission key, mutation, or service call wa
 - T2 layout logic: 200 passed, including permission filtering, aliases, and distinct targets.
 - T4 layout UI: 47 passed; keyboard logic: 5 passed; TypeScript check: exit 0.
 - Component tests use mocked router and feature-query boundaries with real UI primitives.
-- Browser layout and authenticated destination loading remain unverified; browser authorization is pending.
-- Independent CODE review and final broad gates remain pending.
+- Historical checkpoint: browser authorization and layout checks were pending. Superseded by the 2026-11-05 browser sections below.
+- Historical checkpoint: CODE review and broad gates were pending. Later sections and the plan ledger record their outcomes.
 
-Inline checkpoint: wait for the user's go-ahead before CODE review, as required by the approved execution mode.
+The user subsequently authorized CODE review; see the plan ledger for the inline checkpoint outcomes.
 
 ## Browser follow-up — 2026-11-05
 
@@ -104,4 +104,16 @@ Browser checks passed for desktop, collapsed sidebar, and the 390px mobile drawe
 The mobile purchase destination opened with the expected category and status; its data list displayed a loading error.
 That destination-data failure is outside this placement change and is not a successful data-loading claim.
 Final follow-up checks passed: frontend gate, 1374 UI tests, production build, verification greps, parity, and security scan.
-Independent CODE review remains pending; this follow-up does not close that checkpoint.
+At the sidebar placement checkpoint, CODE review remained pending. The following section records its completion and authorized fixes.
+
+## CODE review follow-up — 2026-11-05
+
+The independent reviewer approved the change with five low findings and no high or medium findings.
+The user authorized the proposed fixes and final checks.
+The selection handler now ignores events after the dialog starts closing.
+The catalog and destination adapter now share the same internal-path predicate.
+Reviewed these changes against FS01–FS11: no new authorization, transport, persistence, rendering, or mutation risk was introduced.
+The predicate preserves the previous internal-path behavior; tests passed before and after extraction.
+Real-primitive exit-animation tests reproduced repeated navigation, then passed with one navigation and one close callback.
+Findings: none. Remediation: not needed.
+The earlier pending CODE statements describe historical checkpoints. The plan ledger records the latest outcome.

@@ -81,7 +81,7 @@ Neither viewport had horizontal page overflow.
 | Desktop placeholder trigger | Muted text and search icon; no shortcut badge | `placeholder-desktop.jpg` |
 | Full catalog and initial focus | 50 command options; input focused; bounded list | `search-desktop.jpg` |
 | Empty query results, collapsed sidebar | Empty message visible; Enter stayed on Dashboard; Escape restored trigger focus | `empty-desktop.jpg` |
-| Mobile trigger | Accessible icon fits beside the account control | `trigger-mobile.jpg` |
+| Historical mobile topbar trigger (superseded) | Accessible icon fits beside the account control | `trigger-mobile.jpg` |
 | Mobile result scrolling | End selected the last account result and scrolled the list | `search-mobile.jpg` |
 | Mobile parent labels | Sales titles and context remained readable; Tab stayed inside the dialog | `labels-mobile.jpg` |
 
@@ -102,10 +102,11 @@ The Developer bypass does not prove restricted-account visibility (L054).
 | 1600×802 | Expanded sidebar, all results | Search trigger and breadcrumb remain readable. | Pass |
 | 1600×802 | Collapsed sidebar | One search opens; sidebar toggle remains functional. | Pass; Ctrl+B covered by automated tests |
 | 1024×768 | Long labels and repeated titles | Parent context wraps without clipping. | Pending |
-| 390×844 | Topbar and open search | Icon trigger works; dialog fits the viewport. | Pass |
+| 390×844 | Historical topbar and open search | Icon trigger works; dialog fits the viewport. | Pass; superseded by the sidebar placement follow-up |
 | 390×844 | Long result list | Results scroll without horizontal page overflow. | Pass |
 | Desktop | Empty results | Empty message appears; Enter cannot navigate. | Pass |
 | Desktop and mobile | Keyboard or button close | Focus returns to the connected opener. | Pass |
+| All | Loading or failed settings | Visibility follows the existing sidebar defaults. | Pending |
 
 ### Sidebar placement follow-up — 2026-11-05
 
@@ -136,10 +137,31 @@ The full frontend gate passed: zero convention findings, 10 architecture checks,
 The full component suite passed all 1374 tests across 181 files.
 The production build passed with dependency bundling warnings.
 Logs: `/tmp/menu-search/sidebar-{red,green,gate,full-ui,build}.log`.
-| All | Loading or failed settings | Visibility follows the existing sidebar defaults. | Pending |
 
 Record the route, account permissions, viewport, screenshot path, and result when browser checks run.
+After a UI follow-up, reconcile summary counts and label superseded evidence before review (L077).
 Use [Browser and UI Verification](browser-ui.md) for the evidence format.
+
+## Review fixes — 2026-11-05
+
+Repeated clicks and Enter presses reproduced duplicate navigation while the closing dialog remained mounted.
+Both regression cases failed before the selection guard and passed after it.
+The tests use real dialog primitives with simulated live animation styles, because jsdom lacks those browser styles.
+This is automated interaction evidence, not a new browser animation check.
+
+The shared internal URL predicate preserves the existing catalog and destination behavior.
+All 26 target and catalog tests passed before and after extraction.
+All 28 focused menu search and shell component tests passed.
+
+Final verification on the fixed source:
+
+| Check | Observed result | Log |
+|---|---|---|
+| Frontend gate | Zero convention findings; 10 architecture checks; TypeScript; 2164 logic tests passed | `/tmp/menu-search/review-fixes-gate.log` |
+| Full component suite | 1376 tests passed across 181 files | `/tmp/menu-search/review-fixes-ui.log` |
+| Production build | Passed with existing dependency bundling warnings | `/tmp/menu-search/review-fixes-build.log` |
+
+No visual behavior changed. The sidebar placement browser evidence above remains applicable.
 
 ## Limitations
 

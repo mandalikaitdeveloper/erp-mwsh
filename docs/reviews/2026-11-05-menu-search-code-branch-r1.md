@@ -166,3 +166,21 @@ Accepted fixes and any applicable lesson will be recorded with their implementat
 
 Readiness: Implementation complete. The inline CODE checkpoint and branch finish remain open.
 Lessons: none at this checkpoint; findings are assessed, and proposed fixes await the user's go-ahead.
+
+## Dispositions after the user's go-ahead
+
+On 2026-11-05, the user replied "lanjutkan" to the proposed fixes and finalization.
+
+| Finding | Disposition | Evidence |
+|---|---|---|
+| F1 | Accepted and fixed. Ignore selection after the dialog begins closing. | Two real-primitive tests reproduced duplicate click and Enter navigation, then passed after the guard. |
+| F2 | Accepted as a deferred low performance risk. No refactor was applied. | The reviewer confirmed Outlet is memoized. No measured slowdown was found; existing browser interaction checks passed. |
+| F3 | Accepted and fixed. Share `isInternalNavigationUrl` between catalog construction and destination resolution. | The existing 26 catalog and destination cases passed before and after extraction. |
+| F4 | Accepted and fixed. Restore the pending settings row to its table and label historical topbar evidence. | The UIT now separates historical and current placement evidence. |
+| F5 | Accepted and fixed. Update the production file count, historical checkpoint labels, and L074 keywords. | Security evidence names 12 production files; the lessons index includes `vitest`. |
+
+Focused verification: 28 menu search and shell component cases passed.
+No visual styling changed; the prior desktop and 390px placement evidence remains applicable.
+The animation regression uses real Dialog and Command primitives with simulated live computed styles in jsdom.
+It is not a new browser animation test.
+Lessons: L076, L077.

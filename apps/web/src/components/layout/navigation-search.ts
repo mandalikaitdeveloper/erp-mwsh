@@ -1,4 +1,5 @@
 import type { SidebarGroupConfig, SidebarItemConfig } from "./sidebar.config";
+import { isInternalNavigationUrl } from "./navigation-target";
 
 export interface NavigationEntry {
     id: string;
@@ -20,7 +21,7 @@ export function buildNavigationCatalog(groups: SidebarGroupConfig[], accountItem
     function visit(items: SidebarItemConfig[], group: string, parents: string[], aliases: readonly string[]) {
         for (const item of items) {
             const inheritedAliases = [...aliases, ...(item.keywords ?? [])];
-            if (item.title && item.url?.startsWith("/") && !item.url.startsWith("//")) {
+            if (item.title && isInternalNavigationUrl(item.url)) {
                 const id = JSON.stringify([item.url, item.rmPlanningGroup === "ALL" ? null : item.rmPlanningGroup ?? null]);
                 const searchableWords = words([item.title, ...parents, ...inheritedAliases].join(" "));
                 const existing = entries.get(id);
