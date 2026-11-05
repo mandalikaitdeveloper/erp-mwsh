@@ -60,15 +60,15 @@ The Recommendation list takes `page`, `take`, and `search` (RM name or code). It
 | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/:rm_slug/suppliers` (buckets) | Bucket adds optional `work_order_source`: `GENERAL`, or `PRODEV` with Projection id, name, and FG names | no (additive) | planned |
 | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}` | Candidate rows count General and Prodev approved Work Orders | no (values only) | planned |
 | `PATCH /api/app/inventory/fg/:slug`, `PATCH /api/app/inventory/fg/status/:slug`, `PATCH /api/app/inventory/fg/forecast-eligibility`, `DELETE /api/app/inventory/fg/:slug` | FG row lock first; 409 when the write changes the status, Others flag, deletion, group, or role (`forecast_group_change`) of an `OPEN` member (BR12, BR19) | no (new error case) | planned |
-| FG import and FG sheet sync | FG row lock first; row error for an `OPEN` member whose status changes (BR12, BR19) | no | planned |
+| FG import | FG row lock first; row error for an `OPEN` member whose status changes (BR12, BR19). The FG sheet sync only mirrors out: no change | no | planned |
 | `GET`/`PUT`/`DELETE /api/app/forecast/settings/groups[/:id]` | Hide and refuse a group of an `OPEN` Projection (BR12) | no | planned |
 | `PUT`/`DELETE /api/app/forecast/recipe/:fg_slug`, Recipe import | FG row lock first; 409 or row error for an `OPEN` member (BR12, BR15, BR19) | no (new error case) | planned |
 | Forecast RM list, detail, reports, Work Order save and reset | Open PO unchanged; supply = stock + "Di QC" + Open PO − reservation + finished supply, also for the anchor-group coverage (BR8, BR16); additive row field `prodev_reservation` ("Cadangan Prodev"); Work Orders are General only (BR10) | no (additive field, values change) | planned |
-| `GET /api/app/purchase/po/:slug` and PO draft reads | PO line adds optional `prodev_projections` (name per Prodev allocation) for the "Termasuk Prodev" label (BR11) | no (additive) | planned |
-| PO Candidate approve (`.../work-order/approve`, `.../approve-bulk`) | Locks the Work Order by id and RM for both sources (BR10); 403 when the approver created or last changed a Prodev Work Order (BR21) | no (new error case) | planned |
+| `GET /api/app/purchase/po/:slug/prodev-sources` (new) | Per PO line: the Projection names of its Prodev allocations, for the "Termasuk Prodev" label (BR11); same read permissions as the PO detail; the strict PO item schema does not change (L034) | no (new endpoint) | planned |
+| PO Candidate approve (`.../work-order/approve`, `.../approve-bulk`) | Locks the Work Order by id and RM for both sources (BR10); self-approval of a Prodev Work Order → 403, or a `FAILED` bulk row with code `SELF_APPROVAL` (BR21); a Prodev bucket has `correction: null` | no (new error case, new enum value) | planned |
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-05 | New `prodev` contract; additive fields on the candidate bucket, Forecast RM row, and PO line | no | [plan](../../plans/2026-11-05-prodev-new-launching.md) |
+| 2026-11-05 | New `prodev` contract; additive fields on the candidate bucket and Forecast RM row; bulk code `SELF_APPROVAL`; new PO endpoint `prodev-sources` | no | [plan](../../plans/2026-11-05-prodev-new-launching.md) |

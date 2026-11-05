@@ -100,8 +100,8 @@ own service.
 | forecast recipe writes and import → table `prodev_projection_members` | FG row lock, then refuse an `OPEN` member (409 or row error) | BR12, BR15, BR19 | planned |
 | forecast RM planning → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | reservation and finished supply, in the General Recommendation and the anchor coverage | BR8, BR16 | planned |
 | forecast RM Work Order paths | General-only lookup (`prodev_projection_id IS NULL`); approve by id and RM; no self-approval of a Prodev source | BR10, BR18, BR21 | planned |
-| purchase candidates and PO read → tables `rm_work_orders`, `prodev_projections` | bucket source; "Termasuk Prodev" line label | BR11 | planned |
-| inventory FG writers, import, sheet sync → table `prodev_projection_members` | FG row lock, then refuse a member change (409 or row error) | BR12, BR19 | planned |
+| purchase candidates and PO `prodev-sources` → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | bucket source; no correction on a Prodev bucket; self-approval guard in single and bulk approval; "Termasuk Prodev" line label | BR11, BR21 | planned |
+| inventory FG writers and import → table `prodev_projection_members` | FG row lock, then refuse a member change (409 or row error) | BR12, BR19 | planned |
 | forecast settings groups → table `prodev_projections` | hide and refuse a group of an `OPEN` Projection | BR12 | planned |
 | forecast FG run → table `prodev_sales_copies` | seed history after finish | BR14 | planned |
 

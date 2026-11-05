@@ -10,10 +10,10 @@ Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).
 |---|---|---|---|---|
 | `/prodev` (`app/(application)/prodev/index.tsx`) | Projection list | `prodev:read` | "Tambah Proyeksi" (`prodev:manage`) | planned |
 | `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit (opens the Projection modal; "Edit BOM" opens it at step 3), delete, run, adjust, corrections, save and discard draft Work Orders (`prodev:manage`); "Selesai Proyeksi" (`prodev:finish`) | planned |
-| PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source | existing | existing | planned |
+| PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source; rows keyed by `work_order_id`; no correction control on a Prodev bucket | existing | existing | planned |
 | Sidebar | Item "Proyeksi New Launching" in the existing PPIC group (DS-L06) | `prodev:read` | — | planned |
 | Forecast RM Recommendation (existing, `apps/web/src/features/forecast/rm/`) | Column "Cadangan Prodev", shown only when a row has a value above 0 (BR8) | existing | existing | planned |
-| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation (BR11) | existing | existing | planned |
+| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation, read from `GET .../po/:slug/prodev-sources` (BR11) | existing | existing | planned |
 
 ## Wireframes
 
