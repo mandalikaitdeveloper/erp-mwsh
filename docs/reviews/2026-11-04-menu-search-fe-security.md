@@ -80,3 +80,12 @@ The user approved browser verification, but browser control became unavailable a
 No authenticated feature check completed.
 See the [UIT attempt](../testing/menu-search-fe-uit.md#attempt-on-2026-11-05) for setup and recovery evidence.
 This approval does not resolve the separate CODE-review checkpoint.
+
+## Placeholder adjustment — 2026-11-05
+
+The user requested a placeholder-style trigger and removal of the visible shortcut hint.
+The diff changes presentation only; the accessible name, visibility hook, and navigation handlers are unchanged.
+The focused security checklist found no new issue.
+Search/topbar UI tests passed 23 cases; architecture and palette checks passed 10 cases; verification greps reported no hit.
+The resumed Developer browser check passed at 1600×802 and 390×844; restricted-account coverage remains automated only.
+The post-adjustment scan exited 0: `security-quality: PASS (29 changed files, 1 security scope(s))`.

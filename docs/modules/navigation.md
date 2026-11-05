@@ -22,6 +22,7 @@ The empty query shows every available destination in its existing order.
 Each result shows its title and parent context.
 Account destinations follow sidebar groups under **Akun Saya**.
 Mobile shows a search icon with the same accessible name.
+Desktop shows muted **Cari menu…** text inside an input-like trigger, without a visible Ctrl/Cmd+K hint.
 The list scrolls within the dialog; it has no pagination or virtualization.
 
 Opening focuses the search input and clears the previous query.

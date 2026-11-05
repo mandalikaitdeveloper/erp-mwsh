@@ -70,7 +70,8 @@ Place an accessible dialog title inside `DialogContent`; do not modify unrelated
 Keep all query and open state local to the mounted search component.
 Clear the query in the opening event handler, not through an effect that copies state.
 Disable the primitive close button and provide a local `DialogClose` with a `Button` labelled `Tutup`.
-The desktop trigger shows `Cari menu` and a shortcut hint; mobile keeps an accessible search icon.
+The desktop trigger resembles an input with muted `Cari menu…` text; mobile keeps an accessible search icon.
+The 2026-11-05 user adjustment removes the visible Ctrl/Cmd+K hint. Keyboard behavior remains active under the stated interpretation.
 Show `Menu tidak ditemukan` when no destination matches.
 Focus the input on opening. Escape closes the dialog and restores focus to the trigger or original connected focus target.
 Arrow keys select results; Enter opens the selected destination once. Empty results cannot navigate.
@@ -209,10 +210,10 @@ Stop before push. Do not create a PR, issue, or milestone.
 - Base commit: `43c2b9ee0606947769d399ddc813aca374243cc2` — execution baseline; merge-base with local main is `81a58484fe6171e0c57deec251a5850e297833b5`.
 - Environment per track: isolated worktree; Bun 1.3.14; frozen-lockfile install completed; API declarations generated. Vitest uses installed Node 22.19.0 as its child runtime through a command-local PATH, with Bun as launcher. Set CI=1 and NODE_OPTIONS=--max-old-space-size=8192 for bounded verification. No database, Redis, API server, or Vite server is used for unit tests.
 - Detected CLIs: Claude Code 2.1.310; Codex CLI 0.164.0; AGY 1.4.12; OpenCode 1.18.31.
-- Browser/E2E authorization: approved on 2026-11-05 for desktop and 390px checks. The attempt reached login; browser control then became unavailable.
+- Browser/E2E authorization: approved on 2026-11-05 for desktop and 390px checks. The resumed run passed Developer visual and interaction checks at 1600×802 and 390×844.
 - Browser environment: API from the unchanged main checkout on localhost:3000; frontend from this worktree on localhost:3002. Use VITE_API_URL=http://localhost:3000 (L053). Development database: erp_v1. Start no worker, seed, or migration for these navigation checks.
 - User plan approval: approved on 2026-11-04; user replied "oke continue" after the approval request.
-- Current checkpoint: frontend security PASS; waiting for user approval before independent CODE review. Authorized browser checks are blocked by unavailable browser control.
+- Current checkpoint: frontend security PASS; waiting for user approval before independent CODE review. Developer browser checks passed; restricted-account and additional state cases remain unverified.
 
 ## Ledger
 
@@ -237,3 +238,6 @@ Stop before push. Do not create a PR, issue, or milestone.
 | Execution close-out | Lessons and worktree | Codex | Security checkpoint | `lessons.ts check`; `git diff --check` | 0 | Lessons L073, L074, and L075 cover review, runtime, and accessible-label incidents. Initial test-fixture corrections followed the existing schema and ungated menu metadata; no new rule was needed. No push or PR. |
 | Browser | Authorized attempt, 2026-11-05 | Codex | `aaeaacb5` → this commit | Local API/frontend startup; Chrome UI control | Blocked | Login page observed. Empty VITE_API_URL produced a 406; direct API origin restored the documented L053 setup. Viewport setup and subsequent tab, inventory, and native Chrome checks stopped responding. No feature visual claim or screenshot. Owned servers stopped. |
 | Browser close-out | Lessons and evidence | Codex | Browser checkpoint | `lessons.ts check`; `git diff --check` | 0 | L053 reused and added to the browser environment guard. The selector case mismatch was a one-step correction. Browser control unavailability has no product fix; preserve blocked status and resume after reconnection. |
+| User adjustment | Placeholder trigger | Codex | `20941654` → this commit | Search/topbar UI tests; architecture checks; verify-greps | 0 | Removed the visible Ctrl/Cmd+K hint and styled Cari menu… as a muted placeholder. 23 UI tests and 10 architecture checks passed. No new presentation test. Logs: `/tmp/menu-search/trigger-{ui,arch}.log`. |
+| Browser | Resumed visual check, 2026-11-05 | Codex | `20941654` plus trigger adjustment | Chrome; existing Developer session; 1600×802 and 390×844 CSS viewports | Pass, scoped | Checked placeholder, 50 results, empty state, keyboard selection, purchase redirect, focus return, collapsed sidebar, and mobile scrolling. No horizontal overflow. Evidence: `docs/testing/menu-search-fe-uit.md`. |
+| Adjustment close-out | Security and lessons | Codex | Placeholder adjustment | `check:security`; `lessons.ts check`; `git diff --check` | 0 | Security PASS: 29 changed files, one scope. Lessons L053 and L054 reused. The visual request is a product decision; no new lesson. Browser viewport and sidebar width restored; owned servers stopped. CODE checkpoint remains pending. |

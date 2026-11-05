@@ -2,7 +2,7 @@
 
 Feature: [Navigation and menu search](../modules/navigation.md).
 Plan: [2026-11-04 menu search](../plans/2026-11-04-menu-search.md).
-Status: behavior tests passed; browser verification is blocked by unavailable browser control. Independent CODE review and final broad gates remain pending.
+Status: behavior tests and scoped Developer browser checks passed. Independent CODE review and final broad gates remain pending.
 
 ## Automated evidence
 
@@ -21,6 +21,8 @@ They do not establish browser layout or authenticated destination loading.
 | T4 complete layout UI suite | 47 passed | `/tmp/menu-search/t4-ui-green.log` |
 | T4 TypeScript check | Exit 0 | `/tmp/menu-search/t4-types.log` |
 | Frontend security review and scan | PASS; no findings | [Security evidence](../reviews/2026-11-04-menu-search-fe-security.md) |
+| Placeholder adjustment: search and topbar UI | 23 passed | `/tmp/menu-search/trigger-ui.log` |
+| Placeholder adjustment: architecture and palette | 10 passed | `/tmp/menu-search/trigger-arch.log` |
 
 The plan ledger records the earlier RED runs and the pre-change baseline.
 Temporary logs are local evidence; test sources and this report are committed.
@@ -42,7 +44,7 @@ Temporary logs are local evidence; test sources and this report are committed.
 ## Browser checklist
 
 The user authorized desktop and 390px browser checks on 2026-11-05.
-The attempt reached the local login page, but browser control became unavailable before the feature could be inspected.
+The first attempt stopped at login; a later run inspected the feature with an existing authenticated Developer session.
 The offline plan viewer does not count as application visual evidence.
 
 ### Attempt on 2026-11-05
@@ -61,15 +63,49 @@ The offline plan viewer does not count as application visual evidence.
 
 The browser viewport override may need resetting after reconnection; its final state could not be inspected.
 
+### Resumed check after the placeholder adjustment
+
+Browser control recovered on 2026-11-05. The old tab was stale; a fresh tab used the same Chrome browser.
+The existing session restored the Developer actor, whose visible role was **System · Developer**.
+The frontend used the direct API origin from L053.
+The trigger now has muted **Cari menu…** text and no visible Ctrl/Cmd+K hint.
+
+Observed CSS viewports were 1600×802 and 390×844.
+The viewport override was adjusted for existing browser zoom; browser zoom itself was unchanged.
+The mobile dialog measured approximately 358×538 pixels, with 16-pixel side margins.
+Its result list measured 384 pixels high and scrolled through 2923 pixels of content.
+Neither viewport had horizontal page overflow.
+
+| Case | Observed result | Screenshot under `/tmp/menu-search/browser/` |
+|---|---|---|
+| Desktop placeholder trigger | Muted text and search icon; no shortcut badge | `placeholder-desktop.jpg` |
+| Full catalog and initial focus | 50 command options; input focused; bounded list | `search-desktop.jpg` |
+| Empty query results, collapsed sidebar | Empty message visible; Enter stayed on Dashboard; Escape restored trigger focus | `empty-desktop.jpg` |
+| Mobile trigger | Accessible icon fits beside the account control | `trigger-mobile.jpg` |
+| Mobile result scrolling | End selected the last account result and scrolled the list | `search-mobile.jpg` |
+| Mobile parent labels | Sales titles and context remained readable; Tab stayed inside the dialog | `labels-mobile.jpg` |
+
+The query `pembelian import` showed Draft and Order destinations.
+ArrowDown and Enter opened `/purchase/po?category=IMPORT&status=ORDERED&page=1&take=25&sort_by=created_at&sort_order=desc`.
+The dialog closed and focus returned to the search trigger.
+Reopening cleared the previous query.
+The browser reported one extension-related hydration warning; no menu-search error was observed.
+
+The viewport override and sidebar width were restored after verification.
+Owned API and frontend processes were stopped.
+No seed, migration, or business mutation ran.
+Restricted-account, failed-settings, 1024px, and network-inspection cases remain browser-not-run.
+The Developer bypass does not prove restricted-account visibility (L054).
+
 | Viewport | State | Expected result | Result |
 |---|---|---|---|
-| 1440×900 | Expanded sidebar, all results | Search trigger and breadcrumb remain readable. | Pending |
-| 1440×900 | Collapsed sidebar | One search opens; Ctrl+B remains functional. | Pending |
+| 1600×802 | Expanded sidebar, all results | Search trigger and breadcrumb remain readable. | Pass |
+| 1600×802 | Collapsed sidebar | One search opens; sidebar toggle remains functional. | Pass; Ctrl+B covered by automated tests |
 | 1024×768 | Long labels and repeated titles | Parent context wraps without clipping. | Pending |
-| 390×844 | Topbar and open search | Icon trigger works; dialog fits the viewport. | Pending |
-| 390×844 | Long result list | Results scroll without horizontal page overflow. | Pending |
-| All | Empty results | Empty message appears; Enter cannot navigate. | Pending |
-| All | Keyboard close | Focus returns to the connected opener. | Pending |
+| 390×844 | Topbar and open search | Icon trigger works; dialog fits the viewport. | Pass |
+| 390×844 | Long result list | Results scroll without horizontal page overflow. | Pass |
+| Desktop | Empty results | Empty message appears; Enter cannot navigate. | Pass |
+| Desktop and mobile | Keyboard or button close | Focus returns to the connected opener. | Pass |
 | All | Loading or failed settings | Visibility follows the existing sidebar defaults. | Pending |
 
 Record the route, account permissions, viewport, screenshot path, and result when browser checks run.

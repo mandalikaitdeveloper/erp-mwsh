@@ -65,10 +65,10 @@ export function MenuSearch() {
     return (
         <Dialog open={open} onOpenChange={changeOpen}>
             <DialogTrigger asChild>
-                <Button ref={triggerRef} variant="outline" size="sm" aria-label="Cari menu" className="size-9 shrink-0 px-0 sm:w-auto sm:gap-2 sm:px-3">
+                <Button ref={triggerRef} variant="outline" size="sm" aria-label="Cari menu"
+                    className="size-9 shrink-0 border-border/40 bg-card px-0 font-normal text-muted-foreground hover:bg-card hover:text-muted-foreground sm:w-56 sm:justify-start sm:gap-2 sm:px-3">
                     <Search className="size-4" aria-hidden="true" />
-                    <span className="hidden sm:inline">Cari menu</span>
-                    <Kbd className="hidden lg:inline-flex" aria-hidden="true">Ctrl / ⌘ K</Kbd>
+                    <span className="hidden sm:inline">Cari menu…</span>
                 </Button>
             </DialogTrigger>
             <DialogContent showCloseButton={false} className="gap-0 overflow-hidden p-0 sm:max-w-xl"
