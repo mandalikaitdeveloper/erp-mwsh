@@ -23,3 +23,10 @@ Limitations: Did not run tests or gates, as instructed. Did not independently ve
 - F4 (r4): closed, confirmed by the reviewer.
 - No open finding. The branch is approved at 6b10b81c. Later commits that only add review records
   keep the approval (`.agents/prompt-review.md` rule 4).
+
+## Note after the merge of main
+
+The merge of `main` (PR #205) brought another lesson with the id L074
+(`L074-stale-mock-after-hook-swap.md`). The lesson of this branch is now **L075**
+(`docs/lessons/L075-convention-rule-resolve-symbols.md`). The records r3 to r5 keep the reviewer
+replies as written: their "L074" means L075.

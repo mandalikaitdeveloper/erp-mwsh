@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { renderCanonicalPrintHtml, renderDocumentPrintHtml } from "@/lib/utils/print-report";
 
-vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
 
 describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {

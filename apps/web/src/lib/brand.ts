@@ -6,18 +6,15 @@ export const DEFAULT_BRAND_NAME = "ERP";
 
 export type Brand = Readonly<{
     name: string;
-    initial: string;
 }>;
 
 type BrandEnv = {
     VITE_BRAND_NAME?: string;
-    VITE_BRAND_INITIAL?: string;
 };
 
 export function resolveBrand(env: BrandEnv): Brand {
     const name = env.VITE_BRAND_NAME?.trim() || DEFAULT_BRAND_NAME;
-    const initial = env.VITE_BRAND_INITIAL?.trim() || name.charAt(0).toUpperCase();
-    return Object.freeze({ name, initial });
+    return Object.freeze({ name });
 }
 
 export const brand: Brand = resolveBrand(import.meta.env);

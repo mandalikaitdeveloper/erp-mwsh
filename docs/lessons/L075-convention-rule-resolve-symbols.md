@@ -1,4 +1,4 @@
-# L074 — Resolve symbols in convention rules
+# L075 — Resolve symbols in convention rules
 
 Date: 2026-11-05 · Area: tooling · Source: review · Status: active
 Keywords: ts-morph, check-conventions, R011, alias, type checker, TransactionClient, symbol
@@ -20,7 +20,7 @@ In a ts-morph convention rule, resolve types and symbols through the type checke
 
 ## Guard
 
-`docs/conventions/check-conventions.md` → "Add a rule" line (L074). The R011 test
+`docs/conventions/check-conventions.md` → "Add a rule" line (L075). The R011 test
 `follows a type alias of TransactionClient and a local alias of the global client`.
 
 ## Evidence

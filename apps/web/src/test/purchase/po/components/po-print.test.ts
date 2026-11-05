@@ -3,7 +3,7 @@ import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildPurchaseOrder, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
-vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 
 const mockPo: ResponsePurchaseOrderDTO = {
     ...WO_SINGLE_APPROVAL_FIELDS,

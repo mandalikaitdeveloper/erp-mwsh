@@ -27,7 +27,7 @@ Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
 `scripts/conventions/index.ts`. Add a rule: create the file, register it, add
 a unit test under `src/test/conventions/`.
 A rule that identifies a type or a symbol resolves it through the type checker, never by
-source text, and its test covers an alias (L074).
+source text, and its test covers an alias (L075).
 
 ## Implementation notes
 

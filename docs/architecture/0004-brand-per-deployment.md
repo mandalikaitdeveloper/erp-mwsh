@@ -9,10 +9,10 @@ hard-coded "Mandalika" in the shell and "ERP SYSTEM" in every print header.
 
 ## Decision
 
-- The web app reads the brand from build-time env vars: `VITE_BRAND_NAME` and
-  `VITE_BRAND_INITIAL` (`apps/web/.env.example`).
-- One module owns the brand: `apps/web/src/lib/brand.ts`. It trims the values, falls back to
-  the neutral name `ERP`, and derives the initial from the name when the initial is empty.
+- The web app reads the brand name from the build-time env var `VITE_BRAND_NAME`
+  (`apps/web/.env.example`).
+- One module owns the brand: `apps/web/src/lib/brand.ts`. It trims the value and falls back to
+  the neutral name `ERP`.
 - Every brand string comes from `brand`: the tab title, the page title default, the sidebar,
   the topbar, the login page, the dashboard subtitle, and the print headers.
 - Print builders escape the brand name like every other interpolated value (FS03).
@@ -20,12 +20,19 @@ hard-coded "Mandalika" in the shell and "ERP SYSTEM" in every print header.
 
 ```mermaid
 flowchart LR
-    env[".env<br/>VITE_BRAND_NAME<br/>VITE_BRAND_INITIAL"] -->|vite build| brand["src/lib/brand.ts<br/>resolveBrand → brand"]
+    env[".env<br/>VITE_BRAND_NAME"] -->|vite build| brand["src/lib/brand.ts<br/>resolveBrand → brand"]
     brand --> shell["Shell<br/>__root title, page-title,<br/>sidebar, topbar"]
     brand --> auth["Login page"]
     brand --> dash["Dashboard subtitle"]
     brand --> print["Print headers<br/>print-report.ts, PrintReport,<br/>po-print, candidates-print,<br/>forecast-print"]
 ```
+
+## Update 2026-11-05
+
+The sidebar showed `VITE_BRAND_INITIAL` as a letter mark. Branch `feature/erp-favicon` replaced
+the letter mark with the neutral ERP icon (`apps/web/public/favicon.svg`), which is also the
+favicon and the app icon. `VITE_BRAND_INITIAL` and `brand.initial` had no reader left and were
+removed. Remove the variable from each deployment `.env`; a leftover value has no effect.
 
 ## Consequences
 
@@ -40,5 +47,6 @@ flowchart LR
 
 - A brand must change without a rebuild: move the source of `brand` to an API read. Callers
   stay the same.
-- The logo and the favicon join the brand (next plan).
+- The logo and the favicon join the brand. Until then, every deployment uses the neutral ERP
+  mark (2026-11-05 update).
 - Print documents need company details (address, tax ID).
