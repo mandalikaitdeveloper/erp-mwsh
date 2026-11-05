@@ -9,10 +9,9 @@ Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/prodev` (`app/(application)/prodev/index.tsx`) | Projection list | `prodev:read` | "Tambah Proyeksi" (`prodev:manage`) | planned |
-| `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit, delete, run, adjust, corrections, save and discard draft Work Orders (`prodev:manage`); "Edit BOM" link (`forecast:recipe:write`); "Selesai Proyeksi" (`prodev:finish`) | planned |
+| `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit (opens the Projection modal; "Edit BOM" opens it at step 3), delete, run, adjust, corrections, save and discard draft Work Orders (`prodev:manage`); "Selesai Proyeksi" (`prodev:finish`) | planned |
 | PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source | existing | existing | planned |
 | Sidebar | Item "Proyeksi New Launching" in the existing PPIC group (DS-L06) | `prodev:read` | — | planned |
-| Recipe (existing, `/forecast/recipe`) | Search param `edit=<fg_slug>` opens the editor dialog for that FG, `NEW_LAUNCHING` included (BR15) | `forecast:recipe:read` | edit (`forecast:recipe:write`) | planned |
 | Forecast RM Recommendation (existing, `apps/web/src/features/forecast/rm/`) | Column "Cadangan Prodev", shown only when a row has a value above 0 (BR8) | existing | existing | planned |
 | PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation (BR11) | existing | existing | planned |
 
@@ -27,16 +26,42 @@ Table @table: Grup | Referensi | Launch | Horizon | Jumlah FG | Status | Diubah
 < 1 2 3 > @muted
 ```
 
-### Projection dialog (create and edit)
+### Projection modal (create and edit), 4 steps
+
+One modal with a stepper (`components/ui/stepper.tsx`, new). "Lanjut" is active only when the
+step is valid. "Kembali" keeps the values. Nothing is saved before "Simpan" on step 4; one request
+saves all steps. Closing a changed modal asks `ConfirmDialog` "Perubahan belum disimpan.". Edit opens
+the same modal with the saved values; "Edit BOM" opens it at step 3.
 
 ```wireframe
-Dialog "Proyeksi New Launching"
-Nama grup [input]
-Anggota FG (NEW_LAUNCHING) [multi-select] | Role per FG [select: Main Bottle / Vial / Atomizer / Single]
-Grup referensi [combobox]
-Table @table: FG baru | Role | FG referensi [select, default = same role]
-Bulan launch [month picker] | Horizon (bulan) [1–12]
-Batal | Simpan @primary
+Dialog "Proyeksi New Launching" | Stepper: 1 Grup & FG > 2 Referensi > 3 BOM > 4 Periode
+[Step 1] Nama grup [input]
+FG NEW_LAUNCHING [multi-select, auto-selected by group name] | + Tambah FG
+Table @table: FG (kode, nama) | Role [select: Main Bottle / Vial / Atomizer / Single / —, auto] | Hapus
+Batal | Lanjut @primary
+```
+
+```wireframe
+Dialog "Proyeksi New Launching" | Stepper: 1 Grup & FG > 2 Referensi > 3 BOM > 4 Periode
+[Step 2] Grup referensi [combobox: ACTIVE / FAVOURITE groups]
+Table @table: FG baru | Role | FG referensi [select, auto = same role; required when role is empty]
+Kembali | Lanjut @primary
+```
+
+```wireframe
+Dialog "Proyeksi New Launching" | Stepper: 1 Grup & FG > 2 Referensi > 3 BOM > 4 Periode
+[Step 3] Tabs per FG baru: FG A | FG B | FG C @muted
+Info: "BOM disalin dari <FG referensi>. Periksa dan ubah bila berbeda."
+Table @table: RM [combobox] | Qty | Size calc [checkbox] | Hapus
++ Tambah RM | Salin ulang dari referensi
+Kembali | Lanjut @primary
+```
+
+```wireframe
+Dialog "Proyeksi New Launching" | Stepper: 1 Grup & FG > 2 Referensi > 3 BOM > 4 Periode
+[Step 4] Bulan launch [month picker] | Horizon (bulan) [1–12] | "Rencana: Feb 2027 – Apr 2027"
+Ringkasan: Grup, jumlah FG, referensi, jumlah baris BOM per FG
+Kembali | Simpan @primary
 ```
 
 ### Detail `/prodev/$id`
@@ -79,7 +104,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Projection create and edit | group name, members with role, reference group, member reference, launch month and year, horizon, `version` (edit) | 400 (member or reference not allowed) → form message naming the FG; 409 → form message; 422 → fields | planned |
+| Projection modal (4 steps) | step 1: group name, members with role; step 2: reference group, member reference; step 3: BOM items per member (RM, quantity, size calc); step 4: launch month and year, horizon; `version` (edit) | 400 (member or reference not allowed) → message on the step that holds the FG; 409 → form message; 422 → field on its step, and the modal opens that step | planned |
 | Forecast adjust | member, month, year, final forecast, `version` | 409 → toast and reload; 422 → field | planned |
 | Recommendation corrections (bulk) | rows of RM, target quantity or clear, reason, `version` (at most 100) | 409 → toast and reload; 422 → row | planned |
 | Discard draft Work Orders | `ConfirmDialog`: "Draft WO yang dipilih akan dihapus."; rows of `work_order_id` and `expected_version` | 409 → toast and reload | planned |
@@ -90,7 +115,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 
 - Empty list: "Belum ada Proyeksi" with "Tambah Proyeksi" for `prodev:manage`.
 - Forecast FG tab before the first run: "Forecast belum dijalankan" and the run button.
-- Rekomendasi RM without a BOM line: row message "FG belum punya BOM", with the "Edit BOM" link
-  (`/forecast/recipe?edit=<fg_slug>`) only for `forecast:recipe:write`; read-only text otherwise.
+- Rekomendasi RM without a BOM line: row message "FG belum punya BOM", with "Edit BOM" (opens the
+  modal at step 3) only for `prodev:manage`; read-only text otherwise.
 - A `FINISHED` Projection: every edit action is hidden; a badge "Selesai".
 - Loading, error, and no-permission states follow `docs/DESIGN.md`.

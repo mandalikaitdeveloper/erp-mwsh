@@ -110,6 +110,8 @@ The partial indexes need raw SQL in the migration (`--create-only`). Prisma then
 
 ## Data rules
 
+- `FGRecipe` and `FGRecipeItem` of an `OPEN` member are written only by Prodev (BR15); no new
+  table holds the BOM.
 - `prodev_projections.forecast_group_id` is unique: one Projection per group.
 - `prodev_projection_members.fg_id` is unique: one Projection per FG (BR1).
 - The two partial unique indexes on `rm_work_orders` allow one General and one Prodev Work Order
