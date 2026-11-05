@@ -2,6 +2,7 @@
 
 Status: not run (browser verification needs the user's go-ahead, `frontend-testing`).
 FE source of the controls in this document: branch `feature/forecast-buffer`, merge commits `6258fd2e` (CRUD) and `3f53fadb` (apply).
+Settings section visibility: branch `hotfix/hide-buffer-settings-tab`, commit `c204e643` (U-01, U-18).
 If a control or a message changes after that commit, mark the case
 `TBD <!-- verify after FE implementation -->` and check it again.
 
@@ -27,13 +28,14 @@ Use non-system accounts for every case. A system position passes every permissio
 
 | ID | Data | How to create |
 | --- | --- | --- |
+| F0 | FG Forecast inactive (`fg_forecast_active = false`), required by U-01 to U-08 and U-13: the settings section "Buffer RM" shows only then | Global & Engine: select MODEL, clear "FG Forecast Aktif", Simpan Pengaturan |
 | F1 | "Normal" 10% active, "Lebaran" 25% inactive, "Low season" 5% inactive | U-02 and U-03 below |
 
 ## Case matrix
 
 | ID | Actor | Steps | Expected result | Result |
 | --- | --- | --- | --- | --- |
-| U-01 | A2 | Open `/forecast/settings?section=buffer` | Sidebar item "Buffer RM" active; info line "Buffer hanya berlaku saat Forecast FG non-aktif."; no "Tambah Buffer", switch, edit, or delete control | Not run |
+| U-01 | A2 | F0; open `/forecast/settings?section=buffer` | Sidebar item "Buffer RM" active; no "Tambah Buffer", switch, edit, or delete control | Not run |
 | U-02 | A1 | "Tambah Buffer": name "Normal", 10,00, Aktifkan on, Simpan | 201; row "Normal" 10,00 active; helper "Buffer aktif lain akan dinonaktifkan." shown in the dialog | Not run |
 | U-03 | A1 | Create "Lebaran" 25 and "Low season" 5 inactive | Both listed inactive, after "Normal" (active first, then name) | Not run |
 | U-04 | A1 | Create " normal " | Field error on Nama: "Nama buffer sudah dipakai"; dialog stays open | Not run |
@@ -50,9 +52,10 @@ Use non-system accounts for every case. A system position passes every permissio
 | U-15 | A1 | FG Forecast active; open `/forecast/rm` | No "Buffer aktif" chip; no buffer marker in the month cells | Not run |
 | U-16 | A1 | FG Forecast inactive; finalize a period with buffer 10% active, then activate a 25% buffer | FINALIZED months keep 10%; DRAFT months use 25% | Not run |
 | U-17 | A1 | FG Forecast inactive; sort Need Produce descending | The order follows the displayed (buffered) Need Produce | Not run |
+| U-18 | A1 | FG Forecast active; open `/forecast/settings?section=buffer` | No "Buffer RM" item in the sidebar; the Global & Engine panel opens and its sidebar item is active | Not run |
 
 ## Evidence
 
 Automated coverage (Vitest, branch `feature/forecast-buffer`): `apps/web/src/test/forecast/settings/components/buffer-section.test.tsx`,
-`buffer-form-dialog.test.tsx`, `use.settings.buffer.test.tsx`, `apps/web/src/test/forecast/rm/components/buffer-chip.test.tsx`,
+`buffer-form-dialog.test.tsx`, `use.settings.buffer.test.tsx`, `settings-page.test.tsx` (section visibility, U-01 and U-18), `apps/web/src/test/forecast/rm/components/buffer-chip.test.tsx`,
 `apps/web/src/test/forecast/rm/use.buffer.test.tsx`. Browser results: none yet.
