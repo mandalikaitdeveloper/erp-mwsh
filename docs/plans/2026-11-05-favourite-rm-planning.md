@@ -73,9 +73,12 @@ Notes (only decisions a skill template cannot show):
   Each guard is a separate assertion, so a failure names the status and the gate.
   Fixtures: T2 replaces the `fgActive?: boolean` option of `seedBom`
   (`apps/api/src/test/forecast/rm/rm-forecast.bom.shared.test.ts:9-13`) with an FG status option
-  (default `ACTIVE`; existing `fgActive: false` cases become `PENDING`). T1 and T2 extend each
-  other helper that creates an FG in their listed test files the same way when it cannot set
-  every `FGStatus` value.
+  (default `ACTIVE`; existing `fgActive: false` cases become `PENDING`). T1 widens the `status`
+  option of `createFG` in `apps/api/src/test/forecast/recipe/recipe-bom.shared.test.ts:38` and
+  `apps/api/src/test/forecast/recipe/materials.service.test.ts:43` from
+  `"ACTIVE" | "FAVOURITE" | "PENDING"` to every `FGStatus` value. `createFg` in
+  `rm-planning.source.test.ts:32` already takes all five. T2 does the same for any FG helper in
+  its listed test files that cannot set every `FGStatus` value.
 - N4: T3 locations and the expected text after the change.
 
   | Location | Expected text |
