@@ -6,6 +6,9 @@ export const INTEGRATION_SCOPE_LABELS: Record<IntegrationScopeDTO, { label: stri
     "integration:catalog:read": { label: "Katalog (baca)", description: "Baca katalog finished goods dan outlet" },
     "integration:outlet-stock:read": { label: "Stok outlet (baca)", description: "Baca stok finished goods saat ini per outlet" },
     "integration:stock:write": { label: "Dokumen stok (tulis)", description: "Kirim dokumen stok FG dari POS: penjualan, refund, transfer, penerimaan, opname, saldo awal" },
+    "integration:purchase-order:fragrance:read": { label: "Purchase order fragrance (baca)", description: "Baca PO fragrance yang terbuka beserta baris RM dan qty sisa" },
+    "integration:purchase-order:import:read": { label: "Purchase order import (baca)", description: "Baca PO import yang terbuka beserta baris RM dan qty sisa" },
+    "integration:purchase-order:local:read": { label: "Purchase order local (baca)", description: "Baca PO local yang terbuka beserta baris RM dan qty sisa" },
 };
 
 export const INTEGRATION_CLIENT_STATUS_LABELS: Record<IntegrationClientStatusDTO, string> = {
