@@ -26,6 +26,10 @@ export function ForecastSettingsPage() {
     const { data: setting } = useGlobalSettings();
     const [engineOverride, setEngineOverride] = useState<"MODEL" | "PERCENTAGE" | null>(null);
     const engine = engineOverride ?? setting?.forecast_method ?? "MODEL";
+    // The RM buffer applies only while FG Forecast is inactive (buffer/apply.md BA1),
+    // so its section is hidden otherwise and a deep link falls back to Global & Engine.
+    const bufferVisible = setting?.fg_forecast_active === false;
+    const activeSection = section === "buffer" && !bufferVisible ? "global" : section;
 
     const onSectionChange = useCallback(
         (next: ForecastSettingsSection) => {
@@ -69,12 +73,12 @@ export function ForecastSettingsPage() {
 
             <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
                 <SettingsSidebar
-                    section={section}
+                    section={activeSection}
                     onSectionChange={onSectionChange}
-                    visibleSections={visibleSections.sidebar}
+                    visibleSections={visibleSections.sidebar.filter(s => bufferVisible || s.key !== "buffer")}
                 />
                 <div className="min-w-0 flex-1">
-                    {visibleSections.content(section)}
+                    {visibleSections.content(activeSection)}
                 </div>
             </div>
         </div>
