@@ -118,7 +118,7 @@ every importer of the moved files, tests included.
 - Transport: `cli`
 - Orchestrator: `claude-code:claude-opus-5-5` (this session)
 - Doc author: `claude-code:claude-opus-5-5`
-- Doc reviewer: `codex:gpt-6.1-sol` (effort medium, user choice 2026-11-05; DESIGN r1–r4 ran `gpt-6-luna` high)
+- Doc reviewer: `codex:gpt-6.1-sol` (effort medium, user choice 2026-11-05; DESIGN r1–r4 ran `gpt-6-luna` high; PLAN r4 ran `agy:gemini-3.8-flash-high` after a Codex usage limit, user choice)
 - Main executor (contract + be): `claude:sonnet`
 - Parallel executors: `fe = claude:sonnet`
 - Code reviewer: `codex:gpt-6.1-sol` (effort medium)
@@ -152,4 +152,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r1 | – | codex:gpt-6.1-sol medium | ef149e86 | `codex exec -s read-only` | REVISE, 2 high + 7 medium open → fixed in 39f55802 | `docs/reviews/2026-11-05-prodev-new-launching-plan-r1.md` |
 | review-PLAN-r2 | – | codex:gpt-6.1-sol medium | 39f55802 | `codex exec -s read-only` | REVISE, 3 medium open → fixed in 8c5d587e | `docs/reviews/2026-11-05-prodev-new-launching-plan-r2.md` |
 | review-PLAN-r3 | – | codex:gpt-6.1-sol medium | 8c5d587e | `codex exec -s read-only` | REVISE, 2 medium open → fixed in c9d35352 (plus user change e0c806af) | `docs/reviews/2026-11-05-prodev-new-launching-plan-r3.md` |
-| review-PLAN-r4 | – | codex:gpt-6.1-sol medium | c9d35352 | `codex exec -s read-only` | no verdict: Codex usage limit ("try again at 8:39 PM"); user chose to wait and rerun the same reviewer | `/tmp/prodev-new-launching/plan-r4.out.log` (not kept) |
+| review-PLAN-r4 (attempt 1) | – | codex:gpt-6.1-sol medium | c9d35352 | `codex exec -s read-only` | no verdict: Codex usage limit ("try again at 8:39 PM") | not kept |
+| review-PLAN-r4 | – | agy:gemini-3.8-flash-high (user choice) | fad1c6dc | `agy --mode plan --print` | APPROVED, 0 open | `docs/reviews/2026-11-05-prodev-new-launching-plan-r4.md` |
