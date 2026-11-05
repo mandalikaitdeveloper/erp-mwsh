@@ -31,10 +31,21 @@ the PO Candidate, and each line shows its source.
 - Reuse: FG → RM conversion through the BOM: `convertFgAllocation`, `accumulateBomAllocation`
   (`forecast/recipe/recipe-bom.utils.ts`), as `loadRmPlanningSource` uses them
   (`forecast/rm/internal/rm-planning.source.shared.ts:63`).
-- Affected: `RMWorkOrder` is unique per `(rm_id, month, year)` (`schema.prisma:888`). Nine
-  non-test calls use the `rm_id_month_year` key: `rm-forecast.read.shared.ts:680,684,690`,
-  `rm-forecast.mutation.shared.ts:96,335,386`, `rm-work-order.shared.ts:168,219`,
-  `rm-planning.mutation.shared.ts:141`.
+- Affected: `RMWorkOrder` is unique per `(rm_id, month, year)` (`schema.prisma:888`). Readers and
+  writers that find a Work Order by RM and period (all under `forecast/rm/`), each needs a
+  source filter (BR10):
+  - Prisma key `rm_id_month_year`: `internal/rm-forecast.read.shared.ts:679`. The other
+    `rm_id_month_year` calls belong to `RMForecast`, `RMSafetyStock`, `RMRecommendationCorrection`,
+    and `RMNeedOverride`, not to `RMWorkOrder`.
+  - Raw SQL `FOR UPDATE` on `rm_work_orders`: `rm-forecast.service.ts:242` (save), `:308` (reset),
+    `internal/rm-work-order.shared.ts:84` (approve, also called by the PO Candidate) and `:128`
+    (correction lock).
+  - Joins and list reads: `internal/rm-planning.scope.shared.ts:242`,
+    `internal/rm-forecast.read.shared.ts:460,484,513`, `internal/rm-forecast.reset.shared.ts:21`,
+    `rm-forecast.service.ts:254,269,343,380`.
+  - Purchase reads Work Orders by id or through allocations (`purchase/po/candidates/candidates.service.ts:173-318,502`,
+    `purchase/internal/purchase-order.shared.ts:569,593`, `po/approval/approval.service.ts:70`,
+    `po/po.service.ts:131,1202`, `po/amend/amend.service.ts:108`). These keep both sources.
 - Affected: Open PO per RM sums every open PO line of the RM (`forecast/rm/internal/rm-open-po.shared.ts:16-41`).
   Without a change, a Prodev PO lowers the General Recommendation.
 - Affected: PO Candidate buckets are one per Work Order (`packages/shared/src/purchase/po/candidates/candidates.schema.ts:32-50`);
@@ -91,14 +102,15 @@ Out of scope:
 | BR7 | Prodev Recommendation = max(0, horizon need + safety − Prodev Open PO − exclusive stock share). A Prodev correction replaces the quantity for one RM and month. | service | planned |
 | BR8 | Prodev Open PO of a PO line = min(open quantity of the line, active allocations to Work Orders of open Projections). Receipts fill the General share first. The General Open PO is the rest. | `rm-open-po.shared.ts` | planned |
 | BR9 | A Work Order has a source: General (no Projection) or one Projection. One General and one Prodev Work Order per Projection can exist for the same RM and month. | partial unique indexes | planned |
-| BR10 | General Work Order, planning, and candidate-correction paths read and write only General Work Orders. | service | planned |
+| BR10 | Every Forecast RM path that finds a Work Order by RM and period reads and writes only General Work Orders (`prodev_projection_id IS NULL`): save, reset, list, detail, planning scope, and the candidate correction lock (Codebase findings). The approve helper finds the Work Order by id, so the PO Candidate approves both sources. | forecast RM service and shared helpers | planned |
 | BR11 | The PO Candidate lists General and Prodev buckets of the RM together. A Prodev bucket shows the Projection name and its FG. No Prodev bucket → no Prodev label. Add-to-draft puts both into one PO line per RM and month. | candidates service + UI | planned |
 | BR12 | While a Projection is `OPEN`, an FG write outside Prodev that changes a member's status, sets it to Others, or deletes it fails with 409. The FG import and sheet sync skip that row with a row error. Settings group endpoints hide and refuse its group. | inventory FG service, import and sheet workers, settings service | planned |
 | BR13 | "Selesai Proyeksi" needs status `OPEN` and no `DRAFT` Prodev Work Order. In one transaction it sets every member to `ACTIVE` and the Projection to `FINISHED`. A second call returns 409. | service, atomic update guard | planned |
 | BR14 | After finish, the General FG run uses the copied sales of a month when that FG has no `FGIssuance` row for the month. Real sales replace the copy month by month. | `forecast.run.shared.ts` | planned |
 | BR15 | Prodev reads the BOM of a `NEW_LAUNCHING` member through its own endpoint. The BOM editor stays in Recipes: Recipe detail opens a `NEW_LAUNCHING` FG; Recipe browse, reports, and BOM calculations still exclude it. | recipe service | planned |
-| BR16 | A finished Projection is read-only. Its approved Work Orders and PO allocations stay; their open quantity counts as General from the finish. | service | planned |
+| BR16 | A finished Projection is read-only. Its Work Orders keep their Prodev source and show "Prodev (selesai)" in the PO Candidate, where they can still be ordered (user decision 2026-11-05). From the finish, the General Recommendation of the RM subtracts their PO open quantity (BR8) and their approved quantity not yet allocated to a PO. | forecast RM read, candidates service | planned |
 | BR17 | Delete is allowed only for an `OPEN` Projection with no Prodev Work Order. It removes the Projection, its copies, its forecast, its corrections, and its group. | service | planned |
+| BR18 | A Prodev Work Order upsert sends `expected_work_order_id` and `expected_version` per row, as the General save does (`rm-forecast.service.ts:245`). The service locks the row of the RM, period, and Projection `FOR UPDATE`. A stale version or an `APPROVED` row returns 409. The approve helper locks the same row, so approve and upsert run one after the other. | service, row lock | planned |
 
 ## Acceptance criteria
 
@@ -114,6 +126,8 @@ Out of scope:
 | AC8 | Given an `OPEN` Projection without draft Work Orders, when Prodev finishes it, then members are `ACTIVE`, the Projection is `FINISHED`, and the group shows in Forecast settings. | service + route test |
 | AC9 | Given a finished Projection and no `FGIssuance` for a month in the history window, when the General FG run runs, then that month uses the copied sales. | service test |
 | AC10 | Given no `prodev:*` key, when the actor opens any Prodev endpoint, then 403. | route test |
+| AC11 | Given a General and a Prodev Work Order for one RM and month, when the General Work Order is saved, reset, or listed in Forecast RM, then only the General row is read or changed. | service + route test per path |
+| AC12 | Given a finished Projection with an approved Prodev Work Order of 100, 40 allocated to an open PO, when the General Recommendation of that RM is read, then it subtracts 40 open PO and 60 not allocated, and the PO Candidate labels the bucket "Prodev (selesai)". | service test + UI test |
 
 ## Abuse cases
 
@@ -126,9 +140,11 @@ No scoped data: Projections are not per warehouse or outlet, so AB4 cross-scope 
 | AB2 | Double finish | Two finish calls in parallel | One 200, one 409; members change once | BR13, S11 | parallel service test | planned |
 | AB3 | Status bypass | FG edit sets a member to `ACTIVE` while `OPEN` | 409 | BR12 | inventory FG route test | planned |
 | AB4 | Cross-source edit | General Work Order endpoint targets a Prodev Work Order | 404; Prodev row unchanged | BR10 | route test | planned |
-| AB5 | Client-trusted numbers | Body sends `stock`, `open_po`, or `recommendation` | 422 (strict schema); server computes | S10 | route test | planned |
+| AB5 | Client-trusted numbers | Body sends `stock`, `open_po`, or `recommendation` | 400 (strict schema at the route validator); server computes | S10 | route test | planned |
 | AB6 | Stale edit | Edit with an old `version` | 409; no write | S11 | route test | planned |
 | AB7 | Approve without key | Prodev user calls candidate approve on a Prodev Work Order | 403 | S01 | route test | planned |
+| AB8 | Approve and edit race | Candidate approve and Prodev upsert of the same Work Order in parallel | One wins; the other gets 409; the approved quantity is the quantity that was approved | BR18, D12–D14 | parallel service test | planned |
+| AB9 | Double create | The same create request sent twice, or in parallel | One Projection; the second gets 409 (group `name_key` unique, member `fg_id` unique) | BR1, S11 | parallel service test | planned |
 
 ## SOP decisions
 
@@ -140,6 +156,8 @@ No scoped data: Projections are not per warehouse or outlet, so AB4 cross-scope 
 | D10, FD04 | Paged lists, user decision 2026-11-05 | Same as the General Recommendation |
 | H06 | Additive: the candidate bucket gets an optional source field | Existing clients keep working |
 | S01 | Separate `prodev:finish` key | Finish changes FG status for the whole ERP |
+| S11 | No `idempotency_key`: create relies on unique keys (AB9); edit, upsert, and finish rely on `version` or a status guard | Each replay returns 409 and repeats no effect |
+| D12–D14 | Row lock `FOR UPDATE` per Work Order; guarded update for finish | Approve, upsert, and finish can run in parallel |
 
 ## Open questions
 

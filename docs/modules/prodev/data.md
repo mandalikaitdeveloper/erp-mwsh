@@ -68,8 +68,9 @@ erDiagram
 | `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | Bulk-adjusted Prodev Recommendation quantity per RM and month | `@@unique([projection_id, rm_id, month, year])`; FK projection (Cascade), RM (Cascade) | `@@index([year, month])` | planned |
 | `RMWorkOrder` (`rm_work_orders`), changed | New nullable `prodev_projection_id` (FK Restrict) = Work Order source (BR9) | Replace `@@unique([rm_id, month, year])` with two partial unique indexes: `(rm_id, month, year) WHERE prodev_projection_id IS NULL` and `(rm_id, month, year, prodev_projection_id) WHERE prodev_projection_id IS NOT NULL` | `@@index([prodev_projection_id])` | planned |
 
-The partial indexes need raw SQL in the migration (`--create-only`). The nine `rm_id_month_year`
-callers (README → Codebase findings) change to a General-only lookup in the same task.
+The partial indexes need raw SQL in the migration (`--create-only`). Prisma then has no
+`rm_id_month_year` key for `RMWorkOrder`. Every Work Order reader and writer by RM and period
+(README → Codebase findings) changes to a General-only lookup in the same task (BR10).
 
 ## Enums
 

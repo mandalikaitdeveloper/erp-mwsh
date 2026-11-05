@@ -18,7 +18,7 @@ stateDiagram-v2
 | → OPEN | Prodev | BR1, BR2 | creates `ForecastGroup` and members; copies sales (BR3); activity log | planned |
 | OPEN → OPEN (edit) | Prodev | `version` matches; BR1, BR2 | copies sales again when the reference or launch month changes; activity log | planned |
 | OPEN → deleted | Prodev | BR17 | deletes the Projection tree and its group; activity log | planned |
-| OPEN → FINISHED | Prodev lead | BR13 | members → `ACTIVE`; group shows in Forecast settings; Prodev Open PO becomes General (BR16); activity log | planned |
+| OPEN → FINISHED | Prodev lead | BR13 | members → `ACTIVE`; group shows in Forecast settings; Work Orders keep the Prodev source, labeled "Prodev (selesai)"; their PO open quantity and unallocated approved quantity count in the General Recommendation (BR16); activity log | planned |
 
 ## Main flow
 
@@ -72,7 +72,8 @@ For one Projection, one RM, the selected month M, and the Projection horizon H:
 | prodev → recipe BOM helpers | FG need → RM need | BR5 | planned |
 | prodev → forecast stock helpers | physical RM stock, opening FG stock | BR6, BR7 | planned |
 | forecast RM → Open PO | General Open PO = line open quantity − Prodev share of open Projections | BR8 | planned |
-| forecast RM Work Order paths | General-only lookup (`prodev_projection_id IS NULL`) | BR10 | planned |
+| forecast RM Work Order paths | General-only lookup (`prodev_projection_id IS NULL`); approve by id | BR10, BR18 | planned |
+| forecast RM Recommendation → Work Orders of finished Projections | subtract the unallocated approved quantity | BR16 | planned |
 | purchase candidates → Work Orders | General and Prodev buckets with a source field | BR11 | planned |
 | inventory FG update → prodev | refuse a status change of an `OPEN` member | BR12 | planned |
 | forecast settings groups → prodev | hide and refuse a group of an `OPEN` Projection | BR12 | planned |

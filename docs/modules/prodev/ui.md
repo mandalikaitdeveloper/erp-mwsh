@@ -50,10 +50,10 @@ Table @table: RM | Kebutuhan | Safety | Open PO Prodev | Stok eksklusif | Rekome
 ### PO Candidate bucket (change)
 
 ```wireframe
-Bucket row: Periode | WO qty | Sumber: [General] or [Prodev · <Nama grup> · FG A, FG B] @muted | Status WO | Approve
+Bucket row: Periode | WO qty | Sumber: [General] or [Prodev · <Nama grup> · FG A, FG B] or [Prodev (selesai) · <Nama grup>] @muted | Status WO | Approve
 ```
 
-The source label shows only when the RM has a Prodev bucket (BR11).
+The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 
 ## List loading mode (user decision, FD04)
 
