@@ -1,0 +1,91 @@
+# Prodev — UI
+
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/prodev/`. Routes:
+`apps/web/src/app/(application)/prodev/`. UIT document: `docs/testing/prodev-fe-uit.md`.
+Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).
+
+## Screens
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/prodev` (`app/(application)/prodev/index.tsx`) | Projection list | `prodev:read` | "Tambah Proyeksi" (`prodev:manage`) | planned |
+| `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit, delete, run, adjust, corrections, draft Work Orders (`prodev:manage`); "Selesai Proyeksi" (`prodev:finish`) | planned |
+| PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source | existing | existing | planned |
+| Sidebar | New group "Prodev" → "Proyeksi New Launching" | `prodev:read` | — | planned |
+
+## Wireframes
+
+### List `/prodev`
+
+```wireframe
+Sidebar @sidebar | Proyeksi New Launching @primary
+Search grup | Status: Semua / Open / Selesai | + Tambah Proyeksi @primary
+Table @table: Grup | Referensi | Launch | Horizon | Jumlah FG | Status | Diubah
+< 1 2 3 > @muted
+```
+
+### Projection dialog (create and edit)
+
+```wireframe
+Dialog "Proyeksi New Launching"
+Nama grup [input]
+Anggota FG (NEW_LAUNCHING) [multi-select] | Role per FG [select: Main Bottle / Vial / Atomizer / Single]
+Grup referensi [combobox]
+Table @table: FG baru | Role | FG referensi [select, default = same role]
+Bulan launch [month picker] | Horizon (bulan) [1–12]
+Batal | Simpan @primary
+```
+
+### Detail `/prodev/$id`
+
+```wireframe
+Sidebar @sidebar | <Nama grup> · Status badge | Edit | Hapus @destructive | Selesai Proyeksi @primary
+Tabs: Ringkasan | Penjualan | BOM | Forecast FG | Rekomendasi RM
+[Forecast FG] Run Forecast @primary | Table @table: FG | Role | M1 … Mn (base / final, edit) | Safety | Need
+[Rekomendasi RM] Periode [month] | Search RM | Bulk koreksi | Buat Draft WO @primary
+Table @table: RM | Kebutuhan | Safety | Open PO Prodev | Stok eksklusif | Rekomendasi | Koreksi | WO Prodev
+< 1 2 3 > @muted
+```
+
+### PO Candidate bucket (change)
+
+```wireframe
+Bucket row: Periode | WO qty | Sumber: [General] or [Prodev · <Nama grup> · FG A, FG B] @muted | Status WO | Approve
+```
+
+The source label shows only when the RM has a Prodev bucket (BR11).
+
+## List loading mode (user decision, FD04)
+
+| Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
+|---|---|---|---|---|---|
+| Projection list | paged | 20 | – | 30 s | 2026-11-05, user |
+| Rekomendasi RM tab | paged | 20 | – | 30 s | 2026-11-05, user |
+
+## List state in the URL (FD04)
+
+| URL param | Control | Default |
+|---|---|---|
+| `search` | search input | empty |
+| `status` | select | all |
+| `page`, `take` | pagination | 1, 20 |
+| `tab` (detail) | tabs | `ringkasan` |
+| `month`, `year` (detail, Rekomendasi RM) | month picker | current month |
+
+## Forms
+
+| Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
+|---|---|---|---|
+| Projection create and edit | group name, members with role, reference group, member reference, launch month and year, horizon, `version` (edit) | 409 → form message; 422 → fields | planned |
+| Forecast adjust | member, month, year, final forecast | 409 → toast; 422 → field | planned |
+| Recommendation corrections (bulk) | rows of RM, month, year, quantity or clear, reason | 422 → row | planned |
+| Finish confirm | `ConfirmDialog`: "FG akan berstatus ACTIVE dan masuk forecast reguler." | 409 → toast | planned |
+
+## States
+
+- Empty list: "Belum ada Proyeksi" with "Tambah Proyeksi" for `prodev:manage`.
+- Forecast FG tab before the first run: "Forecast belum dijalankan" and the run button.
+- Rekomendasi RM without a BOM line: row message "FG belum punya BOM" with a link to the Recipe
+  editor (`forecast:recipe:write`).
+- A `FINISHED` Projection: every edit action is hidden; a badge "Selesai".
+- Loading, error, and no-permission states follow `docs/DESIGN.md`.

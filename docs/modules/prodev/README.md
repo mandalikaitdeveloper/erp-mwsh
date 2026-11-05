@@ -1,0 +1,148 @@
+# Prodev (New Launching FG planning)
+
+Status: planned ([2026-11-05-prodev-new-launching](../../plans/2026-11-05-prodev-new-launching.md))
+Owner modules: backend `apps/api/src/modules/application/prodev/`, contract `packages/shared/src/prodev/`, frontend `apps/web/src/features/prodev/`
+Base path: `/api/app/prodev`
+Plans: [2026-11-05-prodev-new-launching](../../plans/2026-11-05-prodev-new-launching.md)
+
+## Purpose
+
+Prodev (product development, R&D) plans FG with status `NEW_LAUNCHING` before they have their own
+sales. A Projection takes a `ForecastGroup` of new FG, copies the sales of a reference group of
+existing FG, and runs its own forecast. The forecast goes through the BOM to a separate RM
+Recommendation and Prodev Work Orders. Purchasing merges General and Prodev Work Orders only in
+the PO Candidate, and each line shows its source.
+
+## Codebase findings
+
+- Exists: `FGStatus.NEW_LAUNCHING` (`apps/api/prisma/schema.prisma:340-346`).
+- Exists: decision 2026-11-05: `NEW_LAUNCHING` FG stay outside Forecast and RM planning until
+  Prodev; one PO flow (`docs/modules/forecast/README.md` → Decisions).
+- Exists: `ForecastGroup` with members in `FinishGoodForecastParam` (`forecast_group_id`,
+  `forecast_role` MAIN_BOTTLE / VIAL / ATOMIZER / SINGLE). One FG has one group: `fg_id` is the
+  primary key (`schema.prisma:419-438,545-557`).
+- Affected: group members accept only `ACTIVE` and `FAVOURITE` FG
+  (`apps/api/src/modules/application/forecast/settings/settings.service.ts:65`; checks at
+  `:522,825,878,948`).
+- Exists: sales = `FGIssuance` monthly `qty` per channel (`schema.prisma`, model `FGIssuance`). The
+  FG run sums it per FG and month over `sales_history_months`
+  (`forecast/internal/forecast.run.shared.ts:699-788`).
+- Reuse: `runForecastEngine` is a pure function over a history series (`forecast/forecast.engine.ts:343`).
+- Reuse: FG → RM conversion through the BOM: `convertFgAllocation`, `accumulateBomAllocation`
+  (`forecast/recipe/recipe-bom.utils.ts`), as `loadRmPlanningSource` uses them
+  (`forecast/rm/internal/rm-planning.source.shared.ts:63`).
+- Affected: `RMWorkOrder` is unique per `(rm_id, month, year)` (`schema.prisma:888`). Nine
+  non-test calls use the `rm_id_month_year` key: `rm-forecast.read.shared.ts:680,684,690`,
+  `rm-forecast.mutation.shared.ts:96,335,386`, `rm-work-order.shared.ts:168,219`,
+  `rm-planning.mutation.shared.ts:141`.
+- Affected: Open PO per RM sums every open PO line of the RM (`forecast/rm/internal/rm-open-po.shared.ts:16-41`).
+  Without a change, a Prodev PO lowers the General Recommendation.
+- Affected: PO Candidate buckets are one per Work Order (`packages/shared/src/purchase/po/candidates/candidates.schema.ts:32-50`);
+  one active PO per RM per month (BR-1 in the same file).
+- Affected: Recipe detail and browse exclude `NEW_LAUNCHING` FG (`forecast/recipe/recipe.service.ts:160`,
+  `recipe-read.shared.ts:37`).
+- Not found: a model for a projection, copied sales, or a Work Order source.
+- Not found: a status lock on the FG while a plan uses it.
+- Recommendation: a new module `prodev` that owns Projections, copied sales, Prodev forecast, and
+  Prodev Recommendation corrections. Reuse `ForecastGroup` for the group, `runForecastEngine` for
+  the run, the BOM helpers for RM need, and `RMWorkOrder` with a nullable Projection link for
+  Work Orders. Reason: the user wants General and Prodev data separate until the PO Candidate, and
+  the new FG must sit in its final group after launch.
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| Prodev | Read Projections, forecast, RM need, Recommendation | `prodev:read` | all | planned |
+| Prodev | Create, edit, delete a Projection and its group; run and adjust the forecast; adjust the Recommendation; save draft Work Orders | `prodev:manage` | all | planned |
+| Prodev lead | Finish a Projection (FG → `ACTIVE`) | `prodev:finish` | all | planned |
+| Planner / approver | Approve a Prodev Work Order in the PO Candidate | `purchase:po:{fragrance,local,import}:candidate-approve` (existing) | RM bucket of the category | planned |
+| BOM editor | Edit the BOM of a new FG | `forecast:recipe:write` (existing) | all | planned |
+
+A system position passes every permission check. Do not use it to show a 403 or a hidden
+control.
+
+## Scope
+
+In scope:
+- Projection CRUD with its `ForecastGroup` (name, `NEW_LAUNCHING` members and roles).
+- Reference mapping per role, with an override per member.
+- A sales copy from the reference FG, a Prodev forecast run, and manual adjustment.
+- Prodev Forecast RM (read through the BOM) and Prodev Recommendation with bulk adjustment.
+- Draft Prodev Work Orders; approval and PO through the existing PO Candidate.
+- "Selesai Proyeksi": FG → `ACTIVE`; the copied sales seed the General forecast.
+
+Out of scope:
+- A new PO flow. Purchasing keeps one flow.
+- A candidate correction on a Prodev Work Order. Prodev edits the draft before approval.
+- The PERCENTAGE engine for Prodev. The run uses the MODEL engine.
+- BOM editing screens in Prodev. The Recipe module keeps the BOM (BR15).
+
+## Business rules
+
+| ID | Rule | Enforced in | Status |
+|---|---|---|---|
+| BR1 | A Projection owns one `ForecastGroup`. Every member is a non-deleted, non-Others FG with status `NEW_LAUNCHING`. An FG is in one Projection only. | service + unique index | planned |
+| BR2 | The reference is one `ForecastGroup` whose members are `ACTIVE` or `FAVOURITE`. Each new member maps to the reference member with the same role; Prodev can override the reference FG per member. A member without a reference blocks save (422). | service | planned |
+| BR3 | Save copies the monthly sales (sum of `FGIssuance.qty` over channels) of each reference FG into the Projection for the `sales_history_months` window before the launch month. A changed reference or launch month copies again. | service, one transaction | planned |
+| BR4 | The Prodev run uses the MODEL engine (`runForecastEngine`) on the copied sales, from the launch month for `horizon` months (1–12). It writes Prodev forecast rows only, never `forecasts`. | service | planned |
+| BR5 | Prodev RM need = Prodev FG need × the BOM of the new FG, with the Recipes conversion helpers. Prodev need never enters the General Forecast RM or the General Recommendation. | service | planned |
+| BR6 | An exclusive RM is an RM that no `ACTIVE` or `FAVOURITE` FG recipe uses. Only an exclusive RM credits its physical stock to Prodev. Several open Projections share it in created order, oldest first. | service | planned |
+| BR7 | Prodev Recommendation = max(0, horizon need + safety − Prodev Open PO − exclusive stock share). A Prodev correction replaces the quantity for one RM and month. | service | planned |
+| BR8 | Prodev Open PO of a PO line = min(open quantity of the line, active allocations to Work Orders of open Projections). Receipts fill the General share first. The General Open PO is the rest. | `rm-open-po.shared.ts` | planned |
+| BR9 | A Work Order has a source: General (no Projection) or one Projection. One General and one Prodev Work Order per Projection can exist for the same RM and month. | partial unique indexes | planned |
+| BR10 | General Work Order, planning, and candidate-correction paths read and write only General Work Orders. | service | planned |
+| BR11 | The PO Candidate lists General and Prodev buckets of the RM together. A Prodev bucket shows the Projection name and its FG. No Prodev bucket → no Prodev label. Add-to-draft puts both into one PO line per RM and month. | candidates service + UI | planned |
+| BR12 | While a Projection is `OPEN`, an FG write outside Prodev that changes a member's status, sets it to Others, or deletes it fails with 409. The FG import and sheet sync skip that row with a row error. Settings group endpoints hide and refuse its group. | inventory FG service, import and sheet workers, settings service | planned |
+| BR13 | "Selesai Proyeksi" needs status `OPEN` and no `DRAFT` Prodev Work Order. In one transaction it sets every member to `ACTIVE` and the Projection to `FINISHED`. A second call returns 409. | service, atomic update guard | planned |
+| BR14 | After finish, the General FG run uses the copied sales of a month when that FG has no `FGIssuance` row for the month. Real sales replace the copy month by month. | `forecast.run.shared.ts` | planned |
+| BR15 | Prodev reads the BOM of a `NEW_LAUNCHING` member through its own endpoint. The BOM editor stays in Recipes: Recipe detail opens a `NEW_LAUNCHING` FG; Recipe browse, reports, and BOM calculations still exclude it. | recipe service | planned |
+| BR16 | A finished Projection is read-only. Its approved Work Orders and PO allocations stay; their open quantity counts as General from the finish. | service | planned |
+| BR17 | Delete is allowed only for an `OPEN` Projection with no Prodev Work Order. It removes the Projection, its copies, its forecast, its corrections, and its group. | service | planned |
+
+## Acceptance criteria
+
+| ID | Given / when / then | Covered by |
+|---|---|---|
+| AC1 | Given 3 `NEW_LAUNCHING` FG and a reference group with the same roles, when Prodev saves a Projection, then the group exists with those members and the copied sales equal the reference monthly sums. | service + route test |
+| AC2 | Given a member with status `ACTIVE`, when Prodev saves, then 422 and nothing is written. | route test |
+| AC3 | Given copied sales, when Prodev runs the forecast, then Prodev forecast rows exist for `horizon` months and `forecasts` has no row for the new FG. | service test |
+| AC4 | Given a Prodev forecast and a BOM, when Prodev opens the Recommendation, then each RM shows need, safety, Prodev Open PO, exclusive stock share, and the result of BR7. | service test + visual |
+| AC5 | Given the same RM in General and Prodev, when the General Recommendation is read, then its need, stock, and Open PO equal the values without the Projection. | service test |
+| AC6 | Given an approved General and an approved Prodev Work Order for one RM and month, when the PO Candidate opens, then both buckets show, the Prodev bucket names the Projection, and add-to-draft makes one PO line with two allocations. | service test + UI test |
+| AC7 | Given an `OPEN` Projection, when an FG edit sets a member to `ACTIVE`, then 409. | route test |
+| AC8 | Given an `OPEN` Projection without draft Work Orders, when Prodev finishes it, then members are `ACTIVE`, the Projection is `FINISHED`, and the group shows in Forecast settings. | service + route test |
+| AC9 | Given a finished Projection and no `FGIssuance` for a month in the history window, when the General FG run runs, then that month uses the copied sales. | service test |
+| AC10 | Given no `prodev:*` key, when the actor opens any Prodev endpoint, then 403. | route test |
+
+## Abuse cases
+
+No scoped data: Projections are not per warehouse or outlet, so AB4 cross-scope does not apply
+(S09 N/A). The rows below cover stock, money, and permissions.
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Active FG in a Projection | Body names an `ACTIVE` FG as a member | 422; no write | BR1, S10 | route test | planned |
+| AB2 | Double finish | Two finish calls in parallel | One 200, one 409; members change once | BR13, S11 | parallel service test | planned |
+| AB3 | Status bypass | FG edit sets a member to `ACTIVE` while `OPEN` | 409 | BR12 | inventory FG route test | planned |
+| AB4 | Cross-source edit | General Work Order endpoint targets a Prodev Work Order | 404; Prodev row unchanged | BR10 | route test | planned |
+| AB5 | Client-trusted numbers | Body sends `stock`, `open_po`, or `recommendation` | 422 (strict schema); server computes | S10 | route test | planned |
+| AB6 | Stale edit | Edit with an old `version` | 409; no write | S11 | route test | planned |
+| AB7 | Approve without key | Prodev user calls candidate approve on a Prodev Work Order | 403 | S01 | route test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Hard delete of an `OPEN` Projection without Work Orders; a `FINISHED` Projection is never deleted | Nothing references an unused Projection; a finished one seeds the General forecast |
+| S05 | Scope `all` | No warehouse or outlet scope in planning |
+| J02 | Direct call for the Prodev run, no queue | One Projection has few FG × at most 12 months |
+| D10, FD04 | Paged lists, user decision 2026-11-05 | Same as the General Recommendation |
+| H06 | Additive: the candidate bucket gets an optional source field | Existing clients keep working |
+| S01 | Separate `prodev:finish` key | Finish changes FG status for the whole ERP |
+
+## Open questions
+
+- ASSUMPTION: exclusive stock goes to the oldest open Projection first (BR6). Owner: user. Blocks: BR6 only.
+- ASSUMPTION: receipts fill the General share of a merged PO line first (BR8). Owner: user. Blocks: BR8 only.
+- ASSUMPTION: `PUT /api/app/forecast/recipe/:fg_slug` accepts a `NEW_LAUNCHING` FG; only detail and browse exclude it. Owner: agent; verify in the plan. Blocks: BR15.

@@ -1,0 +1,114 @@
+# Prodev — Data
+
+Source of truth after migration: `apps/api/prisma/schema.prisma` and
+`apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
+type. Global ERD: `apps/api/docs/DATABASE.md`.
+
+## Model
+
+```mermaid
+erDiagram
+    FORECAST_GROUP ||--o| PRODEV_PROJECTION : "projected group"
+    FORECAST_GROUP ||--o{ PRODEV_PROJECTION : "reference group"
+    PRODEV_PROJECTION ||--|{ PRODEV_PROJECTION_MEMBER : maps
+    FINISH_GOOD ||--o| PRODEV_PROJECTION_MEMBER : "new FG"
+    FINISH_GOOD ||--o{ PRODEV_PROJECTION_MEMBER : "reference FG"
+    PRODEV_PROJECTION_MEMBER ||--o{ PRODEV_SALES_COPY : "copied sales"
+    PRODEV_PROJECTION_MEMBER ||--o{ PRODEV_FORECAST : forecast
+    PRODEV_PROJECTION ||--o{ PRODEV_RECOMMENDATION_CORRECTION : adjusts
+    PRODEV_PROJECTION ||--o{ RM_WORK_ORDER : "Prodev source"
+    RM_WORK_ORDER ||--o{ PO_WORK_ORDER_ALLOCATION : "allocated to PO"
+    PRODEV_PROJECTION {
+        uuid id PK
+        uuid forecast_group_id UK
+        uuid reference_group_id FK
+        int launch_month
+        int launch_year
+        int horizon
+        enum status
+        int version
+    }
+    PRODEV_PROJECTION_MEMBER {
+        uuid projection_id FK
+        uuid fg_id UK
+        uuid reference_fg_id FK
+    }
+    PRODEV_SALES_COPY {
+        uuid projection_id FK
+        uuid fg_id FK
+        int year
+        int month
+        int qty
+    }
+    PRODEV_FORECAST {
+        uuid projection_id FK
+        uuid fg_id FK
+        int year
+        int month
+        decimal base_forecast
+        decimal final_forecast
+    }
+    RM_WORK_ORDER {
+        int id PK
+        uuid rm_id
+        int month
+        int year
+        uuid prodev_projection_id "nullable, new"
+    }
+```
+
+## Models
+
+| Prisma model (table) | Purpose | Key constraints | Indexes | Status |
+|---|---|---|---|---|
+| `ProdevProjection` (`prodev_projections`) | One Projection of one new-FG group: reference group, launch month, horizon, status, version, finish audit | `forecast_group_id` unique; FK to `ForecastGroup` twice (Restrict); CHECK `horizon` 1–12, `launch_month` 1–12, `launch_year` 2000–2100 | `@@index([status, created_at])` | planned |
+| `ProdevProjectionMember` (`prodev_projection_members`) | New FG → reference FG, one row per member | `fg_id` unique (BR1); FK projection (Cascade), `fg_id` and `reference_fg_id` to `FinishGood` (Restrict) | `@@index([projection_id])` | planned |
+| `ProdevSalesCopy` (`prodev_sales_copies`) | Monthly sales copied from the reference FG (BR3), later the seed history (BR14) | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id])` | planned |
+| `ProdevForecast` (`prodev_forecasts`) | Prodev FG forecast per month: model, base, final, safety, need, adjusted audit | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id, year, month])` | planned |
+| `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | Bulk-adjusted Prodev Recommendation quantity per RM and month | `@@unique([projection_id, rm_id, month, year])`; FK projection (Cascade), RM (Cascade) | `@@index([year, month])` | planned |
+| `RMWorkOrder` (`rm_work_orders`), changed | New nullable `prodev_projection_id` (FK Restrict) = Work Order source (BR9) | Replace `@@unique([rm_id, month, year])` with two partial unique indexes: `(rm_id, month, year) WHERE prodev_projection_id IS NULL` and `(rm_id, month, year, prodev_projection_id) WHERE prodev_projection_id IS NOT NULL` | `@@index([prodev_projection_id])` | planned |
+
+The partial indexes need raw SQL in the migration (`--create-only`). The nine `rm_id_month_year`
+callers (README → Codebase findings) change to a General-only lookup in the same task.
+
+## Enums
+
+| Prisma enum | `@erp/shared` export | Values | Status |
+|---|---|---|---|
+| `ProdevProjectionStatus` | `PRODEV_PROJECTION_STATUS` in `packages/shared/src/enums.ts` | `OPEN`, `FINISHED` | planned |
+
+`bun run check:parity` fails when the two lists differ.
+
+## Normalization
+
+| Model (table) | Determinants | Check | Form |
+|---|---|---|---|
+| `ProdevProjection` | `id`; `forecast_group_id` | Name comes from the group, not stored twice. Status, horizon, and launch month depend on the Projection only | BCNF |
+| `ProdevProjectionMember` | `fg_id` | Role comes from `FinishGoodForecastParam`, not stored. `projection_id` and `reference_fg_id` depend on `fg_id` | BCNF |
+| `ProdevSalesCopy` | `(fg_id, year, month)` | `qty` is a stored copy on purpose: the reference keeps selling, and the copy must not move (BR3, BR14). `projection_id` is a stored FK for the cascade; it equals the member's Projection | 3NF (deliberate copy) |
+| `ProdevForecast` | `(fg_id, year, month)` | `need_produce` and safety are stored engine output, as in `forecasts`, so the read path does not run the engine | BCNF |
+| `ProdevRecommendationCorrection` | `(projection_id, rm_id, month, year)` | `quantity` and `reason` depend on the key | BCNF |
+
+## Reference check
+
+| Reference element | Decision | Reason |
+|---|---|---|
+| `Forecast` (`schema.prisma:440-473`) | changed: own table `ProdevForecast` with fewer snapshot fields | Prodev reads base, final, safety, need, model, adjusted. A shared table would collide with the General run after finish |
+| `RMRecommendationCorrection` (`schema.prisma:894`) | changed: Projection in the key | Its key `(rm_id, month, year)` cannot hold a second source |
+| `FGIssuance.channel_id` | not taken | Prodev reads the monthly sum only |
+
+## Delete strategy (D11)
+
+| Model | Strategy | Archive / retention | Reason |
+|---|---|---|---|
+| `ProdevProjection` | hard delete, only `OPEN` without Prodev Work Order (BR17); also deletes its `ForecastGroup` | `FINISHED` kept forever | A finished Projection seeds the General forecast and explains its Work Orders |
+| Children (member, sales copy, forecast, correction) | cascade with the Projection | — | No meaning without the Projection |
+| `RMWorkOrder` with a Projection | FK Restrict | — | A Work Order with PO allocations must stay |
+
+## Data rules
+
+- `prodev_projections.forecast_group_id` is unique: one Projection per group.
+- `prodev_projection_members.fg_id` is unique: one Projection per FG (BR1).
+- The two partial unique indexes on `rm_work_orders` allow one General and one Prodev Work Order
+  per Projection for the same RM and month (BR9).
+- CHECK constraints on month, year, and horizon ranges, as in the existing forecast tables.

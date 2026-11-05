@@ -1,0 +1,65 @@
+# Prodev — API
+
+After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/prodev/`) and
+the route files in `apps/api/src/modules/application/prodev/`. This file lists endpoints,
+permissions, and error cases. It does not copy Zod fields. Error envelope and codes:
+`apps/api/docs/ERROR_HANDLING.md`.
+
+Base path: `/api/app/prodev`. Every endpoint returns 401 without a valid session.
+
+| Method | Path | Purpose | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| GET | `/projections` | List, paged (D10) | `prodev:read` | 200 | 401, 403, 422 | planned |
+| GET | `/projections/:id` | Detail: group, members, reference mapping, launch, horizon, status, version | `prodev:read` | 200 | 401, 403, 404 | planned |
+| POST | `/projections` | Create Projection, group, members; copy sales | `prodev:manage` | 201 | 401, 403, 409, 422 | planned |
+| PUT | `/projections/:id` | Edit with `version` | `prodev:manage` | 200 | 401, 403, 404, 409, 422 | planned |
+| DELETE | `/projections/:id` | Delete (BR17) | `prodev:manage` | 200 | 401, 403, 404, 409 | planned |
+| GET | `/fg-options` | `NEW_LAUNCHING` FG without a Projection | `prodev:manage` | 200 | 401, 403 | planned |
+| GET | `/reference-groups` | Groups with `ACTIVE` or `FAVOURITE` members, with roles | `prodev:manage` | 200 | 401, 403 | planned |
+| GET | `/projections/:id/sales` | Copied sales per member and month | `prodev:read` | 200 | 401, 403, 404 | planned |
+| GET | `/projections/:id/bom` | BOM lines of each member (BR15) | `prodev:read` | 200 | 401, 403, 404 | planned |
+| POST | `/projections/:id/run` | Run the Prodev forecast (BR4) | `prodev:manage` | 200 | 401, 403, 404, 409, 422 | planned |
+| GET | `/projections/:id/forecast` | Prodev FG forecast per member and month | `prodev:read` | 200 | 401, 403, 404 | planned |
+| PATCH | `/projections/:id/forecast` | Manual final forecast for one member and month | `prodev:manage` | 200 | 401, 403, 404, 409, 422 | planned |
+| GET | `/projections/:id/recommendation` | Prodev Forecast RM and Recommendation per RM, paged (BR5–BR7) | `prodev:read` | 200 | 401, 403, 404, 422 | planned |
+| PUT | `/projections/:id/recommendation/corrections` | Bulk set or clear corrections | `prodev:manage` | 200 | 401, 403, 404, 409, 422 | planned |
+| POST | `/projections/:id/work-orders` | Upsert DRAFT Prodev Work Orders for selected RM | `prodev:manage` | 200 | 401, 403, 404, 409, 422 | planned |
+| POST | `/projections/:id/finish` | Selesai Proyeksi (BR13) | `prodev:finish` | 200 | 401, 403, 404, 409 | planned |
+
+## List query
+
+| Param | Values | Default |
+|---|---|---|
+| `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
+| `search` | group name | empty |
+| `status` | `OPEN`, `FINISHED` | all |
+| `sortBy` | `created_at`, `launch` | `created_at` |
+| `sortOrder` | `asc`, `desc` | `desc` |
+
+The Recommendation list takes `page`, `take`, `month`, `year`, and `search` (RM name or code).
+
+## Error cases
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 409 | `CONFLICT` | Stale `version`; group name taken; FG already in a Projection; finish or edit on a `FINISHED` Projection; finish with a `DRAFT` Prodev Work Order; delete with a Prodev Work Order; Work Order upsert on an `APPROVED` row | planned |
+| 422 | `VALIDATION_ERROR` | Member not `NEW_LAUNCHING`; reference not `ACTIVE`/`FAVOURITE`; member without reference; horizon or launch out of range; unknown fields (strict) | planned |
+| 404 | `NOT_FOUND` | Unknown Projection; unknown RM in a correction | planned |
+
+## Changes in other modules
+
+| Endpoint | Change | Breaking (H06) | Status |
+|---|---|---|---|
+| `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/:rm_slug/suppliers` (buckets) | Bucket adds optional `work_order_source`: `GENERAL`, or `PRODEV` with Projection id, name, and FG names | no (additive) | planned |
+| `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}` | Candidate rows count General and Prodev approved Work Orders | no (values only) | planned |
+| `PATCH /api/app/inventory/fg/:slug`, `PATCH /api/app/inventory/fg/status/:slug`, `PATCH /api/app/inventory/fg/forecast-eligibility`, `DELETE /api/app/inventory/fg/:slug` | 409 when the write changes the status, sets Others, or deletes an `OPEN` member (BR12) | no (new error case) | planned |
+| FG import and FG sheet sync | Row error for an `OPEN` member whose status changes (BR12) | no | planned |
+| `GET`/`PUT`/`DELETE /api/app/forecast/settings/groups[/:id]` | Hide and refuse a group of an `OPEN` Projection (BR12) | no | planned |
+| `GET /api/app/forecast/recipe/:fg_slug` | Opens a `NEW_LAUNCHING` FG (BR15) | no | planned |
+| Forecast RM list, detail, reports | Open PO excludes the Prodev share (BR8); Work Orders are General only (BR10) | no (values only) | planned |
+
+## Contract changes
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-11-05 | New `prodev` contract; additive candidate bucket field | no | [plan](../../plans/2026-11-05-prodev-new-launching.md) |

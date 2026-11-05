@@ -34,6 +34,8 @@ middleware, dan test yang relevan tersedia.
 | Purchase order (PO) | Dokumen/proses pembelian dengan aturan bisnis kanonis di dokumentasi purchase. |
 | RBAC | Kontrol akses berbasis role/position dan permission registry. |
 | Activity log | Rekam jejak aktivitas aplikasi; bukan pengganti audit/business rule spesifik domain. |
+| Prodev | Product development (R&D): perencanaan FG berstatus `NEW_LAUNCHING` sebelum FG punya penjualan sendiri (`docs/modules/prodev/`, target). |
+| Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
 
 ## Domain Boundaries And Source Of Truth
 
