@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import type { ForecastRmPeriod } from "./rm-forecast.types.shared.js";
+import { FORECAST_ELIGIBLE_FG_STATUSES } from "../../internal/forecast.types.shared.js";
 
 export type BomExplodeDb = Pick<PrismaClient, "fGRecipeItem" | "fGIssuance">;
 
@@ -19,7 +20,7 @@ export const fetchBomSalesMap = async (
     const recipeItems = await db.fGRecipeItem.findMany({
         where: {
             rm_id: { in: rmIds },
-            recipe: { fg: { deleted_at: null, status: "ACTIVE" } },
+            recipe: { fg: { deleted_at: null, status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] } } },
         },
         select: {
             rm_id: true,
