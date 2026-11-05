@@ -14,7 +14,7 @@ Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).
 | Sidebar | New group "Prodev" after PPIC with the item "Proyeksi New Launching" (DS-L06, user decision 2026-11-05); hidden without `prodev:read` | `prodev:read` | — | planned |
 | RBAC role editor (existing, `apps/web/src/features/rbac/`) | Scope "Prodev" with `prodev:read`, `prodev:manage`, `prodev:finish` (AC20) | existing | existing | planned |
 | Forecast RM Recommendation (existing, `apps/web/src/features/forecast/rm/`) | Column "Cadangan Prodev", shown only when a row has a value above 0 (BR8) | existing | existing | planned |
-| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation, read from `GET .../po/prodev-sources?po_item_ids=`, one call per page of lines (BR11) | existing | existing | planned |
+| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation, read from `GET .../po/prodev-sources?po_item_slugs=`, one call per page of lines (BR11) | existing | existing | planned |
 
 ## Wireframes
 
