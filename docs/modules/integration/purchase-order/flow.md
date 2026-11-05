@@ -38,24 +38,41 @@ sequenceDiagram
 
 A PO has no stored category. Two events change what a client reads:
 
-| Event | Who | Effect on a client that holds only some categories | Status |
+| Event | Who | Effect | Status |
 |---|---|---|---|
-| Supplier `source` changes `LOCAL` ↔ `IMPORT` | Supplier admin (`suppliers` module) | Every PO of that supplier moves to the other category. It leaves the list of a client without that category, and its detail gets 404. | planned |
-| Admin unticks a PO category scope on a client | Integration admin | Every PO of that category leaves the list, and its detail gets 404. | planned |
+| Supplier `source` changes `LOCAL` ↔ `IMPORT` | Supplier admin (`suppliers` module) | Every PO of that supplier moves to the other category. A client that holds only one of Import and Local loses those POs: they leave its list, and their detail gets 404. A client that holds both sees only the new `category` value. | planned |
+| Admin unticks one or two PO categories on a client | Integration admin | Every PO of those categories leaves the list, and its detail gets 404. | planned |
+| Admin unticks the "Purchase order (baca)" group | Integration admin | The client holds no PO scope. Both PO routes answer 403. | planned |
 
-A client with all three PO scopes sees no change from either event, except the `category` value.
+## Runbook: change the PO categories of a live client
 
-## Runbook: remove a PO category from a live client
+After a complete run, QC asks the detail of every PO that it holds open and did not see. This
+includes POs that the ERP already received or cancelled but QC has not closed yet. A detail 404
+closes the PO in QC. More than 3 detail 404s in one run fail the run with `SYNC_GUARD`. Any other
+error, a list 403 included, fails the run. A failed run stores new POs but opens and closes
+nothing (QC `docs/modules/erp/README.md` BR4, BR8, BR17).
 
-QC treats a detail 404 as a closed PO. It fails a sync run when more than 3 detail calls of one
-run answer 404 (QC `docs/modules/erp/README.md` BR4, BR17). A failed run still stores new POs,
-but opens and closes nothing.
+Remove one or two categories (at least one stays ticked):
 
-1. Count the open POs of the category: the ERP Purchase Order list of that category (Fragrance,
-   Import, or Local), status Ordered or Partially Received.
-2. Three or fewer: open **Administrasi → Integrasi API**, open the client, and click **Ubah**.
-   Untick the scope and click **Simpan**. QC closes those POs on its next run.
-3. More than three: agree with the QC team first. Untick the scope only after QC can close
-   those POs without the 404 guard (for example, a later additive `categories` field; H06).
-4. A client must keep at least one scope: the dialog refuses an empty scope list. To stop all
-   access, suspend the client instead.
+1. Ask the QC team how many POs of the removed categories QC still holds open (QC `erp_po` with
+   `ditutup_at` empty and that `kategori`). Do not use the ERP count: QC can hold POs open that the
+   ERP already closed.
+2. Three or fewer in total: open **Administrasi → Integrasi API**, open the client, and click
+   **Ubah**. Untick the categories under **Purchase order (baca)** and click **Simpan**. QC closes
+   those POs on its next run.
+3. More than three: agree with the QC team first on how QC closes them. Do not untick before that.
+4. A QC run fails with `SYNC_GUARD` after the change: tick the categories again and click
+   **Simpan**. The POs return to the list, and the next run passes.
+
+Remove all PO access:
+
+5. Agree with the QC team that QC stops its PO sync first. Then untick **Purchase order (baca)**
+   and click **Simpan**. Without that, every QC run fails on the list 403.
+6. A client keeps at least one scope: the dialog refuses an empty scope list. To stop all
+   access of a client, suspend the client instead.
+
+Change a supplier `source`:
+
+7. Before the change, check whether a live client holds only one of Import and Local. If so,
+   follow steps 1–4 for the POs of that supplier. The QC client holds all three categories at
+   go-live ([README.md#open-questions](README.md#open-questions)), so the change only updates the `category` value it reads.
