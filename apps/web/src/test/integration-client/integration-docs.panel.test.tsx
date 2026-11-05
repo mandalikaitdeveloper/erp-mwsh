@@ -1,0 +1,62 @@
+/** @vitest-environment jsdom */
+import { describe, expect, test } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { IntegrationScopeDTO } from "@erp/shared/integration/scope";
+import { integrationApiDoc } from "@/features/integration-client/integration-docs.openapi";
+
+// jsdom has no ResizeObserver (used by the Radix primitives).
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+
+import { IntegrationDocs } from "@/features/integration-client/components/integration-docs";
+
+const NO_ACCESS = "Client ini belum punya izin";
+
+function renderEndpoints(scopes: IntegrationScopeDTO[]) {
+    render(<IntegrationDocs scopes={scopes} />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Endpoint" }), { button: 0 });
+}
+// The heading row of one endpoint: method, path, the scope pills, and the warning pill.
+const headingOf = (path: string) => {
+    const row = screen.getByText(path, { exact: true }).parentElement;
+    if (!row) throw new Error(`heading for ${path} missing`);
+    return within(row);
+};
+
+describe("integration docs panel with the generated OpenAPI document (plan N4, AC6)", () => {
+    test("the document lists every GET endpoint, the two purchase order endpoints included", () => {
+        expect(integrationApiDoc.endpoints.map((e) => [e.operationId, e.tag, e.itemSchema, e.response])).toEqual([
+            ["listCatalogFinishedGoods", "catalog", "IntegrationFG", "page"],
+            ["listCatalogOutlets", "catalog", "IntegrationOutlet", "page"],
+            ["getOutletStock", "outlet-stock", "IntegrationOutletStockItem", "page"],
+            ["listPurchaseOrders", "purchase-order", "IntegrationPurchaseOrder", "page"],
+            ["getPurchaseOrder", "purchase-order", "IntegrationPurchaseOrder", "object"],
+        ]);
+    });
+
+    test("renders both purchase order endpoints with the three PO scope labels", () => {
+        renderEndpoints([]);
+
+        for (const path of ["/purchase-orders", "/purchase-orders/{po_number}"]) {
+            const heading = headingOf(path);
+            for (const label of ["Purchase order fragrance (baca)", "Purchase order import (baca)", "Purchase order local (baca)"]) {
+                expect(heading.getByText(label)).toBeTruthy();
+            }
+        }
+    });
+
+    test("a client without any PO scope sees the warning on both purchase order endpoints", () => {
+        renderEndpoints(["integration:catalog:read"]);
+
+        expect(headingOf("/purchase-orders").getByText(NO_ACCESS)).toBeTruthy();
+        expect(headingOf("/purchase-orders/{po_number}").getByText(NO_ACCESS)).toBeTruthy();
+        expect(headingOf("/catalog/outlets").queryByText(NO_ACCESS)).toBeNull();
+    });
+
+    test("one PO category scope is enough: neither purchase order endpoint shows the warning", () => {
+        renderEndpoints(["integration:purchase-order:local:read"]);
+
+        expect(headingOf("/purchase-orders").queryByText(NO_ACCESS)).toBeNull();
+        expect(headingOf("/purchase-orders/{po_number}").queryByText(NO_ACCESS)).toBeNull();
+        expect(headingOf("/catalog/outlets").getByText(NO_ACCESS)).toBeTruthy();
+    });
+});

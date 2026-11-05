@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { backendOrigin } from "@/lib/ssr";
-import type { IntegrationScopeDTO } from "@erp/shared/integration/scope";
+import { INTEGRATION_PURCHASE_ORDER_SCOPES, type IntegrationScopeDTO } from "@erp/shared/integration/scope";
 import { INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
 import {
     INTEGRATION_OPENAPI_FILENAME, INTEGRATION_OPENAPI_RAW, integrationApiDoc as doc, sharedParamsOf,
@@ -19,10 +19,12 @@ import {
 import { pill } from "./table/columns";
 
 // OpenAPI hanya memuat security bearer; scope per endpoint diturunkan dari tag operasi.
-const TAG_SCOPE: Record<string, IntegrationScopeDTO> = {
-    catalog: "integration:catalog:read",
-    "outlet-stock": "integration:outlet-stock:read",
-    "stock-document": "integration:stock:write",
+// A tag lists every scope that opens it; one of them is enough (purchase order: one per PO category).
+const TAG_SCOPES: Record<string, readonly IntegrationScopeDTO[]> = {
+    catalog: ["integration:catalog:read"],
+    "outlet-stock": ["integration:outlet-stock:read"],
+    "stock-document": ["integration:stock:write"],
+    "purchase-order": Object.values(INTEGRATION_PURCHASE_ORDER_SCOPES),
 };
 
 const FLOW = ["Frontend POS / Ecommerce", "Backend Anda (menyimpan key)", "ERP"];
@@ -84,14 +86,14 @@ type EndpointHeadingProps = { endpoint: DocEndpoint | DocWriteEndpoint; scopes: 
 
 // Method, path, scope, and a warning when the client lacks the scope; shared by read and write endpoints.
 function EndpointHeading({ endpoint, scopes }: EndpointHeadingProps) {
-    const scope = TAG_SCOPE[endpoint.tag];
-    const granted = scope ? scopes.includes(scope) : true;
+    const accepted = TAG_SCOPES[endpoint.tag] ?? [];
+    const granted = accepted.length === 0 || accepted.some((scope) => scopes.includes(scope));
     const methodTone = endpoint.method === "GET" ? "border-success/25 bg-success/10 text-success" : "border-primary/25 bg-primary/10 text-primary";
     return (
         <div className="flex flex-wrap items-center gap-2">
             <span className={cn(pill, methodTone)}>{endpoint.method}</span>
             <span className="break-all font-mono text-sm font-bold text-foreground">{endpoint.path}</span>
-            {scope && <span className={cn(pill, "border-info/25 bg-info/10 text-info")}>{INTEGRATION_SCOPE_LABELS[scope].label}</span>}
+            {accepted.map((scope) => <span key={scope} className={cn(pill, "border-info/25 bg-info/10 text-info")}>{INTEGRATION_SCOPE_LABELS[scope].label}</span>)}
             {!granted && <span className={cn(pill, "border-warning/25 bg-warning/10 text-warning")}>Client ini belum punya izin</span>}
         </div>
     );
