@@ -44,4 +44,4 @@ Limitations: Tes dan gate tidak dijalankan sesuai instruksi. Hasil verifikasi da
 
 ## Dispositions
 
-- F1 (low): valid. `rm-forecast.work-order.service.test.ts:86-103` creates the FAVOURITE FG and its recipe line but no Forecast row, so the RM need named in the test title does not exist. Disposition: PENDING user decision (fix in a scope-limited round 2, or keep the approval at this commit).
+- F1 (low): valid. `rm-forecast.work-order.service.test.ts:86-103` creates the FAVOURITE FG and its recipe line but no Forecast row, so the RM need named in the test title does not exist. Disposition: accepted (user, 2026-11-05). Fixed test-first in the next commit: the test creates the FG Forecast and asserts the RM need (50) before the 409; a mutation run without FAVOURITE fails it. A scope-limited round 2 checks the fix diff.
