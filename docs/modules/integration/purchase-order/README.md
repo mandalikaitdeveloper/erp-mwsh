@@ -1,6 +1,6 @@
 # Integration — Purchase orders for integration clients
 
-Status: planned ([2026-11-05-integration-purchase-order](../../../plans/2026-11-05-integration-purchase-order.md))
+Status: implemented on branch `feature/integration-purchase-order` (not merged) · Plan: [2026-11-05-integration-purchase-order](../../../plans/2026-11-05-integration-purchase-order.md)
 Owner modules: integration `apps/api/src/modules/integration/purchase-order/`; contract `packages/shared/src/integration/purchase-order/`, `packages/shared/src/integration/scope.ts`; read-only reuse of purchase `apps/api/src/modules/application/purchase/internal/`; web `apps/web/src/features/integration-client/`
 Base path: `/api/integration/v1/purchase-orders` (API key)
 Related: consumer contract v1 in repo `iqc-mandalika`, `docs/integration/erp-purchase-order-api.md` on branch `feature/erp-po-sync` (locked 2026-11-05; this design changes its scope, see [SOP decisions](#sop-decisions)); ERP consumer guide [`docs/integration/README.md`](../../../integration/README.md)
@@ -33,9 +33,9 @@ The QC app (QC Kedatangan) records each arrival against a PO line from the ERP. 
 
 | Actor | Can | Permission key / scope | Scope (S05) | Status |
 |---|---|---|---|---|
-| Integration client (QC app) | List open POs; read one PO by number | `integration:purchase-order:fragrance:read`, `integration:purchase-order:import:read`, `integration:purchase-order:local:read` (any one) | POs of the categories it holds | planned |
-| Integration admin | Tick the "Purchase order (baca)" group and one or more PO categories in the client dialog | `system:integration:manage` (existing) | all clients | planned |
-| Integration admin | Read the scopes and the docs panel of a client | `system:integration:read` (existing) | all clients | planned |
+| Integration client (QC app) | List open POs; read one PO by number | `integration:purchase-order:fragrance:read`, `integration:purchase-order:import:read`, `integration:purchase-order:local:read` (any one) | POs of the categories it holds | implemented |
+| Integration admin | Tick the "Purchase order (baca)" group and one or more PO categories in the client dialog | `system:integration:manage` (existing) | all clients | implemented |
+| Integration admin | Read the scopes and the docs panel of a client | `system:integration:read` (existing) | all clients | implemented |
 
 No new user permission key.
 
@@ -55,18 +55,18 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | The module reads only Purchase and master tables. It reads no `qc_*` table and imports nothing from `modules/application/qc/`. | service | planned |
-| BR2 | Each PO category has one scope. A client reads the POs of every category it holds. A client with none of the three gets 403 `INTEGRATION_FORBIDDEN_SCOPE` on both routes. | route, service | planned |
-| BR3 | The category of a PO comes from its supplier at read time, by the same rule as the user permission keys (`derivePurchaseOrderCategory`). | service | planned |
-| BR4 | The list holds every PO in status `ORDERED` or `PARTIALLY_RECEIVED` that has a `po_number` and a category the client holds. It pages by `slug` ascending with a full-mode cursor. | service | planned |
-| BR5 | The detail finds one PO by `po_number` in any numbered status. An unknown number and a PO outside the client's categories get the same 404 `NOT_FOUND`. | service | planned |
-| BR6 | The response holds no price, amount, currency, exchange rate, payment, charge, approval, or actor field. The shared response schema is strict. | `@erp/shared` | planned |
-| BR7 | Line quantities follow the coverage rule of the ERP PO detail. One set-based query reads the coverage of every line on a page. | service | planned |
-| BR8 | `rm.code` is the line snapshot, else the current RM barcode, else null. | service | planned |
-| BR9 | `slug` is the stable id. `po_number` is the business code and the detail key; it never changes after approval, and a numbered PO is never deleted (L048). | service (existing purchase rules) | planned |
-| BR10 | Contract changes are additive only. A new response field goes only where every deployed client drops unknown keys (H06, L034). | review | planned |
-| BR11 | The client dialog shows the three PO scopes as one group. Ticking the group ticks all three categories. While the group is ticked, at least one category stays ticked: the dialog refuses to save an empty group. Unticking the group removes the three scopes. | form | planned |
-| BR12 | The API accepts any subset of the three PO scopes. A client with none of them has no PO access (BR2); the group rule is a form rule only. | `@erp/shared` (existing scope schema) | planned |
+| BR1 | The module reads only Purchase and master tables. It reads no `qc_*` table and imports nothing from `modules/application/qc/`. | service | implemented |
+| BR2 | Each PO category has one scope. A client reads the POs of every category it holds. A client with none of the three gets 403 `INTEGRATION_FORBIDDEN_SCOPE` on both routes. | route, service | implemented |
+| BR3 | The category of a PO comes from its supplier at read time, by the same rule as the user permission keys (`derivePurchaseOrderCategory`). | service | implemented |
+| BR4 | The list holds every PO in status `ORDERED` or `PARTIALLY_RECEIVED` that has a `po_number` and a category the client holds. It pages by `slug` ascending with a full-mode cursor. | service | implemented |
+| BR5 | The detail finds one PO by `po_number` in any numbered status. An unknown number and a PO outside the client's categories get the same 404 `NOT_FOUND`. | service | implemented |
+| BR6 | The response holds no price, amount, currency, exchange rate, payment, charge, approval, or actor field. The shared response schema is strict. | `@erp/shared` | implemented |
+| BR7 | Line quantities follow the coverage rule of the ERP PO detail. One set-based query reads the coverage of every line on a page. | service | implemented |
+| BR8 | `rm.code` is the line snapshot, else the current RM barcode, else null. | service | implemented |
+| BR9 | `slug` is the stable id. `po_number` is the business code and the detail key; it never changes after approval, and a numbered PO is never deleted (L048). | service (existing purchase rules) | implemented |
+| BR10 | Contract changes are additive only. A new response field goes only where every deployed client drops unknown keys (H06, L034). | review | implemented |
+| BR11 | The client dialog shows the three PO scopes as one group. Ticking the group ticks all three categories. While the group is ticked, at least one category stays ticked: the dialog refuses to save an empty group. Unticking the group removes the three scopes. | form | implemented |
+| BR12 | The API accepts any subset of the three PO scopes. A client with none of them has no PO access (BR2); the group rule is a form rule only. | `@erp/shared` (existing scope schema) | implemented |
 
 ## Acceptance criteria
 
@@ -86,12 +86,12 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | No PO scope | A client with only catalog scopes calls both routes | 403 `INTEGRATION_FORBIDDEN_SCOPE` | BR2 | route test | planned |
-| AB2 | Cross-scope read | A local-only client asks the detail of a fragrance PO number | 404 `NOT_FOUND`, same body as an unknown number; not in the list | S05, BR5 | route test | planned |
-| AB3 | Number sweep | A client walks `PO-YYYYMM-0001` upward on the detail | Only POs of its categories answer; the per-client rate limit bounds the sweep | S15, BR5 | route test (out-of-scope 404) | planned |
-| AB4 | Money leak | A client reads a PO with prices and charges | No money or actor field; the strict schema parses the real response | BR6, H04 | route test | planned |
-| AB5 | Wrong identity | A PASETO user token on the integration route | 401 `INTEGRATION_UNAUTHORIZED` | S20 | route test | planned |
-| AB6 | Cursor tamper | A garbage cursor, an incremental cursor, or `take=101` | 422 `VALIDATION_ERROR` | D10, H03 | route test | planned |
+| AB1 | No PO scope | A client with only catalog scopes calls both routes | 403 `INTEGRATION_FORBIDDEN_SCOPE` | BR2 | route test | implemented |
+| AB2 | Cross-scope read | A local-only client asks the detail of a fragrance PO number | 404 `NOT_FOUND`, same body as an unknown number; not in the list | S05, BR5 | route test | implemented |
+| AB3 | Number sweep | A client walks `PO-YYYYMM-0001` upward on the detail | Only POs of its categories answer; the per-client rate limit bounds the sweep | S15, BR5 | route test (out-of-scope 404) | implemented |
+| AB4 | Money leak | A client reads a PO with prices and charges | No money or actor field; the strict schema parses the real response | BR6, H04 | route test | implemented |
+| AB5 | Wrong identity | A PASETO user token on the integration route | 401 `INTEGRATION_UNAUTHORIZED` | S20 | route test | implemented |
+| AB6 | Cursor tamper | A garbage cursor, an incremental cursor, or `take=101` | 422 `VALIDATION_ERROR` | D10, H03 | route test | implemented |
 
 ## SOP decisions
 
@@ -101,7 +101,7 @@ Out of scope:
 | FD01 | The group state is a form-only field in `integration-client-form.schema.ts`; the wire keeps only `scopes`. | The group is display state. The API needs no parent scope (BR12). |
 | S05 | A PO outside the client's categories gets 404, the same as an unknown number (user decision 2026-11-05). | No existence leak. QC closes a 404 PO, which is right for a PO it may no longer read. A 403 fails every QC run. |
 | H06 | Contract v1 changes only its scope: three scopes replace `integration:purchase-order:read`. The response shape is unchanged. No `categories` field now (user decision 2026-11-05). | The ERP has not built v1 yet. QC code does not name the scope. A field can come later, because QC drops unknown keys. |
-| A02 | The service imports `purchase/internal` coverage and category helpers, as `forecast` and `qc` already do. No copy. | One open-quantity rule across the PO detail, forecast, and integration (BR7). |
+| A02 | The service imports `purchase/internal` coverage and category helpers, as `forecast` and `qc` already do. No copy. The catalog rule A02 has no exception: the user kept this import on 2026-11-06 (CODE review be r1 F1), and a follow-up refactor moves the helpers to `src/lib/`. | One open-quantity rule across the PO detail, forecast, and integration (BR7). |
 | D10 | Cursor pages (`take` 1–100, default 50, keyset on `slug`), not `page` and `take`. | Integration API v1 convention: a change during a run must not shift later pages. |
 | D11 | No delete strategy: the module owns no table. | Read-only projection. |
 

@@ -210,6 +210,14 @@
     {
       "key": "anchor_group_id",
       "value": "1"
+    },
+    {
+      "key": "integration_api_key",
+      "value": ""
+    },
+    {
+      "key": "integration_po_number",
+      "value": "PO-202611-0142"
     }
   ],
   "item": [
@@ -14550,6 +14558,88 @@
             },
             "description": "stock_outlet_codes is the full desired set of outlet codes (0 to 500). Absent keeps the set; removing integration:stock:write ends every outlet. Same errors as Create."
           }
+        }
+      ]
+    },
+    {
+      "name": "Integration API",
+      "description": "Server-to-server Integration API v1. Base path: /api/integration/v1. Send an integration API key, never a user token: set integration_api_key to erp_<prefix>_<secret> locally and never commit it. Contract: docs/integration/openapi.v1.json.",
+      "item": [
+        {
+          "name": "Purchase Order",
+          "description": "Read-only purchase orders. Any one of integration:purchase-order:fragrance:read, :import:read, or :local:read opens both routes; the client reads only the PO categories it holds. A PO outside them answers 404, the same as an unknown number.",
+          "item": [
+            {
+              "name": "List open POs",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{integration_api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/integration/v1/purchase-orders?take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "integration",
+                    "v1",
+                    "purchase-orders"
+                  ],
+                  "query": [
+                    {
+                      "key": "take",
+                      "value": "50"
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Open POs (ORDERED, PARTIALLY_RECEIVED) with a PO number, ordered by slug. take 1-100, default 50. Follow next_cursor until it is null."
+              }
+            },
+            {
+              "name": "Detail by PO number",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{integration_api_key}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/integration/v1/purchase-orders/:po_number",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "integration",
+                    "v1",
+                    "purchase-orders",
+                    ":po_number"
+                  ],
+                  "variable": [
+                    {
+                      "key": "po_number",
+                      "value": "{{integration_po_number}}"
+                    }
+                  ]
+                },
+                "description": "One numbered PO in any status (ORDERED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED). Use it for a PO that left the list."
+              }
+            }
+          ]
         }
       ]
     }

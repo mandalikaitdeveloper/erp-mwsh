@@ -31,8 +31,8 @@ sequenceDiagram
 
 | Step | Rule | Status |
 |---|---|---|
-| Category of a PO | `derivePurchaseOrderCategory` on the supplier; filter with `supplierCategoryWhere` ([README.md#business-rules](README.md#business-rules) BR3) | planned |
-| Line quantities | `supplierCoverageCtes` + `deriveSupplierCoverage`, set-based per page (BR7) | planned |
+| Category of a PO | `derivePurchaseOrderCategory` on the supplier; filter with `supplierCategoryWhere` ([README.md#business-rules](README.md#business-rules) BR3) | implemented |
+| Line quantities | `supplierCoverageCtes` + `deriveSupplierCoverage`, set-based per page (BR7) | implemented |
 
 ## Category changes
 
@@ -43,18 +43,18 @@ Admin changes on a client:
 
 | Event | Effect | Status |
 |---|---|---|
-| Untick one or two categories under "Purchase order (baca)" | Every PO of those categories leaves the list, and its detail gets 404. | planned |
-| Untick the "Purchase order (baca)" group | The client holds no PO scope. Both PO routes answer 403. | planned |
+| Untick one or two categories under "Purchase order (baca)" | Every PO of those categories leaves the list, and its detail gets 404. | implemented |
+| Untick the "Purchase order (baca)" group | The client holds no PO scope. Both PO routes answer 403. | implemented |
 
 Supplier `source` changes from category A to category B (`LOCAL` ↔ `IMPORT`), by a supplier
 admin in the `suppliers` module. Every PO of that supplier moves from A to B:
 
 | The client holds | Effect on the POs of that supplier | Status |
 |---|---|---|
-| A and B | Only the `category` value changes. | planned |
-| A, not B | They leave the list, and their detail gets 404. | planned |
-| B, not A | They enter the list, and their detail answers 200. | planned |
-| Neither A nor B | No change: the client never read them. | planned |
+| A and B | Only the `category` value changes. | implemented |
+| A, not B | They leave the list, and their detail gets 404. | implemented |
+| B, not A | They enter the list, and their detail answers 200. | implemented |
+| Neither A nor B | No change: the client never read them. | implemented |
 
 ## Runbooks for a live client
 
