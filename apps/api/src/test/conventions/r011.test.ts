@@ -114,6 +114,22 @@ test("R011: follows a TransactionClient type imported under another name", () =>
     expect(r011.check(p).map((item) => item.line)).toEqual([5]);
 });
 
+test("R011: ignores a TransactionClient type that is not Prisma's, and an unresolved one", () => {
+    const p = project({
+        "/src/lib/ledger-db.ts": "export type TransactionClient = { commit(): Promise<void> };\n",
+        [SERVICE]:
+            HEADER +
+            'import type { TransactionClient } from "../../../lib/ledger-db.js";\n' +
+            "const post = async (id: string, db?: TransactionClient) => db?.commit();\n" +
+            "const sync = async (id: string, db?: Unknown.TransactionClient) => id;\n" +
+            "export const run = () => prisma.$transaction(async (tx) => {\n" +
+            "  await post('a');\n" +
+            "  await sync('b');\n" +
+            "});\n",
+    });
+    expect(r011.check(p)).toEqual([]);
+});
+
 test("R011: ignores a client whose name only starts with prisma", () => {
     const p = project({
         [SERVICE]:

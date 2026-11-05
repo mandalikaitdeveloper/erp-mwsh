@@ -13,7 +13,8 @@ import {
     violation,
 } from "./_shared.js";
 
-const TRANSACTION_CLIENT_TYPE = /\bTransactionClient\b/;
+// Files that may declare Prisma's `TransactionClient`: the generated client and `src/config/`.
+const PRISMA_TYPE_SOURCE = /\/(?:\.prisma\/client|@prisma\/client)\/|\/config\/prisma[^/]*\.ts$/;
 const MAX_ALIAS_DEPTH = 5;
 
 // The declaring symbol of a name, through an import alias when needed.
@@ -22,8 +23,9 @@ const resolvedSymbol = (node: Node | undefined): MorphSymbol | undefined => {
     return symbol?.isAlias() ? (symbol.getAliasedSymbol() ?? symbol) : symbol;
 };
 
-// `Prisma.TransactionClient` by its resolved symbol (also when imported under another name), a
-// union that holds it, or a type alias of either (`type Tx = …`). An unresolved name falls back to its text.
+// Prisma's `TransactionClient` by its resolved symbol and declaring file (also when imported under
+// another name), a union that holds it, or a type alias of either (`type Tx = …`). An unresolved
+// name or another library's `TransactionClient` does not match.
 const isTransactionClientType = (typeNode: TypeNode | undefined, depth = 0): boolean => {
     if (typeNode === undefined || depth > MAX_ALIAS_DEPTH) return false;
     if (Node.isUnionTypeNode(typeNode)) {
@@ -31,10 +33,10 @@ const isTransactionClientType = (typeNode: TypeNode | undefined, depth = 0): boo
     }
     if (!Node.isTypeReference(typeNode)) return false;
     const symbol = resolvedSymbol(typeNode.getTypeName());
-    if (symbol === undefined) return TRANSACTION_CLIENT_TYPE.test(typeNode.getTypeName().getText());
-    if (symbol.getName() === "TransactionClient") return true;
-    return symbol.getDeclarations().some(
-        (decl) => Node.isTypeAliasDeclaration(decl) && isTransactionClientType(decl.getTypeNode(), depth + 1),
+    return (symbol?.getDeclarations() ?? []).some((decl) =>
+        symbol?.getName() === "TransactionClient"
+            ? PRISMA_TYPE_SOURCE.test(decl.getSourceFile().getFilePath())
+            : Node.isTypeAliasDeclaration(decl) && isTransactionClientType(decl.getTypeNode(), depth + 1),
     );
 };
 
