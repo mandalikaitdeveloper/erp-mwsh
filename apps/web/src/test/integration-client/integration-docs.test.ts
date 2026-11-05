@@ -8,7 +8,8 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
     test("lists the catalog and outlet stock endpoints under the documented server path and bearer format", () => {
         expect(integrationApiDoc.serverPath).toBe("/api/integration/v1");
         expect(integrationApiDoc.bearerFormat).toBe("erp_<prefix>_<secret>");
-        expect(integrationApiDoc.endpoints.map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
+        // The purchase order endpoints have their own test in integration-docs.panel.test.tsx (plan N4).
+        expect(integrationApiDoc.endpoints.filter((e) => e.tag !== "purchase-order").map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
             ["GET", "/catalog/finished-goods", "listCatalogFinishedGoods", "catalog", "IntegrationFG"],
             ["GET", "/catalog/outlets", "listCatalogOutlets", "catalog", "IntegrationOutlet"],
             ["GET", "/outlets/{code}/stock", "getOutletStock", "outlet-stock", "IntegrationOutletStockItem"],
@@ -64,6 +65,41 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
         expect(parsed.writeEndpoints).toEqual([
             { method: "POST", path: "/stock-documents", operationId: "postStockDocument", summary: "Kirim dokumen stok", tag: "stock-document" },
         ]);
+    });
+
+    test("a detail GET whose 200 data is one object parses with its schema name; pages stay pages", () => {
+        const raw = JSON.parse(INTEGRATION_OPENAPI_RAW) as { paths: Record<string, unknown> };
+        raw.paths["/purchase-orders/{po_number}"] = {
+            get: {
+                operationId: "getPurchaseOrder", summary: "Detail purchase order", tags: ["purchase-order"],
+                parameters: [{ name: "po_number", in: "path", required: true, schema: { type: "string", minLength: 1, maxLength: 20 } }],
+                responses: {
+                    "200": { description: "OK", content: { "application/json": { schema: {
+                        type: "object", properties: { status: { type: "string" }, data: { $ref: "#/components/schemas/IntegrationFG" } },
+                    } } } },
+                    "404": { description: "Tidak ditemukan" },
+                },
+            },
+        };
+
+        const parsed = parseIntegrationOpenApi(JSON.stringify(raw));
+        const detail = parsed.endpoints.find((e) => e.operationId === "getPurchaseOrder");
+
+        expect(detail).toMatchObject({ method: "GET", path: "/purchase-orders/{po_number}", tag: "purchase-order", itemSchema: "IntegrationFG", response: "object", envelopeFields: [] });
+        expect(detail?.params).toEqual([{ name: "po_number", in: "path", type: "string", required: true, description: undefined, constraints: "min 1 karakter · maks 20 karakter" }]);
+        expect(parsed.endpoints.filter((e) => e.operationId !== "getPurchaseOrder").every((e) => e.response === "page")).toBe(true);
+    });
+
+    test("a GET whose 200 data is neither a page nor an object reference is rejected", () => {
+        const raw = JSON.parse(INTEGRATION_OPENAPI_RAW) as { paths: Record<string, unknown> };
+        raw.paths["/odd"] = {
+            get: {
+                operationId: "getOdd", summary: "Odd", tags: ["odd"], parameters: [],
+                responses: { "200": { description: "OK", content: { "application/json": { schema: { type: "object", properties: { data: { type: "string" } } } } } } },
+            },
+        };
+
+        expect(() => parseIntegrationOpenApi(JSON.stringify(raw))).toThrow(/getOdd/);
     });
 
     test("a path without get or post is rejected", () => {
@@ -122,6 +158,14 @@ describe("readable docs copy stays in sync with the OpenAPI document", () => {
                 expect(ERROR_GUIDE.some((row) => row.statuses.includes(status)), status).toBe(true);
             }
         }
+    });
+
+    test("the purchase order endpoints have their copy before the backend documents them (plan N4)", async () => {
+        const { ENDPOINT_PURPOSE, ERROR_GUIDE, PARAM_HINTS } = await import("@/features/integration-client/integration-docs.content");
+        expect(ENDPOINT_PURPOSE.listPurchaseOrders).toBeTruthy();
+        expect(ENDPOINT_PURPOSE.getPurchaseOrder).toBeTruthy();
+        expect(PARAM_HINTS.po_number).toBeTruthy();
+        expect(ERROR_GUIDE.find((row) => row.statuses.includes("404"))?.meaning).toMatch(/nomor PO/);
     });
 
     test("every item schema has a short plain-language purpose for its endpoint", async () => {

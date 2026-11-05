@@ -75,9 +75,11 @@ const DocumentSchema = z.object({
 export type DocField = { name: string; type: string; required: boolean; description?: string; enumValues?: string[] };
 export type DocParam = { name: string; in: "query" | "path"; type: string; required: boolean; description?: string; constraints: string };
 export type DocResponse = { status: string; description: string };
+// page = { items, next_cursor, server_time }; object = one record in data (a detail such as one purchase order).
+export type DocResponseKind = "page" | "object";
 export type DocEndpoint = {
     method: "GET"; path: string; operationId: string; summary: string; tag: string;
-    params: DocParam[]; itemSchema: string; envelopeFields: DocField[]; responses: DocResponse[];
+    params: DocParam[]; itemSchema: string; response: DocResponseKind; envelopeFields: DocField[]; responses: DocResponse[];
 };
 export type DocWriteEndpoint = { method: "POST"; path: string; operationId: string; summary: string; tag: string };
 export type IntegrationApiDoc = {
@@ -112,17 +114,22 @@ const fieldsOf = (node: JsonSchemaNode): DocField[] =>
         enumValues: prop.enum,
     }));
 
-// Halaman 200 = { status, data: { items: [$ref], next_cursor, server_time } }.
-const itemSchemaOf = (operation: z.infer<typeof OperationSchema>): string => {
-    const ref = operation.responses["200"]?.content?.["application/json"].schema.properties?.data?.properties?.items?.items?.$ref;
-    if (!ref) throw new Error(`OpenAPI: ${operation.operationId} tidak punya schema item pada response 200`);
-    return refName(ref);
+const dataOf = (operation: z.infer<typeof OperationSchema>): JsonSchemaNode | undefined =>
+    operation.responses["200"]?.content?.["application/json"].schema.properties?.data;
+
+// Halaman 200 = { status, data: { items: [$ref], next_cursor, server_time } }; detail 200 = { status, data: $ref }.
+const itemSchemaOf = (operation: z.infer<typeof OperationSchema>): { itemSchema: string; response: DocResponseKind } => {
+    const data = dataOf(operation);
+    const pageRef = data?.properties?.items?.items?.$ref;
+    if (pageRef) return { itemSchema: refName(pageRef), response: "page" };
+    if (data?.$ref) return { itemSchema: refName(data.$ref), response: "object" };
+    throw new Error(`OpenAPI: ${operation.operationId} tidak punya schema item pada response 200`);
 };
 
 // Field data selain halaman standar; katalog tidak punya, stok outlet punya outlet dan last_updated_at.
 const PAGE_FIELDS = new Set(["items", "next_cursor", "server_time"]);
 const envelopeFieldsOf = (operation: z.infer<typeof OperationSchema>): DocField[] => {
-    const data = operation.responses["200"]?.content?.["application/json"].schema.properties?.data;
+    const data = dataOf(operation);
     return data ? fieldsOf(data).filter((field) => !PAGE_FIELDS.has(field.name)) : [];
 };
 
@@ -144,7 +151,7 @@ export const parseIntegrationOpenApi = (raw: string): IntegrationApiDoc => {
                 name: param.name, in: param.in, type: typeLabel(param.schema), required: param.required,
                 description: param.description, constraints: constraintsOf(param.schema),
             })),
-            itemSchema: itemSchemaOf(get),
+            ...itemSchemaOf(get),
             envelopeFields: envelopeFieldsOf(get),
             responses: Object.entries(get.responses).map(([status, response]) => ({ status, description: response.description })),
         }] : [])),
