@@ -36,43 +36,68 @@ sequenceDiagram
 
 ## Category changes
 
-A PO has no stored category. Two events change what a client reads:
+A PO has no stored category. A change of the client's PO scopes, or of a supplier `source`, changes
+what a client reads.
 
-| Event | Who | Effect | Status |
-|---|---|---|---|
-| Supplier `source` changes `LOCAL` ↔ `IMPORT` | Supplier admin (`suppliers` module) | Every PO of that supplier moves to the other category. A client that holds only one of Import and Local loses those POs: they leave its list, and their detail gets 404. A client that holds both sees only the new `category` value. | planned |
-| Admin unticks one or two PO categories on a client | Integration admin | Every PO of those categories leaves the list, and its detail gets 404. | planned |
-| Admin unticks the "Purchase order (baca)" group | Integration admin | The client holds no PO scope. Both PO routes answer 403. | planned |
+Admin changes on a client:
 
-## Runbook: change the PO categories of a live client
+| Event | Effect | Status |
+|---|---|---|
+| Untick one or two categories under "Purchase order (baca)" | Every PO of those categories leaves the list, and its detail gets 404. | planned |
+| Untick the "Purchase order (baca)" group | The client holds no PO scope. Both PO routes answer 403. | planned |
 
-After a complete run, QC asks the detail of every PO that it holds open and did not see. This
-includes POs that the ERP already received or cancelled but QC has not closed yet. A detail 404
-closes the PO in QC. More than 3 detail 404s in one run fail the run with `SYNC_GUARD`. Any other
-error, a list 403 included, fails the run. A failed run stores new POs but opens and closes
-nothing (QC `docs/modules/erp/README.md` BR4, BR8, BR17).
+Supplier `source` changes from category A to category B (`LOCAL` ↔ `IMPORT`), by a supplier
+admin in the `suppliers` module. Every PO of that supplier moves from A to B:
 
-Remove one or two categories (at least one stays ticked):
+| The client holds | Effect on the POs of that supplier | Status |
+|---|---|---|
+| A and B | Only the `category` value changes. | planned |
+| A, not B | They leave the list, and their detail gets 404. | planned |
+| B, not A | They enter the list, and their detail answers 200. | planned |
+| Neither A nor B | No change: the client never read them. | planned |
 
-1. Ask the QC team how many POs of the removed categories QC still holds open (QC `erp_po` with
-   `ditutup_at` empty and that `kategori`). Do not use the ERP count: QC can hold POs open that the
-   ERP already closed.
-2. Three or fewer in total: open **Administrasi → Integrasi API**, open the client, and click
-   **Ubah**. Untick the categories under **Purchase order (baca)** and click **Simpan**. QC closes
-   those POs on its next run.
-3. More than three: agree with the QC team first on how QC closes them. Do not untick before that.
-4. A QC run fails with `SYNC_GUARD` after the change: tick the categories again and click
-   **Simpan**. The POs return to the list, and the next run passes.
+## Runbooks for a live client
 
-Remove all PO access:
+How QC reacts (QC `docs/modules/erp/README.md` BR4, BR8, BR17): after a complete run, QC asks the
+detail of every PO that it holds open and did not see. This includes POs that the ERP already
+closed and POs whose category changed since QC stored them. QC updates its stored `kategori` only
+when a PO appears on a list page. A detail 404 closes the PO in QC. More than 3 detail 404s in one
+run fail the run with `SYNC_GUARD`. Any other error, a list 403 included, fails the run. A failed
+run stores new POs but opens and closes nothing.
 
-5. Agree with the QC team that QC stops its PO sync first. Then untick **Purchase order (baca)**
-   and click **Simpan**. Without that, every QC run fails on the list 403.
-6. A client keeps at least one scope: the dialog refuses an empty scope list. To stop all
-   access of a client, suspend the client instead.
+Every runbook ends with the same check: the QC team confirms that the next QC run passes.
 
-Change a supplier `source`:
+### Remove one or two PO categories
 
-7. Before the change, check whether a live client holds only one of Import and Local. If so,
-   follow steps 1–4 for the POs of that supplier. The QC client holds all three categories at
-   go-live ([README.md#open-questions](README.md#open-questions)), so the change only updates the `category` value it reads.
+At least one category stays ticked; the dialog refuses an empty group
+([README.md#business-rules](README.md#business-rules) BR11).
+
+1. The QC team runs a PO sync and confirms that it passes. QC then holds the current ERP category
+   of every PO it holds open.
+2. The QC team counts the POs of the removed categories that QC holds open, in its own copy.
+   Do not use the ERP count.
+3. More than three in total: stop. Agree with the QC team on how QC closes them first.
+4. Three or fewer: open **Administrasi → Integrasi API**, open the client, and click **Ubah**.
+   Untick the categories under **Purchase order (baca)** and click **Simpan**.
+5. Check: the next QC run passes and closes those POs. It fails with `SYNC_GUARD`: tick the same
+   categories again and click **Simpan**. The POs return to the list, and the next run passes.
+
+### Remove all PO access
+
+6. The QC team stops its PO sync first. Without that, every QC run fails on the list 403.
+7. The client must keep another scope, because the dialog refuses an empty scope list. Untick
+   **Purchase order (baca)** and click **Simpan**. A client with no other scope: suspend the client
+   instead.
+
+### Change a supplier `source`
+
+8. Before the change, list the live clients that hold exactly one of Import and Local. A client
+   that holds A and B, or neither, needs no action. The QC client holds all three categories at
+   go-live ([README.md#open-questions](README.md#open-questions)).
+9. A client that holds B, not A: the POs of the supplier enter its list. Tell its team; no other
+   action.
+10. A client that holds A, not B: its team counts the POs of that supplier that it holds open,
+    after a passing sync (steps 1–2). More than three: stop and agree with that team first.
+11. Change the `source`. Check: the next run of each client from step 10 passes. It fails with
+    `SYNC_GUARD`: either change the `source` back, or tick category B on that client and click
+    **Simpan**. The integration admin and the supplier admin choose one.
