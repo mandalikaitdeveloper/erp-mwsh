@@ -88,7 +88,7 @@ vi.mock("@/features/inventory/rm/components/form/edit", () => ({ EditRMBody: () 
 vi.mock("@/features/inventory/rm/sheet/use.sheet", () => ({ useRMSheetSync: () => ({ resyncOne: { mutate: vi.fn() }, disabled: false }) }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({ useUnitSelector: () => ({ options: [] }) }));
 vi.mock("@/features/master/rm-category/use.rm-category", () => ({ useRMCategorySelector: () => ({ options: [] }) }));
-vi.mock("@/features/suppliers/use.supplier", async (importOriginal) => ({ ...await importOriginal<typeof import("@/features/suppliers/use.supplier")>(), useSupplierQuery: () => ({ data: [] }) }));
+vi.mock("@/features/suppliers/use.supplier-options", () => ({ useReadableSupplierOptions: () => ({ suppliers: [], isLoading: false, isError: false }) }));
 vi.mock("@/features/inventory/rm/use.rm", async (importOriginal) => ({
     ...await importOriginal<typeof import("@/features/inventory/rm/use.rm")>(),
     useActionRMReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
