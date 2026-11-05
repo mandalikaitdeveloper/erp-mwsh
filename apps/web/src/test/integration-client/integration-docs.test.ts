@@ -160,6 +160,19 @@ describe("readable docs copy stays in sync with the OpenAPI document", () => {
         }
     });
 
+    test("the take example is valid for every endpoint that takes take (code review fe r1 F1)", async () => {
+        const { PARAM_HINTS } = await import("@/features/integration-client/integration-docs.content");
+        const example = Number(PARAM_HINTS.take?.example.replace("take=", ""));
+        const limited = integrationApiDoc.endpoints.filter((endpoint) => endpoint.params.some((param) => param.name === "take"));
+
+        expect(limited.map((endpoint) => endpoint.operationId)).toContain("listPurchaseOrders");
+        for (const endpoint of limited) {
+            const take = endpoint.params.find((param) => param.name === "take");
+            const maximum = Number(/maks (\d+)/.exec(take?.constraints ?? "")?.[1]);
+            expect(example, endpoint.operationId).toBeLessThanOrEqual(maximum);
+        }
+    });
+
     test("the purchase order endpoints have their copy before the backend documents them (plan N4)", async () => {
         const { ENDPOINT_PURPOSE, ERROR_GUIDE, PARAM_HINTS } = await import("@/features/integration-client/integration-docs.content");
         expect(ENDPOINT_PURPOSE.listPurchaseOrders).toBeTruthy();

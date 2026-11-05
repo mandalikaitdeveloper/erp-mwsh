@@ -12,12 +12,12 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { handleApiFormError } from "@/lib/utils/error";
 import { INTEGRATION_PURCHASE_ORDER_SCOPES, INTEGRATION_SCOPES, type IntegrationScopeDTO } from "@erp/shared/integration/scope";
 import type { ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
-import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import { PurchaseOrderCategory } from "@erp/shared/enums";
 import {
     IntegrationClientFormSchema, formErrorMessage, stockOutletErrorMessage, toIntegrationClientFormValues, toIntegrationClientRequest,
     withPurchaseOrderGroup, type IntegrationClientFormValues,
 } from "../integration-client-form.schema";
-import { INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
+import { INTEGRATION_SCOPE_LABELS, PURCHASE_ORDER_CATEGORY_LABELS } from "../integration-client.labels";
 import { useFormIntegrationClient } from "../use.integration-client";
 import { StockOutletPicker } from "./stock-outlet-picker";
 
@@ -30,8 +30,6 @@ interface Props {
 const STOCK_WRITE_SCOPE = "integration:stock:write";
 const PURCHASE_ORDER_SCOPES: readonly IntegrationScopeDTO[] = Object.values(INTEGRATION_PURCHASE_ORDER_SCOPES);
 const FLAT_SCOPES = INTEGRATION_SCOPES.filter((scope) => !PURCHASE_ORDER_SCOPES.includes(scope));
-// Sub check boxes of the "Purchase order (baca)" group: the Purchase Order menu names (ui.md → Scope labels).
-const PURCHASE_ORDER_CATEGORY_LABELS: Record<PurchaseOrderCategoryDTO, string> = { FRAGRANCE: "Fragrance", IMPORT: "Import", LOCAL: "Local" };
 
 export function IntegrationClientFormDialog({ client, open, onOpenChange }: Props) {
     const isEdit = client !== null;

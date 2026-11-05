@@ -27,6 +27,23 @@ test("scopes must be non-empty, known, and unique", () => {
   expect(RequestIntegrationClientSchema.safeParse({ ...validClient, scopes: ["integration:catalog:read", "integration:catalog:read"] }).success).toBe(false);
 });
 
+test("BR12: create and update accept any subset of the PO category scopes and drop a form-only group field", () => {
+  const update = RequestIntegrationClientSchema.omit({ code: true }).partial();
+  const subsets = [
+    ["integration:purchase-order:local:read"],
+    ["integration:purchase-order:fragrance:read", "integration:purchase-order:import:read"],
+    ["integration:purchase-order:fragrance:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read"],
+    ["integration:catalog:read"],
+  ];
+  for (const scopes of subsets) {
+    expect(RequestIntegrationClientSchema.safeParse({ ...validClient, scopes }).success, scopes.join(",")).toBe(true);
+    expect(update.safeParse({ scopes }).success, scopes.join(",")).toBe(true);
+  }
+  const withGroup = { ...validClient, scopes: ["integration:purchase-order:local:read"], purchase_order_enabled: true };
+  expect(RequestIntegrationClientSchema.parse(withGroup)).not.toHaveProperty("purchase_order_enabled");
+  expect(RequestIntegrationClientSchema.safeParse({ ...validClient, scopes: ["integration:purchase-order:read"] }).success).toBe(false);
+});
+
 test("update body is the partial request without code", () => {
   const update = RequestIntegrationClientSchema.omit({ code: true }).partial();
   expect(update.safeParse({ name: "POS Baru" }).success).toBe(true);

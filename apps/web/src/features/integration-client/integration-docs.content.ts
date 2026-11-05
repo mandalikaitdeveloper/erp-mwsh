@@ -11,7 +11,7 @@ export const ENDPOINT_PURPOSE: Record<string, string> = {
 };
 
 export const PARAM_HINTS: Record<string, { use: string; example: string }> = {
-    take: { use: "Jumlah record per halaman.", example: "take=500" },
+    take: { use: "Jumlah record per halaman. Batas maksimum berbeda per endpoint; lihat kolom batasan.", example: "take=50" },
     cursor: { use: "Ambil halaman berikutnya. Isi dengan next_cursor dari response sebelumnya.", example: "cursor=JTdC..." },
     updated_since: { use: "Ambil record yang berubah sejak waktu ini saja (incremental sync).", example: "updated_since=2026-10-01T00:00:00Z" },
     codes: { use: "Ambil kode tertentu saja, dipisah koma.", example: "codes=FG-001,FG-002" },
