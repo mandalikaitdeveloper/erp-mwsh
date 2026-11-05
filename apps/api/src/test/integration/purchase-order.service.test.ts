@@ -124,7 +124,14 @@ describe("list", () => {
         const first = await service.list(QueryIntegrationPurchaseOrderSchema.parse({ take: "2" }), LOCAL_ONLY);
         const closed = first.items[0]!;
         await prisma.purchaseOrder.update({ where: { slug: closed.slug }, data: { status: "RECEIVED" } });
-        const rest = await listAll(LOCAL_ONLY, 2).then((items) => items.filter((item) => item.slug > first.items.at(-1)!.slug));
+        // Continue from page 1's own cursor, as a client does.
+        const rest: typeof first.items = [];
+        let cursor = first.next_cursor;
+        while (cursor) {
+            const page = await service.list(QueryIntegrationPurchaseOrderSchema.parse({ take: "2", cursor }), LOCAL_ONLY);
+            rest.push(...page.items);
+            cursor = page.next_cursor;
+        }
 
         expect(mine([...first.items, ...rest])).toEqual(baseline);
     });

@@ -43,8 +43,15 @@ for (const [param, lookup] of Object.entries(LOOKUPS)) {
         console.log(`[FAIL] lookup ${lookup.label} → HTTP ${res.status}`);
         failed = true;
         lookups.set(param, { kind: "failed" });
+    } else if (items.length === 0) {
+        lookups.set(param, { kind: "empty" });
+    } else if (typeof value === "string" && value.length > 0) {
+        lookups.set(param, { kind: "value", value });
     } else {
-        lookups.set(param, typeof value === "string" ? { kind: "value", value } : { kind: "empty" });
+        // A non-empty list whose first record has no usable identifier is a contract failure, not a skip.
+        console.log(`[FAIL] lookup ${lookup.label} → record pertama tanpa ${lookup.field}`);
+        failed = true;
+        lookups.set(param, { kind: "failed" });
     }
 }
 

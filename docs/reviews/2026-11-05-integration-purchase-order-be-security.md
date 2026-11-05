@@ -41,7 +41,7 @@ None.
 | BR6 no money or actor field, strict | `purchase-order.schema.test.ts` → "rejects money and actor fields"; routes → AB4 |
 | BR7 coverage equals the PO detail, set-based | service → AC4 against `poService.detail`; N3 one query per page |
 | BR8 `rm.code` fallback | service → "rm.code falls back…" |
-| BR9 slug and `po_number` identity | service → "maps the header…" (detail by number, slug returned) |
+| BR9 slug and `po_number` identity | Purchase rules this feature relies on: `apps/api/src/test/purchase/po/po.approval.test.ts:182`, `:195`, `:214` (the number is issued only on approval and never burned); `apps/api/src/test/purchase/po/po.service.test.ts:2031` (a non-draft PO cannot be deleted); the PO slug is written only at creation (`purchase/po/po.service.ts:1486`, no `purchaseOrder.update` writes `slug`). This feature: service → "maps the header…" (detail by number returns the same slug); code review be r1 F4 |
 | BR10 additive only | strict shared schemas and their tests |
 | BR12 any subset of PO scopes | `scope.test.ts` → "PO categories of a client follow its scopes"; routes → AC2 (local only) |
 
