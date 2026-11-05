@@ -80,8 +80,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo` (`docs/team.md`)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `n/a` (inline, no track worktrees)
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (this worktree has no `apps/api/.env` or `.env.test` yet; `feature-execute` §2 sets its own databases and `REDIS_DB`)
+- Base commit: `30541e92`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): one inline checkout — dev `flamboyan_ipo` with `REDIS_DB=12`, test `flamboyan_ipo_test` with `REDIS_DB=13`, API port 3000, Vite port 3001 (2026-11-05)
 
 ## Ledger
 
