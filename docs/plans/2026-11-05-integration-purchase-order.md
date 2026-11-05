@@ -50,6 +50,8 @@ Notes (only decisions a skill template cannot show):
   before T5 commits the new file. T5 uses tag `purchase-order` and operation IDs
   `listPurchaseOrders` and `getPurchaseOrder`; T9 maps that tag to the three scopes.
 - N5: one `NotFoundError` message for an unknown and an out-of-scope `po_number` (S05).
+- N7: code review fixes (fe r1 F2, F3) touch `packages/shared/src/integration/client/client.schema.test.ts` and
+  `integration-client.labels.ts`; the inline session owns both tracks, and the wire contract does not change.
 - N6: smoke script (`integration-smoke.ts:38-45` assumes a page and sends `take=500`): take each
   path's `take` from its OpenAPI maximum; get `{po_number}` from the first PO of the list; `[SKIP]`
   only when that list answers 200 and is empty, `[FAIL]` and exit 1 for any other lookup result;
@@ -103,3 +105,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | security | be, fe | `claude:claude-opus-5-5` | `e9b86bf2` → `e7d5179f` | `backend-security-review`, `frontend-security-review`; `bun run check:security` | 0 | `docs/reviews/2026-11-05-integration-purchase-order-be-security.md`, `-fe-security.md`: no findings; check:security PASS (45 changed files, 2 scopes) |
 | browser | fe | `claude:claude-opus-5-5` | `fd0070bd` | built-in browser; API `:3110` and web `:3111` of this worktree on `flamboyan_ipo` (seeded), seeded local developer account | 0 | B1 list shows the PO scope pills; B2 Tambah Client: unticked group, no sub boxes; B3 ticking the group ticks Fragrance, Import, Local; B4 empty group → "Pilih minimal 1 jenis PO", no request; B5 Ubah smoke_fragrance: group with Fragrance only; B6 docs panel: three PO labels, no warning; B7 smoke_nopo: warning on both PO endpoints; B8 375 px: sub boxes in one row, no horizontal overflow. Nothing saved. Note: "Lihat field response" lists the PO top-level fields only; line fields are in the OpenAPI file |
 | code-review be r1 | be | `codex:gpt-6.1-sol` | `fd0070bd` | `codex exec -s read-only`, effort medium | 0 | REVISE: F1 A02 (pending the user), F2 keyset cursor test, F3 smoke null identifier, F4 BR9 evidence — `docs/reviews/2026-11-05-integration-purchase-order-code-be-r1.md` |
+| code-review be r1 fixes | be | `claude:claude-opus-5-5` | `b4e5a093` → `7aa47d4a` | `test purchase-order.service.test.ts` 13 pass (keyset `gte` mutation fails it); smoke script compiles; evidence BR9 updated | 0 | F1 kept by the user's decision (follow-up session); F2–F4 fixed; no lesson |
+| code-review fe r1 | fe | `codex:gpt-6.1-sol` | `b4e5a093` | `codex exec -s read-only`, effort medium | 0 | REVISE: F1 take example, F2 BR12 contract test, F3 FU07 labels — `docs/reviews/2026-11-05-integration-purchase-order-code-fe-r1.md` |
+| code-review fe r1 fixes | fe | `claude:claude-opus-5-5` | `7aa47d4a` → `a01d762f` | web `test:logic` 46 pass (take test red → green), `test:ui` 16 pass; shared `bun test src/integration/client` 11 pass (group-field mutation fails 3); shared gate 1033 pass; web `tsc` | 0 | no lesson |

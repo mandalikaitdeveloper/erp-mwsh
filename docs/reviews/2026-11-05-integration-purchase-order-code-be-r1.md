@@ -76,7 +76,7 @@ Limitations: Tes dan gate tidak dijalankan sesuai instruksi; hasil eksekusi bera
 
 | Finding | Disposition | Evidence | Change |
 |---|---|---|---|
-| F1 (medium, A02) | Pending the user's decision | The import is the approved SOP A02 decision (module README → SOP decisions; DESIGN r1–r4 and PLAN r1–r3 approved). The catalog rule A02 has no written exception; precedents `qc/incoming/incoming.service.ts:14`, `forecast/rm/internal/rm-open-po.shared.ts:2`. | — |
-| F2 (medium) | Accepted | `purchase-order.service.test.ts:127` restarts the walk instead of following `first.next_cursor`. | Test continues from `first.next_cursor` after the close. |
-| F3 (low) | Accepted | `integration-smoke.ts:47` treats a non-string first value as empty. | `[SKIP]` only for 200 with no items; an invalid first identifier is `[FAIL]`, exit 1. |
-| F4 (low) | Accepted | BR9 cites a test that does not prove the identity rules. | Security evidence maps BR9 to the Purchase tests that prove them. |
+| F1 (medium, A02) | Rejected for this branch by the user's decision (2026-11-06): keep the approved SOP A02 and move the shared Purchase helpers to `src/lib/` in a follow-up session | The import is the approved SOP A02 decision (module README → SOP decisions; DESIGN r1–r4 and PLAN r1–r3 approved). The catalog rule A02 has no written exception; precedents `qc/incoming/incoming.service.ts:14`, `forecast/rm/internal/rm-open-po.shared.ts:2`. | Follow-up session proposed (see the plan ledger). |
+| F2 (medium) | Accepted | `purchase-order.service.test.ts:127` restarts the walk instead of following `first.next_cursor`. | Test continues from `first.next_cursor` after the close; a `gte` mutation of the keyset fails it. Commit `7aa47d4a`. |
+| F3 (low) | Accepted | `integration-smoke.ts:47` treats a non-string first value as empty. | `[SKIP]` only for 200 with no items; an invalid first identifier is `[FAIL]`, exit 1. Commit `7aa47d4a`. |
+| F4 (low) | Accepted | BR9 cites a test that does not prove the identity rules. | Security evidence maps BR9 to `po.approval.test.ts:182,195,214`, `po.service.test.ts:2031`, and the slug write at `po.service.ts:1486`. Commit `7aa47d4a`. |
