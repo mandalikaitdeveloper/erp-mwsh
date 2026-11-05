@@ -89,3 +89,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | design-review | – | `codex:gpt-6.1-sol` | `78ecbc7c` → `a13b3a76` | DESIGN r1–r4, `codex exec -s read-only` | 0 | `docs/reviews/2026-11-05-integration-purchase-order-design-r1.md` … `-r4.md`; r4 APPROVED |
+| plan-review | – | `codex:gpt-6.1-sol` | `3c3bb7c2` → `60dc43ee` | PLAN r1–r2, `codex exec -s read-only` | 0 | `docs/reviews/2026-11-05-integration-purchase-order-plan-r1.md`, `-r2.md`; r2 APPROVED |
