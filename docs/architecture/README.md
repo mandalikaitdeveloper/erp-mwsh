@@ -13,4 +13,5 @@ The first three records describe the stack that existed when this flow was adopt
 | [0002 Local services](0002-local-services.md) | Accepted (recorded 2026-10-19) | Host Postgres and Redis, a separate BullMQ worker process, S3-compatible object storage; CI uses service containers |
 | [0003 Background jobs](0003-jobs.md) | Accepted (recorded 2026-10-19) | Redis + BullMQ; queue names in one registry; Redis locks for long runs |
 | [0004 Brand per deployment](0004-brand-per-deployment.md) | Accepted (2026-10-23) | The web app reads the brand name and initial from build-time `VITE_BRAND_*` through `src/lib/brand.ts`; neutral `ERP` fallback |
+| [0005 Dependency direction and injection](0005-dependency-direction.md) | Accepted (2026-11-05) | Functional services take `db: Prisma.TransactionClient = prisma`; no repository ports, use-case classes, or DI container; R011 checks `tx` in `$transaction` callbacks |
 | Organization or tenant isolation | **Open** | See `AGENTS.md` → Open decisions. Input: `docs/product-context.md` |
