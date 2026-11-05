@@ -1,0 +1,129 @@
+# Plan: Prodev New Launching
+
+Date: 2026-11-05 · Branch: `feature/prodev-new-launching` (flow §2.0) · Tier: Full
+Modules: [prodev](../modules/prodev/README.md) (approved 2026-11-05 at `3ae9852c`, DESIGN r9 APPROVED)
+
+## Change brief
+
+Add the top-level module `prodev`: Projections of `NEW_LAUNCHING` FG on a `ForecastGroup`, a sales
+copy from a reference group, an own forecast, a separate RM Recommendation, and Prodev Work Orders
+that the existing PO Candidate merges with General ones ([README](../modules/prodev/README.md),
+[flow](../modules/prodev/flow.md)). The General Recommendation gets the Prodev reservation and the
+finished supply (BR8, BR16). Forecast, Inventory, Recipe, and Purchase get guards and labels
+(BR10–BR12, BR14, BR15, BR19, BR21). First, pure Forecast helpers move to
+`apps/api/src/lib/planning/` with no behavior change (A02, A08). New tables and a changed
+`rm_work_orders` unique key ([data.md](../modules/prodev/data.md)); endpoints in
+[api.md](../modules/prodev/api.md); a 4-step modal and detail tabs in [ui.md](../modules/prodev/ui.md).
+
+Non-goals: a PO line split by source; a candidate correction on a Prodev Work Order; the PERCENTAGE
+engine for Prodev; a shared stepper for the import pages; the `ERROR_HANDLING.md` 400/422 fix (L078).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | migration | `apps/api/prisma/schema.prisma` (models `ProdevProjection`, `ProdevProjectionMember`, `ProdevSalesCopy`, `ProdevForecast`, `ProdevRecommendationCorrection`, `ProdevWorkOrderBatch`; enum `ProdevProjectionStatus`; `RMWorkOrder.prodev_projection_id`), `apps/api/prisma/migrations/<ts>_prodev/migration.sql` (tables, CHECKs, indexes, partial unique pair on `rm_work_orders`, see N1), `apps/api/src/test/migration/prodev.test.ts`, `apps/api/src/test/setup.ts` (`resetDatabase` order) | `backend-database` | D01, D02, D07, D11, D13 | Two phases (`orchestrator` O4): schema edit → main session `migrate dev --create-only` → worker adds the partial indexes and CHECKs, removes unintended `DROP`. From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` (new test fails first: one General and one Prodev Work Order per RM and month allowed, a second General refused, a second Prodev for the same Projection refused, horizon 0 and 13 refused, existing rows keep their data) | – |
+| T2 | contract | shared contract | `packages/shared/src/prodev/` (projection, options, forecast, recommendation, work-order, finish schemas + `.schema.test.ts`, `index.ts`), `packages/shared/src/enums.ts` (`PRODEV_PROJECTION_STATUS`), `packages/shared/src/rbac/permissions.ts` (`prodev.read`, `prodev.manage`, `prodev.finish`), `permission-dependencies.ts` + test, `permission-levels.ts` + test, `packages/shared/src/purchase/po/candidates/candidates.schema.ts` + test (`work_order_source`), `packages/shared/src/forecast/rm/rm-forecast.schema.ts` + test (`prodev_reservation`), `packages/shared/src/purchase/po/po.schema.ts` + test (`prodev_projections`) | `backend-module`, `backend-auth` | H01, H02, H06, S01, S10, S22 | `cd packages/shared && bun test src/prodev src/rbac src/purchase/po src/forecast/rm` (fails first: strict bodies, members ≤ 20, BOM items ≤ 200 per FG, rows ≤ 100, string `.max()`, horizon 1–12, `idempotency_key` UUID, per-row `expected_version`, additive fields optional); `bun run --cwd packages/shared gate`; `bun run check:parity` | T1 |
+| T3 | be | lib (refactor) | new `apps/api/src/lib/planning/` (forecast engine, lead-time factor, BOM conversion, `allocateStock`, `resolveRole`, `normalizeForecastGroupName`, `suggestForecastGroups`); moved from `forecast/forecast.engine.ts`, `forecast/internal/forecast.formula.utils.ts`, `forecast/recipe/recipe-bom.utils.ts`, `forecast/internal/forecast.stock-allocation.utils.ts`, `forecast/settings/settings.bootstrap.engine.ts`; every importer in `apps/api/src/modules/application/forecast/` and `apps/api/src/test/` | `backend-dev-flow`, `backend-testing` | A02, A08, T01 | Refactor: tests pass before and after, unchanged except import paths. `bun run --cwd apps/api test src/test/forecast` green before (record count) and after (same count); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (archunit: `src/lib/planning` imports no `src/modules`) | T2 |
+| T4 | be | service (options) | `apps/api/src/modules/application/prodev/options/options.{schema,service}.ts`, `apps/api/src/test/prodev/options/options.service.test.ts` | `backend-module`, `backend-database`, `backend-testing` | A04, A05, D03, D09, D10, S22 | `bun run --cwd apps/api test src/test/prodev/options` (fails first: AC17 suggestion and roles; FG with a Projection excluded; reference groups only `ACTIVE`/`FAVOURITE` members, paged; reference BOM over 200 lines → 400 with the count; `rm-options` excludes deleted and Others RM, paged; no query per row) | T3 |
+| T5 | be | service (projection) | `apps/api/src/modules/application/prodev/projection/projection.{schema,service}.ts`, `apps/api/src/test/prodev/projection/projection.service.test.ts` | `backend-module`, `backend-database`, `backend-testing` | A04, A05, D03, D11, D12, D13, D14, T07 | `bun run --cwd apps/api test src/test/prodev/projection` (fails first: AC1, AC2, AC14, AC18 save part; BR1 one Projection per FG; BR3 copy rebuild; BR15 BOM replace with the N2 lock order; BR17 delete only `OPEN` without Work Orders, group removed; AB6 stale `version` 409; AB9 parallel create → one 201, one 409) | T4 |
+| T6 | be | service (forecast) | `apps/api/src/modules/application/prodev/forecast/forecast.{schema,service}.ts`, `apps/api/src/test/prodev/forecast/forecast.service.test.ts` | `backend-module`, `backend-testing` | A04, D03, D12, T05 | `bun run --cwd apps/api test src/test/prodev/forecast` (fails first: AC3 with N5; adjust replaces `final_forecast` and keeps safety; BR22 stale version 409; `forecasts` untouched) | T5 |
+| T7 | be | service (recommendation) | `apps/api/src/modules/application/prodev/recommendation/recommendation.{schema,service}.ts`, `apps/api/src/test/prodev/recommendation/recommendation.service.test.ts` | `backend-module`, `backend-database`, `backend-testing` | A04, D03, D09, D10, D12, T09 | `bun run --cwd apps/api test src/test/prodev/recommendation` (fails first: AC4 numbers 80, 120, 0; BR5 gross need; BR6 no stock, "Di QC", or Open PO read; BR22 correction version; one batched read per page) | T6 |
+| T8 | be | service (work orders, finish) | `apps/api/src/modules/application/prodev/work-order/work-order.{schema,service}.ts`, `apps/api/src/modules/application/prodev/projection/finish.service.ts`, `apps/api/src/test/prodev/work-order/`, `apps/api/src/test/prodev/projection/finish.service.test.ts` | `backend-module`, `backend-database`, `backend-testing` | A04, D12, D13, D14, S11, T07, T08 | `bun run --cwd apps/api test src/test/prodev/work-order src/test/prodev/projection/finish.service.test.ts` (fails first: AC8, AC15, AC16; BR13; BR18 replay before guard, scope per actor; AB2 parallel finish; AB10 finish and new draft race; upsert of an `APPROVED` row → 409) | T7 |
+| T9 | be | endpoint | `apps/api/src/modules/application/prodev/` (`*.route.ts`, `*.controller.ts`, `prodev.route.ts`), `apps/api/src/modules/application/app.routes.ts` (mount `/prodev`), `apps/api/src/test/prodev/*.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, H05, S01, S02, S06, S10, T02, T04 | `bun run --cwd apps/api test src/test/prodev` (fails first: 401 every route; AC10 403 per key; AB1 400; AB5 422 strict; AB11 101 rows → 422, body over limit → 413; 404 unknown id; responses parsed with the shared schemas; activity log per mutation); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | T8 |
+| T10 | be | service (forecast RM Work Orders) | `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `forecast/rm/internal/rm-work-order.shared.ts`, `rm-forecast.read.shared.ts`, `rm-forecast.reset.shared.ts`, `rm-planning.scope.shared.ts`, `rm-planning.mutation.shared.ts`, `apps/api/src/test/forecast/rm/work-order-source.test.ts` | `backend-database`, `backend-testing` | BR10, BR21, D12, D14, S14 | `bun run --cwd apps/api test src/test/forecast/rm` (new tests fail first: AC11 every listed path touches only the General row; approve by id and RM; AB4 404; AB8 parallel approve and Prodev upsert → one wins, one 409; AB13 self-approval of a Prodev Work Order → 403; existing forecast RM tests stay green) | T8 |
+| T11 | be | service (General supply) | `forecast/rm/internal/rm-planning.read.shared.ts`, `rm-planning.source.shared.ts`, `rm-open-po.shared.ts` (helper for N3 only; readers unchanged), `rm-forecast.mapper.utils.ts`, `apps/api/src/test/forecast/rm/prodev-supply.test.ts` | `backend-database`, `backend-testing` | BR8, BR16, D09, T09 | `bun run --cwd apps/api test src/test/forecast/rm` (new tests fail first: AC5, AC12 all stages incl. an anchor-group member, AC13; `prodev_reservation` on the row; one batched query per page; existing tests green) | T10 |
+| T12 | be | service (settings, FG run) | `forecast/settings/settings.service.ts`, `forecast/internal/forecast.run.shared.ts`, `apps/api/src/test/forecast/settings/prodev-group.test.ts`, `apps/api/src/test/forecast/prodev-seed.test.ts` | `backend-database`, `backend-testing` | BR12, BR14, D09 | `bun run --cwd apps/api test src/test/forecast/settings src/test/forecast/prodev-seed.test.ts` (fail first: group of an `OPEN` Projection hidden and refused 409; AC8 group visible after finish; AC9 seed month used only without an `FGIssuance` row) | T11 |
+| T13 | be | service (Recipe guard) | `forecast/recipe/recipe.service.ts`, `forecast/recipe/import/bulk/` (worker row check), `apps/api/src/test/forecast/recipe/prodev-guard.test.ts` | `backend-database`, `backend-testing`, `import-pipeline` | BR12, BR15, BR19, D12 | `bun run --cwd apps/api test src/test/forecast/recipe` (fail first: AC19 PUT and DELETE → 409, import row error; AB14; FG row lock before the membership read; existing recipe tests green) | T12 |
+| T14 | be | service (Inventory FG guard) | `apps/api/src/modules/application/inventory/fg/fg.service.ts`, `inventory/shared/fg-group.shared.ts`, `inventory/fg/import/bulk/`, `inventory/fg/sheet/sheet.service.ts`, `sheet.worker.ts`, `apps/api/src/test/inventory/fg/prodev-guard.test.ts` | `backend-database`, `backend-testing`, `import-pipeline`, `sheet-sync` | BR12, BR19, D12, D14, T07 | `bun run --cwd apps/api test src/test/inventory/fg` (fail first: AC7 status, Others, delete, group, role → 409; import and sheet row errors; AB3; AB12 parallel create vs status change → never an `OPEN` Projection with an `ACTIVE` member) | T5, T13 |
+| T15 | be | service (Purchase labels) | `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts`, `purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/test/purchase/po/candidates/prodev-source.test.ts`, `apps/api/src/test/purchase/po/prodev-label.test.ts` | `backend-database`, `backend-testing` | BR11, D09, H06 | `bun run --cwd apps/api test src/test/purchase/po` (fail first: AC6 two buckets with `work_order_source`, one PO line, two allocations, `prodev_projections` on the line; "Prodev (selesai)" source for a finished Projection; AB7 candidate approve without the category key → 403 on a Prodev Work Order; existing purchase tests green); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | T14 |
+| T16 | fe | api-client | `apps/web/src/features/prodev/**/*.{service,queries}.ts`, `apps/web/src/features/prodev/**/use.*.ts`, `apps/web/src/test/prodev/logic/` | `frontend-api-client`, `frontend-testing` | FA01, FA02, FQ01, FQ07, FD10, FT02, FT09 | `bun run --cwd apps/web test:logic src/test/prodev` (fails first: exact `apiFetch` call per endpoint; mutations invalidate list, detail, recommendation; Work Order hook keeps one `idempotency_key` per dialog open) | T2 |
+| T17 | fe | ui (stepper) | `apps/web/src/components/ui/stepper.tsx`, `apps/web/src/test/components/ui/stepper.test.tsx` | `frontend-ui`, `frontend-testing` | FU04, DS-N01–N04, a11y | `bun run --cwd apps/web test:ui src/test/components/ui/stepper.test.tsx` (fails first: current, done, and next states; `aria-current="step"`; keyboard focus) | T2 |
+| T18 | fe | route + ui (list) | `apps/web/src/app/(application)/prodev/index.tsx`, `$id.tsx`, `apps/web/src/features/prodev/components/list/`, `apps/web/src/components/layout/sidebar.config.ts` (PPIC group item), `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/prodev/ui/list.test.tsx`, `apps/web/src/test/layout/sidebar.permissions.test.ts`, `apps/web/src/test/rbac/` | `frontend-route`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FD04, FS01, FN1, DS-L06 | `bun run --cwd apps/web test:logic src/test/rbac src/test/layout` and `test:ui src/test/prodev/ui/list.test.tsx` (fail first: paged list, URL state, route guard `prodev:read`, sidebar item only with `prodev:read` in PPIC); visual: `/prodev` | T16 |
+| T19 | fe | form (4-step modal) | `apps/web/src/features/prodev/components/projection-modal/`, `apps/web/src/features/prodev/projection-form.schema.ts`, `apps/web/src/test/prodev/ui/projection-modal.test.tsx`, `apps/web/src/test/prodev/logic/projection-form.test.ts` | `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FF03, FF05, FU04, DS-N01–N04 | `test:logic src/test/prodev/logic/projection-form.test.ts` and `test:ui src/test/prodev/ui/projection-modal.test.tsx` (fail first: AC17 auto-selection and roles; "Lanjut" blocked until valid; AC18 copy only for an empty BOM, confirm on re-copy and reference change; dirty close confirm; 400/422 open the step of the field; one POST/PUT); visual: create and edit at each step | T17, T18 |
+| T20 | fe | ui (detail tabs) | `apps/web/src/features/prodev/components/detail/` (Ringkasan, Penjualan, BOM, Forecast FG), `apps/web/src/test/prodev/ui/detail.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | FS01, FU04, FF03 | `test:ui src/test/prodev/ui/detail.test.tsx` (fail first: run and adjust only with `prodev:manage`; adjust 409 → toast and reload; "Edit BOM" opens the modal at step 3; `FINISHED` hides edits); visual: `/prodev/$id` tabs | T19 |
+| T21 | fe | ui + form (Recommendation tab, finish) | `apps/web/src/features/prodev/components/recommendation/`, `apps/web/src/features/prodev/components/detail/finish-action.tsx`, `apps/web/src/test/prodev/ui/recommendation.test.tsx` | `frontend-ui`, `frontend-forms`, `frontend-auth`, `frontend-testing` | FD04, FF01, FS10, FU04 | `test:ui src/test/prodev/ui/recommendation.test.tsx` (fail first: no stock or Open PO column; corrections with version; draft upsert and discard with confirm; 409 → reload; finish only with `prodev:finish` and `ConfirmDialog`); visual: Rekomendasi RM tab | T20 |
+| T22 | fe | ui (labels in other screens) | `apps/web/src/features/forecast/rm/components/` (column "Cadangan Prodev"), `apps/web/src/features/purchase/po/candidates/components/` (bucket source), `apps/web/src/features/purchase/po/components/po-item-view-table.tsx`, `po-lines-table.tsx` ("Termasuk Prodev"), tests under `apps/web/src/test/forecast/rm/`, `apps/web/src/test/purchase/po/` | `frontend-ui`, `frontend-testing` | FU04, DS-N01–N04 | `test:ui src/test/forecast/rm src/test/purchase/po` (fail first: column only when a row is above 0; Prodev and "Prodev (selesai)" labels; no label without Prodev); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; visual: Forecast RM, PO Candidate, PO detail | T16 |
+| T23 | docs | docs | `docs/modules/prodev/` (status `implemented`), `docs/modules/README.md`, `docs/modules/forecast/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (folder Prodev), new `docs/testing/prodev-fe-uit.md`, `docs/product-context.md` (Prodev implemented) | `module-documentation` | – | Links resolve; statuses `implemented`; `bun run --cwd apps/api postman:validate`; UIT rows for the modal, tabs, labels, and permission states (status Not run); runs on `feature/prodev-new-launching` after the merge, before the whole-branch CODE review | T15, T21, T22 |
+
+Notes:
+- N1: Work Order key. Drop the unique `(rm_id, month, year)` on `rm_work_orders`. Create two partial
+  unique indexes in raw SQL: `(rm_id, month, year) WHERE prodev_projection_id IS NULL`, and
+  `(rm_id, month, year, prodev_projection_id) WHERE prodev_projection_id IS NOT NULL`. Declare them in
+  `schema.prisma` with `where: raw(...)`, as `rm_forecast_buffers_one_active` does
+  (`schema.prisma:540`), so `migrate dev` keeps them. Verify whether Prisma still generates the
+  `rm_id_month_year` accessor; T10 replaces its one Work Order call either way. The migration is
+  data-preserving: every existing row has `prodev_projection_id` NULL.
+- N2: Lock order. Prodev writes: Projection row `FOR UPDATE` (absent on create) → member FG rows `FOR
+  UPDATE` in id order → BOM materials as `recipe.service.ts:167-238` → Work Order rows. BR12 writers
+  (Inventory, Recipe, import, sheet): FG row `FOR UPDATE`, then read `prodev_projection_members`
+  without locking the Projection. No path locks a Projection after an FG, so no cycle.
+- N3: Prodev part of a PO line, per line `L` of an RM: `counted(L)` = the open quantity that the
+  General Open PO read counts for `L` (same status set and window, `rm-open-po.shared.ts:10-41`) +
+  the received quantity of `L`. `prodev(L)` = min(`counted(L)`, Σ active allocations of Prodev Work
+  Orders on `L`). Reservation = Σ `prodev(L)` for `OPEN` Projections. Finished supply = approved
+  quantity − Σ `prodev(L)` for each `FINISHED` Work Order with a period up to the horizon end. One
+  SQL per page, joined on the page's RM ids.
+- N4: Idempotency. `ProdevWorkOrderBatch` stores scope `PRODEV_WORK_ORDER_UPSERT:<actor id>`, key,
+  `request_hash` (`hashRequest` from `src/lib/idempotency.ts`), and the first result. Check the
+  replay first, then the Projection guard. A parallel identical request loses on the unique key and
+  returns the winner's result, as `inventory/fg/stock/reject/reject.service.ts:220-230`.
+- N5: Prodev run. Series = `ProdevSalesCopy` of the member in month order. Engine = the moved
+  `runForecastEngine` with the request model, default `AUTO`. Rounding as the General MODEL run
+  (`forecast.run.shared.ts`). Safety = Z × MAE × the moved lead-time factor, with the member's
+  `z_value`, `lead_time`, and the global `use_lead_time`.
+- N6: Permission keys. No data migration grants them: an admin assigns `prodev:*` in the RBAC
+  editor. `permission-dependencies.ts`: `prodev:manage` and `prodev:finish` need `prodev:read`.
+- N7: The `fe` track forks from the contract SHA and runs `bun run check:parity` without `--strict`
+  (no backend `prodev` route there). O7 runs it with `--strict` after the merge.
+- N8: The `be` track is long (T3–T15). Dispatch it in groups so each launch stays under the cost cap:
+  T3; T4–T6; T7–T9; T10–T12; T13–T15. Each group ends with `Outcome: checkpoint`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet | `feature/prodev-new-launching` (contract worktree, O3) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/prodev.test.ts`, `apps/api/src/test/setup.ts`, `packages/shared/src/prodev/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts`, `permission-dependencies.ts` (+ test), `permission-levels.ts` (+ test), `packages/shared/src/purchase/po/candidates/candidates.schema.ts` (+ test), `packages/shared/src/purchase/po/po.schema.ts` (+ test), `packages/shared/src/forecast/rm/rm-forecast.schema.ts` (+ test) | `apps/web/`, `apps/api/src/modules/`, `apps/api/src/lib/` |
+| be | claude:sonnet | `feature/prodev-new-launching-be` | `apps/api/src/lib/planning/`, `apps/api/src/modules/application/prodev/`, `apps/api/src/modules/application/app.routes.ts`, the T3 and T10–T15 files under `apps/api/src/modules/application/{forecast,inventory,purchase}/`, `apps/api/src/test/{prodev,forecast,inventory,purchase}/` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | claude:sonnet | `feature/prodev-new-launching-fe` | `apps/web/src/features/prodev/`, `apps/web/src/app/(application)/prodev/`, `apps/web/src/components/ui/stepper.tsx`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/routeTree.gen.ts`, the T22 files under `apps/web/src/features/{forecast/rm,purchase/po}/`, `apps/web/src/test/{prodev,components/ui,layout,rbac,forecast/rm,purchase/po}/` | `apps/api/`, `packages/` |
+| docs | orchestrator (this session) | `feature/prodev-new-launching`, after the merge | `docs/modules/`, `docs/prd/README.md`, `docs/product-context.md`, Postman collection, `docs/testing/prodev-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+L055 check: the change renames no label and removes no symbol outside the moved helpers. T3 owns
+every importer of the moved files, tests included.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli`
+- Orchestrator: `claude-code:claude-opus-5-5` (this session)
+- Doc author: `claude-code:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6.1-sol` (effort medium, user choice 2026-11-05; DESIGN r1–r4 ran `gpt-6-luna` high)
+- Main executor (contract + be): `claude:sonnet`
+- Parallel executors: `fe = claude:sonnet`
+- Code reviewer: `codex:gpt-6.1-sol` (effort medium)
+- Review cap: 5 per stage (Full)
+- Cost cap per Claude worker launch: USD 25 (`--max-budget-usd 25`)
+- Finish: stop before push
+- GitHub tracking: yes
+- Team mode: solo
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `34488a4c` (main at branch creation)
+- Environment per track: `PENDING` (O3). Check first whether the main checkout `apps/api/.env` points
+  at a remote database, as in `2026-11-03-forecast-buffer.md`; if so, no Prisma command runs there.
+
+## GitHub
+
+Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| review-DESIGN-r1…r9 | – | codex:gpt-6-luna high (r1–r4), codex:gpt-6.1-sol medium (r5–r9) | aa6f0bb3 → 3ae9852c | `codex exec -s read-only` | APPROVED at r9, 0 open | `docs/reviews/2026-11-05-prodev-new-launching-design-r1.md` … `-r9.md` |
