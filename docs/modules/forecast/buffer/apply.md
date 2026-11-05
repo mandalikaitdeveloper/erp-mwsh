@@ -54,7 +54,7 @@ CSV follow from those monthly numbers.
 | AA10 | Planning report and CSV with buffer 10%. Then their forecast cells equal the list values. | route test |
 | AA11 | FG Forecast inactive and buffer active. The month cell shows the buffered value and a "B +10%" buffer marker; its popover shows "Forecast 1.200 + Buffer 10% (100) = 1.300". | UI test |
 | AA13 | FG Forecast inactive, buffer 10%: RM A final 1,000 base 1,000 stock 1,050 (stored need 0, buffered need 50) and RM B final 1,000 base 1,000 stock 1,020 (stored 0, buffered 80). Then `sortBy=need_produce&sortOrder=desc` lists B before A, in the regular list and in the Others list. | route test |
-| AA12 | FG Forecast active. Then the "Buffer aktif" chip is hidden on the Forecast RM page, and the settings section shows "Buffer hanya berlaku saat Forecast FG non-aktif." | UI test |
+| AA12 | FG Forecast active. Then the "Buffer aktif" chip is hidden on the Forecast RM page, and the settings sidebar hides "Buffer RM"; `?section=buffer` opens Global & Engine. | UI test |
 
 ## Abuse cases
 
@@ -77,6 +77,7 @@ CSV follow from those monthly numbers.
 
 - Decided 2026-11-03 (user): build on `feature/forecast-buffer` (PR #195); CODE review of #195 runs again.
 - Decided 2026-11-03 (user): the buffer applies only when FG Forecast is inactive; the Forecast RM chip is hidden when FG Forecast is active; Others RM follow the same rule.
+- Decided 2026-11-05 (user): with FG Forecast active, the settings section "Buffer RM" is hidden. This replaces the info text that AA12 named before.
 - Decided 2026-11-03 (user): `need_produce` is recomputed live; finalized months use a snapshot taken at finalize.
 - Decided 2026-11-04 (user): the `need_produce` sort follows the buffered value (BA10).
 - Decided earlier (README): anchor group RM ignore the buffer; safety stock does not grow with it.
