@@ -7,6 +7,7 @@ const mocks = {
     search: {} as Record<string, unknown>,
     permissions: new Set<string>(["forecast:read"]),
     engine: "MODEL" as "MODEL" | "PERCENTAGE",
+    fgForecastActive: true,
 };
 
 vi.mock("@tanstack/react-router", () => ({
@@ -28,7 +29,9 @@ vi.mock("@/features/forecast/settings/use.settings", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/features/forecast/settings/use.settings")>();
     return {
         ...actual,
-        useGlobalSettings: () => ({ data: { forecast_method: mocks.engine } }),
+        useGlobalSettings: () => ({
+            data: { forecast_method: mocks.engine, fg_forecast_active: mocks.fgForecastActive },
+        }),
     };
 });
 
@@ -47,6 +50,9 @@ vi.mock("@/features/forecast/settings/components/history-panel", () => ({
 vi.mock("@/features/forecast/settings/components/anchor-group-section", () => ({
     AnchorGroupSection: () => <div>MockAnchorSection</div>,
 }));
+vi.mock("@/features/forecast/settings/components/buffer-section", () => ({
+    BufferSection: () => <div>MockBufferSection</div>,
+}));
 
 import { ForecastSettingsPage } from "@/features/forecast/settings/components/settings-page";
 
@@ -55,6 +61,7 @@ describe("ForecastSettingsPage workspace", () => {
         mocks.navigate.mockClear();
         mocks.search = {};
         mocks.engine = "MODEL";
+        mocks.fgForecastActive = true;
     });
 
     test("renders heading and hides FG Grouping/Growth Bulanan while engine is MODEL", () => {
@@ -134,6 +141,31 @@ describe("ForecastSettingsPage workspace", () => {
         mocks.engine = "PERCENTAGE";
         render(<ForecastSettingsPage />);
         expect(screen.getByText("Grup Anchor")).toBeTruthy();
+    });
+
+    test("hides Buffer RM in the sidebar while FG Forecast is active, for both engines", () => {
+        const { unmount } = render(<ForecastSettingsPage />);
+        expect(screen.queryByText("Buffer RM")).toBeNull();
+        unmount();
+
+        mocks.engine = "PERCENTAGE";
+        render(<ForecastSettingsPage />);
+        expect(screen.queryByText("Buffer RM")).toBeNull();
+    });
+
+    test("shows Buffer RM and renders the buffer section while FG Forecast is inactive", () => {
+        mocks.fgForecastActive = false;
+        mocks.search = { section: "buffer" };
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("Buffer RM")).toBeTruthy();
+        expect(screen.getByText("MockBufferSection")).toBeTruthy();
+    });
+
+    test("falls back to the global panel for section=buffer while FG Forecast is active", () => {
+        mocks.search = { section: "buffer" };
+        render(<ForecastSettingsPage />);
+        expect(screen.queryByText("MockBufferSection")).toBeNull();
+        expect(screen.getByText("MockGlobalPanel")).toBeTruthy();
     });
 
     test("navigates with the new section when a sidebar item is clicked", () => {
