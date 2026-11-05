@@ -106,7 +106,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, 2026-11-05)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
@@ -127,9 +127,9 @@ Notes (only decisions a skill template cannot show):
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Milestone: #7
+- Issues: be #207 (one issue for the Standard tier: T1, T2, and T3)
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md:41`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
