@@ -2,6 +2,7 @@
 
 Date: 2026-11-05 · Branch: `feature/integration-purchase-order` (flow §2.0) · Tier: Full
 Modules: [integration/purchase-order](../modules/integration/purchase-order/README.md) (design approved 2026-11-05, DESIGN review r4 approved at `a13b3a76`)
+Status: approved by the user 2026-11-05 (PLAN review r3 approved at `780428d4`)
 
 ## Change brief
 
@@ -65,7 +66,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1 = Full execution` (user, 2026-11-05)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-opus-5-5`
