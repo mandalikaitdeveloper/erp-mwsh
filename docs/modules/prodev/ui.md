@@ -43,8 +43,9 @@ Batal | Lanjut @primary
 
 ```wireframe
 Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BOM > 4 Periode
-[Step 2] Table @table: FG referensi | Role | FG baru [select NEW_LAUNCHING, auto = name + same role] | Ikut [checkbox; a row without a match is skipped]
-+ Tambah FG (role not in the reference; pick its reference FG)
+[Step 2] Table @table: FG referensi | Role | FG baru [select NEW_LAUNCHING, auto = name + same role, lowest code; extra matches get own rows] | Ikut [checkbox; a row without a match is skipped]
++ Tambah FG (any NEW_LAUNCHING FG not yet in a row; pick its reference FG)
+Validation: one FG per row, an FG in one row only
 Kembali | Lanjut @primary
 ```
 
