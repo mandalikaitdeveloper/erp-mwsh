@@ -162,6 +162,8 @@ Out of scope:
 | AC13 | Given a finished, approved, unallocated Prodev Work Order with a period after the General horizon, then it is not supply. | service test |
 | AC14 | Given a run forecast, when an edit removes member A and changes the reference FG of member B, then A's copy and forecast are gone, B's copy holds the new reference sales, and B has no forecast rows. | service test |
 | AC15 | Given a Work Order upsert, a replay with the same key returns the first result, also after the finish; another payload returns 409; another actor with the same key gets its own effect. | service + route test (T08) |
+| AC20 | Given the RBAC role editor, when it lists permissions, then a "Prodev" scope holds the three `prodev:*` keys with levels view, manage, and full; none is under "Lainnya"; choosing `prodev:manage` also selects `prodev:read`. | logic + UI test |
+| AC21 | Given an actor with `prodev:read`, then the sidebar shows the group "Prodev" after PPIC with "Proyeksi New Launching"; without it, the group is hidden. | UI test |
 | AC16 | Given a `DRAFT` Prodev Work Order, when Prodev discards it with the right version, then it is gone and finish is allowed; for an `APPROVED` one, 409. | service + route test |
 | AC17 | Given a group name "Aurora" and three `NEW_LAUNCHING` FG named "AURORA 100" (code `PP100E-AURORA`, size 100), "AURORA 2" (code `V2E-AURORA`, size 2), and "AURORA" (category atomizer), all normalizing to "AURORA", when the suggestion loads, then all three are selected as MAIN_BOTTLE, VIAL, and ATOMIZER. | service + UI test |
 | AC18 | Given a new member whose reference FG has 4 BOM lines, when step 3 opens, then the member holds the same 4 lines; after one quantity changes and the user saves, the recipe has the changed line. Given an edit of a member with a saved BOM, when step 3 opens, then it shows the saved lines, and "Salin ulang" replaces them only after the confirmation. | service + UI test |
@@ -205,7 +207,8 @@ No scoped data: Projections are not per warehouse or outlet, so AB4 cross-scope 
 | S06, S22 | Arrays `.max(100)` (members `.max(20)`, BOM items `.max(200)` per FG); every string `.max()`; `bodyLimit` 256 KiB on the bulk routes, 512 KiB on Projection create and edit | Array over the cap → 422 (`rules/security.md:370`); body over the limit → 413 |
 | H05 | Zod failure → 422 (`rules/api.md:117`); business rule → 400; state conflict → 409. `apps/api/docs/ERROR_HANDLING.md:39` says the opposite and is not changed here | The rule catalog is binding |
 | D12–D14 | Projection row lock first on every Prodev write; FG row locks for membership (BR19); Work Order row lock for upsert, discard, and approve | Parallel writers serialize |
-| DS-L06 | Menu "Proyeksi New Launching" in the PPIC sidebar group | Planning step of the workflow |
+| DS-L06 | Own sidebar group "Prodev" after PPIC with the item "Proyeksi New Launching"; `docs/DESIGN.md` DS-L06 and `docs/design.rules.json` list the new group (user decision 2026-11-05) | Prodev is its own module, not part of PPIC or Forecast |
+| S01 (RBAC) | Keys `prodev:read` (view), `prodev:manage` (manage: a `PERMISSION_LEVEL_OVERRIDES` row, because the default rule gives `manage` the level full), `prodev:finish` (full). `prodev:manage` and `prodev:finish` depend on `prodev:read`. The RBAC role editor shows them in an own scope "Prodev" (`permission-scopes.ts`), not under "Lainnya" | Admins assign Prodev access as its own module |
 
 ## Open questions
 
