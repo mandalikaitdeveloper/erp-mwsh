@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/components/layout, apps/web/src/lib/keyboard.ts, apps/web/src/app/(application)/route.tsx
 Findings: none
 Remediation: not needed
-Re-review: Manual checklist refreshed for the authorized review fixes against `8c009203`. FS01–FS11 passed. The plan ledger records final committed scan results.
+Re-review: Main sync checklist refreshed against `34488a4c`. FS01–FS11 passed. The committed scan passed: 34 changed files, one security scope.
 Status: PASS
 
 Reviewer: Codex, building session; this is the security gate, not the independent CODE review.
@@ -117,3 +117,17 @@ The predicate preserves the previous internal-path behavior; tests passed before
 Real-primitive exit-animation tests reproduced repeated navigation, then passed with one navigation and one close callback.
 Findings: none. Remediation: not needed.
 The earlier pending CODE statements describe historical checkpoints. The plan ledger records the latest outcome.
+
+## Main synchronization — 2026-11-05
+
+The user authorized synchronization, push, and a draft PR after the local handoff.
+Merged main commit `34488a4c` into the feature branch.
+Only the lesson index conflicted. Existing main identifiers remain authoritative; menu search lessons were renumbered with historical mappings.
+The sidebar merged automatically and retains the current main favicon above the search trigger.
+Its image source is the fixed local `/favicon.svg`; its alternative text remains React-rendered deployment branding.
+No search permission, token, destination, query, or selection behavior changed.
+The frontend source diff against main has the same verbatim patch ID before and after synchronization:
+`3ba8a2f823e676c78467bfac6b0257532ec730e9`.
+FS01–FS11 remain satisfied for this feature. No new security finding arose from the combined sidebar.
+The main-based scan returned `security-quality: PASS (34 changed files, 1 security scope(s))`.
+Fresh integration checks are recorded in the plan ledger before push.
