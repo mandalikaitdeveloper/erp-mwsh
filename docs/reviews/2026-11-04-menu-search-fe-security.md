@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/components/layout, apps/web/src/lib/keyboard.ts, apps/web/src/app/(application)/route.tsx
 Findings: none
 Remediation: not needed
-Re-review: Manual checklist completed against 086df486. `bun run check:security` exited 0: `security-quality: PASS (29 changed files, 1 security scope(s))`.
+Re-review: Manual checklist refreshed for the sidebar placement diff from ce2bcaa7. The committed scan exited 0: `security-quality: PASS (30 changed files, 1 security scope(s))`.
 Status: PASS
 
 Reviewer: Codex, building session; this is the security gate, not the independent CODE review.
@@ -15,13 +15,13 @@ Reviewed 11 changed production files and their existing permission, settings-que
 
 | Entry | Chain and authorization |
 |---|---|
-| Topbar search and Ctrl/Cmd+K | `MenuSearch` → `useNavigation` → existing permission and query hooks |
+| Sidebar search and Ctrl/Cmd+K | Shared shell `MenuSearch` → `useNavigation` → existing permission and query hooks |
 | Sidebar links | `SidebarNav` → `useNavigation`; `navigationTarget` preserves existing destination helpers |
 | Account dropdown links | `AccountMenuItems` → shared account metadata → `Can` with the existing system read keys |
 | Forecast settings read | `useGlobalSettings` → settings queries/service → `GET /forecast/settings`; backend requires forecast or RM read |
 | Purchase settings read | `usePurchaseSettings` → PO queries/service → `GET /purchase/po/settings`; backend requires a purchase category read key |
 | Approval count read | `usePendingApprovalCount` → PO queries/service → `GET /purchase/po/approvals`; backend requires a purchase approval key |
-| Application shell | Existing authenticated bootstrap is unchanged; only the editable-target helper moved |
+| Application shell | Authenticated bootstrap is unchanged; one search controller serves the desktop and mobile sidebar triggers |
 
 The API paths above use the existing `apiFetch` application prefix.
 No new endpoint, destination guard, permission key, mutation, or service call was added.
@@ -89,3 +89,19 @@ The focused security checklist found no new issue.
 Search/topbar UI tests passed 23 cases; architecture and palette checks passed 10 cases; verification greps reported no hit.
 The resumed Developer browser check passed at 1600×802 and 390×844; restricted-account coverage remains automated only.
 The post-adjustment scan exited 0: `security-quality: PASS (29 changed files, 1 security scope(s))`.
+
+## Sidebar placement — 2026-11-05
+
+The user approved placing the trigger below the sidebar logo, before Dashboard.
+Reviewed the shell, sidebar, topbar, shared search controller, and new trigger component against the checklist.
+The shell mounts one search controller; both sidebar instances receive its opening callback.
+Selecting a permitted destination closes the mobile drawer through a local callback.
+Permissions, settings hooks, matching, destination validation, authentication, and transport remain unchanged.
+No new storage, request, dependency, or user-controlled navigation target was introduced.
+Findings: none. Remediation: not needed.
+Three new behavior tests failed before implementation, then passed with the existing search and shell tests: 26 total.
+Browser checks passed for desktop, collapsed sidebar, and the 390px mobile drawer.
+The mobile purchase destination opened with the expected category and status; its data list displayed a loading error.
+That destination-data failure is outside this placement change and is not a successful data-loading claim.
+Final follow-up checks passed: frontend gate, 1374 UI tests, production build, verification greps, parity, and security scan.
+Independent CODE review remains pending; this follow-up does not close that checkpoint.

@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MenuSearchTrigger } from "@/components/layout/menu-search-trigger";
 import { MenuSearch } from "@/components/layout/menu-search";
 import { PERMISSIONS } from "@/shared/permissions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 Element.prototype.scrollIntoView ??= () => {};
@@ -41,7 +44,7 @@ beforeEach(() => {
 
 describe("menu search shortcut", () => {
     it.each([{ ctrlKey: true }, { metaKey: true }])("opens with %o K and restores the original focus", async modifier => {
-        render(<><MenuSearch /><Button>Asal</Button></>);
+        render(<><SearchFixture /><Button>Asal</Button></>);
         const opener = screen.getByRole("button", { name: "Asal" });
         opener.focus();
         expect(fireEvent.keyDown(opener, { key: "k", ...modifier })).toBe(false);
@@ -56,7 +59,7 @@ describe("menu search shortcut", () => {
     });
 
     it.each(["input", "textarea", "select", "contenteditable"])("ignores editing in %s", tag => {
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         const target = document.createElement(tag === "contenteditable" ? "div" : tag);
         if (tag === "contenteditable") Object.defineProperty(target, "isContentEditable", { value: true });
         document.body.append(target);
@@ -67,13 +70,13 @@ describe("menu search shortcut", () => {
     });
 
     it.each([{ repeat: true }, { isComposing: true }, { altKey: true }])("ignores key events with %o", event => {
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         expect(fireEvent.keyDown(window, { key: "k", ctrlKey: true, ...event })).toBe(true);
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
     it("ignores another modal and plain K", () => {
-        render(<><MenuSearch /><Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Form lain</DialogTitle></DialogContent></Dialog></>);
+        render(<><SearchFixture /><Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Form lain</DialogTitle></DialogContent></Dialog></>);
         expect(fireEvent.keyDown(window, { key: "k", ctrlKey: true })).toBe(true);
         expect(fireEvent.keyDown(window, { key: "k" })).toBe(true);
         expect(screen.getAllByRole("dialog")).toHaveLength(1);
@@ -81,12 +84,16 @@ describe("menu search shortcut", () => {
     });
 
     it("removes the global listener on unmount", () => {
-        const view = render(<MenuSearch />);
+        const view = render(<SearchFixture />);
         view.unmount();
         expect(fireEvent.keyDown(window, { key: "k", ctrlKey: true })).toBe(true);
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 });
+
+function SearchFixture() {
+    return <MenuSearch>{onOpen => <MenuSearchTrigger onOpen={onOpen} />}</MenuSearch>;
+}
 
 async function openSearch() {
     const trigger = screen.getByRole("button", { name: "Cari menu" });
@@ -99,9 +106,60 @@ async function openSearch() {
 
 function search(input: HTMLElement, query: string) { fireEvent.change(input, { target: { value: query } }); }
 
+function SearchShell() {
+    const [mobileOpen, setMobileOpen] = useState(false);
+    return <MenuSearch onNavigate={() => setMobileOpen(false)}>
+        {(onOpen: (trigger: HTMLButtonElement) => void) => <>
+            <Button onClick={event => onOpen(event.currentTarget)}>Pencarian desktop</Button>
+            <Button onClick={() => setMobileOpen(true)}>Navigasi ponsel</Button>
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+                <SheetContent aria-describedby={undefined}>
+                    <SheetTitle>Navigasi</SheetTitle>
+                    <Button onClick={event => onOpen(event.currentTarget)}>Pencarian ponsel</Button>
+                </SheetContent>
+            </Sheet>
+        </>}
+    </MenuSearch>;
+}
+
+describe("shared sidebar search", () => {
+    it("opens one dialog and returns focus to the desktop trigger", async () => {
+        render(<SearchShell />);
+        const trigger = screen.getByRole("button", { name: "Pencarian desktop" });
+        fireEvent.click(trigger);
+        const input = screen.getByRole("combobox", { name: "Cari menu" });
+        await waitFor(() => expect(document.activeElement).toBe(input));
+        expect(screen.getAllByRole("dialog")).toHaveLength(1);
+        fireEvent.keyDown(input, { key: "Escape" });
+        await waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+
+    it("returns focus to the mobile trigger while keeping its drawer open", async () => {
+        render(<SearchShell />);
+        fireEvent.click(screen.getByRole("button", { name: "Navigasi ponsel" }));
+        const trigger = screen.getByRole("button", { name: "Pencarian ponsel" });
+        fireEvent.click(trigger);
+        const input = screen.getByRole("combobox", { name: "Cari menu" });
+        await waitFor(() => expect(document.activeElement).toBe(input));
+        fireEvent.keyDown(input, { key: "Escape" });
+        await waitFor(() => expect(document.activeElement).toBe(trigger));
+        expect(screen.getByRole("dialog", { name: "Navigasi" })).toBeTruthy();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    it("closes the mobile drawer after selecting a destination once", async () => {
+        render(<SearchShell />);
+        fireEvent.click(screen.getByRole("button", { name: "Navigasi ponsel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Pencarian ponsel" }));
+        fireEvent.click(screen.getByRole("option", { name: "Dashboard Umum" }));
+        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/", search: undefined });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+});
+
 describe("menu search dialog", () => {
     it("shows all available destinations with context and a single settings result", async () => {
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         await openSearch();
         const dialog = screen.getByRole("dialog", { name: "Cari menu" });
         expect(screen.getByRole("listbox", { name: "Hasil pencarian menu" })).toBeTruthy();
@@ -115,7 +173,7 @@ describe("menu search dialog", () => {
     });
 
     it("keeps query observers enabled independently of opening, typing, and hovering", async () => {
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         for (const mock of [mocks.settings, mocks.purchase, mocks.pending]) expect(mock).toHaveBeenCalledWith(true);
         const { input } = await openSearch();
         search(input, "pembelian");
@@ -127,7 +185,7 @@ describe("menu search dialog", () => {
     });
 
     it("navigates once on click and closes even when the destination is current", async () => {
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         await openSearch();
         fireEvent.click(screen.getByRole("option", { name: "Dashboard Umum" }));
         expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/", search: undefined });
@@ -135,7 +193,7 @@ describe("menu search dialog", () => {
     });
 
     it("supports ArrowDown, ArrowUp, and Enter without navigating before selection", async () => {
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         const { input } = await openSearch();
         search(input, "pembelian import");
         await waitFor(() => expect(screen.getByRole("option", { name: "Import Purchasing › Purchase Draft" }).getAttribute("aria-selected")).toBe("true"));
@@ -148,7 +206,7 @@ describe("menu search dialog", () => {
     });
 
     it("does not navigate for unmatched text and clears the query on reopening", async () => {
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         const { input } = await openSearch();
         search(input, "<script>outside url</script>");
         expect(screen.getByText("Menu tidak ditemukan")).toBeTruthy();
@@ -161,7 +219,7 @@ describe("menu search dialog", () => {
     });
 
     it("restores trigger focus after Escape", async () => {
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         const { trigger, input } = await openSearch();
         fireEvent.keyDown(input, { key: "Escape" });
         expect(screen.queryByRole("dialog")).toBeNull();
@@ -169,23 +227,23 @@ describe("menu search dialog", () => {
     });
 
     it("removes revoked permissions before Enter can use a stale selection", async () => {
-        const view = render(<MenuSearch />);
+        const view = render(<SearchFixture />);
         const { input } = await openSearch();
         search(input, "supplier");
         expect(screen.getAllByRole("option")).toHaveLength(2);
         state.permissions = [];
-        view.rerender(<MenuSearch />);
+        view.rerender(<SearchFixture />);
         expect(screen.queryAllByRole("option")).toHaveLength(0);
         fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
         expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
     it("follows forecast and approval visibility updates while open", async () => {
-        const view = render(<MenuSearch />);
+        const view = render(<SearchFixture />);
         await openSearch();
         expect(screen.getByRole("option", { name: "Master RM PPIC › Forecast RM" })).toBeTruthy();
         state.fgActive = true; state.approvalEnabled = false; state.pending = 0;
-        view.rerender(<MenuSearch />);
+        view.rerender(<SearchFixture />);
         expect(screen.queryByRole("option", { name: /^Master RM/ })).toBeNull();
         expect(screen.queryByRole("option", { name: /^Approval PO/ })).toBeNull();
         expect(screen.getByRole("option", { name: "FFO PPIC › Rekomendasi" })).toBeTruthy();
@@ -194,7 +252,7 @@ describe("menu search dialog", () => {
     it("passes valid RM context through the shared destination adapter", async () => {
         state.permissions = [PERMISSIONS.forecastRm.read];
         state.location = { pathname: "/forecast/rm", search: { group: "FFO", start_month: 10, start_year: 2026, page: 5 } };
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         const { input } = await openSearch();
         search(input, "fp import");
         fireEvent.click(screen.getByRole("option", { name: "FP Import PPIC › Forecast RM" }));
@@ -204,7 +262,7 @@ describe("menu search dialog", () => {
 
     it("passes the recipe horizon from Forecast", async () => {
         state.location = { pathname: "/forecast", search: { horizon: 12 } };
-        render(<MenuSearch />);
+        render(<SearchFixture />);
         await openSearch();
         fireEvent.click(screen.getByRole("option", { name: "Resep (BOM) PPIC › Forecast FG" }));
         expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/forecast/recipe", search: { horizon: 12 } });

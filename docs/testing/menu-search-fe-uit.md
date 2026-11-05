@@ -38,7 +38,7 @@ Temporary logs are local evidence; test sources and this report are committed.
 | AC5: destination behavior | Adapter and component tests for purchase, RM, and recipe targets | Open destinations and inspect actual URL context. |
 | AC6: keyboard and focus | Click, arrows, Enter, Escape, current-page selection, and shortcut tests | Inspect focus trap and focus ring visibility. |
 | AC7: safe local exploration | Revocation, text-only matching, no anchors, and no navigation/preload assertions | Inspect network traffic while typing and hovering. |
-| AC8: responsive layout | No automated layout claim | Inspect topbar, scrolling, wrapping, and viewport overflow. |
+| AC8: responsive layout | No automated layout claim | Inspect the sidebar trigger, scrolling, wrapping, and viewport overflow. |
 | AC9: lifecycle and existing shortcuts | Query reset, listener cleanup, modal/editing guards, and Ctrl+B tests | Repeat opening across sidebar states. |
 
 ## Browser checklist
@@ -106,6 +106,36 @@ The Developer bypass does not prove restricted-account visibility (L054).
 | 390×844 | Long result list | Results scroll without horizontal page overflow. | Pass |
 | Desktop | Empty results | Empty message appears; Enter cannot navigate. | Pass |
 | Desktop and mobile | Keyboard or button close | Focus returns to the connected opener. | Pass |
+
+### Sidebar placement follow-up — 2026-11-05
+
+The user selected the below-logo sidebar design after comparing two placement previews.
+The former topbar trigger is removed. Expanded sidebars show **Cari menu…**; collapsed sidebars show an accessible search icon.
+One shell search controller serves both desktop and mobile triggers.
+
+| Viewport | Check | Observed result | Evidence |
+|---|---|---|---|
+| 1600×764 | Expanded sidebar | Search sits below the logo and above Dashboard. The topbar has no search control. No horizontal overflow. | `sidebar-desktop.jpg` |
+| 1600×764 | Collapsed sidebar | Search remains reachable as an icon. Opening focuses the input; Escape restores the icon trigger. | `sidebar-collapsed.jpg` |
+| 390×844 | Mobile drawer | The labeled search trigger appears below the logo. No horizontal overflow. | `sidebar-mobile.jpg` |
+| 390×844 | Mobile search | The dialog is approximately 358 pixels wide. Input focus and result rendering work. | `sidebar-mobile-search.jpg` |
+| 390×844 | Cancel search | Escape closes search and restores its trigger. The navigation drawer remains open. | DOM and focus observation |
+| 390×844 | Select destination | ArrowDown and Enter selected Import Purchase Order. Both overlays closed. Category IMPORT and status ORDERED reached the destination. | URL and destination heading |
+| 390×844 | Shortcut without drawer | Ctrl+K opened one search dialog and focused the input. Selecting Dashboard returned to the home page. | DOM and focus observation |
+
+Screenshots are in `/tmp/menu-search/browser/`.
+The purchase page rendered its heading and selected tabs, but its list displayed **Gagal memuat daftar PO**.
+This verifies navigation only; purchase data loading did not pass and is outside this placement change.
+The console showed the existing extension-injected `cz-shortcut-listen` hydration warning.
+No search-specific console error was observed.
+The viewport override and expanded sidebar were restored. Owned API and web servers were stopped.
+
+Automated follow-up: three new desktop/mobile opening, cancellation, and selection cases failed before implementation.
+The search and shell suites then passed all 26 cases.
+The full frontend gate passed: zero convention findings, 10 architecture checks, TypeScript, and 2164 logic tests.
+The full component suite passed all 1374 tests across 181 files.
+The production build passed with dependency bundling warnings.
+Logs: `/tmp/menu-search/sidebar-{red,green,gate,full-ui,build}.log`.
 | All | Loading or failed settings | Visibility follows the existing sidebar defaults. | Pending |
 
 Record the route, account permissions, viewport, screenshot path, and result when browser checks run.

@@ -1,13 +1,13 @@
 # Navigation and menu search
 
-Status: implemented on `feature/menu-search`; review and final verification remain pending.
+Status: implemented and verified on `feature/menu-search`; independent CODE review and branch finish remain pending.
 Plan: [Menu search](../plans/2026-11-04-menu-search.md).
 Verification: [Menu search UIT](../testing/menu-search-fe-uit.md).
 
 ## Purpose and scope
 
 ERP users can find an available destination without opening each sidebar group.
-The topbar search includes sidebar destinations and account destinations.
+The sidebar search includes sidebar destinations and account destinations.
 It does not search business records, execute actions, or store search history.
 The feature adds no API, permission, database model, or dependency.
 
@@ -21,12 +21,16 @@ The feature adds no API, permission, database model, or dependency.
 The empty query shows every available destination in its existing order.
 Each result shows its title and parent context.
 Account destinations follow sidebar groups under **Akun Saya**.
-Mobile shows a search icon with the same accessible name.
-Desktop shows muted **Cari menu…** text inside an input-like trigger, without a visible Ctrl/Cmd+K hint.
+Place the search trigger below the sidebar logo, before Dashboard.
+Expanded desktop and mobile sidebars show muted **Cari menu…** text without a visible Ctrl/Cmd+K hint.
+The collapsed sidebar shows an accessible search icon with a tooltip.
+Mobile users open the navigation drawer before selecting search.
+The application shell mounts one search dialog and shortcut listener for both sidebar triggers.
+Closing search keeps the mobile drawer open; selecting a destination closes both overlays.
 The list scrolls within the dialog; it has no pagination or virtualization.
 
 Opening focuses the search input and clears the previous query.
-Closing restores focus to the connected original control, or the search trigger.
+Closing restores focus to the connected original control or the clicked search trigger.
 Selecting the current destination also closes the dialog.
 An unmatched query shows **Menu tidak ditemukan**; Enter does nothing.
 

@@ -14,7 +14,6 @@ import { useCurrentPageTitle } from "@/components/providers/page-title";
 import { UserAvatar } from "./user-avatar";
 import { AccountMenuItems } from "./account-menu-items";
 import { NavigationProgress } from "@/components/route-pending";
-import { MenuSearch } from "./menu-search";
 
 interface TopbarProps {
     onMenuClick?: () => void;
@@ -67,7 +66,6 @@ export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false 
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-                <MenuSearch />
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <button

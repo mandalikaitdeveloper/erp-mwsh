@@ -30,17 +30,15 @@ vi.mock("@/components/layout/sidebar", () => ({ Sidebar: () => <div>Sidebar</div
 beforeEach(() => { localStorage.clear(); });
 
 describe("topbar navigation", () => {
-    it("mounts one search trigger beside the existing navigation controls", () => {
+    it("keeps navigation controls in the topbar without a search trigger", () => {
         const onMenuClick = vi.fn();
         const onToggleSidebar = vi.fn();
         render(<Topbar onMenuClick={onMenuClick} onToggleSidebar={onToggleSidebar} />);
-        expect(screen.getAllByRole("button", { name: "Cari menu" })).toHaveLength(1);
+        expect(screen.queryByRole("button", { name: "Cari menu" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Buka menu navigasi" }));
         fireEvent.click(screen.getByRole("button", { name: "Ciutkan sidebar" }));
         expect(onMenuClick).toHaveBeenCalledOnce();
         expect(onToggleSidebar).toHaveBeenCalledOnce();
-        fireEvent.click(screen.getByRole("button", { name: "Cari menu" }));
-        expect(screen.getByRole("dialog", { name: "Cari menu" })).toBeTruthy();
     });
 
     it("preserves Ctrl+B, editing protection, and one search instance in the shell", () => {

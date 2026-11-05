@@ -14,6 +14,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "./user-avatar";
+import { MenuSearchTrigger } from "./menu-search-trigger";
+
+interface SidebarProps {
+  onNavigate?: () => void;
+  collapsed?: boolean;
+  onSearch: (trigger: HTMLButtonElement) => void;
+}
 
 /**
  * Sidebar shell — brand, scrollable nav, user footer. Rendered as a fixed column
@@ -21,7 +28,7 @@ import { UserAvatar } from "./user-avatar";
  * lets the mobile drawer close itself after a link is followed. `collapsed` collapses
  * the desktop rail to icon-only (toggled via the layout route, e.g. ⌘B / Ctrl+B).
  */
-export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
+export function Sidebar({ onNavigate, collapsed = false, onSearch }: SidebarProps) {
   const { user } = useAuthQuery();
   const { logout } = useActionAuth();
 
@@ -52,6 +59,10 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
       </div>
 
       <div className="mx-5 h-px accent-rule" />
+
+      <div className="shrink-0 px-3 pt-3">
+        <MenuSearchTrigger collapsed={collapsed} onOpen={onSearch} />
+      </div>
 
       <SidebarNav onNavigate={onNavigate} collapsed={collapsed} />
 

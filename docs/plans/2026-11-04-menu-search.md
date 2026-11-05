@@ -2,11 +2,11 @@
 
 Date: 2026-11-04 · Branch: `feature/menu-search` · Job: feature · Tier: Standard
 Scope: frontend application navigation, outside a business feature folder.
-Status: approved by the user; full execution authorized. Preflight passed; implementation is in progress.
+Status: implementation and verification passed; independent CODE review and branch finish remain pending.
 
 ## Change brief
 
-Add a menu search dialog to the authenticated application topbar.
+Add a menu search dialog to the authenticated application shell, with its trigger below the sidebar logo.
 Users can open it with a button or Ctrl+K / Cmd+K, then select a destination.
 Search covers permitted sidebar links and account links, using names, parent labels, and curated aliases.
 An empty query shows all available destinations in navigation order, grouped by their existing section.
@@ -25,13 +25,14 @@ The user selected `1A, 2A, 3A, 4A` on 2026-11-04:
 - D4: Use this inline session for planning and frontend execution.
 - D5: Use `claude:opus`, effort `high`, for PLAN and CODE reviews, with two rounds per stage.
 - D6: Stop before push. Do not create GitHub issues or milestones.
+- D7: On 2026-11-05, the user approved placing search below the sidebar logo, before Dashboard.
 
 ### Design note
 
 Keep navigation metadata and derived helpers in `apps/web/src/components/layout/`.
 Extract the existing sidebar visibility calculation into a shared hook consumed by the sidebar and search.
 Reuse the existing settings queries and permission checker; typing never requests data or triggers per-result requests.
-Mount the visibility hook in the always-mounted topbar search component, outside dialog content.
+Mount the visibility hook in the always-mounted shell search component, outside dialog content.
 Keep query-hook arguments independent of dialog state and search text; existing background query refreshes retain their normal behavior.
 Extract account link metadata so the account dropdown and search cannot drift.
 Keep account links in their current dropdowns; append the search-only group `Akun Saya` after sidebar groups.
@@ -70,8 +71,11 @@ Place an accessible dialog title inside `DialogContent`; do not modify unrelated
 Keep all query and open state local to the mounted search component.
 Clear the query in the opening event handler, not through an effect that copies state.
 Disable the primitive close button and provide a local `DialogClose` with a `Button` labelled `Tutup`.
-The desktop trigger resembles an input with muted `Cari menu…` text; mobile keeps an accessible search icon.
-The 2026-11-05 user adjustment removes the visible Ctrl/Cmd+K hint. Keyboard behavior remains active under the stated interpretation.
+The user approved moving the trigger below the sidebar logo on 2026-11-05.
+Expanded desktop and mobile sidebars show muted `Cari menu…` text; the collapsed sidebar shows an accessible search icon.
+The shell owns one dialog and shortcut listener; desktop and mobile triggers share its opening callback.
+Canceling search restores the clicked trigger; selecting a destination also closes the mobile drawer.
+The user confirmed removing only the visible Ctrl/Cmd+K hint. Keyboard behavior remains active.
 Show `Menu tidak ditemukan` when no destination matches.
 Focus the input on opening. Escape closes the dialog and restores focus to the trigger or original connected focus target.
 Arrow keys select results; Enter opens the selected destination once. Empty results cannot navigate.
@@ -150,7 +154,7 @@ Paths in this table are relative to the repository root. Each task is one commit
 | T1 | fe | auth | `apps/web/src/components/layout/{use.navigation.ts,account-menu.config.ts,navigation-target.ts,account-menu-items.tsx,sidebar-nav.tsx}`; `apps/web/src/test/layout/{use.navigation.test.tsx,navigation-target.test.ts,account-menu-items.test.tsx,sidebar-nav.test.tsx}` | `frontend-auth`, `frontend-testing` | FS01, FA03, FA06, FT05, FQ01, FQ03, FQ04 | Fail first: `bun run --cwd apps/web test:logic src/test/layout` for the shared visibility hook and destination helper. Cover AC1–2, AC5; settings loading/error defaults, all RM groups, recipe horizons, and preserved purchase URLs. Then `bun run --cwd apps/web test:ui src/test/layout` and `bun run --cwd apps/web test:logic src/test/master-unit/rbac.test.ts`; keep existing sidebar and account assertions. | – |
 | T2 | fe | ui | `apps/web/src/components/layout/{sidebar.config.ts,account-menu.config.ts,navigation-search.ts}`; `apps/web/src/test/layout/{navigation-search.test.ts,sidebar.permissions.test.ts}` | `frontend-ui`, `frontend-testing` | FT01, FT08, FS01, FS03, FS04, FQ01 | Fail first: `bun run --cwd apps/web test:logic src/test/layout`. Cover AC1, AC3–4, AC7: alias inheritance, mixed case, separators, multiword input, empty/unmatched input, canonical target deduplication, distinct RM groups, and permission-filtered catalogs. Pin `po` results to purchase terms, excluding import-only matches. Test `forecast rm` against visible `Rekomendasi` children with active/loading settings. Run existing active-path and redirect regressions. | T1 |
 | T3 | fe | ui | `apps/web/src/components/layout/menu-search.tsx`; `apps/web/src/test/layout/menu-search.test.tsx` | `frontend-ui`, `frontend-auth`, `frontend-testing` | FU01, FU04, FU05, FU08, FS01, FT05, FT08, FQ02, FQ03, DS-A02, DS-A04 | `bun run --cwd apps/web test:ui src/test/layout/menu-search.test.tsx` covers AC1–2, AC4–7, AC9. Exercise real primitives, both click and Enter, current-page selection, focus, Escape, no results, re-open reset, permission revocation, and destination search parameters. Assert results are not anchors; hovering and arrow movement call neither navigation nor preloading. Assert stable visibility-hook arguments across opening and typing. Normal destination loading remains allowed. Visual styling requires evidence in T4, not snapshot tests. | T1, T2 |
-| T4 | fe | ui | `apps/web/src/components/layout/{topbar.tsx,menu-search.tsx}`; `apps/web/src/lib/keyboard.ts`; `apps/web/src/app/(application)/route.tsx`; `apps/web/src/test/layout/{topbar.test.tsx,menu-search.test.tsx}`; `apps/web/src/test/lib/keyboard.test.ts` | `frontend-ui`, `frontend-route`, `frontend-testing` | FT05, FU01, FU02, FU03, FU05, FQ01, FQ02, FQ06, DS-L02, DS-L04, DS-L05 | Fail first: `bun run --cwd apps/web test:logic src/test/lib/keyboard.test.ts`. Then `bun run --cwd apps/web test:ui src/test/layout` covers AC6, AC9: Ctrl/Cmd+K, blocked contexts, listener cleanup, one dialog, and unchanged Ctrl+B. Repeating Ctrl/Cmd+K inside the search input prevents the browser default and retains focus. Visual: topbar and dialog at desktop and 390px; long labels, scrolling, empty results, and collapsed sidebar. Browser checks require separate user approval. | T3 |
+| T4 | fe | ui | `apps/web/src/components/layout/{topbar.tsx,sidebar.tsx,menu-search.tsx,menu-search-trigger.tsx}`; `apps/web/src/lib/keyboard.ts`; `apps/web/src/app/(application)/route.tsx`; `apps/web/src/test/layout/{topbar.test.tsx,menu-search.test.tsx}`; `apps/web/src/test/lib/keyboard.test.ts` | `frontend-ui`, `frontend-route`, `frontend-testing` | FT05, FU01, FU02, FU03, FU05, FQ01, FQ02, FQ06, DS-L02, DS-L04, DS-L05 | Fail first: `bun run --cwd apps/web test:logic src/test/lib/keyboard.test.ts`. Then `bun run --cwd apps/web test:ui src/test/layout` covers AC6, AC9: Ctrl/Cmd+K, blocked contexts, listener cleanup, one dialog, and unchanged Ctrl+B. Repeating Ctrl/Cmd+K inside the search input prevents the browser default and retains focus. Visual: sidebar trigger and dialog at desktop and 390px; long labels, scrolling, empty results, and collapsed sidebar. Browser checks require separate user approval. | T3 |
 | T5 | docs | docs | `docs/modules/navigation.md`; `docs/modules/README.md`; `docs/testing/menu-search-fe-uit.md`; this plan's ledger | `module-documentation` | FU08, FQ06, DS-L06 | Map AC1–9 to the UIT checklist and actual evidence. Document menu and alias maintenance, visibility, destinations, shortcuts, and limitations. Add a cross-cutting navigation document, not a business module row. Mark implementation status honestly; list any unavailable visual evidence. Verify local links. | T4 |
 
 T2 contains pure UI helpers, so FQ01 requires RED → GREEN despite its `ui` layer label.
@@ -214,6 +218,8 @@ Stop before push. Do not create a PR, issue, or milestone.
 - Browser environment: API from the unchanged main checkout on localhost:3000; frontend from this worktree on localhost:3002. Use VITE_API_URL=http://localhost:3000 (L053). Development database: erp_v1. Start no worker, seed, or migration for these navigation checks.
 - User plan approval: approved on 2026-11-04; user replied "oke continue" after the approval request.
 - Current checkpoint: frontend security PASS; waiting for user approval before independent CODE review. Developer browser checks passed; restricted-account and additional state cases remain unverified.
+- Sidebar follow-up: user approved the below-logo placement on 2026-11-05. Desktop, collapsed-sidebar, and 390px drawer checks passed.
+- Follow-up verification: frontend gate, full UI suite, build, verification greps, parity, security, and lessons check passed.
 
 ## Ledger
 
@@ -241,3 +247,7 @@ Stop before push. Do not create a PR, issue, or milestone.
 | User adjustment | Placeholder trigger | Codex | `20941654` → this commit | Search/topbar UI tests; architecture checks; verify-greps | 0 | Removed the visible Ctrl/Cmd+K hint and styled Cari menu… as a muted placeholder. 23 UI tests and 10 architecture checks passed. No new presentation test. Logs: `/tmp/menu-search/trigger-{ui,arch}.log`. |
 | Browser | Resumed visual check, 2026-11-05 | Codex | `20941654` plus trigger adjustment | Chrome; existing Developer session; 1600×802 and 390×844 CSS viewports | Pass, scoped | Checked placeholder, 50 results, empty state, keyboard selection, purchase redirect, focus return, collapsed sidebar, and mobile scrolling. No horizontal overflow. Evidence: `docs/testing/menu-search-fe-uit.md`. |
 | Adjustment close-out | Security and lessons | Codex | Placeholder adjustment | `check:security`; `lessons.ts check`; `git diff --check` | 0 | Security PASS: 29 changed files, one scope. Lessons L053 and L054 reused. The visual request is a product decision; no new lesson. Browser viewport and sidebar width restored; owned servers stopped. CODE checkpoint remains pending. |
+| User adjustment | Sidebar placement | Codex | `ce2bcaa7` → this commit | Focused search and shell UI suites | 1 → 0 | Three new shared-trigger and mobile-drawer cases failed before implementation. All 26 focused cases then passed. One shell controller serves both sidebar triggers. Logs: `/tmp/menu-search/sidebar-{red,green}.log`. |
+| Browser | Sidebar placement, 2026-11-05 | Codex | Sidebar placement diff | Chrome; Developer session; 1600×764 and 390×844 CSS viewports | Pass, scoped | Checked expanded/collapsed sidebar, mobile opening/canceling, focus return, Ctrl+K, and destination selection. Purchase navigation succeeded; destination list loading failed. UIT records this limit. Viewport and sidebar restored; owned servers stopped. |
+| Verification | Sidebar placement | Codex | Sidebar placement diff | Frontend gate; full UI suite; build; verify-greps; parity; security; lessons | 0 | 0 convention findings, 10 architecture checks, TypeScript, 2164 logic tests, and 1374 UI tests passed. Build passed with dependency warnings. No route-tree or dependency change. Logs: `/tmp/menu-search/sidebar-{gate,full-ui,build}.log`. |
+| Close-out | Sidebar placement | Codex | Sidebar placement diff | `git diff --check`; lessons check | 0 | No new incident lesson; the relocation is an approved product choice. Independent CODE review remains pending. No push or PR. |
