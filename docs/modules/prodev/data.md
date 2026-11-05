@@ -65,7 +65,8 @@ erDiagram
 | `ProdevProjectionMember` (`prodev_projection_members`) | New FG → reference FG, one row per member | `fg_id` unique (BR1); FK projection (Cascade), `fg_id` and `reference_fg_id` to `FinishGood` (Restrict) | `@@index([projection_id])` | planned |
 | `ProdevSalesCopy` (`prodev_sales_copies`) | Monthly sales copied from the reference FG (BR3), later the seed history (BR14) | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id])` | planned |
 | `ProdevForecast` (`prodev_forecasts`) | Prodev FG forecast per month: model, base, final, safety, need, adjusted audit | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id, year, month])` | planned |
-| `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | Bulk-adjusted Prodev Recommendation quantity per RM and month | `@@unique([projection_id, rm_id, month, year])`; FK projection (Cascade), RM (Cascade) | `@@index([year, month])` | planned |
+| `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | Bulk-adjusted Prodev Recommendation quantity per Projection and RM (BR7) | `@@unique([projection_id, rm_id])`; FK projection (Cascade), RM (Cascade) | `@@index([rm_id])` | planned |
+| `ProdevWorkOrderBatch` (`prodev_work_order_batches`) | One Work Order upsert request: idempotency scope, key, `request_hash`, first result (S11) | `@@unique([idempotency_scope, idempotency_key])`; FK projection (Cascade) | `@@index([projection_id, created_at])` | planned |
 | `RMWorkOrder` (`rm_work_orders`), changed | New nullable `prodev_projection_id` (FK Restrict) = Work Order source (BR9) | Replace `@@unique([rm_id, month, year])` with two partial unique indexes: `(rm_id, month, year) WHERE prodev_projection_id IS NULL` and `(rm_id, month, year, prodev_projection_id) WHERE prodev_projection_id IS NOT NULL` | `@@index([prodev_projection_id])` | planned |
 
 The partial indexes need raw SQL in the migration (`--create-only`). Prisma then has no
@@ -88,14 +89,15 @@ The partial indexes need raw SQL in the migration (`--create-only`). Prisma then
 | `ProdevProjectionMember` | `fg_id` | Role comes from `FinishGoodForecastParam`, not stored. `projection_id` and `reference_fg_id` depend on `fg_id` | BCNF |
 | `ProdevSalesCopy` | `(fg_id, year, month)` | `qty` is a stored copy on purpose: the reference keeps selling, and the copy must not move (BR3, BR14). `projection_id` is a stored FK for the cascade; it equals the member's Projection | 3NF (deliberate copy) |
 | `ProdevForecast` | `(fg_id, year, month)` | `need_produce` and safety are stored engine output, as in `forecasts`, so the read path does not run the engine | BCNF |
-| `ProdevRecommendationCorrection` | `(projection_id, rm_id, month, year)` | `quantity` and `reason` depend on the key | BCNF |
+| `ProdevRecommendationCorrection` | `(projection_id, rm_id)` | `quantity` and `reason` depend on the key | BCNF |
+| `ProdevWorkOrderBatch` | `id`; `(idempotency_scope, idempotency_key)` | `request_hash` and the stored result depend on the request; the result is a stored copy on purpose, for replay (S11) | BCNF |
 
 ## Reference check
 
 | Reference element | Decision | Reason |
 |---|---|---|
 | `Forecast` (`schema.prisma:440-473`) | changed: own table `ProdevForecast` with fewer snapshot fields | Prodev reads base, final, safety, need, model, adjusted. A shared table would collide with the General run after finish |
-| `RMRecommendationCorrection` (`schema.prisma:894`) | changed: Projection in the key | Its key `(rm_id, month, year)` cannot hold a second source |
+| `RMRecommendationCorrection` (`schema.prisma:894`) | changed: key `(projection_id, rm_id)`, no period | Its key `(rm_id, month, year)` cannot hold a second source; the Prodev Recommendation covers the whole Projection (BR7) |
 | `FGIssuance.channel_id` | not taken | Prodev reads the monthly sum only |
 
 ## Delete strategy (D11)
@@ -103,7 +105,7 @@ The partial indexes need raw SQL in the migration (`--create-only`). Prisma then
 | Model | Strategy | Archive / retention | Reason |
 |---|---|---|---|
 | `ProdevProjection` | hard delete, only `OPEN` without Prodev Work Order (BR17); also deletes its `ForecastGroup` | `FINISHED` kept forever | A finished Projection seeds the General forecast and explains its Work Orders |
-| Children (member, sales copy, forecast, correction) | cascade with the Projection | — | No meaning without the Projection |
+| Children (member, sales copy, forecast, correction, Work Order batch) | cascade with the Projection | — | No meaning without the Projection |
 | `RMWorkOrder` with a Projection | FK Restrict | — | A Work Order with PO allocations must stay |
 
 ## Data rules

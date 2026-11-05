@@ -80,7 +80,8 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 |---|---|---|---|
 | Projection create and edit | group name, members with role, reference group, member reference, launch month and year, horizon, `version` (edit) | 409 → form message; 422 → fields | planned |
 | Forecast adjust | member, month, year, final forecast | 409 → toast; 422 → field | planned |
-| Recommendation corrections (bulk) | rows of RM, month, year, quantity or clear, reason | 422 → row | planned |
+| Recommendation corrections (bulk) | rows of RM, quantity or clear, reason (at most 100) | 422 → row | planned |
+| Draft Work Orders (bulk) | Periode WO, rows of RM and quantity with `expected_work_order_id` and `expected_version`, one `idempotency_key` per dialog open | 409 → toast and reload; 422 → row | planned |
 | Finish confirm | `ConfirmDialog`: "FG akan berstatus ACTIVE dan masuk forecast reguler." | 409 → toast | planned |
 
 ## States

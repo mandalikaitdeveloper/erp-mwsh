@@ -65,9 +65,10 @@ Prodev Recommendation, one Projection, one RM (BR7):
 
 General Recommendation, one RM (BR8, BR16):
 
-1. Reservation = active PO allocations of Prodev Work Orders of `OPEN` Projections.
+1. Reservation = active PO allocations of Prodev Work Orders of `OPEN` Projections, on PO lines
+   in the Open PO window this Recommendation reads or with received quantity.
 2. Finished supply = approved quantity of Prodev Work Orders of `FINISHED` Projections not yet
-   allocated to a PO.
+   allocated to a PO, with a period up to the last month of the horizon.
 3. Recommendation = max(0, horizon need + Total SS − (stock + Open PO − reservation + finished
    supply)).
 
