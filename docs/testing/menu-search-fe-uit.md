@@ -2,7 +2,7 @@
 
 Feature: [Navigation and menu search](../modules/navigation.md).
 Plan: [2026-11-04 menu search](../plans/2026-11-04-menu-search.md).
-Status: behavior tests passed; application browser verification, independent CODE review, and final broad gates remain pending.
+Status: behavior tests passed; browser verification is blocked by unavailable browser control. Independent CODE review and final broad gates remain pending.
 
 ## Automated evidence
 
@@ -41,9 +41,25 @@ Temporary logs are local evidence; test sources and this report are committed.
 
 ## Browser checklist
 
-Authorization was requested after T4; the response remains pending.
-No application browser check has run.
+The user authorized desktop and 390px browser checks on 2026-11-05.
+The attempt reached the local login page, but browser control became unavailable before the feature could be inspected.
 The offline plan viewer does not count as application visual evidence.
+
+### Attempt on 2026-11-05
+
+- Frontend: feature worktree at `http://localhost:3002`; API: unchanged main checkout at `http://localhost:3000`.
+- Database: existing local development database `erp_v1`; no seed or migration ran.
+- Route observed: `/login?next=%2F`; authenticated state was not confirmed.
+- Account source: existing Developer seed definition; no credentials, tokens, or cookies are included in evidence.
+- Initial empty `VITE_API_URL` produced a login 406; setup switched to the documented direct API origin (L053).
+- A desktop viewport request did not complete; subsequent tab, inventory, and native Chrome checks also stopped responding.
+- The requested viewport dimensions were not confirmed; no desktop or mobile screenshot was captured.
+- Console evidence showed an extension-related hydration attribute mismatch on the login page, before feature rendering.
+- Owned API and frontend processes were stopped; ports 3000 and 3002 were confirmed clear.
+- Local setup logs: `/tmp/menu-search/browser-api.log`, `/tmp/menu-search/browser-web.log`, and `/tmp/menu-search/browser-web-direct.log`.
+- Result: blocked. Resume the existing matrix after browser control reconnects.
+
+The browser viewport override may need resetting after reconnection; its final state could not be inspected.
 
 | Viewport | State | Expected result | Result |
 |---|---|---|---|

@@ -209,9 +209,10 @@ Stop before push. Do not create a PR, issue, or milestone.
 - Base commit: `43c2b9ee0606947769d399ddc813aca374243cc2` — execution baseline; merge-base with local main is `81a58484fe6171e0c57deec251a5850e297833b5`.
 - Environment per track: isolated worktree; Bun 1.3.14; frozen-lockfile install completed; API declarations generated. Vitest uses installed Node 22.19.0 as its child runtime through a command-local PATH, with Bun as launcher. Set CI=1 and NODE_OPTIONS=--max-old-space-size=8192 for bounded verification. No database, Redis, API server, or Vite server is used for unit tests.
 - Detected CLIs: Claude Code 2.1.310; Codex CLI 0.164.0; AGY 1.4.12; OpenCode 1.18.31.
-- Browser/E2E authorization: requested on 2026-11-04 after T4 behavior tests passed; response pending. No application browser check has run.
+- Browser/E2E authorization: approved on 2026-11-05 for desktop and 390px checks. The attempt reached login; browser control then became unavailable.
+- Browser environment: API from the unchanged main checkout on localhost:3000; frontend from this worktree on localhost:3002. Use VITE_API_URL=http://localhost:3000 (L053). Development database: erp_v1. Start no worker, seed, or migration for these navigation checks.
 - User plan approval: approved on 2026-11-04; user replied "oke continue" after the approval request.
-- Current checkpoint: frontend security PASS; waiting for user approval before independent CODE review. Browser authorization remains pending.
+- Current checkpoint: frontend security PASS; waiting for user approval before independent CODE review. Authorized browser checks are blocked by unavailable browser control.
 
 ## Ledger
 
@@ -234,3 +235,5 @@ Stop before push. Do not create a PR, issue, or milestone.
 | Documentation | T5 | Codex | `82d8ff70` → this commit | Local Markdown link check; `git diff --check` | 0 | Added cross-cutting navigation documentation and AC1–9 UIT mapping. Five local links resolve. Browser evidence, CODE review, and final gates remain pending. No new incident lesson. |
 | Security | Frontend checkpoint | Codex | `086df486` → this commit | `frontend-security-review`; `bun run check:security` | 0 | No findings. `security-quality: PASS (29 changed files, 1 security scope(s))`. Evidence: `docs/reviews/2026-11-04-menu-search-fe-security.md`. Awaiting user go-ahead before CODE review. |
 | Execution close-out | Lessons and worktree | Codex | Security checkpoint | `lessons.ts check`; `git diff --check` | 0 | Lessons L073, L074, and L075 cover review, runtime, and accessible-label incidents. Initial test-fixture corrections followed the existing schema and ungated menu metadata; no new rule was needed. No push or PR. |
+| Browser | Authorized attempt, 2026-11-05 | Codex | `aaeaacb5` → this commit | Local API/frontend startup; Chrome UI control | Blocked | Login page observed. Empty VITE_API_URL produced a 406; direct API origin restored the documented L053 setup. Viewport setup and subsequent tab, inventory, and native Chrome checks stopped responding. No feature visual claim or screenshot. Owned servers stopped. |
+| Browser close-out | Lessons and evidence | Codex | Browser checkpoint | `lessons.ts check`; `git diff --check` | 0 | L053 reused and added to the browser environment guard. The selector case mismatch was a one-step correction. Browser control unavailability has no product fix; preserve blocked status and resume after reconnection. |

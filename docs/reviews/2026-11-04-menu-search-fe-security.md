@@ -73,3 +73,10 @@ No new endpoint, destination guard, permission key, mutation, or service call wa
 - Independent CODE review and final broad gates remain pending.
 
 Inline checkpoint: wait for the user's go-ahead before CODE review, as required by the approved execution mode.
+
+## Browser follow-up — 2026-11-05
+
+The user approved browser verification, but browser control became unavailable at the login-stage viewport setup.
+No authenticated feature check completed.
+See the [UIT attempt](../testing/menu-search-fe-uit.md#attempt-on-2026-11-05) for setup and recovery evidence.
+This approval does not resolve the separate CODE-review checkpoint.
