@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { printRMList } from "@/features/inventory/rm/components/rm-print";
 
-vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co", initial: "B" } }));
+vi.mock("@/lib/brand", () => ({ brand: { name: "Brand <Uji> & Co" } }));
 const escapedBrand = "Brand &lt;Uji&gt; &amp; Co";
 
 describe("printRMList (Raw Material canonical print)", () => {
