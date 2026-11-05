@@ -31,7 +31,9 @@ sequenceDiagram
     participant F as forecast (General)
     participant PU as purchase candidates
     P->>W: 4-step modal: group and FG, reference, BOM, period
-    W->>API: GET /prodev/fg-options?group_name, GET /prodev/reference-groups/:id
+    W->>API: GET /prodev/fg-options?group_name (step 1)
+    W->>API: GET /prodev/reference-groups/:id/members (step 2)
+    W->>API: GET /prodev/reference-fg/:fg_slug/bom, GET /prodev/rm-options (step 3)
     W->>API: POST /prodev/projections
     API->>API: one transaction: FG locks, group + members + member BOMs + Projection + sales copy
     P->>W: run forecast
