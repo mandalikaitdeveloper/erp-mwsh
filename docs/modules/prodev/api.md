@@ -11,10 +11,11 @@ Base path: `/api/app/prodev`. Every endpoint returns 401 without a valid session
 |---|---|---|---|---|---|---|
 | GET | `/projections` | List, paged (D10) | `prodev:read` | 200 | 400, 401, 403 | implemented |
 | GET | `/projections/:id` | Detail: group, members, reference mapping, launch, horizon, status, version | `prodev:read` | 200 | 401, 403, 404 | implemented |
-| POST | `/projections` | Create Projection, group, members, member BOMs; copy sales (one transaction; `bodyLimit` 512 KiB) | `prodev:manage` | 201 | 400, 401, 403, 409, 413, 422 | implemented |
-| PUT | `/projections/:id` | Edit with `version`: group, members, references, member BOMs, period (`bodyLimit` 512 KiB) | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 413, 422 | implemented |
-| DELETE | `/projections/:id` | Delete (BR17) | `prodev:manage` | 200 | 401, 403, 404, 409 | implemented |
-| GET | `/fg-options` | `NEW_LAUNCHING` FG without a Projection, with a suggested role; with `group_name` and `reference_group_id`, also returns the step-2 rows: one per reference member with its matching FG (lowest code) or none, plus extra rows for the other matches (BR1) | `prodev:manage` | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/projections` | Create Projection; a new group (name, abbreviation, gender) or an adopted group id (BR25); members: an adopted FG by slug, or a new FG by code only (BR23, BR24); member BOMs; copy sales (one transaction; `bodyLimit` 512 KiB) | `prodev:manage` | 201 | 400, 401, 403, 409, 413, 422 | implemented; change planned (2026-11-06) |
+| PUT | `/projections/:id` | Edit with `version`: group name (new group only), members (add a new FG by code, remove a created FG, BR26), references, member BOMs, period (`bodyLimit` 512 KiB). The group mode does not change | `prodev:manage` | 200 | 400, 401, 403, 404, 409, 413, 422 | implemented; change planned (2026-11-06) |
+| DELETE | `/projections/:id` | Delete (BR17); keeps an adopted group; soft deletes each created FG (BR26) | `prodev:manage` | 200 | 401, 403, 404, 409 | implemented; change planned (2026-11-06) |
+| GET | `/fg-options` | Step-2 rows (BR1): with `reference_group_id` and `abbreviation`, one row per reference member with its code, name, role, and suggested new code (BR24); with `reference_group_id` and `adopt_group_id`, the group FG fill the rows of their role, extra rows hold other FG of a role, and the other rows suggest a new code. Replaces the `group_name` match and the free FG list | `prodev:manage` | 200 | 400, 401, 403, 404, 422 | planned (change 2026-11-06) |
+| GET | `/adoptable-groups` | Groups that can be adopted (BR25), paged, search by name, with member count and the code abbreviation of its first member (text after the first `-`) | `prodev:manage` | 200 | 401, 403, 422 | planned (change 2026-11-06) |
 | GET | `/reference-groups` | Groups with `ACTIVE` or `FAVOURITE` members, paged, search by name | `prodev:manage` | 200 | 401, 403, 422 | implemented |
 | GET | `/reference-groups/:id/members` | Members with role, status, and sales of the last `sales_history_months` closed months, paged (take ≤ 100), for the step-1 preview (BR1) | `prodev:manage` | 200 | 401, 403, 404, 422 | implemented |
 | GET | `/reference-fg/:fg_slug/bom` | BOM lines of one reference FG, to fill step 3 (BR15); 400 when it has more than 200 lines, with the line count | `prodev:manage` | 200 | 400, 401, 403, 404 | implemented |
@@ -48,7 +49,9 @@ The Recommendation list takes `page`, `take`, and `search` (RM name or code). It
 |---|---|---|---|
 | 409 | `STALE_VERSION` | Stale `version`; stale `expected_work_order_id` or `expected_version` on a Work Order row (D12, as `reject.service.ts:50`) | implemented |
 | 409 | `CONFLICT` | group name taken; FG already in a Projection; finish or edit on a `FINISHED` Projection; finish with a `DRAFT` Prodev Work Order; delete with a Prodev Work Order; Work Order upsert on an `APPROVED` row | implemented |
+| 409 | `CONFLICT` (with `details` path of the member row) | New FG code taken by an FG, deleted FG included (BR24); adopted group already used by a Projection (BR25) | planned (change 2026-11-06) |
 | 400 | `BAD_REQUEST` | Business rule (`BadRequestError`): member not `NEW_LAUNCHING`; reference not `ACTIVE`/`FAVOURITE`; member without reference | implemented |
+| 400 | `BAD_REQUEST` | Two new FG with one code (BR24); adopted group not eligible, or an adopted FG left out (BR25); a removed member that Prodev did not create (BR26); a new FG for an Others reference FG or one without a role (BR23) | planned (change 2026-11-06) |
 | 409 | `IDEMPOTENCY_CONFLICT` | Work Order upsert: same `idempotency_key`, other payload | implemented |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over `bodyLimit`: 256 KiB on bulk corrections and Work Order routes, 512 KiB on Projection create and edit | implemented |
 | 422 | `VALIDATION_ERROR` | Route validator (Zod, `validate` default): unknown fields (strict), horizon or launch out of range, malformed ids or quantities, more than 100 rows, a string over its `.max()` | implemented |
@@ -60,6 +63,7 @@ The Recommendation list takes `page`, `take`, and `search` (RM name or code). It
 |---|---|---|---|
 | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/:rm_slug/suppliers` (buckets) | Bucket adds optional `work_order_source`: `GENERAL`, or `PRODEV` with Projection id, name, and FG names | no (additive) | implemented |
 | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}` | Candidate rows count General and Prodev approved Work Orders | no (values only) | implemented |
+| Inventory FG create, builder, and delete (internal) | `generateUniqueFGSlug` and the FG sheet record producer move to a shared place that Prodev also imports (A02); behavior unchanged | no | planned (change 2026-11-06) |
 | `PATCH /api/app/inventory/fg/:slug`, `PATCH /api/app/inventory/fg/status/:slug`, `PATCH /api/app/inventory/fg/forecast-eligibility`, `DELETE /api/app/inventory/fg/:slug` | FG row lock first; 409 when the write changes the status, Others flag, deletion, group, or role (`forecast_group_change`) of an `OPEN` member (BR12, BR19) | no (new error case) | implemented |
 | FG import | FG row lock first; an `OPEN` member row whose status changes is skipped and named in `warnings` (BR12, BR19, SEC-04). The FG sheet sync only mirrors out: no change | no | implemented |
 | `GET`/`PUT`/`DELETE /api/app/forecast/settings/groups[/:id]` | Hide and refuse a group of an `OPEN` Projection (BR12) | no | implemented |
@@ -73,3 +77,4 @@ The Recommendation list takes `page`, `take`, and `search` (RM name or code). It
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-11-05 | New `prodev` contract; additive fields on the candidate bucket and Forecast RM row; bulk code `SELF_APPROVAL`; new PO endpoint `prodev-sources` (batch) | no | [plan](../../plans/2026-11-05-prodev-new-launching.md) |
+| 2026-11-06 | Projection create and edit body: group mode (new or adopted) and members as adopted FG slug or new FG code; `fg-options` query and rows change; new `adoptable-groups`; detail adds `group_adopted` and per member `fg_created` | yes inside `prodev` only; the API and the web app deploy together; no other module reads these schemas (README → SOP decisions, H06) | planned |

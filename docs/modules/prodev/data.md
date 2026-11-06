@@ -27,11 +27,13 @@ erDiagram
         int horizon
         enum status
         int version
+        boolean group_adopted "new 2026-11-06"
     }
     PRODEV_PROJECTION_MEMBER {
         uuid projection_id FK
         uuid fg_id UK
         uuid reference_fg_id FK
+        boolean fg_created "new 2026-11-06"
     }
     PRODEV_SALES_COPY {
         uuid projection_id FK
@@ -67,6 +69,8 @@ erDiagram
 | `ProdevForecast` (`prodev_forecasts`) | Prodev FG forecast per month: model, base, final, safety, `version`, adjusted audit (BR4, BR22) | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id, year, month])` | implemented |
 | `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | Prodev target per Projection and RM, with `version` (BR7, BR22) | `@@unique([projection_id, rm_id])`; FK projection (Cascade), RM (Cascade) | `@@index([rm_id])` | implemented |
 | `ProdevWorkOrderBatch` (`prodev_work_order_batches`) | One Work Order upsert request: idempotency scope, key, `request_hash`, first result (S11) | `@@unique([idempotency_scope, idempotency_key])`; FK projection (Cascade) | `@@index([projection_id, created_at])` | implemented |
+| `ProdevProjection`, changed 2026-11-06 | New `group_adopted` (boolean, default false): the Projection adopted an existing `NEW_LAUNCHING` group (BR25), so delete keeps the group (BR17) | no new constraint | — | planned |
+| `ProdevProjectionMember`, changed 2026-11-06 | New `fg_created` (boolean, default false): Prodev created this FG (BR23), so removal and delete soft delete it (BR26) | no new constraint | — | planned |
 | `RMWorkOrder` (`rm_work_orders`), changed | New nullable `prodev_projection_id` (FK Restrict) = Work Order source (BR9) | Replace `@@unique([rm_id, month, year])` with two partial unique indexes: `(rm_id, month, year) WHERE prodev_projection_id IS NULL` and `(rm_id, month, year, prodev_projection_id) WHERE prodev_projection_id IS NOT NULL` | `@@index([prodev_projection_id])` | implemented |
 
 The partial indexes need raw SQL in the migration (`--create-only`). Prisma then has no
@@ -104,7 +108,8 @@ The partial indexes need raw SQL in the migration (`--create-only`). Prisma then
 
 | Model | Strategy | Archive / retention | Reason |
 |---|---|---|---|
-| `ProdevProjection` | hard delete, only `OPEN` without Prodev Work Order (BR17); also deletes its `ForecastGroup` | `FINISHED` kept forever | A finished Projection seeds the General forecast and explains its Work Orders |
+| `ProdevProjection` | hard delete, only `OPEN` without Prodev Work Order (BR17); also deletes its `ForecastGroup` unless `group_adopted` | `FINISHED` kept forever | A finished Projection seeds the General forecast and explains its Work Orders. An adopted group existed before the Projection |
+| `FinishGood` created by Prodev (`fg_created`) | soft delete (`deleted_at`) with the group cleared, when its member leaves or the Projection is deleted (BR26) | restore in the FG page | `FinishGood.code` stays unique over deleted rows; the FG page keeps a restore path |
 | Children (member, sales copy, forecast, correction, Work Order batch) | cascade with the Projection | — | No meaning without the Projection |
 | `RMWorkOrder` with a Projection | FK Restrict | — | A Work Order with PO allocations must stay |
 
@@ -114,6 +119,9 @@ The partial indexes need raw SQL in the migration (`--create-only`). Prisma then
   table holds the BOM.
 - `prodev_projections.forecast_group_id` is unique: one Projection per group.
 - `prodev_projection_members.fg_id` is unique: one Projection per FG (BR1).
+- `group_adopted` and `fg_created` default to false. The migration adds them with that default and
+  changes no row; production has no Projection (2026-11-06).
+- A new FG uses the `finish_goods.code` unique index as the final guard of BR24 (AB16).
 - The two partial unique indexes on `rm_work_orders` allow one General and one Prodev Work Order
   per Projection for the same RM and month (BR9).
 - CHECK constraints on month, year, and horizon ranges, as in the existing forecast tables.
