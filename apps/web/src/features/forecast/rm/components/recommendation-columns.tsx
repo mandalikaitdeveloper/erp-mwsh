@@ -17,6 +17,7 @@ import type { BulkApproveColumnState } from "@/features/purchase/po/candidates/c
 import { BulkApproveRowCheckbox, BulkApproveSelectAll } from "@/features/purchase/po/candidates/components/bulk-approve";
 import type { getForecastRmColumns } from "./columns";
 import { FormulaHint } from "./column-cells";
+import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 
 function Quantity({ value, danger = false }: { value: number | null; danger?: boolean }) {
     return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
@@ -209,7 +210,14 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         } },
         { id: "open_po_monthly", header: () => <div><span>Open PO</span><MonthLabels periods={options.openPoPeriods ?? []} /></div>, cell: ({ row }) => <div className="flex gap-2">{(options.openPoPeriods ?? []).map(period => {
             const quantity = row.original.open_po_monthly.find(item => item.month === period.month && item.year === period.year)?.quantity ?? 0;
-            return <Button variant="ghost" key={`${period.year}-${period.month}`} type="button" disabled={!options.onOpenPoCell} aria-label={`Open PO ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}: ${formatRmQuantity(quantity)}`} onClick={() => options.onOpenPoCell?.(row.original, period)} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-card px-2 py-1.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="text-sm font-bold tabular-nums">{formatRmQuantity(quantity)}</span></Button>;
+            const gap = findWorkOrderPoGap(row.original, period);
+            const baseLabel = `Open PO ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}: ${formatRmQuantity(quantity)}`;
+            const button = <Button variant="ghost" key={`${period.year}-${period.month}`} type="button" disabled={!options.onOpenPoCell} aria-label={gap ? `${baseLabel}. ${workOrderPoGapLabel(gap)}` : baseLabel} onClick={() => options.onOpenPoCell?.(row.original, period)} className={cn("relative flex h-9 w-20 shrink-0 items-center justify-center rounded-md border bg-card px-2 py-1.5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", gap ? "border-warning/50" : "border-border")}><span className="text-sm font-bold tabular-nums">{formatRmQuantity(quantity)}</span>{gap && <span aria-hidden className="absolute -top-2 right-0.5 rounded-full border border-warning/25 bg-card px-1 text-[8px] font-black leading-3 text-warning">≠ WO</span>}</Button>;
+            if (!gap) return button;
+            return <Tooltip key={`${period.year}-${period.month}`}>
+                <TooltipTrigger asChild><span className="inline-flex">{button}</span></TooltipTrigger>
+                <TooltipContent variant="light" sideOffset={6} className="whitespace-normal px-3 py-2 text-xs tabular-nums">{workOrderPoGapLabel(gap)}</TooltipContent>
+            </Tooltip>;
         })}</div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
         ...anchorCoverageColumns,
