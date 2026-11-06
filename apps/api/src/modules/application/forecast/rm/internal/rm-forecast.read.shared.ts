@@ -134,7 +134,7 @@ type WorkOrderPoGapRow = {
 
 type WorkOrderPoGaps = NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]>;
 
-// Approved Work Order months in the Open PO window where the PO quantity (ORDERED, PARTIALLY_RECEIVED,
+// Approved General Work Order months (no Prodev Projection) in the Open PO window where the PO quantity (ORDERED, PARTIALLY_RECEIVED,
 // RECEIVED allocations minus cancelled) is above 0 and differs from the Work Order quantity.
 // One batched query for all RM ids; the comparison runs on decimals in SQL.
 const fetchWorkOrderPoGapMap = async (
@@ -163,6 +163,7 @@ const fetchWorkOrderPoGapMap = async (
         JOIN purchase_orders po ON po.id = poi.po_id
         WHERE wo.rm_id = ANY(${rmIds}::text[])
           AND wo.status = 'APPROVED'
+          AND wo.prodev_projection_id IS NULL
           AND wo.year * 12 + wo.month >= ${floorKey}
           AND wo.year * 12 + wo.month < ${ceilingKey}
           AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED')

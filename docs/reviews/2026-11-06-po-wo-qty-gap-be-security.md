@@ -55,3 +55,7 @@ No mutating endpoint is in scope. All seven questions are n/a.
 | Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
 |---|---|---|---|---|---|---|---|
 | GET forecast RM list and detail | n/a (no input) | n/a (read) | ok (`forecast:rm:read`) | n/a | n/a | n/a | n/a (CSV and print columns unchanged) |
+
+## Re-review (fix: General Work Orders only)
+
+Re-review: diff of the fix commit on `fetchWorkOrderPoGapMap` and its test. The query gains one predicate, `wo.prodev_projection_id IS NULL`, a constant in the tagged template. No new input, route, parameter, or response field. The gap field now excludes Prodev Work Orders, so it exposes less data than before. Authorization (`forecast:rm:read`), SQL (D04, D09: still one batched `Prisma.sql` query, no `await` in a loop), and the OWASP coverage lines above are unchanged. The new test proves a Prodev Work Order with a differing PO quantity gives no entry in the list read and the single-RM read. The test cleanup calls `cleanupProdev()` before the RM delete. New findings: none. Status: PASS.
