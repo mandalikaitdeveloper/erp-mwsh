@@ -106,6 +106,14 @@ export async function prepareForecastGroupChange(
     return { fgId: fg.id, expectedGroupId, before, next: change.next };
 }
 
+/** True when the change moves the FG to another group, removes it, or sets another role (BR12). */
+export const groupingChangesMembership = (
+    param: { forecast_group_id: string | null; forecast_role: string | null } | null,
+    change: RequestFGGroupingChangeDTO,
+): boolean =>
+    (change.next?.id ?? null) !== (param?.forecast_group_id ?? null)
+    || (change.next?.role ?? null) !== (param?.forecast_role ?? null);
+
 const groupingValidation = (message: string, path: string[]): never => {
     throw new ValidationError(message, [{ path: ["forecast_group_change", ...path], message }], 400);
 };

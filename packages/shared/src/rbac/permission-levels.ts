@@ -23,6 +23,7 @@ export const PERMISSION_LEVEL_OVERRIDES: Partial<Record<PermissionKey, { level: 
   "purchase:po:fragrance:document": { level: "manage", reason: "Uploading term documents is part of daily PO handling." },
   "purchase:po:import:document": { level: "manage", reason: "Uploading term documents is part of daily PO handling." },
   "purchase:po:local:document": { level: "manage", reason: "Uploading term documents is part of daily PO handling." },
+  "prodev:manage": { level: "manage", reason: "Editing a Projection and saving draft Work Orders is daily Prodev work; the finish has its own full key." },
 };
 
 export const PERMISSION_LEVELS = {
@@ -102,6 +103,9 @@ export const PERMISSION_LEVELS = {
   "forecast:rm:buffer": "full",
   "forecast:recipe:read": "view",
   "forecast:recipe:write": "manage",
+  "prodev:read": "view",
+  "prodev:manage": "manage",
+  "prodev:finish": "full",
   "warehouse:read": "view",
   "warehouse:create": "manage",
   "warehouse:update": "manage",

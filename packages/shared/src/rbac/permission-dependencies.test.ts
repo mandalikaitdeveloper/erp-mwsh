@@ -49,6 +49,13 @@ describe("permission dependencies", () => {
         }
     });
 
+    test("prodev:manage and prodev:finish need prodev:read; prodev:read needs nothing", () => {
+        expect(permissionPrerequisites("prodev:read")).toEqual([]);
+        expect(permissionPrerequisites("prodev:manage")).toEqual(["prodev:read"]);
+        expect(permissionPrerequisites("prodev:finish")).toEqual(["prodev:read"]);
+        expect(permissionDependents("prodev:read").sort()).toEqual(["prodev:finish", "prodev:manage"]);
+    });
+
     test("dependents are the reverse of prerequisites", () => {
         expect(permissionDependents(PERMISSIONS.warehouse.read)).toContain(PERMISSIONS.purchase.localWrite);
         expect(permissionDependents(PERMISSIONS.warehouse.read)).toContain(PERMISSIONS.warehouse.delete);

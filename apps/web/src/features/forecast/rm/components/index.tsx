@@ -30,7 +30,7 @@ import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
-import { getRmRecommendationColumns } from "./recommendation-columns";
+import { getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RmWorkOrderReviewDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
@@ -169,6 +169,8 @@ export function ForecastRmList() {
         [forecasts, table.start_month, table.start_year, table.po_months],
     );
 
+    const showProdevReservation = hasProdevReservation(forecasts);
+
     const columns = useMemo(
         () => {
           const options: Parameters<typeof getForecastRmColumns>[0] = {
@@ -189,9 +191,9 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.rm_slug, rm_name: row.rm_name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug), bulk }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug), showProdevReservation, bulk }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths, bulk],
+        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulk],
     );
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));

@@ -9,6 +9,7 @@ import {
 import {
     EMPTY_BULK_SELECTION,
     selectEligibleRows,
+    summarizeBulkApprove,
     toggleBulkRow,
     type BulkApproveCandidate,
     type BulkApproveColumnState,
@@ -71,6 +72,21 @@ describe("BulkApproveRowCheckbox (AC24)", () => {
         const state = stateOf(toggleBulkRow(EMPTY_BULK_SELECTION, row(1)), new Map([[1, "Periode sudah di-finalize, reopen dulu"]]));
         render(<BulkApproveRowCheckbox candidate={row(1)} rowLabel="RM 1" state={state} />);
         expect(screen.getByRole("alert").textContent).toBe("Periode sudah di-finalize, reopen dulu");
+    });
+});
+
+describe("BulkApproveRowCheckbox, SELF_APPROVAL (BR21)", () => {
+    test("a SELF_APPROVAL failure from the response shows its message on the row that keeps its checkbox", () => {
+        const message = "Pembuat Work Order Prodev tidak boleh meng-approve sendiri";
+        const summary = summarizeBulkApprove({
+            approved_count: 0,
+            failed_count: 1,
+            results: [{ work_order_id: 1, status: "FAILED", code: "SELF_APPROVAL", message, work_order: null }],
+        });
+        const state = stateOf(toggleBulkRow(EMPTY_BULK_SELECTION, row(1)), summary.failureById);
+        render(<BulkApproveRowCheckbox candidate={row(1)} rowLabel="RM 1" state={state} />);
+        expect(screen.getByRole("alert").textContent).toBe(message);
+        expect(screen.getByRole("checkbox", { name: "Pilih RM 1 untuk approve" }).getAttribute("aria-checked")).toBe("true");
     });
 });
 

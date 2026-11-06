@@ -33,6 +33,7 @@ import {
   PackageMinus,
   PackageOpen,
   ShoppingBag,
+  Rocket,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
@@ -238,6 +239,18 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/forecast/settings",
         icon: Settings,
         perm: PERMISSIONS.forecast.read,
+      },
+    ],
+  },
+  {
+    label: "Prodev",
+    items: [
+      {
+        title: "Proyeksi New Launching",
+        url: "/prodev",
+        keywords: ["prodev", "r&d", "new launching", "proyeksi", "produk baru"],
+        icon: Rocket,
+        perm: PERMISSIONS.prodev.read,
       },
     ],
   },

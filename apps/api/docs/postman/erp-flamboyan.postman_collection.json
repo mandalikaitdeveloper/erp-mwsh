@@ -218,6 +218,26 @@
     {
       "key": "integration_po_number",
       "value": "PO-202611-0142"
+    },
+    {
+      "key": "prodev_projection_id",
+      "value": ""
+    },
+    {
+      "key": "prodev_fg_slug",
+      "value": ""
+    },
+    {
+      "key": "reference_fg_slug",
+      "value": ""
+    },
+    {
+      "key": "reference_group_id",
+      "value": ""
+    },
+    {
+      "key": "po_item_slug",
+      "value": ""
     }
   ],
   "item": [
@@ -12504,6 +12524,862 @@
                     }
                   }
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Prodev Sources (Termasuk Prodev)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/prodev-sources?po_item_slugs={{po_item_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "prodev-sources"
+                  ],
+                  "query": [
+                    {
+                      "key": "po_item_slugs",
+                      "value": "{{po_item_slug}}"
+                    }
+                  ]
+                },
+                "description": "PO read permissions. Up to 100 comma-separated PO line slugs; returns the Projection names of each line's Prodev allocations (BR11)."
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Prodev",
+      "description": "Prodev (New Launching FG planning). Base path: /api/app/prodev. Module docs: docs/modules/prodev/api.md.",
+      "item": [
+        {
+          "name": "Options",
+          "item": [
+            {
+              "name": "FG Options",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/fg-options?page=1&take=20&search=",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "fg-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    },
+                    {
+                      "key": "search",
+                      "value": ""
+                    }
+                  ]
+                },
+                "description": "prodev:manage. NEW_LAUNCHING FG without a Projection. Add group_name and reference_group_id together for the step-2 rows (BR1)."
+              },
+              "response": []
+            },
+            {
+              "name": "FG Options - Step 2 Rows",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/fg-options?group_name=New Launching Q1&reference_group_id={{reference_group_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "fg-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "group_name",
+                      "value": "New Launching Q1"
+                    },
+                    {
+                      "key": "reference_group_id",
+                      "value": "{{reference_group_id}}"
+                    }
+                  ]
+                },
+                "description": "prodev:manage. One row per reference member with its matching FG, plus extra matches (BR1)."
+              },
+              "response": []
+            },
+            {
+              "name": "Reference Groups",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/reference-groups?page=1&take=20&search=",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "reference-groups"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    },
+                    {
+                      "key": "search",
+                      "value": ""
+                    }
+                  ]
+                },
+                "description": "prodev:manage. Groups with ACTIVE or FAVOURITE members."
+              },
+              "response": []
+            },
+            {
+              "name": "Reference Group Members",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/reference-groups/{{reference_group_id}}/members?page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "reference-groups",
+                    "{{reference_group_id}}",
+                    "members"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "prodev:manage. Members with role, status, and recent sales (BR1)."
+              },
+              "response": []
+            },
+            {
+              "name": "Reference FG BOM",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/reference-fg/{{reference_fg_slug}}/bom",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "reference-fg",
+                    "{{reference_fg_slug}}",
+                    "bom"
+                  ]
+                },
+                "description": "prodev:manage. BOM lines of one reference FG (BR15). 400 when it has more than 200 lines."
+              },
+              "response": []
+            },
+            {
+              "name": "RM Options",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/rm-options?page=1&take=20&search=",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "rm-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    },
+                    {
+                      "key": "search",
+                      "value": ""
+                    }
+                  ]
+                },
+                "description": "prodev:manage. RM for the BOM combobox."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Projection",
+          "item": [
+            {
+              "name": "List Projections",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections?page=1&take=20&status=OPEN&sortBy=created_at&sortOrder=desc",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    },
+                    {
+                      "key": "status",
+                      "value": "OPEN"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "created_at"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    }
+                  ]
+                },
+                "description": "prodev:read. Paged list."
+              },
+              "response": []
+            },
+            {
+              "name": "Detail Projection",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}"
+                  ]
+                },
+                "description": "prodev:read."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Projection",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"group_name\": \"New Launching Q1\",\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"fg_slug\": \"{{prodev_fg_slug}}\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "prodev:manage. One transaction: group, members, member BOMs, copied sales. 409 when the group name is taken or an FG is already in a Projection."
+              },
+              "response": []
+            },
+            {
+              "name": "Update Projection",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"group_name\": \"New Launching Q1\",\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"fg_slug\": \"{{prodev_fg_slug}}\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ],\n  \"version\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "prodev:manage. Send the current version; a stale version returns 409 STALE_VERSION. A horizon change deletes the forecast rows (BR3)."
+              },
+              "response": []
+            },
+            {
+              "name": "Delete Projection",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}"
+                  ]
+                },
+                "description": "prodev:manage. 409 when a Prodev Work Order exists (BR17)."
+              },
+              "response": []
+            },
+            {
+              "name": "Copied Sales",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/sales",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "sales"
+                  ]
+                },
+                "description": "prodev:read. Copied sales per member and month."
+              },
+              "response": []
+            },
+            {
+              "name": "Member BOM",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/bom",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "bom"
+                  ]
+                },
+                "description": "prodev:read. BOM lines of each member (BR15)."
+              },
+              "response": []
+            },
+            {
+              "name": "Finish Projection (Selesai Proyeksi)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/finish",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "finish"
+                  ]
+                },
+                "description": "prodev:finish. Members go to ACTIVE (BR13). 409 when a DRAFT Prodev Work Order exists or the Projection is FINISHED."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Forecast",
+          "item": [
+            {
+              "name": "Run Forecast",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/run",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "run"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"model_used\": \"AUTO\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "prodev:manage. MODEL engine only (BR4)."
+              },
+              "response": []
+            },
+            {
+              "name": "Forecast",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/forecast",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "forecast"
+                  ]
+                },
+                "description": "prodev:read. FG forecast per member and month."
+              },
+              "response": []
+            },
+            {
+              "name": "Adjust Final Forecast",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/forecast",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "forecast"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_slug\": \"{{prodev_fg_slug}}\",\n  \"month\": 1,\n  \"year\": 2027,\n  \"final_forecast\": 120,\n  \"version\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "prodev:manage. Row version required (BR22)."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Recommendation",
+          "item": [
+            {
+              "name": "Recommendation",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/recommendation?page=1&take=20&search=",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "recommendation"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    },
+                    {
+                      "key": "search",
+                      "value": ""
+                    }
+                  ]
+                },
+                "description": "prodev:read. Prodev Forecast RM and Recommendation per RM (BR5, BR7). No stock or Open PO field (BR6)."
+              },
+              "response": []
+            },
+            {
+              "name": "Save Corrections",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/recommendation/corrections",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "recommendation",
+                    "corrections"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rows\": [\n    {\n      \"rm_slug\": \"{{rm_slug}}\",\n      \"quantity\": 250,\n      \"reason\": \"Target launch\",\n      \"version\": 0\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "prodev:manage. At most 100 rows. version 0 = no correction yet; quantity null clears the target."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Work Orders",
+          "item": [
+            {
+              "name": "Upsert Draft Work Orders",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/work-orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "work-orders"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"rows\": [\n    {\n      \"rm_slug\": \"{{rm_slug}}\",\n      \"month\": 1,\n      \"year\": 2027,\n      \"quantity\": 250,\n      \"expected_work_order_id\": null,\n      \"expected_version\": null\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "prodev:manage. A replay with the same key returns the first result (S11). A changed row sends expected_work_order_id and expected_version (BR18)."
+              },
+              "response": []
+            },
+            {
+              "name": "Discard Draft Work Orders",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/{{prodev_projection_id}}/work-orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    "{{prodev_projection_id}}",
+                    "work-orders"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rows\": [\n    {\n      \"work_order_id\": 1,\n      \"expected_version\": 1\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "prodev:manage. DRAFT only; an APPROVED one returns 409 (BR20)."
               },
               "response": []
             }

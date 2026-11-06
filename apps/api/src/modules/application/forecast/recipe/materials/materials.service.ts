@@ -13,7 +13,7 @@ import {
     convertFgAllocation,
     createBomTotals,
     type BomLine,
-} from "../recipe-bom.utils.js";
+} from "../../../../../lib/planning/recipe-bom.utils.js";
 import type { QueryRecipeMaterialDTO, ResponseRecipeMaterialDTO } from "./materials.schema.js";
 
 const HISTORY_MONTHS = 4;

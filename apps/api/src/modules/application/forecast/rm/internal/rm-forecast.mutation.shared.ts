@@ -14,7 +14,7 @@ import {
     resolveFinalForecast,
     roundForecastQuantity,
     type ForecastTrend,
-} from "../../internal/forecast.formula.utils.js";
+} from "../../../../../lib/planning/forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 

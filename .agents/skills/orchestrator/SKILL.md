@@ -109,6 +109,10 @@ worker allow list (`references/transports.md` §2). A migration task therefore r
    migration gets a hand-made folder with a later timestamp (L072). After phase B, check each
    new migration on the track dev database. Compare its `_prisma_migrations.checksum` with
    `shasum -a 256` of its file.
+   A Claude Code session is non-interactive, and `migrate dev` refuses it. Then write the file with
+   `cd apps/api && env DATABASE_URL=<track dev db> bunx prisma migrate diff --from-config-datasource
+   --to-schema prisma/schema.prisma --script > prisma/migrations/<ts>_<name>/migration.sql`. The track
+   dev database must hold every earlier migration (L085).
 3. **Phase B (worker, continuation).** The worker reads the SQL and removes each statement
    that the change did not intend, for example a `DROP` of an object outside the change
    (`backend-database`). Then it runs these from `apps/api`, one command per call:
@@ -181,7 +185,8 @@ merge conflict means the ownership failed: stop and report. Run the plan's `docs
 approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
 1. **Baseline.** Run `backend-verify` and `frontend-verify` in full in the feature worktree, then
    `bun run check:security` and `bun scripts/check-parity.ts --strict`. This proves the merged
-   tracks before the reviewer reads them.
+   tracks before the reviewer reads them. A failure in worker code goes to its owner as a fix dispatch, even
+   for one line (Rules, L087).
 2. Run the whole-branch CODE review loop on `git diff <base>..HEAD`. Between rounds, the fix
    owner runs only the affected tests and tsc (L033).
 3. **Final.** The final verify is `branch-finish` §2 in O8, on the approved commit. Do not run

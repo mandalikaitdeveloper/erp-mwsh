@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
     allocateStock,
     type StockPeriod,
-} from "../../modules/application/forecast/internal/forecast.stock-allocation.utils.js";
+} from "../../lib/planning/forecast.stock-allocation.utils.js";
 
 const periods = (count: number): StockPeriod[] =>
     Array.from({ length: count }, (_, index) => ({ month: index + 1, year: 2026 }));

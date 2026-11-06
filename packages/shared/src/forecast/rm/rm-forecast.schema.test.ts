@@ -12,6 +12,29 @@ import {
   QueryForecastRmOpenPoSchema,
   ResponseForecastRmOpenPoSchema,
 } from "./index.ts";
+describe("Forecast RM prodev_reservation (BR8, H06)", () => {
+  // Parse the schema through its own shape: the row needs many fields, so reuse the field schema.
+  const field = ResponseForecastRmSchema.shape.prodev_reservation;
+
+  test("the field exists and is optional", () => {
+    expect(field).toBeDefined();
+    expect(field.safeParse(undefined).success).toBe(true);
+  });
+
+  test("accepts a nonnegative number, rejects negative, string, and null", () => {
+    expect(field.parse(0)).toBe(0);
+    expect(field.parse(12.5)).toBe(12.5);
+    for (const bad of [-1, "5", null, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(field.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  test("the row schema is not strict, so an old client keeps parsing new rows", () => {
+    expect(ResponseForecastRmSchema.def.catchall).toBeUndefined();
+    expect(ResponseForecastRmSchema.shape.rm_slug).toBeDefined();
+  });
+});
+
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
     const parsed = RequestForecastRmSchema.safeParse({

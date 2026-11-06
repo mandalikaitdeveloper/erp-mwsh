@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
+import { bomDecimalToNumber } from "../../../../../lib/planning/recipe-bom.utils.js";
 
 export type PlanningCalculation = {
   effective: number[];

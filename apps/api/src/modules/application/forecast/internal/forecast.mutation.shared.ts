@@ -15,7 +15,7 @@ import {
     calculateNeedProduce,
     getTrend,
     resolveFinalForecast,
-} from "./forecast.formula.utils.js";
+} from "../../../../lib/planning/forecast.formula.utils.js";
 import { assertForecastPeriodRange, monthDate, shiftMonth } from "./forecast.period.utils.js";
 import {
     findFrozenMonths,
