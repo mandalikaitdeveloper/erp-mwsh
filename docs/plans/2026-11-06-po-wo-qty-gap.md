@@ -1,0 +1,114 @@
+# Plan: PO quantity below the Work Order, with a gap marker in Forecast RM
+
+Date: 2026-11-06 · Branch: `feature/po-wo-qty-gap` (flow §2.0) · Tier: Standard
+Modules: [purchase / wo-single-approval](../modules/purchase/wo-single-approval/README.md), [forecast](../modules/forecast/README.md)
+
+## Change brief
+
+The PO form refuses a line whose `Qty Pesan` is below the total Work Order allocation
+(`apps/web/src/features/purchase/po/components/form/po.form.schema.ts:71`). The user decision of
+2026-11-06 removes that block. The PO keeps the ordered quantity as the user typed it. The Work
+Order row never changes. Forecast RM marks the Open PO cell of a month when the PO quantity
+of that month's Work Order differs from the Work Order quantity.
+
+Non-goals: no change to the Work Order rows, to the amend drawer, to "Tambah ke PO", to the
+CSV/print report of Forecast RM, or to the BR6 reason rule.
+
+### Design note
+
+- **Approach, PO form (fe only).** When `ordered_qty` < Σ `allocated_qty`, the payload builder
+  cuts the allocations down to `ordered_qty`, newest Work Order first (highest `work_order_id`),
+  and drops an allocation that reaches 0. Then `manual_qty` = 0. This is the same cut order as
+  the quantity amend (wo-single-approval Decisions 2026-11-04). The form shows an info hint,
+  not an error. See N1.
+- **Approach, gap marker (contract + be + fe).** The Forecast RM read path returns, per RM,
+  the months in the Open PO window where an `APPROVED` Work Order and its PO quantity differ.
+  PO quantity = Σ (`allocated_qty` − `cancelled_qty`) over every PO except `CANCELLED`. This is the
+  same sum as `fetchReservedByWorkOrder` (`po.service.ts:869`), so the marker and the PO
+  candidate remainder agree. See N2.
+- **Permissions.** None new. The field rides on the existing Forecast RM read endpoints.
+- **Data change.** None. No Prisma schema or migration. Inspected models: `RMWorkOrder`
+  (`rm_id`, `month`, `year`, `quantity`, `status`), `PoWorkOrderAllocation` (`work_order_id`,
+  `po_item_id`, `allocated_qty`, `cancelled_qty`).
+- **Contract change.** Additive optional field `work_order_po_gaps` on `ResponseForecastRmSchema`
+  (not `.strict()`, L034 does not apply): `{ month, year, work_order_quantity, po_quantity }[]`,
+  max 36, sparse (gap months only).
+
+### Codebase findings
+
+| Finding | Evidence |
+|---|---|
+| Only the frontend blocks Qty < allocation | `po.form.schema.ts:71` |
+| The payload sends `manual_qty = ordered − allocated`; a negative value fails the contract (`manual_qty` nonnegative) | `po-form-payload.ts:60`, `packages/shared/src/purchase/po/po.schema.ts:108` |
+| The server needs `ordered = manual + Σ allocated` | `po.service.ts:953` |
+| BR6 already allows a partial take (80 of 100) with a reason | `docs/modules/purchase/wo-single-approval/README.md` BR6 |
+| Open PO monthly buckets open quantity by `po_date` month, window −`OPEN_PO_HISTORY_MONTHS` … +12 | `rm-forecast.read.shared.ts:68` |
+| The read path loads only the anchor-month Work Order | `rm-forecast.read.shared.ts:484` |
+| `feature/prodev-new-launching` (not merged) edits `rm-forecast.read.shared.ts`, `rm-forecast.schema.ts`, `recommendation-columns.tsx` | `git diff main...feature/prodev-new-launching` |
+
+Risks:
+- **[Likely]** The cut leaves the rest of the Work Order open. It appears again as a PO candidate.
+  This follows from "WO does not change"; the gap marker shows it.
+- **[Certain]** Merge conflict with the prodev branch in three files (small, additive). Merge or
+  rebase after prodev lands. T1 places the new field away from `prodev_reservation`.
+- The marker sits on the Open PO cell of the Work Order month. A PO dated in another month that
+  covers this Work Order still counts for the Work Order month (N2). A gap month without a
+  visible Open PO cell shows no marker.
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | shared contract | `packages/shared/src/forecast/rm/rm-forecast.schema.ts`, `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | `cd packages/shared && bun test src/forecast/rm/rm-forecast.schema.test.ts` (new cases fail first: accepts gaps, rejects negative qty, max 36); `bun run --cwd packages/shared gate` | – |
+| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts`, `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts` | `backend-database`, `backend-testing` | D04, D07, D09, A05 | `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts` fails first on: WO 100 + allocation 40 → gap `{100, 40}`; equal → no entry; `CANCELLED` PO not counted; allocation `cancelled_qty` subtracted; `DRAFT` WO ignored; month outside the window ignored; list and single-RM read both return it. One batched query, no `await` in a loop (see N2) | T1 |
+| T3 | fe | form | `apps/web/src/features/purchase/po/components/form/po-form-payload.ts`, `apps/web/src/features/purchase/po/components/form/po.form.schema.ts`, `apps/web/src/features/purchase/po/components/form/po-line-editor.tsx`, `apps/web/src/test/purchase/po/form/po-form-wo-cut.test.ts` | `frontend-forms`, `frontend-testing` | FF01, FD01 | `bun run --cwd apps/web test:logic src/test/purchase/po/form/po-form-wo-cut.test.ts` fails first on: ordered 50 000 with one allocation 500 000 → allocation 50 000, `manual_qty` 0; two WOs (id 7: 30, id 9: 40), ordered 50 → id 9 cut to 20, id 7 stays 30; ordered 20 → id 9 dropped, id 7 = 20; ordered ≥ allocated → unchanged; schema no longer raises "Qty Pesan tidak boleh lebih kecil…". `visual: PO form line hint` (see N1) | – |
+| T4 | fe | ui | `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `apps/web/src/features/forecast/rm/components/work-order-po-gap.ts`, `apps/web/src/test/forecast/rm/work-order-po-gap.test.ts`, `apps/web/src/test/forecast/rm/components/recommendation-columns.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, DS-N04, FD01 | `bun run --cwd apps/web test:logic src/test/forecast/rm/work-order-po-gap.test.ts` (gap lookup per month, label text; fails first); `bun run --cwd apps/web test:ui src/test/forecast/rm/components/recommendation-columns.test.tsx` (cell has the marker and its accessible label only in a gap month); `visual: Forecast RM rekomendasi, Open PO cell` (see N3) | T1 |
+| T5 | docs | docs | `docs/modules/purchase/wo-single-approval/README.md`, `docs/modules/forecast/README.md`, `docs/plans/2026-11-06-po-wo-qty-gap.md` (ledger) | `module-documentation` | – | Decision 2026-11-06 recorded in wo-single-approval Decisions; Forecast RM gap marker rule recorded with status `implemented`; links resolve; runs before the CODE review | T2, T3, T4 |
+
+Notes:
+- N1: The cut lives only in `toPurchaseOrderRequest`; the server rule `ordered = manual + Σ allocated`
+  stays. The line editor shows a muted hint under `Qty Pesan` when ordered < allocated:
+  "Alokasi Work Order dipotong menjadi <ordered>. Sisa Work Order tetap terbuka." The BR6 reason
+  field keeps its current behavior (`lineReasonKind`).
+- N2: One raw SQL query per read: `rm_work_orders` (status `APPROVED`, `rm_id = ANY(...)`, month
+  in the Open PO window) LEFT JOIN the allocation sum per Work Order (PO status `<> 'CANCELLED'`),
+  keep rows where the sum ≠ `quantity`. Tagged template only (`Prisma.sql`). The forecast module
+  writes its own query; it does not import the purchase service (no cross-feature service import).
+- N3: The marker uses warning tokens from `src/styles.css` (border + small "≠ WO" pill) on the
+  existing Open PO button. A tooltip (shadcn `Tooltip`, no `title`) and the `aria-label` say
+  "PO <po> · WO <wo> · selisih <po − wo>". The cell click behavior does not change.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:opus-5.5 (this session) | `feature/po-wo-qty-gap` | `packages/shared/src/forecast/rm/` | `apps/web/`, `apps/api/src/` |
+| be | claude:opus-5.5 (this session) | `feature/po-wo-qty-gap` | `apps/api/src/modules/application/forecast/rm/internal/`, `apps/api/src/test/forecast/rm/` | `apps/web/`, `packages/` |
+| fe | claude:opus-5.5 (this session) | `feature/po-wo-qty-gap` | `apps/web/src/features/purchase/po/components/form/`, `apps/web/src/features/forecast/rm/components/`, `apps/web/src/test/purchase/po/form/`, `apps/web/src/test/forecast/rm/` | `apps/api/`, `packages/` |
+| docs | claude:opus-5.5 (plan owner) | `feature/po-wo-qty-gap`, after T2–T4 | `docs/modules/purchase/wo-single-approval/README.md`, `docs/modules/forecast/README.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`
+- Orchestrator: `none`
+- Doc author: `claude:opus-5.5`
+- Doc reviewer: `codex:gpt-6-luna` effort `medium`
+- Main executor (contract + be): `claude:opus-5.5`
+- Parallel executors (fe, be-<module>, or `none`): `none`
+- Code reviewer: `codex:gpt-6-luna` effort `medium`
+- Review cap: `5`
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Contract SHA: `n/a` (inline, one session)
+- Fork SHA (track worktrees start here): `n/a`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
