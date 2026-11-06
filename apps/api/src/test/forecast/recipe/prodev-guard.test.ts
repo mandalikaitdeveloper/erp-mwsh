@@ -5,12 +5,17 @@ import { applyRecipeImportChunk } from "../../../modules/application/forecast/re
 import type { RecipeImportSnapshotGroupDTO } from "../../../modules/application/forecast/recipe/import/import.schema.js";
 import { ACTOR, cleanupProdev, createFg, createGroup, createRm, fgCode, PRDV } from "../../prodev/prodev.fixtures.js";
 import { seedProjection } from "../../prodev/prodev.seed.js";
+import * as importService from "../../../modules/application/forecast/recipe/import/import.service.js";
+import { cleanupImportFixtures, makeRecipeCsv, trackImportId } from "./import/fixtures.shared.js";
 
 const KEY = "T13";
 const OPEN_FG_MESSAGE = "FG dipakai Proyeksi Prodev yang masih OPEN";
 
 beforeEach(cleanupProdev);
-afterEach(cleanupProdev);
+afterEach(async () => {
+  await cleanupImportFixtures();
+  await cleanupProdev();
+});
 
 async function seedOpenMember(suffix: string) {
   const rm = await createRm(`${KEY}-${suffix}-bom`, { barcode: `PRDV-${KEY}-${suffix}-B` });
@@ -132,5 +137,25 @@ describe("recipe import guard for an OPEN Prodev member (AC19, AB14)", () => {
     expect(results.find((group) => group.fg_code === free.code)?.outcome).toBe("created");
     expect(await recipeItems(member.id)).toEqual([{ rm_id: rm.id, quantity: 2 }]);
     expect(await recipeItems(free.id)).toEqual([{ rm_id: freeRm.id, quantity: 7 }]);
+  });
+
+  test("marks an OPEN member row as an error in the preview with the same reason as execute (SEC-05)", async () => {
+    const { other, member } = await seedOpenMember("PRV");
+    const freeRm = await createRm(`${KEY}-prv-free`, { barcode: `PRDV-${KEY}-PF` });
+    const free = await createFg({ code: fgCode(`${KEY}PRVFREE`), name: `${PRDV} prv free`, status: "ACTIVE" });
+
+    const preview = await importService.preview(
+      makeRecipeCsv([
+        [member.code, "", other.barcode ?? "", "7", "FALSE"],
+        [free.code, "", freeRm.barcode ?? "", "7", "FALSE"],
+      ]),
+      ACTOR,
+    );
+    trackImportId(preview.import_id);
+
+    expect(preview.rows.find((row) => row.fg_code === member.code)?.errors).toEqual([{ row_number: 2, message: OPEN_FG_MESSAGE }]);
+    expect(preview.rows.find((row) => row.fg_code === free.code)?.errors).toEqual([]);
+    expect(preview.valid_fg).toBe(1);
+    expect(preview.invalid_fg).toBe(1);
   });
 });

@@ -18,6 +18,7 @@ import {
   type ResponseFGRecipeImportStatusDTO,
   type ResponseFGRecipeImportResultDTO,
 } from "@erp/shared/forecast/recipe/import/import.schema";
+import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../../../lib/planning/prodev-open-members.js";
 import { parseRecipeCsv } from "./import-parse.shared.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { recipeImportQueue, enqueueFGRecipeImport } from "./queue/recipe-import.queue.js";
@@ -142,6 +143,8 @@ export const preview = async (
       : Promise.resolve([]),
   ]);
   const finishGoodByCode = new Map(finishGoods.map((fg) => [fg.code, fg]));
+  // Preview takes no row lock: execute re-checks under the FG lock (BR12, SEC-05).
+  const openMemberIds = await findOpenProdevMemberFgIds(prisma, finishGoods.map((fg) => fg.id));
   const materialByBarcode = new Map(materials.flatMap((material) => material.barcode ? [[material.barcode, material] as const] : []));
 
   for (const group of groupsByCode.values()) {
@@ -155,6 +158,14 @@ export const preview = async (
       }));
     } else {
       group.fg_id = finishGood.id;
+      if (openMemberIds.has(finishGood.id)) {
+        group.errors.push(...group.row_numbers.map((rowNumber) => {
+          const row = previewRowByNumber.get(rowNumber);
+          const rowIssue = issue(rowNumber, PRODEV_OPEN_FG_MESSAGE);
+          if (row) row.errors.push(rowIssue);
+          return rowIssue;
+        }));
+      }
     }
   }
 
