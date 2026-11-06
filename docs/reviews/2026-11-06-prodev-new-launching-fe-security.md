@@ -1,22 +1,27 @@
 # Frontend security evidence — Prodev new launching, track fe
 
 Skill: frontend-security-review
-Scope: `git d495e1df..HEAD` on `feature/prodev-new-launching-fe` (HEAD 8b81c337), `apps/web/src/features/prodev`, `apps/web/src/app/(application)/prodev`, the T22 files under `apps/web/src/features/forecast/rm/components` and `apps/web/src/features/purchase/po`, `apps/web/src/components/ui/stepper.tsx`, `sidebar.config.ts`, `permission-scopes.ts`.
+Scope: `git d495e1df..HEAD` on `feature/prodev-new-launching-fe` (first review at HEAD 8b81c337; re-review at HEAD 61a5b7c6), `apps/web/src/features/prodev`, `apps/web/src/app/(application)/prodev`, the T22 files under `apps/web/src/features/forecast/rm/components` and `apps/web/src/features/purchase/po`, `apps/web/src/components/ui/stepper.tsx`, `sidebar.config.ts`, `permission-scopes.ts`.
 Tier: Full, track `fe`, job `feature`. The backend routes are not in this worktree: route-side items say "verify after merge".
 
 Findings:
 1. **Medium** — `apps/web/src/features/purchase/po/candidates/candidates.service.ts:85` parses the bulk approve response with `ResponsePurchaseRmCandidateBulkApproveSchema`. `PurchaseRmCandidateBulkApproveCode` (`packages/shared/src/purchase/po/candidates/candidates.schema.ts:88`) has no `SELF_APPROVAL`; `candidates.schema.test.ts:234` says T15 adds it. After the merge, a Prodev row that the creator ticks comes back as `FAILED` with `SELF_APPROVAL` (BR21). If the enum lacks the code, the parse throws and the user sees a generic failure while the other rows were approved on the server (FS09, FF05). The new Prodev bucket makes this path reachable. [Certain] for the current enum; the effect depends on the T15 merge.
+   - Disposition (orchestrator, 2026-11-06): accepted, not fixed in the fe track. `SELF_APPROVAL` comes from T15 (be). The orchestrator verifies after the merge. Status: verify after merge.
 2. **Low** (design decision, needs owner confirmation) — Projection names and new-launch FG names reach every user with PO read, without `prodev:read`: `po-prodev-note.tsx:9` (from `prodev-sources`) and `candidates.source.ts:11` (candidate bucket `work_order_source`). `api.md` sets this behavior; the browser cannot enforce it (FS01). The names of unreleased products are commercially sensitive. [Likely]
+   - Disposition (orchestrator, 2026-11-06): rejected. The Projection label for PO readers is intended by BR11. No change.
 3. **Low** — `po.service.ts:44` sends up to 100 PO line slugs in a GET query string (`use.po.ts`, `MAX_PRODEV_SOURCE_SLUGS`). A PO detail with about 100 lines can give a URL near 8 KB; a proxy limit then drops the call, and the label silently goes missing (FS11, FA02). The lines page sends at most 25 slugs per call. [Guessing] on the real proxy limit and slug length.
+   - Disposition (orchestrator, 2026-11-06): accepted. Fixed in `ac297999`: `MAX_PRODEV_SOURCE_SLUGS` is 50. A page of 50 lines or fewer keeps one call (the lines page holds 25). Tests with exact `apiFetch` call lists: 50 slugs give one call; 101 slugs give calls of 50, 50, and 1.
 4. **Low** — error toasts show `error.message` of any `Error`, not only `ApiClientError`: `finish-action.tsx:30`, `discard-draft.tsx:31`, `corrections-dialog.tsx:60`, `work-order-dialog.tsx:74` (the same pattern as `forecast-tab.tsx` from T20). A network or parse error can show an internal text (FS06). [Certain]
+   - Disposition (orchestrator, 2026-11-06): accepted. Fixed in `e13dbd77`: `toastMessage` (`prodev.errors.ts`) returns `error.message` only for `ApiClientError`. Any other error shows the fixed Indonesian text of the action. The four named files use it. Tests in `recommendation.test.tsx` cover a plain `Error` in each of the four and keep the 403 message.
+   - Residual (same pattern, not in the disposition): `forecast-tab.tsx:43`, `forecast-adjust-dialog.tsx:67`, `projection-modal/form-dialog.tsx:85,122`, and `projection-modal/step-bom.tsx:100` (T19 and T20 code). Reported to the orchestrator for a decision.
 
 Remediation:
-1. Add `SELF_APPROVAL` to `PurchaseRmCandidateBulkApproveCode` (contract task in T15, outside the fe track), update `candidates.schema.test.ts:234`, and add an fe test that a `FAILED` row with `SELF_APPROVAL` shows its message on the row. Proposed fix, not applied.
-2. The owner decides. If the names must stay inside `prodev:read`, the backend returns the label and the FG names only to an actor with `prodev:read`; the fe code needs no change. Proposed fix, not applied.
-3. Lower `MAX_PRODEV_SOURCE_SLUGS` in `use.po.ts` to 50, or confirm the proxy URL limit. Proposed fix, not applied.
-4. Show `error.message` only for `ApiClientError`; use the generic Indonesian text for any other error. Proposed fix, not applied.
+1. Not fixed in the fe track. T15 (be) adds `SELF_APPROVAL` to `PurchaseRmCandidateBulkApproveCode` and updates `candidates.schema.test.ts:234`. The orchestrator verifies after the merge; then add the fe test that a `FAILED` row with `SELF_APPROVAL` shows its message on the row. Recorded as: verify after merge.
+2. Rejected by the owner (BR11). No change.
+3. Fixed in `ac297999`: `MAX_PRODEV_SOURCE_SLUGS` in `use.po.ts` is 50.
+4. Fixed in `e13dbd77`: `toastMessage` shows `error.message` only for `ApiClientError`.
 
-No finding is fixed in this launch (instruction of the orchestrator).
+Also fixed in this launch (not a security finding): FD04 in `7400fcfc` (Recommendation tab state in the `/prodev/$id` URL search) and FU07 in `61a5b7c6` (Work Order status labels in `prodev.labels.ts`). The two edits do not change a permission layer, a token, a redirect, or a request body. The URL search holds paging numbers, RM search text, and a month and year; `parseProdevDetailSearch` rejects any other value, so a crafted URL cannot reach the API with an invalid value.
 
 Entry points reviewed: 14
 - `/prodev` list → `useProdevProjectionQuery` → `projection.service.list` → `GET /prodev/projections` (`prodev:read`; verify after merge).
@@ -45,7 +50,7 @@ Checked, no issue:
 - Idempotency: `WorkOrderDialog` mounts per open and calls `useFormProdevWorkOrder(true)`: one `crypto.randomUUID()` per open, a new key when the payload changes, a reset after success (tests in `use.projection.test.tsx`). The body holds user input and fixed values only.
 - Destructive actions: delete, discard, and finish use `ConfirmDialog`.
 - Personal data in URLs: none. The new query strings hold slugs (`po_item_slugs`), ids, paging, and search text for RM names.
-- HTTP N+1: the recommendation tab makes one list call per page; the PO tables make one `prodev-sources` call per fetched page (25 lines) or one per detail (100 slugs at most), asserted with exact call lists in `po-prodev-label.test.tsx` and `use.po-prodev-sources.test.tsx`.
+- HTTP N+1: the recommendation tab makes one list call per page; the PO tables make one `prodev-sources` call per fetched page (25 lines) or one per detail (chunks of 50 slugs at most), asserted with exact call lists in `po-prodev-label.test.tsx` and `use.po-prodev-sources.test.tsx`.
 - Dependencies: no package added or changed, so `bun audit` is not needed.
 
 ### Coverage (owasp.md)
@@ -67,6 +72,11 @@ Checked, no issue:
 - API9 Inventory: n/a: the new `prodev-sources` endpoint is listed in `api.md`.
 - API10 Third-party APIs: n/a.
 
-Re-review: not run. No finding is fixed in this launch. `bun run check:security` output is in the final report; it expects `Status: PASS`, which this file does not claim while findings are open.
+Re-review: done on 2026-11-06 over `git 53ce7af9..61a5b7c6`, for findings 3 and 4 and for the two extra edits.
+- Finding 3: the diff changes one constant and two comments. `usePurchaseOrderProdevSources` still makes no call for an empty page and one call per chunk. Closed.
+- Finding 4: the four files import `toastMessage`; no `instanceof Error ? error.message` remains in them. The 409 path still shows the backend message through `ApiClientError`. Closed for the four files; residual files listed under finding 4.
+- FD04 edit: `validateSearch` falls back to defaults on a bad value and never throws; the search values reach the existing `recommendation` query only through `QueryProdevRecommendationDTO`. No new entry point. No finding.
+- Finding 1: verify after merge (see its disposition). Finding 2: rejected.
+- Dependencies: no package changed, so `bun audit` is not needed.
 
-Status: OPEN
+Status: PASS
