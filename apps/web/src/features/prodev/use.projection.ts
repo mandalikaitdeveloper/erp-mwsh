@@ -1,17 +1,20 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorAtom, notificationAtom } from "@/shared/store";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import type { ApiClientError } from "@/lib/api";
 import * as projectionService from "./projection.service";
 import { PRODEV_KEY, projectionQueries } from "./projection.queries";
 import { PRODEV_OPTION_KEY } from "./option.queries";
-import type {
-    QueryProdevProjectionDTO,
-    RequestProdevProjectionDTO,
-    RequestUpdateProdevProjectionDTO,
-    ResponseProdevProjectionDeleteDTO,
-    ResponseProdevProjectionDTO,
+import {
+    QueryProdevProjectionSchema,
+    type QueryProdevProjectionDTO,
+    type RequestProdevProjectionDTO,
+    type RequestUpdateProdevProjectionDTO,
+    type ResponseProdevProjectionDeleteDTO,
+    type ResponseProdevProjectionDTO,
 } from "@erp/shared/prodev/projection.schema";
 import type {
     RequestProdevForecastAdjustDTO,
@@ -33,6 +36,8 @@ import type {
 import type { ResponseProdevFinishDTO } from "@erp/shared/prodev/finish.schema";
 
 const NOTIF_TITLE = "Proyeksi New Launching";
+const ROUTE_ID = "/(application)/prodev/";
+const ROUTE_PATH = "/prodev/";
 
 /* ─── READ HOOKS ───────────────────────────────────────────────────────────── */
 
@@ -89,6 +94,66 @@ export function useProdevRecommendation(id: string | undefined, params: QueryPro
         queryFn: id ? projectionQueries.recommendation(id, params).queryFn : skipToken,
         staleTime: 30_000,
     });
+}
+
+/** Paged list for the list screen: rows, the response meta, and the loading flags. */
+export function useProdevProjectionQuery(params: QueryProdevProjectionDTO) {
+    const q = useProdevProjection(params);
+    return { data: q.projections?.items ?? [], meta: q.projections, ...q };
+}
+
+/* ─── TABLE STATE ──────────────────────────────────────────────────────────── */
+
+export function useProdevTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = QueryProdevProjectionSchema.parse(useSearch({ from: ROUTE_ID }));
+    const patch = useCallback(
+        (next: Partial<QueryProdevProjectionDTO>) =>
+            navigate({ from: ROUTE_PATH, search: (prev: QueryProdevProjectionDTO) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value.trim() || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+
+    const { sortBy, sortOrder } = search;
+    const onSort = useCallback(
+        (key: string) => {
+            if (key !== "launch" && key !== "created_at") return;
+            void patch({ sortBy: key, sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc", page: 1 });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const queryParams = useMemo<QueryProdevProjectionDTO>(
+        () => ({
+            page: search.page,
+            take: search.take,
+            search: search.search,
+            status: search.status,
+            sortBy,
+            sortOrder,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        status: search.status,
+        setStatus: (status: QueryProdevProjectionDTO["status"]) => patch({ status, page: 1 }),
+        sortBy,
+        sortOrder,
+        onSort,
+        queryParams,
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
+    };
 }
 
 /* ─── MUTATION HELPERS ─────────────────────────────────────────────────────── */

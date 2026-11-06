@@ -273,6 +273,17 @@ describe("menu search dialog", () => {
         expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
+    it.each(["prodev", "new launching", "r&d", "produk baru"])("finds Proyeksi New Launching by %s only with prodev:read", async query => {
+        state.permissions = [PERMISSIONS.prodev.read];
+        const view = render(<SearchFixture />);
+        const { input } = await openSearch();
+        search(input, query);
+        expect(screen.getByRole("option", { name: "Proyeksi New Launching Prodev" })).toBeTruthy();
+        state.permissions = [PERMISSIONS.prodev.manage];
+        view.rerender(<SearchFixture />);
+        expect(screen.queryByRole("option", { name: /^Proyeksi New Launching/ })).toBeNull();
+    });
+
     it("follows forecast and approval visibility updates while open", async () => {
         const view = render(<SearchFixture />);
         await openSearch();
