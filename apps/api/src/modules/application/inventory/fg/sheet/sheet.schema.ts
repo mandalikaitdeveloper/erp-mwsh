@@ -8,7 +8,4 @@ export const FGSheetSyncJobSchema = z.discriminatedUnion("action", [
     z.object({ action: z.literal("resync_all") }),
 ]);
 export type FGSheetSyncJobDTO = z.infer<typeof FGSheetSyncJobSchema>;
-export type FGSheetRecordSyncJobDTO = Exclude<
-    FGSheetSyncJobDTO,
-    { action: "resync_all" }
->;
+export type { FGSheetRecordSyncJobDTO } from "../../../../../queues/fg-sheet.queue.js";

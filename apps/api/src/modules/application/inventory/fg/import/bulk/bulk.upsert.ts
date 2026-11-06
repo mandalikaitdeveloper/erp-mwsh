@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { generateUniqueFGSlug } from "../../fg.utils.js";
+import { generateUniqueFGSlug } from "../../../../../../lib/fg-slug.js";
 import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../shared/prodev-member.shared.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {

@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeEach, afterAll, afterEach, spyOn } from "bun:test";
 import { prisma } from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
-import * as sheetQueue from "../../../modules/application/inventory/fg/sheet/sheet.queue.js";
+import * as sheetQueue from "../../../queues/fg-sheet.queue.js";
 
 const enqueueSpy = spyOn(sheetQueue, "enqueueFGSheetSync");
 

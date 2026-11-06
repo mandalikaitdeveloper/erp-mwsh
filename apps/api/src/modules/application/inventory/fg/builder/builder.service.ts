@@ -8,14 +8,14 @@ import {
     getOrCreateCategory,
     getOrCreateUnit,
 } from "../../../../../lib/get-or-create.js";
-import { generateUniqueFGSlug } from "../fg.utils.js";
+import { generateUniqueFGSlug } from "../../../../../lib/fg-slug.js";
 import { FG_INCLUDE, mapFGResponse } from "../fg.service.js";
 import { createRMWithParams, syncSuppliers } from "../../shared/rm-write.shared.js";
 import { assertSupplierLinkAccess, type SupplierLinkAccess } from "../../shared/supplier-resolve.shared.js";
 import { normalizeSlug } from "../../../../../lib/utils/normalize-slug.js";
 export type { SupplierLinkAccess };
 import { enqueueSupplierSheetSync } from "../../../suppliers/sheet/sheet.queue.js";
-import { enqueueFGSheetSync } from "../sheet/sheet.queue.js";
+import { enqueueFGSheetSync } from "../../../../../queues/fg-sheet.queue.js";
 import { enqueueRMSheetSync } from "../../rm/sheet/sheet.queue.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../../../lib/locks.js";
 import type { RequestFGBuilderDTO, ResponseFGBuilderDTO } from "./builder.schema.js";
