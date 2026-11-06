@@ -71,6 +71,9 @@ user proposes the same model:
 - `claude:claude-opus-5-5` as the BE and FE executor under `orca`: every launch succeeded.
 - `codex:gpt-6.1-sol` and `codex:gpt-6-luna` (effort medium) as the read-only code reviewer:
   every round returned a parsable verdict.
+- `codex:gpt-6-luna` as the fe executor (2026-11-06, `prodev-fg-from-reference`): it stopped itself in
+  the first task with red tests and no commit. The user moved fe to `claude:opus`. Propose a Claude model for
+  an executor; a Codex worker also needs the sandbox bypass to commit in a linked worktree (L092, L093).
 - Doc reviewer, 2026-11-05 Prodev DESIGN loop: `codex:gpt-6-luna` (high) found 3–7 findings per
   round for 4 rounds; `codex:gpt-6.1-sol` (medium) found 16 in one reply. Propose `gpt-6.1-sol` (L083).
 - Doc reviewer (line 3): propose effort `high`. In the 2026-10-20 flow trial, the PLAN
