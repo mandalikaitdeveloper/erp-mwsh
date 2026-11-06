@@ -217,6 +217,54 @@ describe("listFgOptions", () => {
         ...page, group_name: "PRDV Aurora", reference_group_id: "00000000-0000-4000-8000-000000000000",
       })).rejects.toMatchObject({ statusCode: 404 });
     });
+
+    describe("limits (BR1, S22)", () => {
+      const bulkFgs = (count: number, status: "ACTIVE" | "NEW_LAUNCHING", label: string) =>
+        prisma.finishGood.createManyAndReturn({
+          data: Array.from({ length: count }, (_, index) => ({
+            code: `${label}${index}-${PRDV}`, slug: `${label}${index}-${PRDV}`.toLowerCase(), name: `PRDV ${label} ${index}`, status, updated_by: ACTOR,
+          })),
+          select: { id: true },
+        });
+      const referenceGroupOf = async (count: number) => {
+        const group = await createGroup("PRDV Big Ref");
+        const fgs = await bulkFgs(count, "ACTIVE", "REF");
+        await prisma.finishGoodForecastParam.createMany({ data: fgs.map((fg) => ({ fg_id: fg.id, forecast_group_id: group.id, forecast_role: null })) });
+        return group;
+      };
+
+      test("refuses a reference group with more than 100 members with a 400 that names the limit", async () => {
+        const group = await referenceGroupOf(101);
+
+        await expect(optionsService.listFgOptions({ ...page, group_name: "PRDV Aurora", reference_group_id: group.id }))
+          .rejects.toMatchObject({ statusCode: 400, message: "Grup referensi punya lebih dari 100 anggota" });
+      });
+
+      test("returns the rows of a reference group with exactly 100 members", async () => {
+        const group = await referenceGroupOf(100);
+
+        const result = await optionsService.listFgOptions({ ...page, group_name: "PRDV Aurora", reference_group_id: group.id });
+
+        expect(result.rows).toHaveLength(100);
+      });
+
+      test("refuses more than 200 FG that match the group name with a 400 that names the limit", async () => {
+        const ref = await referenceGroupOf(1);
+        await bulkFgs(201, "NEW_LAUNCHING", "BULK");
+
+        await expect(optionsService.listFgOptions({ ...page, group_name: "PRDV Bulk", reference_group_id: ref.id }))
+          .rejects.toMatchObject({ statusCode: 400, message: "Lebih dari 200 FG cocok dengan nama grup" });
+      });
+
+      test("accepts exactly 200 FG that match the group name", async () => {
+        const ref = await referenceGroupOf(1);
+        await bulkFgs(200, "NEW_LAUNCHING", "BULK");
+
+        const result = await optionsService.listFgOptions({ ...page, group_name: "PRDV Bulk", reference_group_id: ref.id });
+
+        expect(result.rows).toHaveLength(1);
+      });
+    });
   });
 });
 

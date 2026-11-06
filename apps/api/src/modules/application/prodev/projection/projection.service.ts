@@ -449,6 +449,12 @@ export const update = async (
 
             // Deleting a member row cascades to its copy and forecast rows.
             const dropped = [...removed.map((member) => member.fg_id), ...referenceChanged.map((member) => member.fgId)];
+            // Forecast row versions must not repeat after a delete (ABA, BR22): the new Projection version passes the highest one.
+            // The Projection lock is held, so no run or adjustment writes between this read and the delete.
+            const deletesForecast = dropped.length > 0 || launchChanged || horizonChanged;
+            const highestRowVersion = deletesForecast
+                ? (await tx.prodevForecast.aggregate({ where: { projection_id: id }, _max: { version: true } }))._max.version ?? 0
+                : 0;
             if (dropped.length > 0) await tx.prodevProjectionMember.deleteMany({ where: { fg_id: { in: dropped } } });
             if (removed.length > 0) {
                 await tx.finishGoodForecastParam.updateMany({
@@ -488,7 +494,7 @@ export const update = async (
                     launch_month: data.launch_month,
                     launch_year: data.launch_year,
                     horizon: data.horizon,
-                    version: { increment: 1 },
+                    version: Math.max(locked.version + 1, highestRowVersion + 1),
                     updated_by: actorEmail,
                 },
             });

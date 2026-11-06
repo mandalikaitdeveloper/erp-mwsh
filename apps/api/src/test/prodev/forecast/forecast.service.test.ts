@@ -37,7 +37,7 @@ async function seedProjection(options: { leadTime?: number } = {}) {
   const rm = await createRm("fc1");
   const newMain = await createFg({ code: `PP100E-${PRDV}`, name: "PRDV FC 100", size: 100, category_slug: "edp", ...(options.leadTime ? { lead_time: options.leadTime } : {}) });
   const newVial = await createFg({ code: `V2E-${PRDV}`, name: "PRDV FC 2", size: 2, category_slug: "edp" });
-  const projection = await projectionService.create({
+  const request = {
     group_name: "PRDV Fc",
     reference_group_id: referenceGroup.id,
     launch_month: 6,
@@ -47,8 +47,9 @@ async function seedProjection(options: { leadTime?: number } = {}) {
       { fg_slug: newMain.slug, reference_fg_slug: refMain.slug, bom: [{ rm_slug: rm.slug, quantity: 1 }] },
       { fg_slug: newVial.slug, reference_fg_slug: refVial.slug, bom: [{ rm_slug: rm.slug, quantity: 1 }] },
     ],
-  }, ACTOR);
-  return { projection, newMain, newVial };
+  };
+  const projection = await projectionService.create(request, ACTOR);
+  return { projection, newMain, newVial, request };
 }
 
 /** What the engine gives for a series, with the General MODEL run rules (N5). */
@@ -139,6 +140,24 @@ describe("run", () => {
 
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
     expect(await prisma.prodevForecast.count()).toBe(6);
+  });
+
+  test("never repeats a row version after an edit deletes the rows, so a stale PATCH gets 409 (D12, BR22, T07)", async () => {
+    const { projection, newMain, request } = await seedProjection();
+    await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
+    const staleVersion = (await rowsOf(newMain.id))[1]!.version;
+    await projectionService.update(projection.id, { ...request, version: projection.version, horizon: 4 }, ACTOR);
+
+    await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
+
+    const rows = await rowsOf(newMain.id);
+    expect(rows).toHaveLength(4);
+    expect(rows.every((row) => row.version > staleVersion)).toBe(true);
+    await expect(forecastService.adjust(projection.id, { fg_slug: newMain.slug, year: 2031, month: 7, final_forecast: 5, version: staleVersion }, ACTOR))
+      .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+    const current = rows[1]!.version;
+    await forecastService.adjust(projection.id, { fg_slug: newMain.slug, year: 2031, month: 7, final_forecast: 5, version: current }, ACTOR);
+    expect(Number((await rowsOf(newMain.id))[1]!.final_forecast)).toBe(5);
   });
 
   test("refuses a FINISHED Projection with 409 and an unknown id with 404 (BR16, BR18)", async () => {

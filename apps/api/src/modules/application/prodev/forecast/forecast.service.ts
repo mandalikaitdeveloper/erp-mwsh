@@ -131,7 +131,9 @@ export const run = async (projectionId: string, data: RequestProdevRunDTO): Prom
                     base_forecast: base,
                     final_forecast: base,
                     safety_quantity: safety,
-                    version: (previousVersion.get(`${member.fg_id}|${periodKey(period)}`) ?? 0) + 1,
+                    // Never repeats inside a Projection (ABA, BR22): an edit that deletes rows lifts the Projection version above them.
+                    // The first run of a new Projection (version 1) gives row version 1.
+                    version: Math.max(previousVersion.get(`${member.fg_id}|${periodKey(period)}`) ?? 0, projection.version - 1) + 1,
                 };
             });
         });

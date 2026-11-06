@@ -134,16 +134,19 @@ const buildStepTwoRows = async (groupName: string, referenceGroupId: string): Pr
         prisma.finishGoodForecastParam.findMany({
             where: { forecast_group_id: referenceGroupId, fg: referenceFgWhere },
             orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
-            take: MAX_REFERENCE_ROWS,
+            take: MAX_REFERENCE_ROWS + 1,
             select: { forecast_role: true, fg: { select: { slug: true, code: true, name: true } } },
         }),
         prisma.finishGood.findMany({
             where: { ...candidateFgWhere, name: { contains: key, mode: "insensitive" } },
             orderBy: [{ code: "asc" }, { id: "asc" }],
-            take: MAX_NAME_MATCHES,
+            take: MAX_NAME_MATCHES + 1,
             select: CANDIDATE_SELECT,
         }),
     ]);
+    // One row more than the limit proves the limit is passed: a silent cut would hide members (S22).
+    if (references.length > MAX_REFERENCE_ROWS) throw new BadRequestError(`Grup referensi punya lebih dari ${MAX_REFERENCE_ROWS} anggota`);
+    if (nameMatches.length > MAX_NAME_MATCHES) throw new BadRequestError(`Lebih dari ${MAX_NAME_MATCHES} FG cocok dengan nama grup`);
     const candidates = nameMatches.filter((fg) => normalizeForecastGroupName(fg.name) === key);
     const roles = suggestRoles(candidates);
     const used = new Set<string>();

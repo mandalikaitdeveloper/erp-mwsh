@@ -24,16 +24,25 @@ async function inRolledBackTransaction(run: () => Promise<void>): Promise<void> 
 
 // A failed statement aborts the transaction; a savepoint keeps the later statements usable.
 // Only a unique violation (23505) or a check violation (23514) counts as refused; any other error fails the test.
-async function expectRefused(sql: string, code: "23505" | "23514", params: unknown[] = []): Promise<void> {
+// When `constraint` is given, the violated constraint must have that name.
+async function expectRefused(
+  sql: string,
+  code: "23505" | "23514",
+  params: unknown[] = [],
+  constraint?: string,
+): Promise<void> {
   await client.query("SAVEPOINT refused");
   let refusedWith: string | undefined;
+  let violated: string | undefined;
   try {
     await client.query(sql, params);
   } catch (error) {
     refusedWith = (error as { code?: string }).code;
+    violated = (error as { constraint?: string }).constraint;
   }
   await client.query("ROLLBACK TO SAVEPOINT refused");
   expect(refusedWith).toBe(code);
+  if (constraint) expect(violated).toBe(constraint);
 }
 
 async function seedRawMaterial(id: string): Promise<void> {
@@ -155,5 +164,52 @@ describe("prodev_new_launching_tables migration", () => {
     expect(indexes.rows.find((row) => row.indexname === "rm_work_orders_prodev_period_key")?.indexdef).toContain(
       "prodev_projection_id IS NOT NULL",
     );
+  });
+
+  test("refuses a Prodev Work Order with quantity 0 or -1, on insert and on update", async () => {
+    await inRolledBackTransaction(async () => {
+      await seedRawMaterial("rm-prodev-q");
+      await seedGroup("grp-prodev-new");
+      await seedGroup("grp-prodev-ref");
+      await seedProjection("proj-q", "grp-prodev-new", "grp-prodev-ref");
+      const insertWithQuantity = `
+        INSERT INTO "rm_work_orders" (rm_id, month, year, quantity, created_by, updated_at, prodev_projection_id)
+        VALUES ('rm-prodev-q', 11, 2026, $1, 'actor@test.local', now(), 'proj-q')`;
+      await expectRefused(insertWithQuantity, "23514", [0], "rm_work_orders_prodev_quantity_positive");
+      await expectRefused(insertWithQuantity, "23514", [-1], "rm_work_orders_prodev_quantity_positive");
+      await client.query(insertWithQuantity, [5]);
+      const updateQuantity = `UPDATE "rm_work_orders" SET quantity = $1 WHERE rm_id = 'rm-prodev-q'`;
+      await expectRefused(updateQuantity, "23514", [0], "rm_work_orders_prodev_quantity_positive");
+      await expectRefused(updateQuantity, "23514", [-1], "rm_work_orders_prodev_quantity_positive");
+    });
+  });
+
+  test("keeps a General Work Order with quantity 0 unconstrained", async () => {
+    await inRolledBackTransaction(async () => {
+      await seedRawMaterial("rm-prodev-g");
+      await client.query(
+        `INSERT INTO "rm_work_orders" (rm_id, month, year, quantity, created_by, updated_at)
+         VALUES ('rm-prodev-g', 11, 2026, 0, 'actor@test.local', now())`,
+      );
+      const rows = await client.query(`SELECT 1 FROM "rm_work_orders" WHERE rm_id = 'rm-prodev-g' AND quantity = 0`);
+      expect(rows.rowCount).toBe(1);
+    });
+  });
+
+  test("refuses a negative correction quantity and allows 0 and NULL", async () => {
+    await inRolledBackTransaction(async () => {
+      await seedRawMaterial("rm-prodev-k");
+      await seedGroup("grp-prodev-new");
+      await seedGroup("grp-prodev-ref");
+      await seedProjection("proj-k", "grp-prodev-new", "grp-prodev-ref");
+      const insertCorrection = `
+        INSERT INTO "prodev_recommendation_corrections" (id, projection_id, rm_id, quantity, created_by, updated_at)
+        VALUES ('corr-k', 'proj-k', 'rm-prodev-k', $1, 'actor@test.local', now())`;
+      await expectRefused(insertCorrection, "23514", [-1], "prodev_recommendation_corrections_quantity_nonnegative");
+      await client.query(insertCorrection, [0]);
+      const updateCorrection = `UPDATE "prodev_recommendation_corrections" SET quantity = $1 WHERE id = 'corr-k'`;
+      await expectRefused(updateCorrection, "23514", [-1], "prodev_recommendation_corrections_quantity_nonnegative");
+      await client.query(updateCorrection, [null]);
+    });
   });
 });
