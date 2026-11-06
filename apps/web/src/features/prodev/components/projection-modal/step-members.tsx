@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,60 +6,86 @@ import type { Option } from "@/components/ui/form/select";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FORECAST_ROLE_LABEL } from "@erp/shared";
-import type { ResponseProdevFgOptionDTO, ResponseProdevReferenceMemberDTO } from "@erp/shared/prodev/options.schema";
+import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
+import type { ResponseProdevReferenceMemberDTO } from "@erp/shared/prodev/options.schema";
+import { PRODEV_ADOPTED_GROUP_BADGE, PRODEV_CREATED_FG_BADGE } from "../../prodev.labels";
 import {
+    isUnsavedNewFg,
     membersRootMessages,
     type ProjectionFormMember,
     type ProjectionFormValues,
 } from "../../projection-form.schema";
-import { useProdevFgOptions, useProdevReferenceMembers } from "../../use.option";
+import { useProdevReferenceMembers } from "../../use.option";
 import { AddFgRow } from "./add-fg-row";
 import { ConfirmOnDemand, type ConfirmOnDemandHandle } from "./confirm-on-demand";
-import { RowCheckbox, RowSelect } from "./row-fields";
+import { referenceOptionLabel } from "./reference-label";
+import { RowCheckbox, RowInput, RowSelect } from "./row-fields";
 
 const DIRTY = { shouldDirty: true } as const;
-
-const fgLabel = (fg: { fg_name: string; fg_code: string | null }) => (fg.fg_code ? `${fg.fg_name} · ${fg.fg_code}` : fg.fg_name);
 
 interface RowProps {
     index: number;
     member: ProjectionFormMember;
-    takenElsewhere: ReadonlySet<string>;
+    groupName: string;
+    /** The 20 FG cap is reached: a skipped row cannot take part (AC31). */
+    full: boolean;
     referenceMembers: readonly ResponseProdevReferenceMemberDTO[];
     onRemove: () => void;
 }
 
-function MemberRow({ index, member, takenElsewhere, referenceMembers, onRemove }: RowProps) {
+/** The new FG cell: a code input for a new FG, or the read-only code of a saved or adopted FG (BR24–BR26). */
+function NewFgCell({ index, member, groupName }: Pick<RowProps, "index" | "member" | "groupName">) {
+    const { control, setValue } = useFormContext<ProjectionFormValues>();
+
+    if (isUnsavedNewFg(member)) {
+        return (
+            <div className="flex flex-col gap-1">
+                <RowInput
+                    name={`members.${index}.fg_code`}
+                    control={control}
+                    ariaLabel={`Kode FG baru baris ${index + 1}`}
+                    placeholder="Kode FG baru"
+                    maxLength={100}
+                    onEdit={() => setValue(`members.${index}.code_edited`, true, DIRTY)}
+                />
+                <span className="text-xs text-muted-foreground">{`Baru · ${groupName}`}</span>
+            </div>
+        );
+    }
+    if (member.kind === "NEW_FG") {
+        return (
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium tabular-nums">{member.fg_code ?? member.fg_name}</span>
+                <StatusPill className={PRODEV_CREATED_FG_BADGE.className}>{PRODEV_CREATED_FG_BADGE.label}</StatusPill>
+            </div>
+        );
+    }
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">{referenceOptionLabel(member)}</span>
+            <StatusPill className={PRODEV_ADOPTED_GROUP_BADGE.className}>{PRODEV_ADOPTED_GROUP_BADGE.label}</StatusPill>
+        </div>
+    );
+}
+
+function MemberRow({ index, member, groupName, full, referenceMembers, onRemove }: RowProps) {
     const { control, setValue, trigger } = useFormContext<ProjectionFormValues>();
-    const [search, setSearch] = useState("");
-    const { data, isLoading } = useProdevFgOptions(search);
     const confirmRef = useRef<ConfirmOnDemandHandle>(null);
     const pendingReference = useRef("");
 
-    const items: ResponseProdevFgOptionDTO[] = data?.items ?? [];
-    const fgOptions: Option[] = items.map((fg) => ({
-        value: fg.fg_slug,
-        label: fgLabel(fg),
-        disabled: takenElsewhere.has(fg.fg_slug),
-        description: takenElsewhere.has(fg.fg_slug) ? "Dipakai di baris lain" : undefined,
-    }));
-    // The picked FG may be outside the first page of the search result.
-    if (member.fg_slug && !items.some((fg) => fg.fg_slug === member.fg_slug)) {
-        fgOptions.unshift({ value: member.fg_slug, label: fgLabel(member) });
-    }
+    // An adopted FG may change its reference FG; a manual new FG picks one (BR1, AC29).
+    const referenceEditable = member.kind === "ADOPTED" || member.is_manual;
     const referenceOptions: Option[] = referenceMembers.map((reference) => ({
         value: reference.fg_slug,
-        label: reference.fg_name,
+        label: referenceOptionLabel(reference),
     }));
-
-    const pickFg = (slug: string) => {
-        const fg = items.find((item) => item.fg_slug === slug);
-        if (!fg) return false;
-        setValue(`members.${index}.fg_code`, fg.fg_code, DIRTY);
-        setValue(`members.${index}.fg_name`, fg.fg_name, DIRTY);
-        setValue(`members.${index}.included`, true, DIRTY);
-        if (member.is_manual) setValue(`members.${index}.role`, fg.suggested_role, DIRTY);
-    };
+    // The saved reference FG may have left the reference group.
+    if (member.reference_fg_slug && !referenceMembers.some((reference) => reference.fg_slug === member.reference_fg_slug)) {
+        referenceOptions.unshift({
+            value: member.reference_fg_slug,
+            label: referenceOptionLabel({ fg_code: member.reference_fg_code, fg_name: member.reference_fg_name }),
+        });
+    }
 
     const applyReference = (slug: string) => {
         const reference = referenceMembers.find((item) => item.fg_slug === slug);
@@ -67,6 +93,8 @@ function MemberRow({ index, member, takenElsewhere, referenceMembers, onRemove }
         setValue(`members.${index}.reference_fg_code`, reference.fg_code, DIRTY);
         setValue(`members.${index}.reference_fg_name`, reference.fg_name, DIRTY);
         setValue(`members.${index}.bom_copied_from`, null, DIRTY);
+        // A new FG takes the role of its reference row; an adopted FG keeps its own (BR23).
+        if (member.kind === "NEW_FG") setValue(`members.${index}.role`, reference.role, DIRTY);
     };
 
     // A changed reference replaces a BOM that has lines only after a confirmation (BR15).
@@ -80,14 +108,14 @@ function MemberRow({ index, member, takenElsewhere, referenceMembers, onRemove }
     const confirmReference = () => {
         const slug = pendingReference.current;
         if (applyReference(slug) === false) return;
-        setValue(`members.${index}.reference_fg_slug`, slug, DIRTY);
+        setValue(`members.${index}.reference_fg_slug`, slug, { ...DIRTY, shouldValidate: true });
         setValue(`members.${index}.bom`, [], DIRTY);
     };
 
     return (
         <TableRow data-testid={`member-row-${index}`}>
             <TableCell className="align-top">
-                {member.is_manual ? (
+                {referenceEditable ? (
                     <RowSelect
                         name={`members.${index}.reference_fg_slug`}
                         control={control}
@@ -97,82 +125,74 @@ function MemberRow({ index, member, takenElsewhere, referenceMembers, onRemove }
                         onPick={pickReference}
                     />
                 ) : (
-                    <span className="text-sm font-medium">{member.reference_fg_name}</span>
+                    <div className="flex flex-col">
+                        {member.reference_fg_code && (
+                            <span className="text-xs tabular-nums text-muted-foreground">{member.reference_fg_code}</span>
+                        )}
+                        <span className="text-sm font-medium">{member.reference_fg_name}</span>
+                    </div>
                 )}
-                {member.is_extra && (
-                    <StatusPill className="ml-2 border-info/25 bg-info/10 text-info">Tambahan</StatusPill>
-                )}
-                {member.is_manual && (
-                    <StatusPill className="ml-2 border-warning/25 bg-warning/10 text-warning">Manual</StatusPill>
-                )}
+                {member.is_extra && <StatusPill className="mt-1 border-info/25 bg-info/10 text-info">Tambahan</StatusPill>}
+                {member.is_manual && <StatusPill className="mt-1 border-warning/25 bg-warning/10 text-warning">Manual</StatusPill>}
             </TableCell>
             <TableCell className="align-top text-xs text-muted-foreground">{member.role ? FORECAST_ROLE_LABEL[member.role] : "—"}</TableCell>
             <TableCell className="align-top">
-                <RowSelect
-                    name={`members.${index}.fg_slug`}
-                    control={control}
-                    options={fgOptions}
-                    ariaLabel={`FG baru baris ${index + 1}`}
-                    placeholder="Pilih FG baru"
-                    isLoading={isLoading}
-                    onSearchChange={setSearch}
-                    onPick={pickFg}
-                />
+                <NewFgCell index={index} member={member} groupName={groupName} />
             </TableCell>
             <TableCell className="align-top">
+                {/* An adopted FG cannot leave (BR25); a skipped row cannot join at 20 FG (AC31). */}
                 <RowCheckbox
                     name={`members.${index}.included`}
                     control={control}
                     ariaLabel={`Ikut baris ${index + 1}`}
-                    onToggle={() => void trigger(`members.${index}.fg_slug`)}
+                    disabled={member.kind === "ADOPTED" || (!member.included && full)}
+                    onToggle={() => void trigger(`members.${index}.fg_code`)}
                 />
             </TableCell>
             <TableCell className="align-top">
                 {member.is_manual && (
-                    <>
-                        <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            aria-label={`Hapus baris ${index + 1}`}
-                            onClick={onRemove}
-                        >
-                            <Trash2 className="size-4 text-destructive" aria-hidden="true" />
-                        </Button>
-                        <ConfirmOnDemand
-                            handleRef={confirmRef}
-                            title="Ganti FG referensi?"
-                            description="BOM baris ini akan dikosongkan, lalu disalin ulang dari FG referensi yang baru."
-                            confirmLabel="Ganti"
-                            variant="destructive"
-                            onConfirm={confirmReference}
-                        />
-                    </>
+                    <Button type="button" size="icon" variant="ghost" aria-label={`Hapus baris ${index + 1}`} onClick={onRemove}>
+                        <Trash2 className="size-4 text-destructive" aria-hidden="true" />
+                    </Button>
+                )}
+                {referenceEditable && (
+                    <ConfirmOnDemand
+                        handleRef={confirmRef}
+                        title="Ganti FG referensi?"
+                        description="BOM baris ini akan dikosongkan, lalu disalin ulang dari FG referensi yang baru."
+                        confirmLabel="Ganti"
+                        variant="destructive"
+                        onConfirm={confirmReference}
+                    />
                 )}
             </TableCell>
         </TableRow>
     );
 }
 
-/** Step 2: one row per reference member with its new FG, a skip checkbox, and manual rows (BR1, BR2). */
+/**
+ * Step 2: one row per reference member, as a new FG with a code or an FG of the adopted group, the
+ * "n/20 FG" count, and "Tambah FG baru" (BR1, BR24, BR25).
+ */
 export function StepMembers() {
     const { control, getValues } = useFormContext<ProjectionFormValues>();
     const { fields, append, remove } = useFieldArray({ control, name: "members" });
     const members = useWatch({ control, name: "members" });
-    const referenceGroupId = useWatch({ control, name: "reference_group_id" });
+    const [groupMode, groupName, adoptGroupName, referenceGroupId] = useWatch({
+        control,
+        name: ["group_mode", "group_name", "adopt_group_name", "reference_group_id"],
+    });
     const { data } = useProdevReferenceMembers(referenceGroupId || undefined);
     const referenceMembers = data?.items ?? [];
 
-    const slugsOf = (skipIndex?: number) =>
-        new Set(
-            members.flatMap((member, index) =>
-                index !== skipIndex && member.included && member.fg_slug ? [member.fg_slug] : [],
-            ),
-        );
+    const taking = members.filter((member) => member.included).length;
+    const full = taking >= MAX_PRODEV_MEMBERS;
     const rootMessages = membersRootMessages(getValues());
+    const shownGroupName = (groupMode === "ADOPT" ? adoptGroupName : groupName).trim();
 
     return (
         <div className="flex flex-col gap-3">
+            <p aria-live="polite" className="text-sm font-semibold tabular-nums">{`${taking}/${MAX_PRODEV_MEMBERS} FG`}</p>
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -189,7 +209,7 @@ export function StepMembers() {
                     {fields.length === 0 ? (
                         <TableRow>
                             <TableCell colSpan={5} className="py-6 text-center text-sm text-muted-foreground">
-                                Grup referensi belum punya FG. Tambah FG di bawah.
+                                Grup referensi belum punya FG. Tambah FG baru di bawah.
                             </TableCell>
                         </TableRow>
                     ) : (
@@ -200,7 +220,8 @@ export function StepMembers() {
                                     key={field.id}
                                     index={index}
                                     member={member}
-                                    takenElsewhere={slugsOf(index)}
+                                    groupName={shownGroupName}
+                                    full={full}
                                     referenceMembers={referenceMembers}
                                     onRemove={() => remove(index)}
                                 />
@@ -214,7 +235,7 @@ export function StepMembers() {
                     {message}
                 </p>
             ))}
-            <AddFgRow usedFgSlugs={slugsOf()} referenceMembers={referenceMembers} onAdd={(member) => append(member)} />
+            <AddFgRow referenceMembers={referenceMembers} full={full} onAdd={(member) => append(member)} />
         </div>
     );
 }

@@ -330,6 +330,7 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
     });
 
     it("shows an adopted FG read-only with 'Grup lama' and Ikut on and locked, next to new FG rows (AC24)", async () => {
+        fixtures.loadRows.mockResolvedValue(fixtures.adoptRows);
         renderModal();
         await goToStep2Adopting();
 
@@ -345,6 +346,7 @@ describe("projection modal, step 2 (BR1, BR24–BR26)", () => {
     });
 
     it("needs a reference FG for an adopted FG whose role the reference lacks (AC29)", async () => {
+        fixtures.loadRows.mockResolvedValue(fixtures.adoptRows);
         renderModal();
         await goToStep2Adopting();
 
