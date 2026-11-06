@@ -88,29 +88,29 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | claude:opus-5.5 (this session) | `feature/po-wo-qty-gap` | `packages/shared/src/forecast/rm/` | `apps/web/`, `apps/api/src/` |
-| be | claude:opus-5.5 (this session) | `feature/po-wo-qty-gap` | `apps/api/src/modules/application/forecast/rm/internal/`, `apps/api/src/test/forecast/rm/` | `apps/web/`, `packages/` |
-| fe | claude:opus-5.5 (this session) | `feature/po-wo-qty-gap` | `apps/web/src/features/purchase/po/components/form/`, `apps/web/src/features/forecast/rm/components/`, `apps/web/src/test/purchase/po/form/`, `apps/web/src/test/forecast/rm/` | `apps/api/`, `packages/` |
-| docs | claude:opus-5.5 (plan owner) | `feature/po-wo-qty-gap`, after T2–T4 | `docs/modules/purchase/wo-single-approval/README.md`, `docs/modules/forecast/README.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+| contract | claude:sonnet subagent | `feature/po-wo-qty-gap` | `packages/shared/src/forecast/rm/` | `apps/web/`, `apps/api/src/` |
+| be | claude:sonnet subagent | `feature/po-wo-qty-gap` | `apps/api/src/modules/application/forecast/rm/internal/`, `apps/api/src/test/forecast/rm/` | `apps/web/`, `packages/` |
+| fe | claude:sonnet subagent | `feature/po-wo-qty-gap-fe` (worktree `../ERP-FLAMBOYAN-po-wo-qty-gap-fe`), merged with `--no-ff` | `apps/web/src/features/purchase/po/components/form/`, `apps/web/src/features/forecast/rm/components/`, `apps/web/src/test/purchase/po/form/`, `apps/web/src/test/forecast/rm/` | `apps/api/`, `packages/` |
+| docs | claude:opus-5.5 (plan owner, coordinator) | `feature/po-wo-qty-gap`, after T2–T4 | `docs/modules/purchase/wo-single-approval/README.md`, `docs/modules/forecast/README.md`, this plan's ledger | `apps/*/src/`, `packages/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `inline`
+- Execution mode: `1` (Full execution), user approval 2026-11-06
+- Transport: `inline` (coordinator: this session; executors run as in-session Agent subagents, `model: sonnet`)
 - Orchestrator: `none`
 - Doc author: `claude:opus-5.5`
 - Doc reviewer: `codex:gpt-6-luna` effort `medium`
-- Main executor (contract + be): `claude:opus-5.5`
-- Parallel executors (fe, be-<module>, or `none`): `none`
+- Main executor (contract + be): `claude:sonnet` subagent (user choice 2026-11-06)
+- Parallel executors (fe, be-<module>, or `none`): fe = `claude:sonnet` subagent (user choice 2026-11-06)
 - Code reviewer: `codex:gpt-6-luna` effort `medium`
 - Review cap: `5`
 - Finish: `stop before push`
 - GitHub tracking: `no`
 - Team mode: `solo`
-- Contract SHA: `n/a` (inline, one session)
-- Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Contract SHA: `PENDING` (T1 commit; the fe worktree forks from it)
+- Fork SHA (track worktrees start here): `PENDING` (= Contract SHA)
+- Base commit: `4d3bb092` (main)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): contract + be in `../ERP-FLAMBOYAN-po-wo-qty-gap` (`feature/po-wo-qty-gap`): dev `flamboyan_po_wo_gap` (`REDIS_DB` 7), test `flamboyan_po_wo_gap_test` (`REDIS_DB` 6), no server. fe in `../ERP-FLAMBOYAN-po-wo-qty-gap-fe` (`feature/po-wo-qty-gap-fe`): Vitest only, no database, no server
 
 ## Ledger
 
