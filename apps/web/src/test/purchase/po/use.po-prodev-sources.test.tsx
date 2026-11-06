@@ -112,14 +112,25 @@ describe("usePurchaseOrderProdevSources", () => {
         expect(apiFetchMock.mock.calls.map((call) => call[1]?.searchParams?.po_item_slugs)).toEqual(["a1,a2", "c1"]);
     });
 
-    test("splits a page of more than 100 slugs, so no call breaks the endpoint limit", async () => {
+    test("keeps one call for a page of exactly 50 slugs", async () => {
+        const slugs = slugsOf(50);
+        const { result } = renderHook(() => usePurchaseOrderProdevSources([slugs]), { wrapper: wrapper() });
+
+        await waitFor(() => expect(result.current.has("item-50")).toBe(true));
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/prodev-sources", { searchParams: { po_item_slugs: slugs.join(",") } }]]);
+    });
+
+    test("splits a page of more than 50 slugs into calls of at most 50, so the URL stays short", async () => {
         const slugs = slugsOf(101);
         const { result } = renderHook(() => usePurchaseOrderProdevSources([slugs]), { wrapper: wrapper() });
 
         await waitFor(() => expect(result.current.has("item-101")).toBe(true));
-        const sent = apiFetchMock.mock.calls.map((call) => String(call[1]?.searchParams?.po_item_slugs).split(","));
-        expect(sent.map((chunk) => chunk.length)).toEqual([100, 1]);
-        expect(sent.flat()).toEqual(slugs);
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/prodev-sources", { searchParams: { po_item_slugs: slugs.slice(0, 50).join(",") } }],
+            ["/purchase/po/prodev-sources", { searchParams: { po_item_slugs: slugs.slice(50, 100).join(",") } }],
+            ["/purchase/po/prodev-sources", { searchParams: { po_item_slugs: slugs.slice(100).join(",") } }],
+        ]);
+        expect(result.current.get("item-1")).toEqual([]);
     });
 
     test("gives an empty map and no throw when the call fails", async () => {

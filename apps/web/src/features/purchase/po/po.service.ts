@@ -38,7 +38,7 @@ import {
 
 const BASE = "/purchase/po";
 
-/** The Projections behind the PO lines, for the "Termasuk Prodev" label (BR11). Up to 100 line slugs per call. */
+/** The Projections behind the PO lines, for the "Termasuk Prodev" label (BR11). The endpoint accepts up to 100 line slugs; the hook sends at most 50. */
 export const prodevSources = (slugs: readonly string[]): Promise<ResponsePurchaseOrderProdevSourceDTO> =>
     apiFetch<ResponsePurchaseOrderProdevSourceDTO>(`${BASE}/prodev-sources`, {
         searchParams: { po_item_slugs: slugs.join(",") },

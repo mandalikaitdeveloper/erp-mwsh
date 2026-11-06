@@ -194,8 +194,8 @@ export function usePurchaseOrderDetail(slug: string | null) {
     });
 }
 
-// The endpoint takes at most 100 line slugs per call (`po-prodev-source.schema.ts`).
-const MAX_PRODEV_SOURCE_SLUGS = 100;
+// The endpoint takes up to 100 slugs, but the slugs go in a GET URL. A chunk of 50 keeps the URL short for proxies.
+const MAX_PRODEV_SOURCE_SLUGS = 50;
 
 export type PurchaseOrderProdevProjection = ResponsePurchaseOrderProdevSourceDTO["items"][number]["projections"][number];
 
