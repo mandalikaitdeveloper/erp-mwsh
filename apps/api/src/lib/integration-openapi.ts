@@ -8,6 +8,7 @@ import {
 import {
     RequestIntegrationStockDocumentSchema, ResponseIntegrationStockDocumentSchema,
 } from "@erp/shared/integration/stock-document/stock-document.schema";
+import { ResponseIntegrationPurchaseOrderSchema } from "@erp/shared/integration/purchase-order/purchase-order.schema";
 
 type JsonSchema = Record<string, unknown>;
 
@@ -90,11 +91,46 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         tenders: "Pembayaran. ERP menyimpan nilai ini sebagai informasi.",
         customer_ref: "ID pelanggan di aplikasi Anda. ERP menyimpan nilai ini sebagai informasi.",
     },
+    IntegrationPurchaseOrder: {
+        slug: "ID stabil PO. Pakai sebagai kunci upsert. Nilai tidak berubah.",
+        po_number: "Nomor PO dari ERP, misalnya PO-202611-0142. ERP memberi nomor saat PO disetujui. Nilai tidak berubah.",
+        status: "Status PO. Daftar hanya mengirim ORDERED dan PARTIALLY_RECEIVED. Detail juga mengirim RECEIVED dan CANCELLED.",
+        category: "Jenis PO menurut supplier saat ini: FRAGRANCE, IMPORT, atau LOCAL. Client hanya membaca jenis PO yang dicentang admin ERP.",
+        version: "Naik setiap kali PO berubah, termasuk penerimaan dan perubahan PO.",
+        po_date: "Tanggal PO. Baca bagian tanggal saja.",
+        expected_delivery_date: "Tanggal kirim rencana PO. Null bila tidak diisi. Baca bagian tanggal saja.",
+        ordered_at: "Waktu PO disetujui, dalam UTC. Null bila tidak ada.",
+        updated_at: "Waktu perubahan terakhir PO, dalam UTC.",
+        supplier: "Supplier PO: code, nama, dan sumber (LOCAL atau IMPORT).",
+        destination_warehouse: "Gudang tujuan PO. Null bila tidak diisi.",
+        items: "Semua baris PO, urut waktu dibuat lalu id. Minimal satu baris.",
+    },
+    IntegrationPurchaseOrderItem: {
+        slug: "ID stabil baris PO. Pakai sebagai kunci upsert baris.",
+        rm: "Raw material baris: slug, code, nama, satuan, dan kategori. Code diambil dari snapshot baris, lalu barcode RM saat ini, lalu null.",
+        ordered_qty: "Qty yang dipesan. Lebih dari 0, maksimal 2 desimal.",
+        cancelled_qty: "Qty yang dibatalkan. Nilai 0 atau lebih.",
+        received_qty: "Qty yang diterima: penerimaan bersih ditambah koreksi hitung bersih. Nilai 0 atau lebih.",
+        missing_qty: "Qty kurang dari penerimaan lama sebelum QC. Nilai 0 pada data baru.",
+        open_qty: "Qty sisa: ordered dikurangi cancelled, received, dan missing, minimal 0. Nilai sama dengan qty sisa di detail PO ERP.",
+        expected_delivery_date: "Tanggal kirim rencana baris. Null bila tidak diisi.",
+    },
     IntegrationStockDocumentResult: {
         document_id: "document_id dari request.",
         status: "applied: ERP menerapkan dokumen sekarang. replayed: ERP sudah menerapkan dokumen ini sebelumnya.",
         movement_ids: "movement_id semua baris, urut baris. Baris dengan qty 0 juga ada.",
     },
+};
+
+// The PO lines become their own component, so docs and clients see one named line schema.
+const withItemsRef = (schema: JsonSchema, item: string): JsonSchema => {
+    const properties = schema.properties as Record<string, JsonSchema> | undefined;
+    if (!properties?.items) return schema;
+    return { ...schema, properties: { ...properties, items: { ...properties.items, items: ref(item) } } };
+};
+const purchaseOrderItemSchema = (): JsonSchema => {
+    const items = (toSchema(ResponseIntegrationPurchaseOrderSchema).properties as Record<string, JsonSchema>).items as JsonSchema;
+    return items.items as JsonSchema;
 };
 
 const withFieldDescriptions = (name: string, schema: JsonSchema): JsonSchema => {
@@ -198,6 +234,56 @@ const outletStockOperation = {
     },
 };
 
+const PURCHASE_ORDER_403 = errorResponse("INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya satu pun scope kategori PO (fragrance, import, local).");
+
+const purchaseOrderPage = {
+    type: "object", additionalProperties: false, required: ["items", "next_cursor", "server_time"],
+    description: "Satu halaman PO terbuka dari kategori PO client, urut slug. Daftar ini tidak punya mode incremental.",
+    properties: {
+        items: { type: "array", items: ref("IntegrationPurchaseOrder") },
+        next_cursor: { type: ["string", "null"], description: "Cursor untuk halaman berikutnya. Bila null, halaman ini adalah halaman terakhir." },
+        server_time: { type: "string", format: "date-time", description: "Waktu server saat ERP memproses request." },
+    },
+};
+
+const listPurchaseOrdersOperation = {
+    operationId: "listPurchaseOrders",
+    summary: "Daftar purchase order terbuka",
+    description: "Daftar PO dengan status ORDERED atau PARTIALLY_RECEIVED yang punya nomor PO. Client hanya menerima PO dari kategori PO yang dicentang admin ERP. Ambil semua halaman, lalu baca detail PO yang hilang dari daftar.",
+    tags: ["purchase-order"],
+    parameters: [
+        { name: "take", in: "query", required: false, description: "Jumlah PO per halaman.", schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
+        { name: "cursor", in: "query", required: false, description: "Isi dengan next_cursor dari halaman sebelumnya.", schema: { type: "string" } },
+    ],
+    responses: {
+        "200": successResponse(purchaseOrderPage),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": PURCHASE_ORDER_403,
+        "422": errorResponse("VALIDATION_ERROR. take atau cursor tidak valid, atau query param tidak dikenal. Lihat details."),
+        "429": ERROR_429,
+    },
+};
+
+const getPurchaseOrderOperation = {
+    operationId: "getPurchaseOrder",
+    summary: "Detail purchase order",
+    description: "Satu PO menurut nomor PO, dengan status ORDERED, PARTIALLY_RECEIVED, RECEIVED, atau CANCELLED. Pakai untuk PO yang hilang dari daftar.",
+    tags: ["purchase-order"],
+    parameters: [
+        { name: "po_number", in: "path", required: true, description: "Nomor PO, misalnya PO-202611-0142. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 20 } },
+    ],
+    responses: {
+        "200": successResponse(ref("IntegrationPurchaseOrder")),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": PURCHASE_ORDER_403,
+        "404": errorResponse("NOT_FOUND. Nomor PO tidak ada, atau PO di luar kategori PO client. ERP menjawab sama untuk keduanya."),
+        "422": errorResponse("VALIDATION_ERROR. Nomor PO kosong atau lebih dari 20 karakter."),
+        "429": ERROR_429,
+    },
+};
+
 const stockDocumentOperation = {
     operationId: "postStockDocument",
     summary: "Kirim dokumen stok",
@@ -233,6 +319,8 @@ export const buildIntegrationOpenApi = () => ({
         "/catalog/finished-goods": { get: operation("listCatalogFinishedGoods", "Katalog finished goods", "IntegrationFG") },
         "/catalog/outlets": { get: operation("listCatalogOutlets", "Katalog outlet", "IntegrationOutlet") },
         "/outlets/{code}/stock": { get: outletStockOperation },
+        "/purchase-orders": { get: listPurchaseOrdersOperation },
+        "/purchase-orders/{po_number}": { get: getPurchaseOrderOperation },
         "/stock-documents": { post: stockDocumentOperation },
     },
     components: {
@@ -244,6 +332,8 @@ export const buildIntegrationOpenApi = () => ({
             IntegrationOutletStockItem: withFieldDescriptions("IntegrationOutletStockItem", toSchema(ResponseIntegrationOutletStockItemSchema)),
             IntegrationStockDocument: withFieldDescriptions("IntegrationStockDocument", toSchema(RequestIntegrationStockDocumentSchema, "input")),
             IntegrationStockDocumentResult: withFieldDescriptions("IntegrationStockDocumentResult", toSchema(ResponseIntegrationStockDocumentSchema)),
+            IntegrationPurchaseOrder: withFieldDescriptions("IntegrationPurchaseOrder", withItemsRef(toSchema(ResponseIntegrationPurchaseOrderSchema), "IntegrationPurchaseOrderItem")),
+            IntegrationPurchaseOrderItem: withFieldDescriptions("IntegrationPurchaseOrderItem", purchaseOrderItemSchema()),
             Error: {
                 type: "object",
                 required: ["success", "error", "message", "code", "requestId"],

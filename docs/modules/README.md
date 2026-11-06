@@ -16,7 +16,7 @@ them in full.
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
 | `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
 | `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/` |
-| `integration` | implemented | Server-to-server Integration API v1 | legacy: `docs/integration/README.md`; new features: [`integration/stock-document/`](integration/stock-document/README.md) (plan 1 implemented, plan 2 planned) |
+| `integration` | implemented | Server-to-server Integration API v1 | legacy: `docs/integration/README.md`; new features: [`integration/stock-document/`](integration/stock-document/README.md) (plan 1 implemented, plan 2 planned), [`integration/purchase-order/`](integration/purchase-order/README.md) (PO read endpoints with a scope per PO category, implemented on branch `feature/integration-purchase-order`) |
 | `integration-client` | implemented | Integration clients and keys | legacy: `docs/integration/README.md`; outlet assignment for stock documents: [`integration/stock-document/`](integration/stock-document/README.md) (planned, plan 2) |
 | `master` | implemented | Units, sizes, categories, charge categories, exchange rates | legacy: `docs/App/master/`, `apps/api/docs/application/master/` |
 | `inventory` | implemented | FG, RM, stock, issuance, stock condition | legacy: `apps/api/docs/application/inventory/`; FG writer rules at outlets that an integration client writes: [`integration/stock-document/`](integration/stock-document/README.md) (negative GOOD and readers: implemented; guards: planned, plan 2) |
@@ -33,3 +33,4 @@ Cross-module docs in this folder:
 | File | Status | Purpose |
 |---|---|---|
 | [`table-reports.md`](table-reports.md) | implemented | CSV and print contract for the list datasets of several modules |
+| [`navigation.md`](navigation.md) | implemented | Shared shell menu search; review outcomes and readiness are recorded in its plan ledger |

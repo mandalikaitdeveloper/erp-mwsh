@@ -1,4 +1,4 @@
-# L076 — Check the model of a compound key
+# L082 — Check the model of a compound key
 
 Date: 2026-11-05 · Area: database · Source: review · Status: active
 Keywords: rm_id_month_year, compound key, findUnique, callers, blast radius, discovery, prisma

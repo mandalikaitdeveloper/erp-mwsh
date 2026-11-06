@@ -13,6 +13,17 @@ Find: `bun .agents/skills/lessons-learned/scripts/lessons.ts find <keyword> ...`
 Check: `bun .agents/skills/lessons-learned/scripts/lessons.ts check`
 Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts audit`
 
+## Menu search identifier migration
+
+The 2026-11-05 main sync preserved existing main identifiers and renumbered three menu search lessons.
+Historical menu search review replies and ledger rows retain their original identifiers.
+
+| Historical menu search ID | Current ID | Topic |
+|---|---|---|
+| L073 | L078 | Search result preloading |
+| L074 | L079 | Package script runtimes |
+| L075 | L080 | Command accessible labels |
+
 ## Index
 
 | ID | Date | Area | Rule | Keywords | Status |
@@ -90,9 +101,14 @@ Audit (before a fold): `bun .agents/skills/lessons-learned/scripts/lessons.ts au
 | L071 | 2026-11-03 | tooling | Give a headless worker database URLs without a query string; zsh globs the ? and the exact allow rule fails. | zsh, glob, DATABASE_URL, allowedTools, worker, prisma, migrate | active |
 | L072 | 2026-11-03 | database | Run migrate dev --create-only once per phase; create a data-only migration folder by hand, never by a second call. | migrate, create-only, checksum, drift, data-only, migration | active |
 | L073 | 2026-11-04 | frontend | When a master list splits per permission key, update every frontend picker and filter that reads it. | supplier, fragrance, picker, permission, 403, rbac, master | active |
-| L073 | 2026-11-04 | frontend | When a master list splits per permission key, update every frontend picker and filter that reads it. | supplier, fragrance, picker, permission, 403, rbac, master | active |
 | L074 | 2026-11-05 | frontend | After you change the hooks a component calls, run every test file that renders it, in any folder. | vi.mock, hook, test:ui, scoped, QueryClient, stale-mock | active |
 | L075 | 2026-11-05 | tooling | In a ts-morph convention rule, resolve types and symbols through the type checker, never by source text. | ts-morph, check-conventions, R011, alias, type checker, TransactionClient, symbol | active |
-| L076 | 2026-11-05 | database | Before you list callers of a Prisma compound unique key, confirm the model of each call; key names repeat. | rm_id_month_year, compound key, findUnique, callers, blast radius, discovery, prisma | active |
-| L077 | 2026-11-05 | review | For a DESIGN or PLAN review, propose codex gpt-6.1-sol; gpt-6-luna reported findings in small batches. | reviewer, model, gpt-6.1-sol, gpt-6-luna, rounds, trickle, design review, roster | active |
-| L078 | 2026-11-05 | backend | Take HTTP status codes from the backend rule catalog; ERROR_HANDLING.md:39 contradicts it on 400 versus 422. | 400, 422, ERROR_HANDLING, H05, ValidationError, BadRequestError, status code, validate | active |
+| L076 | 2026-11-05 | frontend | Reject selection callbacks after a dialog starts closing, even while its exit animation retains the content. | dialog, animation, selection, navigation, duplicate, radix | active |
+| L077 | 2026-11-05 | docs | Reconcile verification summaries against the latest observed implementation before requesting code review. | evidence, verification, status, history, summary, review | active |
+| L078 | 2026-11-04 | frontend | Disable intent preloading for searchable navigation results when selection alone should load destination data. | menu, search, preload, router, navigation | active |
+| L079 | 2026-11-04 | tooling | Use a supported child runtime for each package script; Bun's launcher does not override executable shebangs. | bun, shebang, runtime, prisma, build, vitest | active |
+| L080 | 2026-11-04 | frontend | Set the command root and list labels through their label props; verify accessible names with real primitives. | cmdk, accessibility, label, command | active |
+| L081 | 2026-11-05 | backend | In a test, restore every fixture field that a prefix cleanup uses to find its rows, in finally. | cleanup, prefix, fixture, barcode, afterEach, P2003, cascade, bun test | active |
+| L082 | 2026-11-05 | database | Before you list callers of a Prisma compound unique key, confirm the model of each call; key names repeat. | rm_id_month_year, compound key, findUnique, callers, blast radius, discovery, prisma | active |
+| L083 | 2026-11-05 | review | For a DESIGN or PLAN review, propose codex gpt-6.1-sol; gpt-6-luna reported findings in small batches. | reviewer, model, gpt-6.1-sol, gpt-6-luna, rounds, trickle, design review, roster | active |
+| L084 | 2026-11-05 | backend | Take HTTP status codes from the backend rule catalog; ERROR_HANDLING.md:39 contradicts it on 400 versus 422. | 400, 422, ERROR_HANDLING, H05, ValidationError, BadRequestError, status code, validate | active |

@@ -1,4 +1,4 @@
-# L077 — Propose the sweeping doc reviewer model
+# L083 — Propose the sweeping doc reviewer model
 
 Date: 2026-11-05 · Area: review · Source: review · Status: active
 Keywords: reviewer, model, gpt-6.1-sol, gpt-6-luna, rounds, trickle, design review, roster

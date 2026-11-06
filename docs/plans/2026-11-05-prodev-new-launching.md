@@ -18,7 +18,7 @@ finished supply (BR8, BR16). Forecast, Inventory, Recipe, and Purchase get guard
 Module boundary (user, 2026-11-05): Prodev is its own module in BE, FE, contract, docs, sidebar group, and RBAC scope. It is not part of PPIC or Forecast. Changes in Forecast, Inventory, Recipe, and Purchase are only the connection points that the module docs name.
 
 Non-goals: a PO line split by source; a candidate correction on a Prodev Work Order; the PERCENTAGE
-engine for Prodev; a shared stepper for the import pages; the `ERROR_HANDLING.md` 400/422 fix (L078).
+engine for Prodev; a shared stepper for the import pages; the `ERROR_HANDLING.md` 400/422 fix (L084).
 
 ## Tasks
 

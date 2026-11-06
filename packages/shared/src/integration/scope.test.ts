@@ -1,16 +1,43 @@
 import { expect, test } from "bun:test";
-import { INTEGRATION_SCOPES, IntegrationScopeSchema, isIntegrationScope } from "./scope.js";
+import {
+  INTEGRATION_PURCHASE_ORDER_SCOPES, INTEGRATION_SCOPES, IntegrationScopeSchema, isIntegrationScope,
+  purchaseOrderCategoriesOfScopes,
+} from "./scope.js";
 
-test("registry lists the catalog and outlet stock read scopes and the stock write scope", () => {
-  expect(INTEGRATION_SCOPES).toEqual(["integration:catalog:read", "integration:outlet-stock:read", "integration:stock:write"]);
+test("registry lists the catalog, outlet stock, stock write, and the three PO category scopes", () => {
+  expect(INTEGRATION_SCOPES).toEqual([
+    "integration:catalog:read", "integration:outlet-stock:read", "integration:stock:write",
+    "integration:purchase-order:fragrance:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read",
+  ]);
 });
 
 test("schema and guard reject unknown or user permission keys", () => {
   expect(IntegrationScopeSchema.safeParse("integration:catalog:read").success).toBe(true);
   expect(IntegrationScopeSchema.safeParse("integration:outlet-stock:read").success).toBe(true);
   expect(IntegrationScopeSchema.safeParse("integration:stock:write").success).toBe(true);
+  expect(IntegrationScopeSchema.safeParse("integration:purchase-order:local:read").success).toBe(true);
+  expect(IntegrationScopeSchema.safeParse("integration:purchase-order:read").success).toBe(false);
+  expect(IntegrationScopeSchema.safeParse("purchase:po:local:read").success).toBe(false);
   expect(IntegrationScopeSchema.safeParse("system:integration:read").success).toBe(false);
   expect(IntegrationScopeSchema.safeParse("outlet:stock:read").success).toBe(false);
   expect(isIntegrationScope("integration:outlet-stock:read")).toBe(true);
   expect(isIntegrationScope("integration:sales:write")).toBe(false);
+});
+
+test("each PO category maps to one registry scope", () => {
+  expect(INTEGRATION_PURCHASE_ORDER_SCOPES).toEqual({
+    FRAGRANCE: "integration:purchase-order:fragrance:read",
+    IMPORT: "integration:purchase-order:import:read",
+    LOCAL: "integration:purchase-order:local:read",
+  });
+  for (const scope of Object.values(INTEGRATION_PURCHASE_ORDER_SCOPES)) expect(isIntegrationScope(scope)).toBe(true);
+});
+
+test("PO categories of a client follow its scopes, in registry order", () => {
+  expect(purchaseOrderCategoriesOfScopes(["integration:catalog:read"])).toEqual([]);
+  expect(purchaseOrderCategoriesOfScopes(["integration:purchase-order:local:read"])).toEqual(["LOCAL"]);
+  expect(purchaseOrderCategoriesOfScopes([
+    "integration:purchase-order:local:read", "integration:catalog:read", "integration:purchase-order:fragrance:read",
+  ])).toEqual(["FRAGRANCE", "LOCAL"]);
+  expect(purchaseOrderCategoriesOfScopes([...INTEGRATION_SCOPES])).toEqual(["FRAGRANCE", "IMPORT", "LOCAL"]);
 });
