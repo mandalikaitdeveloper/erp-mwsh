@@ -51,9 +51,12 @@ Risks:
   This follows from "WO does not change"; the gap marker shows it.
 - **[Certain]** Merge conflict with the prodev branch in three files (small, additive). Merge or
   rebase after prodev lands. T1 places the new field away from `prodev_reservation`.
-- The marker sits on the Open PO cell of the Work Order month. A PO dated in another month that
-  covers this Work Order still counts for the Work Order month (N2). A gap month without a
-  visible Open PO cell shows no marker.
+- The marker sits on the Open PO cell of the Work Order month. User decision 2026-11-06: the
+  Work Order of month M is ordered by the POs of month M ("WO Januari sudah pasti untuk PO
+  Januari"), so the Work Order month and the `po_date` month of the Open PO cell are the same
+  month. The code does not enforce this (`validateDraftItems` checks no month). If a PO of
+  another month covers the Work Order, it still counts for the Work Order month (N2). A gap
+  month without a visible Open PO cell shows no marker.
 
 ## Tasks
 
