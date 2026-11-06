@@ -140,3 +140,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | merge | fe | claude:opus-5.5 | 796e6ae0 → 45be7a16 | `git merge --no-ff feature/po-wo-qty-gap-fe` | 0 | No conflict |
 | visual | T3, T6, T7 | claude:opus-5.5 | 45be7a16 | Playwright, restarted worktree API; draft without a warehouse, Qty Pesan 4000 | 0 | Hint "dipotong menjadi 4.000"; PUT 200; DB: no warehouse, ordered 4000, manual 0, allocation 4000, WO 20000 APPROVED unchanged |
 | task | T5 | claude:opus-5.5 | 45be7a16 → T5 commit | `git diff --check`; links checked by path | 0 | wo-single-approval Decisions 2026-11-06, forecast README row + Decision, PRD row `implemented` |
+| review | CODE r1 | codex:gpt-6-luna | a1fe0a7a | `codex exec -s read-only` on `4ff6cbce..a1fe0a7a` | 0 | APPROVED, no finding: `docs/reviews/2026-11-06-po-wo-qty-gap-code-branch-r1.md` |
