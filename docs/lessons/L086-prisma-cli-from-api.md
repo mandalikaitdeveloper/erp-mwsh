@@ -18,7 +18,7 @@ Run every Prisma CLI command from apps/api; from the repo root bunx resolves ano
 
 ## Guard
 
-`.agents/skills/orchestrator/references/transports.md` §2 Workers: launch a Prisma worker with its working directory in `apps/api`.
+`.agents/skills/orchestrator/references/transports.md` §2 Workers: launch a Prisma worker with its working directory in `apps/api` and `--add-dir <worktree root>`. The T1 phase B worker without that flag could not read the plan or `data.md`.
 
 ## Evidence
 

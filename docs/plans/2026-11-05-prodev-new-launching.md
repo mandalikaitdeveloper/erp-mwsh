@@ -166,3 +166,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CHANGE-r2 (fix-only) | – | agy:gemini-3.8-flash-high | 523fff60 | `agy --mode plan --print` | APPROVED, 0 open | `docs/reviews/2026-11-05-prodev-new-launching-change-r2.md` |
 | O3 readiness | – | claude:sonnet (probe, cap USD 1) | 95e1d7c5 | `claude -p --model sonnet` worker probe on `tmp/prodev-probe` | pass (2 commits, Postgres/Redis up, branch deleted) | `transports.md` §4 row 2026-11-06 |
 | O3 environment | – | orchestrator | 95e1d7c5 | `createdb` ×4; contract worktree; `bun install`; `migrate deploy` ×2; `prisma generate`; api build | pass | Environment per track table |
+| contract phase A | T1 | claude:sonnet (cap USD 25) | 3c9c5bb8 → uncommitted | `claude -p` in the contract worktree, schema only | checkpoint | `/tmp/prodev-new-launching/run/t1-phaseA.out` |
+| migration create | T1 | orchestrator | – | `migrate dev --create-only` refused (non-interactive, L085) → `prisma migrate diff --from-config-datasource --to-schema --script` | 189 lines, only the intended `DROP INDEX` | `20261106100000_prodev_new_launching_tables` |
+| contract phase B | T1 | claude:sonnet (cap USD 25), cwd `apps/api` (L086) | → c99ef0ae | RED 7/7 → GREEN `bun run test:migration` 187 pass; `migrate deploy` dev + test; build | checkpoint (T1 done) | `/tmp/prodev-new-launching/run/t1-phaseB.out` |
+| verify T1 | T1 | orchestrator | c99ef0ae | `bun test --serial src/test/migration/prodev.test.ts`; `migrate status`; checksum vs `shasum -a 256` | 7 pass; up to date; checksum equal | this row |
