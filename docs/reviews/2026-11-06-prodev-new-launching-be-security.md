@@ -3,8 +3,8 @@
 Scope: apps/api (modules/application/prodev, forecast/recipe, inventory/fg, purchase/po candidates and prodev-source, forecast/rm, lib/planning) and packages/shared (purchase candidates schema), diff `d495e1df..HEAD`
 Skill: backend-security-review
 Findings: SEC-01 (medium, S01, S03), SEC-02 (medium, BR12, D12), SEC-03 (low, S03), SEC-04 (low, E04, FG import result), SEC-05 (low, Recipe import preview). No 🔴 finding.
-Remediation: none needed for Status PASS. The launch rule is "do not fix findings": each finding has a proposed fix below and waits for the user.
-Re-review: not applicable, because no code changed after the review. Run again after SEC-01 or SEC-02 gets a fix.
+Remediation: SEC-05 fixed in commit `990db83f` (`fix(prodev): SEC-05 mark OPEN Prodev members in the Recipe import preview`), test-first: the new preview test failed before the fix and passes after it. SEC-01 to SEC-04 need no code change (dispositions below).
+Re-review: 2026-11-06, SEC-05 diff only (`import.service.ts` preview and `prodev-guard.test.ts`). The preview now reads the OPEN membership in one batched query and adds the same reason as execute to each row of the group. No new finding. `forecast/recipe` and `forecast/recipe/import` tests pass.
 Status: PASS
 
 Reviewer note: the author of T13–T15 ran this review in the building session (flow §5). The CODE review gate by another model family is separate and still open.
@@ -36,14 +36,19 @@ None.
 
 1. **SEC-01 `prodev/options/options.route.ts:30-35` — reference BOM readable without the Recipe read key (S01, S03).**
    Risk: a user with `prodev:manage` reads the BOM (RM, quantity) of any ACTIVE or FAVOURITE FG. `GET /forecast/recipe/*` needs `forecast:recipe:read` for the same data. A perfume formula is sensitive. Fix: add `forecast:recipe:read` to the dependencies of `prodev:manage` in `permission-dependencies.ts`, or record in `docs/modules/prodev/README.md` that `prodev:manage` includes BOM visibility of reference FG. The user decides.
+   Disposition (2026-11-06): rejected by user decision. `prodev:manage` alone reads the reference FG BOM; the module README SOP decisions record it. No code change.
 2. **SEC-02 `inventory/fg/fg.service.ts` `update` — `z_value`, `lead_time`, `distribution_percentage`, `safety_percentage` of an OPEN member stay editable (BR12, D12).**
    Risk: the Prodev run reads `z_value` and `lead_time` live (`prodev/forecast/forecast.service.ts:117-122`). A user with the FG update key changes the safety stock of an OPEN Projection between two runs. BR12 lists only status, Others, deletion, group, and role, so the code follows the rule. Fix: add these fields to BR12, or store them in the Projection at the run.
+   Disposition (2026-11-06): rejected. `z_value`, `lead_time`, and the percentages are FG master data changed under their own key (`inventory:fg-forecast:write`). BR4 reads the latest values on purpose. No code change.
 3. **SEC-03 `purchase/internal/prodev-projection.shared.ts` — Projection name and FG names reach every reader of the PO category (S03).**
    Risk: the names of unreleased FG show in the PO Candidate and in `prodev-sources`. BR11 asks for this label, so it is by design. Fix: none, unless the user wants a Prodev read key for the label.
+   Disposition (2026-11-06): rejected. BR11 intends the label for PO readers.
 4. **SEC-04 `inventory/fg/import/queue/import.worker.ts` — the skipped-row reason goes to `result.warnings` (E04).**
    `FGImportJobResult` has no row-error field, and T14 may not change `packages/shared` outside the candidates schema. The text "FG <code>: FG dipakai Proyeksi Prodev yang masih OPEN" is in the result, and `skipped` counts the row. Fix: add `row_errors` to the shared result in a contract task.
+   Disposition (2026-11-06): accepted as is. The skip reason in the FG import `warnings` is visible. No contract change.
 5. **SEC-05 `forecast/recipe/import` preview — an OPEN member row shows as valid in the preview.**
    The worker skips it with the reason (T13), and the BOM stays unchanged. The user sees the reason only in the result. Fix: add the membership check to the preview, as an extra row error.
+   Disposition (2026-11-06): accepted. The Recipe import preview marks a row whose FG is an OPEN Projection member as an error, with the same reason as execute. Fixed in commit `990db83f`.
 
 ## Coverage (owasp.md)
 
