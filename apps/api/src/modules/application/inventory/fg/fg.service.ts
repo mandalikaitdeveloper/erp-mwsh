@@ -1,7 +1,8 @@
 import type { RequestFGReportDTO, ResponseFGReportDTO } from "./fg.schema.js";
 import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
-import { assignForecastGroup, prepareForecastGroupChange, applyForecastGroupChange } from "../shared/fg-group.shared.js";
+import { assignForecastGroup, prepareForecastGroupChange, applyForecastGroupChange, groupingChangesMembership } from "../shared/fg-group.shared.js";
+import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "../../../../lib/planning/prodev-open-members.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
@@ -292,6 +293,18 @@ export const create = async (
     }
 };
 
+type LockedFG = { id: string; status: FGStatus; is_others: boolean };
+
+/** Locks one FG row by slug (BR19). The caller then reads the Prodev membership (plan N2: group lock first, FG row second). */
+const lockFGRow = async (tx: Prisma.TransactionClient, slug: string, liveOnly = false): Promise<LockedFG | undefined> => {
+    const [row] = await tx.$queryRaw<LockedFG[]>(Prisma.sql`
+        SELECT id, status, is_others FROM "finish_goods"
+        WHERE slug = ${slug} ${liveOnly ? Prisma.sql`AND deleted_at IS NULL` : Prisma.empty}
+        FOR UPDATE
+    `);
+    return row;
+};
+
 export const update = async (
     slug: string,
     data: Partial<RequestFGDTO> & { forecast_group_change?: RequestFGGroupingChangeDTO },
@@ -316,6 +329,20 @@ export const update = async (
         const groupingChange = forecast_group_change !== undefined
             ? await prepareForecastGroupChange(tx, slug, forecast_group_change, actorEmail)
             : undefined;
+        // Lock order (plan N2): the group rows above, then the FG row. Both sides of BR19 lock this row.
+        const locked = await lockFGRow(tx, slug);
+        if (!locked) throw new NotFoundError("Finish Good tidak ditemukan");
+        const groupingParam = forecast_group_change !== undefined
+            ? await tx.finishGoodForecastParam.findUnique({
+                where: { fg_id: locked.id },
+                select: { forecast_group_id: true, forecast_role: true },
+            })
+            : null;
+        const changesProdevMember =
+            (fgFields.status !== undefined && fgFields.status !== locked.status)
+            || (fgFields.is_others !== undefined && fgFields.is_others !== locked.is_others)
+            || (forecast_group_change !== undefined && groupingChangesMembership(groupingParam, forecast_group_change));
+        if (changesProdevMember) await assertNotOpenProdevMember(tx, locked.id);
         const sizeId =
             size !== undefined
                 ? (await getOrCreateSize(tx, Number(size))).id
@@ -410,18 +437,26 @@ export const setForecastEligibility = async (
     isOthers: boolean,
     actorEmail: string,
 ): Promise<{ affected: number }> => {
-    const active = await prisma.finishGood.findMany({
-        where: { slug: { in: slugs }, deleted_at: null },
-        select: { id: true },
+    if (slugs.length === 0) return { affected: 0 };
+    const { activeIds, count } = await prisma.$transaction(async (tx) => {
+        // Lock the rows in id order (BR19), then refuse a flag change of an OPEN Prodev member (BR12).
+        const active = await tx.$queryRaw<Array<{ id: string; is_others: boolean }>>(Prisma.sql`
+            SELECT id, is_others FROM "finish_goods"
+            WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NULL
+            ORDER BY id FOR UPDATE
+        `);
+        const changing = active.filter((fg) => fg.is_others !== isOthers).map((fg) => fg.id);
+        if ((await findOpenProdevMemberFgIds(tx, changing)).size > 0) throw prodevOpenFgError();
+        const result = await tx.finishGood.updateMany({
+            where: { id: { in: active.map((fg) => fg.id) } },
+            data: { is_others: isOthers, updated_by: actorEmail },
+        });
+        return { activeIds: active.map((fg) => fg.id), count: result.count };
     });
-    const result = await prisma.finishGood.updateMany({
-        where: { id: { in: active.map((fg) => fg.id) } },
-        data: { is_others: isOthers, updated_by: actorEmail },
-    });
-    for (const fg of active) {
-        void enqueueFGSheetSync({ action: "upsert", fgId: fg.id });
+    for (const id of activeIds) {
+        void enqueueFGSheetSync({ action: "upsert", fgId: id });
     }
-    return { affected: result.count };
+    return { affected: count };
 };
 
 export const changeStatus = async (
@@ -429,35 +464,34 @@ export const changeStatus = async (
     status: FGStatus,
     actorEmail: string,
 ): Promise<ResponseFGDTO> => {
-    try {
-        const fg = await prisma.finishGood.update({
-            where: { slug },
+    return prisma.$transaction(async (tx) => {
+        const locked = await lockFGRow(tx, slug);
+        if (!locked) throw new NotFoundError("Finish Good tidak ditemukan");
+        if (locked.status !== status) await assertNotOpenProdevMember(tx, locked.id);
+        const fg = await tx.finishGood.update({
+            where: { id: locked.id },
             data: { status, updated_by: actorEmail },
             include: FG_INCLUDE,
         });
         return mapFGResponse(fg as FGWithRelations);
-    } catch (err) {
-        if (isPrismaNotFoundError(err))
-            throw new NotFoundError("Finish Good tidak ditemukan");
-        throw err;
-    }
+    });
 };
 
 export const softDelete = async (
     slug: string,
     actorEmail: string,
 ): Promise<void> => {
-    try {
-        const fg = await prisma.finishGood.update({
-            where: { slug, deleted_at: null },
+    const fgId = await prisma.$transaction(async (tx) => {
+        const locked = await lockFGRow(tx, slug, true);
+        if (!locked) throw new NotFoundError("Finish Good tidak ditemukan atau sudah dihapus");
+        await assertNotOpenProdevMember(tx, locked.id);
+        await tx.finishGood.update({
+            where: { id: locked.id },
             data: { deleted_at: new Date(), updated_by: actorEmail },
         });
-        void enqueueFGSheetSync({ action: "delete", fgId: fg.id });
-    } catch (err) {
-        if (isPrismaNotFoundError(err))
-            throw new NotFoundError("Finish Good tidak ditemukan atau sudah dihapus");
-        throw err;
-    }
+        return locked.id;
+    });
+    void enqueueFGSheetSync({ action: "delete", fgId });
 };
 
 export const restore = async (
