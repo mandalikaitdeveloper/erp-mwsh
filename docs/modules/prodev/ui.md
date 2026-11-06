@@ -63,7 +63,7 @@ Kembali | Lanjut @primary
 
 ```wireframe
 Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BOM > 4 Periode
-[Step 3] Tabs per FG baru: FG A | FG B | FG C @muted
+[Step 3] Tabs per member, adopted FG included (BR15): FG A | FG B | FG C @muted
 Info (only after a copy): "BOM disalin dari <FG referensi>. Periksa dan ubah bila berbeda."
 Table @table: RM [combobox, Prodev RM lookup] | Qty | Hitung per ukuran [checkbox] | Hapus
 + Tambah RM | Salin ulang dari referensi (ConfirmDialog when the BOM is not empty)
@@ -118,7 +118,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
 | Projection modal (4 steps) | step 1: group name, reference group; step 2: one row per reference member with its new FG (auto-filled) or skipped, plus added FG with a manual reference; step 3: BOM items per member (RM, quantity, "Hitung per ukuran"); step 4: launch month and year, horizon; `version` (edit) | 400 (member or reference not allowed) → message on the step that holds the FG; 409 → form message; 422 → field on its step, and the modal opens that step | implemented |
-| Projection modal, change 2026-11-06 | step 1: group mode (new: name, abbreviation, gender; adopt: adoptable group, abbreviation, gender), reference group; step 2: per row an adopted FG, or a new FG code (default from BR24), skip for new-FG rows, "Tambah FG baru" with code and reference; steps 3 and 4 unchanged. The code suggestion runs again when the abbreviation changes, except for a code the user edited | 400 code taken or duplicate code → message on the row in step 2 (from the `details` path); 409 adopted group used → step 1 message; other mapping as above | planned |
+| Projection modal, change 2026-11-06 | step 1: group mode (new: name, abbreviation, gender; adopt: adoptable group, abbreviation, gender), reference group; step 2: per row an adopted FG, or a new FG code (default from BR24), skip for new-FG rows, "Tambah FG baru" with code and reference; step 3: a BOM tab per member, adopted FG included (BR15); step 4 unchanged. The code suggestion runs again when the abbreviation changes, except for a code the user edited | 400 code taken or duplicate code → message on the row in step 2 (from the `details` path); 409 adopted group used → step 1 message; other mapping as above | planned |
 | Forecast adjust | member, month, year, final forecast, `version` | 409 → toast and reload; 422 → field | implemented |
 | Recommendation corrections (bulk) | rows of RM, target quantity or clear, reason, `version` (at most 100) | 409 → toast and reload; 422 → row | implemented |
 | Discard draft Work Orders | `ConfirmDialog`: "Draft WO yang dipilih akan dihapus."; rows of `work_order_id` and `expected_version` | 409 → toast and reload | implemented |
