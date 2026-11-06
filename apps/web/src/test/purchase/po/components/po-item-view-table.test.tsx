@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderItemViewTable } from "@/features/purchase/po/components/po-item-view-table";
@@ -39,8 +40,13 @@ const line = (
 const poA = { slug: "po-a", po_number: "PO-A" };
 const poB = { slug: "po-b", po_number: "PO-B" };
 
+// The table looks up "Termasuk Prodev" per page of lines; the label has its own test (po-prodev-label.test.tsx).
+vi.mock("@/features/purchase/po/po.service", () => ({ prodevSources: vi.fn().mockResolvedValue({ items: [] }) }));
+
 const renderTable = (rows: ResponsePurchaseOrderLineDTO[]) => render(
-    <PurchaseOrderItemViewTable rows={rows} total={rows.length} page={1} pageSize={25} onPageChange={() => undefined} onPageSizeChange={() => undefined} />,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderItemViewTable rows={rows} total={rows.length} page={1} pageSize={25} onPageChange={() => undefined} onPageSizeChange={() => undefined} />
+    </QueryClientProvider>,
 );
 
 describe("PurchaseOrderItemViewTable", () => {

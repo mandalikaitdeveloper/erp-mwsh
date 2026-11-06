@@ -8,7 +8,14 @@ import type {
 /** API limit of one bulk approve call (AC24). The UI never splits a selection into batches. */
 export const BULK_APPROVE_MAX_ROWS = 100;
 
-/** A Work Order row that may join a bulk approve. `key` is the row id of the screen (RM slug). */
+/**
+ * The row id of the screen. One RM can have a General and a Prodev Work Order in the same month, so the
+ * RM slug is not unique per row: the Work Order id is.
+ */
+export const candidateRowKey = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_id">): string =>
+    String(row.work_order_id);
+
+/** A Work Order row that may join a bulk approve. `key` is the row id of the screen (`candidateRowKey`). */
 export type BulkApproveCandidate = {
     key: string;
     workOrderId: number;
@@ -119,11 +126,11 @@ export function reconcileBulkSelection(
 
 /** Purchase Draft row: eligible while the Work Order is DRAFT with no open correction (same rule as Recommendation). */
 export function candidateBulkCandidate(
-    row: Pick<ResponsePurchaseRmCandidateBucketDTO, "rm_slug" | "work_order_id" | "work_order_version" | "work_order_status" | "correction">,
+    row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_id" | "work_order_version" | "work_order_status" | "correction">,
     category: PurchaseOrderCategoryDTO,
 ): BulkApproveCandidate | null {
     if (row.work_order_status !== "DRAFT" || row.correction?.quantity != null) return null;
-    return { key: row.rm_slug, workOrderId: row.work_order_id, version: row.work_order_version, category };
+    return { key: candidateRowKey(row), workOrderId: row.work_order_id, version: row.work_order_version, category };
 }
 
 export type BulkApproveSummary = {

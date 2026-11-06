@@ -1,4 +1,6 @@
 import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
+import { usePurchaseOrderProdevSources } from "../use.po";
+import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderChargeResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -30,6 +32,8 @@ export function PurchaseOrderLinesTable({
     currency,
     totals, charges = [], corrected, itemExtras,
 }: PurchaseOrderLinesTableProps) {
+    // One lookup for all lines of the PO, by `items[].slug` (BR11).
+    const prodevSources = usePurchaseOrderProdevSources([(items ?? []).map((item) => item.slug)]);
     const indexed = charges.map((charge, index) => ({ charge, index }));
     const supplierCharges = indexed.filter(({ charge }) => charge.billed_by !== "THIRD_PARTY");
     const thirdPartyCharges = indexed.filter(({ charge }) => charge.billed_by === "THIRD_PARTY");
@@ -75,6 +79,7 @@ export function PurchaseOrderLinesTable({
                             <td className="px-3 py-3 align-top">
                                 <span className="text-sm font-bold text-foreground">{item.rm.name}</span>{corrected?.rmSlugs.includes(item.rm.slug) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
                                 <span className="block text-[10px] text-muted-foreground">{item.rm.code}{item.rm.uom && ` · ${item.rm.uom}`}</span>
+                                <PurchaseOrderProdevNote projections={prodevSources.get(item.slug)} />
                             </td>
                             <td className="px-3 py-3 align-top text-xs text-muted-foreground">{item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}</td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{item.ordered_qty}</td>

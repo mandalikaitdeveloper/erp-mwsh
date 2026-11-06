@@ -24,6 +24,10 @@ export type CandidateWorkOrderPanelProps = {
     /** `null`: the period has no Work Order yet. Only the correction step shows (Recommendation). */
     workOrder: { id: number; version: number; status: "DRAFT" | "APPROVED"; quantity: number } | null;
     correction: ResponsePurchaseRmCandidateCorrectionDTO;
+    /** False for a Prodev bucket: no correction control, because the server refuses one (BR21). */
+    canCorrect?: boolean;
+    /** "General" or "Prodev · …"; set only when the RM has a Prodev bucket (BR11). */
+    sourceLabel?: string | null;
     uom?: string | null;
     /**
      * Preferred supplier price for the estimate. `rate` is the row's IDR rate (locked at approval or live) or null;
@@ -45,7 +49,7 @@ const conflictMessage = (error: unknown, fallback: string) =>
  * enters a Draft PO. Once APPROVED the correction step is over and the sheet
  * moves straight to supplier selection.
  */
-export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, uom, estimate }: CandidateWorkOrderPanelProps) {
+export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder, correction, canCorrect = true, sourceLabel = null, uom, estimate }: CandidateWorkOrderPanelProps) {
     const approve = useActionApproveCandidateWorkOrder(scope);
     const saveCorrection = useFormCandidateCorrection(scope);
     const deleteCorrection = useActionDeleteCandidateCorrection(scope);
@@ -110,6 +114,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                     </div>
                     <div>
                         <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Work Order</p>
+                        {sourceLabel !== null && <p className="text-[10px] text-muted-foreground">{sourceLabel}</p>}
                         {workOrder === null ? (
                             <p className="text-sm font-semibold text-muted-foreground">Belum ada Work Order</p>
                         ) : (
@@ -167,7 +172,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                 )}
             </div>
 
-            {isDraft && (
+            {isDraft && canCorrect && (
             <div className="flex flex-col gap-2 border-t border-border pt-3">
                 <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Usulan Koreksi</p>
                 <p className="text-xs text-muted-foreground">

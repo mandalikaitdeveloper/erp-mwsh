@@ -6,8 +6,12 @@ import type {
 } from "@erp/shared/purchase/po/po.schema";
 import * as poService from "./po.service";
 
+/** Rows per fetched page of the lines feed; the "Termasuk Prodev" lookup asks once per page of this size. */
+export const PO_LINES_PAGE_SIZE = 25;
+
 export const purchasePoKeys = {
     all: ["purchase-po"] as const,
+    prodevSources: (slugs: readonly string[]) => [...purchasePoKeys.all, "prodev-sources", slugs] as const,
     list: (query: QueryPurchaseOrderDTO) => [...purchasePoKeys.all, "list", query] as const,
     feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) => [...purchasePoKeys.all, "feed", query] as const,
     lines: (query: QueryPurchaseOrderLineDTO) => [...purchasePoKeys.all, "lines", query] as const,
@@ -21,6 +25,12 @@ export const purchasePoKeys = {
 };
 
 export const poQueries = {
+    prodevSources: (slugs: readonly string[]) =>
+        queryOptions({
+            queryKey: purchasePoKeys.prodevSources(slugs),
+            queryFn: () => poService.prodevSources(slugs),
+            staleTime: 30_000,
+        }),
     // The rate to lock can change any minute; always refetch when the approve dialog opens.
     approvalPreview: (slug: string, version: number) =>
         queryOptions({
@@ -54,7 +64,7 @@ export const poQueries = {
         infiniteQueryOptions({
             queryKey: purchasePoKeys.linesFeed(query),
             initialPageParam: 1,
-            queryFn: ({ pageParam }) => poService.listLines({ ...query, page: pageParam as number, take: 25 }),
+            queryFn: ({ pageParam }) => poService.listLines({ ...query, page: pageParam as number, take: PO_LINES_PAGE_SIZE }),
             getNextPageParam: (lastPage) =>
                 lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
             maxPages: 10,

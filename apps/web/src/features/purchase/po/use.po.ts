@@ -6,7 +6,8 @@ import type {
 } from "@erp/shared/purchase/po/term-document/term-document.schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import type { ResponsePurchaseOrderProdevSourceDTO } from "@erp/shared/purchase/po/po-prodev-source.schema";
 import { useAtomValue } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import type {
@@ -190,6 +191,33 @@ export function usePurchaseOrderDetail(slug: string | null) {
     return useQuery({
         queryKey: options.queryKey,
         queryFn: slug === null ? skipToken : options.queryFn,
+    });
+}
+
+// The endpoint takes at most 100 line slugs per call (`po-prodev-source.schema.ts`).
+const MAX_PRODEV_SOURCE_SLUGS = 100;
+
+export type PurchaseOrderProdevProjection = ResponsePurchaseOrderProdevSourceDTO["items"][number]["projections"][number];
+
+const combineProdevSources = (
+    results: UseQueryResult<ResponsePurchaseOrderProdevSourceDTO>[],
+): ReadonlyMap<string, readonly PurchaseOrderProdevProjection[]> =>
+    new Map(results.flatMap((result) => result.data?.items ?? []).map((item) => [item.po_item_slug, item.projections]));
+
+/**
+ * The Prodev Projections behind PO lines, for the "Termasuk Prodev" label (BR11). One call per page of line
+ * slugs, never one per row. A failed call leaves its lines without a label: the label is a note, not data
+ * the PO screen needs.
+ */
+export function usePurchaseOrderProdevSources(pages: ReadonlyArray<readonly string[]>) {
+    const chunks = pages.flatMap((page) =>
+        Array.from({ length: Math.ceil(page.length / MAX_PRODEV_SOURCE_SLUGS) }, (_, index) =>
+            page.slice(index * MAX_PRODEV_SOURCE_SLUGS, (index + 1) * MAX_PRODEV_SOURCE_SLUGS),
+        ),
+    );
+    return useQueries({
+        queries: chunks.map((slugs) => poQueries.prodevSources(slugs)),
+        combine: combineProdevSources,
     });
 }
 

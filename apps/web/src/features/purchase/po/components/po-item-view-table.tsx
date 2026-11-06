@@ -9,8 +9,11 @@ import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { cn, formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
+import { PO_LINES_PAGE_SIZE } from "../po.queries";
+import { usePurchaseOrderProdevSources } from "../use.po";
 import { formatPoNumberLabel } from "../po-number-label";
 import { getPurchaseOrderLineGroups } from "../po-line-groups";
+import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 
 type Row = ResponsePurchaseOrderLineDTO;
@@ -35,6 +38,15 @@ export function PurchaseOrderItemViewTable({
 }) {
     const { hasAll } = usePermissions();
     const groups = useMemo(() => getPurchaseOrderLineGroups(rows), [rows]);
+    // The rows come from the lines feed, 25 per fetched page: one lookup per page, by `line.slug` (BR11).
+    const prodevPages = useMemo(
+        () =>
+            Array.from({ length: Math.ceil(rows.length / PO_LINES_PAGE_SIZE) }, (_, index) =>
+                rows.slice(index * PO_LINES_PAGE_SIZE, (index + 1) * PO_LINES_PAGE_SIZE).map((row) => row.line.slug),
+            ),
+        [rows],
+    );
+    const prodevSources = usePurchaseOrderProdevSources(prodevPages);
 
     const columns = useMemo<ColumnDef<Row>[]>(() => {
         const isStart = (row: Row): boolean => groups.get(row.line.slug)?.isGroupStart ?? true;
@@ -87,6 +99,7 @@ export function PurchaseOrderItemViewTable({
                         <span className="text-[9px] text-muted-foreground">
                             {[row.original.line.rm.code, row.original.line.rm.uom].filter(Boolean).join(" · ") || "—"}
                         </span>
+                        <PurchaseOrderProdevNote projections={prodevSources.get(row.original.line.slug)} />
                     </div>
                 ),
             },
@@ -162,7 +175,7 @@ export function PurchaseOrderItemViewTable({
                 ),
             },
         }));
-    }, [groups, hasAll]);
+    }, [groups, hasAll, prodevSources]);
 
     const last = rows.at(-1);
     return (

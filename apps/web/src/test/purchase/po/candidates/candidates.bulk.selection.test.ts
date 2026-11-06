@@ -114,7 +114,17 @@ describe("candidateBulkCandidate", () => {
     };
 
     test("a DRAFT Work Order without a correction is eligible in the screen's category", () => {
-        expect(candidateBulkCandidate(base, "FRAGRANCE")).toEqual({ key: "rm-a", workOrderId: 7, version: 3, category: "FRAGRANCE" });
+        expect(candidateBulkCandidate(base, "FRAGRANCE")).toEqual({ key: "7", workOrderId: 7, version: 3, category: "FRAGRANCE" });
+    });
+
+    test("keys the row by Work Order, so a General and a Prodev Work Order of one RM stay two rows", () => {
+        const general = candidateBulkCandidate({ ...base, work_order_id: 11 }, "LOCAL");
+        const prodev = candidateBulkCandidate({ ...base, work_order_id: 22 }, "LOCAL");
+        expect(general?.key).not.toBe(prodev?.key);
+
+        const picked = selectEligibleRows(EMPTY_BULK_SELECTION, [prodev!]);
+        expect([...picked.keys()]).toEqual(["22"]);
+        expect(bulkRowState(picked, general!)).toBe("selectable");
     });
 
     test("an APPROVED Work Order is not eligible", () => {

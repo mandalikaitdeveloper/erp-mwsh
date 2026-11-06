@@ -57,6 +57,10 @@ export type RmSupplierCompareDialogProps = {
     /** Active PO of this month that already holds the RM (BR-1); the rest must go into it. */
     activePo?: ResponsePurchaseRmCandidateBucketDTO["active_po"];
     correction?: ResponsePurchaseRmCandidateCorrectionDTO;
+    /** False for a Prodev bucket: it has no candidate correction (BR21). */
+    canCorrect?: boolean;
+    /** "General" or "Prodev · …", set only when the RM has a Prodev bucket (BR11). */
+    sourceLabel?: string | null;
     uom?: string | null;
     month?: number;
     year?: number;
@@ -78,6 +82,8 @@ export function RmSupplierCompareDialog({
     remainingQty,
     activePo = null,
     correction = null,
+    canCorrect = true,
+    sourceLabel = null,
     uom = null,
     month = 8,
     year = 2026,
@@ -209,6 +215,8 @@ export function RmSupplierCompareDialog({
                             year={year}
                             workOrder={{ id: workOrderId, version: workOrderVersion, status: workOrderStatus, quantity: workOrderQuantity }}
                             correction={correction}
+                            canCorrect={canCorrect}
+                            sourceLabel={sourceLabel}
                             uom={uom ?? data?.uom}
                             estimate={estimate ? {
                                 unit_price: estimate.unit_price, currency: estimate.currency, supplier_name: estimate.supplier_name,
