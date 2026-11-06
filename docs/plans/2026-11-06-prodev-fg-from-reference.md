@@ -101,7 +101,7 @@ No permission key, enum, or route file is added: `adoptable-groups` mounts in
 - GitHub tracking: yes
 - Team mode: solo
 - Contract SHA: `46f0fcbd` (T2; T1 `61e03b2a`; merged into `feature/prodev-fg-from-reference` at `aaad4de3`)
-- Fork SHA (track worktrees start here): the commit that records this line (contract merge + plan)
+- Fork SHA (track worktrees start here): `92edca04` (contract merge + plan)
 - Base commit: `7c809e71` (main at branch creation)
 - Environment per track:
 
