@@ -23,9 +23,12 @@ CSV/print report of Forecast RM, or to the BR6 reason rule.
   not an error. See N1.
 - **Approach, gap marker (contract + be + fe).** The Forecast RM read path returns, per RM,
   the months in the Open PO window where an `APPROVED` Work Order and its PO quantity differ.
-  PO quantity = Σ (`allocated_qty` − `cancelled_qty`) over every PO except `CANCELLED`. This is the
-  same sum as `fetchReservedByWorkOrder` (`po.service.ts:869`), so the marker and the PO
-  candidate remainder agree. See N2.
+  PO quantity = Σ (`allocated_qty` − `cancelled_qty`) over the approved POs: status `ORDERED`,
+  `PARTIALLY_RECEIVED`, or `RECEIVED`. `DRAFT` and `PENDING_APPROVAL` are not orders yet, and
+  `CANCELLED` is void. This is `OPEN_PO_STATUS` (`rm-open-po.shared.ts:10`) plus `RECEIVED`, so a
+  fully received PO still covers its Work Order. A Work Order with PO quantity 0 has no marker:
+  "no PO yet" already shows as "Perlu beli" and as a PO candidate. A gap = PO quantity > 0 and
+  PO quantity ≠ Work Order quantity. See N2.
 - **Permissions.** None new. The field rides on the existing Forecast RM read endpoints.
 - **Data change.** None. No Prisma schema or migration. Inspected models: `RMWorkOrder`
   (`rm_id`, `month`, `year`, `quantity`, `status`), `PoWorkOrderAllocation` (`work_order_id`,
@@ -63,7 +66,7 @@ Risks:
 | # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | contract | shared contract | `packages/shared/src/forecast/rm/rm-forecast.schema.ts`, `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | `cd packages/shared && bun test src/forecast/rm/rm-forecast.schema.test.ts` (new cases fail first: accepts gaps, rejects negative qty, max 36); `bun run --cwd packages/shared gate` | – |
-| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts`, `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts` | `backend-database`, `backend-testing` | D04, D07, D09, A05 | `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts` fails first on: WO 100 + allocation 40 → gap `{100, 40}`; equal → no entry; `CANCELLED` PO not counted; allocation `cancelled_qty` subtracted; `DRAFT` WO ignored; month outside the window ignored; list and single-RM read both return it. One batched query, no `await` in a loop (see N2) | T1 |
+| T2 | be | service | `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts`, `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`, `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts` | `backend-database`, `backend-testing` | D04, D07, D09, A05 | `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.read.shared.test.ts` fails first on: WO 100 + allocation 40 → gap `{100, 40}`; equal → no entry; `CANCELLED`, `DRAFT`, and `PENDING_APPROVAL` POs not counted; `RECEIVED` PO counted; PO quantity 0 → no entry; allocation `cancelled_qty` subtracted; `DRAFT` WO ignored; month outside the window ignored; list and single-RM read both return it. One batched query, no `await` in a loop (see N2) | T1 |
 | T3 | fe | form | `apps/web/src/features/purchase/po/components/form/po-form-payload.ts`, `apps/web/src/features/purchase/po/components/form/po.form.schema.ts`, `apps/web/src/features/purchase/po/components/form/po-line-editor.tsx`, `apps/web/src/test/purchase/po/form/po-form-wo-cut.test.ts` | `frontend-forms`, `frontend-testing` | FF01, FD01 | `bun run --cwd apps/web test:logic src/test/purchase/po/form/po-form-wo-cut.test.ts` fails first on: ordered 50 000 with one allocation 500 000 → allocation 50 000, `manual_qty` 0; two WOs (id 7: 30, id 9: 40), ordered 50 → id 9 cut to 20, id 7 stays 30; ordered 20 → id 9 dropped, id 7 = 20; ordered ≥ allocated → unchanged; schema no longer raises "Qty Pesan tidak boleh lebih kecil…". `visual: PO form line hint` (see N1) | – |
 | T4 | fe | ui | `apps/web/src/features/forecast/rm/components/recommendation-columns.tsx`, `apps/web/src/features/forecast/rm/components/work-order-po-gap.ts`, `apps/web/src/test/forecast/rm/work-order-po-gap.test.ts`, `apps/web/src/test/forecast/rm/components/recommendation-columns.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, DS-N04, FD01 | `bun run --cwd apps/web test:logic src/test/forecast/rm/work-order-po-gap.test.ts` (gap lookup per month, label text; fails first); `bun run --cwd apps/web test:ui src/test/forecast/rm/components/recommendation-columns.test.tsx` (cell has the marker and its accessible label only in a gap month); `visual: Forecast RM rekomendasi, Open PO cell` (see N3) | T1 |
 | T5 | docs | docs | `docs/modules/purchase/wo-single-approval/README.md`, `docs/modules/forecast/README.md`, `docs/plans/2026-11-06-po-wo-qty-gap.md` (ledger) | `module-documentation` | – | Decision 2026-11-06 recorded in wo-single-approval Decisions; Forecast RM gap marker rule recorded with status `implemented`; links resolve; runs before the CODE review | T2, T3, T4 |
@@ -74,8 +77,8 @@ Notes:
   "Alokasi Work Order dipotong menjadi <ordered>. Sisa Work Order tetap terbuka." The BR6 reason
   field keeps its current behavior (`lineReasonKind`).
 - N2: One raw SQL query per read: `rm_work_orders` (status `APPROVED`, `rm_id = ANY(...)`, month
-  in the Open PO window) LEFT JOIN the allocation sum per Work Order (PO status `<> 'CANCELLED'`),
-  keep rows where the sum ≠ `quantity`. Tagged template only (`Prisma.sql`). The forecast module
+  in the Open PO window) JOIN the allocation sum per Work Order (PO status `IN ('ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED')`),
+  keep rows where the sum > 0 and the sum ≠ `quantity`. Tagged template only (`Prisma.sql`). The forecast module
   writes its own query; it does not import the purchase service (no cross-feature service import).
 - N3: The marker uses warning tokens from `src/styles.css` (border + small "≠ WO" pill) on the
   existing Open PO button. A tooltip (shadcn `Tooltip`, no `title`) and the `aria-label` say
