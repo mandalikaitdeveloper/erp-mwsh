@@ -1,0 +1,260 @@
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import * as projectionService from "./projection.service";
+import { PRODEV_KEY, projectionQueries } from "./projection.queries";
+import { PRODEV_OPTION_KEY } from "./option.queries";
+import type {
+    QueryProdevProjectionDTO,
+    RequestProdevProjectionDTO,
+    RequestUpdateProdevProjectionDTO,
+    ResponseProdevProjectionDeleteDTO,
+    ResponseProdevProjectionDTO,
+} from "@erp/shared/prodev/projection.schema";
+import type {
+    RequestProdevForecastAdjustDTO,
+    RequestProdevRunDTO,
+    ResponseProdevForecastDTO,
+    ResponseProdevRunDTO,
+} from "@erp/shared/prodev/forecast.schema";
+import type {
+    QueryProdevRecommendationDTO,
+    RequestProdevCorrectionsDTO,
+    ResponseProdevCorrectionsDTO,
+} from "@erp/shared/prodev/recommendation.schema";
+import type {
+    RequestProdevWorkOrderDiscardDTO,
+    RequestProdevWorkOrderUpsertDTO,
+    ResponseProdevWorkOrderDiscardDTO,
+    ResponseProdevWorkOrderUpsertDTO,
+} from "@erp/shared/prodev/work-order.schema";
+import type { ResponseProdevFinishDTO } from "@erp/shared/prodev/finish.schema";
+
+const NOTIF_TITLE = "Proyeksi New Launching";
+
+/* ─── READ HOOKS ───────────────────────────────────────────────────────────── */
+
+/** List (with `params`) or detail (with `id`). The inactive query stays on `skipToken`. */
+export function useProdevProjection(params?: QueryProdevProjectionDTO, id?: string) {
+    const listActive = params !== undefined && !id;
+    const detailActive = !!id && params === undefined;
+    const list = useQuery({
+        queryKey: projectionQueries.list(params ?? { page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" }).queryKey,
+        queryFn: listActive ? projectionQueries.list(params).queryFn : skipToken,
+        staleTime: 30_000,
+    });
+    const detail = useQuery({
+        queryKey: projectionQueries.detail(id ?? "").queryKey,
+        queryFn: detailActive ? projectionQueries.detail(id).queryFn : skipToken,
+    });
+    return {
+        projections: list.data,
+        projection: detail.data,
+        isLoading: list.isLoading || detail.isLoading,
+        isError: list.isError || detail.isError,
+        isFetching: list.isFetching || detail.isFetching,
+        refetch: async () => {
+            if (listActive) await list.refetch();
+            if (detailActive) await detail.refetch();
+        },
+    };
+}
+
+export function useProdevSales(id: string | undefined) {
+    return useQuery({
+        queryKey: projectionQueries.sales(id ?? "").queryKey,
+        queryFn: id ? projectionQueries.sales(id).queryFn : skipToken,
+    });
+}
+
+export function useProdevBom(id: string | undefined) {
+    return useQuery({
+        queryKey: projectionQueries.bom(id ?? "").queryKey,
+        queryFn: id ? projectionQueries.bom(id).queryFn : skipToken,
+    });
+}
+
+export function useProdevForecast(id: string | undefined) {
+    return useQuery({
+        queryKey: projectionQueries.forecast(id ?? "").queryKey,
+        queryFn: id ? projectionQueries.forecast(id).queryFn : skipToken,
+    });
+}
+
+export function useProdevRecommendation(id: string | undefined, params: QueryProdevRecommendationDTO) {
+    return useQuery({
+        queryKey: projectionQueries.recommendation(id ?? "", params).queryKey,
+        queryFn: id ? projectionQueries.recommendation(id, params).queryFn : skipToken,
+        staleTime: 30_000,
+    });
+}
+
+/* ─── MUTATION HELPERS ─────────────────────────────────────────────────────── */
+
+// One root covers list, detail, sales, BOM, forecast, and recommendation. A change to
+// membership or status also changes which FG the step-2 option list offers.
+function useInvalidateProdev() {
+    const qc = useQueryClient();
+    return useCallback(() => {
+        void qc.invalidateQueries({ queryKey: [PRODEV_KEY], type: "all" });
+        void qc.invalidateQueries({ queryKey: [PRODEV_OPTION_KEY], type: "all" });
+    }, [qc]);
+}
+
+/* ─── WRITE HOOKS ──────────────────────────────────────────────────────────── */
+
+export function useFormProdevProjection() {
+    const setNotif = useSetAtom(notificationAtom);
+    const invalidate = useInvalidateProdev();
+
+    const create = useMutation<ResponseProdevProjectionDTO, ApiClientError, RequestProdevProjectionDTO>({
+        mutationKey: [PRODEV_KEY, "create"],
+        mutationFn: (body) => projectionService.create(body),
+        onSuccess: () => {
+            setNotif({ title: NOTIF_TITLE, message: "Proyeksi berhasil dibuat" });
+            invalidate();
+        },
+    });
+
+    const update = useMutation<
+        ResponseProdevProjectionDTO,
+        ApiClientError,
+        { id: string; body: RequestUpdateProdevProjectionDTO }
+    >({
+        mutationKey: [PRODEV_KEY, "update"],
+        mutationFn: ({ id, body }) => projectionService.update(id, body),
+        onSuccess: () => {
+            setNotif({ title: NOTIF_TITLE, message: "Proyeksi berhasil diperbarui" });
+            invalidate();
+        },
+    });
+
+    return { create, update };
+}
+
+type UpsertBody = Omit<RequestProdevWorkOrderUpsertDTO, "idempotency_key">;
+
+/**
+ * Upsert of draft Work Orders. One `idempotency_key` per dialog open (S11): a retry of the same
+ * payload reuses it; a changed payload and a success start a new one (FS10).
+ */
+export function useFormProdevWorkOrder(open?: boolean) {
+    const setNotif = useSetAtom(notificationAtom);
+    const invalidate = useInvalidateProdev();
+    const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
+    const prevOpenRef = useRef<boolean | undefined>(open);
+    const lastPayloadKeyRef = useRef<string | null>(null);
+
+    const resetIdempotencyKey = useCallback(() => {
+        setIdempotencyKey(crypto.randomUUID());
+        lastPayloadKeyRef.current = null;
+    }, []);
+
+    useEffect(() => {
+        if (open && !prevOpenRef.current) resetIdempotencyKey();
+        prevOpenRef.current = open;
+    }, [open, resetIdempotencyKey]);
+
+    const mutation = useMutation<
+        ResponseProdevWorkOrderUpsertDTO,
+        ApiClientError,
+        { id: string; body: UpsertBody }
+    >({
+        mutationKey: [PRODEV_KEY, "work-order-upsert"],
+        mutationFn: ({ id, body }) => {
+            const payloadKey = JSON.stringify({ id, body });
+            let activeKey = idempotencyKey;
+            if (lastPayloadKeyRef.current !== null && lastPayloadKeyRef.current !== payloadKey) {
+                activeKey = crypto.randomUUID();
+                setIdempotencyKey(activeKey);
+            }
+            lastPayloadKeyRef.current = payloadKey;
+            return projectionService.upsertWorkOrders(id, { ...body, idempotency_key: activeKey });
+        },
+        onSuccess: () => {
+            setNotif({ title: NOTIF_TITLE, message: "Draft Work Order berhasil disimpan" });
+            resetIdempotencyKey();
+            invalidate();
+        },
+    });
+
+    return { ...mutation, idempotencyKey };
+}
+
+/* ─── ACTION HOOKS ─────────────────────────────────────────────────────────── */
+
+export function useActionProdevProjection() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateProdev();
+
+    const remove = useMutation<ResponseProdevProjectionDeleteDTO, ApiClientError, string>({
+        mutationKey: [PRODEV_KEY, "delete"],
+        mutationFn: (id) => projectionService.remove(id),
+        onSuccess: () => {
+            setNotif({ title: NOTIF_TITLE, message: "Proyeksi berhasil dihapus" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menghapus proyeksi" }),
+    });
+
+    // The run, adjust, correction, discard, and finish callers handle 409 themselves
+    // (toast and reload), so these actions report no error here.
+    const run = useMutation<ResponseProdevRunDTO, ApiClientError, { id: string; body: RequestProdevRunDTO }>({
+        mutationKey: [PRODEV_KEY, "run"],
+        mutationFn: ({ id, body }) => projectionService.run(id, body),
+        onSuccess: () => {
+            setNotif({ title: NOTIF_TITLE, message: "Forecast berhasil dijalankan" });
+            invalidate();
+        },
+    });
+
+    const adjustForecast = useMutation<
+        ResponseProdevForecastDTO,
+        ApiClientError,
+        { id: string; body: RequestProdevForecastAdjustDTO }
+    >({
+        mutationKey: [PRODEV_KEY, "adjust-forecast"],
+        mutationFn: ({ id, body }) => projectionService.adjustForecast(id, body),
+        onSuccess: invalidate,
+    });
+
+    const saveCorrections = useMutation<
+        ResponseProdevCorrectionsDTO,
+        ApiClientError,
+        { id: string; body: RequestProdevCorrectionsDTO }
+    >({
+        mutationKey: [PRODEV_KEY, "corrections"],
+        mutationFn: ({ id, body }) => projectionService.saveCorrections(id, body),
+        onSuccess: () => {
+            setNotif({ title: NOTIF_TITLE, message: "Koreksi berhasil disimpan" });
+            invalidate();
+        },
+    });
+
+    const discardWorkOrders = useMutation<
+        ResponseProdevWorkOrderDiscardDTO,
+        ApiClientError,
+        { id: string; body: RequestProdevWorkOrderDiscardDTO }
+    >({
+        mutationKey: [PRODEV_KEY, "work-order-discard"],
+        mutationFn: ({ id, body }) => projectionService.discardWorkOrders(id, body),
+        onSuccess: () => {
+            setNotif({ title: NOTIF_TITLE, message: "Draft Work Order berhasil dibuang" });
+            invalidate();
+        },
+    });
+
+    const finish = useMutation<ResponseProdevFinishDTO, ApiClientError, string>({
+        mutationKey: [PRODEV_KEY, "finish"],
+        mutationFn: (id) => projectionService.finish(id),
+        onSuccess: () => {
+            setNotif({ title: NOTIF_TITLE, message: "Proyeksi selesai" });
+            invalidate();
+        },
+    });
+
+    return { remove, run, adjustForecast, saveCorrections, discardWorkOrders, finish };
+}
