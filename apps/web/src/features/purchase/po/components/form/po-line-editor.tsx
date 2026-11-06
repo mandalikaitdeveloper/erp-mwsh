@@ -166,6 +166,9 @@ export function PoLineEditor({
     }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
     const numericOrderedQty = Number(orderedQty);
     const reasonKind = lineReasonKind({ orderedQty, allocations, woOpenQty: watch(`items.${index}.wo_open_qty`) });
+    // Ordered below the Work Order allocation: the payload cuts the allocation (cutAllocationsToOrdered), the WO stays open.
+    const allocatedCents = allocations.reduce((total, allocation) => total + Math.round(Number(allocation.allocated_qty) * 100), 0);
+    const belowAllocation = orderedQty.trim() !== "" && Number.isFinite(numericOrderedQty) && Math.round(numericOrderedQty * 100) < allocatedCents;
     const numericUnitPrice = Number(unitPrice);
     const calculatedSubtotal = Number.isFinite(numericOrderedQty) && Number.isFinite(numericUnitPrice)
         ? numericOrderedQty * numericUnitPrice
@@ -256,6 +259,9 @@ export function PoLineEditor({
                         suffix={selectedRm?.unit}
                         error={errors?.ordered_qty}
                     />
+                    {belowAllocation && (
+                        <p className="text-[11px] text-muted-foreground">Alokasi Work Order dipotong menjadi {orderedQty}. Sisa Work Order tetap terbuka.</p>
+                    )}
                     <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && c.anchor_rm_slug === rm && c.field === "ordered_qty"} />
                 </div>
                 <div className={cn("flex flex-col gap-3 rounded-md border bg-muted/50 p-3", pricePending ? "border-warning/40" : "border-border")}>
