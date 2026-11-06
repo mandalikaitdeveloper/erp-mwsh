@@ -36,7 +36,7 @@ export function useProdevFgOptionRowsLoader() {
     return useCallback(
         async ({ groupName, referenceGroupId }: FgOptionRowsInput) => {
             const params = { page: 1, take: MEMBERS_TAKE, group_name: groupName.trim(), reference_group_id: referenceGroupId };
-            const data = await queryClient.fetchQuery({ ...optionQueries.fgOptions(params), staleTime: 0 });
+            const data = await queryClient.query({ ...optionQueries.fgOptions(params), staleTime: 0 });
             return data.rows ?? [];
         },
         [queryClient],
@@ -62,7 +62,7 @@ export function useProdevRmOptions(search: string) {
 export function useProdevReferenceBomLoader() {
     const queryClient = useQueryClient();
     return useCallback(
-        (fgSlug: string) => queryClient.fetchQuery({ ...optionQueries.referenceBom(fgSlug), staleTime: 30_000 }),
+        (fgSlug: string) => queryClient.query({ ...optionQueries.referenceBom(fgSlug), staleTime: 30_000 }),
         [queryClient],
     );
 }
