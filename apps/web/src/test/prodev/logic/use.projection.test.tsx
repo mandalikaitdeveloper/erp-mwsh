@@ -114,6 +114,24 @@ describe("useProdevProjection", () => {
         expect(service.detail).not.toHaveBeenCalled();
         expect(result.current.isError).toBe(false);
     });
+
+    it("detail state ignores a cached error of the inactive list query", async () => {
+        const { qc, wrapper } = makeWrapper();
+        await qc
+            .fetchQuery({
+                queryKey: projectionQueries.list(LIST).queryKey,
+                queryFn: () => Promise.reject(new Error("list failed")),
+            })
+            .catch(() => undefined);
+        expect(qc.getQueryState(projectionQueries.list(LIST).queryKey)?.status).toBe("error");
+        service.detail.mockResolvedValueOnce({ id: ID } as Awaited<ReturnType<typeof projectionService.detail>>);
+
+        const { result } = renderHook(() => useProdevProjection(undefined, ID), { wrapper });
+
+        await waitFor(() => expect(result.current.projection?.id).toBe(ID));
+        expect(result.current.isError).toBe(false);
+        expect(result.current.isLoading).toBe(false);
+    });
 });
 
 describe("useProdevRecommendation", () => {
