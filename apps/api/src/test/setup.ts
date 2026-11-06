@@ -56,6 +56,14 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rMWorkOrderChange.deleteMany();
   await prisma.rMRecommendationCorrection.deleteMany();
   await prisma.rMWorkOrder.deleteMany();
+  // Prodev rows reference their Projection (CASCADE) and the Work Orders above (RESTRICT):
+  // children first, then members, then the Projection.
+  await prisma.prodevWorkOrderBatch.deleteMany();
+  await prisma.prodevRecommendationCorrection.deleteMany();
+  await prisma.prodevForecast.deleteMany();
+  await prisma.prodevSalesCopy.deleteMany();
+  await prisma.prodevProjectionMember.deleteMany();
+  await prisma.prodevProjection.deleteMany();
   await prisma.rMNeedOverride.deleteMany();
   await prisma.supplierMaterial.deleteMany();
   await prisma.rMIssuance.deleteMany();

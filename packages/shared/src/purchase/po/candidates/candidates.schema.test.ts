@@ -185,6 +185,57 @@ describe("canonical purchase RM candidate contract", () => {
   });
 });
 
+describe("prodev: work_order_source on the bucket (BR11, H06)", () => {
+  const row = {
+    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+    month: 9, year: 2026, approved_qty: 10,
+    work_order_id: 1, work_order_version: 1,
+    work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
+    supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+    unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
+  };
+  const projectionId = "0b8c3f0e-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
+
+  test("an old bucket without work_order_source still parses", () => {
+    const parsed = ResponsePurchaseRmCandidateBucketSchema.parse(row);
+    expect(parsed.work_order_source).toBeUndefined();
+  });
+
+  test("accepts the GENERAL source", () => {
+    const parsed = ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_source: { kind: "GENERAL" } });
+    expect(parsed.work_order_source).toEqual({ kind: "GENERAL" });
+  });
+
+  test("accepts the PRODEV source with the Projection name, FG names, and finished flag", () => {
+    const source = { kind: "PRODEV" as const, projection_id: projectionId, name: "Aurora", fg_names: ["AURORA 100", "AURORA 2"], finished: false };
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_source: source }).work_order_source).toEqual(source);
+  });
+
+  test("a Prodev bucket carries correction null", () => {
+    const source = { kind: "PRODEV", projection_id: projectionId, name: "Aurora", fg_names: [], finished: true };
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, correction: null, work_order_source: source }).correction).toBeNull();
+  });
+
+  test("rejects an unknown kind and a PRODEV source without its fields", () => {
+    for (const work_order_source of [
+      { kind: "OTHER" },
+      { kind: "PRODEV" },
+      { kind: "PRODEV", projection_id: projectionId, name: "Aurora", fg_names: [], finished: "no" },
+    ]) {
+      expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_source }).success).toBe(false);
+    }
+  });
+
+  test("the source and the bucket stay non-strict, so a later additive key does not break an old client (L034)", () => {
+    const source = { kind: "PRODEV", projection_id: projectionId, name: "Aurora", fg_names: [], finished: false, later_key: 1 };
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_source: source, later_key: 1 }).success).toBe(true);
+  });
+
+  test("SELF_APPROVAL is not in the bulk approve codes yet (N9: T15 adds it)", () => {
+    expect((PurchaseRmCandidateBulkApproveCode as readonly string[]).includes("SELF_APPROVAL")).toBe(false);
+  });
+});
+
 describe("wo-single-approval: bulk WO approve (BR2, AB2)", () => {
   const row = (work_order_id: number) => ({ work_order_id, expected_version: 1 });
 
