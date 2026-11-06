@@ -658,6 +658,38 @@ type RunSetting = {
     safety_window_months: number;
 };
 
+type SalesPeriod = { year: number; month: number };
+
+/**
+ * Monthly sales per FG over the history window, keyed `fg_id|year|month` (BR14). A month with an FGIssuance row
+ * uses its summed quantity, also 0. A month without a row takes the copied sales of a FINISHED Prodev Projection,
+ * so real sales replace the copy month by month. Two statements for any number of FG.
+ */
+export const loadFgSalesHistory = async (
+    db: Pick<ForecastRunDb, "fGIssuance" | "$queryRaw">,
+    fgIds: string[],
+    periods: SalesPeriod[],
+): Promise<Map<string, number>> => {
+    const [issuanceRows, copies] = await Promise.all([
+        db.fGIssuance.groupBy({
+            by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
+            _sum: { qty: true },
+            where: { fg_id: { in: fgIds }, OR: periods.map((p) => ({ year: p.year, month: p.month })) },
+        }),
+        db.$queryRaw<Array<{ fg_id: string; year: number; month: number; qty: number }>>`
+            SELECT c.fg_id, c.year::int AS year, c.month::int AS month, c.qty::int AS qty
+            FROM prodev_sales_copies c
+            JOIN prodev_projections p ON p.id = c.projection_id AND p.status = 'FINISHED'
+            WHERE c.fg_id = ANY(${fgIds}::text[])
+              AND (c.year * 12 + c.month) = ANY(${periods.map((p) => p.year * 12 + p.month)}::int[])
+        `,
+    ]);
+    const sales = new Map<string, number>();
+    for (const copy of copies) sales.set(`${copy.fg_id}|${copy.year}|${copy.month}`, copy.qty);
+    for (const row of issuanceRows) sales.set(`${row.fg_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
+    return sales;
+};
+
 const getRunSetting = async (db: ForecastRunDb): Promise<RunSetting> => {
     const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
     return setting
@@ -765,15 +797,8 @@ const runPercentageForecastSnapshot = async (
         throw new NotFoundError("FG tidak ditemukan / tidak aktif");
     const memberIds = members.map((m) => m.id);
 
-    const [issuanceRows, stockMap, growthRows] = await Promise.all([
-        db.fGIssuance.groupBy({
-            by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
-            _sum: { qty: true },
-            where: {
-                fg_id: { in: memberIds },
-                OR: historyPeriods.map((p) => ({ year: p.year, month: p.month })),
-            },
-        }),
+    const [issuanceMap, stockMap, growthRows] = await Promise.all([
+        loadFgSalesHistory(db, memberIds, historyPeriods),
         loadOpeningFgStock(db, memberIds, start_month, start_year),
         db.forecastPercentage.findMany({
             where: { OR: monthsRange.map((m) => ({ year: m.year, month: m.month })) },
@@ -781,13 +806,6 @@ const runPercentageForecastSnapshot = async (
         }),
     ]);
 
-    const issuanceMap = new Map<string, number>();
-    for (const row of issuanceRows) {
-        issuanceMap.set(
-            `${row.fg_id}|${row.year}|${row.month}`,
-            Number(row._sum.qty ?? 0),
-        );
-    }
     const growthMap = new Map<string, number>(
         growthRows.map((g) => [`${g.year}-${g.month}`, Number(g.value)]),
     );
@@ -1022,19 +1040,9 @@ export const runForecast = async (
         shiftMonth(anchor.year, anchor.month, -(FORECAST_HISTORY_MONTHS - 1) + i),
     );
 
-    const [issuanceRows, stockMap, existingForecasts] =
+    const [issuanceMap, stockMap, existingForecasts] =
         await Promise.all([
-            db.fGIssuance.groupBy({
-                by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
-                _sum: { qty: true },
-                where: {
-                    fg_id: { in: fgIds },
-                    OR: histPeriods.map((p) => ({
-                        year: p.year,
-                        month: p.month,
-                    })),
-                },
-            }),
+            loadFgSalesHistory(db, fgIds, histPeriods),
             loadOpeningFgStock(db, fgIds, start_month, start_year),
             db.forecast.findMany({
                 where: {
@@ -1053,13 +1061,6 @@ export const runForecast = async (
             }),
         ]);
 
-    const issuanceMap = new Map<string, number>();
-    for (const row of issuanceRows) {
-        issuanceMap.set(
-            `${row.fg_id}|${row.year}|${row.month}`,
-            Number(row._sum.qty ?? 0),
-        );
-    }
     const addRatioMap = new Map<string, number>();
     for (const f of existingForecasts) {
         addRatioMap.set(
