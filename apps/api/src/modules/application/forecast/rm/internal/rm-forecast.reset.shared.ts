@@ -19,7 +19,7 @@ const assertNoPurchaseAllocations = async (
     // Share the Work Order lock with PO allocation writers before checking references.
     const orders = await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
         SELECT id FROM rm_work_orders
-        WHERE ${exactPeriod
+        WHERE prodev_projection_id IS NULL AND ${exactPeriod
             ? Prisma.sql`year = ${year} AND month = ${month}`
             : Prisma.sql`(year > ${year} OR (year = ${year} AND month >= ${month}))`}
         ${rmIds ? Prisma.sql`AND rm_id IN (${Prisma.join(rmIds)})` : Prisma.empty}

@@ -10,7 +10,7 @@ import {
     type RmRunLookupDb,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import type { SelectedRM } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
-import type { ForecastAccuracyMetric } from "../../../modules/application/forecast/forecast.engine.js";
+import type { ForecastAccuracyMetric } from "../../../lib/planning/forecast.engine.js";
 
 const rm = (overrides: Partial<SelectedRM> = {}): SelectedRM => ({
     id: "rm-1",

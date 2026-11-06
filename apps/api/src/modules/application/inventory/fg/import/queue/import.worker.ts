@@ -134,9 +134,12 @@ export async function processFGImportJob(
                     where: { OR: [...(chunkSlugs.length > 0 ? [{ slug: { in: chunkSlugs } }] : []), ...(chunkCodes.length > 0 ? [{ code: { in: chunkCodes } }] : [])] },
                     select: { slug: true, code: true, deleted_at: true },
                 });
-                const upserted = await bulkUpsertFG(tx, chunk, mode);
-                return { preExisting, upserted };
+                const { saved: upserted, skipped: guarded } = await bulkUpsertFG(tx, chunk, mode);
+                return { preExisting, upserted, guarded };
             }, { maxWait: 10000, timeout: 60000 });
+
+            // BR12: a row of an OPEN Prodev member is skipped, not failed (plan N11). It counts in `skipped`.
+            for (const row of res.guarded) warnings.push(`FG ${row.code}: ${row.reason}`);
 
             const preCodes = new Set(res.preExisting.map((p) => p.code));
             const preSlugs = new Set(res.preExisting.map((p) => p.slug));

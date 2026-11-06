@@ -8,7 +8,8 @@ import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO, Respons
 import { FG_RECIPE_INCLUDE, mapRecipeResponse, recipeOrderSql, recipeWhereSql } from "./recipe-read.shared.js";
 import type { FGWithRecipe } from "./recipe-read.shared.js";
 import { loadBomProjection, type BomFgProjectionEntry } from "./recipe-bom.shared.js";
-import { addBomAmounts, convertBomAmount, type BomAmount } from "./recipe-bom.utils.js";
+import { addBomAmounts, convertBomAmount, type BomAmount } from "../../../../lib/planning/recipe-bom.utils.js";
+import { assertNotOpenProdevMember } from "../internal/prodev-member.shared.js";
 import { assertForecastPeriodRange, shiftMonth } from "../internal/forecast.period.utils.js";
 
 const DEFAULT_BOM_HORIZON = 4;
@@ -178,6 +179,7 @@ export const upsertWithOutcome = async (
                 FOR UPDATE
             `);
             if (!fg) throw new NotFoundError("FG tidak ditemukan");
+            await assertNotOpenProdevMember(tx, fg.id);
 
             const previousCount = await tx.fGRecipeItem.count({ where: { fg_id: fg.id } });
             const rmSlugs = data.items.map((item) => item.rm_slug);
@@ -232,6 +234,7 @@ export const destroy = async (fgSlug: string): Promise<{ message: string }> => {
                 FOR UPDATE
             `);
             if (!fg) throw new NotFoundError("FG tidak ditemukan");
+            await assertNotOpenProdevMember(tx, fg.id);
             await tx.fGRecipe.delete({ where: { fg_id: fg.id } });
         });
     } catch (err) {

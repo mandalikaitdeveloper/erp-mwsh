@@ -9,7 +9,7 @@ import {
     runForecastEngine,
     type ForecastAccuracyMetric,
     type ForecastModelKey,
-} from "../../forecast.engine.js";
+} from "../../../../../lib/planning/forecast.engine.js";
 import {
     SYSTEM_RATIO_MAX,
     SYSTEM_RATIO_MIN,
@@ -24,7 +24,7 @@ import {
     safetyStockRatio,
     systemRatio,
     type ForecastTrend,
-} from "../../internal/forecast.formula.utils.js";
+} from "../../../../../lib/planning/forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
 import {

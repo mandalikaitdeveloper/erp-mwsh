@@ -71,6 +71,8 @@ user proposes the same model:
 - `claude:claude-opus-5-5` as the BE and FE executor under `orca`: every launch succeeded.
 - `codex:gpt-6.1-sol` and `codex:gpt-6-luna` (effort medium) as the read-only code reviewer:
   every round returned a parsable verdict.
+- Doc reviewer, 2026-11-05 Prodev DESIGN loop: `codex:gpt-6-luna` (high) found 3–7 findings per
+  round for 4 rounds; `codex:gpt-6.1-sol` (medium) found 16 in one reply. Propose `gpt-6.1-sol` (L083).
 - Doc reviewer (line 3): propose effort `high`. In the 2026-10-20 flow trial, the PLAN
   reviewer at effort `medium` found one new medium finding per round for 6 rounds, so the
   loop hit the cap. Record the effort in `Execution Context` (§6).

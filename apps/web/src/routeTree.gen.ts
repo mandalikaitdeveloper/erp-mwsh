@@ -22,6 +22,8 @@ import { Route as applicationIntegrationClientIndexRouteImport } from './app/(ap
 import { Route as applicationIntegrationClientCodeRouteImport } from './app/(application)/integration-client/$code'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
 import { Route as applicationOutletIndexRouteImport } from './app/(application)/outlet/index'
+import { Route as applicationProdevIndexRouteImport } from './app/(application)/prodev/index'
+import { Route as applicationProdevIdRouteImport } from './app/(application)/prodev/$id'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSuppliersIndexRouteImport } from './app/(application)/suppliers/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
@@ -154,6 +156,16 @@ const applicationMeIndexRoute = applicationMeIndexRouteImport.update({
 const applicationOutletIndexRoute = applicationOutletIndexRouteImport.update({
   id: '/outlet/',
   path: '/outlet/',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
+const applicationProdevIndexRoute = applicationProdevIndexRouteImport.update({
+  id: '/prodev/',
+  path: '/prodev/',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
+const applicationProdevIdRoute = applicationProdevIdRouteImport.update({
+  id: '/prodev/$id',
+  path: '/prodev/$id',
   getParentRoute: () => applicationRouteRoute,
 } as any)
 const applicationSettingsIndexRoute =
@@ -535,11 +547,13 @@ export interface FileRoutesByFullPath {
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/settings': typeof applicationForecastSettingsRoute
   '/integration-client/$code': typeof applicationIntegrationClientCodeRoute
+  '/prodev/$id': typeof applicationProdevIdRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/forecast/': typeof applicationForecastIndexRoute
   '/integration-client/': typeof applicationIntegrationClientIndexRoute
   '/me/': typeof applicationMeIndexRoute
   '/outlet/': typeof applicationOutletIndexRoute
+  '/prodev/': typeof applicationProdevIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
   '/suppliers/': typeof applicationSuppliersIndexRoute
   '/user/': typeof applicationUserIndexRoute
@@ -610,11 +624,13 @@ export interface FileRoutesByTo {
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/settings': typeof applicationForecastSettingsRoute
   '/integration-client/$code': typeof applicationIntegrationClientCodeRoute
+  '/prodev/$id': typeof applicationProdevIdRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/forecast': typeof applicationForecastIndexRoute
   '/integration-client': typeof applicationIntegrationClientIndexRoute
   '/me': typeof applicationMeIndexRoute
   '/outlet': typeof applicationOutletIndexRoute
+  '/prodev': typeof applicationProdevIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
   '/suppliers': typeof applicationSuppliersIndexRoute
   '/user': typeof applicationUserIndexRoute
@@ -688,11 +704,13 @@ export interface FileRoutesById {
   '/(application)/forecast/rm': typeof applicationForecastRmRoute
   '/(application)/forecast/settings': typeof applicationForecastSettingsRoute
   '/(application)/integration-client/$code': typeof applicationIntegrationClientCodeRoute
+  '/(application)/prodev/$id': typeof applicationProdevIdRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/forecast/': typeof applicationForecastIndexRoute
   '/(application)/integration-client/': typeof applicationIntegrationClientIndexRoute
   '/(application)/me/': typeof applicationMeIndexRoute
   '/(application)/outlet/': typeof applicationOutletIndexRoute
+  '/(application)/prodev/': typeof applicationProdevIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
   '/(application)/suppliers/': typeof applicationSuppliersIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
@@ -766,11 +784,13 @@ export interface FileRouteTypes {
     | '/forecast/rm'
     | '/forecast/settings'
     | '/integration-client/$code'
+    | '/prodev/$id'
     | '/activity-log/'
     | '/forecast/'
     | '/integration-client/'
     | '/me/'
     | '/outlet/'
+    | '/prodev/'
     | '/settings/'
     | '/suppliers/'
     | '/user/'
@@ -841,11 +861,13 @@ export interface FileRouteTypes {
     | '/forecast/rm'
     | '/forecast/settings'
     | '/integration-client/$code'
+    | '/prodev/$id'
     | '/activity-log'
     | '/forecast'
     | '/integration-client'
     | '/me'
     | '/outlet'
+    | '/prodev'
     | '/settings'
     | '/suppliers'
     | '/user'
@@ -918,11 +940,13 @@ export interface FileRouteTypes {
     | '/(application)/forecast/rm'
     | '/(application)/forecast/settings'
     | '/(application)/integration-client/$code'
+    | '/(application)/prodev/$id'
     | '/(application)/activity-log/'
     | '/(application)/forecast/'
     | '/(application)/integration-client/'
     | '/(application)/me/'
     | '/(application)/outlet/'
+    | '/(application)/prodev/'
     | '/(application)/settings/'
     | '/(application)/suppliers/'
     | '/(application)/user/'
@@ -1083,6 +1107,20 @@ declare module '@tanstack/react-router' {
       path: '/outlet'
       fullPath: '/outlet/'
       preLoaderRoute: typeof applicationOutletIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/prodev/': {
+      id: '/(application)/prodev/'
+      path: '/prodev'
+      fullPath: '/prodev/'
+      preLoaderRoute: typeof applicationProdevIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/prodev/$id': {
+      id: '/(application)/prodev/$id'
+      path: '/prodev/$id'
+      fullPath: '/prodev/$id'
+      preLoaderRoute: typeof applicationProdevIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/settings/': {
@@ -1548,11 +1586,13 @@ interface applicationRouteRouteChildren {
   applicationForecastRmRoute: typeof applicationForecastRmRoute
   applicationForecastSettingsRoute: typeof applicationForecastSettingsRoute
   applicationIntegrationClientCodeRoute: typeof applicationIntegrationClientCodeRoute
+  applicationProdevIdRoute: typeof applicationProdevIdRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
   applicationForecastIndexRoute: typeof applicationForecastIndexRoute
   applicationIntegrationClientIndexRoute: typeof applicationIntegrationClientIndexRoute
   applicationMeIndexRoute: typeof applicationMeIndexRoute
   applicationOutletIndexRoute: typeof applicationOutletIndexRoute
+  applicationProdevIndexRoute: typeof applicationProdevIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationSuppliersIndexRoute: typeof applicationSuppliersIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
@@ -1621,12 +1661,14 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationForecastRmRoute: applicationForecastRmRoute,
   applicationForecastSettingsRoute: applicationForecastSettingsRoute,
   applicationIntegrationClientCodeRoute: applicationIntegrationClientCodeRoute,
+  applicationProdevIdRoute: applicationProdevIdRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
   applicationForecastIndexRoute: applicationForecastIndexRoute,
   applicationIntegrationClientIndexRoute:
     applicationIntegrationClientIndexRoute,
   applicationMeIndexRoute: applicationMeIndexRoute,
   applicationOutletIndexRoute: applicationOutletIndexRoute,
+  applicationProdevIndexRoute: applicationProdevIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationSuppliersIndexRoute: applicationSuppliersIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,

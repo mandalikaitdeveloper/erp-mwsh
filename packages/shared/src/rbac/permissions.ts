@@ -100,6 +100,11 @@ const CATALOG = {
     read:  { key: "forecast:recipe:read",  description: "Lihat resep (BOM) FG→RM" },
     write: { key: "forecast:recipe:write", description: "Kelola resep (BOM) FG→RM" },
   },
+  prodev: {
+    read: { key: "prodev:read", description: "Lihat Proyeksi New Launching, forecast, dan rekomendasi RM Prodev" },
+    manage: { key: "prodev:manage", description: "Kelola Proyeksi New Launching: grup, BOM, forecast, dan Work Order draft" },
+    finish: { key: "prodev:finish", description: "Selesaikan Proyeksi New Launching (FG menjadi ACTIVE)" },
+  },
   warehouse: {
     read: { key: "warehouse:read", description: "Lihat data gudang" },
     create: { key: "warehouse:create", description: "Tambah gudang" },

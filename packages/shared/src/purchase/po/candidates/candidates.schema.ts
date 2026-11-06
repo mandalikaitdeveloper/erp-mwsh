@@ -29,11 +29,21 @@ export const ResponsePurchaseRmCandidateLockedRateSchema = z.object({
   fetched_at: zDate,
 }).nullable();
 export type ResponsePurchaseRmCandidateLockedRateDTO = z.infer<typeof ResponsePurchaseRmCandidateLockedRateSchema>;
+// Additive (BR11, H06): the Work Order source. A Prodev bucket names its Projection and FG; a finished one shows "Prodev (selesai)".
+export const ResponsePurchaseRmCandidateWorkOrderSourceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("GENERAL") }),
+  z.object({
+    kind: z.literal("PRODEV"), projection_id: z.guid(), name: z.string(), fg_names: z.array(z.string()), finished: z.boolean(),
+  }),
+]);
+export type ResponsePurchaseRmCandidateWorkOrderSourceDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSourceSchema>;
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
   work_order_id: z.number().int().positive(), work_order_version: z.number().int().positive(),
   work_order_status: z.enum(["DRAFT", "APPROVED"]), work_order_quantity: z.number().nonnegative(),
+  // Additive: absent on an old server response. A Prodev bucket also has `correction: null`.
+  work_order_source: ResponsePurchaseRmCandidateWorkOrderSourceSchema.optional(),
   // Additive: Work Order quantity not yet allocated to a non-cancelled PO; the most add-to-draft accepts.
   remaining_qty: z.number().nonnegative().optional(),
   // Additive: an active PO of this month already holds this RM (BR-1, one Work Order PO per RM per month).
@@ -75,7 +85,7 @@ export const RequestPurchaseRmCandidateBulkApproveSchema = z.object({
 }).strict();
 export type RequestPurchaseRmCandidateBulkApproveDTO = z.input<typeof RequestPurchaseRmCandidateBulkApproveSchema>;
 // Per-row failure codes, in the order the service checks them (api.md → Bulk contract).
-export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT"] as const;
+export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "SELF_APPROVAL"] as const;
 export const PurchaseRmCandidateBulkApproveCodeEnumSchema = z.enum(PurchaseRmCandidateBulkApproveCode);
 export type PurchaseRmCandidateBulkApproveCodeEnumDTO =z.infer<typeof PurchaseRmCandidateBulkApproveCodeEnumSchema>;
 const BulkApproveResultSchema = z.discriminatedUnion("status", [

@@ -109,7 +109,7 @@ Claude ignores the `permissions.allow` list of `.claude/settings.json` in a work
 trusted, and every new worktree path is one. Pass the allowlist on the command line:
 
 ```bash
-CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(bun scripts/*)" \
+CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(NODE_OPTIONS=--max-old-space-size=8192 bun run *)" "Bash(bun test *)" "Bash(bun scripts/*)" \
   "Bash(bun --version)" "Bash(bun audit*)" "Bash(bunx turbo *)" "Bash(bunx tsc *)" \
   "Bash(bunx vitest *)" "Bash(bunx prisma generate*)" "Bash(bunx prisma migrate deploy*)" \
   "Bash(bunx prisma migrate status*)" "Bash(git status *)" "Bash(git ls-files *)" \
@@ -130,7 +130,9 @@ match a quoted URL.
 
 Keep this list equal to the toolchain, git, and codegraph entries of `permissions.allow` in
 `.claude/settings.json`; workers run only the track checks, so the skill script entries are not
-needed. `bunx prisma migrate dev` is not on the list: it can reset a database. A migration task
+needed. `bunx prisma migrate dev` is not on the list: it can reset a database. Launch a worker that runs Prisma with its working directory in `apps/api`: from the repo root,
+`bunx prisma` resolves another Prisma version and answers `COMMAND_MOVED` (L086). Add
+`--add-dir <worktree root>`: without it the worker cannot read the plan or the module docs. A migration task
 runs in two phases (`SKILL.md` O4): the worker edits `schema.prisma` and ends with
 `Outcome: checkpoint`; the orchestrator runs
 `env DATABASE_URL=<track dev db> bunx prisma migrate dev --create-only --name <name>` in the main
@@ -178,6 +180,10 @@ ownership rules are the same. The ledger records `claude:subagent` as the agent.
 | OpenCode | — | **fail** 2026-10-17: `--agent plan` still ran `printf x > file` and created the file. **Never use OpenCode as a reviewer** |
 
 Run reviewers from the worktree that holds the reviewed commit.
+
+Several slices in parallel: put the reviewer command in a runner script that takes the slice id
+as `$1`, then call `printf 'w1\nw2\n' | xargs -P <n> -n 1 /tmp/<topic>/run-review.sh`. Do not
+inline the command with `xargs -I`: macOS `xargs` rejects a long replacement command (L088).
 
 ### Follow-up in the same session (optional, DESIGN and PLAN only)
 
@@ -279,6 +285,8 @@ again before its first use here.
 | 2026-10-19 | Claude 2.1.292 | cli | reviewer | sonnet | other repo | **pass** with `--tools "Read,Grep,Glob"`: Write and Bash were not available, no file left |
 | 2026-10-17 | AGY 1.4.0 | cli | reviewer | gemini-3.8-flash-low | other repo | **pass** (`write_file` auto-denied) |
 | 2026-10-19 | AGY 1.4.2 | cli | reviewer | gemini-4-argon-high | other repo | **pass** (`write_file` auto-denied, no file left; the run stopped at the first denial) |
+| 2026-11-06 | Claude 2.1.311 | cli | worker | sonnet | this repo (track worktree `../ERP-FLAMBOYAN-prodev-contract`, throwaway branch) | **pass** with `CLAUDE_WORKER_TOOLS` + `git rm`: both commits, `bun --version` 1.3.14, Postgres and Redis reachable, no file left, no prompt. Exit codes inferred: the Bash tool shows none. macOS has no `timeout`: bound the run with the tool timeout |
+| 2026-11-05 | AGY 1.4.3 | cli | reviewer | gemini-3.8-flash-high | this repo | **pass** in use (Prodev PLAN r4, change r1–r2): parsable verdicts with the no-shell rule (L068) |
 | 2026-10-17 | OpenCode 2.0.27 | cli | reviewer | 9router/cx/gpt-6-luna | other repo | **fail** (file created) |
 | 2026-10-17 | Codex (Orca 1.4.227) | orca | worker | gpt-6-luna | other repo | **pass** (`--worktree path:`, `worker_done` in 18 s) |
 | 2026-10-19 | Claude (Orca) | orca | worker | claude-opus-5-5 | this repo | **pass** (readiness smoke: file create and delete, `bun --version`, `git status`); every QC incoming BE and FE launch succeeded |

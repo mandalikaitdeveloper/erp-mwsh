@@ -34,6 +34,8 @@ middleware, dan test yang relevan tersedia.
 | Purchase order (PO) | Dokumen/proses pembelian dengan aturan bisnis kanonis di dokumentasi purchase. |
 | RBAC | Kontrol akses berbasis role/position dan permission registry. |
 | Activity log | Rekam jejak aktivitas aplikasi; bukan pengganti audit/business rule spesifik domain. |
+| Prodev | Product development (R&D): perencanaan FG berstatus `NEW_LAUNCHING` sebelum FG punya penjualan sendiri (`docs/modules/prodev/`). |
+| Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
 
 ## Domain Boundaries And Source Of Truth
 
@@ -116,6 +118,15 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   tidak mencakup klaim, retur, atau penggantian ke supplier, status
   `IN_TRANSIT`, dan stok QC sebagai stok RM operasional. Kontrak:
   `apps/api/docs/application/qc/`.
+- Prodev (implemented di branch `feature/prodev-new-launching`, belum di-deploy;
+  `docs/modules/prodev/`): Proyeksi untuk satu FG Grouping `NEW_LAUNCHING` dengan
+  grup referensi, salinan penjualan referensi, forecast Prodev sendiri, BOM
+  milik Prodev selama Proyeksi `OPEN`, Forecast RM dan Rekomendasi Prodev
+  terpisah, dan Work Order Prodev. Stok dan PO tetap satu pool milik PPIC:
+  Rekomendasi General mengurangi cadangan Prodev, dan baris PO hanya diberi
+  label "Termasuk Prodev". "Selesai Proyeksi" mengubah FG menjadi `ACTIVE`.
+  Capability ini tidak mencakup alur PO terpisah, split baris PO per sumber,
+  dan engine PERCENTAGE untuk Prodev.
 
 ### Target or unverified domains
 

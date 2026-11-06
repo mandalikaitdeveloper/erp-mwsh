@@ -4,7 +4,7 @@ import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import {
     normalizeForecastGroupName,
     suggestForecastGroups,
-} from "../../../modules/application/forecast/settings/settings.bootstrap.engine.js";
+} from "../../../lib/planning/settings.bootstrap.engine.js";
 
 const mkFg = (
     overrides: Partial<Parameters<typeof suggestForecastGroups>[0][number]>,

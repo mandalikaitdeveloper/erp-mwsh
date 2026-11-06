@@ -299,7 +299,7 @@ Aturan:
 - **DS-L05** Tidak boleh ada horizontal scroll pada level halaman; tabel lebar
   di-scroll di dalam containernya sendiri.
 - **DS-L06** Grup sidebar mengikuti urutan alur kerja: Dashboard (tanpa
-  label) → Data master → PPIC → Purchasing → QC Incoming → Inventory →
+  label) → Data master → PPIC → Prodev → Purchasing → QC Incoming → Inventory →
   Outlet and Sales → Administrasi. Menu baru masuk ke grup langkah alur
   kerjanya. Halaman akun sendiri (Profil Saya, Daftar Alamat) ada di menu
   profil (avatar sidebar dan topbar), bukan di grup sidebar. Daftar

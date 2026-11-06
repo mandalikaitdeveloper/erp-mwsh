@@ -152,6 +152,8 @@ export const ResponseForecastRmSchema = z.object({
   planning: ResponseRmPlanningSchema.optional(),
   // Additive: the buffer applied to the monthly forecast of this row; null or absent = none.
   forecast_buffer: z.object({ name: z.string().nullable(), percentage: z.number() }).nullable().optional(),
+  // Additive (BR8): "Cadangan Prodev", the part of the supply that open Prodev Work Orders hold. Shown only when above 0.
+  prodev_reservation: z.number().finite().nonnegative().optional(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 

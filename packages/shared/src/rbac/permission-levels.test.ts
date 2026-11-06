@@ -30,4 +30,12 @@ describe("permission levels", () => {
         expect(defaultPermissionLevel("inventory:fg-stock:reverse-reject")).toBe("full");
         expect(permissionLevel("qc:handover:print")).toBe("view");
     });
+
+    test("prodev:read is view, prodev:manage is manage by an override, prodev:finish is full", () => {
+        expect(permissionLevel("prodev:read")).toBe("view");
+        expect(permissionLevel("prodev:manage")).toBe("manage");
+        expect(permissionLevel("prodev:finish")).toBe("full");
+        expect(defaultPermissionLevel("prodev:manage")).toBe("full");
+        expect(PERMISSION_LEVEL_OVERRIDES["prodev:manage"]?.level).toBe("manage");
+    });
 });

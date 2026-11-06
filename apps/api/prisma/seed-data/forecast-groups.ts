@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import {
     normalizeForecastGroupName,
     suggestForecastGroups,
-} from "../../src/modules/application/forecast/settings/settings.bootstrap.engine.js";
+} from "../../src/lib/planning/settings.bootstrap.engine.js";
 
 export type ForecastGroupSeedInput = {
     code: string;
