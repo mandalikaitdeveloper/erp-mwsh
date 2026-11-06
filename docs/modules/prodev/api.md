@@ -46,7 +46,8 @@ The Recommendation list takes `page`, `take`, and `search` (RM name or code). It
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 409 | `CONFLICT` | Stale `version`; stale `expected_work_order_id` or `expected_version` on a Work Order row; group name taken; FG already in a Projection; finish or edit on a `FINISHED` Projection; finish with a `DRAFT` Prodev Work Order; delete with a Prodev Work Order; Work Order upsert on an `APPROVED` row | planned |
+| 409 | `STALE_VERSION` | Stale `version`; stale `expected_work_order_id` or `expected_version` on a Work Order row (D12, as `reject.service.ts:50`) | planned |
+| 409 | `CONFLICT` | group name taken; FG already in a Projection; finish or edit on a `FINISHED` Projection; finish with a `DRAFT` Prodev Work Order; delete with a Prodev Work Order; Work Order upsert on an `APPROVED` row | planned |
 | 400 | `BAD_REQUEST` | Business rule (`BadRequestError`): member not `NEW_LAUNCHING`; reference not `ACTIVE`/`FAVOURITE`; member without reference | planned |
 | 409 | `IDEMPOTENCY_CONFLICT` | Work Order upsert: same `idempotency_key`, other payload | planned |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over `bodyLimit`: 256 KiB on bulk corrections and Work Order routes, 512 KiB on Projection create and edit | planned |
