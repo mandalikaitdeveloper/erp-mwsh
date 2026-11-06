@@ -212,16 +212,19 @@ describe("FG guard races (BR19, AB12, N2)", () => {
       forecast_group_change: { current: { id: source.id, version: source.version }, next: { id: target.id, version: target.version, role: "SINGLE" } },
     }, ACTOR);
     const settled = edit.then(() => "saved" as const, (error: Error) => error.message);
-    for (let attempt = 0; attempt < 400; attempt++) {
+    let waiterSeen = false;
+    for (let attempt = 0; attempt < 400 && !waiterSeen; attempt++) {
       const [state] = await prisma.$queryRaw<Array<{ count: number }>>`
         SELECT COUNT(*)::int AS count FROM pg_stat_activity
         WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%forecast_groups%'`;
-      if ((state?.count ?? 0) >= 1) break;
-      await Bun.sleep(5);
+      waiterSeen = (state?.count ?? 0) >= 1;
+      if (!waiterSeen) await Bun.sleep(5);
     }
     release();
 
     await run;
+    // The edit must wait on the held group lock first, or the race is not proven.
+    expect(waiterSeen).toBe(true);
     expect(await settled).toBe("saved");
     expect((await stored(fg.id)).forecast_param?.forecast_group_id).toBe(target.id);
   });
