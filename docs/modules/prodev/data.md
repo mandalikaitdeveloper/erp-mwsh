@@ -117,3 +117,6 @@ The partial indexes need raw SQL in the migration (`--create-only`). Prisma then
 - The two partial unique indexes on `rm_work_orders` allow one General and one Prodev Work Order
   per Projection for the same RM and month (BR9).
 - CHECK constraints on month, year, and horizon ranges, as in the existing forecast tables.
+- CHECK `rm_work_orders_prodev_quantity_positive`: a Prodev Work Order has a quantity above 0; General Work Orders
+  do not change. CHECK `prodev_recommendation_corrections_quantity_nonnegative`: a correction target is null or 0 and
+  above (S12, D13; migration `20261106200000_prodev_quantity_checks`).

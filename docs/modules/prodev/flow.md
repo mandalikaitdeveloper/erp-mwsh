@@ -101,7 +101,7 @@ own service.
 | forecast RM planning → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | reservation and finished supply, in the General Recommendation and the anchor coverage | BR8, BR16 | implemented |
 | forecast RM Work Order paths | General-only lookup (`prodev_projection_id IS NULL`); approve by id and RM; no self-approval of a Prodev source | BR10, BR18, BR21 | implemented |
 | purchase candidates and PO `prodev-sources` → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | bucket source; no correction on a Prodev bucket; self-approval guard in single and bulk approval; "Termasuk Prodev" line label | BR11, BR21 | implemented |
-| inventory FG writers and import → table `prodev_projection_members` | FG row lock, then refuse a member change (409 or row error) | BR12, BR19 | implemented |
+| inventory FG writers and import → table `prodev_projection_members` | FG row lock, then refuse a member change (409, or an import row skipped with a warning) | BR12, BR19 | implemented |
 | forecast settings groups → table `prodev_projections` | hide and refuse a group of an `OPEN` Projection | BR12 | implemented |
 | forecast FG run → table `prodev_sales_copies` | seed history after finish | BR14 | implemented |
 
