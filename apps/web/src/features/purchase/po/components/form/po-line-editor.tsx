@@ -11,7 +11,7 @@ import { useDebounce } from "@/shared/hooks";
 import { CURRENCY_SYMBOL, formatUnitPrice } from "@/lib/utils/currency";
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
-import { cn } from "@/lib/utils";
+import { cn, formatQuantity } from "@/lib/utils";
 import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
 
@@ -260,7 +260,7 @@ export function PoLineEditor({
                         error={errors?.ordered_qty}
                     />
                     {belowAllocation && (
-                        <p className="text-[11px] text-muted-foreground">Alokasi Work Order dipotong menjadi {orderedQty}. Sisa Work Order tetap terbuka.</p>
+                        <p className="text-[11px] text-muted-foreground">Alokasi Work Order dipotong menjadi {formatQuantity(numericOrderedQty)}. Sisa Work Order tetap terbuka.</p>
                     )}
                     <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && c.anchor_rm_slug === rm && c.field === "ordered_qty"} />
                 </div>
