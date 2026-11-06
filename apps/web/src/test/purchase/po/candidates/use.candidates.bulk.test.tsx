@@ -139,6 +139,21 @@ describe("useBulkApproveSelection (AC24, AC25)", () => {
         expect(result.current.failures.get(2)).toBe("Work Order harus DRAFT untuk di-approve");
     });
 
+    test("a SELF_APPROVAL failed row keeps its checkbox and shows the row message (BR21)", async () => {
+        const message = "Pembuat Work Order Prodev tidak boleh meng-approve sendiri";
+        bulkMock.mockResolvedValueOnce({
+            approved_count: 1,
+            failed_count: 1,
+            results: [bulkApproveResult(1, true), { work_order_id: 2, status: "FAILED", code: "SELF_APPROVAL", message, work_order: null }],
+        });
+        const { result, jotai } = setup();
+        act(() => result.current.selectAll([row(1), row(2)]));
+        await act(async () => { await result.current.approve(); });
+        expect(jotai.get(notificationAtom).message).toBe("1 disetujui, 1 gagal");
+        expect([...result.current.selection.keys()]).toEqual(["rm-2"]);
+        expect(result.current.failures.get(2)).toBe(message);
+    });
+
     test("approve does nothing with an empty selection", async () => {
         const { result } = setup();
         await act(async () => { await result.current.approve(); });
