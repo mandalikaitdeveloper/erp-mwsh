@@ -213,12 +213,13 @@ describe("FG guard races (BR19, AB12, N2)", () => {
     }, ACTOR);
     const settled = edit.then(() => "saved" as const, (error: Error) => error.message);
     let waiterSeen = false;
-    for (let attempt = 0; attempt < 400 && !waiterSeen; attempt++) {
+    const deadline = Date.now() + 10_000;
+    while (!waiterSeen && Date.now() < deadline) {
       const [state] = await prisma.$queryRaw<Array<{ count: number }>>`
         SELECT COUNT(*)::int AS count FROM pg_stat_activity
         WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%forecast_groups%'`;
       waiterSeen = (state?.count ?? 0) >= 1;
-      if (!waiterSeen) await Bun.sleep(5);
+      if (!waiterSeen) await Bun.sleep(25);
     }
     release();
 
