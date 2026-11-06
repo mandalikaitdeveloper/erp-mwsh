@@ -372,6 +372,32 @@ describe("Forecast RM contracts", () => {
     expect(shape.safeParse(Array.from({ length: 37 }, () => entry)).success).toBe(false);
   });
 
+  test("work_order_po_gaps is optional, kept when present, and bounded", () => {
+    const row = {
+      rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun", z_value: 1.65, lead_time: 14, moq: 0,
+      current_stock: 100, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0,
+      add_ss_ratio: 0, safety_percentage: 0, mape: null,
+      sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+      monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 0, effective_safety_stock: 0,
+      total_need: 0, total_need_horizon_effective: 1, net_stock: 100, recommendation_quantity: 0,
+      open_po_quantity: 0, open_po_monthly: [], available_stock: 100, total_need_horizon: null,
+      work_order_status: null, work_order_quantity: null,
+    };
+    const gap = { month: 7, year: 2026, work_order_quantity: 100, po_quantity: 40 };
+
+    const withGaps = ResponseForecastRmSchema.safeParse({ ...row, work_order_po_gaps: [gap] });
+    expect(withGaps.success).toBe(true);
+    expect(withGaps.data?.work_order_po_gaps).toEqual([gap]);
+    expect(ResponseForecastRmSchema.safeParse(row).success).toBe(true);
+    expect(ResponseForecastRmSchema.safeParse({ ...row, work_order_po_gaps: [{ ...gap, po_quantity: -1 }] }).success).toBe(false);
+    expect(ResponseForecastRmSchema.safeParse({ ...row, work_order_po_gaps: [{ ...gap, work_order_quantity: -1 }] }).success).toBe(false);
+    expect(ResponseForecastRmSchema.safeParse({ ...row, work_order_po_gaps: [{ ...gap, month: 13 }] }).success).toBe(false);
+    expect(ResponseForecastRmSchema.safeParse({ ...row, work_order_po_gaps: [{ ...gap, po_quantity: Infinity }] }).success).toBe(false);
+    expect(
+      ResponseForecastRmSchema.safeParse({ ...row, work_order_po_gaps: Array.from({ length: 37 }, () => gap) }).success,
+    ).toBe(false);
+  });
+
   test("QueryForecastRmOpenPo mewajibkan month dan year, take maksimal 100", () => {
     expect(QueryForecastRmOpenPoSchema.safeParse({ month: 7, year: 2026 }).success).toBe(true);
     expect(QueryForecastRmOpenPoSchema.safeParse({ month: "7", year: "2026", page: "2", take: "50" }).success).toBe(true);
