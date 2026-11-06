@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { Path } from "react-hook-form";
-import { ForecastRoleEnumSchema, type ForecastRoleDTO } from "@erp/shared";
+import { ForecastRoleEnumSchema, type ForecastRoleDTO, type GenderEnumDTO } from "@erp/shared";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
-import type { ResponseProdevFgOptionDTO, ResponseProdevFgOptionRowDTO } from "@erp/shared/prodev/options.schema";
+import type { ResponseProdevFgOptionRowDTO } from "@erp/shared/prodev/options.schema";
 import {
+    RequestProdevProjectionGroupSchema,
     RequestProdevProjectionMemberSchema,
     RequestProdevProjectionSchema,
     type RequestProdevProjectionDTO,
@@ -27,6 +28,12 @@ export const LAST_STEP = PROJECTION_STEPS.length - 1;
 
 /* ─── Schema ───────────────────────────────────────────────────────────────── */
 
+// The rules of each wire field come from the shared request schema (FF02, FT02).
+const wire = RequestProdevProjectionSchema.shape;
+const [NewGroupSchema, AdoptGroupSchema] = RequestProdevProjectionGroupSchema.options;
+const [, NewMemberSchema] = RequestProdevProjectionMemberSchema.options;
+const BomItemsRule = NewMemberSchema.shape.bom;
+
 // A BOM line while the user edits it: `rm_name` is form-only, the RM combobox needs it. The line
 // is checked with the shared Recipe rules in `superRefine`, and only for a row that takes part.
 const ProjectionFormBomLineSchema = z.object({
@@ -36,9 +43,11 @@ const ProjectionFormBomLineSchema = z.object({
     use_size_calc: z.boolean(),
 });
 
-// One row of step 2. The wire member keeps `fg_slug`, `reference_fg_slug`, and `bom` (FF03).
-// The other fields are form-only. `fg_slug` is "" while the row has no FG.
+// One row of step 2 (BR1). A `NEW_FG` row has no `fg_slug` until it is saved; `fg_code` holds its code input.
+// An `ADOPTED` row is an FG of the adopted group; its `reference_fg_slug` is "" until the user picks one (AC29).
+// The wire member is `{ fg_slug | code, reference_fg_slug, bom }`; the other fields are form-only.
 const ProjectionFormMemberSchema = z.object({
+    kind: z.enum(["NEW_FG", "ADOPTED"]),
     reference_fg_slug: z.string(),
     reference_fg_code: z.string().nullable(),
     reference_fg_name: z.string(),
@@ -46,6 +55,8 @@ const ProjectionFormMemberSchema = z.object({
     fg_slug: z.string(),
     fg_code: z.string().nullable(),
     fg_name: z.string(),
+    /** The user changed the suggested code: a new abbreviation keeps it (BR24). */
+    code_edited: z.boolean(),
     included: z.boolean(),
     is_extra: z.boolean(),
     is_manual: z.boolean(),
@@ -54,53 +65,119 @@ const ProjectionFormMemberSchema = z.object({
     bom_copied_from: z.string().nullable(),
 });
 
-const BomItemsRule = RequestProdevProjectionMemberSchema.shape.bom;
-
 const isTakingPart = (member: ProjectionFormMember) => member.included;
 
-export const ProjectionFormSchema = RequestProdevProjectionSchema.extend({
-    members: z.array(ProjectionFormMemberSchema),
-}).superRefine((value, ctx) => {
-    const taking = value.members.map((member, index) => ({ member, index })).filter(({ member }) => isTakingPart(member));
+/** A new FG that is not saved yet: the request names it by its code (BR23). */
+export const isUnsavedNewFg = (member: ProjectionFormMember) => member.kind === "NEW_FG" && member.fg_slug === "";
 
-    if (taking.length === 0) {
-        ctx.addIssue({ code: "custom", path: ["members"], message: "Minimal 1 FG ikut" });
-    }
-    if (taking.length > MAX_PRODEV_MEMBERS) {
-        ctx.addIssue({ code: "custom", path: ["members"], message: `Maksimal ${MAX_PRODEV_MEMBERS} FG per Proyeksi` });
-    }
+const DUPLICATE_CODE = "Kode FG sama dengan baris lain";
 
-    const seen = new Set<string>();
-    for (const { member, index } of taking) {
-        if (member.fg_slug === "") {
-            ctx.addIssue({
-                code: "custom",
-                path: ["members", index, "fg_slug"],
-                message: "Pilih FG baru atau hilangkan centang Ikut",
-            });
-        } else if (seen.has(member.fg_slug)) {
-            ctx.addIssue({ code: "custom", path: ["members", index, "fg_slug"], message: "FG sudah dipakai di baris lain" });
+export const ProjectionFormSchema = z
+    .object({
+        group_mode: z.enum(["NEW", "ADOPT"]),
+        group_name: z.string(),
+        abbreviation: NewGroupSchema.shape.abbreviation,
+        gender: NewGroupSchema.shape.gender,
+        adopt_group_id: z.string(),
+        /** Name of the adopted group, for the select label and "Baru · <nama grup>". */
+        adopt_group_name: z.string(),
+        reference_group_id: wire.reference_group_id,
+        launch_month: wire.launch_month,
+        launch_year: wire.launch_year,
+        horizon: wire.horizon,
+        members: z.array(ProjectionFormMemberSchema),
+    })
+    .superRefine((value, ctx) => {
+        const group =
+            value.group_mode === "NEW"
+                ? { field: "group_name", result: NewGroupSchema.shape.name.safeParse(value.group_name) }
+                : { field: "adopt_group_id", result: AdoptGroupSchema.shape.group_id.safeParse(value.adopt_group_id) };
+        for (const issue of group.result.error?.issues ?? []) {
+            ctx.addIssue({ code: "custom", path: [group.field], message: issue.message });
         }
-        seen.add(member.fg_slug);
 
-        if (member.reference_fg_slug === "") {
-            ctx.addIssue({ code: "custom", path: ["members", index, "reference_fg_slug"], message: "Pilih FG referensi" });
+        const taking = value.members.map((member, index) => ({ member, index })).filter(({ member }) => isTakingPart(member));
+
+        if (taking.length === 0) {
+            ctx.addIssue({ code: "custom", path: ["members"], message: "Minimal 1 FG ikut" });
+        }
+        if (taking.length > MAX_PRODEV_MEMBERS) {
+            ctx.addIssue({ code: "custom", path: ["members"], message: `Maksimal ${MAX_PRODEV_MEMBERS} FG per Proyeksi` });
         }
 
-        const bom = BomItemsRule.safeParse(toBomItems(member));
-        if (!bom.success) {
-            for (const issue of bom.error.issues) {
+        const rowsByCode = new Map<string, number[]>();
+        for (const { member, index } of taking) {
+            const code = (member.fg_code ?? "").trim();
+            if (code !== "") rowsByCode.set(code, [...(rowsByCode.get(code) ?? []), index]);
+
+            if (isUnsavedNewFg(member)) {
+                for (const issue of NewMemberSchema.shape.code.safeParse(code).error?.issues ?? []) {
+                    ctx.addIssue({ code: "custom", path: ["members", index, "fg_code"], message: issue.message });
+                }
+            }
+
+            if (member.reference_fg_slug === "") {
+                ctx.addIssue({ code: "custom", path: ["members", index, "reference_fg_slug"], message: "Pilih FG referensi" });
+            }
+
+            const bom = BomItemsRule.safeParse(toBomItems(member));
+            for (const issue of bom.error?.issues ?? []) {
                 ctx.addIssue({ code: "custom", path: ["members", index, "bom", ...issue.path], message: issue.message });
             }
         }
-    }
-});
+
+        // Two rows with one code (BR24). Only a new FG row can change its code, so only it shows the message.
+        for (const indexes of rowsByCode.values()) {
+            if (indexes.length < 2) continue;
+            for (const index of indexes) {
+                const member = value.members[index];
+                if (member && isUnsavedNewFg(member)) {
+                    ctx.addIssue({ code: "custom", path: ["members", index, "fg_code"], message: DUPLICATE_CODE });
+                }
+            }
+        }
+    });
 
 export type ProjectionFormValues = z.input<typeof ProjectionFormSchema>;
 export type ProjectionFormMember = z.input<typeof ProjectionFormMemberSchema>;
 export type ProjectionFormBomLine = z.input<typeof ProjectionFormBomLineSchema>;
 
+/* ─── Code and gender suggestions (BR24) ──────────────────────────────────── */
+
+/** The reference code up to its first `-`, then `-` and the abbreviation. A code without `-` is used whole. */
+export function suggestCode(referenceCode: string, abbreviation: string): string {
+    const dash = referenceCode.indexOf("-");
+    return `${dash < 0 ? referenceCode : referenceCode.slice(0, dash)}-${abbreviation.trim()}`;
+}
+
+/** Suggests the code again for each unsaved new FG row with a reference code that the user did not edit. */
+export function applyAbbreviation(members: readonly ProjectionFormMember[], abbreviation: string): ProjectionFormMember[] {
+    return members.map((member) =>
+        isUnsavedNewFg(member) && !member.code_edited && member.reference_fg_code
+            ? { ...member, fg_code: suggestCode(member.reference_fg_code, abbreviation) }
+            : member,
+    );
+}
+
+/** The gender of most reference members; a tie or no member gives `UNISEX`. */
+export function defaultGender(genders: readonly GenderEnumDTO[]): GenderEnumDTO {
+    const counts = new Map<GenderEnumDTO, number>();
+    for (const gender of genders) counts.set(gender, (counts.get(gender) ?? 0) + 1);
+    const ranked = [...counts].sort((a, b) => b[1] - a[1]);
+    const [first, second] = ranked;
+    return first && (!second || second[1] < first[1]) ? first[0] : "UNISEX";
+}
+
+/** The text after the first `-` of the lowest code; "" when that code has no `-` (the server rule for an adopted group). */
+function abbreviationOfLowestCode(codes: readonly (string | null)[]): string {
+    const [lowest] = codes.filter((code): code is string => !!code).sort();
+    const dash = lowest?.indexOf("-") ?? -1;
+    return lowest && dash >= 0 ? lowest.slice(dash + 1) : "";
+}
+
 /* ─── Step of a field ──────────────────────────────────────────────────────── */
+
+const STEP_ONE_FIELDS = new Set(["group_mode", "group_name", "abbreviation", "gender", "adopt_group_id", "adopt_group_name", "reference_group_id"]);
 
 const splitPath = (path: string | ReadonlyArray<PropertyKey>): string[] =>
     (typeof path === "string" ? path.split(".") : path.map(String)).filter((part) => part !== "");
@@ -108,7 +185,7 @@ const splitPath = (path: string | ReadonlyArray<PropertyKey>): string[] =>
 /** Zero-based step that holds a form field. A path under `members.<i>.bom` belongs to step 3. */
 export function stepOfPath(path: string | ReadonlyArray<PropertyKey>): number {
     const [head, , leaf] = splitPath(path);
-    if (head === "group_name" || head === "reference_group_id") return 0;
+    if (head !== undefined && STEP_ONE_FIELDS.has(head)) return 0;
     if (head === "members") return leaf === "bom" ? BOM_STEP : 1;
     return LAST_STEP;
 }
@@ -138,22 +215,26 @@ function toBomItems(member: ProjectionFormMember) {
 
 /** Form indexes of the rows that go into the request, in request order. */
 export function includedMemberIndexes(values: ProjectionFormValues): number[] {
-    return values.members.flatMap((member, index) => (isTakingPart(member) && member.fg_slug !== "" ? [index] : []));
+    return values.members.flatMap((member, index) => (isTakingPart(member) ? [index] : []));
 }
 
 /** Form values → create body. Call after `ProjectionFormSchema` accepted the values. */
 export function toProjectionRequest(values: ProjectionFormValues): RequestProdevProjectionDTO {
     return {
-        group_name: values.group_name.trim(),
+        group:
+            values.group_mode === "ADOPT"
+                ? { mode: "ADOPT", group_id: values.adopt_group_id }
+                : { mode: "NEW", name: values.group_name.trim(), abbreviation: values.abbreviation.trim(), gender: values.gender },
         reference_group_id: values.reference_group_id,
         launch_month: values.launch_month,
         launch_year: values.launch_year,
         horizon: values.horizon,
         members: includedMemberIndexes(values).flatMap((index) => {
             const member = values.members[index];
-            return member
-                ? [{ fg_slug: member.fg_slug, reference_fg_slug: member.reference_fg_slug, bom: toBomItems(member) }]
-                : [];
+            if (!member) return [];
+            const shared = { reference_fg_slug: member.reference_fg_slug, bom: toBomItems(member) };
+            // A saved new FG exists now, so it goes by its slug like an adopted FG (BR26).
+            return [isUnsavedNewFg(member) ? { code: (member.fg_code ?? "").trim(), ...shared } : { fg_slug: member.fg_slug, ...shared }];
         }),
     };
 }
@@ -162,9 +243,18 @@ export function toProjectionUpdateRequest(values: ProjectionFormValues, version:
     return { ...toProjectionRequest(values), version };
 }
 
+const GROUP_FIELD: Readonly<Record<string, Path<ProjectionFormValues>>> = {
+    name: "group_name",
+    abbreviation: "abbreviation",
+    gender: "gender",
+    group_id: "adopt_group_id",
+};
+
+const TOP_LEVEL_FIELDS = new Set(["reference_group_id", "launch_month", "launch_year", "horizon"]);
+
 /**
  * Server path → form path. The request holds only the rows that take part, so `members.<k>` is
- * the k-th included row. Returns null for a path the form has no field for.
+ * the k-th included row; a member `code` is the row's code input. Returns null for a path the form has no field for.
  */
 export function mapServerPath(
     values: ProjectionFormValues,
@@ -173,25 +263,31 @@ export function mapServerPath(
     const parts = splitPath(path);
     const [head, position, ...rest] = parts;
     if (head === undefined) return null;
+    if (head === "group") return (position !== undefined && GROUP_FIELD[position]) || null;
     if (head === "members") {
         if (position === undefined) return "members";
         const formIndex = includedMemberIndexes(values)[Number(position)];
+        if (formIndex === undefined) return null;
+        const leaf = rest[0] === "code" ? ["fg_code", ...rest.slice(1)] : rest;
         // reason: the dotted string is built from a known head and a row index; react-hook-form types cannot see that.
-        return formIndex === undefined ? null : (["members", formIndex, ...rest].join(".") as Path<ProjectionFormValues>);
+        return ["members", formIndex, ...leaf].join(".") as Path<ProjectionFormValues>;
     }
-    // reason: the head is one of the five top-level fields, checked on the next line.
-    return ["group_name", "reference_group_id", "launch_month", "launch_year", "horizon"].includes(head)
-        ? (parts.join(".") as Path<ProjectionFormValues>)
-        : null;
+    // reason: the head is one of the top-level fields, checked on the same line.
+    return TOP_LEVEL_FIELDS.has(head) ? (parts.join(".") as Path<ProjectionFormValues>) : null;
 }
 
 /* ─── Initial values and rows ──────────────────────────────────────────────── */
 
-/** New Projection: launch next month, horizon of 3 months. */
+/** New Projection: a new group, launch next month, horizon of 3 months. */
 export function emptyProjectionFormValues(now: Date = new Date()): ProjectionFormValues {
     const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     return {
+        group_mode: "NEW",
         group_name: "",
+        abbreviation: "",
+        gender: "UNISEX",
+        adopt_group_id: "",
+        adopt_group_name: "",
         reference_group_id: "",
         launch_month: next.getMonth() + 1,
         launch_year: next.getFullYear(),
@@ -200,22 +296,30 @@ export function emptyProjectionFormValues(now: Date = new Date()): ProjectionFor
     };
 }
 
-/** Step 2 rows from `GET /fg-options`: a row without a match is skipped until the user picks an FG. */
+/**
+ * Step 2 rows from `GET /fg-options`. An adopted FG always takes part (BR25). New FG rows take part in
+ * reference order while the 20 FG cap has slots; the rest start skipped (AC31).
+ */
 export function fgOptionRowsToMembers(rows: readonly ResponseProdevFgOptionRowDTO[]): ProjectionFormMember[] {
-    return rows.map((row) => ({
-        reference_fg_slug: row.reference_fg_slug,
-        reference_fg_code: row.reference_fg_code,
-        reference_fg_name: row.reference_fg_name,
-        role: row.reference_role,
-        fg_slug: row.fg?.fg_slug ?? "",
-        fg_code: row.fg?.fg_code ?? null,
-        fg_name: row.fg?.fg_name ?? "",
-        included: row.fg !== null,
-        is_extra: row.is_extra,
-        is_manual: false,
-        bom: [],
-        bom_copied_from: null,
-    }));
+    let slots = MAX_PRODEV_MEMBERS - rows.filter((row) => row.kind === "ADOPTED").length;
+    return rows.map((row) => {
+        const shared = {
+            reference_fg_slug: row.reference_fg_slug ?? "",
+            reference_fg_code: row.reference_fg_code,
+            reference_fg_name: row.reference_fg_name ?? "",
+            code_edited: false,
+            is_extra: row.is_extra,
+            is_manual: false,
+            bom: [],
+            bom_copied_from: null,
+        };
+        if (row.kind === "ADOPTED") {
+            return { ...shared, kind: row.kind, role: row.fg.suggested_role, fg_slug: row.fg.fg_slug, fg_code: row.fg.fg_code, fg_name: row.fg.fg_name, included: true };
+        }
+        const included = slots > 0;
+        if (included) slots -= 1;
+        return { ...shared, kind: row.kind, role: row.reference_role, fg_slug: "", fg_code: row.suggested_code, fg_name: "", included };
+    });
 }
 
 interface ReferenceFgChoice {
@@ -225,16 +329,18 @@ interface ReferenceFgChoice {
     role: ForecastRoleDTO | null;
 }
 
-/** "+ Tambah FG": any `NEW_LAUNCHING` FG with a reference FG the user picked. */
-export function manualMember(fg: ResponseProdevFgOptionDTO, reference: ReferenceFgChoice): ProjectionFormMember {
+/** "+ Tambah FG baru": a new FG with the code the user typed and the reference FG the user picked. */
+export function newFgMember(code: string, reference: ReferenceFgChoice): ProjectionFormMember {
     return {
+        kind: "NEW_FG",
         reference_fg_slug: reference.fg_slug,
         reference_fg_code: reference.fg_code,
         reference_fg_name: reference.fg_name,
-        role: fg.suggested_role,
-        fg_slug: fg.fg_slug,
-        fg_code: fg.fg_code,
-        fg_name: fg.fg_name,
+        role: reference.role,
+        fg_slug: "",
+        fg_code: code.trim(),
+        fg_name: "",
+        code_edited: true,
         included: true,
         is_extra: false,
         is_manual: true,
@@ -243,19 +349,32 @@ export function manualMember(fg: ResponseProdevFgOptionDTO, reference: Reference
     };
 }
 
-/** Edit: the saved members with their saved BOM. */
+/** Stable name of a row while the modal is open: the FG slug, or the code of a new FG. */
+export const memberKey = (member: ProjectionFormMember): string => member.fg_slug || `new:${member.fg_code ?? ""}`;
+
+/**
+ * Edit: the saved group and members with their saved BOM. The detail has no gender and no abbreviation:
+ * the abbreviation comes from the lowest member code, the gender starts at `UNISEX`.
+ */
 export function projectionToFormValues(
     projection: ResponseProdevProjectionDTO,
     bom: ResponseProdevBomDTO,
 ): ProjectionFormValues {
     const itemsByFg = new Map(bom.members.map((member) => [member.fg_slug, member.items]));
+    const members = projection.members ?? [];
     return {
+        group_mode: projection.group_adopted ? "ADOPT" : "NEW",
         group_name: projection.group_name,
+        abbreviation: abbreviationOfLowestCode(members.map((member) => member.fg_code)),
+        gender: "UNISEX",
+        adopt_group_id: projection.group_adopted ? projection.group_id : "",
+        adopt_group_name: projection.group_name,
         reference_group_id: projection.reference_group_id,
         launch_month: projection.launch_month,
         launch_year: projection.launch_year,
         horizon: projection.horizon,
-        members: (projection.members ?? []).map((member) => ({
+        members: members.map((member) => ({
+            kind: member.fg_created ? "NEW_FG" : "ADOPTED",
             reference_fg_slug: member.reference_fg_slug,
             reference_fg_code: member.reference_fg_code,
             reference_fg_name: member.reference_fg_name,
@@ -263,6 +382,7 @@ export function projectionToFormValues(
             fg_slug: member.fg_slug,
             fg_code: member.fg_code,
             fg_name: member.fg_name,
+            code_edited: false,
             included: true,
             is_extra: false,
             is_manual: false,

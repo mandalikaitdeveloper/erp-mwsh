@@ -65,6 +65,7 @@ function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): Respo
         launch_year: 2027,
         horizon: 3,
         status: "OPEN",
+        group_adopted: false,
         version: 1,
         member_count: 4,
         work_order_count: 0,

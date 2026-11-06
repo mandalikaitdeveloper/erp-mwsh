@@ -131,7 +131,7 @@ function renderTab(options: { permissions?: string[]; canEdit?: boolean } = {}) 
 }
 
 function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): ResponseProdevProjectionDTO {
-    return { id: ID, status: "OPEN", group_name: "Grup Aurora", ...overrides } as ResponseProdevProjectionDTO;
+    return { id: ID, status: "OPEN", group_name: "Grup Aurora", group_adopted: false, ...overrides } as ResponseProdevProjectionDTO;
 }
 
 function renderFinish(options: { permissions?: string[]; status?: "OPEN" | "FINISHED" } = {}) {

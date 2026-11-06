@@ -26,27 +26,39 @@ export function useProdevReferenceMembers(groupId: string | undefined) {
 }
 
 interface FgOptionRowsInput {
-    groupName: string;
     referenceGroupId: string;
+    abbreviation: string;
+    adoptGroupId?: string;
 }
 
-/** Loads the step-2 rows on demand: one per reference member with its matching FG (BR1). Never cached. */
+/**
+ * Loads the step-2 rows on demand: one per reference member, as a new FG with a suggested code or an FG of
+ * the adopted group (BR1, BR24, BR25). Never cached.
+ */
 export function useProdevFgOptionRowsLoader() {
     const queryClient = useQueryClient();
     return useCallback(
-        async ({ groupName, referenceGroupId }: FgOptionRowsInput) => {
-            const params = { page: 1, take: MEMBERS_TAKE, group_name: groupName.trim(), reference_group_id: referenceGroupId };
+        async ({ referenceGroupId, abbreviation, adoptGroupId }: FgOptionRowsInput) => {
+            const params = {
+                page: 1,
+                take: MEMBERS_TAKE,
+                reference_group_id: referenceGroupId,
+                abbreviation: abbreviation.trim(),
+                ...(adoptGroupId ? { adopt_group_id: adoptGroupId } : {}),
+            };
             const data = await queryClient.query({ ...optionQueries.fgOptions(params), staleTime: 0 });
-            return data.rows ?? [];
+            return data.items;
         },
         [queryClient],
     );
 }
 
-/** `NEW_LAUNCHING` FG without a Projection, for the FG select of a row. */
-export function useProdevFgOptions(search: string) {
+/** Step 1, adoption mode: the `NEW_LAUNCHING` groups that a Projection can adopt (BR25). */
+export function useProdevAdoptableGroups(search: string, enabled: boolean) {
+    const options = optionQueries.adoptableGroups({ page: 1, take: 20, search: searchParam(search) });
     return useQuery({
-        ...optionQueries.fgOptions({ page: 1, take: PICKER_TAKE, search: searchParam(search) }),
+        queryKey: options.queryKey,
+        queryFn: enabled ? options.queryFn : skipToken,
         staleTime: 30_000,
     });
 }
