@@ -4,11 +4,11 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { projectionQueries } from "@/features/prodev/projection.queries";
 import { ProdevDetail } from "@/features/prodev/components/detail";
-import { parseDetailTab, type ProdevDetailTab } from "@/features/prodev/prodev.labels";
+import { parseProdevDetailSearch, type ProdevDetailSearch } from "@/features/prodev/detail-search.schema";
 
 export const Route = createFileRoute("/(application)/prodev/$id")({
-    // The return type keeps `tab` optional for links; the page falls back to the first tab.
-    validateSearch: (search: Record<string, unknown>): { tab?: ProdevDetailTab } => ({ tab: parseDetailTab(search.tab) }),
+    // Every param stays optional for links; the page falls back to the first tab and the paging defaults.
+    validateSearch: (search: Record<string, unknown>): ProdevDetailSearch => parseProdevDetailSearch(search),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.prodev.read),
     loader: ({ context, params }) =>
         context.queryClient.query({ ...projectionQueries.detail(params.id), staleTime: "static" }),

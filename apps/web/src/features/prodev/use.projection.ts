@@ -8,6 +8,7 @@ import type { ApiClientError } from "@/lib/api";
 import * as projectionService from "./projection.service";
 import { PRODEV_KEY, projectionQueries } from "./projection.queries";
 import { PRODEV_OPTION_KEY } from "./option.queries";
+import { parseProdevDetailSearch, type ProdevDetailSearch } from "./detail-search.schema";
 import {
     QueryProdevProjectionSchema,
     type QueryProdevProjectionDTO,
@@ -153,6 +154,56 @@ export function useProdevTableState() {
         queryParams,
         setPage: (page: number) => patch({ page }),
         setPageSize: (take: number) => patch({ take, page: 1 }),
+    };
+}
+
+const DETAIL_ROUTE_ID = "/(application)/prodev/$id";
+const DETAIL_ROUTE_PATH = "/prodev/$id";
+
+function currentPeriod() {
+    const now = new Date();
+    return { month: now.getMonth() + 1, year: now.getFullYear() };
+}
+
+/**
+ * The Recommendation tab state in the detail URL: page, take, search, and the Work Order period
+ * (FD04). The period sets only a new Work Order, so it does not reset the page.
+ */
+export function useProdevRecommendationState() {
+    const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
+    const search = parseProdevDetailSearch(useSearch({ from: DETAIL_ROUTE_ID }));
+    const patch = useCallback(
+        (next: Partial<ProdevDetailSearch>) =>
+            navigate({ from: DETAIL_ROUTE_PATH, search: (prev: ProdevDetailSearch) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value.trim() || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+
+    const { page = 1, take = 20, search: committedSearch, month, year } = search;
+    const queryParams = useMemo<QueryProdevRecommendationDTO>(
+        () => ({ page, take, search: committedSearch }),
+        [page, take, committedSearch],
+    );
+    const period = useMemo(
+        () => (month !== undefined && year !== undefined ? { month, year } : currentPeriod()),
+        [month, year],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        period,
+        setPeriod: (next: { month: number; year: number }) => patch(next),
+        setPage: (next: number) => patch({ page: next }),
+        setPageSize: (next: number) => patch({ take: next, page: 1 }),
     };
 }
 

@@ -4,8 +4,7 @@ import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
-import { useDebounce } from "@/shared/hooks";
-import { useProdevRecommendation } from "../../use.projection";
+import { useProdevRecommendation, useProdevRecommendationState } from "../../use.projection";
 import { TabState } from "../detail/tab-state";
 import { CorrectionsDialog } from "./corrections-dialog";
 import { RecommendationTable } from "./recommendation-table";
@@ -13,34 +12,25 @@ import { WorkOrderDialog } from "./work-order-dialog";
 
 // Rekomendasi RM list mode: paged, 20 rows (ui.md, FD04).
 const PAGE_SIZES = [10, 20, 50, 100];
-const DEFAULT_TAKE = 20;
 
 interface Props {
     id: string;
     canEdit: boolean;
 }
 
-function currentPeriod() {
-    const now = new Date();
-    return { month: now.getMonth() + 1, year: now.getFullYear() };
-}
-
 type Dialog = "corrections" | "work-order" | null;
 
 /**
  * Rekomendasi RM tab: the Prodev Recommendation per RM, bulk corrections, and draft Work Orders for
- * the chosen period (BR7). The list state lives in the tab: the route keeps only `tab`.
+ * the chosen period (BR7). Page, take, search, and period live in the route URL (FD04).
  */
 export function RecommendationTab({ id, canEdit }: Props) {
-    const [page, setPage] = useState(1);
-    const [take, setTake] = useState(DEFAULT_TAKE);
-    const [searchInput, setSearchInput] = useState("");
-    const [period, setPeriod] = useState(currentPeriod);
+    const { search: searchInput, setSearch, queryParams, period, setPeriod, setPage, setPageSize } =
+        useProdevRecommendationState();
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
     const [dialog, setDialog] = useState<Dialog>(null);
-    const search = useDebounce(searchInput.trim(), 500);
 
-    const recommendation = useProdevRecommendation(id, { page, take, search: search || undefined });
+    const recommendation = useProdevRecommendation(id, queryParams);
     const rows = recommendation.data?.items ?? [];
     const total = recommendation.data?.total ?? 0;
     // A selection never outlives its page: only the rows on screen can be edited (S22).
@@ -74,9 +64,8 @@ export function RecommendationTab({ id, canEdit }: Props) {
                             className="h-9 text-xs font-medium"
                             aria-label="Cari RM"
                             onChange={(event) => {
-                                setSearchInput(event.target.value);
+                                setSearch(event.target.value);
                                 setSelected(new Set());
-                                setPage(1);
                             }}
                         />
                     </InputGroup>
@@ -99,7 +88,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                 <TabState isLoading={recommendation.isLoading} isError={recommendation.isError} onRetry={reload}>
                     {rows.length === 0 ? (
                         <p className="py-10 text-center text-sm text-muted-foreground">
-                            {search ? "Tidak ada RM yang cocok" : "Belum ada rekomendasi RM"}
+                            {queryParams.search ? "Tidak ada RM yang cocok" : "Belum ada rekomendasi RM"}
                         </p>
                     ) : (
                         <>
@@ -112,15 +101,14 @@ export function RecommendationTab({ id, canEdit }: Props) {
                                 onConflict={reload}
                             />
                             <DataTablePagination
-                                page={page}
-                                take={take}
+                                page={queryParams.page ?? 1}
+                                take={queryParams.take ?? 20}
                                 total={total}
                                 pageLength={PAGE_SIZES}
                                 onPageChange={changePage}
                                 onPageSizeChange={(next) => {
                                     setSelected(new Set());
-                                    setTake(next);
-                                    setPage(1);
+                                    setPageSize(next);
                                 }}
                             />
                         </>

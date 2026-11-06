@@ -25,6 +25,16 @@ const hooks = vi.hoisted(() => ({
         refetch: vi.fn(),
     },
     recommendationParams: vi.fn(),
+    // The URL state hook has its own logic test; the tab test fakes it.
+    urlState: {
+        search: "",
+        setSearch: vi.fn(),
+        queryParams: { page: 1, take: 20, search: undefined as string | undefined },
+        period: { month: 1, year: 2000 },
+        setPeriod: vi.fn(),
+        setPage: vi.fn(),
+        setPageSize: vi.fn(),
+    },
     projectionRefetch: vi.fn(),
     saveCorrections: vi.fn(),
     discard: vi.fn(),
@@ -37,6 +47,7 @@ vi.mock("@/features/prodev/use.projection", () => ({
         hooks.recommendationParams(id, params);
         return hooks.recommendation;
     },
+    useProdevRecommendationState: () => hooks.urlState,
     useProdevProjection: () => ({ refetch: hooks.projectionRefetch }),
     useActionProdevProjection: () => ({
         saveCorrections: { mutateAsync: hooks.saveCorrections, isPending: false },
@@ -146,6 +157,9 @@ beforeEach(() => {
     hooks.recommendation.isLoading = false;
     hooks.recommendation.isError = false;
     hooks.recommendation.isFetching = false;
+    hooks.urlState.search = "";
+    hooks.urlState.queryParams = { page: 1, take: 20, search: undefined };
+    hooks.urlState.period = { month: MONTH, year: YEAR };
     setRows([rowA, rowB]);
     hooks.saveCorrections.mockResolvedValue({ items: [] });
     hooks.discard.mockResolvedValue({ discarded_count: 1, work_order_ids: [7] });
@@ -219,12 +233,29 @@ describe("prodev Rekomendasi RM, table", () => {
         expect(screen.getByText("Belum ada rekomendasi RM")).toBeDefined();
     });
 
-    it("sends the search text after the debounce and returns to page 1", async () => {
+    it("hands the typed search text to the URL state hook", () => {
         renderTab();
 
         fireEvent.change(screen.getByLabelText("Cari RM"), { target: { value: "botol" } });
 
-        await waitFor(() => expect(hooks.recommendationParams).toHaveBeenLastCalledWith(ID, { page: 1, take: 20, search: "botol" }));
+        expect(hooks.urlState.setSearch.mock.calls).toEqual([["botol"]]);
+    });
+
+    it("asks for the page, take, and search that the URL holds", () => {
+        hooks.urlState.queryParams = { page: 3, take: 50, search: "botol" };
+
+        renderTab();
+
+        expect(hooks.recommendationParams.mock.calls[0]).toEqual([ID, { page: 3, take: 50, search: "botol" }]);
+    });
+
+    it("writes a new Work Order period to the URL state hook", () => {
+        renderTab();
+
+        fireEvent.click(screen.getByRole("button", { name: /Periode|Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Jan" }));
+
+        expect(hooks.urlState.setPeriod).toHaveBeenCalledTimes(1);
     });
 
     it("hides every edit control when the user cannot edit", () => {
