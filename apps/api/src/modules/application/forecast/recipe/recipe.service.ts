@@ -8,7 +8,7 @@ import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO, Respons
 import { FG_RECIPE_INCLUDE, mapRecipeResponse, recipeOrderSql, recipeWhereSql } from "./recipe-read.shared.js";
 import type { FGWithRecipe } from "./recipe-read.shared.js";
 import { loadBomProjection, type BomFgProjectionEntry } from "./recipe-bom.shared.js";
-import { addBomAmounts, convertBomAmount, type BomAmount } from "./recipe-bom.utils.js";
+import { addBomAmounts, convertBomAmount, type BomAmount } from "../../../../lib/planning/recipe-bom.utils.js";
 import { assertForecastPeriodRange, shiftMonth } from "../internal/forecast.period.utils.js";
 
 const DEFAULT_BOM_HORIZON = 4;

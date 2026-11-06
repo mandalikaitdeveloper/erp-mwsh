@@ -3,7 +3,7 @@ import {
     normalizeEngineForecast,
     resolveFinalForecast,
     safetyStockRatio,
-} from "../../modules/application/forecast/internal/forecast.formula.utils.js";
+} from "../../lib/planning/forecast.formula.utils.js";
 
 describe("normalizeEngineForecast", () => {
     test("snaps a floating-point leftover below half a unit cent to 0", () => {

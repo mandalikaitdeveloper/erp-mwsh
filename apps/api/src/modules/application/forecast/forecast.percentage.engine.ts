@@ -9,8 +9,8 @@
  * stock never feeds back
  * into a pool.
  */
-import { getTrend, type ForecastTrend } from "./internal/forecast.formula.utils.js";
-import { allocateStock } from "./internal/forecast.stock-allocation.utils.js";
+import { getTrend, type ForecastTrend } from "../../../lib/planning/forecast.formula.utils.js";
+import { allocateStock } from "../../../lib/planning/forecast.stock-allocation.utils.js";
 
 export type PercentageRole = "MAIN_BOTTLE" | "VIAL" | "ATOMIZER" | "SINGLE";
 

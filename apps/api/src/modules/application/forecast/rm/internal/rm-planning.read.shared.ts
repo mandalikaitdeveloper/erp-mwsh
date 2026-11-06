@@ -4,7 +4,7 @@ import type { RmPlanningSourceAnchor } from "../anchor-group/anchor-group.read.s
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
-import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
+import { bomDecimalToNumber } from "../../../../../lib/planning/recipe-bom.utils.js";
 import { anchorCoverageMonths } from "../anchor-group/anchor-group.calc.utils.js";
 import { BadRequestError } from "../../../../../lib/errors.js";
 import { calculateGroupPlanning, calculatePlanning } from "./rm-planning.utils.js";

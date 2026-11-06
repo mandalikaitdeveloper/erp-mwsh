@@ -7,7 +7,7 @@ import {
   createBomTotals,
   accumulateBomAllocation,
   bomTotalsToWire,
-} from "../../../modules/application/forecast/recipe/recipe-bom.utils.js";
+} from "../../../lib/planning/recipe-bom.utils.js";
 
 const available = (value: number) => ({ available: true as const, value });
 const missing = { available: false as const, value: null };

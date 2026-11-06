@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { bomDecimalToNumber } from "../../recipe/recipe-bom.utils.js";
+import { bomDecimalToNumber } from "../../../../../lib/planning/recipe-bom.utils.js";
 
 const ZERO = new Prisma.Decimal(0);
 

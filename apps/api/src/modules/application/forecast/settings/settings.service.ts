@@ -41,7 +41,7 @@ import { diagnoseForecastGroup } from "./settings.diagnostics.engine.js";
 import {
     suggestForecastGroups,
     normalizeForecastGroupName,
-} from "./settings.bootstrap.engine.js";
+} from "../../../../lib/planning/settings.bootstrap.engine.js";
 
 type ForecastSettingsPermissions = {
     canManageStructure: boolean;

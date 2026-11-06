@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastDTO } from "../forecast.schema.js";
-import { allocateStock } from "./forecast.stock-allocation.utils.js";
+import { allocateStock } from "../../../../lib/planning/forecast.stock-allocation.utils.js";
 import type {
     ForecastPeriod,
     SalesHistory,

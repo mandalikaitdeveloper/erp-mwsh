@@ -13,7 +13,7 @@ import {
     type BomLine,
     type BomProjectionMonth,
     type BomTotals,
-} from "../../recipe/recipe-bom.utils.js";
+} from "../../../../../lib/planning/recipe-bom.utils.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOpeningFgStock, loadOperationalRmStock, loadQcFgLotStock } from "../../internal/forecast.stock.shared.js";
 import {

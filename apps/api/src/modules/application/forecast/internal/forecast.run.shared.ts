@@ -8,7 +8,7 @@ import {
     runForecastEngine,
     type ForecastAccuracyMetric,
     type ForecastModelKey,
-} from "../forecast.engine.js";
+} from "../../../../lib/planning/forecast.engine.js";
 import {
     runPercentageEngine,
     type PercentageGroup,
@@ -28,10 +28,10 @@ import {
     safetyStockRatio,
     systemRatio,
     type ForecastTrend,
-} from "./forecast.formula.utils.js";
+} from "../../../../lib/planning/forecast.formula.utils.js";
 import { assertForecastPeriodRange, monthDate, shiftMonth } from "./forecast.period.utils.js";
 import { findFrozenMonths, lockForecastMonthsShared } from "./forecast.period-lock.shared.js";
-import { allocateStock } from "./forecast.stock-allocation.utils.js";
+import { allocateStock } from "../../../../lib/planning/forecast.stock-allocation.utils.js";
 import { loadOpeningFgStock } from "./forecast.stock.shared.js";
 import {
     FG_SELECT,
