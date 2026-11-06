@@ -129,12 +129,15 @@ describe("reference groups", () => {
     expect(QueryProdevReferenceMemberSchema.parse({ take: "100" }).take).toBe(100);
     expect(QueryProdevReferenceMemberSchema.safeParse({ take: 101 }).success).toBe(false);
     const memberRow = {
-      fg_slug: "serenity-100", fg_code: "PP100E-SERENITY", fg_name: "SERENITY 100", role: "MAIN_BOTTLE", status: "ACTIVE",
+      fg_slug: "serenity-100", fg_code: "PP100E-SERENITY", fg_name: "SERENITY 100", role: "MAIN_BOTTLE", status: "ACTIVE", gender: "UNISEX",
       sales: [{ year: 2026, month: 10, qty: 120 }],
     };
     const list = { items: [memberRow], total: 1, page: 1, take: 20, query: {} };
     expect(ResponseListProdevReferenceMemberSchema.parse(list).items[0]?.sales).toHaveLength(1);
     expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, status: "NEW_LAUNCHING" }] }).success).toBe(false);
+    const { gender: _omit, ...withoutGender } = memberRow;
+    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [withoutGender] }).success).toBe(false);
+    expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, gender: "ROBOT" }] }).success).toBe(false);
     expect(ResponseListProdevReferenceMemberSchema.safeParse({ ...list, items: [{ ...memberRow, role: null, status: "FAVOURITE" }] }).success).toBe(true);
   });
 });
