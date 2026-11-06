@@ -9,6 +9,7 @@ import {
 import type { RecipeImportSnapshotGroupDTO } from "../import.schema.js";
 import { RecipeImportGroupResultSchema, type RecipeImportGroupResultDTO } from "@erp/shared/forecast/recipe/import/import.schema";
 import { getImportGroups, saveImportGroups } from "../import-result.service.js";
+import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../../../../lib/planning/prodev-open-members.js";
 import { FGRecipeImportJobPayloadSchema } from "../import.schema.js";
 
 type RecipeImportChunk = ReadonlyArray<RecipeImportSnapshotGroupDTO>;
@@ -61,6 +62,8 @@ const applyPendingRecipeGroups = async (
         ORDER BY id FOR UPDATE
       `);
   const fgById = new Map(finishGoods.map((fg) => [fg.id, fg]));
+  // The FG rows are locked: read the membership of an OPEN Projection now (BR12, BR19).
+  const openMemberIds = await findOpenProdevMemberFgIds(tx, finishGoods.map((fg) => fg.id));
 
   const materialIds = [...new Set(pending.flatMap((group) => group.items.map((item) => item.rm_id)))];
   const materials = materialIds.length === 0
@@ -79,6 +82,9 @@ const applyPendingRecipeGroups = async (
     const fg = group.fg_id ? fgById.get(group.fg_id) : undefined;
     if (!fg || fg.code !== group.fg_code) {
       reasons.push(...group.row_numbers.map((rowNumber) => issue(rowNumber, `FG '${group.fg_code}' tidak lagi tersedia`)));
+    }
+    if (group.fg_id && openMemberIds.has(group.fg_id)) {
+      reasons.push(...group.row_numbers.map((rowNumber) => issue(rowNumber, PRODEV_OPEN_FG_MESSAGE)));
     }
     for (const item of group.items) {
       const material = materialById.get(item.rm_id);
