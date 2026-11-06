@@ -482,7 +482,7 @@ export const getForecastRm = async (
             fetchPreferredSupplierMap(db, rmIds),
             fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths, directIssuanceRmIds),
             db.rMWorkOrder.findMany({
-                where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
+                where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear, prodev_projection_id: null },
                 select: { id: true, rm_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
             }),
             db.rMRecommendationCorrection.findMany({
@@ -676,8 +676,8 @@ export const getForecastRmDetail = async (
             fetchSalesHistory(db, [rm_id], year, month, salesHistoryMonths, directIssuanceRmIds),
             fetchPreferredSupplierMap(db, [rm_id]),
             fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths, directIssuanceRmIds),
-            db.rMWorkOrder.findUnique({
-                where: { rm_id_month_year: { rm_id, month, year } },
+            db.rMWorkOrder.findFirst({
+                where: { rm_id, month, year, prodev_projection_id: null },
                 select: { id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
             }),
             db.rMRecommendationCorrection.findUnique({

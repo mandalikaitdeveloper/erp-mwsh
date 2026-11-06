@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError, ConflictError, NotFoundError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../../lib/errors.js";
 import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
 
@@ -80,13 +80,19 @@ export const approveWorkOrderWithClient = async (
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     {
         await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
-        const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
-          SELECT id, version, quantity, status, approved_by, approved_at FROM "rm_work_orders"
-          WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
+        // Lock by id and RM: General and Prodev Work Orders share an RM and period (BR10). The period stays in the
+        // key, so the finalized check above reads the period of the row that changes.
+        const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null; prodev_projection_id: string | null; created_by: string | null; updated_by: string | null }>>(Prisma.sql`
+          SELECT id, version, quantity, status, approved_by, approved_at, prodev_projection_id, created_by, updated_by FROM "rm_work_orders"
+          WHERE id = ${body.work_order_id} AND rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
         `);
         const current = rows[0];
         if (!current) throw new NotFoundError("Workorder tidak ditemukan");
-        if (current.id !== body.work_order_id || current.version !== body.expected_version) throw new ConflictError("Work Order berubah. Muat ulang sebelum approve", "STALE_RM_WORK_ORDER");
+        if (current.version !== body.expected_version) throw new ConflictError("Work Order berubah. Muat ulang sebelum approve", "STALE_RM_WORK_ORDER");
+        // BR21, S14: Prodev creates, Purchasing decides. The creator and the last updater never approve a Prodev source.
+        if (current.prodev_projection_id !== null && (current.created_by === actorEmail || current.updated_by === actorEmail)) {
+            throw new ForbiddenError("Work Order Prodev tidak boleh disetujui oleh pembuat atau pengubah terakhirnya", "SELF_APPROVAL");
+        }
         if (current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk di-approve");
         // Lock the exchange-rate snapshot in force now; estimates for this Work
         // Order must not drift with later daily rates. Null when no valid snapshot exists.
@@ -126,7 +132,7 @@ const lockCorrectableWorkOrder = async (
 ): Promise<void> => {
   const rows = await tx.$queryRaw<Array<{ status: "DRAFT" | "APPROVED" }>>(Prisma.sql`
     SELECT status FROM "rm_work_orders"
-    WHERE rm_id = ${rm.id} AND month = ${period.month} AND year = ${period.year} FOR UPDATE
+    WHERE rm_id = ${rm.id} AND month = ${period.month} AND year = ${period.year} AND prodev_projection_id IS NULL FOR UPDATE
   `);
   const current = rows[0];
   if (current && current.status !== "DRAFT") throw new BadRequestError("Work Order harus DRAFT untuk mengubah usulan koreksi");
