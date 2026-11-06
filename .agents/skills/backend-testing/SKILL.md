@@ -126,6 +126,8 @@ Workarounds until a fix:
 - Assert the specific error: `rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" })`.
 - Unique fixture prefix and scoped cleanup in `beforeEach`/`afterEach`; no blanket `deleteMany()`
   on a shared table in a new test.
+- In `finally`, restore every fixture field that the prefix cleanup uses to find its rows. A
+  changed prefix field hides the row from cleanup, and each later cleanup fails (L081).
 - Write a hook as an `async` function that awaits each Prisma call. Bun does not run a Prisma
   query that an arrow hook only returns (L050).
 - Parse responses with the shared schema (`ResponseXSchema.safeParse`); never declare a mirror type.

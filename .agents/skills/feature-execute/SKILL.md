@@ -129,6 +129,8 @@ After the last task of a track:
    (`.agents/prompt-review.md`, `orchestrator/references/review-loop.md`). The reviewer uses the
    `backend-code-review` / `frontend-code-review` checklists. The builder never runs the code
    review gate on its own code. Show the findings. Stop for the go-ahead.
+   Before you request it, reconcile the UIT and security evidence summaries with the latest code.
+   Label old rows superseded, and keep pending rows inside their table (L077).
 5. Fix the accepted findings test-first. Rerun the affected checks. Send the next round to the
    reviewer in a new session, up to the `Review cap` (Standard: 2 rounds in total, the fix check
    included).

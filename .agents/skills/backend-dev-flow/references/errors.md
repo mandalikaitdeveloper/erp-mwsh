@@ -64,6 +64,8 @@ export const hasPerm = (c: Context, perm: string): boolean;   // is_system → t
   `new ValidationError("Validasi gagal", result.error.issues, statusCode)`. The `details` are the
   zod issues (path, code, message). The frontend maps them to form fields.
 - Pass a status other than 422 only when the module contract says so.
+- Take status codes from the status table in `rules/api.md`. It overrides
+  `apps/api/docs/ERROR_HANDLING.md` when the two disagree (L084).
 - Malformed JSON never reaches the handler: Hono's validator throws an `HTTPException` (400)
   before `safeParse`, and `errorHandler` renders it with code `HTTP_EXCEPTION`.
 - `getValidated<T>` returns the parsed value. The generic must be the DTO of the same schema.

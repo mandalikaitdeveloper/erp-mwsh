@@ -137,6 +137,10 @@ Every data view shows loading, empty, and error states.
 - Keyboard: every action is reachable with Tab. Radix traps focus in dialogs and sheets, and
   Escape closes them. Keep the `focus-visible:ring-*` styles (DS-A02).
 - Dialogs and sheets have a `DialogTitle` / `SheetTitle`; `sr-only` is allowed (DS-A04).
+- Reject a selection callback once its dialog starts closing. Radix keeps the content until the
+  exit animation ends, so a second click or Enter still fires (L076).
+- Set the cmdk `Command` and `CommandList` names through their `label` props. The empty root
+  label overrides an input `aria-label`. Test the names with real primitives (L080).
 - Color is never the only signal: add text or an icon (DS-A05).
 - No a11y lint runs in `apps/web`. Review and the browser check enforce these rules.
 

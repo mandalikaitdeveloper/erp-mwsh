@@ -31,12 +31,12 @@ type ApiError = { success: false; error: string; message: string; code: string; 
 
 | HTTP | Class | Code | Trigger umum |
 |---|---|---|---|
-| `400` | `BadRequestError` atau validation boundary eksplisit | `VALIDATION_ERROR` / code domain | Payload/query validation boundary; envelope tetap canonical |
+| `400` | `BadRequestError` | `BAD_REQUEST` / code domain | Business rule ditolak (mis. stok tidak cukup) |
 | `401` | `UnauthorizedError` | `UNAUTHORIZED` | Token expired / invalid / missing |
 | `403` | `ForbiddenError` | `FORBIDDEN` | Permission tidak cukup |
 | `404` | `NotFoundError` | `NOT_FOUND` | Resource tidak ditemukan |
 | `409` | `ConflictError` | `CONFLICT` | State conflict (mis. hide record yang sudah hidden) |
-| `422` | `ValidationError` | `VALIDATION_ERROR` | Domain state rule; Zod boundary memakai 400 pada route validator |
+| `422` | `ValidationError` | `VALIDATION_ERROR` | Zod gagal di route validator (`validate`), dengan `details` per field |
 | `429` | `TooManyRequestsError` | `TOO_MANY_REQUESTS` | Rate limit terlampaui |
 | `500` | `AppError` | `IMAGE_PROCESS_ERROR` | sharp gagal memproses buffer |
 | `502` | `StorageError` | `S3_UPLOAD_ERROR` | S3 upload gagal (network/auth/quota) |
