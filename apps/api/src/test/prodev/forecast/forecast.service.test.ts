@@ -177,7 +177,7 @@ describe("adjust", () => {
     await forecastService.run(projection.id, { model_used: "LINEAR_REGRESSION" });
     await adjustMain(projection.id, newMain.slug);
 
-    await expect(adjustMain(projection.id, newMain.slug, { final_forecast: 5, version: 1 })).rejects.toMatchObject({ statusCode: 409 });
+    await expect(adjustMain(projection.id, newMain.slug, { final_forecast: 5, version: 1 })).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
 
     expect(Number((await rowsOf(newMain.id))[1]!.final_forecast)).toBe(123.45);
   });
@@ -193,7 +193,7 @@ describe("adjust", () => {
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-    expect(rejected?.reason).toMatchObject({ statusCode: 409 });
+    expect(rejected?.reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
     expect((await rowsOf(newMain.id))[1]!.version).toBe(2);
   });
 

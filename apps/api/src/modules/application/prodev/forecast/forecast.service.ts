@@ -161,7 +161,7 @@ export const adjust = async (
         if (updated.count === 0) {
             const exists = await tx.prodevForecast.findFirst({ where: target, select: { id: true } });
             if (!exists) throw new NotFoundError("Forecast FG untuk bulan ini belum ada. Jalankan forecast lebih dulu.");
-            throw new ConflictError("Forecast sudah berubah. Muat ulang lalu coba lagi.");
+            throw new ConflictError("Forecast sudah berubah. Muat ulang lalu coba lagi.", "STALE_VERSION");
         }
         return readForecast(tx, projectionId);
     }, TX_OPTIONS);

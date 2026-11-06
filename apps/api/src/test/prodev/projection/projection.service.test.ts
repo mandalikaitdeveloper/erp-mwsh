@@ -356,7 +356,7 @@ describe("update", () => {
     await projectionService.update(created.id, { ...request(world), version: 1, horizon: 4 }, ACTOR);
 
     await expect(projectionService.update(created.id, { ...request(world), version: 1, horizon: 9 }, ACTOR))
-      .rejects.toMatchObject({ statusCode: 409 });
+      .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
 
     expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: created.id } })).horizon).toBe(4);
   });
@@ -398,7 +398,7 @@ describe("update", () => {
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-    expect(rejected?.reason).toMatchObject({ statusCode: 409 });
+    expect(rejected?.reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
     expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(2);
   });
 });
