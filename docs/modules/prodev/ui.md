@@ -55,6 +55,8 @@ Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BO
   Row adopted FG without a matching role: FG referensi = [select reference member, empty, required] | FG baru = "A10M-MAG · MAGNETISM" [read-only, badge Grup lama] | Ikut [on, disabled]
   Row of a saved member (edit): FG baru = its code [read-only] | Ikut [checkbox; off removes it; a created FG is soft deleted]
 + Tambah FG baru (Kode [input] | FG referensi [select])
+Count above the table: "n/20 FG" (adopted rows + new-FG rows that are on, BR25)
+New-FG rows start on in reference order while slots remain; the rest start off. At 20, an off row cannot be turned on, and "Tambah FG baru" is disabled, with "Maksimal 20 FG per Proyeksi."
 Validation: unique code per request; code taken → message on the row (409)
 Kembali | Lanjut @primary
 ```
