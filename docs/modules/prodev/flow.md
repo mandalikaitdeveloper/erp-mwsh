@@ -15,10 +15,10 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| → OPEN | Prodev | BR1, BR2, BR19 | creates `ForecastGroup`, members, and member BOMs (BR15); copies sales (BR3); activity log | planned |
-| OPEN → OPEN (edit) | Prodev | `version` matches; BR1, BR2, BR19 | saves member BOMs; copies sales again when a reference or the launch month changes (BR3); activity log | planned |
-| OPEN → deleted | Prodev | BR17 | deletes the Projection tree and its group; activity log | planned |
-| OPEN → FINISHED | Prodev lead | BR13 | members → `ACTIVE`; group shows in Forecast settings; Work Orders keep the Prodev source, labeled "Prodev (selesai)"; their reservation is released and their unallocated approved quantity counts as General supply (BR16); activity log | planned |
+| → OPEN | Prodev | BR1, BR2, BR19 | creates `ForecastGroup`, members, and member BOMs (BR15); copies sales (BR3); activity log | implemented |
+| OPEN → OPEN (edit) | Prodev | `version` matches; BR1, BR2, BR19 | saves member BOMs; copies sales again when a reference or the launch month changes (BR3); activity log | implemented |
+| OPEN → deleted | Prodev | BR17 | deletes the Projection tree and its group; activity log | implemented |
+| OPEN → FINISHED | Prodev lead | BR13 | members → `ACTIVE`; group shows in Forecast settings; Work Orders keep the Prodev source, labeled "Prodev (selesai)"; their reservation is released and their unallocated approved quantity counts as General supply (BR16); activity log | implemented |
 
 ## Main flow
 
@@ -95,15 +95,15 @@ own service.
 
 | Caller → callee | What | Rule | Status |
 |---|---|---|---|
-| forecast and prodev → `src/lib/planning` | `runForecastEngine`, lead-time factor, BOM conversion, `allocateStock`, `resolveRole`, `normalizeForecastGroupName` (moved, no behavior change) | A02, A08, BR1, BR4, BR5 | planned |
-| prodev → tables `fg_issuances`, `fg_recipes`, `fg_recipe_items`, `finish_good_forecast_params`, `forecast_groups` | sales copy; reference BOM read; member BOM write; member params; group writes | BR1–BR5, BR15 | planned |
-| forecast recipe writes and import → table `prodev_projection_members` | FG row lock, then refuse an `OPEN` member (409 or row error) | BR12, BR15, BR19 | planned |
-| forecast RM planning → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | reservation and finished supply, in the General Recommendation and the anchor coverage | BR8, BR16 | planned |
-| forecast RM Work Order paths | General-only lookup (`prodev_projection_id IS NULL`); approve by id and RM; no self-approval of a Prodev source | BR10, BR18, BR21 | planned |
-| purchase candidates and PO `prodev-sources` → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | bucket source; no correction on a Prodev bucket; self-approval guard in single and bulk approval; "Termasuk Prodev" line label | BR11, BR21 | planned |
-| inventory FG writers and import → table `prodev_projection_members` | FG row lock, then refuse a member change (409 or row error) | BR12, BR19 | planned |
-| forecast settings groups → table `prodev_projections` | hide and refuse a group of an `OPEN` Projection | BR12 | planned |
-| forecast FG run → table `prodev_sales_copies` | seed history after finish | BR14 | planned |
+| forecast and prodev → `src/lib/planning` | `runForecastEngine`, lead-time factor, BOM conversion, `allocateStock`, `resolveRole`, `normalizeForecastGroupName` (moved, no behavior change) | A02, A08, BR1, BR4, BR5 | implemented |
+| prodev → tables `fg_issuances`, `fg_recipes`, `fg_recipe_items`, `finish_good_forecast_params`, `forecast_groups` | sales copy; reference BOM read; member BOM write; member params; group writes | BR1–BR5, BR15 | implemented |
+| forecast recipe writes and import → table `prodev_projection_members` | FG row lock, then refuse an `OPEN` member (409 or row error) | BR12, BR15, BR19 | implemented |
+| forecast RM planning → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | reservation and finished supply, in the General Recommendation and the anchor coverage | BR8, BR16 | implemented |
+| forecast RM Work Order paths | General-only lookup (`prodev_projection_id IS NULL`); approve by id and RM; no self-approval of a Prodev source | BR10, BR18, BR21 | implemented |
+| purchase candidates and PO `prodev-sources` → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | bucket source; no correction on a Prodev bucket; self-approval guard in single and bulk approval; "Termasuk Prodev" line label | BR11, BR21 | implemented |
+| inventory FG writers and import → table `prodev_projection_members` | FG row lock, then refuse a member change (409 or row error) | BR12, BR19 | implemented |
+| forecast settings groups → table `prodev_projections` | hide and refuse a group of an `OPEN` Projection | BR12 | implemented |
+| forecast FG run → table `prodev_sales_copies` | seed history after finish | BR14 | implemented |
 
 ## Jobs
 

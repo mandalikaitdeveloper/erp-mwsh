@@ -61,13 +61,13 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `ProdevProjection` (`prodev_projections`) | One Projection of one new-FG group: reference group, launch month, horizon, status, version, finish audit | `forecast_group_id` unique; FK to `ForecastGroup` twice (Restrict); CHECK `horizon` 1–12, `launch_month` 1–12, `launch_year` 2000–2100 | `@@index([status, created_at])`, `@@index([reference_group_id])` | planned |
-| `ProdevProjectionMember` (`prodev_projection_members`) | New FG → reference FG, one row per member | `fg_id` unique (BR1); FK projection (Cascade), `fg_id` and `reference_fg_id` to `FinishGood` (Restrict) | `@@index([projection_id])`, `@@index([reference_fg_id])` | planned |
-| `ProdevSalesCopy` (`prodev_sales_copies`) | Monthly sales copied from the reference FG (BR3), later the seed history (BR14) | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id])` | planned |
-| `ProdevForecast` (`prodev_forecasts`) | Prodev FG forecast per month: model, base, final, safety, `version`, adjusted audit (BR4, BR22) | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id, year, month])` | planned |
-| `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | Prodev target per Projection and RM, with `version` (BR7, BR22) | `@@unique([projection_id, rm_id])`; FK projection (Cascade), RM (Cascade) | `@@index([rm_id])` | planned |
-| `ProdevWorkOrderBatch` (`prodev_work_order_batches`) | One Work Order upsert request: idempotency scope, key, `request_hash`, first result (S11) | `@@unique([idempotency_scope, idempotency_key])`; FK projection (Cascade) | `@@index([projection_id, created_at])` | planned |
-| `RMWorkOrder` (`rm_work_orders`), changed | New nullable `prodev_projection_id` (FK Restrict) = Work Order source (BR9) | Replace `@@unique([rm_id, month, year])` with two partial unique indexes: `(rm_id, month, year) WHERE prodev_projection_id IS NULL` and `(rm_id, month, year, prodev_projection_id) WHERE prodev_projection_id IS NOT NULL` | `@@index([prodev_projection_id])` | planned |
+| `ProdevProjection` (`prodev_projections`) | One Projection of one new-FG group: reference group, launch month, horizon, status, version, finish audit | `forecast_group_id` unique; FK to `ForecastGroup` twice (Restrict); CHECK `horizon` 1–12, `launch_month` 1–12, `launch_year` 2000–2100 | `@@index([status, created_at])`, `@@index([reference_group_id])` | implemented |
+| `ProdevProjectionMember` (`prodev_projection_members`) | New FG → reference FG, one row per member | `fg_id` unique (BR1); FK projection (Cascade), `fg_id` and `reference_fg_id` to `FinishGood` (Restrict) | `@@index([projection_id])`, `@@index([reference_fg_id])` | implemented |
+| `ProdevSalesCopy` (`prodev_sales_copies`) | Monthly sales copied from the reference FG (BR3), later the seed history (BR14) | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id])` | implemented |
+| `ProdevForecast` (`prodev_forecasts`) | Prodev FG forecast per month: model, base, final, safety, `version`, adjusted audit (BR4, BR22) | `@@unique([fg_id, year, month])`; FK member (Cascade) | `@@index([projection_id, year, month])` | implemented |
+| `ProdevRecommendationCorrection` (`prodev_recommendation_corrections`) | Prodev target per Projection and RM, with `version` (BR7, BR22) | `@@unique([projection_id, rm_id])`; FK projection (Cascade), RM (Cascade) | `@@index([rm_id])` | implemented |
+| `ProdevWorkOrderBatch` (`prodev_work_order_batches`) | One Work Order upsert request: idempotency scope, key, `request_hash`, first result (S11) | `@@unique([idempotency_scope, idempotency_key])`; FK projection (Cascade) | `@@index([projection_id, created_at])` | implemented |
+| `RMWorkOrder` (`rm_work_orders`), changed | New nullable `prodev_projection_id` (FK Restrict) = Work Order source (BR9) | Replace `@@unique([rm_id, month, year])` with two partial unique indexes: `(rm_id, month, year) WHERE prodev_projection_id IS NULL` and `(rm_id, month, year, prodev_projection_id) WHERE prodev_projection_id IS NOT NULL` | `@@index([prodev_projection_id])` | implemented |
 
 The partial indexes need raw SQL in the migration (`--create-only`). Prisma then has no
 `rm_id_month_year` key for `RMWorkOrder`. Every Work Order reader and writer by RM and period
@@ -77,7 +77,7 @@ The partial indexes need raw SQL in the migration (`--create-only`). Prisma then
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `ProdevProjectionStatus` | `PRODEV_PROJECTION_STATUS` in `packages/shared/src/enums.ts` | `OPEN`, `FINISHED` | planned |
+| `ProdevProjectionStatus` | `PRODEV_PROJECTION_STATUS` in `packages/shared/src/enums.ts` | `OPEN`, `FINISHED` | implemented |
 
 `bun run check:parity` fails when the two lists differ.
 

@@ -8,13 +8,13 @@ Endpoints: [api.md](api.md). Rules: [README.md](README.md#business-rules).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/prodev` (`app/(application)/prodev/index.tsx`) | Projection list | `prodev:read` | "Tambah Proyeksi" (`prodev:manage`) | planned |
-| `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit (opens the Projection modal; "Edit BOM" opens it at step 3), delete, run, adjust, corrections, save and discard draft Work Orders (`prodev:manage`); "Selesai Proyeksi" (`prodev:finish`) | planned |
-| PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source; rows keyed by `work_order_id`; no correction control on a Prodev bucket | existing | existing | planned |
-| Sidebar | New group "Prodev" after PPIC with the item "Proyeksi New Launching" (DS-L06, user decision 2026-11-05); hidden without `prodev:read`; menu search keywords "prodev", "r&d", "new launching", "proyeksi", "produk baru" | `prodev:read` | — | planned |
-| RBAC role editor (existing, `apps/web/src/features/rbac/`) | Scope "Prodev" with `prodev:read`, `prodev:manage`, `prodev:finish` (AC20) | existing | existing | planned |
-| Forecast RM Recommendation (existing, `apps/web/src/features/forecast/rm/`) | Column "Cadangan Prodev", shown only when a row has a value above 0 (BR8) | existing | existing | planned |
-| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation, read from `GET .../po/prodev-sources?po_item_slugs=`, one call per page of lines (BR11) | existing | existing | planned |
+| `/prodev` (`app/(application)/prodev/index.tsx`) | Projection list | `prodev:read` | "Tambah Proyeksi" (`prodev:manage`) | implemented |
+| `/prodev/$id` (`app/(application)/prodev/$id.tsx`) | Projection detail with tabs: Ringkasan, Penjualan, BOM, Forecast FG, Rekomendasi RM | `prodev:read` | edit (opens the Projection modal; "Edit BOM" opens it at step 3), delete, run, adjust, corrections, save and discard draft Work Orders (`prodev:manage`); "Selesai Proyeksi" (`prodev:finish`) | implemented |
+| PO Candidate panel (existing, `apps/web/src/features/purchase/po/candidates/`) | Bucket label per Work Order source; rows keyed by `work_order_id`; no correction control on a Prodev bucket | existing | existing | implemented |
+| Sidebar | New group "Prodev" after PPIC with the item "Proyeksi New Launching" (DS-L06, user decision 2026-11-05); hidden without `prodev:read`; menu search keywords "prodev", "r&d", "new launching", "proyeksi", "produk baru" | `prodev:read` | — | implemented |
+| RBAC role editor (existing, `apps/web/src/features/rbac/`) | Scope "Prodev" with `prodev:read`, `prodev:manage`, `prodev:finish` (AC20) | existing | existing | implemented |
+| Forecast RM Recommendation (existing, `apps/web/src/features/forecast/rm/`) | Column "Cadangan Prodev", shown only when a row has a value above 0 (BR8) | existing | existing | implemented |
+| PO detail and draft line (existing, `apps/web/src/features/purchase/po/`) | Note "Termasuk Prodev: <Projection>" on a line with a Prodev allocation, read from `GET .../po/prodev-sources?po_item_slugs=`, one call per page of lines (BR11) | existing | existing | implemented |
 
 ## Wireframes
 
@@ -105,12 +105,12 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Projection modal (4 steps) | step 1: group name, reference group; step 2: one row per reference member with its new FG (auto-filled) or skipped, plus added FG with a manual reference; step 3: BOM items per member (RM, quantity, "Hitung per ukuran"); step 4: launch month and year, horizon; `version` (edit) | 400 (member or reference not allowed) → message on the step that holds the FG; 409 → form message; 422 → field on its step, and the modal opens that step | planned |
-| Forecast adjust | member, month, year, final forecast, `version` | 409 → toast and reload; 422 → field | planned |
-| Recommendation corrections (bulk) | rows of RM, target quantity or clear, reason, `version` (at most 100) | 409 → toast and reload; 422 → row | planned |
-| Discard draft Work Orders | `ConfirmDialog`: "Draft WO yang dipilih akan dihapus."; rows of `work_order_id` and `expected_version` | 409 → toast and reload | planned |
-| Draft Work Orders (bulk) | Periode WO, rows of RM and quantity with `expected_work_order_id` and `expected_version`, one `idempotency_key` per dialog open | 409 → toast and reload; 422 → row | planned |
-| Finish confirm | `ConfirmDialog`: "FG akan berstatus ACTIVE dan masuk forecast reguler." | 409 → toast | planned |
+| Projection modal (4 steps) | step 1: group name, reference group; step 2: one row per reference member with its new FG (auto-filled) or skipped, plus added FG with a manual reference; step 3: BOM items per member (RM, quantity, "Hitung per ukuran"); step 4: launch month and year, horizon; `version` (edit) | 400 (member or reference not allowed) → message on the step that holds the FG; 409 → form message; 422 → field on its step, and the modal opens that step | implemented |
+| Forecast adjust | member, month, year, final forecast, `version` | 409 → toast and reload; 422 → field | implemented |
+| Recommendation corrections (bulk) | rows of RM, target quantity or clear, reason, `version` (at most 100) | 409 → toast and reload; 422 → row | implemented |
+| Discard draft Work Orders | `ConfirmDialog`: "Draft WO yang dipilih akan dihapus."; rows of `work_order_id` and `expected_version` | 409 → toast and reload | implemented |
+| Draft Work Orders (bulk) | Periode WO, rows of RM and quantity with `expected_work_order_id` and `expected_version`, one `idempotency_key` per dialog open | 409 → toast and reload; 422 → row | implemented |
+| Finish confirm | `ConfirmDialog`: "FG akan berstatus ACTIVE dan masuk forecast reguler." | 409 → toast | implemented |
 
 ## States
 
