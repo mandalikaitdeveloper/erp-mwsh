@@ -176,3 +176,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fan-out | – | orchestrator | d495e1df | worktrees `-be`, `-fe`; `bun install`; be `migrate deploy` ×2; api build in both | ready | Environment per track |
 | be group 1 | T3 | claude:sonnet (cap USD 25) | d495e1df → 6e4b5ad9 | forecast tests before/after; api gate; `typecheck:heap`; seed import | succeeded: 1221/1221 before and after, arch 23 pass | `/tmp/prodev-new-launching/run/be-g1.out` |
 | verify T3 | T3 | orchestrator | 6e4b5ad9 | no `modules/` import in `src/lib/planning`; `test src/test/forecast/recipe` | none; 154 pass | this row |
+| fe group 1 | T16–T18 | claude:sonnet (cap USD 25) | d495e1df → d2d9c7d0 | web gate; `test:ui` full; build; `check:parity` (not strict, N7) | succeeded: logic 2225 pass, UI 1403 pass, parity 0 error (2 expected orphan warnings); `permission-scopes.test.ts` green | `/tmp/prodev-new-launching/run/fe-g1.out` |
+| verify T16–T18 | T16–T18 | orchestrator | d2d9c7d0 | `test:logic src/test/rbac src/test/prodev`; read the service test | 160 pass; exact `apiFetch.mock.calls` assertions | this row |
