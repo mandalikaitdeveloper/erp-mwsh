@@ -16,3 +16,16 @@ export const formatPlanRange = (month: number, year: number, horizon: number): s
     const from = formatLaunchPeriod(month, year);
     return horizon <= 1 ? from : `${from} – ${formatLaunchPeriod(last.getMonth() + 1, last.getFullYear())}`;
 };
+
+export const PRODEV_DETAIL_TABS = [
+    { value: "ringkasan", label: "Ringkasan" },
+    { value: "penjualan", label: "Penjualan" },
+    { value: "bom", label: "BOM" },
+    { value: "forecast", label: "Forecast FG" },
+] as const;
+
+export type ProdevDetailTab = (typeof PRODEV_DETAIL_TABS)[number]["value"];
+
+/** The `tab` search param of the detail route. An unknown value gives the first tab. */
+export const parseDetailTab = (value: unknown): ProdevDetailTab =>
+    PRODEV_DETAIL_TABS.find((tab) => tab.value === value)?.value ?? "ringkasan";
