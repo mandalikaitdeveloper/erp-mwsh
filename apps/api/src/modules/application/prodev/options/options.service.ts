@@ -1,17 +1,22 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { normalizeForecastGroupName } from "../../../../lib/planning/settings.bootstrap.engine.js";
-import { REFERENCE_FG_WHERE, loadSalesHistoryMonths } from "../internal/prodev.fg.shared.js";
+import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
+import { abbreviationOf, suggestFgCode } from "../internal/prodev.code.utils.js";
+import {
+    REFERENCE_FG_WHERE, adoptableGroupsQuery, hasAdoptableMembers, loadSalesHistoryMonths,
+} from "../internal/prodev.fg.shared.js";
 import { currentPeriod, periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
-import { ROLE_CANDIDATE_SELECT, suggestRoles, type RoleCandidate } from "../internal/prodev.role.utils.js";
+import { ROLE_CANDIDATE_SELECT, suggestRoles } from "../internal/prodev.role.utils.js";
 import {
     MAX_PRODEV_BOM_ITEMS,
+    type QueryProdevAdoptableGroupDTO,
     type QueryProdevFgOptionDTO,
     type QueryProdevReferenceGroupDTO,
     type QueryProdevReferenceMemberDTO,
     type QueryProdevRmOptionDTO,
+    type ResponseListProdevAdoptableGroupDTO,
     type ResponseListProdevFgOptionDTO,
     type ResponseListProdevReferenceGroupDTO,
     type ResponseListProdevReferenceMemberDTO,
@@ -22,17 +27,8 @@ import {
 
 // A reference group is a handful of FG. The cap only bounds a bad data case (S22).
 const MAX_REFERENCE_ROWS = 100;
-const MAX_NAME_MATCHES = 200;
 
 const referenceFgWhere = REFERENCE_FG_WHERE;
-
-/** A candidate for a Projection: a live, non-Others FG with status NEW_LAUNCHING and no Projection yet (BR1). */
-const candidateFgWhere = {
-    status: "NEW_LAUNCHING",
-    deleted_at: null,
-    is_others: false,
-    prodev_member: null,
-} satisfies Prisma.FinishGoodWhereInput;
 
 const referenceGroupNotFound = () => new NotFoundError("Grup referensi tidak ditemukan");
 
@@ -62,6 +58,30 @@ export const listReferenceGroups = async (
     return {
         items: rows.map((row) => ({ id: row.id, name: row.name, member_count: row._count.members })),
         total, page, take, query,
+    };
+};
+
+type AdoptableGroupRow = { id: string; name: string; member_count: number; lowest_code: string };
+
+/** Lists the groups that a Projection can adopt (BR25), with the default code abbreviation. Two queries per page. */
+export const listAdoptableGroups = async (
+    query: QueryProdevAdoptableGroupDTO,
+): Promise<ResponseListProdevAdoptableGroupDTO> => {
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
+    const groups = adoptableGroupsQuery(query.search);
+    const [rows, counted] = await Promise.all([
+        prisma.$queryRaw<AdoptableGroupRow[]>`${groups} ORDER BY g.name ASC, g.id ASC LIMIT ${take} OFFSET ${skip}`,
+        prisma.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total FROM (${groups}) AS adoptable`,
+    ]);
+    return {
+        items: rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            member_count: row.member_count,
+            default_abbreviation: abbreviationOf(row.lowest_code),
+        })),
+        total: counted[0]?.total ?? 0, page, take, query,
     };
 };
 
@@ -111,91 +131,115 @@ export const listReferenceMembers = async (
     };
 };
 
-type CandidateFg = RoleCandidate & { code: string };
+type ReferenceMember = {
+    forecast_role: ResponseProdevFgOptionRowDTO["reference_role"];
+    fg: { slug: string; code: string; name: string; is_others: boolean };
+};
 
-const CANDIDATE_SELECT = ROLE_CANDIDATE_SELECT satisfies Prisma.FinishGoodSelect;
-
-const toFgOption = (fg: CandidateFg, role: ResponseProdevFgOptionRowDTO["reference_role"]) => ({
-    fg_slug: fg.slug,
-    fg_code: fg.code,
-    fg_name: fg.name,
-    suggested_role: role,
-});
-
-/**
- * Builds the step-2 rows (BR1): one row per reference member, filled with the FG of the same
- * normalized name and role. The lowest code fills the row; other matches become extra rows.
- * An FG fills one row only.
- */
-const buildStepTwoRows = async (groupName: string, referenceGroupId: string): Promise<ResponseProdevFgOptionRowDTO[]> => {
+const loadReferenceMembers = async (referenceGroupId: string): Promise<ReferenceMember[]> => {
     await assertReferenceGroup(referenceGroupId);
-    const key = normalizeForecastGroupName(groupName);
-    const [references, nameMatches] = await Promise.all([
-        prisma.finishGoodForecastParam.findMany({
-            where: { forecast_group_id: referenceGroupId, fg: referenceFgWhere },
-            orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
-            take: MAX_REFERENCE_ROWS + 1,
-            select: { forecast_role: true, fg: { select: { slug: true, code: true, name: true } } },
-        }),
-        prisma.finishGood.findMany({
-            where: { ...candidateFgWhere, name: { contains: key, mode: "insensitive" } },
-            orderBy: [{ code: "asc" }, { id: "asc" }],
-            take: MAX_NAME_MATCHES + 1,
-            select: CANDIDATE_SELECT,
-        }),
-    ]);
+    const references = await prisma.finishGoodForecastParam.findMany({
+        where: { forecast_group_id: referenceGroupId, fg: referenceFgWhere },
+        orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+        take: MAX_REFERENCE_ROWS + 1,
+        select: { forecast_role: true, fg: { select: { slug: true, code: true, name: true, is_others: true } } },
+    });
     // One row more than the limit proves the limit is passed: a silent cut would hide members (S22).
     if (references.length > MAX_REFERENCE_ROWS) throw new BadRequestError(`Grup referensi punya lebih dari ${MAX_REFERENCE_ROWS} anggota`);
-    if (nameMatches.length > MAX_NAME_MATCHES) throw new BadRequestError(`Lebih dari ${MAX_NAME_MATCHES} FG cocok dengan nama grup`);
-    const candidates = nameMatches.filter((fg) => normalizeForecastGroupName(fg.name) === key);
-    const roles = suggestRoles(candidates);
-    const used = new Set<string>();
+    return references;
+};
 
-    return references.flatMap((reference): ResponseProdevFgOptionRowDTO[] => {
+const ADOPTED_FG_SELECT = {
+    ...ROLE_CANDIDATE_SELECT, status: true, deleted_at: true, is_others: true,
+} satisfies Prisma.FinishGoodSelect;
+
+type AdoptedFg = Prisma.FinishGoodGetPayload<{ select: typeof ADOPTED_FG_SELECT }>;
+
+/** Loads the group to adopt and checks BR25. 404 unknown group, 409 a Projection uses it, 400 not eligible. */
+const loadAdoptedGroup = async (groupId: string): Promise<AdoptedFg[]> => {
+    const group = await prisma.forecastGroup.findUnique({
+        where: { id: groupId },
+        select: {
+            prodev_projection: { select: { id: true } },
+            members: {
+                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                // One row more than the limit proves the limit is passed (S22).
+                take: MAX_PRODEV_MEMBERS + 1,
+                select: { fg: { select: ADOPTED_FG_SELECT } },
+            },
+        },
+    });
+    if (!group) throw new NotFoundError("Grup yang dipakai tidak ditemukan");
+    if (group.prodev_projection) throw new ConflictError("Grup sudah dipakai Proyeksi lain");
+    const fgs = group.members.map((member) => member.fg);
+    if (!hasAdoptableMembers(fgs)) {
+        throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching`);
+    }
+    return fgs;
+};
+
+const matches = (row: ResponseProdevFgOptionRowDTO, search: string): boolean => {
+    const needle = search.toLowerCase();
+    return [row.reference_fg_code, row.reference_fg_name, row.suggested_code, row.fg?.fg_code, row.fg?.fg_name]
+        .some((text) => text != null && text.toLowerCase().includes(needle));
+};
+
+/**
+ * Builds the step-2 rows (BR1): one row per reference member, in code order. A reference member that
+ * is Others or has no role offers no new FG. With an adopted group, its FG fill the rows of their
+ * role (`resolveRole`), lowest code first; another FG of the role gets an extra row with that
+ * reference FG; an FG whose role no reference member has comes last, with no reference.
+ */
+const buildStepTwoRows = (
+    references: ReferenceMember[],
+    adopted: AdoptedFg[],
+    abbreviation: string,
+): ResponseProdevFgOptionRowDTO[] => {
+    const roles = suggestRoles(adopted);
+    const used = new Set<string>();
+    const toOption = (fg: AdoptedFg) => ({
+        fg_slug: fg.slug, fg_code: fg.code, fg_name: fg.name, suggested_role: roles.get(fg.slug) ?? null,
+    });
+
+    const referenceRows = references.flatMap((reference): ResponseProdevFgOptionRowDTO[] => {
         const role = reference.forecast_role;
-        const matches = role === null
-            ? []
-            : candidates.filter((fg) => !used.has(fg.slug) && roles.get(fg.slug) === role);
-        matches.forEach((fg) => used.add(fg.slug));
+        if (role === null || reference.fg.is_others) return [];
         const base = {
             reference_fg_slug: reference.fg.slug,
             reference_fg_code: reference.fg.code,
             reference_fg_name: reference.fg.name,
             reference_role: role,
         };
-        if (matches.length === 0) return [{ ...base, fg: null, is_extra: false }];
-        return matches.map((fg, index) => ({ ...base, fg: toFgOption(fg, role), is_extra: index > 0 }));
+        const filling = adopted.filter((fg) => !used.has(fg.slug) && roles.get(fg.slug) === role);
+        filling.forEach((fg) => used.add(fg.slug));
+        if (filling.length === 0) {
+            return [{ kind: "NEW_FG", ...base, fg: null, suggested_code: suggestFgCode(reference.fg.code, abbreviation), is_extra: false }];
+        }
+        return filling.map((fg, index) => ({
+            kind: "ADOPTED", ...base, suggested_code: null, fg: toOption(fg), is_extra: index > 0,
+        }));
     });
+    const unmatchedRows = adopted
+        .filter((fg) => !used.has(fg.slug))
+        .map((fg): ResponseProdevFgOptionRowDTO => ({
+            kind: "ADOPTED",
+            reference_fg_slug: null, reference_fg_code: null, reference_fg_name: null, reference_role: null,
+            suggested_code: null, fg: toOption(fg), is_extra: false,
+        }));
+    return [...referenceRows, ...unmatchedRows];
 };
 
-/** Lists NEW_LAUNCHING FG without a Projection. With a group name and a reference group it adds the step-2 rows. */
+/** Lists the step-2 rows (BR1) of a reference group, for a new group or an adopted one. Paged in memory: the rows are few and bounded. */
 export const listFgOptions = async (query: QueryProdevFgOptionDTO): Promise<ResponseListProdevFgOptionDTO> => {
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
-    const where: Prisma.FinishGoodWhereInput = {
-        ...candidateFgWhere,
-        ...(query.search ? {
-            OR: [
-                { code: { contains: query.search, mode: "insensitive" } },
-                { name: { contains: query.search, mode: "insensitive" } },
-            ],
-        } : {}),
-    };
-    const [fgs, total] = await Promise.all([
-        prisma.finishGood.findMany({
-            where, skip, take,
-            orderBy: [{ code: "asc" }, { id: "asc" }],
-            select: CANDIDATE_SELECT,
-        }),
-        prisma.finishGood.count({ where }),
+    const [references, adopted] = await Promise.all([
+        loadReferenceMembers(query.reference_group_id),
+        query.adopt_group_id ? loadAdoptedGroup(query.adopt_group_id) : Promise.resolve<AdoptedFg[]>([]),
     ]);
-    // The role hint on the page uses the page's own FG as group mates. The rows below use every match.
-    const roles = suggestRoles(fgs);
-    const items = fgs.map((fg) => toFgOption(fg, roles.get(fg.slug) ?? null));
-    const rows = query.group_name !== undefined && query.reference_group_id !== undefined
-        ? await buildStepTwoRows(query.group_name, query.reference_group_id)
-        : undefined;
-    return { items, total, page, take, query, ...(rows ? { rows } : {}) };
+    const rows = buildStepTwoRows(references, adopted, query.abbreviation);
+    const found = query.search ? rows.filter((row) => matches(row, query.search ?? "")) : rows;
+    return { items: found.slice(skip, skip + take), total: found.length, page, take, query };
 };
 
 /** Returns the BOM of one reference FG. Throws BadRequestError over 200 lines and NotFoundError for an FG that cannot be a reference. */

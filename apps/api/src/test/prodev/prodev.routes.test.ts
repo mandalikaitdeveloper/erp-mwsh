@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ResponseProdevFinishSchema } from "@erp/shared/prodev/finish.schema";
 import { ResponseProdevForecastSchema, ResponseProdevRunSchema } from "@erp/shared/prodev/forecast.schema";
 import {
+  ResponseListProdevAdoptableGroupSchema,
   ResponseListProdevFgOptionSchema,
   ResponseListProdevReferenceGroupSchema,
   ResponseListProdevReferenceMemberSchema,
@@ -132,6 +133,7 @@ const ROUTES: Array<[string, string, Exclude<Key, "none">]> = [
   ["DELETE", `/projections/${ID}/work-orders`, "manage"],
   ["POST", `/projections/${ID}/finish`, "finish"],
   ["GET", "/fg-options", "manage"],
+  ["GET", "/adoptable-groups", "manage"],
   ["GET", "/reference-groups", "manage"],
   ["GET", `/reference-groups/${ID}/members`, "manage"],
   ["GET", "/reference-fg/some-fg/bom", "manage"],
@@ -197,7 +199,8 @@ describe("lookups with prodev:manage", () => {
     await prisma.fGRecipe.create({ data: { fg_id: world.reference.id, updated_by: ACTOR, items: { create: [{ rm_id: world.rm.id, quantity: 1 }] } } });
 
     const cases = [
-      [`/fg-options?group_name=${encodeURIComponent(`${PRDV} Rt Create`)}&reference_group_id=${world.referenceGroup.id}`, ResponseListProdevFgOptionSchema],
+      [`/fg-options?reference_group_id=${world.referenceGroup.id}&abbreviation=MGB`, ResponseListProdevFgOptionSchema],
+      ["/adoptable-groups?search=Rt", ResponseListProdevAdoptableGroupSchema],
       ["/reference-groups?search=Create%20Ref", ResponseListProdevReferenceGroupSchema],
       [`/reference-groups/${world.referenceGroup.id}/members`, ResponseListProdevReferenceMemberSchema],
       [`/reference-fg/${world.reference.slug}/bom`, ResponseProdevReferenceBomSchema],
@@ -211,6 +214,31 @@ describe("lookups with prodev:manage", () => {
     expect((await call("GET", `/reference-groups/${UNKNOWN_ID}/members`, { token: manage })).status).toBe(404);
     expect((await call("GET", "/reference-fg/prdv-missing/bom", { token: manage })).status).toBe(404);
     expect((await call("GET", "/rm-options?take=101", { token: manage })).status).toBe(422);
+  });
+
+  test("adoptable-groups lists an eligible group and returns 422 on a bad query", async () => {
+    const group = await createGroup(`${PRDV} Rt Adopt`);
+    await createFg({ code: `RTA-MAG-${PRDV}`, name: `${PRDV} Rt Adopt`, group_id: group.id, role: "SINGLE" });
+
+    const res = await call("GET", "/adoptable-groups?search=Rt%20Adopt", { token: tokens.manage });
+
+    expect(res.status).toBe(200);
+    const body = ResponseListProdevAdoptableGroupSchema.parse(await data(res));
+    expect(body.items).toEqual([{ id: group.id, name: `${PRDV} Rt Adopt`, member_count: 1, default_abbreviation: `MAG-${PRDV}` }]);
+    for (const bad of ["?take=101", "?page=0", `?search=${"x".repeat(101)}`]) {
+      expect((await call("GET", `/adoptable-groups${bad}`, { token: tokens.manage })).status).toBe(422);
+    }
+  });
+
+  test("fg-options returns 422 without the abbreviation or with a bad id, and 404 for an unknown group", async () => {
+    const world = await createWorld();
+
+    const missing = await call("GET", `/fg-options?reference_group_id=${world.referenceGroup.id}`, { token: tokens.manage });
+    const badId = await call("GET", "/fg-options?reference_group_id=nope&abbreviation=MGB", { token: tokens.manage });
+    const unknown = await call("GET", `/fg-options?reference_group_id=${UNKNOWN_ID}&abbreviation=MGB`, { token: tokens.manage });
+    const adopt = await call("GET", `/fg-options?reference_group_id=${world.referenceGroup.id}&abbreviation=MGB&adopt_group_id=${UNKNOWN_ID}`, { token: tokens.manage });
+
+    expect([missing.status, badId.status, unknown.status, adopt.status]).toEqual([422, 422, 404, 404]);
   });
 });
 
