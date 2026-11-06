@@ -59,3 +59,24 @@ No mutating endpoint is in scope. All seven questions are n/a.
 ## Re-review (fix: General Work Orders only)
 
 Re-review: diff of the fix commit on `fetchWorkOrderPoGapMap` and its test. The query gains one predicate, `wo.prodev_projection_id IS NULL`, a constant in the tagged template. No new input, route, parameter, or response field. The gap field now excludes Prodev Work Orders, so it exposes less data than before. Authorization (`forecast:rm:read`), SQL (D04, D09: still one batched `Prisma.sql` query, no `await` in a loop), and the OWASP coverage lines above are unchanged. The new test proves a Prodev Work Order with a differing PO quantity gives no entry in the list read and the single-RM read. The test cleanup calls `cleanupProdev()` before the RM delete. New findings: none. Status: PASS.
+
+## T6 (PO draft without a destination warehouse at the route)
+
+Skill: backend-security-review, on the T6 diff (`po.route.ts`, `po.routes.test.ts`).
+Findings: none.
+Remediation: none needed.
+Re-review: not needed.
+
+Change: `destination_warehouse_slug` leaves the `.required(...)` list of `createDraftSchema` and `replaceDraftSchema`. The shared schema (`packages/shared/src/purchase/po/po.schema.ts`) already marks it optional since hotfix 9cec12c0 (user decision 2026-11-04, confirmed 2026-11-06).
+
+Checked, no issue:
+- Authorization (S01): `requirePerm` and `requireAnyPerm` on the POST and PUT routes are unchanged. The existing 401 and 403 route cases still pass.
+- Input (H02, H03): when the field is present, it keeps the shared schema bounds (trimmed string with a max length). Only the presence rule changed. The route still rejects unknown shapes, a missing `supplier_slug`, `po_date`, `items`, and `expected_version`.
+- Warehouse refusals: the service still refuses a warehouse in trash and a warehouse without a destination kind (`po.destination-warehouse.test.ts`, `po.completeness-gate.test.ts` pass).
+- Integrity: the hotfix of 2026-11-04 already made an unset warehouse optional through submit and approve (user decision, "temporarily optional" in `po.completeness-gate.test.ts`). T6 adds no new path; it only aligns the route with the service and the shared schema.
+- Test change: the old test "create draft rejects a missing destination warehouse at the request boundary" asserted the bug (400). It is removed. The new tests POST create (201) and PUT replace (200) without the field.
+- SQL, data exposure, secrets, jobs, tenant scope: no change.
+
+Coverage (owasp.md): A01, API1, API5, API7: not found (permissions unchanged). A05 Injection: n/a (no query change). A06 Insecure design and API6: not found (route now equals the hotfix rule; business decision, not a new path). A08 Data integrity: not found. All other lines: n/a (no change). Idempotency, race conditions, N+1: n/a (validation only).
+
+Status: PASS
