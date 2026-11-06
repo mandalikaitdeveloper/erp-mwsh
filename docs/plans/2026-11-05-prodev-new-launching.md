@@ -128,7 +128,7 @@ every importer of the moved files, tests included.
 - GitHub tracking: yes
 - Team mode: solo
 - Contract SHA: `ded8bc77` (T2; merged into `feature/prodev-new-launching` at `d495e1df`)
-- Second contract SHA (T15, N9): `PENDING`
+- Second contract SHA (T15, N9): `7a7f6070` (cherry-picked into fe as `372006dc`)
 - Fork SHA (track worktrees start here): `d495e1df` (the contract merge, so the tracks also carry the latest plan and lessons)
 - Base commit: `34488a4c` (main at branch creation); main `4d3bb092` merged at `da96d682` on 2026-11-06 (lesson ids renumbered to L082–L084)
 - Environment per track:
@@ -192,4 +192,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | decision | – | user | – | anchor-group finding | accepted risk (user 2026-11-06): a Projection reference FG is never a tester FG; PPIC adds tester paper later; a Prodev BOM line with an anchor member RM would show the group invalid; no code | this row |
 | fe continuation | FD04, F3, F4, FU07 | claude:sonnet (cap USD 25) | 53ce7af9 → a9080545 | web gate; `test:ui` full 1503; build; parity; `check:security` | succeeded: evidence `Status: PASS`; skill re-check fixed 2 violations; fe track settled | `/tmp/prodev-new-launching/run/fe-cont.out` |
 | fe fix | F4 rest | claude:sonnet (cap USD 10) | a9080545 → 34f12e48 | `test:ui`/`test:logic src/test/prodev`; web gate; `check:security` | succeeded: 87 + 107 pass, gate 2311, PASS | `/tmp/prodev-new-launching/run/fe-fix1.out` |
-| review-CODE-fe-r1 | – | codex:gpt-6-luna high | 34f12e48 | 4 slices (1a 29, 1b 20, 2 19, 3 22 files), `codex exec -s read-only` | running | `/tmp/prodev-new-launching/code-fe-s*.out` |
+| review-CODE-fe-r1 | – | codex:gpt-6-luna high | 34f12e48 | 4 slices (1a 29, 1b 20, 2 19, 3 22 files), `codex exec -s read-only` | REVISE: 3 high + 1 medium + 1 low (s1b approved) | `docs/reviews/2026-11-06-prodev-new-launching-code-fe-r1.md` |
+| second contract | T15 | orchestrator | 7a7f6070 → fe 372006dc | `git cherry-pick 7a7f6070` into fe; `apps/web typecheck:heap` | clean (flow §6.2, N9) | Second contract SHA |
+| be group 5 | T13–T15 + security checkpoint | claude:sonnet (cap USD 25) | 438829fa → 2e0ff9fd | recipe 160, inventory/fg 459, purchase/po 710, prodev tests; gates; `check:security` | checkpoint: 5 findings (SEC-01, SEC-02 medium; 3 low); evidence wrote PASS with findings open | `/tmp/prodev-new-launching/run/be-g5.out` |
+| be security dispositions | – | orchestrator + user | 2e0ff9fd | review of SEC-01–05 | SEC-01 reject (user 2026-11-06: `prodev:manage` reads the reference BOM; README SOP); SEC-02 reject (FG params are master data with their own key; BR4 reads the latest); SEC-03 reject (BR11); SEC-04 accept as is (reason in `warnings`); SEC-05 accept (membership check in the Recipe import preview) | be continuation spec |
