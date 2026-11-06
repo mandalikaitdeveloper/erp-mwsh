@@ -96,21 +96,33 @@ async function seed() {
   return { rm, second, projection, member: members[0]! };
 }
 
-/** A create body over fresh fixtures, for POST /projections. */
-async function createWorld(options: { memberStatus?: "ACTIVE" } = {}) {
+const NEW_CODE = fgCode("RTCNEW");
+
+/**
+ * Create bodies over fresh fixtures, for POST /projections. `body` makes a new group with one new FG;
+ * `adoptBody` adopts a NEW_LAUNCHING group of one fixture FG.
+ */
+async function createWorld(options: { adoptedStatus?: "ACTIVE" } = {}) {
   const referenceGroup = await createGroup(`${PRDV} Rt Create Ref`);
   const reference = await createFg({ code: fgCode("RTCREF"), name: "PRDV RTC REF", status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
-  const fg = await createFg({ code: fgCode("RTC"), name: "PRDV RTC", ...(options.memberStatus ? { status: options.memberStatus } : {}) });
+  const adoptedGroup = await createGroup(`${PRDV} Rt Adopt Group`);
+  const fg = await createFg({
+    code: fgCode("RTC"), name: "PRDV RTC", group_id: adoptedGroup.id, role: "SINGLE", ...(options.adoptedStatus ? { status: options.adoptedStatus } : {}),
+  });
   const rm = await createRm("rtc");
+  const bom = [{ rm_slug: rm.slug, quantity: 1 }];
+  const common = { reference_group_id: referenceGroup.id, launch_month: LAUNCH.month, launch_year: LAUNCH.year, horizon: 3 };
   const body = {
-    group_name: `${PRDV} Rt Create`,
-    reference_group_id: referenceGroup.id,
-    launch_month: LAUNCH.month,
-    launch_year: LAUNCH.year,
-    horizon: 3,
-    members: [{ fg_slug: fg.slug, reference_fg_slug: reference.slug, bom: [{ rm_slug: rm.slug, quantity: 1 }] }],
+    group: { mode: "NEW" as const, name: `${PRDV} Rt Create`, abbreviation: "RTC", gender: "UNISEX" as const },
+    ...common,
+    members: [{ code: NEW_CODE, reference_fg_slug: reference.slug, bom }],
   };
-  return { body, fg, reference, rm, referenceGroup };
+  const adoptBody = {
+    group: { mode: "ADOPT" as const, group_id: adoptedGroup.id },
+    ...common,
+    members: [{ fg_slug: fg.slug, reference_fg_slug: reference.slug, bom }],
+  };
+  return { body, adoptBody, fg, reference, rm, referenceGroup, adoptedGroup };
 }
 
 // ── Request matrix (401 and 403 per key, AC10) ───────────────────────────────
@@ -252,9 +264,14 @@ describe("projection writes with prodev:manage", () => {
     const created = await expectLogged(() => call("POST", "/projections", { token: manage, body: world.body }), 201);
     const projection = ResponseProdevProjectionSchema.parse(await data(created));
     expect(projection.created_by).toBe(EMAILS.manage);
+    // The saved member is sent by slug on edit; a code would add one more new FG.
+    const editBody = {
+      ...world.body,
+      members: projection.members!.map((member) => ({ fg_slug: member.fg_slug, reference_fg_slug: world.reference.slug, bom: world.body.members[0]!.bom })),
+    };
 
     const updated = await expectLogged(
-      () => call("PUT", `/projections/${projection.id}`, { token: manage, body: { ...world.body, horizon: 4, version: projection.version } }),
+      () => call("PUT", `/projections/${projection.id}`, { token: manage, body: { ...editBody, horizon: 4, version: projection.version } }),
       200,
     );
     const afterUpdate = ResponseProdevProjectionSchema.parse(await data(updated));
@@ -265,33 +282,92 @@ describe("projection writes with prodev:manage", () => {
     expect(await prisma.prodevProjection.count({ where: { id: projection.id } })).toBe(0);
   });
 
-  test("AB1, AC2: a member that is not NEW_LAUNCHING returns 400 and writes nothing", async () => {
-    const world = await createWorld({ memberStatus: "ACTIVE" });
+  test("AB1, AC2: an adopted group with an ACTIVE FG returns 400 and writes nothing", async () => {
+    const world = await createWorld({ adoptedStatus: "ACTIVE" });
 
-    const res = await call("POST", "/projections", { token: tokens.manage, body: world.body });
+    const res = await call("POST", "/projections", { token: tokens.manage, body: world.adoptBody });
 
     expect(res.status).toBe(400);
     expect((await error(res)).code).toBe("BAD_REQUEST");
     expect(await prisma.prodevProjection.count()).toBe(0);
   });
 
-  test("AB5: a client-sent number or unknown field returns 422 (strict) and writes nothing", async () => {
+  test("AC27: an actor with prodev:manage and no inventory:fg key creates new FG with 201, and the log names the FG codes (S02)", async () => {
+    const world = await createWorld();
+
+    const res = await call("POST", "/projections", { token: tokens.manage, body: world.body });
+
+    expect(res.status).toBe(201);
+    const projection = ResponseProdevProjectionSchema.parse(await data(res));
+    expect(projection.members?.map((member) => [member.fg_code, member.fg_created])).toEqual([[NEW_CODE, true]]);
+    const log = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "CREATE" } });
+    expect(log.description).toContain(NEW_CODE);
+  });
+
+  test("AC24: adoption returns 201 with the adopted group id and flag", async () => {
+    const world = await createWorld();
+
+    const res = await call("POST", "/projections", { token: tokens.manage, body: world.adoptBody });
+
+    expect(res.status).toBe(201);
+    expect(ResponseProdevProjectionSchema.parse(await data(res))).toMatchObject({ group_id: world.adoptedGroup.id, group_adopted: true });
+  });
+
+  test("AC23: a taken code returns 400 VALIDATION_ERROR with the row path and writes nothing", async () => {
+    const world = await createWorld();
+    await createFg({ code: NEW_CODE, name: "PRDV TAKEN", deleted: true });
+
+    const res = await call("POST", "/projections", { token: tokens.manage, body: world.body });
+
+    expect(res.status).toBe(400);
+    const failure = (await res.json()) as { code: string; details: Array<{ path: unknown[] }> };
+    expect(failure.code).toBe("VALIDATION_ERROR");
+    expect(failure.details.map((detail) => detail.path)).toEqual([["members", 0, "code"]]);
+    expect(await prisma.prodevProjection.count()).toBe(0);
+  });
+
+  test("AB5, AB15: a client-sent number or FG attribute returns 422 (strict) and writes nothing", async () => {
     const world = await createWorld();
     const manage = tokens.manage;
 
     for (const extra of [{ stock: 5 }, { open_po: 5 }, { recommendation: 5 }]) {
       expect((await call("POST", "/projections", { token: manage, body: { ...world.body, ...extra } })).status).toBe(422);
     }
-    const member = { ...world.body.members[0]!, role: "VIAL" };
-    expect((await call("POST", "/projections", { token: manage, body: { ...world.body, members: [member] } })).status).toBe(422);
+    for (const extra of [{ role: "VIAL" }, { status: "ACTIVE" }, { is_others: true }, { size: 100 }, { name: "X" }, { z_value: 2 }, { fg_created: true }]) {
+      const member = { ...world.body.members[0]!, ...extra };
+      expect((await call("POST", "/projections", { token: manage, body: { ...world.body, members: [member] } })).status).toBe(422);
+    }
+    const group = { ...world.body.group, status: "ACTIVE" };
+    expect((await call("POST", "/projections", { token: manage, body: { ...world.body, group } })).status).toBe(422);
+    expect(await prisma.prodevProjection.count()).toBe(0);
+    expect(await prisma.finishGood.count({ where: { code: NEW_CODE } })).toBe(0);
+  });
+
+  test("AC31: a body with 21 members returns 422", async () => {
+    const world = await createWorld();
+    const members = Array.from({ length: 21 }, (_, index) => ({ ...world.body.members[0]!, code: fgCode(`RTCMANY${index}`) }));
+
+    const res = await call("POST", "/projections", { token: tokens.manage, body: { ...world.body, members } });
+
+    expect(res.status).toBe(422);
+  });
+
+  test("BR24: two equal codes in one body return 422 and write nothing", async () => {
+    const world = await createWorld();
+    const members = [world.body.members[0]!, world.body.members[0]!];
+
+    const res = await call("POST", "/projections", { token: tokens.manage, body: { ...world.body, members } });
+
+    expect(res.status).toBe(422);
     expect(await prisma.prodevProjection.count()).toBe(0);
   });
 
   test("AB6: a stale version returns 409 STALE_VERSION", async () => {
     const world = await createWorld();
     const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: tokens.manage, body: world.body })));
+    const members = created.members!.map((member) => ({ fg_slug: member.fg_slug, reference_fg_slug: world.reference.slug, bom: world.body.members[0]!.bom }));
 
-    const res = await call("PUT", `/projections/${created.id}`, { token: tokens.manage, body: { ...world.body, version: 9 } });
+    const res = await call("PUT", `/projections/${created.id}`, { token: tokens.manage, body: { ...world.body, members, version: 9 } });
 
     expect(res.status).toBe(409);
     expect((await error(res)).code).toBe("STALE_VERSION");

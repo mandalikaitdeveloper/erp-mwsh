@@ -9,12 +9,20 @@ import type {
     QueryProdevProjectionDTO,
     RequestProdevProjectionDTO,
     RequestUpdateProdevProjectionDTO,
+    ResponseProdevProjectionDTO,
 } from "./projection.schema.js";
 import * as projectionService from "./projection.service.js";
 
 type ProdevContext = Context<{ Variables: { user: RequestUser } }>;
 
 const actorEmail = (c: ProdevContext): string => c.get("user").email;
+
+/** The log line of a create. It names the FG that Prodev created before the group, so a long list cuts the tail first (S02). */
+const createNote = (projection: ResponseProdevProjectionDTO): string => {
+    const codes = (projection.members ?? []).filter((member) => member.fg_created).map((member) => member.fg_code);
+    const created = codes.length > 0 ? `; created FG: ${codes.join(", ")}` : "";
+    return `Created Prodev Projection ${projection.id}${created}; group ${projection.group_name} with ${projection.member_count} members`;
+};
 
 export const listHandler = async (c: ProdevContext) =>
     sendSuccess(c, await projectionService.list(getValidated<QueryProdevProjectionDTO>(c, "query")), 200);
@@ -37,7 +45,7 @@ export const bomHandler = async (c: ProdevContext) => {
 export const createHandler = async (c: ProdevContext) => {
     const body = getValidated<RequestProdevProjectionDTO>(c, "json");
     const result = await projectionService.create(body, actorEmail(c));
-    await logActivity(c, "CREATE", `Created Prodev Projection ${result.group_name} (${result.id}) with ${result.member_count} members`);
+    await logActivity(c, "CREATE", createNote(result));
     return sendSuccess(c, result, 201);
 };
 
