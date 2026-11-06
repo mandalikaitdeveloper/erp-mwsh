@@ -118,3 +118,12 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:sonnet | 8b6d2810 → 029170dd | `cd packages/shared && bun test src/forecast/rm/rm-forecast.schema.test.ts`; shared gate; api gate; check:parity | 1 (RED) → 0; 0; 0; 0 | RED: field stripped (`undefined`); GREEN 27 pass. Worker web typecheck exit 2 (32 errors in ../api/src) was L024 (no dist); coordinator: after `apps/api build` in the fe worktree, web typecheck 0. no lesson (L024 covers it) |
+| task | T2 | claude:sonnet | 029170dd → 49ab1bef | `bun run --cwd apps/api test src/test/forecast/rm/`; api gate; api build + web typecheck; check:parity | baseline 1 → 0; RED 1 (4 fail) → 0; 0; 0; 0 | Baseline failed `TableDoesNotExist`: `test:setup` migrates only `flamboyan_test` → L091; GREEN 505 pass. Worker did not read backend-database/SKILL.md in full (deviation, reported) |
+| security | be | claude:sonnet | 49ab1bef → 73c20c5c | backend-security-review on `029170dd..49ab1bef` | 0 | `docs/reviews/2026-11-06-po-wo-qty-gap-be-security.md`, Status: PASS, L1 low accepted |
+| task | T3 | claude:sonnet | 029170dd → b9a99ecf | `test:logic src/test/purchase/po/form/po-form-wo-cut.test.ts src/test/purchase/po` | 1 (RED, 5 of 6) → 0 | GREEN 362 tests; cut in integer cents, newest WO first |
+| task | T4 | claude:sonnet | b9a99ecf → c1045573 | `test:logic src/test/forecast/rm/work-order-po-gap.test.ts`; `test:ui .../recommendation-columns.test.tsx` | 1 (RED) → 0; 1 (RED, cell reverted) → 0 | 3 logic, 19 UI tests; web gate 0 (2187); test:ui forecast/rm 145, purchase/po 365 |
+| security | fe | claude:sonnet | c1045573 → 1993d795 | frontend-security-review on `029170dd..c1045573` | 0 | `docs/reviews/2026-11-06-po-wo-qty-gap-fe-security.md`, Status: PASS, no findings |
+| merge | main | claude:opus-5.5 | 73c20c5c → 98e286a0 | `git merge --no-ff origin/main` (prodev PR #216); migrate deploy on worktree dev and test DBs | 0 | One conflict in `rm-forecast.read.shared.test.ts`: raw query count 7 + 7 → 8 (Prodev supply + WO gap) |
+| merge | fe | claude:opus-5.5 | 98e286a0 → 886c39e9 | `git merge --no-ff feature/po-wo-qty-gap-fe` | 0 | No conflict |
+| verify | merged | claude:opus-5.5 | 886c39e9 | `bun run --cwd apps/api test src/test/forecast/rm/`; api build; web gate; `test:ui src/test/forecast/rm src/test/purchase/po`; `bun run check:security` | 0; 0; 0; 0; 0 | 537 pass; 2326 tests; 538 tests; security-quality PASS (21 files, 2 scopes) |
