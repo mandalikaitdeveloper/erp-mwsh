@@ -265,9 +265,12 @@ const prepareMembers = async (
     const referenceSlugs = [...new Set(data.members.map((member) => member.reference_fg_slug))];
     const references = await tx.finishGood.findMany({
         where: { ...REFERENCE_FG_WHERE, slug: { in: referenceSlugs } },
-        select: { id: true, slug: true },
+        select: { id: true, slug: true, forecast_param: { select: { forecast_group_id: true } } },
     });
-    const referenceIdBySlug = new Map(references.map((fg) => [fg.slug, fg.id]));
+    // Every reference FG must be a member of the reference group (BR2).
+    const referenceIdBySlug = new Map(
+        references.filter((fg) => fg.forecast_param?.forecast_group_id === data.reference_group_id).map((fg) => [fg.slug, fg.id]),
+    );
     for (const slug of referenceSlugs) {
         if (!referenceIdBySlug.has(slug)) throw new BadRequestError(`FG referensi ${slug} tidak valid`);
     }

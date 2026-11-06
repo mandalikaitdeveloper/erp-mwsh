@@ -186,6 +186,26 @@ describe("create", () => {
     expect(await bomOf(world.newMain.id)).toEqual([]);
   });
 
+  test("refuses a reference FG of another group or without a group with 400 and writes nothing (BR2)", async () => {
+    const world = await seedWorld();
+    const otherGroup = await createGroup("PRDV Ref Other");
+    const otherRef = await createFg({ code: fgCode("OTHREF"), name: "PRDV OTHER REF", status: "ACTIVE", group_id: otherGroup.id, role: "MAIN_BOTTLE" });
+    const ungroupedRef = await createFg({ code: fgCode("UNGREF"), name: "PRDV UNGROUPED REF", status: "FAVOURITE" });
+    const before = await writeCounts();
+
+    for (const reference of [otherRef.slug, ungroupedRef.slug]) {
+      await expect(projectionService.create(request(world, {
+        members: [
+          { fg_slug: world.newMain.slug, reference_fg_slug: world.refMain.slug, bom: [{ rm_slug: world.rm1.slug, quantity: 1 }] },
+          { fg_slug: world.newVial.slug, reference_fg_slug: reference, bom: [{ rm_slug: world.rm1.slug, quantity: 1 }] },
+        ],
+      }), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    }
+
+    expect(await writeCounts()).toEqual(before);
+    expect(await bomOf(world.newMain.id)).toEqual([]);
+  });
+
   test("refuses an unknown reference group and a BOM with an unknown or Others RM with 400", async () => {
     const world = await seedWorld();
     const others = await createRm("w-others", { is_others: true });
@@ -349,6 +369,28 @@ describe("update", () => {
     const param = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: world.newSolo.id } });
     expect([param.forecast_group_id, param.forecast_role]).toEqual([created.group_id, "SINGLE"]);
     expect(await bomOf(world.newSolo.id)).toEqual([[world.rm2.slug, 3]]);
+  });
+
+  test("refuses a reference FG of another group or without a group on edit, also for an added FG (BR2)", async () => {
+    const { world, created } = await createBase();
+    const otherGroup = await createGroup("PRDV Ref Other");
+    const otherRef = await createFg({ code: fgCode("OTHREF"), name: "PRDV OTHER REF", status: "ACTIVE", group_id: otherGroup.id, role: "MAIN_BOTTLE" });
+    const ungroupedRef = await createFg({ code: fgCode("UNGREF"), name: "PRDV UNGROUPED REF", status: "FAVOURITE" });
+    const before = await writeCounts();
+    const added = (reference: string) => ({ fg_slug: world.newSolo.slug, reference_fg_slug: reference, bom: [{ rm_slug: world.rm2.slug, quantity: 3 }] });
+
+    for (const reference of [otherRef.slug, ungroupedRef.slug]) {
+      await expect(projectionService.update(created.id, {
+        ...request(world), version: 1, members: [...request(world).members, added(reference)],
+      }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+      await expect(projectionService.update(created.id, {
+        ...request(world), version: 1,
+        members: [{ ...request(world).members[0]!, reference_fg_slug: reference }, request(world).members[1]!],
+      }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    }
+
+    expect(await writeCounts()).toEqual(before);
+    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(1);
   });
 
   test("refuses a stale version with 409 and writes nothing (AB6, BR22)", async () => {
