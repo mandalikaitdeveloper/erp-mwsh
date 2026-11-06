@@ -9,6 +9,7 @@ import { anchorCoverageMonths } from "../anchor-group/anchor-group.calc.utils.js
 import { BadRequestError } from "../../../../../lib/errors.js";
 import { calculateGroupPlanning, calculatePlanning } from "./rm-planning.utils.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
+import { prodevSupplyAdjustment, type ProdevRmSupply } from "./rm-open-po.shared.js";
 import type { SelectedRM } from "./rm-forecast.types.shared.js";
 
 export type PlanningPeriod = { month: number; year: number };
@@ -75,6 +76,8 @@ export type ApplyRmPlanningContext = {
     anchor?: RmPlanningSourceAnchor;
     /** RM in QC warehouses for the read month (README handover-to-fg BR9). */
     inQc?: number;
+    /** Prodev reservation and finished supply of this RM (BR8, BR16); absent without a Prodev Work Order. */
+    prodevSupply?: ProdevRmSupply;
 };
 
 /**
@@ -149,7 +152,14 @@ export const applyRmPlanning = (
     const inQc = ctx.anchor?.role === "MEMBER" ? ctx.anchor.inQc ?? 0 : ctx.inQc ?? 0;
     response.in_qc_quantity = inQc;
     const openPo = response.open_po_quantity;
-    const covering = new Prisma.Decimal(openPo).add(inQc).toNumber();
+    // BR8, BR16: supply = stock + "Di QC" + Open PO − Prodev reservation + finished Prodev supply, never below 0.
+    const prodev = prodevSupplyAdjustment(
+        ctx.prodevSupply,
+        ctx.readMonths[0] ?? ctx.monthsWindow[0] ?? { month: 1, year: 1970 },
+        effectiveHorizon,
+        new Prisma.Decimal(stock).add(openPo).add(inQc),
+    );
+    const covering = new Prisma.Decimal(openPo).add(inQc).add(prodev.adjustment).toNumber();
     const outletSafety = ctx.sourceOutletSafety ?? 0;
     const totalSafetyDecimal = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety);
     // BR12: an RM of a valid group answers 400 when any safety field of the response is above the BOM
@@ -191,7 +201,9 @@ export const applyRmPlanning = (
     response.total_safety_stock = totalSafety;
     response.effective_safety_stock = totalSafety;
     response.net_stock = stock - totalSafety;
-    response.available_stock = response.net_stock + openPo;
+    response.available_stock = new Prisma.Decimal(response.net_stock).add(openPo).add(prodev.adjustment).toNumber();
+    // H06: additive field, present only when an OPEN Projection holds part of the Open PO or the stock.
+    if (prodev.reservation > 0) response.prodev_reservation = prodev.reservation;
     response.recommendation_quantity = calc.recommendation;
     response.total_demand = response.total_forecast + totalSafety;
     if (ctx.mode === "RM_ENGINE") {
