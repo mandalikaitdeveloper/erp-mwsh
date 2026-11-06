@@ -77,6 +77,7 @@ function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): Respo
         launch_year: 2027,
         horizon: 3,
         status: "OPEN",
+        group_adopted: false,
         version: 3,
         member_count: 2,
         work_order_count: 0,
@@ -89,8 +90,8 @@ function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): Respo
         created_at: new Date("2026-11-01T03:00:00Z"),
         updated_at: new Date("2026-11-02T03:00:00Z"),
         members: [
-            { fg_slug: "aurora-100", fg_code: "PP100E-AURORA", fg_name: "AURORA 100", role: "MAIN_BOTTLE", reference_fg_slug: "ref-100", reference_fg_code: "R100", reference_fg_name: "SERENITY 100" },
-            { fg_slug: "aurora-2", fg_code: null, fg_name: "AURORA 2", role: "VIAL", reference_fg_slug: "ref-2", reference_fg_code: null, reference_fg_name: "SERENITY 2" },
+            { fg_slug: "aurora-100", fg_code: "PP100E-AURORA", fg_name: "AURORA 100", role: "MAIN_BOTTLE", reference_fg_slug: "ref-100", reference_fg_code: "R100", reference_fg_name: "SERENITY 100", fg_created: true },
+            { fg_slug: "aurora-2", fg_code: null, fg_name: "AURORA 2", role: "VIAL", reference_fg_slug: "ref-2", reference_fg_code: null, reference_fg_name: "SERENITY 2", fg_created: false },
         ],
         ...overrides,
     };
@@ -209,6 +210,21 @@ describe("prodev detail, Ringkasan", () => {
         expect(within(row).getByText("Main Bottle")).toBeDefined();
         expect(within(row).getByText("SERENITY 100")).toBeDefined();
         expect(screen.getByRole("row", { name: /AURORA 2/ })).toBeDefined();
+    });
+
+    it("marks a member that Prodev created with 'Dibuat Prodev', and only that member (BR26)", () => {
+        renderDetail();
+
+        expect(within(screen.getByRole("row", { name: /AURORA 100/ })).getByText("Dibuat Prodev")).toBeDefined();
+        expect(within(screen.getByRole("row", { name: /AURORA 2/ })).queryByText("Dibuat Prodev")).toBeNull();
+        expect(screen.queryByText("Grup lama")).toBeNull();
+    });
+
+    it("marks an adopted group with 'Grup lama' next to its name (BR25)", () => {
+        hooks.projectionState.projection = projection({ group_adopted: true });
+        renderDetail();
+
+        expect(screen.getByText("Grup lama")).toBeDefined();
     });
 
     it("reports the tab that the user picks", () => {

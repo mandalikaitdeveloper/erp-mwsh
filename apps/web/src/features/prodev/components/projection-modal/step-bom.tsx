@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ProjectionFormValues } from "../../projection-form.schema";
+import { memberKey, type ProjectionFormValues } from "../../projection-form.schema";
 import { BomLines } from "./bom-lines";
 import { ConfirmOnDemand, type ConfirmOnDemandHandle } from "./confirm-on-demand";
 
@@ -55,16 +55,18 @@ function BomPanel({ index, copying, copyError, onCopy }: PanelProps) {
 }
 
 interface StepBomProps {
-    /** `fg_slug` of each member whose reference BOM is loading. */
+    /** `memberKey` of each member whose reference BOM is loading. */
     copying: ReadonlySet<string>;
-    /** Load error per `fg_slug`. */
+    /** Load error per `memberKey`. */
     copyErrors: Readonly<Record<string, string>>;
     onCopy: (index: number) => void;
 }
 
 /**
- * Step 3: BOM tabs per new FG. The form dialog loads the reference BOM when the user enters the
- * step (`useBomCopy`); this component only shows the state and asks for a re-copy (BR15, AC18).
+ * Step 3: a BOM tab per member that takes part, a new FG and an adopted FG alike (BR15, AC32). The tab
+ * shows the FG code, since every FG that Prodev creates has the group name. The form dialog loads the
+ * reference BOM when the user enters the step (`useBomCopy`); this component only shows the state and
+ * asks for a re-copy (AC18).
  */
 export function StepBom({ copying, copyErrors, onCopy }: StepBomProps) {
     const { control } = useFormContext<ProjectionFormValues>();
@@ -72,7 +74,7 @@ export function StepBom({ copying, copyErrors, onCopy }: StepBomProps) {
     const [activeSlug, setActiveSlug] = useState("");
 
     const tabs = members.flatMap((member, index) =>
-        member.included && member.fg_slug ? [{ index, slug: member.fg_slug, label: member.fg_name }] : [],
+        member.included ? [{ index, slug: memberKey(member), label: member.fg_code || member.fg_name }] : [],
     );
     const current = tabs.find((tab) => tab.slug === activeSlug) ?? tabs[0];
 
