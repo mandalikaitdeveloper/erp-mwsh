@@ -32,6 +32,12 @@ const searchFilter = (search: string | undefined): Prisma.Sql =>
 
 const roundQuantity = (value: Prisma.Decimal.Value): number => Math.round(Number(value));
 
+const groupByRm = <Row extends { rm_id: string }>(rows: Row[]): Map<string, Row[]> => {
+    const groups = new Map<string, Row[]>();
+    for (const row of rows) groups.set(row.rm_id, [...(groups.get(row.rm_id) ?? []), row]);
+    return groups;
+};
+
 /**
  * Lists the Prodev Recommendation per RM (BR5, BR7). Reads no stock, "Di QC", or Open PO (BR6).
  * Nine queries per page, none per row: the Projection, the page ids, the total, then one batched
@@ -98,9 +104,9 @@ export const list = async (
         byMonth.set(periodKey(row), { final: roundQuantity(row.final_forecast), safety: roundQuantity(row.safety_quantity) });
         forecastByFg.set(row.fg_id, byMonth);
     }
-    const linesByRm = Map.groupBy(lines, (line) => line.rm_id);
+    const linesByRm = groupByRm(lines);
     const correctionByRm = new Map(corrections.map((row) => [row.rm_id, row]));
-    const orderByRm = Map.groupBy(workOrders, (row) => row.rm_id);
+    const orderByRm = groupByRm(workOrders);
     const rmById = new Map(rms.map((rm) => [rm.id, rm]));
 
     const items = rmIds.flatMap((rmId): ResponseProdevRecommendationDTO[] => {
