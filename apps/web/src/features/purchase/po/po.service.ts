@@ -31,8 +31,18 @@ import type {
 import { ResponsePurchaseOrderApprovalPreviewSchema } from "@erp/shared/purchase/approval/approval.schema";
 
 import { ResponsePurchaseSettingsSchema, type ResponsePurchaseSettingsDTO } from "@erp/shared/purchase/po/settings.schema";
+import {
+    ResponsePurchaseOrderProdevSourceSchema,
+    type ResponsePurchaseOrderProdevSourceDTO,
+} from "@erp/shared/purchase/po/po-prodev-source.schema";
 
 const BASE = "/purchase/po";
+
+/** The Projections behind the PO lines, for the "Termasuk Prodev" label (BR11). The endpoint accepts up to 100 line slugs; the hook sends at most 50. */
+export const prodevSources = (slugs: readonly string[]): Promise<ResponsePurchaseOrderProdevSourceDTO> =>
+    apiFetch<ResponsePurchaseOrderProdevSourceDTO>(`${BASE}/prodev-sources`, {
+        searchParams: { po_item_slugs: slugs.join(",") },
+    }).then((response) => ResponsePurchaseOrderProdevSourceSchema.parse(response));
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {

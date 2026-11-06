@@ -67,6 +67,7 @@ const GATED = [
     "Struktur Organisasi",
     "Manajemen User",
     "Log Aktivitas",
+    "Proyeksi New Launching",
 ] as const;
 const UNGATED = ["Dashboard", "Kurs Valuta"] as const;
 
@@ -88,6 +89,7 @@ describe("sidebar permission filtering", () => {
             undefined,
             "Data master",
             "PPIC",
+            "Prodev",
             "Purchasing",
             "QC Incoming",
             "Inventory",
@@ -101,6 +103,7 @@ describe("sidebar permission filtering", () => {
         const topLevel: Record<string, string[]> = {
             "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Pengaturan Forecast"],
+            Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Purchase Draft", "Purchase Order", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan RM"],
             Inventory: ["Produk Jadi (FG)", "Bahan Baku (RM)", "Issuance"],
@@ -188,6 +191,25 @@ describe("sidebar permission filtering", () => {
             const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms));
             expect(groups.some((group) => group.label === "Inventory" || group.label === "PPIC")).toBe(false);
             expect(groups.every((group) => group.items.length > 0)).toBe(true);
+        }
+    });
+
+    it("shows the Prodev group only with prodev:read, with the menu search keywords (AC21)", () => {
+        const prodev = groupNamed(SIDEBAR_GROUPS, "Prodev");
+        expect(prodev?.items).toEqual([
+            expect.objectContaining({
+                title: "Proyeksi New Launching",
+                url: "/prodev",
+                perm: PERMISSIONS.prodev.read,
+                keywords: ["prodev", "r&d", "new launching", "proyeksi", "produk baru"],
+            }),
+        ]);
+        const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.prodev.read]));
+        expect(labelsOf(reader)).toContain("Prodev");
+        expect(itemsOf(reader, "Proyeksi New Launching")).toHaveLength(1);
+        for (const perms of [[], [PERMISSIONS.prodev.manage], [PERMISSIONS.prodev.finish], [PERMISSIONS.forecast.read]]) {
+            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms));
+            expect(labelsOf(groups), perms.join()).not.toContain("Prodev");
         }
     });
 

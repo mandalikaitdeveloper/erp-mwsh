@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
 import { getAllPermissions } from "@erp/shared/rbac/permissions";
 import { classifyPermission, getPermissionScopes, searchPermissionScopes } from "@/features/rbac/permission/permission-scopes";
+import { selectWithPrerequisites } from "@/features/rbac/role/permission-selection";
 
 const permission = (key: string): ResponsePermissionItemDTO => ({ key, description: key, module: key.split(":")[0] ?? "unknown" });
 
@@ -64,6 +65,23 @@ describe("permission scope hierarchy", () => {
         const scopes = getPermissionScopes(qcItems);
         expect(scopes.map((scope) => scope.id)).toEqual(["qc-incoming", "qc-issue", "qc-handover"]);
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
+    });
+
+    test("places the three Prodev keys in the Prodev scope, none in Lainnya (AC20)", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("prodev:"));
+        expect(items.map((item) => item.key).sort()).toEqual(["prodev:finish", "prodev:manage", "prodev:read"]);
+        const scopes = getPermissionScopes(items);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]).toMatchObject({ id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"] });
+        expect(scopes[0]?.items).toHaveLength(3);
+        expect(scopes.some((scope) => scope.id === "unknown" || scope.label === "Lainnya")).toBe(false);
+    });
+
+    test("selecting prodev:manage selects prodev:read (AC20)", () => {
+        expect(selectWithPrerequisites(new Set(), "prodev:manage")).toEqual({
+            selected: new Set(["prodev:manage", "prodev:read"]),
+            added: ["prodev:read"],
+        });
     });
 
     test("covers the registered catalog without falling back to unknown", () => {

@@ -103,10 +103,16 @@ function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecas
     </div>;
 }
 
+/** "Cadangan Prodev" shows only when at least one row holds a reservation above 0 (BR8). */
+export const hasProdevReservation = (rows: readonly ResponseForecastRmDTO[] | undefined): boolean =>
+    rows?.some((row) => (row.prodev_reservation ?? 0) > 0) ?? false;
+
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
     onReviewWorkOrder?: (row: ResponseForecastRmDTO) => void;
     group?: string;
+    /** Adds the "Cadangan Prodev" column. The list sets it from `hasProdevReservation`. */
+    showProdevReservation?: boolean;
     /** Bulk Work Order approve (AC24, AC25). Omit it and the table has no approve checkbox column. */
     bulk?: BulkApproveColumnState;
 }): ColumnDef<ResponseForecastRmDTO>[] {
@@ -170,6 +176,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "net_stock", header: () => <FormulaHeader title="Net Stock" formula="Net Stock = Stok fisik − Total Safety Stock" description="Stok yang tersedia setelah menyisihkan Total Safety Stock. Nilainya dapat negatif." />, cell: ({ row }) => <div><Quantity value={row.original.net_stock} danger={row.original.net_stock < 0} /><p className="text-[9px] text-muted-foreground">{anchorStockLabel(row.original.planning?.anchor?.role)}: {formatRmQuantity(row.original.current_stock)}</p></div> },
         { id: "in_qc", header: () => <FormulaHeader title="Di QC" formula="Di QC = HOLD + GOOD di gudang QC (bulan ini)" description="Barang yang sudah diterima tetapi belum diserahkan dari QC. REJECT tidak dihitung. Tidak termasuk Stok fisik, tetapi mengurangi rekomendasi supaya tidak dibeli lagi. Kertas Tester: hanya lot yang akan masuk stok FG." />, cell: ({ row }) => <Quantity value={row.original.in_qc_quantity ?? 0} /> },
         { id: "current_stock_open_po", header: () => <FormulaHeader title="Stok + Open PO" formula="Stok + Open PO = Net Stock + Total Open PO" description="Menggunakan stok setelah dikurangi Total Safety Stock, ditambah kuantitas Open PO yang masih terbuka." />, cell: ({ row }) => <span className="text-sm font-bold tabular-nums text-foreground">{formatRmQuantity(row.original.available_stock)}</span> },
+        ...(options.showProdevReservation ? [{ id: "prodev_reservation", header: () => <FormulaHeader title="Cadangan Prodev" formula="Suplai General = Stok + Di QC + Open PO − Cadangan Prodev + Suplai selesai" description="Bagian Open PO yang ditahan Work Order Prodev dari Proyeksi yang masih Open. Nilai berasal dari backend dan sudah dikurangkan dari suplai General." />, cell: ({ row }) => <Quantity value={(row.original.prodev_reservation ?? 0) > 0 ? row.original.prodev_reservation ?? null : null} /> } satisfies ColumnDef<ResponseForecastRmDTO>] : []),
         { id: "sales-history", header: ({ table }) => <div><span className="text-[9px] font-bold uppercase">Sales History</span><p className="text-[9px] font-normal text-muted-foreground">{options.salesHistoryMonths ?? 3} bulan terakhir</p><MonthLabels periods={table.options.data[0]?.sales_history ?? []} /></div>, cell: ({ row, table }) => <div className="flex gap-2">{(table.options.data[0]?.sales_history ?? []).map(period => {
             const actual = row.original.sales_history.find(item => item.month === period.month && item.year === period.year)?.actual_sales;
             return <span key={`${period.year}-${period.month}`} aria-label={`Sales ${row.original.rm_name} ${formatForecastPeriod(period.month, period.year)}`} className="flex h-9 w-20 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50 text-sm font-bold tabular-nums text-foreground">{actual === undefined ? "—" : formatRmQuantity(actual)}</span>;
