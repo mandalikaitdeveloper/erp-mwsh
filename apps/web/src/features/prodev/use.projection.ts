@@ -55,12 +55,14 @@ export function useProdevProjection(params?: QueryProdevProjectionDTO, id?: stri
         queryKey: projectionQueries.detail(id ?? "").queryKey,
         queryFn: detailActive ? projectionQueries.detail(id).queryFn : skipToken,
     });
+    // The inactive query keeps a default key and can hold a cached error: read the active one only.
+    const active = listActive ? list : detailActive ? detail : undefined;
     return {
         projections: list.data,
         projection: detail.data,
-        isLoading: list.isLoading || detail.isLoading,
-        isError: list.isError || detail.isError,
-        isFetching: list.isFetching || detail.isFetching,
+        isLoading: active?.isLoading ?? false,
+        isError: active?.isError ?? false,
+        isFetching: active?.isFetching ?? false,
         refetch: async () => {
             if (listActive) await list.refetch();
             if (detailActive) await detail.refetch();
