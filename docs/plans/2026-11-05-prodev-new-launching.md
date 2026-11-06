@@ -121,7 +121,7 @@ every importer of the moved files, tests included.
 - Doc reviewer: `codex:gpt-6.1-sol` (effort medium, user choice 2026-11-05; DESIGN r1–r4 ran `gpt-6-luna` high; PLAN r4 ran `agy:gemini-3.8-flash-high` after a Codex usage limit, user choice)
 - Main executor (contract + be): `claude:sonnet`
 - Parallel executors: `fe = claude:sonnet`
-- Code reviewer: `codex:gpt-6.1-sol` (effort medium)
+- Code reviewer: `codex:gpt-6-luna` (effort high; user change 2026-11-06 from `codex:gpt-6.1-sol` medium)
 - Review cap: 5 per stage (Full)
 - Cost cap per Claude worker launch: USD 25 (`--max-budget-usd 25`)
 - Finish: stop before push
@@ -191,3 +191,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | be group 4 | fixes A+B, T10–T12 | claude:sonnet (cap USD 25) | 4a5c98f0 → 438829fa | `test src/test/prodev` 167; `test src/test/forecast` 1263; api gate | succeeded; one statement-count test 6 → 7 (new batched supply query; reviewer to check) | `/tmp/prodev-new-launching/run/be-g4.out` |
 | decision | – | user | – | anchor-group finding | accepted risk (user 2026-11-06): a Projection reference FG is never a tester FG; PPIC adds tester paper later; a Prodev BOM line with an anchor member RM would show the group invalid; no code | this row |
 | fe continuation | FD04, F3, F4, FU07 | claude:sonnet (cap USD 25) | 53ce7af9 → a9080545 | web gate; `test:ui` full 1503; build; parity; `check:security` | succeeded: evidence `Status: PASS`; skill re-check fixed 2 violations; fe track settled | `/tmp/prodev-new-launching/run/fe-cont.out` |
+| fe fix | F4 rest | claude:sonnet (cap USD 10) | a9080545 → 34f12e48 | `test:ui`/`test:logic src/test/prodev`; web gate; `check:security` | succeeded: 87 + 107 pass, gate 2311, PASS | `/tmp/prodev-new-launching/run/fe-fix1.out` |
+| review-CODE-fe-r1 | – | codex:gpt-6-luna high | 34f12e48 | 4 slices (1a 29, 1b 20, 2 19, 3 22 files), `codex exec -s read-only` | running | `/tmp/prodev-new-launching/code-fe-s*.out` |
