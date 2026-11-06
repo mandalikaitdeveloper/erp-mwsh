@@ -1,11 +1,10 @@
 import { useRef, useState } from "react";
-import { useForm, type UseFormSetError } from "react-hook-form";
+import { FormProvider, useForm, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form/main";
 import { Stepper } from "@/components/ui/stepper";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -175,38 +174,41 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
                     <DialogDescription className="sr-only">Atur grup, FG baru, BOM, dan periode Proyeksi.</DialogDescription>
                 </DialogHeader>
                 <Stepper steps={PROJECTION_STEPS} current={step} onStepSelect={goToStep} aria-label="Langkah Proyeksi" />
-                <Form methods={form} onSubmit={handleSubmit} className="flex flex-col gap-4">
-                    {visibleMessage && (
-                        <Alert variant="destructive">
-                            <AlertDescription>{visibleMessage.message}</AlertDescription>
-                        </Alert>
-                    )}
-                    {step === 0 && <StepGroup referenceGroupName={referenceGroupName} onReferenceGroupName={setReferenceGroupName} />}
-                    {step === 1 && <StepMembers />}
-                    {step === BOM_STEP && (
-                        <StepBom copying={bomCopy.copying} copyErrors={bomCopy.copyErrors} onCopy={(index) => void bomCopy.copyReference(index)} />
-                    )}
-                    {step === LAST_STEP && <StepPeriod referenceGroupName={referenceGroupName} />}
-                    <DialogFooter className="gap-2 sm:gap-0">
-                        <Button type="button" variant="outline" onClick={requestClose}>
-                            Batal
-                        </Button>
-                        {step > FIRST_STEP && (
-                            <Button type="button" variant="outline" onClick={() => goToStep(step - 1)}>
-                                Kembali
-                            </Button>
+                {/* The shared `Form` wrapper passes no `noValidate`; only react-hook-form and Zod show errors (DS-N02). */}
+                <FormProvider {...form}>
+                    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+                        {visibleMessage && (
+                            <Alert variant="destructive">
+                                <AlertDescription>{visibleMessage.message}</AlertDescription>
+                            </Alert>
                         )}
-                        {step < LAST_STEP ? (
-                            <Button type="button" disabled={!stepValid || loadingRows} onClick={() => void goNext()}>
-                                {loadingRows ? "Memuat..." : "Lanjut"}
-                            </Button>
-                        ) : (
-                            <Button type="submit" disabled={!stepValid || isPending}>
-                                {isPending ? "Menyimpan..." : "Simpan"}
-                            </Button>
+                        {step === 0 && <StepGroup referenceGroupName={referenceGroupName} onReferenceGroupName={setReferenceGroupName} />}
+                        {step === 1 && <StepMembers />}
+                        {step === BOM_STEP && (
+                            <StepBom copying={bomCopy.copying} copyErrors={bomCopy.copyErrors} onCopy={(index) => void bomCopy.copyReference(index)} />
                         )}
-                    </DialogFooter>
-                </Form>
+                        {step === LAST_STEP && <StepPeriod referenceGroupName={referenceGroupName} />}
+                        <DialogFooter className="gap-2 sm:gap-0">
+                            <Button type="button" variant="outline" onClick={requestClose}>
+                                Batal
+                            </Button>
+                            {step > FIRST_STEP && (
+                                <Button type="button" variant="outline" onClick={() => goToStep(step - 1)}>
+                                    Kembali
+                                </Button>
+                            )}
+                            {step < LAST_STEP ? (
+                                <Button type="button" disabled={!stepValid || loadingRows} onClick={() => void goNext()}>
+                                    {loadingRows ? "Memuat..." : "Lanjut"}
+                                </Button>
+                            ) : (
+                                <Button type="submit" disabled={!stepValid || isPending}>
+                                    {isPending ? "Menyimpan..." : "Simpan"}
+                                </Button>
+                            )}
+                        </DialogFooter>
+                    </form>
+                </FormProvider>
                 <ConfirmOnDemand
                     handleRef={closeConfirm}
                     title="Tutup tanpa menyimpan?"

@@ -202,6 +202,16 @@ describe("projection modal, step 1 (AC17)", () => {
     });
 });
 
+describe("projection modal, form validation (DS-N02)", () => {
+    it("turns off native browser validation, so only react-hook-form and Zod show errors", () => {
+        renderModal();
+
+        const form = screen.getByLabelText(/Nama grup baru/).closest("form");
+
+        expect(form?.noValidate).toBe(true);
+    });
+});
+
 describe("projection modal, step 2 (AC17)", () => {
     it("loads the rows with the group name and the reference group, one per reference member", async () => {
         renderModal();
