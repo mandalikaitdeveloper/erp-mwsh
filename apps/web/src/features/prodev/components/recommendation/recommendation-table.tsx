@@ -3,7 +3,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
-import { formatLaunchPeriod } from "../../prodev.labels";
+import { formatLaunchPeriod, PRODEV_WORK_ORDER_STATUS_LABELS } from "../../prodev.labels";
 import { DiscardDraft } from "./discard-draft";
 
 interface Props {
@@ -15,11 +15,6 @@ interface Props {
     onToggle: (rmSlug: string) => void;
     onConflict: () => void;
 }
-
-const WORK_ORDER_STATUS = {
-    DRAFT: { label: "Draft", className: "border-warning/25 bg-warning/10 text-warning" },
-    APPROVED: { label: "Approved", className: "border-success/25 bg-success/10 text-success" },
-} as const;
 
 /**
  * The Prodev Recommendation per RM (BR5, BR7). It has no stock, "Di QC", or Open PO column:
@@ -76,8 +71,8 @@ export function RecommendationTable({ id, rows, canEdit, selected, onToggle, onC
                                 {row.work_orders.map((wo) => (
                                     <li key={wo.id} className="flex items-center gap-2 text-xs tabular-nums">
                                         <span>{`${formatLaunchPeriod(wo.month, wo.year)} · ${formatQuantity(wo.quantity)}`}</span>
-                                        <StatusPill className={WORK_ORDER_STATUS[wo.status].className}>
-                                            {WORK_ORDER_STATUS[wo.status].label}
+                                        <StatusPill className={PRODEV_WORK_ORDER_STATUS_LABELS[wo.status].className}>
+                                            {PRODEV_WORK_ORDER_STATUS_LABELS[wo.status].label}
                                         </StatusPill>
                                     </li>
                                 ))}
