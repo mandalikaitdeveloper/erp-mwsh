@@ -25,7 +25,8 @@ export const INTEGRATION_STOCK_DOCUMENT_KIND = ["sale", "refund", "transfer_out"
 export const OUTLET_UPLOAD_KIND = ["SALES", "BARDAT"] as const;
 export const LogActivities = ["CREATE", "UPDATE", "DELETE", "CLEAN", "LOGIN", "LOGOUT"] as const;
 
-export const FORECAST_TREND = ["UP", "DOWN", "STABLE"] as const;
+export const PRODEV_PROJECTION_STATUS = ["OPEN", "FINISHED"] as const;
+export const FORECAST_TREND =["UP", "DOWN", "STABLE"] as const;
 export const FORECAST_STATUS = ["DRAFT", "FINALIZED", "ADJUSTED"] as const;
 export const FORECAST_MODEL = [
   "SIMPLE_MOVING_AVERAGE",
@@ -137,6 +138,7 @@ export const OutletTypeEnumSchema = z.enum(OUTLET_TYPE);
 export const IntegrationClientStatusEnumSchema = z.enum(INTEGRATION_CLIENT_STATUS);
 export const IntegrationStockDocumentKindEnumSchema = z.enum(INTEGRATION_STOCK_DOCUMENT_KIND);
 export const LogActivitiesEnumSchema = z.enum(LogActivities);
+export const ProdevProjectionStatusEnumSchema = z.enum(PRODEV_PROJECTION_STATUS);
 export const ForecastTrendEnumSchema = z.enum(FORECAST_TREND);
 export const ForecastStatusEnumSchema = z.enum(FORECAST_STATUS);
 export const ForecastModelEnumSchema = z.enum(FORECAST_MODEL);
@@ -196,6 +198,7 @@ export type OutletTypeDTO = z.infer<typeof OutletTypeEnumSchema>;
 export type IntegrationClientStatusDTO = z.infer<typeof IntegrationClientStatusEnumSchema>;
 export type IntegrationStockDocumentKindDTO = z.infer<typeof IntegrationStockDocumentKindEnumSchema>;
 export type LogActivitiesDTO = z.infer<typeof LogActivitiesEnumSchema>;
+export type ProdevProjectionStatusDTO = z.infer<typeof ProdevProjectionStatusEnumSchema>;
 export type ForecastTrendDTO = z.infer<typeof ForecastTrendEnumSchema>;
 export type ForecastStatusDTO = z.infer<typeof ForecastStatusEnumSchema>;
 export type ForecastModelDTO = z.infer<typeof ForecastModelEnumSchema>;
