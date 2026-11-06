@@ -124,6 +124,68 @@ const fetchOpenPoMonthlyMap = async (
     return result;
 };
 
+type WorkOrderPoGapRow = {
+    rm_id: string;
+    year: number;
+    month: number;
+    work_order_quantity: Prisma.Decimal;
+    po_quantity: Prisma.Decimal;
+};
+
+type WorkOrderPoGaps = NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]>;
+
+// Approved Work Order months in the Open PO window where the PO quantity (ORDERED, PARTIALLY_RECEIVED,
+// RECEIVED allocations minus cancelled) is above 0 and differs from the Work Order quantity.
+// One batched query for all RM ids; the comparison runs on decimals in SQL.
+const fetchWorkOrderPoGapMap = async (
+    db: ForecastRmReadDb,
+    rmIds: string[],
+    anchorYear: number,
+    anchorMonth: number,
+): Promise<Map<string, WorkOrderPoGaps>> => {
+    if (rmIds.length === 0) return new Map();
+
+    const floor = shiftMonth(anchorYear, anchorMonth, -OPEN_PO_HISTORY_MONTHS);
+    const ceiling = shiftMonth(anchorYear, anchorMonth, OPEN_PO_HORIZON_MONTHS);
+    const floorKey = floor.year * 12 + floor.month;
+    const ceilingKey = ceiling.year * 12 + ceiling.month;
+
+    const rows = await db.$queryRaw<WorkOrderPoGapRow[]>(Prisma.sql`
+        SELECT
+            wo.rm_id,
+            wo.year::int AS year,
+            wo.month::int AS month,
+            wo.quantity AS work_order_quantity,
+            SUM(a.allocated_qty - a.cancelled_qty) AS po_quantity
+        FROM rm_work_orders wo
+        JOIN po_work_order_allocations a ON a.work_order_id = wo.id
+        JOIN purchase_order_items poi ON poi.id = a.po_item_id
+        JOIN purchase_orders po ON po.id = poi.po_id
+        WHERE wo.rm_id = ANY(${rmIds}::text[])
+          AND wo.status = 'APPROVED'
+          AND wo.year * 12 + wo.month >= ${floorKey}
+          AND wo.year * 12 + wo.month < ${ceilingKey}
+          AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED')
+        GROUP BY wo.id
+        HAVING SUM(a.allocated_qty - a.cancelled_qty) > 0
+           AND SUM(a.allocated_qty - a.cancelled_qty) <> wo.quantity
+        ORDER BY wo.rm_id, wo.year, wo.month
+    `);
+
+    const result = new Map<string, WorkOrderPoGaps>();
+    for (const row of rows) {
+        const bucket = result.get(row.rm_id) ?? [];
+        bucket.push({
+            month: Number(row.month),
+            year: Number(row.year),
+            work_order_quantity: Number(row.work_order_quantity),
+            po_quantity: Number(row.po_quantity),
+        });
+        result.set(row.rm_id, bucket);
+    }
+    return result;
+};
+
 export const buildRMSearchWhere = (
     query: QueryForecastRmDTO,
 ): Prisma.RawMaterialWhereInput => ({
@@ -457,7 +519,7 @@ export const getForecastRm = async (
         fetchSalesHistoryMonths(db),
     ]);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm, visibilities] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm, workOrderPoGapsByRm, visibilities] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -491,6 +553,7 @@ export const getForecastRm = async (
             }),
             fetchOpenPoQuantityMap(db, rmIds),
             fetchOpenPoMonthlyMap(db, rmIds, anchorYear, anchorMonth),
+            fetchWorkOrderPoGapMap(db, rmIds, anchorYear, anchorMonth),
             db.rMPlanningVisibility.findMany({
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
                 select: { rm_id: true, hidden_at: true },
@@ -552,6 +615,7 @@ export const getForecastRm = async (
             openPoMonthlyByRm.get(rm.id) ?? [],
             correctionByRm.get(rm.id) ?? null,
             bufferFor(rm),
+            workOrderPoGapsByRm.get(rm.id) ?? [],
         ),
     );
 
@@ -652,7 +716,7 @@ export const getForecastRmDetail = async (
     }));
     const directIssuanceRmIds = new Set(rm.is_others ? [rm_id] : []);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, correction, openPoByRm, openPoMonthlyByRm, visibility] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, correction, openPoByRm, openPoMonthlyByRm, workOrderPoGapsByRm, visibility] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -686,6 +750,7 @@ export const getForecastRmDetail = async (
             }),
             fetchOpenPoQuantityMap(db, [rm_id]),
             fetchOpenPoMonthlyMap(db, [rm_id], year, month),
+            fetchWorkOrderPoGapMap(db, [rm_id], year, month),
             db.rMPlanningVisibility.findUnique({
                 where: { rm_id_month_year: { rm_id, month, year } },
                 select: { hidden_at: true },
@@ -716,6 +781,7 @@ export const getForecastRmDetail = async (
             version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
         } : null,
         bufferContext,
+        workOrderPoGapsByRm.get(rm_id) ?? [],
     );
 
     const mode = usesFgBom ? "FG_BOM" : "RM_ENGINE";
