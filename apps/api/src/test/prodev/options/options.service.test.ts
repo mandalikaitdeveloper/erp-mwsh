@@ -69,6 +69,7 @@ describe("listReferenceMembers", () => {
     const main = await createFg({ code: fgCode("S1"), name: "PRDV Serenity 100", status: "ACTIVE", group_id: group.id, role: "MAIN_BOTTLE" });
     const vial = await createFg({ code: fgCode("S2"), name: "PRDV Serenity 2", status: "FAVOURITE", group_id: group.id, role: "VIAL" });
     await createFg({ code: fgCode("S3"), name: "PRDV Serenity Old", status: "DISCONTINUE", group_id: group.id, role: "SINGLE" });
+    await prisma.finishGood.update({ where: { id: main.id }, data: { gender: "MEN" } });
     const channelA = await createChannel();
     const channelB = await prisma.issuanceChannel.create({ data: { code: "PRDV-CH-B", name: "Prodev B", created_by: ACTOR } });
     const now = currentPeriod();
@@ -86,6 +87,7 @@ describe("listReferenceMembers", () => {
     const mainRow = result.items[0]!;
     expect(mainRow.role).toBe("MAIN_BOTTLE");
     expect(mainRow.status).toBe("ACTIVE");
+    expect(result.items.map((item) => item.gender)).toEqual(["MEN", "UNISEX"]);
     expect(mainRow.sales).toEqual([
       { ...shiftPeriod(now, -3), qty: 7 },
       { ...shiftPeriod(now, -2), qty: 0 },

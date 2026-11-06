@@ -30,7 +30,7 @@ export async function seedProjection(group: string, specs: MemberSpec[], horizon
     members.push({ spec, reference, fg });
   }
   const projection = await projectionService.create({
-    group: { mode: "ADOPT", group_id: adoptedGroup.id },
+    group: { mode: "ADOPT", group_id: adoptedGroup.id, gender: "UNISEX" },
     reference_group_id: referenceGroup.id,
     launch_month: LAUNCH.month,
     launch_year: LAUNCH.year,

@@ -174,7 +174,7 @@ describe("FG guard races (BR19, AB12, N2)", () => {
 
       const [created, changed] = await Promise.allSettled([
         projectionService.create({
-          group: { mode: "ADOPT", group_id: adoptedGroup.id },
+          group: { mode: "ADOPT", group_id: adoptedGroup.id, gender: "UNISEX" },
           reference_group_id: referenceGroup.id,
           launch_month: 6,
           launch_year: 2031,

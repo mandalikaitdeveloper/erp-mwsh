@@ -118,7 +118,7 @@ async function createWorld(options: { adoptedStatus?: "ACTIVE" } = {}) {
     members: [{ code: NEW_CODE, reference_fg_slug: reference.slug, bom }],
   };
   const adoptBody = {
-    group: { mode: "ADOPT" as const, group_id: adoptedGroup.id },
+    group: { mode: "ADOPT" as const, group_id: adoptedGroup.id, gender: "UNISEX" as const },
     ...common,
     members: [{ fg_slug: fg.slug, reference_fg_slug: reference.slug, bom }],
   };

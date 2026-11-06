@@ -130,7 +130,7 @@ describe("BR16: every Prodev write on a FINISHED Projection returns 409", () => 
 
     await expect(projectionService.update(projection.id, {
       version: detail.version,
-      group: { mode: "ADOPT", group_id: detail.group_id },
+      group: { mode: "ADOPT", group_id: detail.group_id, gender: "UNISEX" },
       reference_group_id: detail.reference_group_id,
       launch_month: detail.launch_month,
       launch_year: detail.launch_year,

@@ -64,7 +64,7 @@ const bom = (world: World, quantity = 1) => [{ rm_slug: world.rm1.slug, quantity
 
 /** The adoption of `GROUP_NAME`: both of its FG, each with a reference FG. */
 const request = (world: World, overrides: Partial<RequestProdevProjectionDTO> = {}): RequestProdevProjectionDTO => ({
-  group: { mode: "ADOPT", group_id: world.adoptGroup.id },
+  group: { mode: "ADOPT", group_id: world.adoptGroup.id, gender: "UNISEX" },
   reference_group_id: world.referenceGroup.id,
   ...LAUNCH,
   horizon: 3,
@@ -362,27 +362,19 @@ describe("create with an adopted group (BR1, BR25)", () => {
     expect(await prisma.finishGoodForecastParam.count({ where: { forecast_group_id: world.adoptGroup.id } })).toBe(3);
   });
 
-  test("a new FG of an adopted group takes the gender of most group FG", async () => {
+  test("N10, BR23: a new FG of an adopted group takes the body gender, not the gender of the group FG", async () => {
     const world = await seedWorld();
-    await prisma.finishGood.updateMany({ where: { id: { in: [world.newMain.id, world.newVial.id] } }, data: { gender: "MEN" } });
+    await prisma.finishGood.updateMany({ where: { id: { in: [world.newMain.id, world.newVial.id] } }, data: { gender: "WOMEN" } });
 
     await projectionService.create(request(world, {
+      group: { mode: "ADOPT", group_id: world.adoptGroup.id, gender: "MEN" },
       members: [...request(world).members, { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
     }), ACTOR);
 
     expect((await fgByCode(NEW_MAIN_CODE)).gender).toBe("MEN");
-  });
-
-  test("a new FG of an adopted group takes UNISEX when the group FG tie on gender", async () => {
-    const world = await seedWorld();
-    await prisma.finishGood.update({ where: { id: world.newMain.id }, data: { gender: "MEN" } });
-    await prisma.finishGood.update({ where: { id: world.newVial.id }, data: { gender: "WOMEN" } });
-
-    await projectionService.create(request(world, {
-      members: [...request(world).members, { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
-    }), ACTOR);
-
-    expect((await fgByCode(NEW_MAIN_CODE)).gender).toBe("UNISEX");
+    // The adopted FG keep their own gender.
+    expect((await fgByCode(world.newMain.code)).gender).toBe("WOMEN");
+    expect((await fgByCode(world.newVial.code)).gender).toBe("WOMEN");
   });
 
   test("AC2, AB1: an ACTIVE FG in the group makes the group not eligible: 400 and nothing is written", async () => {
@@ -441,7 +433,7 @@ describe("create with an adopted group (BR1, BR25)", () => {
     const empty = await createGroup("PRDV Empty Adopt");
 
     for (const [group_id, status] of [[big.id, 400], [empty.id, 400], [NEVER_UUID, 404]] as const) {
-      await expect(projectionService.create(request(world, { group: { mode: "ADOPT", group_id } }), ACTOR))
+      await expect(projectionService.create(request(world, { group: { mode: "ADOPT", group_id, gender: "UNISEX" } }), ACTOR))
         .rejects.toMatchObject({ statusCode: status });
     }
   });
@@ -878,13 +870,13 @@ describe("edit and delete of created FG (BR17, BR25, BR26, N6)", () => {
 
     for (const group of [
       { mode: "NEW" as const, name: "PRDV World Switched", abbreviation: "SWI", gender: "MEN" as const },
-      { mode: "ADOPT" as const, group_id: other.id },
+      { mode: "ADOPT" as const, group_id: other.id, gender: "UNISEX" as const },
     ]) {
       await expect(projectionService.update(adopted.id, { ...request(world), version: 1, group }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
     }
     const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
     await expect(projectionService.update(fresh.id, {
-      ...newGroupRequest(world), version: 1, group: { mode: "ADOPT", group_id: other.id }, members: savedRows(world, fresh),
+      ...newGroupRequest(world), version: 1, group: { mode: "ADOPT", group_id: other.id, gender: "UNISEX" }, members: savedRows(world, fresh),
     }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
 
     expect((await writeCounts()).groups).toBe(before.groups + 1);
@@ -903,6 +895,39 @@ describe("edit and delete of created FG (BR17, BR25, BR26, N6)", () => {
 
     const group = await prisma.forecastGroup.findUniqueOrThrow({ where: { id: fresh.group_id } });
     expect([group.name, group.name_key]).toEqual(["PRDV World Renamed", "PRDV WORLD RENAMED"]);
+  });
+
+  test("N10: an edit keeps a saved, created member sent by fg_slug; the FG stays live and created", async () => {
+    const { world, created, createdFg } = await createMixed();
+    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockResolvedValue(undefined);
+
+    const outcome = await projectionService.update(created.id, { ...request(world), version: 1, members: savedRows(world, created) }, ACTOR);
+    const calls = enqueue.mock.calls.length;
+    enqueue.mockRestore();
+
+    expect(outcome.projection.member_count).toBe(3);
+    expect(outcome.createdFgCodes).toEqual([]);
+    expect(outcome.deletedFgCodes).toEqual([]);
+    expect(calls).toBe(0);
+    const kept = await fgByCode(NEW_MAIN_CODE);
+    expect(kept.deleted_at).toBeNull();
+    expect(kept.prodev_member?.fg_created).toBe(true);
+    expect(await bomOf(createdFg.id)).toEqual([[world.rm1.slug, 1]]);
+  });
+
+  test("N10: an edit gives its body gender to the FG it adds only; saved FG keep theirs", async () => {
+    const { world, created, createdFg } = await createMixed();
+    await prisma.finishGood.update({ where: { id: createdFg.id }, data: { gender: "WOMEN" } });
+
+    await projectionService.update(created.id, {
+      ...request(world), version: 1,
+      group: { mode: "ADOPT", group_id: world.adoptGroup.id, gender: "MEN" },
+      members: [...savedRows(world, created), { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: bom(world) }],
+    }, ACTOR);
+
+    expect((await fgByCode(NEW_VIAL_CODE)).gender).toBe("MEN");
+    expect((await fgByCode(NEW_MAIN_CODE)).gender).toBe("WOMEN");
+    expect((await fgByCode(world.newMain.code)).gender).toBe("UNISEX");
   });
 
   test("the sheet delete is queued after commit for each soft-deleted FG and never for an adopted FG; an added FG is queued as an upsert", async () => {
@@ -1046,6 +1071,64 @@ describe("detail flags (AC24, AC26)", () => {
     const detail = await projectionService.detail(fresh.id);
 
     expect([detail.group_adopted, ...(detail.members ?? []).map((member) => member.fg_created)]).toEqual([false, true, true]);
+  });
+});
+
+describe("detail defaults for the edit modal (N10, BR24)", () => {
+  const MGB_MAIN = `PW110E-MGB-${PRDV}`;
+  const MGB_VIAL = `V2E-MGB-${PRDV}`;
+  const mgbRequest = (world: World) => newGroupRequest(world, {
+    members: [
+      { code: MGB_MAIN, reference_fg_slug: world.refMain.slug, bom: bom(world) },
+      { code: MGB_VIAL, reference_fg_slug: world.refVial.slug, bom: bom(world) },
+    ],
+  });
+
+  test("returns the text after the first dash of the lowest member code and the gender of the members", async () => {
+    const world = await seedWorld();
+    const fresh = await projectionService.create(mgbRequest(world), ACTOR);
+
+    const detail = await projectionService.detail(fresh.id);
+
+    expect(detail.members?.map((member) => member.fg_code)).toEqual([MGB_MAIN, MGB_VIAL]);
+    expect(detail.default_abbreviation).toBe(`MGB-${PRDV}`);
+    expect(detail.gender).toBe("WOMEN");
+    expect(ResponseProdevProjectionSchema.safeParse(detail).success).toBe(true);
+  });
+
+  test("the gender is UNISEX when the members tie", async () => {
+    const world = await seedWorld();
+    const fresh = await projectionService.create(mgbRequest(world), ACTOR);
+    await prisma.finishGood.update({ where: { code: MGB_VIAL }, data: { gender: "MEN" } });
+
+    expect((await projectionService.detail(fresh.id)).gender).toBe("UNISEX");
+  });
+
+  test("the gender is the majority of three members", async () => {
+    const { created, createdFg } = await createMixed();
+    await prisma.finishGood.updateMany({ where: { code: { in: [`PP100E-${PRDV}`, `V2E-${PRDV}`] } }, data: { gender: "MEN" } });
+    await prisma.finishGood.update({ where: { id: createdFg.id }, data: { gender: "WOMEN" } });
+
+    expect((await projectionService.detail(created.id)).gender).toBe("MEN");
+  });
+
+  test("the abbreviation is null when no member code has a dash", async () => {
+    const world = await seedWorld();
+    const fresh = await projectionService.create(newGroupRequest(world, {
+      members: [{ code: `NODASH${PRDV}`, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
+    }), ACTOR);
+
+    expect((await projectionService.detail(fresh.id)).default_abbreviation).toBeNull();
+  });
+
+  test("a list item carries neither field", async () => {
+    const world = await seedWorld();
+    await projectionService.create(mgbRequest(world), ACTOR);
+
+    const { items } = await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc", search: "PRDV World" });
+
+    expect(items[0]).not.toHaveProperty("default_abbreviation");
+    expect(items[0]).not.toHaveProperty("gender");
   });
 });
 

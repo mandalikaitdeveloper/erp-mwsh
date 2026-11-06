@@ -104,11 +104,11 @@ const readDetail = async (db: Db, id: string): Promise<ResponseProdevProjectionD
         orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
         select: {
             fg_created: true,
-            fg: { select: { slug: true, code: true, name: true, forecast_param: { select: { forecast_role: true } } } },
+            fg: { select: { slug: true, code: true, name: true, gender: true, forecast_param: { select: { forecast_role: true } } } },
             reference_fg: { select: { slug: true, code: true, name: true } },
         },
     });
-    return toResponse(row, counts.get(id), members.map((member) => ({
+    const response = toResponse(row, counts.get(id), members.map((member) => ({
         fg_slug: member.fg.slug,
         fg_code: member.fg.code,
         fg_name: member.fg.name,
@@ -118,6 +118,18 @@ const readDetail = async (db: Db, id: string): Promise<ResponseProdevProjectionD
         reference_fg_name: member.reference_fg.name,
         fg_created: member.fg_created,
     })));
+    // Defaults for the edit modal: new FG of an edit start from these (BR24, N10).
+    return {
+        ...response,
+        default_abbreviation: defaultAbbreviation(members[0]?.fg.code),
+        gender: majorityGender(members.map((member) => member.fg.gender)),
+    };
+};
+
+/** The text after the first `-` of a FG code; null when the code has no `-` or nothing after it (BR24). */
+const defaultAbbreviation = (code: string | undefined): string | null => {
+    const dash = code?.indexOf("-") ?? -1;
+    return code && dash >= 0 && dash < code.length - 1 ? code.slice(dash + 1) : null;
 };
 
 /** Lists Projections with their counts. A fixed number of queries per page (6 measured), none per row. */
@@ -346,13 +358,13 @@ const lockMaterials = async (tx: Db, members: RequestMember[]): Promise<Map<stri
     return new Map(rms.map((rm) => [rm.slug, rm.id]));
 };
 
-type AdoptedGroup = GroupTarget & { fgs: Array<{ id: string; slug: string; code: string; gender: GENDER }> };
+type AdoptedGroup = GroupTarget & { fgs: Array<{ id: string; slug: string; code: string }> };
 
 /**
  * Locks the group, then its FG in id order (N1, BR19), then reads the group again and checks BR25:
  * no Projection uses it, 1 to 20 members, every member live, non-Others, and NEW_LAUNCHING.
  */
-const loadAdoptedGroup = async (tx: Db, groupId: string): Promise<AdoptedGroup> => {
+const loadAdoptedGroup = async (tx: Db, groupId: string, gender: GENDER): Promise<AdoptedGroup> => {
     if (!(await lockGroup(tx, groupId))) throw new NotFoundError("Grup yang dipakai tidak ditemukan");
     const params = await tx.finishGoodForecastParam.findMany({
         where: { forecast_group_id: groupId },
@@ -369,7 +381,7 @@ const loadAdoptedGroup = async (tx: Db, groupId: string): Promise<AdoptedGroup> 
             members: {
                 orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
                 take: MAX_PRODEV_MEMBERS + 1,
-                select: { fg: { select: { id: true, slug: true, code: true, gender: true, status: true, deleted_at: true, is_others: true } } },
+                select: { fg: { select: { id: true, slug: true, code: true, status: true, deleted_at: true, is_others: true } } },
             },
         },
     });
@@ -378,7 +390,7 @@ const loadAdoptedGroup = async (tx: Db, groupId: string): Promise<AdoptedGroup> 
     if (!hasAdoptableMembers(fgs)) {
         throw new BadRequestError(`Grup hanya boleh berisi 1 sampai ${MAX_PRODEV_MEMBERS} FG New Launching`);
     }
-    return { id: groupId, name: group.name, gender: majorityGender(fgs.map((fg) => fg.gender)), fgs };
+    return { id: groupId, name: group.name, gender, fgs };
 };
 
 // ── Member writes ────────────────────────────────────────────────────────────
@@ -500,7 +512,7 @@ const assertSameGroup = (locked: LockedProjection, group: RequestProdevProjectio
 const createInTransaction = async (tx: Db, data: RequestProdevProjectionDTO, actorEmail: string): Promise<SaveResult> => {
     const { group: groupMode } = data;
     const requestedSlugs = data.members.filter(isAdoptedMember).map((member) => member.fg_slug);
-    const adopted = groupMode.mode === "ADOPT" ? await loadAdoptedGroup(tx, groupMode.group_id) : null;
+    const adopted = groupMode.mode === "ADOPT" ? await loadAdoptedGroup(tx, groupMode.group_id, groupMode.gender) : null;
     const adoptedIdBySlug = new Map((adopted?.fgs ?? []).map((fg) => [fg.slug, fg.id]));
     if (!adopted && requestedSlugs.length > 0) throw new BadRequestError("Grup baru hanya boleh berisi FG baru dari kode");
     for (const slug of requestedSlugs) {
@@ -571,7 +583,7 @@ export const create = async (data: RequestProdevProjectionDTO, actorEmail: strin
     return saved.detail;
 };
 
-type CurrentMember = { fg_id: string; reference_fg_id: string; fg_created: boolean; fg: { slug: string; code: string; gender: GENDER } };
+type CurrentMember = { fg_id: string; reference_fg_id: string; fg_created: boolean; fg: { slug: string; code: string } };
 
 const updateInTransaction = async (
     tx: Db,
@@ -584,7 +596,7 @@ const updateInTransaction = async (
     await lockGroup(tx, locked.forecast_group_id);
     const current: CurrentMember[] = await tx.prodevProjectionMember.findMany({
         where: { projection_id: id },
-        select: { fg_id: true, reference_fg_id: true, fg_created: true, fg: { select: { slug: true, code: true, gender: true } } },
+        select: { fg_id: true, reference_fg_id: true, fg_created: true, fg: { select: { slug: true, code: true } } },
     });
     await lockFgs(tx, [], current.map((member) => member.fg_id));
     assertSameGroup(locked, data.group);
@@ -617,9 +629,12 @@ const updateInTransaction = async (
     const rmIdBySlug = await lockMaterials(tx, data.members);
 
     const stored = await tx.forecastGroup.findUniqueOrThrow({ where: { id: locked.forecast_group_id }, select: { name: true } });
-    const group: GroupTarget = data.group.mode === "NEW"
-        ? { id: locked.forecast_group_id, name: data.group.name, gender: data.group.gender }
-        : { id: locked.forecast_group_id, name: stored.name, gender: majorityGender(current.map((member) => member.fg.gender)) };
+    // The body gender applies to the FG this edit adds only; saved FG keep theirs (BR23, N10).
+    const group: GroupTarget = {
+        id: locked.forecast_group_id,
+        name: data.group.mode === "NEW" ? data.group.name : stored.name,
+        gender: data.group.gender,
+    };
     const createdByCode = await createFgs(tx, newRows, group, actorEmail);
     const members = data.members.map((member): PreparedMember => isNewFgMember(member)
         ? createdByCode.get(member.code)!

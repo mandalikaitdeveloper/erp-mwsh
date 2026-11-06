@@ -43,7 +43,7 @@ async function seedProjection(options: { leadTime?: number } = {}) {
   });
   const newVial = await createFg({ code: `V2E-${PRDV}`, name: "PRDV FC 2", size: 2, category_slug: "edp", group_id: adoptedGroup.id, role: "VIAL" });
   const request = {
-    group: { mode: "ADOPT" as const, group_id: adoptedGroup.id },
+    group: { mode: "ADOPT" as const, group_id: adoptedGroup.id, gender: "UNISEX" as const },
     reference_group_id: referenceGroup.id,
     launch_month: 6,
     launch_year: 2031,

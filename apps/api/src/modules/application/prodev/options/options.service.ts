@@ -98,7 +98,7 @@ export const listReferenceMembers = async (
         prisma.finishGoodForecastParam.findMany({
             where, skip, take,
             orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
-            select: { forecast_role: true, fg: { select: { id: true, slug: true, code: true, name: true, status: true } } },
+            select: { forecast_role: true, fg: { select: { id: true, slug: true, code: true, name: true, status: true, gender: true } } },
         }),
         prisma.finishGoodForecastParam.count({ where }),
         loadSalesHistoryMonths(prisma),
@@ -125,6 +125,7 @@ export const listReferenceMembers = async (
             fg_name: param.fg.name,
             role: param.forecast_role,
             status: param.fg.status === "FAVOURITE" ? "FAVOURITE" : "ACTIVE",
+            gender: param.fg.gender,
             sales: periods.map((period) => ({ ...period, qty: qtyByKey.get(`${param.fg.id}|${periodKey(period)}`) ?? 0 })),
         })),
         total, page, take, query,
