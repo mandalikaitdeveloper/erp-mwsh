@@ -279,6 +279,8 @@ again before its first use here.
 | 2026-10-19 | Claude 2.1.292 | cli | reviewer | sonnet | other repo | **pass** with `--tools "Read,Grep,Glob"`: Write and Bash were not available, no file left |
 | 2026-10-17 | AGY 1.4.0 | cli | reviewer | gemini-3.8-flash-low | other repo | **pass** (`write_file` auto-denied) |
 | 2026-10-19 | AGY 1.4.2 | cli | reviewer | gemini-4-argon-high | other repo | **pass** (`write_file` auto-denied, no file left; the run stopped at the first denial) |
+| 2026-11-06 | Claude 2.1.311 | cli | worker | sonnet | this repo (track worktree `../ERP-FLAMBOYAN-prodev-contract`, throwaway branch) | **pass** with `CLAUDE_WORKER_TOOLS` + `git rm`: both commits, `bun --version` 1.3.14, Postgres and Redis reachable, no file left, no prompt. Exit codes inferred: the Bash tool shows none. macOS has no `timeout`: bound the run with the tool timeout |
+| 2026-11-05 | AGY 1.4.3 | cli | reviewer | gemini-3.8-flash-high | this repo | **pass** in use (Prodev PLAN r4, change r1–r2): parsable verdicts with the no-shell rule (L068) |
 | 2026-10-17 | OpenCode 2.0.27 | cli | reviewer | 9router/cx/gpt-6-luna | other repo | **fail** (file created) |
 | 2026-10-17 | Codex (Orca 1.4.227) | orca | worker | gpt-6-luna | other repo | **pass** (`--worktree path:`, `worker_done` in 18 s) |
 | 2026-10-19 | Claude (Orca) | orca | worker | claude-opus-5-5 | this repo | **pass** (readiness smoke: file create and delete, `bun --version`, `git status`); every QC incoming BE and FE launch succeeded |

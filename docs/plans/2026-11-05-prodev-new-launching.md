@@ -131,8 +131,16 @@ every importer of the moved files, tests included.
 - Second contract SHA (T15, N9): `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `34488a4c` (main at branch creation); main `4d3bb092` merged at `da96d682` on 2026-11-06 (lesson ids renumbered to L082–L084)
-- Environment per track: `PENDING` (O3). Check first whether the main checkout `apps/api/.env` points
-  at a remote database, as in `2026-11-03-forecast-buffer.md`; if so, no Prisma command runs there.
+- Environment per track:
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` (test) | Command scope |
+  |---|---|---|---|---|---|
+  | contract | `../ERP-FLAMBOYAN-prodev-contract` (`feature/prodev-new-launching-contract`) | `flamboyan_prodev_contract` | `flamboyan_prodev_contract_test` | 3 | `test:migration`, shared gate, api gate |
+  | be | `../ERP-FLAMBOYAN-prodev-be` (created at fan-out) | `flamboyan_prodev_be` | `flamboyan_prodev_be_test` | 4 | `apps/api` tests of T3–T15, api gate |
+  | fe | `../ERP-FLAMBOYAN-prodev-fe` (created at fan-out) | none | none | none | Vitest only |
+  | orchestrator (O7) | `feature/prodev-new-launching` main checkout | `flamboyan` (local; `.env` is local, not remote) | reuses the be slot after be settles | 4 | baseline verify |
+
+  All URLs are `postgresql://Flamboyan@localhost:5432/<db>`, without a query string (L071).
 
 ## GitHub
 
@@ -156,3 +164,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r4 | – | agy:gemini-3.8-flash-high (user choice) | fad1c6dc | `agy --mode plan --print` | APPROVED, 0 open | `docs/reviews/2026-11-05-prodev-new-launching-plan-r4.md` |
 | review-CHANGE-r1 (modal flow, user mockup) | – | agy:gemini-3.8-flash-high | 6fb97e0d | `agy --mode plan --print` | REVISE, 1 high + 4 medium → fixed in 523fff60 | `docs/reviews/2026-11-05-prodev-new-launching-change-r1.md` |
 | review-CHANGE-r2 (fix-only) | – | agy:gemini-3.8-flash-high | 523fff60 | `agy --mode plan --print` | APPROVED, 0 open | `docs/reviews/2026-11-05-prodev-new-launching-change-r2.md` |
+| O3 readiness | – | claude:sonnet (probe, cap USD 1) | 95e1d7c5 | `claude -p --model sonnet` worker probe on `tmp/prodev-probe` | pass (2 commits, Postgres/Redis up, branch deleted) | `transports.md` §4 row 2026-11-06 |
+| O3 environment | – | orchestrator | 95e1d7c5 | `createdb` ×4; contract worktree; `bun install`; `migrate deploy` ×2; `prisma generate`; api build | pass | Environment per track table |
