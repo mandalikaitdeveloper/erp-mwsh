@@ -17,7 +17,9 @@ import type {
   ResponsePurchaseRmCandidateCorrectionDeleteDTO,
   ResponsePurchaseRmCandidateCorrectionDTO,
   ResponsePurchaseRmCandidateWorkOrderDTO,
+  ResponsePurchaseRmCandidateWorkOrderSourceDTO,
 } from "./candidates.schema.js";
+import { loadProdevProjectionLabels, type ProdevProjectionLabel } from "../../internal/prodev-projection.shared.js";
 import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateBulkApproveSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import * as poService from "../po.service.js";
@@ -151,7 +153,10 @@ const BULK_APPROVE_MESSAGES: Record<PurchaseRmCandidateBulkApproveCodeEnumDTO, s
   NOT_DRAFT: "Work Order harus DRAFT untuk di-approve",
   SELF_APPROVAL: "Work Order Prodev tidak boleh disetujui oleh pembuat atau pengubah terakhirnya",
 };
-type LockedWorkOrderRow = { id: number; rm_id: string; month: number; year: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED" };
+type LockedWorkOrderRow = {
+  id: number; rm_id: string; month: number; year: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED";
+  prodev_projection_id: string | null; created_by: string | null; updated_by: string | null;
+};
 type ApprovedWorkOrderRow = LockedWorkOrderRow & { approved_by: string | null; approved_at: Date | null };
 
 /**
@@ -192,7 +197,7 @@ export const approveWorkOrdersBulk = async (
     const finalized = await lockFinalizedWorkOrderPeriods(tx, scoped.map((row) => ({ rmId: row.rm_id, month: row.month, year: row.year })));
     const scopedIds = scoped.map((row) => row.id).sort((a, b) => a - b);
     const locked = scopedIds.length === 0 ? [] : await tx.$queryRaw<LockedWorkOrderRow[]>(Prisma.sql`
-      SELECT id, rm_id, month, year, version, quantity, status FROM "rm_work_orders"
+      SELECT id, rm_id, month, year, version, quantity, status, prodev_projection_id, created_by, updated_by FROM "rm_work_orders"
       WHERE id IN (${Prisma.join(scopedIds)}) ORDER BY id FOR UPDATE
     `);
     const lockedById = new Map(locked.map((row) => [row.id, row]));
@@ -204,6 +209,8 @@ export const approveWorkOrdersBulk = async (
       if (finalized.has(workOrderPeriodKey(current.rm_id, current.month, current.year))) return "RM_PERIOD_FINALIZED";
       if (current.version !== row.expected_version) return "STALE_RM_WORK_ORDER";
       if (current.status !== "DRAFT") return "NOT_DRAFT";
+      // BR21, S14: the creator and the last updater never approve a Prodev Work Order (the single path throws 403).
+      if (current.prodev_projection_id !== null && (current.created_by === actorEmail || current.updated_by === actorEmail)) return "SELF_APPROVAL";
       return null;
     };
     const codes = new Map(body.rows.map((row) => [row.work_order_id, classify(row)]));
@@ -354,8 +361,12 @@ const listCandidatesForSupplierWhere = async (
   // so show which active PO of this month holds the RM; the rest goes into that PO.
   const activePoByRm = await poService.findActivePoByRm(prisma, open.map((row) => row.rm_id), now);
 
-  const corrections = open.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
-    where: { month, year, rm_id: { in: open.map((row) => row.rm_id) } },
+  // BR21: a correction belongs to the General recommendation; a Prodev bucket has none. One batched read of the
+  // Projection labels serves every Prodev bucket of the page (N10).
+  const generalRows = open.filter((row) => row.prodev_projection_id === null);
+  const labels = await loadProdevProjectionLabels(prisma, open.flatMap((row) => (row.prodev_projection_id ? [row.prodev_projection_id] : [])));
+  const corrections = generalRows.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
+    where: { month, year, rm_id: { in: generalRows.map((row) => row.rm_id) } },
   });
   const correctionByRm = new Map(corrections.map((correction) => [correction.rm_id, {
     quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
@@ -379,7 +390,8 @@ const listCandidatesForSupplierWhere = async (
       work_order_quantity: row.quantity.toNumber(),
       remaining_qty: remainingOf(row).toNumber(),
       active_po: visibleActivePo(activePoByRm.get(row.rm_id), actor),
-      correction: correctionByRm.get(row.rm_id) ?? null,
+      work_order_source: sourceOf(row.prodev_projection_id, labels),
+      correction: row.prodev_projection_id === null ? correctionByRm.get(row.rm_id) ?? null : null,
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
@@ -399,6 +411,12 @@ const listCandidatesForSupplierWhere = async (
         : null,
     }];
   }));
+};
+
+const sourceOf = (projectionId: string | null, labels: Map<string, ProdevProjectionLabel>): ResponsePurchaseRmCandidateWorkOrderSourceDTO => {
+  if (projectionId === null) return { kind: "GENERAL" };
+  const label = labels.get(projectionId);
+  return { kind: "PRODEV", projection_id: projectionId, name: label?.name ?? "Prodev", fg_names: label?.fg_names ?? [], finished: label?.finished ?? false };
 };
 
 /**
