@@ -343,6 +343,54 @@ describe("projection writes with prodev:manage", () => {
     expect(await prisma.finishGood.count({ where: { code: NEW_CODE } })).toBe(0);
   });
 
+  test("AC26, S02: an edit and a delete soft delete the created FG, and each log names the FG codes", async () => {
+    const world = await createWorld();
+    const manage = tokens.manage;
+    const second = fgCode("RTCNEW2");
+    const body = { ...world.body, members: [...world.body.members, { ...world.body.members[0]!, code: second }] };
+    const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: manage, body })));
+    const rows = created.members!.map((member) => ({ fg_slug: member.fg_slug, reference_fg_slug: world.reference.slug, bom: world.body.members[0]!.bom }));
+    const keep = rows.find((row) => row.fg_slug === (created.members!.find((member) => member.fg_code === NEW_CODE)!.fg_slug))!;
+
+    await expectLogged(() => call("PUT", `/projections/${created.id}`, { token: manage, body: { ...body, members: [keep], version: created.version } }), 200);
+    const editLog = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "UPDATE" }, orderBy: { id: "desc" } });
+    await expectLogged(() => call("DELETE", `/projections/${created.id}`, { token: manage }), 200);
+    const deleteLog = await prisma.loggingActivity.findFirstOrThrow({ where: { email: EMAILS.manage, activity: "DELETE" }, orderBy: { id: "desc" } });
+
+    expect(editLog.description).toContain(`soft deleted FG: ${second}`);
+    expect(deleteLog.description).toContain(`soft deleted FG: ${NEW_CODE}`);
+    expect((await prisma.finishGood.findUniqueOrThrow({ where: { code: second } })).deleted_at).not.toBeNull();
+    expect((await prisma.finishGood.findUniqueOrThrow({ where: { code: NEW_CODE } })).deleted_at).not.toBeNull();
+  });
+
+  test("the delete response keeps the shared shape and leaks no FG codes", async () => {
+    const world = await createWorld();
+    const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: tokens.manage, body: world.body })));
+
+    const res = await call("DELETE", `/projections/${created.id}`, { token: tokens.manage });
+
+    expect(await data(res)).toEqual({ message: "Proyeksi berhasil dihapus" });
+  });
+
+  test("AB19: an edit that sends fg_created returns 422, and an edit that removes an adopted FG returns 400; no FG is soft deleted", async () => {
+    const world = await createWorld();
+    const manage = tokens.manage;
+    const created = ResponseProdevProjectionSchema.parse(await data(await call("POST", "/projections", { token: manage, body: world.adoptBody })));
+    const kept = { fg_slug: world.fg.slug, reference_fg_slug: world.reference.slug, bom: world.body.members[0]!.bom };
+
+    const marked = await call("PUT", `/projections/${created.id}`, {
+      token: manage, body: { ...world.adoptBody, members: [{ ...kept, fg_created: true }], version: created.version },
+    });
+    const removed = await call("PUT", `/projections/${created.id}`, {
+      token: manage, body: { ...world.adoptBody, members: [{ code: NEW_CODE, reference_fg_slug: world.reference.slug, bom: kept.bom }], version: created.version },
+    });
+
+    expect(marked.status).toBe(422);
+    expect(removed.status).toBe(400);
+    expect((await prisma.finishGood.findUniqueOrThrow({ where: { id: world.fg.id } })).deleted_at).toBeNull();
+    expect(await prisma.finishGood.count({ where: { code: NEW_CODE } })).toBe(0);
+  });
+
   test("AC31: a body with 21 members returns 422", async () => {
     const world = await createWorld();
     const members = Array.from({ length: 21 }, (_, index) => ({ ...world.body.members[0]!, code: fgCode(`RTCMANY${index}`) }));

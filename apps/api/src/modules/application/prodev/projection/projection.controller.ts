@@ -24,7 +24,10 @@ const createNote = (projection: ResponseProdevProjectionDTO): string => {
     return `Created Prodev Projection ${projection.id}${created}; group ${projection.group_name} with ${projection.member_count} members`;
 };
 
-export const listHandler = async (c: ProdevContext) =>
+/** The log line part that names the FG that an edit or a delete soft deleted (S02). */
+const deletedNote = (codes: string[]): string => (codes.length > 0 ? `; soft deleted FG: ${codes.join(", ")}` : "");
+
+export const listHandler =async (c: ProdevContext) =>
     sendSuccess(c, await projectionService.list(getValidated<QueryProdevProjectionDTO>(c, "query")), 200);
 
 export const detailHandler = async (c: ProdevContext) => {
@@ -52,15 +55,16 @@ export const createHandler = async (c: ProdevContext) => {
 export const updateHandler = async (c: ProdevContext) => {
     const { id } = getValidated<ParamProdevProjectionDTO>(c, "param");
     const body = getValidated<RequestUpdateProdevProjectionDTO>(c, "json");
-    const result = await projectionService.update(id, body, actorEmail(c));
-    await logActivity(c, "UPDATE", `Updated Prodev Projection ${result.group_name} (${result.id}) to version ${result.version}`);
-    return sendSuccess(c, result, 200);
+    const { projection, createdFgCodes, deletedFgCodes } = await projectionService.update(id, body, actorEmail(c));
+    const created = createdFgCodes.length > 0 ? `; created FG: ${createdFgCodes.join(", ")}` : "";
+    await logActivity(c, "UPDATE", `Updated Prodev Projection ${projection.id} to version ${projection.version}${created}${deletedNote(deletedFgCodes)}; group ${projection.group_name}`);
+    return sendSuccess(c, projection, 200);
 };
 
 export const deleteHandler = async (c: ProdevContext) => {
     const { id } = getValidated<ParamProdevProjectionDTO>(c, "param");
-    const result = await projectionService.destroy(id);
-    await logActivity(c, "DELETE", `Deleted Prodev Projection ${id}`);
+    const { deletedFgCodes, ...result } = await projectionService.destroy(id, actorEmail(c));
+    await logActivity(c, "DELETE", `Deleted Prodev Projection ${id}${deletedNote(deletedFgCodes)}`);
     return sendSuccess(c, result, 200);
 };
 

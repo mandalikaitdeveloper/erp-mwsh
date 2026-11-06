@@ -130,14 +130,14 @@ describe("BR16: every Prodev write on a FINISHED Projection returns 409", () => 
 
     await expect(projectionService.update(projection.id, {
       version: detail.version,
-      group_name: detail.group_name,
+      group: { mode: "ADOPT", group_id: detail.group_id },
       reference_group_id: detail.reference_group_id,
       launch_month: detail.launch_month,
       launch_year: detail.launch_year,
       horizon: detail.horizon,
       members: detail.members!.map((member) => ({ fg_slug: member.fg_slug, reference_fg_slug: member.reference_fg_slug, bom: [] })),
     }, ACTOR)).rejects.toMatchObject(conflict);
-    await expect(projectionService.destroy(projection.id)).rejects.toMatchObject(conflict);
+    await expect(projectionService.destroy(projection.id, ACTOR)).rejects.toMatchObject(conflict);
     await expect(forecastService.run(projection.id, {})).rejects.toMatchObject(conflict);
     await expect(forecastService.adjust(projection.id, {
       fg_slug: members[0]!.slug, month: LAUNCH.month, year: LAUNCH.year, final_forecast: 1, version: 1,

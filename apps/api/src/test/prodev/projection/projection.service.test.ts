@@ -648,7 +648,7 @@ describe("update", () => {
   test("replaces the BOM of a member and bumps the version (BR15, AC18)", async () => {
     const { world, created } = await createBase();
 
-    const updated = await projectionService.update(created.id, {
+    const { projection: updated } = await projectionService.update(created.id, {
       ...request(world),
       version: 1,
       members: [
@@ -706,7 +706,7 @@ describe("update", () => {
     const { world, created } = await createBase();
     await addForecast(created.id, world.newMain.id);
 
-    const updated = await projectionService.update(created.id, { ...request(world), version: 1, horizon: 6 }, ACTOR);
+    const { projection: updated } = await projectionService.update(created.id, { ...request(world), version: 1, horizon: 6 }, ACTOR);
 
     expect(updated.horizon).toBe(6);
     expect(updated.has_forecast).toBe(false);
@@ -763,13 +763,299 @@ describe("update", () => {
   });
 });
 
+/** A Projection that adopts `GROUP_NAME` (2 FG) and adds one new FG by code: 2 adopted members and 1 created member. */
+const createMixed = async () => {
+  const world = await seedWorld();
+  const created = await projectionService.create(request(world, {
+    members: [...request(world).members, { code: NEW_MAIN_CODE, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
+  }), ACTOR);
+  return { world, created, createdFg: await fgByCode(NEW_MAIN_CODE) };
+};
+
+/** The saved members of a detail as edit rows, so an edit can drop one of them. */
+const savedRows = (world: World, detail: { members?: Array<{ fg_slug: string; reference_fg_slug: string }> }, without: string[] = []) =>
+  (detail.members ?? []).filter((member) => !without.includes(member.fg_slug)).map((member) => ({
+    fg_slug: member.fg_slug, reference_fg_slug: member.reference_fg_slug, bom: bom(world),
+  }));
+
+describe("edit and delete of created FG (BR17, BR25, BR26, N6)", () => {
+  test("AC26: an edit that removes a created member soft deletes only that FG", async () => {
+    const { world, created, createdFg } = await createMixed();
+    await addForecast(created.id, createdFg.id);
+
+    const outcome = await projectionService.update(created.id, {
+      ...request(world), version: 1, members: savedRows(world, created, [createdFg.slug]),
+    }, ACTOR);
+
+    expect(outcome.projection.member_count).toBe(2);
+    expect(outcome.deletedFgCodes).toEqual([NEW_MAIN_CODE]);
+    const removed = await fgByCode(NEW_MAIN_CODE);
+    expect(removed.deleted_at).not.toBeNull();
+    expect(removed.updated_by).toBe(ACTOR);
+    expect(removed.forecast_param?.forecast_group_id).toBeNull();
+    expect(await prisma.prodevProjectionMember.count({ where: { fg_id: createdFg.id } })).toBe(0);
+    expect(await salesOf(createdFg.id)).toEqual([]);
+    expect(await prisma.prodevForecast.count({ where: { fg_id: createdFg.id } })).toBe(0);
+    expect(await bomOf(createdFg.id)).toEqual([[world.rm1.slug, 1]]);
+    for (const adopted of [world.newMain, world.newVial]) {
+      const stored = await fgByCode(adopted.code);
+      expect(stored).toMatchObject({ deleted_at: null, status: "NEW_LAUNCHING" });
+      expect(stored.forecast_param?.forecast_group_id).toBe(world.adoptGroup.id);
+    }
+  });
+
+  test("AB19: an edit that removes an adopted FG returns 400 and soft deletes nothing", async () => {
+    const { world, created, createdFg } = await createMixed();
+    const before = await writeCounts();
+
+    await expect(projectionService.update(created.id, {
+      ...request(world), version: 1, members: savedRows(world, created, [world.newMain.slug]),
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(await writeCounts()).toEqual(before);
+    expect((await fgByCode(NEW_MAIN_CODE)).deleted_at).toBeNull();
+    expect((await fgByCode(world.newMain.code)).deleted_at).toBeNull();
+    expect(await prisma.prodevProjectionMember.count({ where: { fg_id: { in: [world.newMain.id, createdFg.id] } } })).toBe(2);
+    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(1);
+  });
+
+  test("an edit adds a new FG by code with its own copy, BOM, role, and the group name", async () => {
+    const world = await seedWorld();
+    const created = await projectionService.create(request(world), ACTOR);
+
+    const outcome = await projectionService.update(created.id, {
+      ...request(world), version: 1,
+      members: [
+        ...savedRows(world, created),
+        { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: [{ rm_slug: world.rm2.slug, quantity: 3 }] },
+      ],
+    }, ACTOR);
+
+    expect(outcome.projection.member_count).toBe(3);
+    expect(outcome.createdFgCodes).toEqual([NEW_VIAL_CODE]);
+    const added = await fgByCode(NEW_VIAL_CODE);
+    expect(added).toMatchObject({ name: GROUP_NAME, status: "NEW_LAUNCHING" });
+    expect(added.forecast_param).toMatchObject({ forecast_group_id: world.adoptGroup.id, forecast_role: "VIAL" });
+    expect(added.prodev_member?.fg_created).toBe(true);
+    expect(await salesOf(added.id)).toEqual([[2031, 3, 1], [2031, 4, 0], [2031, 5, 3]]);
+    expect(await bomOf(added.id)).toEqual([[world.rm2.slug, 3]]);
+    expect(outcome.projection.members?.find((member) => member.fg_code === NEW_VIAL_CODE)?.fg_created).toBe(true);
+  });
+
+  test("a taken code on edit returns 400 with the row path and writes nothing", async () => {
+    const world = await seedWorld();
+    const created = await projectionService.create(request(world), ACTOR);
+    await createFg({ code: NEW_VIAL_CODE, name: "PRDV TAKEN", deleted: true });
+    const before = await writeCounts();
+
+    await expect(projectionService.update(created.id, {
+      ...request(world), version: 1,
+      members: [...savedRows(world, created), { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: bom(world) }],
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 400, details: [{ path: ["members", 2, "code"] }] });
+
+    expect(await writeCounts()).toEqual(before);
+  });
+
+  test("an edit that names an FG slug that is not a member returns 400", async () => {
+    const world = await seedWorld();
+    const created = await projectionService.create(request(world), ACTOR);
+    const before = await writeCounts();
+
+    await expect(projectionService.update(created.id, {
+      ...request(world), version: 1,
+      members: [...savedRows(world, created), { fg_slug: world.newSolo.slug, reference_fg_slug: world.refMain.slug, bom: bom(world) }],
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(await writeCounts()).toEqual(before);
+  });
+
+  test("the group mode cannot change on edit: 400 and nothing is written", async () => {
+    const world = await seedWorld();
+    const adopted = await projectionService.create(request(world), ACTOR);
+    const other = await createGroup("PRDV World Other Group");
+    await createFg({ code: fgCode("OTHERGRP"), name: "PRDV OTHER GRP", group_id: other.id, role: "SINGLE" });
+    const before = await writeCounts();
+
+    for (const group of [
+      { mode: "NEW" as const, name: "PRDV World Switched", abbreviation: "SWI", gender: "MEN" as const },
+      { mode: "ADOPT" as const, group_id: other.id },
+    ]) {
+      await expect(projectionService.update(adopted.id, { ...request(world), version: 1, group }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    }
+    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
+    await expect(projectionService.update(fresh.id, {
+      ...newGroupRequest(world), version: 1, group: { mode: "ADOPT", group_id: other.id }, members: savedRows(world, fresh),
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+
+    expect((await writeCounts()).groups).toBe(before.groups + 1);
+    expect((await prisma.prodevProjection.findUniqueOrThrow({ where: { id: adopted.id } })).version).toBe(1);
+  });
+
+  test("a new group takes a new name on edit; an adopted group keeps its name", async () => {
+    const world = await seedWorld();
+    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
+
+    await projectionService.update(fresh.id, {
+      ...newGroupRequest(world), version: 1,
+      group: { mode: "NEW", name: "PRDV World Renamed", abbreviation: "NWG", gender: "WOMEN" },
+      members: savedRows(world, fresh),
+    }, ACTOR);
+
+    const group = await prisma.forecastGroup.findUniqueOrThrow({ where: { id: fresh.group_id } });
+    expect([group.name, group.name_key]).toEqual(["PRDV World Renamed", "PRDV WORLD RENAMED"]);
+  });
+
+  test("the sheet delete is queued after commit for each soft-deleted FG and never for an adopted FG; an added FG is queued as an upsert", async () => {
+    const { world, created, createdFg } = await createMixed();
+    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockResolvedValue(undefined);
+
+    await projectionService.update(created.id, { ...request(world), version: 1, members: [
+      ...savedRows(world, created, [createdFg.slug]),
+      { code: NEW_VIAL_CODE, reference_fg_slug: world.refVial.slug, bom: bom(world) },
+    ] }, ACTOR);
+    const calls = enqueue.mock.calls.map(([payload]) => payload);
+    enqueue.mockRestore();
+
+    expect(calls).toHaveLength(2);
+    expect(calls).toContainEqual({ action: "delete", fgId: createdFg.id });
+    expect(calls).toContainEqual({ action: "upsert", fgId: (await fgByCode(NEW_VIAL_CODE)).id });
+  });
+
+  test("BR27: with the queue down an edit that soft deletes an FG still returns, keeps the change, and logs the error with the FG id", async () => {
+    const { world, created, createdFg } = await createMixed();
+    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockRejectedValue(new Error("queue down"));
+    const log = spyOn(logger, "error");
+
+    const outcome = await projectionService.update(created.id, { ...request(world), version: 1, members: savedRows(world, created, [createdFg.slug]) }, ACTOR);
+    await Bun.sleep(20);
+    const logged = loggedMeta(log.mock.calls);
+    enqueue.mockRestore();
+    log.mockRestore();
+
+    expect(outcome.projection.member_count).toBe(2);
+    expect((await fgByCode(NEW_MAIN_CODE)).deleted_at).not.toBeNull();
+    expect(logged.map((meta) => meta.fgId)).toEqual([createdFg.id]);
+  });
+
+  test("a stale version on edit returns 409 and soft deletes nothing", async () => {
+    const { world, created, createdFg } = await createMixed();
+
+    await expect(projectionService.update(created.id, { ...request(world), version: 9, members: savedRows(world, created, [createdFg.slug]) }, ACTOR))
+      .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+
+    expect((await fgByCode(NEW_MAIN_CODE)).deleted_at).toBeNull();
+  });
+
+  test("AC26: a delete soft deletes the created FG, clears their group, and keeps the adopted group with its FG", async () => {
+    const { world, created, createdFg } = await createMixed();
+    await addForecast(created.id, createdFg.id);
+    await prisma.prodevRecommendationCorrection.create({ data: { projection_id: created.id, rm_id: world.rm1.id, quantity: 5, created_by: ACTOR } });
+
+    const result = await projectionService.destroy(created.id, ACTOR);
+
+    expect(result.deletedFgCodes).toEqual([NEW_MAIN_CODE]);
+    expect(await prisma.prodevProjection.count({ where: { id: created.id } })).toBe(0);
+    expect(await prisma.prodevSalesCopy.count()).toBe(0);
+    expect(await prisma.prodevForecast.count()).toBe(0);
+    expect(await prisma.prodevRecommendationCorrection.count()).toBe(0);
+    const removed = await fgByCode(NEW_MAIN_CODE);
+    expect(removed.deleted_at).not.toBeNull();
+    expect(removed.updated_by).toBe(ACTOR);
+    expect(removed.forecast_param?.forecast_group_id).toBeNull();
+    expect(await bomOf(createdFg.id)).toEqual([[world.rm1.slug, 1]]);
+    expect(await prisma.forecastGroup.count({ where: { id: world.adoptGroup.id } })).toBe(1);
+    for (const adopted of [world.newMain, world.newVial]) {
+      const stored = await fgByCode(adopted.code);
+      expect(stored).toMatchObject({ deleted_at: null, status: "NEW_LAUNCHING" });
+      expect(stored.forecast_param).toMatchObject({ forecast_group_id: world.adoptGroup.id, forecast_role: expect.any(String) });
+    }
+  });
+
+  test("AC26: a delete of a new group soft deletes its created FG and removes the group", async () => {
+    const world = await seedWorld();
+    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
+
+    const result = await projectionService.destroy(fresh.id, ACTOR);
+
+    expect(result.deletedFgCodes.sort()).toEqual([NEW_MAIN_CODE, NEW_VIAL_CODE].sort());
+    expect(await prisma.forecastGroup.count({ where: { id: fresh.group_id } })).toBe(0);
+    for (const code of [NEW_MAIN_CODE, NEW_VIAL_CODE]) {
+      const stored = await fgByCode(code);
+      expect(stored.deleted_at).not.toBeNull();
+      expect(stored.forecast_param?.forecast_group_id).toBeNull();
+    }
+    // The code stays taken over a deleted FG (BR24).
+    await expect(projectionService.create(newGroupRequest(world), ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  test("the sheet delete is queued after the commit of a delete, one per created FG; the adopted FG are never queued", async () => {
+    const { created, createdFg } = await createMixed();
+    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockResolvedValue(undefined);
+
+    await projectionService.destroy(created.id, ACTOR);
+    const calls = enqueue.mock.calls.map(([payload]) => payload);
+    enqueue.mockRestore();
+
+    expect(calls).toEqual([{ action: "delete", fgId: createdFg.id }]);
+  });
+
+  test("BR27: with the queue down a delete still returns and logs each enqueue error with the FG id", async () => {
+    const world = await seedWorld();
+    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
+    const enqueue = spyOn(fgSheetQueue, "enqueueFGSheetSync").mockRejectedValue(new Error("queue down"));
+    const log = spyOn(logger, "error");
+
+    const result = await projectionService.destroy(fresh.id, ACTOR);
+    await Bun.sleep(20);
+    const logged = loggedMeta(log.mock.calls);
+    enqueue.mockRestore();
+    log.mockRestore();
+
+    expect(result.message).toBeString();
+    expect(await prisma.prodevProjection.count({ where: { id: fresh.id } })).toBe(0);
+    const ids = (await prisma.finishGood.findMany({ where: { code: { in: [NEW_MAIN_CODE, NEW_VIAL_CODE] } }, select: { id: true } })).map((fg) => fg.id).sort();
+    expect(logged.map((meta) => meta.fgId).sort()).toEqual(ids);
+  });
+
+  test("a refused delete soft deletes nothing: a Work Order exists", async () => {
+    const { world, created } = await createMixed();
+    await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, prodev_projection_id: created.id } });
+
+    await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+
+    expect((await fgByCode(NEW_MAIN_CODE)).deleted_at).toBeNull();
+  });
+});
+
+describe("detail flags (AC24, AC26)", () => {
+  test("returns group_adopted and fg_created per member", async () => {
+    const { created } = await createMixed();
+
+    const detail = await projectionService.detail(created.id);
+
+    expect(detail.group_adopted).toBe(true);
+    expect(detail.members?.map((member) => [member.fg_code, member.fg_created])).toEqual([
+      [NEW_MAIN_CODE, true], [`PP100E-${PRDV}`, false], [`V2E-${PRDV}`, false],
+    ]);
+  });
+
+  test("a new group is not adopted and its members are created", async () => {
+    const world = await seedWorld();
+    const fresh = await projectionService.create(newGroupRequest(world), ACTOR);
+
+    const detail = await projectionService.detail(fresh.id);
+
+    expect([detail.group_adopted, ...(detail.members ?? []).map((member) => member.fg_created)]).toEqual([false, true, true]);
+  });
+});
+
 describe("destroy", () => {
   test("refuses a delete when a Prodev Work Order exists (BR17)", async () => {
     const world = await seedWorld();
     const created = await projectionService.create(request(world), ACTOR);
     await prisma.rMWorkOrder.create({ data: { rm_id: world.rm1.id, month: 6, year: 2031, quantity: 10, created_by: ACTOR, prodev_projection_id: created.id } });
 
-    await expect(projectionService.destroy(created.id)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
 
     expect(await prisma.prodevProjection.count({ where: { id: created.id } })).toBe(1);
     expect(await prisma.forecastGroup.count({ where: { id: created.group_id } })).toBe(1);
@@ -781,8 +1067,8 @@ describe("destroy", () => {
     const created = await projectionService.create(request(world), ACTOR);
     await prisma.prodevProjection.update({ where: { id: created.id }, data: { status: "FINISHED" } });
 
-    await expect(projectionService.destroy(created.id)).rejects.toMatchObject({ statusCode: 409 });
-    await expect(projectionService.destroy(NEVER_UUID)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(projectionService.destroy(created.id, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(projectionService.destroy(NEVER_UUID, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
     expect(await prisma.prodevProjection.count({ where: { id: created.id } })).toBe(1);
   });
 });

@@ -9,7 +9,9 @@ import { normalizeForecastGroupName } from "../../../../lib/planning/settings.bo
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
 import { REFERENCE_FG_WHERE, hasAdoptableMembers, loadSalesHistoryMonths } from "../internal/prodev.fg.shared.js";
-import { lockFgs, lockGroup, lockOpenProjection, projectionNotFound, staleProjection } from "../internal/prodev.lock.shared.js";
+import {
+    lockFgs, lockGroup, lockOpenProjection, projectionNotFound, staleProjection, type LockedProjection,
+} from "../internal/prodev.lock.shared.js";
 import { periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
 import type {
     QueryProdevProjectionDTO,
@@ -222,7 +224,11 @@ const isNewFgMember = (member: RequestMember): member is NewFgMember => "code" i
 const isAdoptedMember = (member: RequestMember): member is AdoptedMember => "fg_slug" in member;
 
 type PreparedMember = { fgId: string; referenceFgId: string; items: BomItem[]; created: boolean };
-type SaveResult = { detail: ResponseProdevProjectionDTO; createdFgIds: string[] };
+type FgRef = { id: string; code: string };
+type SaveResult = { detail: ResponseProdevProjectionDTO; createdFgs: FgRef[]; deletedFgs: FgRef[] };
+
+/** What an edit changed besides the Projection: the FG that Prodev created and soft deleted. For the activity log (S02). */
+export type ProjectionChange = { projection: ResponseProdevProjectionDTO; createdFgCodes: string[]; deletedFgCodes: string[] };
 
 const assertDistinctMembers = (members: RequestMember[]): void => {
     const keys = members.map((member) => (isNewFgMember(member) ? `code:${member.code}` : `slug:${member.fg_slug}`));
@@ -476,6 +482,21 @@ const enqueueSheetSync = (action: "upsert" | "delete", fgIds: string[]): void =>
 
 // ── Writes ───────────────────────────────────────────────────────────────────
 
+/** Soft deletes FG that Prodev created and clears their group and role, as an FG page ungroup does (BR26, N6). The BOM stays; the FG page can restore. */
+const softDeleteCreatedFgs = async (tx: Db, fgIds: string[], actorEmail: string): Promise<void> => {
+    if (fgIds.length === 0) return;
+    await tx.finishGood.updateMany({ where: { id: { in: fgIds } }, data: { deleted_at: new Date(), updated_by: actorEmail } });
+    await tx.finishGoodForecastParam.updateMany({ where: { fg_id: { in: fgIds } }, data: { forecast_group_id: null, forecast_role: null } });
+};
+
+/** The group mode and the adopted group never change on edit (BR25). */
+const assertSameGroup = (locked: LockedProjection, group: RequestProdevProjectionDTO["group"]): void => {
+    const sameMode = locked.group_adopted ? group.mode === "ADOPT" : group.mode === "NEW";
+    if (!sameMode || (group.mode === "ADOPT" && group.group_id !== locked.forecast_group_id)) {
+        throw new BadRequestError("Mode grup Proyeksi tidak bisa diubah");
+    }
+};
+
 const createInTransaction = async (tx: Db, data: RequestProdevProjectionDTO, actorEmail: string): Promise<SaveResult> => {
     const { group: groupMode } = data;
     const requestedSlugs = data.members.filter(isAdoptedMember).map((member) => member.fg_slug);
@@ -520,7 +541,13 @@ const createInTransaction = async (tx: Db, data: RequestProdevProjectionDTO, act
     });
     await replaceBoms(tx, members, rmIdBySlug, actorEmail);
     await copySales(tx, projection.id, members, { year: data.launch_year, month: data.launch_month });
-    return { detail: await readDetail(tx, projection.id), createdFgIds: members.filter((member) => member.created).map((member) => member.fgId) };
+    return { detail: await readDetail(tx, projection.id), createdFgs: refsOf(members, createdByCode), deletedFgs: [] };
+};
+
+/** The id and code of the FG that Prodev created in this save, in request order. */
+const refsOf = (members: PreparedMember[], createdByCode: Map<string, PreparedMember>): FgRef[] => {
+    const idByCode = new Map([...createdByCode].map(([code, member]) => [member.fgId, code]));
+    return members.flatMap((member) => (member.created ? [{ id: member.fgId, code: idByCode.get(member.fgId)! }] : []));
 };
 
 const createGroup = async (
@@ -540,11 +567,11 @@ const createGroup = async (
 export const create = async (data: RequestProdevProjectionDTO, actorEmail: string): Promise<ResponseProdevProjectionDTO> => {
     assertDistinctMembers(data.members);
     const saved = await saveWithRetry(() => prisma.$transaction((tx) => createInTransaction(tx, data, actorEmail), TX_OPTIONS), data.members);
-    enqueueSheetSync("upsert", saved.createdFgIds);
+    enqueueSheetSync("upsert", saved.createdFgs.map((fg) => fg.id));
     return saved.detail;
 };
 
-type CurrentMember = { fg_id: string; reference_fg_id: string; fg_created: boolean; fg: { slug: string; gender: GENDER } };
+type CurrentMember = { fg_id: string; reference_fg_id: string; fg_created: boolean; fg: { slug: string; code: string; gender: GENDER } };
 
 const updateInTransaction = async (
     tx: Db,
@@ -557,9 +584,10 @@ const updateInTransaction = async (
     await lockGroup(tx, locked.forecast_group_id);
     const current: CurrentMember[] = await tx.prodevProjectionMember.findMany({
         where: { projection_id: id },
-        select: { fg_id: true, reference_fg_id: true, fg_created: true, fg: { select: { slug: true, gender: true } } },
+        select: { fg_id: true, reference_fg_id: true, fg_created: true, fg: { select: { slug: true, code: true, gender: true } } },
     });
     await lockFgs(tx, [], current.map((member) => member.fg_id));
+    assertSameGroup(locked, data.group);
 
     // Read after the lock: a writer that changed an FG committed first (AB12).
     const live = await tx.finishGood.findMany({
@@ -572,6 +600,13 @@ const updateInTransaction = async (
     const currentIdBySlug = new Map(current.map((member) => [member.fg.slug, member.fg_id]));
     for (const member of data.members) {
         if (!isNewFgMember(member) && !currentIdBySlug.has(member.fg_slug)) throw new BadRequestError(`FG ${member.fg_slug} bukan anggota Proyeksi ini`);
+    }
+    // Only an FG that Prodev created can leave (BR25, BR26): an adopted FG stays with its group.
+    const keptSlugs = new Set(data.members.filter(isAdoptedMember).map((member) => member.fg_slug));
+    for (const member of current) {
+        if (!keptSlugs.has(member.fg.slug) && !member.fg_created) {
+            throw new BadRequestError(`FG ${member.fg.code} adalah anggota grup yang dipakai dan tidak bisa dikeluarkan`);
+        }
     }
 
     const references = await resolveReferences(tx, data);
@@ -610,12 +645,7 @@ const updateInTransaction = async (
         ? (await tx.prodevForecast.aggregate({ where: { projection_id: id }, _max: { version: true } }))._max.version ?? 0
         : 0;
     if (dropped.length > 0) await tx.prodevProjectionMember.deleteMany({ where: { fg_id: { in: dropped } } });
-    if (removed.length > 0) {
-        await tx.finishGoodForecastParam.updateMany({
-            where: { fg_id: { in: removed.map((member) => member.fg_id) } },
-            data: { forecast_group_id: null, forecast_role: null },
-        });
-    }
+    await softDeleteCreatedFgs(tx, removed.map((member) => member.fg_id), actorEmail);
     const recreated = [...added, ...referenceChanged];
     if (recreated.length > 0) {
         await tx.prodevProjectionMember.createMany({
@@ -651,41 +681,66 @@ const updateInTransaction = async (
             updated_by: actorEmail,
         },
     });
-    return { detail: await readDetail(tx, id), createdFgIds: added.filter((member) => member.created).map((member) => member.fgId) };
+    return {
+        detail: await readDetail(tx, id),
+        createdFgs: refsOf(added, createdByCode),
+        deletedFgs: removed.map((member) => ({ id: member.fg_id, code: member.fg.code })),
+    };
 };
 
 /**
- * Edits a Projection. A removed member loses its copy, forecast, and group link. A member with a new
- * reference FG copies again. A new launch month copies every member again and clears the forecast.
- * A new horizon clears the forecast too, because its rows no longer fit the horizon: a new run is needed.
+ * Edits a Projection. A removed member is an FG that Prodev created: it is soft deleted (BR26) and loses its copy and
+ * forecast. A removed adopted FG is a 400. A member with a new reference FG copies again. A new launch month copies every
+ * member again and clears the forecast. A new horizon clears the forecast too: a new run is needed.
+ * The group mode and the adopted group never change (BR25).
  */
 export const update = async (
     id: string,
     data: RequestUpdateProdevProjectionDTO,
     actorEmail: string,
-): Promise<ResponseProdevProjectionDTO> => {
+): Promise<ProjectionChange> => {
     assertDistinctMembers(data.members);
     const saved = await saveWithRetry(() => prisma.$transaction((tx) => updateInTransaction(tx, id, data, actorEmail), TX_OPTIONS), data.members);
-    enqueueSheetSync("upsert", saved.createdFgIds);
-    return saved.detail;
+    enqueueSheetSync("upsert", saved.createdFgs.map((fg) => fg.id));
+    enqueueSheetSync("delete", saved.deletedFgs.map((fg) => fg.id));
+    return {
+        projection: saved.detail,
+        createdFgCodes: saved.createdFgs.map((fg) => fg.code),
+        deletedFgCodes: saved.deletedFgs.map((fg) => fg.code),
+    };
 };
 
-/** Deletes an OPEN Projection without Work Orders, with its copies, forecast, corrections, and group (BR17). */
-export const destroy = async (id: string): Promise<ResponseProdevProjectionDeleteDTO> => {
-    await prisma.$transaction(async (tx) => {
+/**
+ * Deletes an OPEN Projection without Work Orders, with its copies, forecast, and corrections (BR17). Each FG that
+ * Prodev created is soft deleted (BR26). A new group is deleted; an adopted group stays with its FG (BR25).
+ */
+export const destroy = async (
+    id: string,
+    actorEmail: string,
+): Promise<ResponseProdevProjectionDeleteDTO & { deletedFgCodes: string[] }> => {
+    const deleted = await prisma.$transaction(async (tx) => {
         const locked = await lockOpenProjection(tx, id);
         await lockGroup(tx, locked.forecast_group_id);
-        const members = await tx.prodevProjectionMember.findMany({ where: { projection_id: id }, select: { fg_id: true } });
+        const members = await tx.prodevProjectionMember.findMany({
+            where: { projection_id: id },
+            select: { fg_id: true, fg_created: true, fg: { select: { code: true } } },
+        });
         await lockFgs(tx, [], members.map((member) => member.fg_id));
         if (await tx.rMWorkOrder.count({ where: { prodev_projection_id: id } }) > 0) {
             throw new ConflictError("Proyeksi punya Work Order Prodev dan tidak bisa dihapus");
         }
-        await tx.finishGoodForecastParam.updateMany({
-            where: { forecast_group_id: locked.forecast_group_id },
-            data: { forecast_group_id: null, forecast_role: null },
-        });
+        const created = members.filter((member) => member.fg_created);
+        if (!locked.group_adopted) {
+            await tx.finishGoodForecastParam.updateMany({
+                where: { forecast_group_id: locked.forecast_group_id },
+                data: { forecast_group_id: null, forecast_role: null },
+            });
+        }
+        await softDeleteCreatedFgs(tx, created.map((member) => member.fg_id), actorEmail);
         await tx.prodevProjection.delete({ where: { id } });
-        await tx.forecastGroup.delete({ where: { id: locked.forecast_group_id } });
+        if (!locked.group_adopted) await tx.forecastGroup.delete({ where: { id: locked.forecast_group_id } });
+        return created.map((member) => ({ id: member.fg_id, code: member.fg.code }));
     }, TX_OPTIONS);
-    return { message: "Proyeksi berhasil dihapus" };
+    enqueueSheetSync("delete", deleted.map((fg) => fg.id));
+    return { message: "Proyeksi berhasil dihapus", deletedFgCodes: deleted.map((fg) => fg.code) };
 };
