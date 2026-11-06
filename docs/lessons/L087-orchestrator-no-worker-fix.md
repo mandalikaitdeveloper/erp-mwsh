@@ -13,7 +13,7 @@ The fix was one line, and a dispatch looked slower than the edit. The O7 steps d
 
 ## Rule
 
-In O7, send a verify failure in worker code to its owner as a fix dispatch; the orchestrator never edits it, even for one line.
+In O7, send a worker-code verify failure to its owner; the orchestrator never edits worker code.
 
 ## Guard
 
