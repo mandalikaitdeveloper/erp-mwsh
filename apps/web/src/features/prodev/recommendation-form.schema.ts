@@ -37,7 +37,7 @@ const CorrectionFormRowSchema = z.object({
     version: CorrectionRowRule.version,
 });
 
-export const CorrectionsFormSchema = z.object({
+export const CorrectionsFormSchema = RequestProdevCorrectionsSchema.extend({
     rows: z
         .array(CorrectionFormRowSchema)
         .min(1, "Pilih minimal 1 RM")
@@ -81,7 +81,8 @@ const WorkOrderFormRowSchema = z.object({
     expected_version: WorkOrderRowRule.expected_version,
 });
 
-export const WorkOrderFormSchema = z.object({
+// The key is not a form field: `useFormProdevWorkOrder` adds one `idempotency_key` per dialog open (FS10).
+export const WorkOrderFormSchema = RequestProdevWorkOrderUpsertSchema.omit({ idempotency_key: true }).extend({
     rows: z
         .array(WorkOrderFormRowSchema)
         .min(1, "Pilih minimal 1 RM")
