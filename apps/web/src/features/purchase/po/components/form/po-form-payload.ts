@@ -7,6 +7,31 @@ import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 const numberValue = (value: string): number => Number(value);
 const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+const toCents = (value: number): number => Math.round(value * 100);
+
+type WorkOrderAllocation = { work_order_id: number; allocated_qty: number };
+
+/**
+ * A line may order less than its Work Order allocation. The allocation is cut down to the ordered quantity, newest
+ * Work Order first (highest `work_order_id`); an allocation that reaches 0 is dropped. The Work Order rows never
+ * change. Quantities have at most 2 decimals, so the math runs in cents. Order and values stay as they are when
+ * `orderedQty` covers the allocation.
+ */
+export function cutAllocationsToOrdered(allocations: readonly WorkOrderAllocation[], orderedQty: number): WorkOrderAllocation[] {
+    const orderedCents = toCents(orderedQty);
+    const allocatedCents = allocations.reduce((sum, allocation) => sum + toCents(allocation.allocated_qty), 0);
+    if (orderedCents >= allocatedCents) return [...allocations];
+    let excess = allocatedCents - orderedCents;
+    const cutCents = new Map<number, number>();
+    for (const allocation of [...allocations].sort((a, b) => b.work_order_id - a.work_order_id)) {
+        const cut = Math.min(excess, toCents(allocation.allocated_qty));
+        cutCents.set(allocation.work_order_id, toCents(allocation.allocated_qty) - cut);
+        excess -= cut;
+    }
+    return allocations
+        .map((allocation) => ({ work_order_id: allocation.work_order_id, allocated_qty: (cutCents.get(allocation.work_order_id) ?? 0) / 100 }))
+        .filter((allocation) => allocation.allocated_qty > 0);
+}
 
 /**
  * `storedFlags` is the PO as loaded: with it, only a flag the user changed is sent, and an omitted flag keeps its stored
@@ -47,17 +72,17 @@ export function toPurchaseOrderRequest(
         notes: values.notes ?? null,
         expected_version: expectedVersion,
         items: values.items.map((item) => {
-            const allocations = item.allocations.map((allocation) => ({
+            const orderedQty = numberValue(item.ordered_qty);
+            const allocations = cutAllocationsToOrdered(item.allocations.map((allocation) => ({
                 work_order_id: allocation.work_order_id,
                 allocated_qty: numberValue(allocation.allocated_qty),
-            }));
-            const orderedQty = numberValue(item.ordered_qty);
+            })), orderedQty);
             const allocatedQty = allocations.reduce((sum, allocation) => sum + allocation.allocated_qty, 0);
             return {
                 item_slug: item.item_slug,
                 rm_slug: item.rm_slug,
                 ordered_qty: orderedQty,
-                manual_qty: orderedQty - allocatedQty,
+                manual_qty: Math.max(0, orderedQty - allocatedQty),
                 manual_reason: item.manual_reason?.trim() || null,
                 unit_price: numberValue(item.unit_price),
                 expected_delivery_date: item.expected_delivery_date ? new Date(item.expected_delivery_date) : null,

@@ -265,6 +265,38 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(imported.status).toBe(200);
         expect(PurchaseOrderEnvelopeSchema.parse(await imported.json()).data.category).toBe("IMPORT");
     });
+    const noWarehouseBody = (expectedVersion?: number) => JSON.stringify({
+        supplier_slug: SUP_SLUG,
+        po_date: "2026-09-11",
+        ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
+        items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
+    });
+
+    test("POST creates a draft without destination_warehouse_slug", async () => {
+        const created = await app.request("/api/app/purchase/po", { method: "POST", headers: json(createToken), body: noWarehouseBody() });
+        expect(created.status).toBe(201);
+    });
+
+    test("PUT replaces a draft without destination_warehouse_slug", async () => {
+        const created = await app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(createToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                destination_warehouse_slug: warehouseSlug,
+                po_date: "2026-09-11",
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
+            }),
+        });
+        expect(created.status).toBe(201);
+        const draft = PurchaseOrderEnvelopeSchema.parse(await created.json()).data;
+
+        const replaced = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT", headers: json(createToken), body: noWarehouseBody(draft.version),
+        });
+        expect(replaced.status).toBe(200);
+    });
+
     const fragranceBody = (
         rmSlugs: readonly string[],
         expectedVersion?: number,
@@ -985,30 +1017,6 @@ describe("purchase PO boundary and domain errors", () => {
             body: JSON.stringify({ supplier_slug: SUP_SLUG }),
         });
         expect(missingBody.status).toBe(400);
-    });
-
-    test("create draft rejects a missing destination warehouse at the request boundary", async () => {
-        const response = await app.request("/api/app/purchase/po", {
-            method: "POST",
-            headers: json(createToken),
-            body: JSON.stringify({
-                supplier_slug: SUP_SLUG,
-                po_date: "2026-09-11",
-                items: [{
-                    rm_slug: RM_SLUG,
-                    ordered_qty: 10,
-                    manual_qty: 10,
-                    unit_price: 1000,
-                    allocations: [],
-                }],
-            }),
-        });
-
-        expect(response.status).toBe(400);
-        expect(await response.json()).toMatchObject({
-            code: "VALIDATION_ERROR",
-            details: [{ path: ["destination_warehouse_slug"] }],
-        });
     });
 
     // Hotfix 2026-11-04 (user decision): override_reason is temporarily optional.

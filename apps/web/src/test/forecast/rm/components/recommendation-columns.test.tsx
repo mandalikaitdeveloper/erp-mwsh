@@ -54,11 +54,14 @@ type TableProps = {
     columnOrder?: string[];
     columnVisibility?: Record<string, boolean>;
     withSelect?: boolean;
+    openPo?: { gaps?: ResponseForecastRmDTO["work_order_po_gaps"]; onOpenPoCell?: () => void };
 };
-function Table({ locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL", columnOrder, columnVisibility, withSelect = false }: TableProps) {
+function Table({ locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL", columnOrder, columnVisibility, withSelect = false, openPo }: TableProps) {
     const row: ResponseForecastRmDTO = {
         ...rowData,
         recommendation_correction: correction,
+        open_po_monthly: openPo ? [{ month: 1, year: 2026, quantity: 40 }, { month: 2, year: 2026, quantity: 5 }] : [],
+        work_order_po_gaps: openPo?.gaps,
         work_order_status: workOrder?.status ?? null,
         work_order_quantity: workOrder?.quantity ?? null,
         work_order_id: workOrder ? 7 : null,
@@ -76,6 +79,7 @@ function Table({ locked = false, readOnly = false, correction = null, workOrder 
         onEditNeed,
         onReviewWorkOrder,
         readOnly,
+        ...(openPo ? { openPoPeriods: [{ month: 1, year: 2026 }, { month: 2, year: 2026 }], onOpenPoCell: openPo.onOpenPoCell } : {}),
     });
     // DataTable prepends an unstyled "select" column; the row strip must skip it.
     const allColumns: ColumnDef<ResponseForecastRmDTO>[] = withSelect ? [{ id: "select", cell: () => null }, ...columns] : columns;
@@ -457,4 +461,37 @@ test("TESTER tab shows 'Minimum beli' on ANCHOR rows only, empty on MEMBER rows 
 
     rerender(<MinimumTable row={withAnchor({ minimum_order_packs: null, minimum_order_stock_quantity: null })} />);
     expect(screen.getByTestId("anchor_minimum_order").textContent).toBe("");
+});
+
+describe("Open PO cell, Work Order PO gap marker", () => {
+    const gaps = [{ month: 1, year: 2026, work_order_quantity: 100, po_quantity: 40 }];
+
+    test("only the gap month has the marker and the gap in its accessible label", () => {
+        const onOpenPoCell = vi.fn();
+        render(<Table openPo={{ gaps, onOpenPoCell }} />);
+        const cell = within(screen.getByTestId("open_po_monthly"));
+        const gapButton = cell.getByRole("button", { name: /Open PO Kain Katun Jan 2026/ });
+        expect(gapButton.getAttribute("aria-label")).toContain("PO 40 · WO 100 · selisih -60");
+        expect(within(gapButton).getByText("≠ WO")).toBeTruthy();
+        expect(gapButton.className).toContain("border-warning");
+        expect(gapButton.hasAttribute("title")).toBe(false);
+
+        const plainButton = cell.getByRole("button", { name: /Open PO Kain Katun Feb 2026/ });
+        expect(plainButton.getAttribute("aria-label")).not.toContain("selisih");
+        expect(within(plainButton).queryByText("≠ WO")).toBeNull();
+        expect(cell.getAllByText("≠ WO")).toHaveLength(1);
+    });
+
+    test("the click still opens the Open PO target of the month", () => {
+        const onOpenPoCell = vi.fn();
+        render(<Table openPo={{ gaps, onOpenPoCell }} />);
+        fireEvent.click(within(screen.getByTestId("open_po_monthly")).getByRole("button", { name: /Jan 2026/ }));
+        expect(onOpenPoCell).toHaveBeenCalledTimes(1);
+        expect(onOpenPoCell.mock.calls[0]![1]).toEqual({ month: 1, year: 2026 });
+    });
+
+    test("no gaps field means no marker", () => {
+        render(<Table openPo={{ onOpenPoCell: vi.fn() }} />);
+        expect(within(screen.getByTestId("open_po_monthly")).queryByText("≠ WO")).toBeNull();
+    });
 });

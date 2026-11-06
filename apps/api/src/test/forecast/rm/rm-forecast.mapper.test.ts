@@ -290,6 +290,25 @@ describe("buildForecastRmResponse", () => {
     });
 });
 
+describe("buildForecastRmResponse — work order PO gaps", () => {
+    test("passes work_order_po_gaps through and defaults it to an empty array", () => {
+        const rm: SelectedRM = {
+            id: "rm-gap", slug: "rm-gap", barcode: null, name: "RM Gap",
+            is_others: false, unit: null, forecast_param: null,
+        };
+        const build = (gaps?: NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]>) =>
+            buildForecastRmResponse(
+                rm, [{ month: 8, year: 2026 }], [], new Map(),
+                [{ month: 7, year: 2026, actual_sales: 0 }],
+                50, null, 0, 0, null, false, 0, [], null, undefined, gaps,
+            );
+
+        expect(build().work_order_po_gaps).toEqual([]);
+        const gaps = [{ month: 7, year: 2026, work_order_quantity: 100, po_quantity: 40 }];
+        expect(build(gaps).work_order_po_gaps).toEqual(gaps);
+    });
+});
+
 describe("buildForecastRmResponse — safety stock Others", () => {
     const othersRm = (safetyPercentage: number | null) => ({
         id: "rm-others-1",

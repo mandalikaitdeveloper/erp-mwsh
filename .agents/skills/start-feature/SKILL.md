@@ -104,6 +104,9 @@ Do not create a new branch.
      `REDIS_DB`. The two `DATABASE_URL` values must differ:
      `apps/api/src/test/test-environment.ts:18-24` refuses equal targets.
   3. Run `bunx prisma generate` in `apps/api` before the first type check [Likely].
+  4. Migrate both worktree databases from `apps/api`: `env DATABASE_URL=<dev url> bunx prisma migrate deploy`,
+     then the same with the test URL. Do not use `bun run test:setup` here: it always targets
+     `flamboyan_test`, the main checkout's test database (L091).
 
   Steps and reasons: `orchestrator` O5 "Worktree environment", flow §6.4.
 

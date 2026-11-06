@@ -57,7 +57,7 @@ const createDraftSchema = RequestPurchaseOrderSchema.pick({
     payment_terms: true,
     no_additional_charges: true,
     vat_exempt: true,
-}).required({ supplier_slug: true, destination_warehouse_slug: true, po_date: true, items: true });
+}).required({ supplier_slug: true, po_date: true, items: true });
 const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     supplier_slug: true,
     currency: true,
@@ -73,7 +73,7 @@ const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     expected_version: true,
     no_additional_charges: true,
     vat_exempt: true,
-}).required({ supplier_slug: true, destination_warehouse_slug: true, po_date: true, items: true, expected_version: true });
+}).required({ supplier_slug: true, po_date: true, items: true, expected_version: true });
 const cancelSchema = RequestPurchaseOrderSchema.pick({
     expected_version: true,
     reason: true,

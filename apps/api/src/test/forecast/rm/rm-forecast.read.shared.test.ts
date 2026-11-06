@@ -9,6 +9,8 @@ import {
     getForecastRmOpenPo,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import type { ForecastRmReadDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
+import { seedProjection } from "../../prodev/prodev.seed.js";
+import { cleanupProdev } from "../../prodev/prodev.fixtures.js";
 import {
     cleanupQcRows,
     seedCountCorrection,
@@ -109,6 +111,10 @@ const cleanup = async (): Promise<void> => {
         select: { id: true },
     });
     const rmIdSet = new Set(rmIds.map(({ id }) => id));
+    await prisma.pOWorkOrderAllocation.deleteMany({ where: { work_order: { rm_id: { in: [...rmIdSet] } } } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { in: [...rmIdSet] } } });
+    // Prodev Projections reference the RM in their BOM (RESTRICT): remove them before the RM.
+    await cleanupProdev();
     const poIds = await prisma.purchaseOrder.findMany({
         where: { items: { some: { rm_id: { in: [...rmIdSet] } } } },
         select: { id: true },
@@ -389,10 +395,10 @@ describe("Forecast RM Open PO batched read", () => {
         expect(bySlug.get("rm-open-b")?.open_po_quantity).toBe(35);
         // 2 = scope count + scope page, 1 = agregat Open PO total, 1 = agregat Open PO
         // per bulan, 1 = stok GOOD di luar gudang QC_INCOMING (peran gudang), 1 = stok di QC
-        // (HOLD + GOOD, "Di QC"), 1 = cadangan dan suplai selesai Prodev (T11, BR8, BR16). Semuanya batched per
-        // halaman (tidak tumbuh per RM; halaman ini berisi dua RM).
+        // (HOLD + GOOD, "Di QC"), 1 = cadangan dan suplai selesai Prodev (T11, BR8, BR16), 1 = selisih Work Order
+        // vs PO. Semuanya batched per halaman (tidak tumbuh per RM; halaman ini berisi dua RM).
         expect(result.items.length).toBeGreaterThanOrEqual(2);
-        expect(rawCalls).toBe(7);
+        expect(rawCalls).toBe(8);
         void rmA;
     });
 
@@ -517,6 +523,124 @@ describe("Forecast RM Open PO batched read", () => {
         expect(result.open_po_quantity).toBe(75);
         expect(result.available_stock).toBe(75);
         expect(result.recommendation_quantity).toBe(25);
+    });
+});
+
+type GapStatus = "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED" | "DRAFT" | "PENDING_APPROVAL";
+
+// Seeds one Work Order for rm-open-a in `year`/`month` with one PO allocation per entry in `allocations`.
+const seedGapWorkOrder = async (
+    rmId: string,
+    input: {
+        year: number;
+        month: number;
+        quantity: number;
+        woStatus?: "DRAFT" | "APPROVED";
+        prodevProjectionId?: string;
+        allocations: { status: GapStatus; allocated: number; cancelled?: number }[];
+    },
+): Promise<void> => {
+    const supplier = await prisma.supplier.findFirstOrThrow({ where: { code: `${OPEN_PREFIX}SUP` } });
+    const wo = await prisma.rMWorkOrder.create({
+        data: {
+            rm_id: rmId, year: input.year, month: input.month,
+            quantity: new Prisma.Decimal(input.quantity), status: input.woStatus ?? "APPROVED", created_by: ACTOR,
+            ...(input.prodevProjectionId ? { prodev_projection_id: input.prodevProjectionId } : {}),
+        },
+    });
+    for (const [index, alloc] of input.allocations.entries()) {
+        const slug = `po-gap-${input.year}-${input.month}-${index}`;
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug, po_number: alloc.status === "DRAFT" ? null : `PO-GAP${input.year}${input.month}${index}`,
+                supplier_id: supplier.id, source: "MANUAL", status: alloc.status, currency: "IDR",
+                exchange_rate: new Prisma.Decimal(1), version: 1,
+                po_date: new Date(Date.UTC(input.year, input.month - 1, 5)),
+                total_amount: new Prisma.Decimal(1000), total_amount_idr: new Prisma.Decimal(1000),
+                supplier_payable_amount: new Prisma.Decimal(1000), supplier_payable_amount_idr: new Prisma.Decimal(1000),
+                created_by: ACTOR, updated_by: ACTOR,
+                items: {
+                    create: [{
+                        slug: `${slug}-item`, rm_id: rmId, rm_code_snapshot: null, rm_name_snapshot: "RM Open",
+                        rm_uom_snapshot: "KG", ordered_qty: new Prisma.Decimal(alloc.allocated),
+                        cancelled_qty: new Prisma.Decimal(0), manual_qty: new Prisma.Decimal(0),
+                        unit_price: new Prisma.Decimal(1000),
+                    }],
+                },
+            },
+            include: { items: true },
+        });
+        await prisma.pOWorkOrderAllocation.create({
+            data: {
+                work_order_id: wo.id, po_item_id: po.items[0]!.id,
+                allocated_qty: new Prisma.Decimal(alloc.allocated),
+                cancelled_qty: new Prisma.Decimal(alloc.cancelled ?? 0), created_by: ACTOR,
+            },
+        });
+    }
+};
+
+const seedGapMatrix = async (rmId: string): Promise<void> => {
+    // Anchor Aug 2026: the window runs Aug 2024 (inclusive) to Aug 2027 (exclusive).
+    await seedGapWorkOrder(rmId, { year: 2026, month: 7, quantity: 100, allocations: [{ status: "ORDERED", allocated: 40 }] });
+    await seedGapWorkOrder(rmId, { year: 2026, month: 6, quantity: 100, allocations: [{ status: "ORDERED", allocated: 100 }] });
+    await seedGapWorkOrder(rmId, { year: 2026, month: 5, quantity: 100, allocations: [{ status: "CANCELLED", allocated: 40 }] });
+    await seedGapWorkOrder(rmId, { year: 2026, month: 4, quantity: 100, allocations: [{ status: "DRAFT", allocated: 40 }] });
+    await seedGapWorkOrder(rmId, { year: 2026, month: 3, quantity: 100, allocations: [{ status: "PENDING_APPROVAL", allocated: 40 }] });
+    await seedGapWorkOrder(rmId, { year: 2026, month: 2, quantity: 100, allocations: [{ status: "ORDERED", allocated: 40, cancelled: 40 }] });
+    await seedGapWorkOrder(rmId, { year: 2026, month: 1, quantity: 100, allocations: [{ status: "RECEIVED", allocated: 60 }] });
+    await seedGapWorkOrder(rmId, { year: 2025, month: 12, quantity: 100, allocations: [{ status: "ORDERED", allocated: 70, cancelled: 30 }] });
+    await seedGapWorkOrder(rmId, { year: 2025, month: 11, quantity: 100, woStatus: "DRAFT", allocations: [{ status: "ORDERED", allocated: 40 }] });
+    await seedGapWorkOrder(rmId, { year: 2024, month: 7, quantity: 100, allocations: [{ status: "ORDERED", allocated: 40 }] });
+    // Two POs for one Work Order: only the ORDERED one counts (30 of 100).
+    await seedGapWorkOrder(rmId, {
+        year: 2026, month: 8, quantity: 100,
+        allocations: [{ status: "ORDERED", allocated: 30 }, { status: "CANCELLED", allocated: 50 }],
+    });
+};
+
+const EXPECTED_GAPS = [
+    { month: 12, year: 2025, work_order_quantity: 100, po_quantity: 40 },
+    { month: 1, year: 2026, work_order_quantity: 100, po_quantity: 60 },
+    { month: 7, year: 2026, work_order_quantity: 100, po_quantity: 40 },
+    { month: 8, year: 2026, work_order_quantity: 100, po_quantity: 30 },
+];
+
+describe("Forecast RM work order PO gaps", () => {
+    test("list read returns only approved Work Order months whose PO quantity differs, sorted", async () => {
+        const { rmA, rmB } = await seedOpenForecast();
+        await seedGapMatrix(rmA);
+        const result = await getForecastRm(prisma, {
+            search: OPEN_PREFIX, page: 1, take: 25, start_year: ANCHOR.year, start_month: ANCHOR.month,
+        });
+        const bySlug = new Map(result.items.map((row) => [row.rm_slug, row]));
+        expect(bySlug.get("rm-open-a")?.work_order_po_gaps).toEqual(EXPECTED_GAPS);
+        expect(bySlug.get("rm-open-b")?.work_order_po_gaps ?? []).toEqual([]);
+        void rmB;
+    });
+
+    test("a Prodev Work Order never produces a gap, in the list read and the single-RM read", async () => {
+        const { rmA } = await seedOpenForecast();
+        await seedGapMatrix(rmA);
+        const { projection } = await seedProjection("Gap", [{ key: "GAP", bom: [{ rm: { slug: "rm-open-a" }, quantity: 1 }] }]);
+        // Oct 2026 is inside the window and has no General Work Order; the PO quantity (40) differs from 100.
+        await seedGapWorkOrder(rmA, {
+            year: 2026, month: 10, quantity: 100, prodevProjectionId: projection.id,
+            allocations: [{ status: "ORDERED", allocated: 40 }],
+        });
+        const list = await getForecastRm(prisma, {
+            search: OPEN_PREFIX, page: 1, take: 25, start_year: ANCHOR.year, start_month: ANCHOR.month,
+        });
+        expect(list.items.find((row) => row.rm_slug === "rm-open-a")?.work_order_po_gaps).toEqual(EXPECTED_GAPS);
+        const detail = await getForecastRmDetail(prisma, "rm-open-a", ANCHOR.month, ANCHOR.year);
+        expect(detail.work_order_po_gaps).toEqual(EXPECTED_GAPS);
+    });
+
+    test("single RM read returns the same gaps", async () => {
+        const { rmA } = await seedOpenForecast();
+        await seedGapMatrix(rmA);
+        const result = await getForecastRmDetail(prisma, "rm-open-a", ANCHOR.month, ANCHOR.year);
+        expect(result.work_order_po_gaps).toEqual(EXPECTED_GAPS);
     });
 });
 
