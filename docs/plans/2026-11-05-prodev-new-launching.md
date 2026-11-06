@@ -1,6 +1,6 @@
 # Plan: Prodev New Launching
 
-Date: 2026-11-05 · Branch: `feature/prodev-new-launching` (flow §2.0) · Tier: Full
+Date: 2026-11-05 · Branch: `feature/prodev-new-launching` (flow §2.0) · Tier: Full · Status: approved 2026-11-06, mode 1
 Modules: [prodev](../modules/prodev/README.md) (approved 2026-11-05 at `3ae9852c`, DESIGN r9 APPROVED)
 
 ## Change brief
@@ -114,7 +114,7 @@ every importer of the moved files, tests included.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user 2026-11-06)
 - Transport: `cli`
 - Orchestrator: `claude-code:claude-opus-5-5` (this session)
 - Doc author: `claude-code:claude-opus-5-5`
@@ -138,9 +138,9 @@ every importer of the moved files, tests included.
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #8
+- Issues: contract #212, be #213, fe #214, docs #215
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md`)
 
 ## Ledger
 
