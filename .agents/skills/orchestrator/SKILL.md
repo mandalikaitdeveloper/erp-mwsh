@@ -109,6 +109,10 @@ worker allow list (`references/transports.md` §2). A migration task therefore r
    migration gets a hand-made folder with a later timestamp (L072). After phase B, check each
    new migration on the track dev database. Compare its `_prisma_migrations.checksum` with
    `shasum -a 256` of its file.
+   A Claude Code session is non-interactive, and `migrate dev` refuses it. Then write the file with
+   `cd apps/api && env DATABASE_URL=<track dev db> bunx prisma migrate diff --from-config-datasource
+   --to-schema prisma/schema.prisma --script > prisma/migrations/<ts>_<name>/migration.sql`. The track
+   dev database must hold every earlier migration (L085).
 3. **Phase B (worker, continuation).** The worker reads the SQL and removes each statement
    that the change did not intend, for example a `DROP` of an object outside the change
    (`backend-database`). Then it runs these from `apps/api`, one command per call:

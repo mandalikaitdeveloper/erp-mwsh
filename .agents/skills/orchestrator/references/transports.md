@@ -130,7 +130,8 @@ match a quoted URL.
 
 Keep this list equal to the toolchain, git, and codegraph entries of `permissions.allow` in
 `.claude/settings.json`; workers run only the track checks, so the skill script entries are not
-needed. `bunx prisma migrate dev` is not on the list: it can reset a database. A migration task
+needed. `bunx prisma migrate dev` is not on the list: it can reset a database. Launch a worker that runs Prisma with its working directory in `apps/api`: from the repo root,
+`bunx prisma` resolves another Prisma version and answers `COMMAND_MOVED` (L086). A migration task
 runs in two phases (`SKILL.md` O4): the worker edits `schema.prisma` and ends with
 `Outcome: checkpoint`; the orchestrator runs
 `env DATABASE_URL=<track dev db> bunx prisma migrate dev --create-only --name <name>` in the main
