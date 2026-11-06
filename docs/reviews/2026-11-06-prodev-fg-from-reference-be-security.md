@@ -6,12 +6,21 @@ Date: 2026-11-06 · Reviewer: claude:sonnet (`backend-security-review`) · Diff:
 Scope: apps/api (modules/application/prodev: options, projection; lib/fg-slug.ts; queues/fg-sheet.queue.ts; inventory/fg slug and sheet imports)
 Skill: backend-security-review
 Findings: 1 high (SEC-01, S18), 4 low (SEC-02 to SEC-05)
-Remediation: none in this launch. Each finding has a proposed fix below. The orchestrator decides the disposition.
-Re-review: not run. Run it after the fixes. SEC-01 may change `packages/shared/src/prodev/` (contract): then `fe` pauses first.
-Status: OPEN
+Remediation: SEC-01 fixed at the sink (commit `2cfb9749`). SEC-02 to SEC-05 accepted risk, low (user decision 2026-11-06, plan N10).
+Re-review: 2026-11-06, `backend-security-review` on `git diff f51c7e50..HEAD -- apps/api packages/shared` (commits `2cfb9749`, `9e9c9cb1`, and the contract commit `7b672652`). No open finding. See "Re-review" below.
+Status: PASS
 
-`bun run check:security` fails today for one reason only: this file has `Status: OPEN`. BSEC001–BSEC005 found nothing.
-After every finding has a disposition, change the status line to `PASS`.
+## Disposition
+
+| Finding | Severity | Disposition | Evidence |
+|---|---|---|---|
+| SEC-01 | high | Fixed at the sink | Commit `2cfb9749`. Tests in `apps/api/src/test/inventory/fg/sheet/sheet.utils.test.ts`: "escapes a formula-like name with a leading apostrophe (SEC-01)", "escapes every formula-like text cell: code, name, category, UOM", "leaves a plain name and the numeric cells unchanged". RED 2 failed, GREEN 11 passed |
+| SEC-02 | low | Accepted risk (user decision 2026-11-06, plan N10) | none |
+| SEC-03 | low | Accepted risk (user decision 2026-11-06, plan N10) | none |
+| SEC-04 | low | Accepted risk (user decision 2026-11-06, plan N10) | none |
+| SEC-05 | low | Accepted risk (user decision 2026-11-06, plan N10) | none |
+
+The sections below keep the first review text. Read each disposition in the table above.
 
 Routes reviewed: 4 (1 new, 3 changed)
 
@@ -33,7 +42,7 @@ The other prodev routes did not change. Their `requirePerm` is unchanged.
 - Proposed fix (one of the two, or both):
   1. Contract: the group `name` of mode `NEW` refuses a leading `'`, `=`, `+`, `-`, `@`, tab, or CR, as `FG_CODE_SCHEMA` does. This changes `packages/shared/src/prodev/`; `fe` must pause first and the contract SHA moves.
   2. Sink: `fgToDataRow` prefixes `'` to a text cell that starts with one of those characters (all text cells: code, name, category, UOM). It is an Inventory behavior change and needs its own test.
-- Not fixed here: both fixes leave the be ownership of this launch.
+- **Disposition: fixed at the sink** (option 2), commit `2cfb9749`. `fgToDataRow` prefixes `'` to code, name, category, and UOM when the text starts with `=`, `+`, `-`, `@`, tab, or CR. Both sheet writers use it (`sheet.service.ts` upsert and resync-all), so every FG source is covered, Inventory create included. Tests: "escapes a formula-like name with a leading apostrophe (SEC-01)" (`=IMPORTDATA("x")` → `'=IMPORTDATA("x")`), "escapes every formula-like text cell: code, name, category, UOM", "leaves a plain name and the numeric cells unchanged". The contract did not change.
 
 ## 🟡 Should fix
 
@@ -42,24 +51,28 @@ The other prodev routes did not change. Their `requirePerm` is unchanged.
 - Where: `projection.controller.ts` (`createNote`, update and delete lines) with `truncateDescription` in `apps/api/src/lib/activity-logger.ts` (255 characters).
 - Risk: a save that creates or soft deletes many FG (up to 20 codes of up to 100 characters) loses the tail of the list. The audit line then does not name every FG. The codes are placed before the group name, so a short list is complete.
 - Proposed fix: write one activity row per chunk of codes, or one row per FG, when the list is longer than about 200 characters.
+- **Disposition: accepted risk, low** (user decision 2026-11-06, plan N10). No change.
 
 ### SEC-03 — FG code existence is visible to `prodev:manage` (S03, S05)
 
 - Where: `projection.service.ts` `codeTakenError` (BR24, N2).
 - Risk: an actor with only `prodev:manage` can test whether any FG code exists, deleted FG included, because a taken code returns a 400 with the row path. The actor needs no `inventory:fg:read`.
 - Disposition proposal: accept. BR24 and the SOP row "S01 (FG create)" require this response and the user decided that no FG key is needed. Record it as an accepted risk in the module docs.
+- **Disposition: accepted risk, low** (user decision 2026-11-06, plan N10). No change. The module docs belong to the docs track.
 
 ### SEC-04 — `adoptable-groups` scans all group members twice per request (S22)
 
 - Where: `prodev.fg.shared.ts` `adoptableGroupsQuery`, used by `options.service.ts` `listAdoptableGroups` (rows query and count query).
 - Risk: each call aggregates `finish_good_forecast_params` joined with `finish_goods` for every group without a Projection. The cost grows with the number of FG, not with `take`. The search `ILIKE '%…%'` has no index. Today the tables are small; there is no rate limit on this route.
 - Proposed fix: none needed now. If the FG table grows, filter by a cheaper predicate first (groups that have a `NEW_LAUNCHING` member) or add a partial index on `finish_goods(status) WHERE status = 'NEW_LAUNCHING'`.
+- **Disposition: accepted risk, low** (user decision 2026-11-06, plan N10). No change.
 
 ### SEC-05 — A save can run its transaction three times (S22)
 
 - Where: `projection.service.ts` `saveWithRetry` (N3, user decision).
 - Risk: `TX_OPTIONS.timeout` is 30 s per attempt, and the Hono request timeout is 60 s. Three slow attempts pass the request timeout. A slug race is rare and each attempt is normally fast, so the case is theoretical.
 - Proposed fix: none needed now. If it matters, pass the remaining request time into the retry decision.
+- **Disposition: accepted risk, low** (user decision 2026-11-06, plan N10). No change.
 
 ## Coverage (owasp.md)
 
@@ -92,7 +105,24 @@ The other prodev routes did not change. Their `requirePerm` is unchanged.
 
 | Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
 |---|---|---|---|---|---|---|---|
-| POST /projections | ok (S10, strict 422) | ok (409 or 400, AB9, AB16) | ok (403) | n/a (S09) | ok (BOM quantity from the Recipe schema) | n/a (`OPEN` only) | 🔴 SEC-01 (group name to the sheet) |
-| PUT /projections/:id | ok (`fg_created` 422, mode change 400, adopted FG removal 400) | ok (stale version 409) | ok (403) | n/a (S09) | ok | ok (a `FINISHED` Projection is 409) | 🔴 SEC-01 (rename of a new group) |
+| POST /projections | ok (S10, strict 422) | ok (409 or 400, AB9, AB16) | ok (403) | n/a (S09) | ok (BOM quantity from the Recipe schema) | n/a (`OPEN` only) | ok (SEC-01 fixed: the sheet row escapes the group name) |
+| PUT /projections/:id | ok (`fg_created` 422, mode change 400, adopted FG removal 400) | ok (stale version 409) | ok (403) | n/a (S09) | ok | ok (a `FINISHED` Projection is 409) | ok (SEC-01 fixed: a renamed group is escaped on the next sync) |
 | DELETE /projections/:id | n/a | ok (second call 404) | ok (403) | n/a (S09) | n/a | ok (`FINISHED` 409; a Work Order blocks) | n/a |
 | GET /adoptable-groups, /fg-options | n/a | n/a | ok (403) | n/a (S09) | ok (`take` ≤ 100) | n/a | ok (search escapes LIKE) |
+
+## Re-review (2026-11-06)
+
+Diff: `git diff f51c7e50..HEAD -- apps/api packages/shared` (commits `7b672652` contract, `2cfb9749` SEC-01, `9e9c9cb1` follow-up).
+Routes: no route, middleware, permission, or `validate(...)` call changed. Every route keeps its `requirePerm(PERMISSIONS.prodev.manage)` and its 401 and 403 tests.
+
+- **SEC-01 (S18, A05): closed.** `fgToDataRow` is the only builder of FG sheet rows. Its two callers are the upsert and the resync-all in `sheet.service.ts`. Column A holds `fg.slug`, which `normalizeSlug` reduces to `a-z`, `0-9`, and `-`. No `=`, `(`, `"`, or `@` survives, so column A holds no formula. A slug that starts with `-` is text, not a formula. Residual, not a finding: a slug such as `-5` can read back as a number in the sheet. This predates the change and is a lookup issue, not an injection.
+- **G1 (BR23) body gender on adoption.** `gender` is a closed enum in the strict schema (422 on another value). It sets the gender of new FG only; an adopted FG keeps its gender. The majority-of-group read is removed, so the create path has one query fewer per FG row. The value is user text of no integrity weight (S10 n/a: no price, status, or owner). Tests: "N10, BR23: a new FG of an adopted group takes the body gender…", "N10: an edit gives its body gender to the FG it adds only…".
+- **G2 reference member `gender`.** One more column in an existing select. It is catalog data that the caller already reads in `fg-options`. No new query, so no N+1 (D09). The route keeps `prodev:manage`.
+- **G3 detail defaults.** `default_abbreviation` and `gender` come from the member rows that the detail query already reads (one more column, no new query). They exist on the detail only; a test shows that the list item has neither (H01, H04). The functions are pure.
+- **Edit with a saved, created member (BR26).** A member that the client sends by `fg_slug` resolves through the locked current members only. A foreign slug is a 400. Test: "N10: an edit keeps a saved, created member sent by `fg_slug`…" (no soft delete, no sheet job, `fg_created` stays true).
+- **Fixture changes.** The 10 tsc errors came from test fixtures that lacked `gender` in ADOPT bodies. Only test files changed for them.
+- **Checks.** `check:conventions` 0 error; arch 23 pass; `tsc` 0 error; BSEC001–BSEC005: see the track command results. No dependency changed, so `bun audit` is not needed (A03).
+
+Coverage lines of the first review stay valid. Changed lines: A05 Injection (SEC-01 closed; SQL unchanged), A06 Insecure design (gender is body input, validated), API3 object properties (the response adds two optional fields on the detail and one field per reference member).
+
+Result: no open high or medium finding. `Status: PASS`.
