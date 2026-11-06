@@ -62,6 +62,14 @@ Notes (only decisions a skill template cannot show):
 - N7 (test seed): `prodev.seed.ts` keeps its return shape. It puts the fixture `NEW_LAUNCHING` FG into a
   fixture group by Prisma and adopts that group, so the forecast, recommendation, work-order, finish,
   inventory guard, and purchase tests keep their FG.
+- N8 (contract lock, T2 `46f0fcbd`): `fg-options` needs `abbreviation` in both modes, and
+  `adopt_group_id` is optional, so an adoption still suggests codes for its `NEW_FG` rows. `items`
+  holds the step-2 rows as a union keyed by `kind`; the old `rows` field is gone. The body `group` is
+  `{ mode: "NEW", name, abbreviation, gender }` or `{ mode: "ADOPT", group_id }`; a member is
+  `{ fg_slug, reference_fg_slug, bom }` (adopted) or `{ code, reference_fg_slug, bom }` (new).
+- N9 (contract lock): at the contract SHA, `apps/api` tsc has 62 errors and `apps/web` typecheck 51,
+  all in the Prodev consumer files that T5–T10 change (list in the T2 report). Any other error is a
+  blocker. The be and fe tracks end green.
 
 ## Ownership
 
@@ -92,8 +100,8 @@ No permission key, enum, or route file is added: `adoptable-groups` mounts in
 - Finish: stop before push
 - GitHub tracking: yes
 - Team mode: solo
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `46f0fcbd` (T2; T1 `61e03b2a`; merged into `feature/prodev-fg-from-reference` at `aaad4de3`)
+- Fork SHA (track worktrees start here): the commit that records this line (contract merge + plan)
 - Base commit: `7c809e71` (main at branch creation)
 - Environment per track:
 
@@ -130,3 +138,9 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | probe | – | agy:gemini-3.8-flash-high (1.5.1) | b452435c | reviewer probe, `--mode plan --sandbox`, two runs | pass (`write_file`, `command` auto-denied) | `/tmp/prodev-fg-from-reference/probe/rev-agy.out`, `rev-agy2.out` |
 | probe | – | claude:sonnet (2.1.311) | – | existing row 2026-11-06 in `transports.md` §4 | pass (reused, same version) | `transports.md` §4 |
 | readiness | – | claude-code:claude-opus-5-5 | 890a3857 | `createdb` ×4 (contract and be, dev and test) | 0 | this plan → Environment per track |
+| execute | T1 phase A | claude:sonnet | daf43989 → (uncommitted schema edit) | worker `contract-a.spec` | checkpoint | `/tmp/prodev-fg-from-reference/run/contract-a.out` |
+| migration SQL | T1 | claude-code:claude-opus-5-5 | – | `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` (L085) | 0 | `20261106210000_prodev_fg_from_reference/migration.sql`: two `ADD COLUMN`, no `DROP` |
+| execute | T1 | claude:sonnet | daf43989 → 61e03b2a | `migrate deploy` (dev, test), `migrate status`, `generate`, `test:migration` | 0 | 190 pass; `/tmp/prodev-fg-from-reference/run/contract-b.out` |
+| execute | T2 | claude:sonnet | 61e03b2a → 46f0fcbd | `bun test src/prodev`, shared `gate`, `check:parity` | 1 → 0 | RED 13 fail + 1 error → GREEN 83 pass; gate 1137 pass; parity 0 error |
+| verify | T1, T2 | claude-code:claude-opus-5-5 | 46f0fcbd | `bun test --cwd packages/shared src/prodev`; L072 checksum `shasum -a 256` vs `_prisma_migrations` (dev, test) | 0 | 83 pass; checksums equal `ceb29348…` |
+| merge | contract | claude-code:claude-opus-5-5 | 46f0fcbd → aaad4de3 | `git merge --no-ff feature/prodev-fg-from-reference-contract` | 0 | contract SHA on the plan branch |
