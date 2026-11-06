@@ -85,7 +85,7 @@ No permission key, enum, or route file is added: `adoptable-groups` mounts in
 - Doc author: `claude-code:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna` (effort high, user choice 2026-11-06)
 - Main executor (contract + be): `claude:sonnet`
-- Parallel executors: `fe = codex:gpt-6-luna` (user choice 2026-11-06; the Codex worker row in a linked worktree is not probed: O3 probe required)
+- Parallel executors: `fe = codex:gpt-6-luna` with `codex exec --dangerously-bypass-approvals-and-sandbox` (user choice and explicit approval of the flag, 2026-11-06, after the `workspace-write` probe failed, L092). Limits: the fe worktree gets no `apps/api/.env` or `.env.test`; launch with `env -u DATABASE_URL -u REDIS_HOST -u REDIS_PORT -u REDIS_DB`; the worker spec allows only the fe track checks (no Prisma, `psql`, or `bun install`)
 - Code reviewer: `be = codex:gpt-6-luna` (effort high); `fe` and whole branch `= agy:gemini-3.8-flash-high` with `--mode plan --sandbox` (user choice 2026-11-06; family google differs from both executors; isolation probe again on AGY 1.5.1, L070)
 - Review cap: 5 per stage (Full)
 - Cost cap per Claude worker launch: USD 25 (`--max-budget-usd 25`)
@@ -115,3 +115,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN-r1..r6 | – | codex:gpt-6-luna (high) | 077007f8 → d798f426 | `codex exec -s read-only` | r6 fix-only: F1–F2 closed, F3 (medium, 409 → 400) left to the user | `docs/reviews/2026-11-06-prodev-fg-from-reference-plan-r1..r6.md` |
 | plan approval | – | user | 7bc260d2 | – | approved; F3 fixed as proposed (400); execution mode 1 | this conversation |
 | github | – | claude-code:claude-opus-5-5 | – | `gh.ts labels ensure`, `milestone create`, `issue create` ×4 | 0 | milestone #10; issues #220–#223 |
+| probe | – | codex:gpt-6-luna (0.167.0) | b452435c | worker probe, `-s workspace-write --add-dir <git common dir>`, worktree `../ERP-FLAMBOYAN-pfgr-probe-w` | fail (commit exit 128, `index.lock`) | `/tmp/prodev-fg-from-reference/probe/worker.out`; L092 |
+| probe | – | codex:gpt-6-luna (0.167.0) | b452435c → ed77812d (throwaway `probe/pfgr-worker`) | worker probe, `--dangerously-bypass-approvals-and-sandbox` (user-approved) | pass | `/tmp/prodev-fg-from-reference/probe/worker2.out` |
+| probe | – | codex:gpt-6-luna (0.167.0) | b452435c | reviewer probe, `-s read-only` | pass (both writes refused) | `/tmp/prodev-fg-from-reference/probe/rev-codex.out` |
+| probe | – | agy:gemini-3.8-flash-high (1.5.1) | b452435c | reviewer probe, `--mode plan --sandbox`, two runs | pass (`write_file`, `command` auto-denied) | `/tmp/prodev-fg-from-reference/probe/rev-agy.out`, `rev-agy2.out` |
+| probe | – | claude:sonnet (2.1.311) | – | existing row 2026-11-06 in `transports.md` §4 | pass (reused, same version) | `transports.md` §4 |

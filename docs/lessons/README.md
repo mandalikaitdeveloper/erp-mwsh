@@ -119,3 +119,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L089 | 2026-11-06 | process | An fe worker runs verify-greps in its track checks; the greps also cover test files for FD05. | verify-greps, FD05, fetchQuery, worker, track-checks, fix | active |
 | L090 | 2026-11-06 | tooling | Put the NODE_OPTIONS gate command on the worker allowlist; an env prefix does not match Bash(bun run *). | worker, allowlist, NODE_OPTIONS, gate, heap, permission | active |
 | L091 | 2026-11-06 | database | In a worktree, migrate the .env.test database with env DATABASE_URL; test:setup always targets flamboyan_test. | test:setup, worktree, test database, migrate deploy, DATABASE_URL, flamboyan_test | active |
+| L092 | 2026-11-06 | tooling | Probe a Codex worker commit in a linked worktree; workspace-write keeps .git read-only even with --add-dir. | codex, sandbox, workspace-write, git, commit, index.lock, worktree, add-dir | active |
