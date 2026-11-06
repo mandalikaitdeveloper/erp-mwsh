@@ -2,8 +2,10 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { normalizeForecastGroupName, suggestForecastGroups } from "../../../../lib/planning/settings.bootstrap.engine.js";
+import { normalizeForecastGroupName } from "../../../../lib/planning/settings.bootstrap.engine.js";
+import { REFERENCE_FG_WHERE, loadSalesHistoryMonths } from "../internal/prodev.fg.shared.js";
 import { currentPeriod, periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
+import { ROLE_CANDIDATE_SELECT, suggestRoles, type RoleCandidate } from "../internal/prodev.role.utils.js";
 import {
     MAX_PRODEV_BOM_ITEMS,
     type QueryProdevFgOptionDTO,
@@ -18,16 +20,11 @@ import {
     type ResponseProdevReferenceBomDTO,
 } from "./options.schema.js";
 
-const DEFAULT_SALES_HISTORY_MONTHS = 3;
 // A reference group is a handful of FG. The cap only bounds a bad data case (S22).
 const MAX_REFERENCE_ROWS = 100;
 const MAX_NAME_MATCHES = 200;
 
-/** A reference FG is a live FG that sells (BR2). */
-const referenceFgWhere = {
-    deleted_at: null,
-    status: { in: ["ACTIVE", "FAVOURITE"] },
-} satisfies Prisma.FinishGoodWhereInput;
+const referenceFgWhere = REFERENCE_FG_WHERE;
 
 /** A candidate for a Projection: a live, non-Others FG with status NEW_LAUNCHING and no Projection yet (BR1). */
 const candidateFgWhere = {
@@ -42,11 +39,6 @@ const referenceGroupNotFound = () => new NotFoundError("Grup referensi tidak dit
 const assertReferenceGroup = async (groupId: string): Promise<void> => {
     const group = await prisma.forecastGroup.findUnique({ where: { id: groupId }, select: { id: true } });
     if (!group) throw referenceGroupNotFound();
-};
-
-const loadSalesHistoryMonths = async (): Promise<number> => {
-    const setting = await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { sales_history_months: true } });
-    return setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS;
 };
 
 /** Lists groups that have at least one ACTIVE or FAVOURITE member. Two queries per page. */
@@ -89,7 +81,7 @@ export const listReferenceMembers = async (
             select: { forecast_role: true, fg: { select: { id: true, slug: true, code: true, name: true, status: true } } },
         }),
         prisma.finishGoodForecastParam.count({ where }),
-        loadSalesHistoryMonths(),
+        loadSalesHistoryMonths(prisma),
     ]);
 
     // Closed months only: the current month is still open.
@@ -119,35 +111,9 @@ export const listReferenceMembers = async (
     };
 };
 
-type CandidateFg = {
-    slug: string;
-    code: string;
-    name: string;
-    category: { slug: string; name: string } | null;
-    size: { size: number } | null;
-};
+type CandidateFg = RoleCandidate & { code: string };
 
-const CANDIDATE_SELECT = {
-    slug: true, code: true, name: true,
-    category: { select: { slug: true, name: true } },
-    size: { select: { size: true } },
-} satisfies Prisma.FinishGoodSelect;
-
-/** Role per FG slug, from the same suggestion the Forecast group bootstrap uses (`resolveRole`). */
-const suggestRoles = (candidates: CandidateFg[]): Map<string, ResponseProdevFgOptionRowDTO["reference_role"]> => {
-    const suggestion = suggestForecastGroups(candidates.map((fg) => ({
-        fg_slug: fg.slug,
-        fg_code: fg.code,
-        fg_name: fg.name,
-        category_slug: fg.category?.slug ?? null,
-        category_name: fg.category?.name ?? "",
-        size: fg.size?.size ?? 0,
-        distribution_percentage: 0,
-        reference_distribution_percentage: null,
-        safety_percentage: 0,
-    })));
-    return new Map(suggestion.groups.flatMap((group) => group.members.map((member) => [member.fg_slug, member.role] as const)));
-};
+const CANDIDATE_SELECT = ROLE_CANDIDATE_SELECT satisfies Prisma.FinishGoodSelect;
 
 const toFgOption = (fg: CandidateFg, role: ResponseProdevFgOptionRowDTO["reference_role"]) => ({
     fg_slug: fg.slug,
