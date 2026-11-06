@@ -52,6 +52,7 @@ Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BO
 [Step 2] Table @table: FG referensi [kode + nama] | Role | FG baru | Ikut
   Row new FG: FG baru = Kode [input, default PW110E-MAG] + "Baru · <nama grup> · 110 ml" @muted | Ikut [checkbox, on]
   Row adopted FG: FG baru = "PU120E-MAG · MAGNETISM" [read-only, badge Grup lama] | Ikut [on, disabled]
+  Row adopted FG without a matching role: FG referensi = [select reference member, empty, required] | FG baru = "A10M-MAG · MAGNETISM" [read-only, badge Grup lama] | Ikut [on, disabled]
   Row of a saved member (edit): FG baru = its code [read-only] | Ikut [checkbox; off removes it; a created FG is soft deleted]
 + Tambah FG baru (Kode [input] | FG referensi [select])
 Validation: unique code per request; code taken → message on the row (409)
