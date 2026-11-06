@@ -2,7 +2,7 @@ import type { RequestFGReportDTO, ResponseFGReportDTO } from "./fg.schema.js";
 import { assertReportSize, assertSelectedMembership } from "../../../../lib/table-report.js";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { assignForecastGroup, prepareForecastGroupChange, applyForecastGroupChange, groupingChangesMembership } from "../shared/fg-group.shared.js";
-import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "../../../../lib/planning/prodev-open-members.js";
+import { assertNotOpenProdevMember, findOpenProdevMemberFgIds, prodevOpenFgError } from "../shared/prodev-member.shared.js";
 import { Prisma } from "@prisma/client";
 import type { FGStatus, GENDER, FinishGood, PrismaClient } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";

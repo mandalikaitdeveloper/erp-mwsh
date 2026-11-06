@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { ConflictError } from "../errors.js";
+import { ConflictError } from "../../../../lib/errors.js";
 
 /** Reason shown to a user and written in an import result when a write hits an FG of an OPEN Prodev Projection (BR12). */
 export const PRODEV_OPEN_FG_MESSAGE = "FG dipakai Proyeksi Prodev yang masih OPEN";

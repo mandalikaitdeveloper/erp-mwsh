@@ -18,7 +18,7 @@ import {
   type ResponseFGRecipeImportStatusDTO,
   type ResponseFGRecipeImportResultDTO,
 } from "@erp/shared/forecast/recipe/import/import.schema";
-import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../../../lib/planning/prodev-open-members.js";
+import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../internal/prodev-member.shared.js";
 import { parseRecipeCsv } from "./import-parse.shared.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { recipeImportQueue, enqueueFGRecipeImport } from "./queue/recipe-import.queue.js";

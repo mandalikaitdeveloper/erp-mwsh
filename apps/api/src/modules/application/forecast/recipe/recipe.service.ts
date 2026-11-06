@@ -9,7 +9,7 @@ import { FG_RECIPE_INCLUDE, mapRecipeResponse, recipeOrderSql, recipeWhereSql } 
 import type { FGWithRecipe } from "./recipe-read.shared.js";
 import { loadBomProjection, type BomFgProjectionEntry } from "./recipe-bom.shared.js";
 import { addBomAmounts, convertBomAmount, type BomAmount } from "../../../../lib/planning/recipe-bom.utils.js";
-import { assertNotOpenProdevMember } from "../../../../lib/planning/prodev-open-members.js";
+import { assertNotOpenProdevMember } from "../internal/prodev-member.shared.js";
 import { assertForecastPeriodRange, shiftMonth } from "../internal/forecast.period.utils.js";
 
 const DEFAULT_BOM_HORIZON = 4;

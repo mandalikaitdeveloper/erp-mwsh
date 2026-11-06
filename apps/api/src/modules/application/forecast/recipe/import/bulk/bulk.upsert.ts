@@ -9,7 +9,7 @@ import {
 import type { RecipeImportSnapshotGroupDTO } from "../import.schema.js";
 import { RecipeImportGroupResultSchema, type RecipeImportGroupResultDTO } from "@erp/shared/forecast/recipe/import/import.schema";
 import { getImportGroups, saveImportGroups } from "../import-result.service.js";
-import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../../../../lib/planning/prodev-open-members.js";
+import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../internal/prodev-member.shared.js";
 import { FGRecipeImportJobPayloadSchema } from "../import.schema.js";
 
 type RecipeImportChunk = ReadonlyArray<RecipeImportSnapshotGroupDTO>;
