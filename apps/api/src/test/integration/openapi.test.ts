@@ -7,12 +7,14 @@ test("committed OpenAPI document matches the generator (run `bun run integration
     expect(await Bun.file(DOC_PATH).text()).toBe(serializeIntegrationOpenApi());
 });
 
-test("document is OpenAPI 3.1 with the catalog, outlet stock, and stock document operations behind bearer auth", () => {
+test("document is OpenAPI 3.1 with the catalog, outlet stock, stock document, and purchase order operations behind bearer auth", () => {
     const doc = buildIntegrationOpenApi();
     const params = doc.paths["/catalog/finished-goods"].get.parameters.map((param) => param.name);
     expect(params).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
-    expect(Object.keys(doc.paths).sort()).toEqual(["/catalog/finished-goods", "/catalog/outlets", "/outlets/{code}/stock", "/stock-documents"]);
+    expect(Object.keys(doc.paths).sort()).toEqual([
+        "/catalog/finished-goods", "/catalog/outlets", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents",
+    ]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
     expect(doc.security).toEqual([{ apiKey: [] }]);
 });
@@ -59,7 +61,7 @@ test("codes length limits document both rejections: 1901–2000 is 422, >2000 is
 test("every catalog field has a description and every description sentence has at most 25 words (ASD-STE100)", () => {
     const doc = buildIntegrationOpenApi();
     const schemas = doc.components.schemas as Record<string, { properties?: Record<string, { description?: string }> }>;
-    for (const name of ["IntegrationFG", "IntegrationOutlet", "IntegrationOutletStockItem", "IntegrationOutletStockOutlet"]) {
+    for (const name of ["IntegrationFG", "IntegrationOutlet", "IntegrationOutletStockItem", "IntegrationOutletStockOutlet", "IntegrationPurchaseOrder", "IntegrationPurchaseOrderItem"]) {
         for (const [field, prop] of Object.entries(schemas[name]?.properties ?? {})) {
             expect(prop.description, `${name}.${field}`).toBeTruthy();
         }
@@ -96,6 +98,40 @@ test("outlet stock operation documents path code, fg_codes rules, 404, and the d
     expect(Object.keys(item.properties ?? {})).toEqual(["fg_slug", "fg_code", "fg_name", "qty", "updated_at"]);
     expect(JSON.stringify(doc.components.schemas.Error)).toContain("NOT_FOUND");
     expect(JSON.stringify(doc.components.schemas.Error)).toContain("INTEGRATION_BUSY");
+});
+
+test("purchase order operations document the category scopes, the 404 rule, and a strict PO without money fields", () => {
+    const doc = buildIntegrationOpenApi();
+    const list = doc.paths["/purchase-orders"].get;
+    const detail = doc.paths["/purchase-orders/{po_number}"].get;
+    expect([list.operationId, detail.operationId]).toEqual(["listPurchaseOrders", "getPurchaseOrder"]);
+    expect([list.tags, detail.tags]).toEqual([["purchase-order"], ["purchase-order"]]);
+    expect(list.parameters.map((param) => [param.name, param.in, param.required])).toEqual([["take", "query", false], ["cursor", "query", false]]);
+    expect(list.parameters.find((param) => param.name === "take")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 100, default: 50 });
+    expect(detail.parameters.map((param) => [param.name, param.in, param.required])).toEqual([["po_number", "path", true]]);
+    expect(Object.keys(list.responses)).toEqual(["200", "400", "401", "403", "422", "429"]);
+    expect(Object.keys(detail.responses)).toEqual(["200", "400", "401", "403", "404", "422", "429"]);
+    expect(list.responses["403"].description).toContain("kategori PO");
+    expect(detail.responses["404"].description).toContain("kategori PO");
+    type Data = { $ref?: string; properties?: { items?: { items?: unknown } } };
+    expect((list.responses["200"].content["application/json"].schema.properties.data as Data).properties?.items?.items)
+        .toEqual({ $ref: "#/components/schemas/IntegrationPurchaseOrder" });
+    expect((detail.responses["200"].content["application/json"].schema.properties.data as Data).$ref)
+        .toBe("#/components/schemas/IntegrationPurchaseOrder");
+
+    type Node = { additionalProperties?: boolean; properties?: Record<string, { format?: string; items?: unknown; anyOf?: Array<{ format?: string }> }> };
+    const schemas = doc.components.schemas as Record<string, Node>;
+    const po = schemas.IntegrationPurchaseOrder;
+    expect(po?.additionalProperties).toBe(false);
+    expect(Object.keys(po?.properties ?? {})).toEqual([
+        "slug", "po_number", "status", "category", "version", "po_date", "expected_delivery_date", "ordered_at", "updated_at",
+        "supplier", "destination_warehouse", "items",
+    ]);
+    expect(po?.properties?.items?.items).toEqual({ $ref: "#/components/schemas/IntegrationPurchaseOrderItem" });
+    const item = schemas.IntegrationPurchaseOrderItem;
+    expect(item?.additionalProperties).toBe(false);
+    for (const field of ["ordered_qty", "cancelled_qty", "received_qty", "missing_qty", "open_qty"]) expect(item?.properties?.[field]?.format, field).toBe("double");
+    expect(JSON.stringify(schemas.IntegrationPurchaseOrder) + JSON.stringify(item)).not.toMatch(/"(total_amount|unit_price|currency|exchange_rate|created_by|ordered_by)"/);
 });
 
 test("outlet code is documented as editable, not as a fixed value (spec A9)", () => {

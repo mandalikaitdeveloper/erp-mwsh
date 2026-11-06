@@ -10,12 +10,14 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { handleApiFormError } from "@/lib/utils/error";
-import { INTEGRATION_SCOPES } from "@erp/shared/integration/scope";
+import { INTEGRATION_PURCHASE_ORDER_SCOPES, INTEGRATION_SCOPES, type IntegrationScopeDTO } from "@erp/shared/integration/scope";
 import type { ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
+import { PurchaseOrderCategory } from "@erp/shared/enums";
 import {
-    IntegrationClientFormSchema, formErrorMessage, stockOutletErrorMessage, toIntegrationClientRequest, type IntegrationClientFormValues,
+    IntegrationClientFormSchema, formErrorMessage, stockOutletErrorMessage, toIntegrationClientFormValues, toIntegrationClientRequest,
+    withPurchaseOrderGroup, type IntegrationClientFormValues,
 } from "../integration-client-form.schema";
-import { INTEGRATION_SCOPE_LABELS } from "../integration-client.labels";
+import { INTEGRATION_SCOPE_LABELS, PURCHASE_ORDER_CATEGORY_LABELS } from "../integration-client.labels";
 import { useFormIntegrationClient } from "../use.integration-client";
 import { StockOutletPicker } from "./stock-outlet-picker";
 
@@ -26,24 +28,21 @@ interface Props {
 }
 
 const STOCK_WRITE_SCOPE = "integration:stock:write";
-const EMPTY: IntegrationClientFormValues = {
-    code: "", name: "", domain: "", description: "", scopes: ["integration:catalog:read"], stock_outlet_codes: [],
-};
+const PURCHASE_ORDER_SCOPES: readonly IntegrationScopeDTO[] = Object.values(INTEGRATION_PURCHASE_ORDER_SCOPES);
+const FLAT_SCOPES = INTEGRATION_SCOPES.filter((scope) => !PURCHASE_ORDER_SCOPES.includes(scope));
 
 export function IntegrationClientFormDialog({ client, open, onOpenChange }: Props) {
     const isEdit = client !== null;
     const { create, update } = useFormIntegrationClient();
-    const form = useForm<IntegrationClientFormValues>({ resolver: zodResolver(IntegrationClientFormSchema), defaultValues: EMPTY });
+    const form = useForm<IntegrationClientFormValues>({ resolver: zodResolver(IntegrationClientFormSchema), defaultValues: toIntegrationClientFormValues(null) });
     const scopes = useWatch({ control: form.control, name: "scopes" });
+    const purchaseOrderEnabled = useWatch({ control: form.control, name: "purchase_order_enabled" });
 
     // Reset hanya saat dialog baru dibuka: refetch di latar (last_used_at berubah tiap menit) tidak boleh menimpa ketikan admin.
     const wasOpen = useRef(false);
     useEffect(() => {
         if (open && !wasOpen.current) {
-            form.reset(client ? {
-                code: client.code, name: client.name, domain: client.domain ?? "", description: client.description ?? "", scopes: client.scopes,
-                stock_outlet_codes: client.stock_outlets.map((outlet) => outlet.code),
-            } : EMPTY);
+            form.reset(toIntegrationClientFormValues(client));
         }
         wasOpen.current = open;
     }, [open, client, form]);
@@ -88,7 +87,7 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                         render={({ field, fieldState }) => (
                             <fieldset className="flex flex-col gap-2">
                                 <legend className="mb-1 text-[10px] font-extrabold uppercase text-muted-foreground">Scope</legend>
-                                {INTEGRATION_SCOPES.map((scope) => (
+                                {FLAT_SCOPES.map((scope) => (
                                     <div key={scope} className="flex items-start gap-2">
                                         <Checkbox
                                             className="mt-0.5"
@@ -106,6 +105,45 @@ export function IntegrationClientFormDialog({ client, open, onOpenChange }: Prop
                                         </Label>
                                     </div>
                                 ))}
+                                <div className="flex items-start gap-2">
+                                    <Checkbox
+                                        className="mt-0.5"
+                                        id="scope-purchase-order"
+                                        checked={purchaseOrderEnabled}
+                                        onCheckedChange={(checked) => {
+                                            const enabled = checked === true;
+                                            form.setValue("purchase_order_enabled", enabled, { shouldValidate: form.formState.isSubmitted });
+                                            field.onChange(withPurchaseOrderGroup(field.value, enabled));
+                                        }}
+                                    />
+                                    <Label htmlFor="scope-purchase-order" className="flex flex-col items-start gap-0.5 text-sm font-bold text-foreground">
+                                        <span>Purchase order (baca)</span>
+                                        <span className="text-[11px] font-normal text-muted-foreground">Baca PO terbuka beserta baris RM dan qty sisa, per jenis PO</span>
+                                    </Label>
+                                </div>
+                                {purchaseOrderEnabled && (
+                                    <div className="ml-6 flex flex-wrap gap-4">
+                                        {PurchaseOrderCategory.map((category) => {
+                                            const scope = INTEGRATION_PURCHASE_ORDER_SCOPES[category];
+                                            return (
+                                                <div key={scope} className="flex items-center gap-2">
+                                                    <Checkbox
+                                                        id={`scope-${scope}`}
+                                                        checked={field.value.includes(scope)}
+                                                        onCheckedChange={(checked) => {
+                                                            field.onChange(checked === true ? [...field.value, scope] : field.value.filter((s) => s !== scope));
+                                                            if (form.formState.isSubmitted) void form.trigger("purchase_order_enabled");
+                                                        }}
+                                                    />
+                                                    <Label htmlFor={`scope-${scope}`} className="text-sm font-bold text-foreground">{PURCHASE_ORDER_CATEGORY_LABELS[category]}</Label>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                                {form.formState.errors.purchase_order_enabled?.message && (
+                                    <p className="text-[11px] text-destructive">{form.formState.errors.purchase_order_enabled.message}</p>
+                                )}
                                 {fieldState.error?.message && <p className="text-[11px] text-destructive">{fieldState.error.message}</p>}
                             </fieldset>
                         )}

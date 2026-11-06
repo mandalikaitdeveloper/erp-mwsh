@@ -238,9 +238,47 @@ Outlet yang sudah menerima dokumen sebelum aturan ini sudah melewati langkah 1 d
 2. Admin ERP mengatur outlet Anda (langkah 4 di atas).
 3. Lanjutkan relay. Dokumen untuk outlet yang belum diatur mendapat 422.
 
+## Purchase order
+
+Endpoint (salah satu scope jenis PO: `integration:purchase-order:fragrance:read`,
+`integration:purchase-order:import:read`, atau `integration:purchase-order:local:read`):
+
+- `GET /purchase-orders`: daftar PO terbuka (status `ORDERED` atau `PARTIALLY_RECEIVED`) yang punya nomor PO.
+- `GET /purchase-orders/{po_number}`: satu PO menurut nomor PO, dengan status `ORDERED`, `PARTIALLY_RECEIVED`,
+  `RECEIVED`, atau `CANCELLED`.
+
+### Jenis PO dan scope
+
+- Admin ERP mencentang "Purchase order (baca)", lalu memilih jenis PO: Fragrance, Import, atau Local. Setiap jenis adalah satu scope.
+- Client hanya menerima PO dari jenis yang dicentang. Client tanpa scope PO mendapat 403 `INTEGRATION_FORBIDDEN_SCOPE`.
+- ERP menentukan jenis PO dari supplier saat request. Supplier fragrance memberi `FRAGRANCE`; supplier lain memberi `IMPORT` atau `LOCAL` menurut sumbernya.
+- Bila admin mengubah sumber supplier, `category` semua PO supplier itu ikut berubah.
+
+### Request
+
+1. Ambil semua halaman daftar dengan `take` 1–100 (default 50). Ulangi dengan `cursor=next_cursor` sampai `next_cursor` bernilai null.
+2. Simpan PO dengan kunci `slug` dan baris dengan kunci `items[].slug`. `po_number` tidak berubah setelah PO disetujui.
+3. Untuk PO yang Anda simpan sebagai terbuka tetapi tidak muncul lagi di daftar, baca detailnya dengan nomor PO. URL-encode nomor PO.
+
+### Response
+
+- Response tidak berisi harga, nilai uang, mata uang, kurs, pembayaran, biaya, approval, atau nama pembuat.
+- `open_qty` adalah `ordered_qty` dikurangi `cancelled_qty`, `received_qty`, dan `missing_qty`, minimal 0. Nilai sama dengan qty sisa di detail PO ERP.
+- `received_qty` berisi penerimaan bersih ditambah koreksi hitung. `missing_qty` berisi kekurangan dari penerimaan lama sebelum QC; nilainya 0 pada data baru.
+- `rm.code` berasal dari snapshot baris PO, lalu barcode RM saat ini. Nilai null bila keduanya kosong. Simpan juga `rm.slug`.
+
+### Bila ERP mengirim 404
+
+ERP mengirim 404 yang sama untuk nomor PO yang tidak ada dan untuk PO di luar jenis PO client.
+
+1. Anggap client Anda tidak bisa membaca PO itu lagi. Tutup PO itu di sisi Anda.
+2. Bila banyak PO mendapat 404 dalam satu sinkron, periksa alamat ERP dan scope client sebelum menutup PO.
+3. Admin ERP yang mencabut jenis PO dari client mengikuti runbook di `docs/modules/integration/purchase-order/flow.md`.
+
 ## Belum tersedia di v1
 
 Fitur ini belum tersedia: stok real-time, stok gudang, dokumen stok gudang, reservasi (reserve, commit, release), riwayat mutasi stok, allowlist barang atau gudang per client, dan harga jual.
+Purchase order hanya bisa dibaca: belum ada mode incremental, filter jenis PO di query, atau notifikasi QC yang mengubah stok RM.
 ERP saat ini menyimpan stok per bulan. Spec terpisah akan merancang stok real-time.
 
 ## Contoh
