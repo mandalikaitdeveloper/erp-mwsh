@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatLaunchPeriod, PRODEV_STATUS_LABELS } from "@/features/prodev/prodev.labels";
+import { formatLaunchPeriod, formatPlanRange, PRODEV_STATUS_LABELS } from "@/features/prodev/prodev.labels";
 
 describe("prodev labels", () => {
     it("formats the launch period as a short Indonesian month and the year", () => {
@@ -7,6 +7,13 @@ describe("prodev labels", () => {
         expect(formatLaunchPeriod(2, 2027)).toBe("Feb 2027");
         expect(formatLaunchPeriod(8, 2026)).toBe("Agu 2026");
         expect(formatLaunchPeriod(12, 2026)).toBe("Des 2026");
+    });
+
+    it("formats the plan range from the launch month through the last horizon month", () => {
+        expect(formatPlanRange(2, 2027, 3)).toBe("Feb 2027 – Apr 2027");
+        expect(formatPlanRange(11, 2026, 4)).toBe("Nov 2026 – Feb 2027");
+        expect(formatPlanRange(12, 2026, 12)).toBe("Des 2026 – Nov 2027");
+        expect(formatPlanRange(2, 2027, 1)).toBe("Feb 2027");
     });
 
     it("labels both statuses in Indonesian", () => {
