@@ -5,6 +5,7 @@ import { isPrismaUniqueError, isPrismaUniqueErrorOn } from "../../../../lib/pris
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { normalizeForecastGroupName } from "../../../../lib/planning/settings.bootstrap.engine.js";
 import { REFERENCE_FG_WHERE, loadSalesHistoryMonths } from "../internal/prodev.fg.shared.js";
+import { lockFgs, lockGroup, lockOpenProjection, projectionNotFound, staleProjection } from "../internal/prodev.lock.shared.js";
 import { periodKey, periodsBefore } from "../internal/prodev.period.utils.js";
 import { ROLE_CANDIDATE_SELECT, suggestRoles } from "../internal/prodev.role.utils.js";
 import type {
@@ -23,10 +24,6 @@ import type {
 type Db = Prisma.TransactionClient;
 
 const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
-
-const projectionNotFound = () => new NotFoundError("Proyeksi tidak ditemukan");
-const staleProjection = () => new ConflictError("Proyeksi sudah berubah. Muat ulang lalu coba lagi.");
-const finishedProjection = () => new ConflictError("Proyeksi sudah selesai dan tidak bisa diubah");
 
 // ── Read model ───────────────────────────────────────────────────────────────
 
@@ -204,39 +201,6 @@ export const memberBoms = async (id: string): Promise<ResponseProdevBomDTO> => {
             })),
         })),
     };
-};
-
-// ── Locks (N2: Projection → ForecastGroup → FG → RM → Work Order) ────────────
-
-type LockedProjection = {
-    id: string;
-    forecast_group_id: string;
-    status: "OPEN" | "FINISHED";
-    version: number;
-    launch_month: number;
-    launch_year: number;
-    horizon: number;
-};
-
-const lockProjection = async (tx: Db, id: string): Promise<LockedProjection> => {
-    const [row] = await tx.$queryRaw<LockedProjection[]>`
-        SELECT id, forecast_group_id, status, version, launch_month, launch_year, horizon
-        FROM "prodev_projections" WHERE id = ${id} FOR UPDATE`;
-    if (!row) throw projectionNotFound();
-    return row;
-};
-
-const lockGroup = async (tx: Db, groupId: string): Promise<void> => {
-    await tx.$queryRaw`SELECT id FROM "forecast_groups" WHERE id = ${groupId} FOR UPDATE`;
-};
-
-/** Locks FG rows in id order (BR19). Matches by slug or by id. */
-const lockFgs = async (tx: Db, slugs: string[], ids: string[]): Promise<void> => {
-    const conditions: Prisma.Sql[] = [];
-    if (slugs.length > 0) conditions.push(Prisma.sql`slug IN (${Prisma.join(slugs)})`);
-    if (ids.length > 0) conditions.push(Prisma.sql`id IN (${Prisma.join(ids)})`);
-    if (conditions.length === 0) return;
-    await tx.$queryRaw(Prisma.sql`SELECT id FROM "finish_goods" WHERE ${Prisma.join(conditions, " OR ")} ORDER BY id FOR UPDATE`);
 };
 
 // ── Member preparation (BR1, BR2, BR15, BR19) ────────────────────────────────
@@ -460,8 +424,7 @@ export const update = async (
     assertDistinctMembers(data.members);
     try {
         return await prisma.$transaction(async (tx) => {
-            const locked = await lockProjection(tx, id);
-            if (locked.status !== "OPEN") throw finishedProjection();
+            const locked = await lockOpenProjection(tx, id);
             if (locked.version !== data.version) throw staleProjection();
             await lockGroup(tx, locked.forecast_group_id);
             const current = await tx.prodevProjectionMember.findMany({
@@ -536,8 +499,7 @@ export const update = async (
 /** Deletes an OPEN Projection without Work Orders, with its copies, forecast, corrections, and group (BR17). */
 export const destroy = async (id: string): Promise<ResponseProdevProjectionDeleteDTO> => {
     await prisma.$transaction(async (tx) => {
-        const locked = await lockProjection(tx, id);
-        if (locked.status !== "OPEN") throw finishedProjection();
+        const locked = await lockOpenProjection(tx, id);
         await lockGroup(tx, locked.forecast_group_id);
         const members = await tx.prodevProjectionMember.findMany({ where: { projection_id: id }, select: { fg_id: true } });
         await lockFgs(tx, [], members.map((member) => member.fg_id));

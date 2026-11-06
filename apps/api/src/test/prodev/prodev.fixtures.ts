@@ -21,19 +21,25 @@ export async function cleanupProdev(): Promise<void> {
   await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: PRDV } } });
 }
 
-/** Pins `sales_history_months` for one test file and restores the previous row afterwards. */
-export async function pinSalesHistoryMonths(months: number): Promise<() => Promise<void>> {
+type PinnedSetting = { sales_history_months?: number; use_lead_time?: boolean };
+
+/** Pins forecast settings for one test file or test and restores the previous row afterwards. */
+export async function pinForecastSetting(values: PinnedSetting): Promise<() => Promise<void>> {
   const previous = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
-  await prisma.forecastSetting.upsert({
-    where: { id: 1 },
-    create: { id: 1, sales_history_months: months },
-    update: { sales_history_months: months },
-  });
+  await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...values }, update: values });
   return async () => {
-    if (previous) await prisma.forecastSetting.update({ where: { id: 1 }, data: { sales_history_months: previous.sales_history_months } });
-    else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    if (previous) {
+      await prisma.forecastSetting.update({
+        where: { id: 1 },
+        data: { sales_history_months: previous.sales_history_months, use_lead_time: previous.use_lead_time },
+      });
+    } else {
+      await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+    }
   };
 }
+
+export const pinSalesHistoryMonths = (months: number): Promise<() => Promise<void>> => pinForecastSetting({ sales_history_months: months });
 
 export type FgFixture = {
   code: string;

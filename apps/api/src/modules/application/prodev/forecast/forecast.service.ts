@@ -1,0 +1,167 @@
+import type { Prisma } from "@prisma/client";
+import prisma from "../../../../config/prisma.js";
+import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { runForecastEngine, type ForecastAccuracyMetric } from "../../../../lib/planning/forecast.engine.js";
+import {
+    leadTimeFactor,
+    normalizeEngineForecast,
+    resolveMae,
+    safetyStockQty,
+} from "../../../../lib/planning/forecast.formula.utils.js";
+import { lockOpenProjection, projectionNotFound } from "../internal/prodev.lock.shared.js";
+import { periodKey, periodsFrom } from "../internal/prodev.period.utils.js";
+import type {
+    RequestProdevForecastAdjustDTO,
+    RequestProdevRunDTO,
+    ResponseProdevForecastDTO,
+    ResponseProdevRunDTO,
+} from "./forecast.schema.js";
+
+type Db = Prisma.TransactionClient;
+
+const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+// Same defaults as the General run when the FG has no forecast param row.
+const DEFAULT_Z_VALUE = 1.65;
+const DEFAULT_LEAD_TIME_DAYS = 30;
+
+const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
+
+/** Reads the Prodev forecast of every member, oldest month first. A member without a run has no model and no months. */
+const readForecast = async (db: Db, projectionId: string): Promise<ResponseProdevForecastDTO> => {
+    const row = await db.prodevProjection.findUnique({
+        where: { id: projectionId },
+        select: {
+            members: {
+                orderBy: [{ fg: { code: "asc" } }, { fg_id: "asc" }],
+                select: {
+                    fg: { select: { slug: true, code: true, name: true, forecast_param: { select: { forecast_role: true } } } },
+                    forecasts: { orderBy: [{ year: "asc" }, { month: "asc" }] },
+                },
+            },
+        },
+    });
+    if (!row) throw projectionNotFound();
+    return {
+        members: row.members.map((member) => ({
+            fg_slug: member.fg.slug,
+            fg_code: member.fg.code,
+            fg_name: member.fg.name,
+            role: member.fg.forecast_param?.forecast_role ?? null,
+            model_used: member.forecasts[0]?.model_used ?? null,
+            months: member.forecasts.map((forecast) => ({
+                year: forecast.year,
+                month: forecast.month,
+                base_forecast: Number(forecast.base_forecast),
+                final_forecast: Number(forecast.final_forecast),
+                safety_quantity: Number(forecast.safety_quantity),
+                version: forecast.version,
+                is_adjusted: forecast.adjusted_at !== null,
+                adjusted_by: forecast.adjusted_by,
+                adjusted_at: forecast.adjusted_at,
+            })),
+        })),
+    };
+};
+
+/** Returns the Prodev forecast of a Projection. Throws NotFoundError for an unknown id. */
+export const read = (projectionId: string): Promise<ResponseProdevForecastDTO> => readForecast(prisma, projectionId);
+
+/**
+ * Runs the Prodev forecast (BR4, N5): the copied sales are the series, the moved General engine
+ * forecasts it, and the safety is Z × MAE × the lead-time factor. A run replaces every row of the
+ * Projection, drops manual adjustments, and raises each row version. It never writes `forecasts`.
+ * Throws NotFoundError, or ConflictError when the Projection is not OPEN.
+ */
+export const run = async (projectionId: string, data: RequestProdevRunDTO): Promise<ResponseProdevRunDTO> => {
+    const model = data.model_used ?? "AUTO";
+    return prisma.$transaction(async (tx) => {
+        const projection = await lockOpenProjection(tx, projectionId);
+        const setting = await tx.forecastSetting.findUnique({ where: { id: 1 } });
+        const selectionMetric: ForecastAccuracyMetric = (setting?.fg_forecast_active ?? true) ? "MAE" : "MAPE";
+        const mapeThreshold = setting?.auto_mape_threshold == null ? null : Number(setting.auto_mape_threshold);
+        const useLeadTime = setting?.use_lead_time ?? false;
+
+        const members = await tx.prodevProjectionMember.findMany({
+            where: { projection_id: projectionId },
+            orderBy: { fg_id: "asc" },
+            select: { fg_id: true, fg: { select: { forecast_param: { select: { z_value: true, lead_time: true } } } } },
+        });
+        const copies = await tx.prodevSalesCopy.findMany({
+            where: { projection_id: projectionId },
+            orderBy: [{ fg_id: "asc" }, { year: "asc" }, { month: "asc" }],
+            select: { fg_id: true, qty: true },
+        });
+        const previous = await tx.prodevForecast.findMany({
+            where: { projection_id: projectionId },
+            select: { fg_id: true, year: true, month: true, version: true },
+        });
+        const previousVersion = new Map(previous.map((row) => [`${row.fg_id}|${periodKey(row)}`, row.version]));
+        const seriesByFg = new Map<string, number[]>();
+        for (const copy of copies) seriesByFg.set(copy.fg_id, [...(seriesByFg.get(copy.fg_id) ?? []), copy.qty]);
+
+        const months = periodsFrom({ year: projection.launch_year, month: projection.launch_month }, projection.horizon);
+        const rows = members.flatMap((member) => {
+            const rawHistory = seriesByFg.get(member.fg_id) ?? [];
+            // As the General run: the engine starts at the first month with sales and needs 2 points.
+            const firstNonZero = rawHistory.findIndex((qty) => qty > 0);
+            const engineHistory = firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
+            const result = runForecastEngine(
+                model,
+                engineHistory.length >= 2 ? engineHistory : [0, 0],
+                projection.horizon,
+                { selectionMetric, mapeThreshold, metricMode: "ROLLING" },
+            );
+            const forecasted = result.forecasted.map(normalizeEngineForecast);
+            const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
+            const mae = resolveMae(result.mae, forecasted[0] ?? 0, lastActual);
+            const param = member.fg.forecast_param;
+            const safety = finiteOrZero(safetyStockQty(
+                Number(param?.z_value ?? DEFAULT_Z_VALUE),
+                mae,
+                leadTimeFactor(useLeadTime, param?.lead_time ?? DEFAULT_LEAD_TIME_DAYS),
+            ));
+            return months.map((period, index) => {
+                const base = finiteOrZero(forecasted[index] ?? 0);
+                return {
+                    projection_id: projectionId,
+                    fg_id: member.fg_id,
+                    year: period.year,
+                    month: period.month,
+                    model_used: result.modelActuallyUsed,
+                    base_forecast: base,
+                    final_forecast: base,
+                    safety_quantity: safety,
+                    version: (previousVersion.get(`${member.fg_id}|${periodKey(period)}`) ?? 0) + 1,
+                };
+            });
+        });
+
+        await tx.prodevForecast.deleteMany({ where: { projection_id: projectionId } });
+        await tx.prodevForecast.createMany({ data: rows });
+        return { member_count: members.length, row_count: rows.length };
+    }, TX_OPTIONS);
+};
+
+/**
+ * Sets `final_forecast` of one member and month (BR4, BR22). Base and safety stay. The write is
+ * guarded by the row version. Throws NotFoundError for a missing row and ConflictError for a stale version.
+ */
+export const adjust = async (
+    projectionId: string,
+    data: RequestProdevForecastAdjustDTO,
+    actorEmail: string,
+): Promise<ResponseProdevForecastDTO> =>
+    prisma.$transaction(async (tx) => {
+        await lockOpenProjection(tx, projectionId);
+        const target = { projection_id: projectionId, year: data.year, month: data.month, member: { fg: { slug: data.fg_slug } } };
+        const updated = await tx.prodevForecast.updateMany({
+            where: { ...target, version: data.version },
+            data: { final_forecast: data.final_forecast, adjusted_at: new Date(), adjusted_by: actorEmail, version: { increment: 1 } },
+        });
+        if (updated.count === 0) {
+            const exists = await tx.prodevForecast.findFirst({ where: target, select: { id: true } });
+            if (!exists) throw new NotFoundError("Forecast FG untuk bulan ini belum ada. Jalankan forecast lebih dulu.");
+            throw new ConflictError("Forecast sudah berubah. Muat ulang lalu coba lagi.");
+        }
+        return readForecast(tx, projectionId);
+    }, TX_OPTIONS);
