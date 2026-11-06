@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
-import { FormProvider, useForm, type UseFormSetError } from "react-hook-form";
+import { useForm, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Form } from "@/components/ui/form/main";
 import { Stepper } from "@/components/ui/stepper";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -174,9 +175,8 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
                     <DialogDescription className="sr-only">Atur grup, FG baru, BOM, dan periode Proyeksi.</DialogDescription>
                 </DialogHeader>
                 <Stepper steps={PROJECTION_STEPS} current={step} onStepSelect={goToStep} aria-label="Langkah Proyeksi" />
-                {/* The shared `Form` wrapper passes no `noValidate`; only react-hook-form and Zod show errors (DS-N02). */}
-                <FormProvider {...form}>
-                    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+                {/* `noValidate`: only react-hook-form and Zod show errors (DS-N02). */}
+                <Form methods={form} noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
                         {visibleMessage && (
                             <Alert variant="destructive">
                                 <AlertDescription>{visibleMessage.message}</AlertDescription>
@@ -207,8 +207,7 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
                                 </Button>
                             )}
                         </DialogFooter>
-                    </form>
-                </FormProvider>
+                </Form>
                 <ConfirmOnDemand
                     handleRef={closeConfirm}
                     title="Tutup tanpa menyimpan?"

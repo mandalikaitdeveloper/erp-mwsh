@@ -7,6 +7,7 @@ interface FormProps {
     children: React.ReactNode;
     methods: UseFormReturn<any>;
     className?: string;
+    noValidate?: boolean;
     onSubmit?: (e: React.FormEvent) => void;
 }
 
