@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { parseDetailTab, PRODEV_DETAIL_TABS, type ProdevDetailTab } from "../../prodev.labels";
 import { BomTab } from "./bom-tab";
 import { useCanEditProjection } from "./can-edit";
+import { RecommendationTab } from "../recommendation";
 import { ForecastTab } from "./forecast-tab";
 import { SalesTab } from "./sales-tab";
 import { SummaryTab } from "./summary-tab";
@@ -38,6 +39,9 @@ export function DetailTabs({ projection, tab, onTabChange, onEditBom }: Props) {
             </TabsContent>
             <TabsContent value="forecast" className="pt-3">
                 <ForecastTab id={projection.id} canEdit={canEdit} />
+            </TabsContent>
+            <TabsContent value="rekomendasi" className="pt-3">
+                <RecommendationTab id={projection.id} canEdit={canEdit} />
             </TabsContent>
         </Tabs>
     );

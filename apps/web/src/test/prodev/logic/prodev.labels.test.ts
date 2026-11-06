@@ -25,9 +25,16 @@ describe("prodev labels", () => {
     it("reads the detail tab from the URL and falls back to Ringkasan", () => {
         expect(parseDetailTab("bom")).toBe("bom");
         expect(parseDetailTab("forecast")).toBe("forecast");
+        expect(parseDetailTab("rekomendasi")).toBe("rekomendasi");
         expect(parseDetailTab("nope")).toBe("ringkasan");
         expect(parseDetailTab(undefined)).toBe("ringkasan");
-        expect(PRODEV_DETAIL_TABS.map((tab) => tab.label)).toEqual(["Ringkasan", "Penjualan", "BOM", "Forecast FG"]);
+        expect(PRODEV_DETAIL_TABS.map((tab) => tab.label)).toEqual([
+            "Ringkasan",
+            "Penjualan",
+            "BOM",
+            "Forecast FG",
+            "Rekomendasi RM",
+        ]);
     });
 
     it("labels both statuses in Indonesian", () => {

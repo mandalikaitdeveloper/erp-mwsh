@@ -6,6 +6,7 @@ import { ProjectionModal } from "../projection-modal";
 import { DetailActions } from "./detail-actions";
 import { ProdevDetailShell } from "./detail-shell";
 import { DetailTabs } from "./detail-tabs";
+import { FinishAction } from "./finish-action";
 
 interface Props {
     id: string;
@@ -21,7 +22,14 @@ export function ProdevDetail({ id, tab, onTabChange }: Props) {
     return (
         <ProdevDetailShell
             id={id}
-            actions={projection && <DetailActions projection={projection} onEdit={() => setModalStep(FIRST_STEP)} />}
+            actions={
+                projection && (
+                    <div className="flex items-center gap-2">
+                        <DetailActions projection={projection} onEdit={() => setModalStep(FIRST_STEP)} />
+                        <FinishAction projection={projection} />
+                    </div>
+                )
+            }
         >
             {projection && (
                 <DetailTabs

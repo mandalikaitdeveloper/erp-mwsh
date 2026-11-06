@@ -1,0 +1,454 @@
+/** @vitest-environment jsdom */
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
+import type { ResponseProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
+import { ApiClientError } from "@/lib/api";
+import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
+
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+
+const ID = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
+const KEY = "2f3c8f6e-7b1e-4b8e-9a52-0f6e2d1a4c33";
+
+const hooks = vi.hoisted(() => ({
+    recommendation: {
+        data: undefined as unknown,
+        isLoading: false,
+        isError: false,
+        isFetching: false,
+        refetch: vi.fn(),
+    },
+    recommendationParams: vi.fn(),
+    projectionRefetch: vi.fn(),
+    saveCorrections: vi.fn(),
+    discard: vi.fn(),
+    upsert: vi.fn(),
+    finish: vi.fn(),
+}));
+
+vi.mock("@/features/prodev/use.projection", () => ({
+    useProdevRecommendation: (id: string, params: unknown) => {
+        hooks.recommendationParams(id, params);
+        return hooks.recommendation;
+    },
+    useProdevProjection: () => ({ refetch: hooks.projectionRefetch }),
+    useActionProdevProjection: () => ({
+        saveCorrections: { mutateAsync: hooks.saveCorrections, isPending: false },
+        discardWorkOrders: { mutateAsync: hooks.discard, isPending: false },
+        finish: { mutateAsync: hooks.finish, isPending: false },
+    }),
+    useFormProdevWorkOrder: () => ({ mutateAsync: hooks.upsert, isPending: false, idempotencyKey: KEY }),
+}));
+
+import { FinishAction } from "@/features/prodev/components/detail/finish-action";
+import { RecommendationTab } from "@/features/prodev/components/recommendation";
+
+const NOW = new Date();
+const MONTH = NOW.getMonth() + 1;
+const YEAR = NOW.getFullYear();
+
+function row(overrides: Partial<ResponseProdevRecommendationDTO> = {}): ResponseProdevRecommendationDTO {
+    return {
+        rm_slug: "rm-a",
+        rm_code: "RM-A",
+        rm_name: "Botol 100",
+        uom: "pcs",
+        monthly_need: [],
+        need_quantity: 100,
+        safety_quantity: 10,
+        target_quantity: 110,
+        correction: null,
+        approved_quantity: 30,
+        recommendation_quantity: 80,
+        work_orders: [],
+        ...overrides,
+    };
+}
+
+const rowA = row();
+const rowB = row({
+    rm_slug: "rm-b",
+    rm_code: null,
+    rm_name: "Parfum",
+    uom: "ml",
+    need_quantity: 50,
+    safety_quantity: 5,
+    target_quantity: 150,
+    correction: { quantity: 150, reason: "promo", version: 4, updated_by: "Mika", updated_at: new Date("2026-11-02T03:00:00Z") },
+    approved_quantity: 150,
+    recommendation_quantity: 0,
+    work_orders: [
+        { id: 7, version: 2, month: MONTH, year: YEAR, status: "DRAFT", quantity: 40 },
+        { id: 8, version: 5, month: 12, year: 2030, status: "APPROVED", quantity: 110 },
+    ],
+});
+
+function setRows(items: ResponseProdevRecommendationDTO[], total = items.length) {
+    hooks.recommendation.data = { items, total, page: 1, take: 20, query: { page: 1, take: 20 } };
+}
+
+function makeUser(permissions: string[]): AuthUser {
+    return {
+        id: "u1",
+        email: "a@b.com",
+        status: "ACTIVE",
+        role: "STAFF",
+        permissions,
+        profile: { first_name: "Mika", last_name: null, photo: null },
+    } as AuthUser;
+}
+
+const READ = [PERMISSIONS.prodev.read];
+const MANAGE = [PERMISSIONS.prodev.read, PERMISSIONS.prodev.manage];
+const FINISH = [PERMISSIONS.prodev.read, PERMISSIONS.prodev.finish];
+
+function renderTab(options: { permissions?: string[]; canEdit?: boolean } = {}) {
+    const store = createStore();
+    store.set(currentUserAtom, makeUser(options.permissions ?? MANAGE));
+    render(
+        <JotaiProvider store={store}>
+            <RecommendationTab id={ID} canEdit={options.canEdit ?? true} />
+        </JotaiProvider>,
+    );
+    return { store };
+}
+
+function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): ResponseProdevProjectionDTO {
+    return { id: ID, status: "OPEN", group_name: "Grup Aurora", ...overrides } as ResponseProdevProjectionDTO;
+}
+
+function renderFinish(options: { permissions?: string[]; status?: "OPEN" | "FINISHED" } = {}) {
+    const store = createStore();
+    store.set(currentUserAtom, makeUser(options.permissions ?? FINISH));
+    render(
+        <JotaiProvider store={store}>
+            <FinishAction projection={projection({ status: options.status ?? "OPEN" })} />
+        </JotaiProvider>,
+    );
+    return { store };
+}
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const queryButton = (name: string | RegExp) => screen.queryByRole("button", { name });
+
+async function selectRows(...names: string[]) {
+    for (const name of names) fireEvent.click(await screen.findByRole("checkbox", { name: `Pilih ${name}` }));
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    hooks.recommendation.isLoading = false;
+    hooks.recommendation.isError = false;
+    hooks.recommendation.isFetching = false;
+    setRows([rowA, rowB]);
+    hooks.saveCorrections.mockResolvedValue({ items: [] });
+    hooks.discard.mockResolvedValue({ discarded_count: 1, work_order_ids: [7] });
+    hooks.upsert.mockResolvedValue({ results: [] });
+    hooks.finish.mockResolvedValue({ status: "FINISHED" });
+});
+
+describe("prodev Rekomendasi RM, table", () => {
+    it("asks for the first page of 20 and shows the Prodev columns without stock, Di QC, or Open PO (BR6)", () => {
+        renderTab();
+
+        expect(hooks.recommendationParams.mock.calls[0]).toEqual([ID, { page: 1, take: 20, search: undefined }]);
+        const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+        expect(headers).toEqual([
+            "Pilih",
+            "RM",
+            "Kebutuhan Proyeksi",
+            "Safety",
+            "Target",
+            "Sudah dipesan",
+            "Rekomendasi",
+            "WO Prodev",
+            "Buang draft",
+        ]);
+        expect(headers.join(" ")).not.toMatch(/stok|stock|qc|open po/i);
+    });
+
+    it("shows need, safety, target, approved, and recommendation for a row", () => {
+        renderTab();
+
+        const cells = within(screen.getByRole("row", { name: /Botol 100/ }))
+            .getAllByRole("cell")
+            .map((cell) => cell.textContent);
+        expect(cells.slice(1, 7)).toEqual(["Botol 100RM-A", "100", "10", "110", "30", "80"]);
+    });
+
+    it("marks a corrected target and lists the Work Orders with their status", () => {
+        renderTab();
+
+        const corrected = screen.getByRole("row", { name: /Parfum/ });
+        expect(within(corrected).getByText("Koreksi")).toBeDefined();
+        expect(within(corrected).getByText(/Draft/)).toBeDefined();
+        expect(within(corrected).getByText(/Approved/)).toBeDefined();
+    });
+
+    it("shows loading, error with retry, and the empty state", () => {
+        hooks.recommendation.isLoading = true;
+        hooks.recommendation.data = undefined;
+        const first = render(
+            <JotaiProvider store={createStore()}>
+                <RecommendationTab id={ID} canEdit />
+            </JotaiProvider>,
+        );
+        expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+        first.unmount();
+
+        hooks.recommendation.isLoading = false;
+        hooks.recommendation.isError = true;
+        const second = render(
+            <JotaiProvider store={createStore()}>
+                <RecommendationTab id={ID} canEdit />
+            </JotaiProvider>,
+        );
+        fireEvent.click(button("Coba lagi"));
+        expect(hooks.recommendation.refetch).toHaveBeenCalledTimes(1);
+        second.unmount();
+
+        hooks.recommendation.isError = false;
+        setRows([]);
+        renderTab();
+        expect(screen.getByText("Belum ada rekomendasi RM")).toBeDefined();
+    });
+
+    it("sends the search text after the debounce and returns to page 1", async () => {
+        renderTab();
+
+        fireEvent.change(screen.getByLabelText("Cari RM"), { target: { value: "botol" } });
+
+        await waitFor(() => expect(hooks.recommendationParams).toHaveBeenLastCalledWith(ID, { page: 1, take: 20, search: "botol" }));
+    });
+
+    it("hides every edit control when the user cannot edit", () => {
+        renderTab({ permissions: READ, canEdit: false });
+
+        expect(screen.queryAllByRole("checkbox")).toEqual([]);
+        expect(queryButton("Bulk koreksi")).toBeNull();
+        expect(queryButton("Buat Draft WO")).toBeNull();
+        expect(queryButton(/Buang draft/)).toBeNull();
+    });
+});
+
+describe("prodev Rekomendasi RM, corrections", () => {
+    it("keeps the bulk actions off until a row is selected", () => {
+        renderTab();
+
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
+        expect((button("Buat Draft WO") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("sends the target, the reason, and the version of each row; an empty target clears it", async () => {
+        renderTab();
+        await selectRows("Botol 100", "Parfum");
+
+        fireEvent.click(button("Bulk koreksi"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "150,5" } });
+        fireEvent.change(within(dialog).getByLabelText("Alasan Botol 100"), { target: { value: " promo " } });
+        fireEvent.change(within(dialog).getByLabelText("Target Parfum"), { target: { value: "" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() =>
+            expect(hooks.saveCorrections.mock.calls).toEqual([
+                [
+                    {
+                        id: ID,
+                        body: {
+                            rows: [
+                                { rm_slug: "rm-a", quantity: 150.5, reason: "promo", version: 0 },
+                                { rm_slug: "rm-b", quantity: null, reason: "promo", version: 4 },
+                            ],
+                        },
+                    },
+                ],
+            ]),
+        );
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("blocks Simpan on a target that is not a number", async () => {
+        renderTab();
+        await selectRows("Botol 100");
+
+        fireEvent.click(button("Bulk koreksi"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "abc" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        expect(await within(dialog).findByText("Target harus berupa angka")).toBeDefined();
+        expect(hooks.saveCorrections).not.toHaveBeenCalled();
+    });
+
+    it("shows a toast, closes the dialog, and reloads when the save answers 409", async () => {
+        hooks.saveCorrections.mockRejectedValueOnce(new ApiClientError(409, "Versi koreksi sudah berubah"));
+        const { store } = renderTab();
+        await selectRows("Botol 100");
+
+        fireEvent.click(button("Bulk koreksi"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "90" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Versi koreksi sudah berubah"));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(hooks.recommendation.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows a 422 detail on the row and keeps the dialog open", async () => {
+        hooks.saveCorrections.mockRejectedValueOnce(
+            new ApiClientError(422, "Validasi gagal", {
+                details: [{ path: "rows.0.quantity", message: "Maksimal 2 angka desimal" }],
+            }),
+        );
+        renderTab();
+        await selectRows("Botol 100");
+
+        fireEvent.click(button("Bulk koreksi"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "90" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        expect(await within(dialog).findByText("Maksimal 2 angka desimal")).toBeDefined();
+        expect(screen.getByRole("dialog")).toBeDefined();
+    });
+});
+
+describe("prodev Rekomendasi RM, draft Work Orders", () => {
+    it("starts a new row at the recommendation and an existing draft at its quantity, with its id and version", async () => {
+        renderTab();
+        await selectRows("Botol 100", "Parfum");
+
+        fireEvent.click(button("Buat Draft WO"));
+        const dialog = await screen.findByRole("dialog");
+
+        expect((within(dialog).getByLabelText("Kuantitas Botol 100") as HTMLInputElement).value).toBe("80");
+        expect((within(dialog).getByLabelText("Kuantitas Parfum") as HTMLInputElement).value).toBe("40");
+    });
+
+    it("upserts the rows for the chosen period; the hook adds the key", async () => {
+        renderTab();
+        await selectRows("Botol 100", "Parfum");
+
+        fireEvent.click(button("Buat Draft WO"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText("Kuantitas Botol 100"), { target: { value: "75,5" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() =>
+            expect(hooks.upsert.mock.calls).toEqual([
+                [
+                    {
+                        id: ID,
+                        body: {
+                            rows: [
+                                { rm_slug: "rm-a", month: MONTH, year: YEAR, quantity: 75.5, expected_work_order_id: null, expected_version: null },
+                                { rm_slug: "rm-b", month: MONTH, year: YEAR, quantity: 40, expected_work_order_id: 7, expected_version: 2 },
+                            ],
+                        },
+                    },
+                ],
+            ]),
+        );
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("blocks Simpan on an empty quantity", async () => {
+        renderTab();
+        await selectRows("Botol 100");
+
+        fireEvent.click(button("Buat Draft WO"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText("Kuantitas Botol 100"), { target: { value: "" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        expect(await within(dialog).findByText("Kuantitas wajib diisi")).toBeDefined();
+        expect(hooks.upsert).not.toHaveBeenCalled();
+    });
+
+    it("shows a toast, closes the dialog, and reloads when the upsert answers 409", async () => {
+        hooks.upsert.mockRejectedValueOnce(new ApiClientError(409, "Work Order sudah disetujui"));
+        const { store } = renderTab();
+        await selectRows("Botol 100");
+
+        fireEvent.click(button("Buat Draft WO"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Work Order sudah disetujui"));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(hooks.recommendation.refetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("prodev Rekomendasi RM, discard draft", () => {
+    it("offers the discard only on a row with a draft", () => {
+        renderTab();
+
+        expect(within(screen.getByRole("row", { name: /Botol 100/ })).queryByRole("button", { name: /Buang draft/ })).toBeNull();
+        expect(within(screen.getByRole("row", { name: /Parfum/ })).getByRole("button", { name: "Buang draft Parfum" })).toBeDefined();
+    });
+
+    it("discards the draft with its version only after the confirmation", async () => {
+        renderTab();
+
+        fireEvent.click(button("Buang draft Parfum"));
+        expect(hooks.discard).not.toHaveBeenCalled();
+        expect(await screen.findByText("Draft WO yang dipilih akan dihapus.")).toBeDefined();
+        fireEvent.click(await screen.findByRole("button", { name: "Buang Draft" }));
+
+        await waitFor(() => expect(hooks.discard.mock.calls).toEqual([[{ id: ID, body: { rows: [{ work_order_id: 7, expected_version: 2 }] } }]]));
+    });
+
+    it("shows a toast and reloads when the discard answers 409", async () => {
+        hooks.discard.mockRejectedValueOnce(new ApiClientError(409, "Work Order sudah disetujui"));
+        const { store } = renderTab();
+
+        fireEvent.click(button("Buang draft Parfum"));
+        fireEvent.click(await screen.findByRole("button", { name: "Buang Draft" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Work Order sudah disetujui"));
+        expect(hooks.recommendation.refetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("prodev finish action", () => {
+    it("shows the button only for prodev:finish on an OPEN Projection", () => {
+        renderFinish({ permissions: READ });
+        expect(queryButton("Selesai Proyeksi")).toBeNull();
+    });
+
+    it("hides the button on a FINISHED Projection", () => {
+        renderFinish({ status: "FINISHED" });
+        expect(queryButton("Selesai Proyeksi")).toBeNull();
+    });
+
+    it("finishes only after the confirmation that names the effect", async () => {
+        renderFinish();
+
+        fireEvent.click(button("Selesai Proyeksi"));
+        expect(hooks.finish).not.toHaveBeenCalled();
+        expect(await screen.findByText("FG akan berstatus ACTIVE dan masuk forecast reguler.")).toBeDefined();
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Selesaikan" }));
+
+        await waitFor(() => expect(hooks.finish.mock.calls).toEqual([[ID]]));
+    });
+
+    it("shows a toast and reloads the Projection when the finish answers 409 (a draft blocks it)", async () => {
+        hooks.finish.mockRejectedValueOnce(new ApiClientError(409, "Masih ada draft Work Order"));
+        const { store } = renderFinish();
+
+        fireEvent.click(button("Selesai Proyeksi"));
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Selesaikan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Masih ada draft Work Order"));
+        expect(hooks.projectionRefetch).toHaveBeenCalledTimes(1);
+    });
+});

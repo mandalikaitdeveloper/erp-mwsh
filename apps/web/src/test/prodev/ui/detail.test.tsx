@@ -52,6 +52,8 @@ vi.mock("@/features/prodev/use.projection", () => ({
         run: { mutateAsync: hooks.run, isPending: false },
         adjustForecast: { mutateAsync: hooks.adjust, isPending: false },
         remove: { mutateAsync: hooks.remove, isPending: false },
+        // reason: the finish action has its own tests; here it only has to mount.
+        finish: { mutateAsync: vi.fn(), isPending: false },
     }),
 }));
 
@@ -198,6 +200,7 @@ describe("prodev detail, Ringkasan", () => {
             "Penjualan",
             "BOM",
             "Forecast FG",
+            "Rekomendasi RM",
         ]);
         expect(screen.getByRole("tab", { name: "Ringkasan" }).getAttribute("aria-selected")).toBe("true");
         expect(screen.getByText("Feb 2027 – Apr 2027")).toBeDefined();
