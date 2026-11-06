@@ -127,9 +127,9 @@ every importer of the moved files, tests included.
 - Finish: stop before push
 - GitHub tracking: yes
 - Team mode: solo
-- Contract SHA: `PENDING`
+- Contract SHA: `ded8bc77` (T2; merged into `feature/prodev-new-launching` at `d495e1df`)
 - Second contract SHA (T15, N9): `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `d495e1df` (the contract merge, so the tracks also carry the latest plan and lessons)
 - Base commit: `34488a4c` (main at branch creation); main `4d3bb092` merged at `da96d682` on 2026-11-06 (lesson ids renumbered to L082–L084)
 - Environment per track:
 
@@ -170,3 +170,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | migration create | T1 | orchestrator | – | `migrate dev --create-only` refused (non-interactive, L085) → `prisma migrate diff --from-config-datasource --to-schema --script` | 189 lines, only the intended `DROP INDEX` | `20261106100000_prodev_new_launching_tables` |
 | contract phase B | T1 | claude:sonnet (cap USD 25), cwd `apps/api` (L086) | → c99ef0ae | RED 7/7 → GREEN `bun run test:migration` 187 pass; `migrate deploy` dev + test; build | checkpoint (T1 done) | `/tmp/prodev-new-launching/run/t1-phaseB.out` |
 | verify T1 | T1 | orchestrator | c99ef0ae | `bun test --serial src/test/migration/prodev.test.ts`; `migrate status`; checksum vs `shasum -a 256` | 7 pass; up to date; checksum equal | this row |
+| contract T2 | T2 | claude:sonnet (cap USD 25) | c99ef0ae → ded8bc77 | `claude -p` in the contract worktree; shared gate; `check:parity`; api and web `typecheck:heap` | succeeded: shared gate 1122 pass, parity 0, both typechecks clean; `apps/web` `permission-scopes.test.ts` fails until T18 (expected, AC20) | `/tmp/prodev-new-launching/run/t2.out` |
+| verify T2 | T2 | orchestrator | ded8bc77 | `bun test packages/shared/src/prodev`; read the six test files | 69 pass, 254 assertions; behavior checks, no `typeof`-only test | this row |
+| contract lock | – | orchestrator | ded8bc77 → d495e1df | `git merge --no-ff feature/prodev-new-launching-contract` | merged | Contract SHA, Fork SHA |
