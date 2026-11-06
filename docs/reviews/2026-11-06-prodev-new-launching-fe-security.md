@@ -1,0 +1,72 @@
+# Frontend security evidence — Prodev new launching, track fe
+
+Skill: frontend-security-review
+Scope: `git d495e1df..HEAD` on `feature/prodev-new-launching-fe` (HEAD 8b81c337), `apps/web/src/features/prodev`, `apps/web/src/app/(application)/prodev`, the T22 files under `apps/web/src/features/forecast/rm/components` and `apps/web/src/features/purchase/po`, `apps/web/src/components/ui/stepper.tsx`, `sidebar.config.ts`, `permission-scopes.ts`.
+Tier: Full, track `fe`, job `feature`. The backend routes are not in this worktree: route-side items say "verify after merge".
+
+Findings:
+1. **Medium** — `apps/web/src/features/purchase/po/candidates/candidates.service.ts:85` parses the bulk approve response with `ResponsePurchaseRmCandidateBulkApproveSchema`. `PurchaseRmCandidateBulkApproveCode` (`packages/shared/src/purchase/po/candidates/candidates.schema.ts:88`) has no `SELF_APPROVAL`; `candidates.schema.test.ts:234` says T15 adds it. After the merge, a Prodev row that the creator ticks comes back as `FAILED` with `SELF_APPROVAL` (BR21). If the enum lacks the code, the parse throws and the user sees a generic failure while the other rows were approved on the server (FS09, FF05). The new Prodev bucket makes this path reachable. [Certain] for the current enum; the effect depends on the T15 merge.
+2. **Low** (design decision, needs owner confirmation) — Projection names and new-launch FG names reach every user with PO read, without `prodev:read`: `po-prodev-note.tsx:9` (from `prodev-sources`) and `candidates.source.ts:11` (candidate bucket `work_order_source`). `api.md` sets this behavior; the browser cannot enforce it (FS01). The names of unreleased products are commercially sensitive. [Likely]
+3. **Low** — `po.service.ts:44` sends up to 100 PO line slugs in a GET query string (`use.po.ts`, `MAX_PRODEV_SOURCE_SLUGS`). A PO detail with about 100 lines can give a URL near 8 KB; a proxy limit then drops the call, and the label silently goes missing (FS11, FA02). The lines page sends at most 25 slugs per call. [Guessing] on the real proxy limit and slug length.
+4. **Low** — error toasts show `error.message` of any `Error`, not only `ApiClientError`: `finish-action.tsx:30`, `discard-draft.tsx:31`, `corrections-dialog.tsx:60`, `work-order-dialog.tsx:74` (the same pattern as `forecast-tab.tsx` from T20). A network or parse error can show an internal text (FS06). [Certain]
+
+Remediation:
+1. Add `SELF_APPROVAL` to `PurchaseRmCandidateBulkApproveCode` (contract task in T15, outside the fe track), update `candidates.schema.test.ts:234`, and add an fe test that a `FAILED` row with `SELF_APPROVAL` shows its message on the row. Proposed fix, not applied.
+2. The owner decides. If the names must stay inside `prodev:read`, the backend returns the label and the FG names only to an actor with `prodev:read`; the fe code needs no change. Proposed fix, not applied.
+3. Lower `MAX_PRODEV_SOURCE_SLUGS` in `use.po.ts` to 50, or confirm the proxy URL limit. Proposed fix, not applied.
+4. Show `error.message` only for `ApiClientError`; use the generic Indonesian text for any other error. Proposed fix, not applied.
+
+No finding is fixed in this launch (instruction of the orchestrator).
+
+Entry points reviewed: 14
+- `/prodev` list → `useProdevProjectionQuery` → `projection.service.list` → `GET /prodev/projections` (`prodev:read`; verify after merge).
+- `/prodev/$id` detail and tabs → `useProdevProjection`, `useProdevSales`, `useProdevBom`, `useProdevForecast`, `useProdevRecommendation` → `GET /prodev/projections/:id[/sales|/bom|/forecast|/recommendation]` (`prodev:read`; verify after merge).
+- Projection modal → `useFormProdevProjection` → `POST /prodev/projections`, `PUT /prodev/projections/:id` (`prodev:manage`; verify after merge).
+- Delete → `useActionProdevProjection.remove` → `DELETE /prodev/projections/:id` (`prodev:manage`; verify after merge).
+- Run and forecast adjust → `useActionProdevProjection.run`, `adjustForecast` → `POST /run`, `PATCH /forecast` (`prodev:manage`; verify after merge).
+- Corrections → `CorrectionsDialog` → `saveCorrections` → `PUT /recommendation/corrections` (`prodev:manage`; verify after merge).
+- Draft Work Orders → `WorkOrderDialog` → `useFormProdevWorkOrder` → `POST /work-orders` (`prodev:manage`; verify after merge).
+- Discard → `DiscardDraft` → `discardWorkOrders` → `DELETE /work-orders` (`prodev:manage`; verify after merge).
+- Finish → `FinishAction` → `finish` → `POST /finish` (`prodev:finish`; verify after merge).
+- Option lookups → `use.option.ts` → `GET /prodev/fg-options`, `/reference-groups`, `/reference-fg/:slug/bom`, `/rm-options` (`prodev:manage`; verify after merge).
+- Forecast RM "Cadangan Prodev" → existing list read, additive field `prodev_reservation`.
+- PO Candidate list, panel, compare dialog → existing candidate routes; `work_order_source` additive; approve and add-to-draft keyed by `work_order_id`.
+- PO lines page → `usePurchaseOrderProdevSources` → `GET /purchase/po/prodev-sources?po_item_slugs=` (PO read permissions; verify after merge).
+- PO detail and items dialog → the same hook, one call for the lines of the PO.
+
+Checked, no issue:
+- Authorization: `/prodev` and `/prodev/$id` call `requirePermission(..., PERMISSIONS.prodev.read)` in `beforeLoad`; the sidebar entry has `perm: PERMISSIONS.prodev.read`; every write control (edit, delete, run, adjust, corrections, draft Work Orders, discard) renders only when `useCanEditProjection` holds (`prodev:manage` and status `OPEN`); the finish button renders only with `prodev:finish` on an `OPEN` Projection. Keys come from `PERMISSIONS`. These are UX layers; the backend `requirePerm` is the authority (verify after merge).
+- Tokens and storage: no `localStorage`, `sessionStorage`, cookie, or token in the diff (grep of the added lines found none). No write to `jotaiStore` on the server.
+- Transport: every call goes through a `*.service.ts` and `apiFetch`; no new `fetch`.
+- Rendering: no `dangerouslySetInnerHTML`, `eval`, `new Function`, or `target="_blank"`. Projection, FG, and RM names render as React text.
+- Redirects: the only new `navigate` is `to: "/prodev"` with a fixed search object.
+- Env: no `import.meta.env` use in the diff.
+- Client trust: the request bodies carry ids, quantities, and concurrency tokens (`version`, `expected_work_order_id`, `expected_version`). No owner, status, role, approval, or total goes to the API as an authority. The finish and the discard have no body field that the user could forge to skip a server rule (a `DRAFT` Work Order blocks finish on the server; 409 shows a toast).
+- Idempotency: `WorkOrderDialog` mounts per open and calls `useFormProdevWorkOrder(true)`: one `crypto.randomUUID()` per open, a new key when the payload changes, a reset after success (tests in `use.projection.test.tsx`). The body holds user input and fixed values only.
+- Destructive actions: delete, discard, and finish use `ConfirmDialog`.
+- Personal data in URLs: none. The new query strings hold slugs (`po_item_slugs`), ids, paging, and search text for RM names.
+- HTTP N+1: the recommendation tab makes one list call per page; the PO tables make one `prodev-sources` call per fetched page (25 lines) or one per detail (100 slugs at most), asserted with exact call lists in `po-prodev-label.test.tsx` and `use.po-prodev-sources.test.tsx`.
+- Dependencies: no package added or changed, so `bun audit` is not needed.
+
+### Coverage (owasp.md)
+- Idempotency: found: the draft Work Order upsert sends one key per dialog open (FS10); corrections, discard, and finish carry version tokens and have no key in their schema.
+- Race conditions: found: stale `version`, `expected_work_order_id`, and `expected_version` return 409; the fe shows a toast, closes the dialog, and reloads. The server locks (BR18) are verify after merge.
+- N+1: not found: one call per page, never per row (FD06, FQ07).
+- A01 Access control / API1 / API5 / API7: three UI layers present; the backend `requirePerm` is verify after merge; finding 2 (name disclosure to PO readers).
+- A02 Misconfiguration / API8: n/a: no env, header, or CORS change.
+- A03 Supply chain: n/a: no dependency change.
+- A04 Cryptography: n/a: `crypto.randomUUID()` for keys only.
+- A05 Injection: not found: no HTML sink; the query string is built by `apiFetch` with `URLSearchParams`.
+- A06 Insecure design / API6: finding 1 (bulk approve parse of `SELF_APPROVAL`); the self-approval rule itself is server-side (BR21, verify after merge).
+- A07 Authentication / API2: n/a: no auth or session code changed.
+- A08 Data integrity: version tokens on every edit; the response, not the browser, is the saved value.
+- A09 Logging and alerting: n/a: no `console.*` in the added code; the activity log is backend.
+- A10 Exceptional conditions: finding 4 (error text of a non-API error); 409 and 422 are handled on every mutation.
+- API3 Object properties: bodies are built from shared request schemas; the form schemas extend them (`.extend()`), so no extra field reaches the API.
+- API4 Resource consumption: finding 3 (URL size); the recommendation tab is paged, 20 rows by default; the bulk dialogs cap at 100 rows by the shared schema.
+- API9 Inventory: n/a: the new `prodev-sources` endpoint is listed in `api.md`.
+- API10 Third-party APIs: n/a.
+
+Re-review: not run. No finding is fixed in this launch. `bun run check:security` output is in the final report; it expects `Status: PASS`, which this file does not claim while findings are open.
+
+Status: OPEN
