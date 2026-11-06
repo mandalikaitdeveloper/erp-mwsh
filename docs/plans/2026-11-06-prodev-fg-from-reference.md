@@ -1,0 +1,109 @@
+# Plan: Prodev — new FG from the reference, group adoption
+
+Date: 2026-11-06 · Branch: `feature/prodev-fg-from-reference` (flow §2.0) · Tier: Full
+Modules: [prodev](../modules/prodev/README.md) (design approved by the user at `cde97cc0`; DESIGN reviews
+`docs/reviews/2026-11-06-prodev-fg-from-reference-design-r1..r6`)
+
+## Change brief
+
+Production has 9 `NEW_LAUNCHING` FG, but no FG can join a Projection: step 2 lists grouped FG that
+save refuses (README → Findings for the change 2026-11-06). The user decided that Prodev creates
+the new FG from the reference group members, and that a group of only `NEW_LAUNCHING` FG can be
+adopted as the Projection group (README → Purpose, BR1, BR23–BR27).
+
+- Data: two boolean columns, `prodev_projections.group_adopted` and
+  `prodev_projection_members.fg_created` ([data.md](../modules/prodev/data.md)).
+- Contract: Projection body (group mode, members as adopted FG or new FG code), `fg-options` rows
+  with a kind, new `adoptable-groups`, detail flags ([api.md](../modules/prodev/api.md)). Breaking only
+  inside `prodev`; the API and the web app deploy together (README → SOP decisions, H06).
+- Shared code: the FG slug helper moves to `src/lib/fg-slug.ts`, the FG sheet record producer to
+  `src/queues/fg-sheet.queue.ts`, with no Inventory behavior change (A02, A08).
+- UI: step 1 group mode, step 2 row kinds with code input and the 20 FG cap, step 3 a tab per
+  member, detail badges ([ui.md](../modules/prodev/ui.md)).
+- Non-goals: a paired RM for a created FG; a code change of a saved member in the modal; a path for
+  an ungrouped `NEW_LAUNCHING` FG (README → Scope, Open questions).
+
+## Tasks
+
+| # | Track | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | contract | migration | `apps/api/prisma/schema.prisma` (`ProdevProjection.group_adopted`, `ProdevProjectionMember.fg_created`, both `Boolean @default(false)`), `apps/api/prisma/migrations/<ts>_prodev_fg_from_reference/migration.sql` | `backend-database` | D01, D11 | Two phases (`orchestrator` O4; `migrate diff` in a non-interactive session, L085): schema edit → migration SQL by the main session → SQL reviewed (two `ADD COLUMN ... DEFAULT false NOT NULL`, no `DROP`). Then from `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`; checksum check (L072) | – |
+| T2 | contract | shared contract | `packages/shared/src/prodev/projection.schema.ts` + `.schema.test.ts` (create and edit body: group `NEW` with name, abbreviation, gender, or `ADOPT` with group id; member = adopted `fg_slug` or new `code`, with `reference_fg_slug` and `bom`; equal codes in one body refused; detail adds `group_adopted` and per member `fg_created`), `packages/shared/src/prodev/options.schema.ts` + `.schema.test.ts` (`fg-options` query `reference_group_id` with `abbreviation` or `adopt_group_id`; row kind `NEW_FG` / `ADOPTED`, nullable reference fields only on `ADOPTED`, `suggested_code`; `adoptable-groups` query and item with `default_abbreviation`), `packages/shared/src/prodev/prodev.fields.ts`, `packages/shared/src/prodev/index.ts` | `backend-module` | H01, H06, S06, S10, S22 | `cd packages/shared && bun test src/prodev` (fails first: strict body refuses `status`, `is_others`, `size`, `name`, params on a new FG (AB15); members ≤ 20 with 21 → error (AC31); two equal codes → error on both rows (BR24); `ADOPT` without group id → error; abbreviation and codes follow `FG_CODE_SCHEMA` and `.max()`; row parse with null reference only for `ADOPTED`); `bun run --cwd packages/shared gate`; `bun run check:parity` | T1 |
+| T3 | be | lib + queue (refactor) | new `apps/api/src/lib/fg-slug.ts` (single form moved from `inventory/fg/fg.utils.ts`, new batch form, see N3), new `apps/api/src/queues/fg-sheet.queue.ts` (record producer and its payload type, see N5), `apps/api/src/modules/application/inventory/fg/fg.utils.ts` (removed or emptied), `inventory/fg/fg.service.ts`, `inventory/fg/builder/builder.service.ts`, `inventory/fg/import/bulk/bulk.upsert.ts`, `inventory/fg/sheet/sheet.queue.ts` (keeps resync-all, uses the moved producer), `inventory/fg/sheet/sheet.schema.ts`, `inventory/fg/sheet/sheet.service.ts`, `apps/api/src/test/lib/fg-slug.test.ts`, `apps/api/src/test/inventory/fg/fg.service.sheet-hook.test.ts`, `apps/api/src/test/inventory/fg/sheet/sheet.service.resync.test.ts`, `apps/api/src/test/inventory/fg/builder/builder.service.test.ts` (mock paths only) | `backend-dev-flow`, `backend-jobs`, `backend-testing` | A02, A08, D09, J02, T06 | Tests pass before and after (refactor): `bun run --cwd apps/api test src/test/inventory/fg` green at the fork SHA and after; `src/test/lib/fg-slug.test.ts` fails first for the batch form (N names on one base → N free slugs with one read, a taken slug skipped, a reserved set honored); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (arch A02/A08: `src/lib` imports no module) | T2 |
+| T4 | be | service + endpoint (options) | `apps/api/src/modules/application/prodev/options/options.{schema,service,controller,route}.ts`, `apps/api/src/modules/application/prodev/internal/prodev.fg.shared.ts` (adoptable group filter), `apps/api/src/test/prodev/options/options.service.test.ts`, `apps/api/src/test/prodev/prodev.routes.test.ts` (options cases) | `backend-endpoint`, `backend-database`, `backend-auth`, `backend-testing` | BR1, BR24, BR25, D09, S01, S22 | `bun run --cwd apps/api test src/test/prodev/options src/test/prodev/prodev.routes.test.ts` (fails first: AC22 step-2 rows suggest `PW110E-MGB`, `V2E-MGB`, `A10M-MGB`; a reference code without `-` used whole; Others or role-less reference member offers no new FG; AC24 adoption rows by role, lowest code first, extra row for another FG of a role, other rows `NEW_FG`; AC29 `ADOPTED` row with null reference; AC25 group with an `ACTIVE` member or 21 FG not listed; a group of an `OPEN` Projection not listed; `default_abbreviation` from the lowest code, none without `-`; `adoptable-groups` 401, 403 without `prodev:manage`, 422 on a bad query; the old `group_name` match tests (AC17) removed; query count fixed per page, N10) | T3 |
+| T5 | be | service (create) | `apps/api/src/modules/application/prodev/projection/projection.{schema,service}.ts` (create path, `prepareMembers`, new FG write, adoption, P2002 mapping, after-commit enqueue), `apps/api/src/modules/application/prodev/internal/prodev.lock.shared.ts` (group lock), `apps/api/src/test/prodev/projection/projection.service.test.ts`, `apps/api/src/test/prodev/prodev.fixtures.ts`, `apps/api/src/test/prodev/prodev.seed.ts` (adoption path, see N7), `apps/api/src/test/prodev/prodev.routes.test.ts` (create cases) | `backend-database`, `backend-endpoint`, `backend-auth`, `backend-testing` | BR1, BR2, BR19, BR23, BR24, BR25, BR27, D09, D12, D13, E03, J02, S01, S10, T07 | `bun run --cwd apps/api test src/test/prodev/projection src/test/prodev/prodev.routes.test.ts` (fails first: AC1 created FG with copied sales; AC22 every copied attribute incl. `description` and all forecast params, gender from the body, role of the row, status `NEW_LAUNCHING`, in the new group, `fg_created` true; AC23 a taken code (deleted FG included) → 400 with the row path, nothing written; AC24 adoption keeps group id and name, `group_adopted` true; AC2 and AB1 an `ACTIVE` FG or an FG outside the group as adopted member → 400; an adopted FG left out → 400; AC25 adoption of a not-eligible group → 400, of a group in use → 409; AC27 actor with `prodev:manage` and no `inventory:fg:*` key → 201; AC29 adopted FG without a reference → 400, with a pick → its sales copied; AC32 adopted FG BOM saved; AC30 queue down → 201 and both errors logged; AB15 strict body → 422; AB16 two parallel creates with one code → one 201, one 400; AB18 adoption vs an FG status change in parallel → never an `OPEN` Projection with an `ACTIVE` member; 401 and 403 on create) | T4 |
+| T6 | be | service (edit, delete, detail) | `apps/api/src/modules/application/prodev/projection/projection.service.ts` (update, destroy, read detail), `apps/api/src/test/prodev/projection/projection.service.test.ts`, `apps/api/src/test/prodev/prodev.routes.test.ts` (edit and delete cases), `apps/api/src/test/inventory/fg/prodev-guard.test.ts` and `apps/api/src/test/purchase/po/candidates/prodev-source.fixture.ts` (new body shape only, L055) | `backend-database`, `backend-testing` | BR17, BR19, BR22, BR25, BR26, BR27, D11, D12 | `bun run --cwd apps/api test src/test/prodev src/test/inventory/fg/prodev-guard.test.ts src/test/purchase/po/candidates` (fails first: AC26 delete soft deletes the created FG, clears their group, keeps the adopted group with its FG `NEW_LAUNCHING`; a new group is removed; an edit that removes a created member soft deletes only it; AB19 an edit that removes an adopted FG → 400, nothing soft deleted; an edit adds a new FG by code; the group mode cannot change → 400; the sheet delete is queued after commit; detail returns `group_adopted` and `fg_created`; stale `version` → 409; every existing prodev, inventory guard, and purchase prodev-source test green) | T5 |
+| T7 | fe | api-client + form schema | `apps/web/src/features/prodev/option.service.ts`, `option.queries.ts`, `use.option.ts` (adoptable groups, new `fg-options` params), `apps/web/src/features/prodev/projection-form.schema.ts` (form shape, code suggestion and default gender helpers, converter to the request DTO), `apps/web/src/test/prodev/logic/use.option.test.tsx`, `apps/web/src/test/prodev/logic/projection-form.test.ts`, `apps/web/src/test/prodev/logic/projection.service.test.ts` | `frontend-api-client`, `frontend-forms`, `frontend-testing` | BR24, FA02, FD05, FF04, FT02, FQ03 | `bun run --cwd apps/web test:logic src/test/prodev` (fails first: exact `apiFetch` calls for `adoptable-groups` and `fg-options` with `abbreviation` or `adopt_group_id`; `suggestCode("PW110E-HOL","MAG")` → `PW110E-MAG`, a code without `-` used whole; an edited code keeps its value when the abbreviation changes; default gender = most reference members, tie → `UNISEX`; converter sends `code` only for a new FG and `fg_slug` for an adopted one; skipped rows left out) | T2 |
+| T8 | fe | ui (step 1) | `apps/web/src/features/prodev/components/projection-modal/step-group.tsx`, `form-dialog.tsx`, `index.tsx`, `apps/web/src/test/prodev/ui/projection-modal.test.tsx` (step 1 cases) | `frontend-ui`, `frontend-forms`, `frontend-testing` | BR1, BR25, FF01, FU01, FU04, FU05 | `bun run --cwd apps/web test:ui src/test/prodev/ui/projection-modal.test.tsx` (fails first: radio "Buat grup baru" / "Pakai grup New Launching yang sudah ada"; new mode asks name, abbreviation, gender; adopt mode lists adoptable groups with "<nama> · n FG" and fills the default abbreviation; empty list shows "Belum ada grup New Launching yang bisa dipakai."; a 409 "group in use" shows on step 1); visual: step 1 both modes | T7 |
+| T9 | fe | ui (step 2) | `apps/web/src/features/prodev/components/projection-modal/step-members.tsx`, `row-fields.tsx`, `add-fg-row.tsx`, `apps/web/src/test/prodev/ui/projection-modal.test.tsx` (step 2 cases) | `frontend-ui`, `frontend-forms`, `frontend-testing` | BR1, BR24, BR25, BR26, FF03, FU01, FU04, FU05 | `bun run --cwd apps/web test:ui src/test/prodev/ui/projection-modal.test.tsx` (fails first: AC28 each row shows the reference code and name; `NEW_FG` row with an editable code input and "Baru · <nama grup>"; `ADOPTED` row read-only with "Grup lama", "Ikut" on and disabled; AC29 empty reference select required on an unmatched adopted row; AC31 count "n/20 FG", new rows on in reference order while slots remain, an off row cannot turn on at 20, "Tambah FG baru" disabled with "Maksimal 20 FG per Proyeksi."; a 400 code error from `details` shows on its row; a saved member keeps its code read-only); visual: step 2 new and adopt | T8 |
+| T10 | fe | ui (step 3, detail) | `apps/web/src/features/prodev/components/projection-modal/step-bom.tsx`, `apps/web/src/features/prodev/components/detail/summary-tab.tsx`, `apps/web/src/features/prodev/prodev.labels.ts`, `apps/web/src/test/prodev/ui/step-bom.test.tsx`, `apps/web/src/test/prodev/ui/detail.test.tsx` | `frontend-ui`, `frontend-testing` | BR15, FU04, FU07 | `bun run --cwd apps/web test:ui src/test/prodev/ui/step-bom.test.tsx src/test/prodev/ui/detail.test.tsx` (fails first: AC32 a tab per member incl. adopted FG, an empty adopted BOM gets the copied reference lines, a saved one keeps its lines; detail badge "Dibuat Prodev" on a created member and "Grup lama" on an adopted group); visual: step 3 and Ringkasan | T9 |
+| T11 | docs | docs | `docs/modules/prodev/` (change rows → `implemented`), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (Projection body, `fg-options`, `adoptable-groups`), `docs/testing/prodev-fe-uit.md` (new step 1 and 2 cases) | `module-documentation` | – | links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; runs before the last CODE review | T6, T10 |
+
+Notes (only decisions a skill template cannot show):
+- N1 (lock order, BR19): create with adoption locks the adopted `ForecastGroup` row `FOR UPDATE`, then
+  its member FG rows in id order, then RM. It reads the group members and the eligibility again after
+  the locks. A new FG needs no FG lock: the `finish_goods.code` unique index guards it.
+- N2 (taken code, BR24, E03): no read before the FG insert. Catch P2002 on `code` outside the
+  transaction, read which request codes exist (one query), and throw a 400 `ValidationError` with
+  one `details` entry per row path, as `builder.service.ts:23-24` does.
+- N3 (slug batch, D09): one `findMany` of the slugs that start with the name base, then pick the
+  free values in memory, honoring a reserved set. The single form keeps its signature for Inventory.
+- N4 (FG write, D09): one `createManyAndReturn` for the FG rows (copied ids and description), one
+  `createMany` for their forecast params (group and role set), with the reference FG and params read
+  in one query.
+- N5 (enqueue, BR27, J02): after commit, enqueue one job per created or soft-deleted FG; each call
+  catches and logs its error with the FG id. Inventory callers keep `void` and their behavior.
+- N6 (soft delete, BR26): one `updateMany` sets `deleted_at` and `updated_by` on the removed created
+  FG; one `updateMany` clears their `forecast_group_id`. The BOM stays. A new group is deleted after its
+  params are cleared; an adopted group is kept.
+- N7 (test seed): `prodev.seed.ts` keeps its return shape. It puts the fixture `NEW_LAUNCHING` FG into a
+  fixture group by Prisma and adopts that group, so the forecast, recommendation, work-order, finish,
+  inventory guard, and purchase tests keep their FG.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | `claude:sonnet` | `../ERP-FLAMBOYAN-pfgr-contract` (`feature/prodev-fg-from-reference-contract`) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/prodev/` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
+| be | `claude:sonnet` | `../ERP-FLAMBOYAN-pfgr-be` (`feature/prodev-fg-from-reference-be`) | `apps/api/src/modules/application/prodev/`, `apps/api/src/lib/fg-slug.ts`, `apps/api/src/queues/fg-sheet.queue.ts`, `apps/api/src/modules/application/inventory/fg/{fg.utils.ts,fg.service.ts,builder/builder.service.ts,import/bulk/bulk.upsert.ts,sheet/sheet.queue.ts,sheet/sheet.schema.ts,sheet/sheet.service.ts}`, `apps/api/src/test/prodev/`, `apps/api/src/test/lib/fg-slug.test.ts`, `apps/api/src/test/inventory/fg/{fg.service.sheet-hook.test.ts,sheet/sheet.service.resync.test.ts,builder/builder.service.test.ts,prodev-guard.test.ts}`, `apps/api/src/test/purchase/po/candidates/prodev-source.fixture.ts`; after the contract SHA also `packages/shared/src/prodev/` (a change pauses `fe`) | `apps/web/`, other `packages/` paths |
+| fe | `codex:gpt-6-luna` | `../ERP-FLAMBOYAN-pfgr-fe` (`feature/prodev-fg-from-reference-fe`) | `apps/web/src/features/prodev/`, `apps/web/src/test/prodev/` | `apps/api/`, `packages/`, `apps/web/src/routeTree.gen.ts` (no route change) |
+| docs | orchestrator (`claude-code:claude-opus-5-5`) | `feature/prodev-fg-from-reference`, after the tracks merge | `docs/modules/prodev/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/testing/prodev-fe-uit.md`, this plan's ledger | `apps/*/src/`, `packages/` |
+
+No permission key, enum, or route file is added: `adoptable-groups` mounts in
+`prodev/options/options.route.ts` (be). `check:parity` stays unchanged.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli` (no `ORCA_TERMINAL_HANDLE`, Orca not running)
+- Orchestrator: `claude-code:claude-opus-5-5` (this session)
+- Doc author: `claude-code:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna` (effort high, user choice 2026-11-06)
+- Main executor (contract + be): `claude:sonnet`
+- Parallel executors: `fe = codex:gpt-6-luna` (user choice 2026-11-06; the Codex worker row in a linked worktree is not probed: O3 probe required)
+- Code reviewer: `be = codex:gpt-6-luna` (effort high); `fe` and whole branch `= agy:gemini-3.8-flash-high` with `--mode plan --sandbox` (user choice 2026-11-06; family google differs from both executors; isolation probe again on AGY 1.5.1, L070)
+- Review cap: 5 per stage (Full)
+- Cost cap per Claude worker launch: USD 25 (`--max-budget-usd 25`)
+- Finish: stop before push
+- GitHub tracking: yes
+- Team mode: solo
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `7c809e71` (main at branch creation)
+- Environment per track: `PENDING` (O3: contract and be databases, `REDIS_DB` slots)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| roster | – | claude-code:claude-opus-5-5 | – | detection: claude 2.1.311, codex 0.167.0, agy 1.5.1, opencode 2.0.27; transport `cli` | 0 | this plan → Execution Context |
+| review-DESIGN-r1..r6 | – | codex:gpt-6-luna (high) | 2369aa20 → e802e4c8 | `codex exec -s read-only` | APPROVED at r6 (fix-only), 0 open | `docs/reviews/2026-11-06-prodev-fg-from-reference-design-r1..r6.md` |
+| design approval | – | user | cde97cc0 | – | approved ("continue", 2026-11-06) | this conversation |
