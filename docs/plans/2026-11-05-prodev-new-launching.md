@@ -173,3 +173,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | contract T2 | T2 | claude:sonnet (cap USD 25) | c99ef0ae → ded8bc77 | `claude -p` in the contract worktree; shared gate; `check:parity`; api and web `typecheck:heap` | succeeded: shared gate 1122 pass, parity 0, both typechecks clean; `apps/web` `permission-scopes.test.ts` fails until T18 (expected, AC20) | `/tmp/prodev-new-launching/run/t2.out` |
 | verify T2 | T2 | orchestrator | ded8bc77 | `bun test packages/shared/src/prodev`; read the six test files | 69 pass, 254 assertions; behavior checks, no `typeof`-only test | this row |
 | contract lock | – | orchestrator | ded8bc77 → d495e1df | `git merge --no-ff feature/prodev-new-launching-contract` | merged | Contract SHA, Fork SHA |
+| fan-out | – | orchestrator | d495e1df | worktrees `-be`, `-fe`; `bun install`; be `migrate deploy` ×2; api build in both | ready | Environment per track |
+| be group 1 | T3 | claude:sonnet (cap USD 25) | d495e1df → 6e4b5ad9 | forecast tests before/after; api gate; `typecheck:heap`; seed import | succeeded: 1221/1221 before and after, arch 23 pass | `/tmp/prodev-new-launching/run/be-g1.out` |
+| verify T3 | T3 | orchestrator | 6e4b5ad9 | no `modules/` import in `src/lib/planning`; `test src/test/forecast/recipe` | none; 154 pass | this row |
