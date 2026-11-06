@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ApiClientError } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
 import { errorAtom } from "@/shared/store";
+import { toastMessage } from "../../prodev.errors";
 import { formatLaunchPeriod } from "../../prodev.labels";
 import { mergeMonths } from "../../prodev.months";
 import { useActionProdevProjection, useProdevForecast, useProdevProjection } from "../../use.projection";
@@ -40,7 +41,7 @@ export function ForecastTab({ id, canEdit }: Props) {
         try {
             await run.mutateAsync({ id, body: {} });
         } catch (error) {
-            setErrorToast({ message: error instanceof Error ? error.message : "Gagal menjalankan forecast" });
+            setErrorToast({ message: toastMessage(error, "Gagal menjalankan forecast") });
             if (error instanceof ApiClientError && error.status === 409) reload();
         }
     };

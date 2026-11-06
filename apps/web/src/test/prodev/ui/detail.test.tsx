@@ -307,6 +307,28 @@ describe("prodev detail, Forecast FG", () => {
         expect(hooks.projectionState.refetch).toHaveBeenCalledTimes(1);
     });
 
+    it("shows a generic text when the run throws a plain error", async () => {
+        hooks.forecast.data = { members: [] };
+        hooks.run.mockRejectedValueOnce(new Error("Cannot read properties of undefined (reading 'members')"));
+        const { store } = renderDetail({ tab: "forecast" });
+
+        fireEvent.click(button("Run Forecast"));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal menjalankan forecast"));
+    });
+
+    it("shows a generic text when the adjust throws a plain error", async () => {
+        hooks.adjust.mockRejectedValueOnce(new Error("Cannot read properties of undefined (reading 'version')"));
+        const { store } = renderDetail({ tab: "forecast" });
+
+        fireEvent.click(button("Ubah forecast AURORA 100 Feb 2027"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText(/Forecast akhir/), { target: { value: "120" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal mengubah forecast"));
+    });
+
     it("shows base and final per month, the safety, and the need", () => {
         renderDetail({ tab: "forecast" });
 

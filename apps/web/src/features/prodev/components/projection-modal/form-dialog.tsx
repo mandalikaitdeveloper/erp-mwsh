@@ -24,6 +24,7 @@ import {
     toProjectionUpdateRequest,
     type ProjectionFormValues,
 } from "../../projection-form.schema";
+import { toastMessage } from "../../prodev.errors";
 import { useProdevFgOptionRowsLoader } from "../../use.option";
 import { useFormProdevProjection } from "../../use.projection";
 import { ConfirmOnDemand, type ConfirmOnDemandHandle } from "./confirm-on-demand";
@@ -82,7 +83,7 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
             setLoadedKey(rowsKey(values));
             setStep(1);
         } catch (error) {
-            setErrorToast({ message: error instanceof Error ? error.message : "FG baru gagal dimuat" });
+            setErrorToast({ message: toastMessage(error, "FG baru gagal dimuat") });
         } finally {
             setLoadingRows(false);
         }
@@ -119,7 +120,7 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
             setServerMessage({ step: 1, message: error.message });
             setStep(1);
         } else {
-            setErrorToast({ message: error instanceof Error ? error.message : "Gagal menyimpan Proyeksi" });
+            setErrorToast({ message: toastMessage(error, "Gagal menyimpan Proyeksi") });
         }
     };
 

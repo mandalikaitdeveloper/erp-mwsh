@@ -13,6 +13,7 @@ import {
     toForecastAdjustRequest,
     type ForecastAdjustFormValues,
 } from "../../forecast-adjust-form.schema";
+import { toastMessage } from "../../prodev.errors";
 import { formatLaunchPeriod } from "../../prodev.labels";
 import { useActionProdevProjection } from "../../use.projection";
 
@@ -64,7 +65,7 @@ export function ForecastAdjustDialog({ id, target, onClose, onConflict }: Props)
             const handled = handleApiFormError(error, form.setError, {
                 onUnmappedIssue: (message) => setErrorToast({ message }),
             });
-            if (!handled) setErrorToast({ message: error instanceof Error ? error.message : "Gagal mengubah forecast" });
+            if (!handled) setErrorToast({ message: toastMessage(error, "Gagal mengubah forecast") });
         }
     });
 

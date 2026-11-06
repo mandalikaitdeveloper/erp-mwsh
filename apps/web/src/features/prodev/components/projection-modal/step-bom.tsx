@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toastMessage } from "../../prodev.errors";
 import type { ProjectionFormValues } from "../../projection-form.schema";
 import { useProdevReferenceBomLoader } from "../../use.option";
 import { BomLines } from "./bom-lines";
@@ -97,7 +98,7 @@ export function StepBom() {
             );
             setValue(`members.${index}.bom_copied_from`, member.reference_fg_name, DIRTY);
         } catch (error) {
-            const message = error instanceof Error ? error.message : "BOM referensi gagal dimuat";
+            const message = toastMessage(error, "BOM referensi gagal dimuat");
             setCopyErrors((previous) => ({ ...previous, [slug]: message }));
         } finally {
             setCopying((previous) => {

@@ -6,6 +6,7 @@ import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseProdevBomDTO, ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
 import { ApiClientError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
 import { emptyProjectionFormValues } from "@/features/prodev/projection-form.schema";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -88,12 +89,13 @@ const COPIED_ITEMS = [
 
 function renderModal(props: Partial<ComponentProps<typeof ProjectionModal>> = {}) {
     const onOpenChange = vi.fn();
+    const store = createStore();
     render(
-        <JotaiProvider store={createStore()}>
+        <JotaiProvider store={store}>
             <ProjectionModal open onOpenChange={onOpenChange} {...props} />
         </JotaiProvider>,
     );
-    return { onOpenChange };
+    return { onOpenChange, store };
 }
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -528,6 +530,45 @@ describe("projection modal, server errors", () => {
 
         expect(await screen.findByText("FG AURORA 100 bukan NEW_LAUNCHING")).toBeDefined();
         expect(currentStepText()).toContain("FG Baru");
+    });
+
+    // A raw error can name internals. The toast and the inline message show only an ApiClientError message (security F4).
+    const INTERNAL = "Cannot read properties of undefined (reading 'items')";
+
+    it("shows a generic toast when the save throws a plain error", async () => {
+        fixtures.update.mockRejectedValueOnce(new Error(INTERNAL));
+        const { store } = openEdit(3);
+        await screen.findByText(/^Rencana:/);
+
+        fireEvent.click(button("Simpan"));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal menyimpan Proyeksi"));
+    });
+
+    it("shows a generic toast when the FG rows load throws a plain error", async () => {
+        fixtures.loadRows.mockRejectedValueOnce(new Error(INTERNAL));
+        const { store } = renderModal();
+
+        fireEvent.change(screen.getByLabelText(/Nama grup baru/), { target: { value: "Aurora" } });
+        await pick(/Grup referensi/, /SERENITY/);
+        fireEvent.click(button("Lanjut"));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("FG baru gagal dimuat"));
+    });
+
+    it("shows a generic message when the reference BOM load throws a plain error", async () => {
+        fixtures.loadBom.mockRejectedValueOnce(new Error(INTERNAL));
+        openEdit(2, savedProjection(), { members: [{ ...savedBom.members[0], items: [] }] });
+
+        expect(await screen.findByText("BOM referensi gagal dimuat")).toBeDefined();
+        expect(screen.queryByText(INTERNAL)).toBeNull();
+    });
+
+    it("keeps the backend message when the reference BOM load throws an ApiClientError", async () => {
+        fixtures.loadBom.mockRejectedValueOnce(new ApiClientError(404, "BOM referensi tidak ditemukan"));
+        openEdit(2, savedProjection(), { members: [{ ...savedBom.members[0], items: [] }] });
+
+        expect(await screen.findByText("BOM referensi tidak ditemukan")).toBeDefined();
     });
 
     it("keeps the step and shows a 409 as a form message", async () => {
