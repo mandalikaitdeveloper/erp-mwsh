@@ -12,6 +12,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import type { ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
 import {
+    applyAbbreviation,
     BOM_STEP,
     FIRST_STEP,
     fgOptionRowsToMembers,
@@ -49,8 +50,12 @@ interface Props {
     initialStep: number;
 }
 
-/** The step-2 rows depend on the group name and the reference group. */
-const rowsKey = (values: ProjectionFormValues) => `${values.group_name.trim()}|${values.reference_group_id}`;
+/**
+ * The step-2 rows depend on the group mode, the adopted group, and the reference group. A new abbreviation
+ * only suggests the codes again (`applyAbbreviation`), so it keeps the rows and their BOM.
+ */
+const rowsKey = (values: ProjectionFormValues) =>
+    [values.group_mode, values.group_mode === "ADOPT" ? values.adopt_group_id : "", values.reference_group_id].join("|");
 
 export function ProjectionFormDialog({ onOpenChange, initialValues, projection, initialStep }: Props) {
     const setErrorToast = useSetAtom(errorAtom);
@@ -88,7 +93,11 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
     const reloadRows = async () => {
         setLoadingRows(true);
         try {
-            const rows = await loadRows({ groupName: values.group_name, referenceGroupId: values.reference_group_id });
+            const rows = await loadRows({
+                referenceGroupId: values.reference_group_id,
+                abbreviation: values.abbreviation,
+                adoptGroupId: values.group_mode === "ADOPT" ? values.adopt_group_id : undefined,
+            });
             form.setValue("members", fgOptionRowsToMembers(rows), { shouldDirty: true });
             setLoadedKey(rowsKey(values));
             setStep(1);
@@ -105,6 +114,10 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
             if (values.members.some((member) => member.bom.length > 0)) reloadConfirm.current?.open();
             else await reloadRows();
             return;
+        }
+        if (step === FIRST_STEP) {
+            const members = applyAbbreviation(values.members, values.abbreviation);
+            if (members.some((member, index) => member !== values.members[index])) form.setValue("members", members, { shouldDirty: true });
         }
         goToStep(step + 1);
     };
@@ -123,7 +136,11 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
             if (steps.length > 0) goToStep(Math.min(...steps));
             return;
         }
-        if (error instanceof ApiClientError && error.status === 409) {
+        if (error instanceof ApiClientError && error.status === 409 && !projection && data.group_mode === "ADOPT") {
+            // The adopted group is in use by another Projection (BR25). An edit keeps its own group, so its 409 is a stale version.
+            setServerMessage({ step: FIRST_STEP, message: error.message });
+            setStep(FIRST_STEP);
+        } else if (error instanceof ApiClientError && error.status === 409) {
             setServerMessage({ step: null, message: error.message });
         } else if (error instanceof ApiClientError && error.status === 400) {
             // A rule on the members or the reference: the FG step holds them.
@@ -182,7 +199,13 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
                                 <AlertDescription>{visibleMessage.message}</AlertDescription>
                             </Alert>
                         )}
-                        {step === 0 && <StepGroup referenceGroupName={referenceGroupName} onReferenceGroupName={setReferenceGroupName} />}
+                        {step === 0 && (
+                            <StepGroup
+                                referenceGroupName={referenceGroupName}
+                                onReferenceGroupName={setReferenceGroupName}
+                                editing={projection !== undefined}
+                            />
+                        )}
                         {step === 1 && <StepMembers />}
                         {step === BOM_STEP && (
                             <StepBom copying={bomCopy.copying} copyErrors={bomCopy.copyErrors} onCopy={(index) => void bomCopy.copyReference(index)} />
