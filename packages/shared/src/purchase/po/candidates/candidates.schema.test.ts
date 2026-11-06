@@ -231,8 +231,13 @@ describe("prodev: work_order_source on the bucket (BR11, H06)", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_source: source, later_key: 1 }).success).toBe(true);
   });
 
-  test("SELF_APPROVAL is not in the bulk approve codes yet (N9: T15 adds it)", () => {
-    expect((PurchaseRmCandidateBulkApproveCode as readonly string[]).includes("SELF_APPROVAL")).toBe(false);
+  test("SELF_APPROVAL is a bulk approve code, and a FAILED row with it parses (BR21, N9)", () => {
+    expect((PurchaseRmCandidateBulkApproveCode as readonly string[]).includes("SELF_APPROVAL")).toBe(true);
+    expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("SELF_APPROVAL").success).toBe(true);
+    expect(ResponsePurchaseRmCandidateBulkApproveSchema.safeParse({
+      approved_count: 0, failed_count: 1,
+      results: [{ work_order_id: 7, status: "FAILED", code: "SELF_APPROVAL", message: "x", work_order: null }],
+    }).success).toBe(true);
   });
 });
 
@@ -261,8 +266,8 @@ describe("wo-single-approval: bulk WO approve (BR2, AB2)", () => {
     expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({ rows: [row(1)], month: 8 }).success).toBe(false);
   });
 
-  test("code enum holds the four api.md codes", () => {
-    expect(PurchaseRmCandidateBulkApproveCode).toEqual(["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT"]);
+  test("code enum holds the api.md codes in check order, SELF_APPROVAL last (N9)", () => {
+    expect(PurchaseRmCandidateBulkApproveCode).toEqual(["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "SELF_APPROVAL"]);
     expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("CONFLICT").success).toBe(false);
   });
 

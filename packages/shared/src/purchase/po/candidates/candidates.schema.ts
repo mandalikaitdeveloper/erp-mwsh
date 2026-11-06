@@ -85,7 +85,7 @@ export const RequestPurchaseRmCandidateBulkApproveSchema = z.object({
 }).strict();
 export type RequestPurchaseRmCandidateBulkApproveDTO = z.input<typeof RequestPurchaseRmCandidateBulkApproveSchema>;
 // Per-row failure codes, in the order the service checks them (api.md → Bulk contract).
-export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT"] as const;
+export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "SELF_APPROVAL"] as const;
 export const PurchaseRmCandidateBulkApproveCodeEnumSchema = z.enum(PurchaseRmCandidateBulkApproveCode);
 export type PurchaseRmCandidateBulkApproveCodeEnumDTO =z.infer<typeof PurchaseRmCandidateBulkApproveCodeEnumSchema>;
 const BulkApproveResultSchema = z.discriminatedUnion("status", [

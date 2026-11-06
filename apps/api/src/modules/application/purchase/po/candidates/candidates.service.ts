@@ -149,6 +149,7 @@ const BULK_APPROVE_MESSAGES: Record<PurchaseRmCandidateBulkApproveCodeEnumDTO, s
   RM_PERIOD_FINALIZED: "Periode sudah di-finalize, reopen dulu",
   STALE_RM_WORK_ORDER: "Work Order berubah. Muat ulang sebelum approve",
   NOT_DRAFT: "Work Order harus DRAFT untuk di-approve",
+  SELF_APPROVAL: "Work Order Prodev tidak boleh disetujui oleh pembuat atau pengubah terakhirnya",
 };
 type LockedWorkOrderRow = { id: number; rm_id: string; month: number; year: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED" };
 type ApprovedWorkOrderRow = LockedWorkOrderRow & { approved_by: string | null; approved_at: Date | null };
