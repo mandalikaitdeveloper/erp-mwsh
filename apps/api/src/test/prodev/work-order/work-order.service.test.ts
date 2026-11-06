@@ -20,6 +20,9 @@ afterAll(async () => {
 beforeEach(cleanupProdev);
 afterEach(cleanupProdev);
 
+// Most tests read the result only; the replay flag has its own tests below.
+const upsert = async (...args: Parameters<typeof workOrderService.upsert>) => (await workOrderService.upsert(...args)).result;
+
 const actor = () => ({ id: randomUUID(), email: ACTOR });
 
 type Row = { rm_slug: string; quantity: number; month?: number; year?: number; expected_work_order_id?: number | null; expected_version?: number | null };
@@ -49,7 +52,7 @@ describe("upsert", () => {
   test("AC8 data: creates DRAFT Prodev Work Orders in request order with a CREATED history row each", async () => {
     const { rmA, rmB, projection } = await seed();
 
-    const result = ResponseProdevWorkOrderUpsertSchema.parse(await workOrderService.upsert(projection.id, upsertBody([
+    const result = ResponseProdevWorkOrderUpsertSchema.parse(await upsert(projection.id, upsertBody([
       { rm_slug: rmB.slug, quantity: 20 },
       { rm_slug: rmA.slug, quantity: 10.5, month: 7 },
     ]), actor()));
@@ -71,7 +74,7 @@ describe("upsert", () => {
       data: { rm_id: rmA.id, month: LAUNCH.month, year: LAUNCH.year, quantity: 5, created_by: ACTOR },
     });
 
-    await workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor());
+    await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor());
 
     expect(await prisma.rMWorkOrder.count({ where: { rm_id: rmA.id } })).toBe(2);
     expect(Number((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: general.id } })).quantity)).toBe(5);
@@ -79,9 +82,9 @@ describe("upsert", () => {
 
   test("updates a DRAFT with its id and version: version +1 and a QUANTITY_UPDATED row with the before values", async () => {
     const { rmA, projection } = await seed();
-    const [created] = (await workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
+    const [created] = (await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
 
-    const result = await workOrderService.upsert(projection.id, upsertBody([
+    const result = await upsert(projection.id, upsertBody([
       { rm_slug: rmA.slug, quantity: 40, expected_work_order_id: created!.work_order_id, expected_version: created!.version },
     ]), actor());
 
@@ -93,9 +96,9 @@ describe("upsert", () => {
 
   test("D12: a stale row returns STALE_VERSION and the whole batch writes nothing", async () => {
     const { rmA, rmB, projection } = await seed();
-    const [created] = (await workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
+    const [created] = (await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
 
-    await expect(workOrderService.upsert(projection.id, upsertBody([
+    await expect(upsert(projection.id, upsertBody([
       { rm_slug: rmB.slug, quantity: 7 },
       { rm_slug: rmA.slug, quantity: 40, expected_work_order_id: created!.work_order_id, expected_version: 9 },
     ]), actor())).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
@@ -106,11 +109,11 @@ describe("upsert", () => {
 
   test("a new row that meets an existing Work Order, or an expected row that is gone, returns STALE_VERSION", async () => {
     const { rmA, projection } = await seed();
-    const [created] = (await workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
+    const [created] = (await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor())).results;
 
-    await expect(workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 11 }]), actor()))
+    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 11 }]), actor()))
       .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
-    await expect(workOrderService.upsert(projection.id, upsertBody([
+    await expect(upsert(projection.id, upsertBody([
       { rm_slug: rmA.slug, quantity: 11, month: 9, expected_work_order_id: created!.work_order_id, expected_version: 1 },
     ]), actor())).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
   });
@@ -119,7 +122,7 @@ describe("upsert", () => {
     const { rmA, projection } = await seed();
     const approved = await createProdevWorkOrder({ rmId: rmA.id, projectionId: projection.id, quantity: 10, status: "APPROVED" });
 
-    await expect(workOrderService.upsert(projection.id, upsertBody([
+    await expect(upsert(projection.id, upsertBody([
       { rm_slug: rmA.slug, quantity: 99, expected_work_order_id: approved.id, expected_version: approved.version },
     ]), actor())).rejects.toMatchObject({ statusCode: 409, code: "CONFLICT" });
 
@@ -131,7 +134,7 @@ describe("upsert", () => {
     const other = await seedProjection("Wo-other", [{ key: "WO9", bom: [{ rm: rmA, quantity: 1 }] }]);
     const foreign = await createProdevWorkOrder({ rmId: rmA.id, projectionId: other.projection.id, quantity: 3 });
 
-    await expect(workOrderService.upsert(projection.id, upsertBody([
+    await expect(upsert(projection.id, upsertBody([
       { rm_slug: rmA.slug, quantity: 99, expected_work_order_id: foreign.id, expected_version: foreign.version },
     ]), actor())).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
 
@@ -141,12 +144,12 @@ describe("upsert", () => {
   test("returns 404 for an unknown RM or Projection, and 409 for a FINISHED Projection (BR16)", async () => {
     const { rmA, projection } = await seed();
 
-    await expect(workOrderService.upsert(projection.id, upsertBody([{ rm_slug: "prdv-missing", quantity: 1 }]), actor()))
+    await expect(upsert(projection.id, upsertBody([{ rm_slug: "prdv-missing", quantity: 1 }]), actor()))
       .rejects.toMatchObject({ statusCode: 404 });
-    await expect(workOrderService.upsert(UNKNOWN_ID, upsertBody([{ rm_slug: rmA.slug, quantity: 1 }]), actor()))
+    await expect(upsert(UNKNOWN_ID, upsertBody([{ rm_slug: rmA.slug, quantity: 1 }]), actor()))
       .rejects.toMatchObject({ statusCode: 404 });
     await prisma.prodevProjection.update({ where: { id: projection.id }, data: { status: "FINISHED" } });
-    await expect(workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 1 }]), actor()))
+    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 1 }]), actor()))
       .rejects.toMatchObject({ statusCode: 409 });
     expect(await ordersOf(projection.id)).toHaveLength(0);
   });
@@ -158,8 +161,8 @@ describe("idempotency (AC15, S11, BR18)", () => {
     const who = actor();
     const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
 
-    const first = await workOrderService.upsert(projection.id, body, who);
-    const replay = await workOrderService.upsert(projection.id, body, who);
+    const first = await upsert(projection.id, body, who);
+    const replay = await upsert(projection.id, body, who);
 
     expect(replay).toEqual(first);
     expect(await ordersOf(projection.id)).toHaveLength(1);
@@ -172,11 +175,11 @@ describe("idempotency (AC15, S11, BR18)", () => {
     const { rmA, projection } = await seed();
     const who = actor();
     const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
-    const first = await workOrderService.upsert(projection.id, body, who);
+    const first = await upsert(projection.id, body, who);
     await prisma.prodevProjection.update({ where: { id: projection.id }, data: { status: "FINISHED" } });
 
-    expect(await workOrderService.upsert(projection.id, body, who)).toEqual(first);
-    await expect(workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), who))
+    expect(await upsert(projection.id, body, who)).toEqual(first);
+    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), who))
       .rejects.toMatchObject({ statusCode: 409 });
   });
 
@@ -184,18 +187,18 @@ describe("idempotency (AC15, S11, BR18)", () => {
     const { rmA, projection } = await seed();
     const who = actor();
     const key = randomUUID();
-    await workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }], key), who);
+    await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }], key), who);
 
-    await expect(workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 11 }], key), who))
+    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 11 }], key), who))
       .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
   });
 
   test("another actor with the same key gets its own effect", async () => {
     const { rmA, rmB, projection } = await seed();
     const key = randomUUID();
-    await workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }], key), actor());
+    await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }], key), actor());
 
-    const second = await workOrderService.upsert(projection.id, upsertBody([{ rm_slug: rmB.slug, quantity: 5 }], key), actor());
+    const second = await upsert(projection.id, upsertBody([{ rm_slug: rmB.slug, quantity: 5 }], key), actor());
 
     expect(second.results[0]).toMatchObject({ rm_slug: rmB.slug, action: "CREATED" });
     expect(await ordersOf(projection.id)).toHaveLength(2);
@@ -207,13 +210,76 @@ describe("idempotency (AC15, S11, BR18)", () => {
     const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
 
     const [one, two] = await Promise.all([
-      workOrderService.upsert(projection.id, body, who),
-      workOrderService.upsert(projection.id, body, who),
+      upsert(projection.id, body, who),
+      upsert(projection.id, body, who),
     ]);
 
     expect(one).toEqual(two);
     expect(await ordersOf(projection.id)).toHaveLength(1);
     expect(await prisma.prodevWorkOrderBatch.count({ where: { projection_id: projection.id } })).toBe(1);
+  });
+});
+
+describe("replayed flag (Fix A)", () => {
+  test("is false for the first call and true for a replay and a replay after the finish", async () => {
+    const { rmA, projection } = await seed();
+    const who = actor();
+    const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
+
+    const first = await workOrderService.upsert(projection.id, body, who);
+    const replay = await workOrderService.upsert(projection.id, body, who);
+    await prisma.prodevProjection.update({ where: { id: projection.id }, data: { status: "FINISHED" } });
+    const afterFinish = await workOrderService.upsert(projection.id, body, who);
+
+    expect(first.replayed).toBe(false);
+    expect(replay).toEqual({ result: first.result, replayed: true });
+    expect(afterFinish.replayed).toBe(true);
+  });
+
+  test("two identical parallel requests: exactly one is not a replay", async () => {
+    const { rmA, projection } = await seed();
+    const who = actor();
+    const body = upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]);
+
+    const outcomes = await Promise.all([workOrderService.upsert(projection.id, body, who), workOrderService.upsert(projection.id, body, who)]);
+
+    expect(outcomes.filter((outcome) => !outcome.replayed)).toHaveLength(1);
+  });
+});
+
+describe("RM outside the Projection (Fix B)", () => {
+  test("a row for an RM in no member BOM and with no Prodev Work Order returns 400 and writes nothing", async () => {
+    const { rmA, projection } = await seed();
+    const outsider = await createRm("wo-out");
+
+    await expect(upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }, { rm_slug: outsider.slug, quantity: 5 }]), actor()))
+      .rejects.toMatchObject({ statusCode: 400 });
+
+    expect(await ordersOf(projection.id)).toHaveLength(0);
+    expect(await prisma.prodevWorkOrderBatch.count({ where: { projection_id: projection.id } })).toBe(0);
+    expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: { in: [rmA.id, outsider.id] } } })).toBe(0);
+  });
+
+  test("an RM that left the BOM but still has a Prodev Work Order of the Projection is accepted", async () => {
+    const { rmA, projection } = await seed();
+    const created = await upsert(projection.id, upsertBody([{ rm_slug: rmA.slug, quantity: 10 }]), actor());
+    await prisma.fGRecipeItem.deleteMany({ where: { rm_id: rmA.id } });
+
+    const result = await upsert(projection.id, upsertBody([{
+      rm_slug: rmA.slug, quantity: 12, expected_work_order_id: created.results[0]!.work_order_id, expected_version: created.results[0]!.version,
+    }]), actor());
+
+    expect(result.results[0]).toMatchObject({ action: "UPDATED", quantity: 12 });
+  });
+
+  test("a Prodev Work Order of another Projection does not open the RM", async () => {
+    const { projection } = await seed();
+    const outsider = await createRm("wo-out2");
+    const { projection: other } = await seedProjection("Wo2", [{ key: "WO2", bom: [{ rm: outsider, quantity: 1 }] }]);
+    await upsert(other.id, upsertBody([{ rm_slug: outsider.slug, quantity: 1 }]), actor());
+
+    await expect(upsert(projection.id, upsertBody([{ rm_slug: outsider.slug, quantity: 5 }]), actor()))
+      .rejects.toMatchObject({ statusCode: 400 });
   });
 });
 

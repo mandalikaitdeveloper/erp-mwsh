@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { finishedProjection, lockOpenProjection, lockProjection, staleVersion } from "../internal/prodev.lock.shared.js";
@@ -20,6 +20,8 @@ const UPSERT_SCOPE = "PRODEV_WORK_ORDER_UPSERT";
 const IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT";
 
 export type ProdevActor = { id: string; email: string };
+/** `replayed` is true when the stored first result is returned: the caller writes no activity log. */
+export type UpsertOutcome = { result: ResponseProdevWorkOrderUpsertDTO; replayed: boolean };
 
 type LockedOrder = {
     id: number;
@@ -56,13 +58,14 @@ const findReplay = async (
  * Creates or updates DRAFT Prodev Work Orders of one Projection (BR18). The replay check runs first,
  * then the Projection lock and guard, then the RM and Work Order rows lock (N2). A stale or `APPROVED`
  * row refuses the whole batch. Results follow the request order.
- * Throws NotFoundError, ConflictError (STALE_VERSION, IDEMPOTENCY_CONFLICT, or a state conflict).
+ * An RM that is in no member BOM and has no Prodev Work Order of the Projection is refused (nothing is written).
+ * Throws NotFoundError, BadRequestError, ConflictError (STALE_VERSION, IDEMPOTENCY_CONFLICT, or a state conflict).
  */
 export const upsert = async (
     projectionId: string,
     data: RequestProdevWorkOrderUpsertDTO,
     actor: ProdevActor,
-): Promise<ResponseProdevWorkOrderUpsertDTO> => {
+): Promise<UpsertOutcome> => {
     const scope = `${UPSERT_SCOPE}:${actor.id}`;
     const requestHash = hashRequest({
         projection_id: projectionId,
@@ -72,14 +75,14 @@ export const upsert = async (
         })),
     });
     const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
-    if (replay) return replay;
+    if (replay) return { result: replay, replayed: true };
 
     try {
-        return await prisma.$transaction(async (tx) => {
+        return await prisma.$transaction(async (tx): Promise<UpsertOutcome> => {
             const locked = await lockProjection(tx, projectionId);
             // A parallel identical request that held the lock first has stored its result by now.
             const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
-            if (concurrent) return concurrent;
+            if (concurrent) return { result: concurrent, replayed: true };
             if (locked.status !== "OPEN") throw finishedProjection();
 
             const slugs = [...new Set(data.rows.map((row) => row.rm_slug))];
@@ -95,6 +98,19 @@ export const upsert = async (
                 WHERE prodev_projection_id = ${projectionId} AND rm_id IN (${Prisma.join(rms.map((rm) => rm.id))})
                 ORDER BY id FOR UPDATE`);
             const orderByKey = new Map(existing.map((order) => [orderKey(order), order]));
+
+            // Fix B: the RM must be in a member BOM or already have a Prodev Work Order of this Projection.
+            const known = new Set(existing.map((order) => order.rm_id));
+            if (rms.some((rm) => !known.has(rm.id))) {
+                const inBom = await tx.$queryRaw<Array<{ rm_id: string }>>(Prisma.sql`
+                    SELECT DISTINCT i.rm_id FROM "fg_recipe_items" i
+                    JOIN "prodev_projection_members" m ON m.fg_id = i.fg_id
+                    WHERE m.projection_id = ${projectionId} AND i.rm_id IN (${Prisma.join(rms.map((rm) => rm.id))})`);
+                for (const row of inBom) known.add(row.rm_id);
+                if (rms.some((rm) => !known.has(rm.id))) {
+                    throw new BadRequestError("Bahan baku tidak termasuk dalam BOM anggota Proyeksi ini");
+                }
+            }
 
             const creates: typeof data.rows = [];
             const updates: Array<{ row: (typeof data.rows)[number]; order: LockedOrder }> = [];
@@ -182,13 +198,13 @@ export const upsert = async (
                     created_by: actor.email,
                 },
             });
-            return result;
+            return { result, replayed: false };
         }, TX_OPTIONS);
     } catch (error) {
         // The key is taken by a request on another Projection: same payload cannot match, so it is a conflict.
         if (isPrismaUniqueError(error)) {
             const concurrent = await findReplay(prisma, scope, data.idempotency_key, requestHash);
-            if (concurrent) return concurrent;
+            if (concurrent) return { result: concurrent, replayed: true };
             throw new ConflictError(IDEMPOTENCY_CONFLICT_MESSAGE, IDEMPOTENCY_CONFLICT);
         }
         throw error;

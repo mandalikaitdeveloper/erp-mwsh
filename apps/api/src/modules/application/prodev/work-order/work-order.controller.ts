@@ -13,7 +13,8 @@ export const upsertHandler = async (c: ProdevContext) => {
     const { id } = getValidated<ParamProdevProjectionDTO>(c, "param");
     const body = getValidated<RequestProdevWorkOrderUpsertDTO>(c, "json");
     const user = c.get("user");
-    const result = await workOrderService.upsert(id, body, { id: user.id, email: user.email });
+    const { result, replayed } = await workOrderService.upsert(id, body, { id: user.id, email: user.email });
+    if (replayed) return sendSuccess(c, result, 200);
     const created = result.results.filter((row) => row.action === "CREATED").length;
     await logActivity(c, "UPDATE",
         `Saved Prodev Work Orders of Projection ${id}: ${created} created, ${result.results.length - created} updated (key ${body.idempotency_key})`);

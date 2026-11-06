@@ -383,6 +383,29 @@ describe("work orders with prodev:manage", () => {
     expect(await prisma.rMWorkOrder.count({ where: { prodev_projection_id: projection.id } })).toBe(1);
   });
 
+  test("Fix A: a replay writes no second activity log row", async () => {
+    const { projection, rm } = await seed();
+    const path = `/projections/${projection.id}/work-orders`;
+    const key = randomUUID();
+    await call("POST", path, { token: tokens.manage, body: upsertBody(rm.slug, key) });
+    const afterFirst = await logRows();
+
+    const replay = await call("POST", path, { token: tokens.manage, body: upsertBody(rm.slug, key) });
+
+    expect(replay.status).toBe(200);
+    expect(await logRows()).toBe(afterFirst);
+  });
+
+  test("Fix B: a row for an RM outside the Projection returns 400 and writes nothing", async () => {
+    const { projection } = await seed();
+    const outsider = await createRm("rt-out");
+
+    const res = await call("POST", `/projections/${projection.id}/work-orders`, { token: tokens.manage, body: upsertBody(outsider.slug) });
+
+    expect(res.status).toBe(400);
+    expect(await prisma.rMWorkOrder.count({ where: { prodev_projection_id: projection.id } })).toBe(0);
+  });
+
   test("AB6: a stale expected version returns 409 STALE_VERSION", async () => {
     const { projection, rm } = await seed();
     const path = `/projections/${projection.id}/work-orders`;
