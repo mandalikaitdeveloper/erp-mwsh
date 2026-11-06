@@ -213,7 +213,7 @@ export const setCorrections = async (
         if (toUpdate.length > 0) {
             const updated = await tx.$executeRaw(Prisma.sql`
                 UPDATE "prodev_recommendation_corrections" AS c
-                SET quantity = v.quantity, reason = v.reason, version = c.version + 1, updated_by = ${actorEmail}, updated_at = now()
+                SET quantity = v.quantity, reason = v.reason, version = c.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
                 FROM unnest(
                     ${toUpdate.map((row) => rmIdBySlug.get(row.rm_slug)!)}::text[],
                     ${toUpdate.map((row) => (row.quantity === null ? null : String(row.quantity)))}::numeric[],

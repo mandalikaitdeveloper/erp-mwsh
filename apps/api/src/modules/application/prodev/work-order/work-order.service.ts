@@ -131,7 +131,7 @@ export const upsert = async (
                 ? []
                 : await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
                     UPDATE "rm_work_orders" AS w
-                    SET quantity = v.quantity, version = w.version + 1, updated_by = ${actor.email}, updated_at = now()
+                    SET quantity = v.quantity, version = w.version + 1, updated_by = ${actor.email}, updated_at = NOW() AT TIME ZONE 'UTC'
                     FROM unnest(
                         ${updates.map(({ order }) => order.id)}::int[],
                         ${updates.map(({ row }) => String(row.quantity))}::numeric[],
