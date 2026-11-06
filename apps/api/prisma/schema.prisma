@@ -404,6 +404,9 @@ model FinishGood {
   fg_issuances      FGIssuance[]
   qc_handover_items QCHandoverItem[]
 
+  prodev_member        ProdevProjectionMember?  @relation("ProdevMemberFg")
+  prodev_reference_for ProdevProjectionMember[] @relation("ProdevReferenceFg")
+
   @@index([category_id])
   @@index([size_id])
   @@index([unit_id])
@@ -553,6 +556,9 @@ model ForecastGroup {
   updated_at DateTime @updatedAt
 
   members FinishGoodForecastParam[]
+
+  prodev_projection    ProdevProjection?  @relation("ProdevProjectedGroup")
+  prodev_reference_for ProdevProjection[] @relation("ProdevReferenceGroup")
 
   @@map("forecast_groups")
 }
@@ -831,9 +837,9 @@ model RawMaterial {
   updated_at            DateTime? @updatedAt
   deleted_at            DateTime?
 
-  unit                          Unit?                        @relation(fields: [unit_id], references: [id], onDelete: SetNull)
-  raw_mat_category              RawMatCategories?            @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
-  paired_fg                     FinishGood?                  @relation("FGPairedRM", fields: [paired_fg_id], references: [id], onDelete: SetNull)
+  unit                          Unit?                            @relation(fields: [unit_id], references: [id], onDelete: SetNull)
+  raw_mat_category              RawMatCategories?                @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
+  paired_fg                     FinishGood?                      @relation("FGPairedRM", fields: [paired_fg_id], references: [id], onDelete: SetNull)
   supplier_materials            SupplierMaterial[]
   rm_stocks                     RMStock[]
   rm_issuances                  RMIssuance[]
@@ -845,6 +851,7 @@ model RawMaterial {
   recipe_items                  FGRecipeItem[]
   work_orders                   RMWorkOrder[]
   recommendation_corrections    RMRecommendationCorrection[]
+  prodev_corrections            ProdevRecommendationCorrection[]
   work_order_changes            RMWorkOrderChange[]
   purchase_order_items          PurchaseOrderItem[]
   purchase_approval_corrections PurchaseApprovalCorrection[]
@@ -880,14 +887,21 @@ model RMWorkOrder {
   created_at               DateTime          @default(now())
   updated_at               DateTime          @updatedAt
 
+  // Null = General Work Order. Set = Prodev Work Order of that Projection (BR9).
+  prodev_projection_id String? @db.VarChar(36)
+
   rm                    RawMaterial          @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   exchange_rate_history ExchangeRateHistory? @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
+  prodev_projection     ProdevProjection?    @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
 
   po_allocations POWorkOrderAllocation[]
 
-  @@unique([rm_id, month, year])
+  // One General and one Prodev Work Order per Projection for the same RM and month (BR9).
+  @@unique([rm_id, month, year], where: raw("prodev_projection_id IS NULL"), map: "rm_work_orders_general_period_key")
+  @@unique([rm_id, month, year, prodev_projection_id], where: raw("prodev_projection_id IS NOT NULL"), map: "rm_work_orders_prodev_period_key")
   @@index([year, month, status])
   @@index([exchange_rate_history_id])
+  @@index([prodev_projection_id])
   @@map("rm_work_orders")
 }
 
@@ -909,6 +923,146 @@ model RMRecommendationCorrection {
   @@unique([rm_id, month, year])
   @@index([year, month, rm_id])
   @@map("rm_recommendation_corrections")
+}
+
+enum ProdevProjectionStatus {
+  OPEN
+  FINISHED
+}
+
+// Prodev Projection of one new-FG group. One per ForecastGroup (BR1).
+// CHECKs are added by SQL in migration phase B: prodev_projections_horizon_check (1-12),
+// prodev_projections_launch_month_check (1-12), prodev_projections_launch_year_check (2000-2100).
+model ProdevProjection {
+  id                 String                 @id @default(uuid())
+  forecast_group_id  String                 @unique @db.VarChar(36)
+  reference_group_id String                 @db.VarChar(36)
+  launch_month       Int                    @db.SmallInt
+  launch_year        Int                    @db.SmallInt
+  horizon            Int                    @db.SmallInt
+  status             ProdevProjectionStatus @default(OPEN)
+  version            Int                    @default(1)
+  finished_at        DateTime?
+  finished_by        String?                @db.VarChar(100)
+  created_by         String                 @db.VarChar(100)
+  updated_by         String?                @db.VarChar(100)
+  created_at         DateTime               @default(now())
+  updated_at         DateTime               @updatedAt
+
+  forecast_group     ForecastGroup                    @relation("ProdevProjectedGroup", fields: [forecast_group_id], references: [id], onDelete: Restrict)
+  reference_group    ForecastGroup                    @relation("ProdevReferenceGroup", fields: [reference_group_id], references: [id], onDelete: Restrict)
+  members            ProdevProjectionMember[]
+  sales_copies       ProdevSalesCopy[]
+  forecasts          ProdevForecast[]
+  corrections        ProdevRecommendationCorrection[]
+  work_order_batches ProdevWorkOrderBatch[]
+  work_orders        RMWorkOrder[]
+
+  @@index([status, created_at])
+  @@index([reference_group_id])
+  @@map("prodev_projections")
+}
+
+// New FG mapped to its reference FG. fg_id is the key: one Projection per FG (BR1).
+model ProdevProjectionMember {
+  fg_id           String   @id @db.VarChar(36)
+  projection_id   String   @db.VarChar(36)
+  reference_fg_id String   @db.VarChar(36)
+  created_at      DateTime @default(now())
+
+  projection   ProdevProjection  @relation(fields: [projection_id], references: [id], onDelete: Cascade)
+  fg           FinishGood        @relation("ProdevMemberFg", fields: [fg_id], references: [id], onDelete: Restrict)
+  reference_fg FinishGood        @relation("ProdevReferenceFg", fields: [reference_fg_id], references: [id], onDelete: Restrict)
+  sales_copies ProdevSalesCopy[]
+  forecasts    ProdevForecast[]
+
+  @@index([projection_id])
+  @@index([reference_fg_id])
+  @@map("prodev_projection_members")
+}
+
+// Stored copy of the reference FG monthly sales on purpose (BR3, BR14): the reference keeps selling.
+// projection_id is a stored FK for the cascade; it equals the member's Projection.
+model ProdevSalesCopy {
+  id            Int      @id @default(autoincrement())
+  projection_id String   @db.VarChar(36)
+  fg_id         String   @db.VarChar(36)
+  year          Int      @db.SmallInt
+  month         Int      @db.SmallInt
+  qty           Int
+  created_at    DateTime @default(now())
+
+  projection ProdevProjection       @relation(fields: [projection_id], references: [id], onDelete: Cascade)
+  member     ProdevProjectionMember @relation(fields: [fg_id], references: [fg_id], onDelete: Cascade)
+
+  @@unique([fg_id, year, month])
+  @@index([projection_id])
+  @@map("prodev_sales_copies")
+}
+
+// Stored engine output (base, safety) so the read path does not run the engine. Need is final_forecast (BR5).
+model ProdevForecast {
+  id              Int           @id @default(autoincrement())
+  projection_id   String        @db.VarChar(36)
+  fg_id           String        @db.VarChar(36)
+  year            Int           @db.SmallInt
+  month           Int           @db.SmallInt
+  model_used      ForecastModel
+  base_forecast   Decimal       @db.Decimal(18, 2)
+  final_forecast  Decimal       @db.Decimal(18, 2)
+  safety_quantity Decimal       @default(0) @db.Decimal(18, 2)
+  version         Int           @default(1)
+  adjusted_at     DateTime?
+  adjusted_by     String?       @db.VarChar(100)
+  created_at      DateTime      @default(now())
+  updated_at      DateTime      @updatedAt
+
+  projection ProdevProjection       @relation(fields: [projection_id], references: [id], onDelete: Cascade)
+  member     ProdevProjectionMember @relation(fields: [fg_id], references: [fg_id], onDelete: Cascade)
+
+  @@unique([fg_id, year, month])
+  @@index([projection_id, year, month])
+  @@map("prodev_forecasts")
+}
+
+// Prodev target per Projection and RM, covering the whole Projection (BR7).
+model ProdevRecommendationCorrection {
+  id            String   @id @default(uuid())
+  projection_id String   @db.VarChar(36)
+  rm_id         String   @db.VarChar(36)
+  quantity      Decimal? @db.Decimal(18, 2)
+  reason        String?  @db.VarChar(500)
+  version       Int      @default(1)
+  created_by    String   @db.VarChar(100)
+  updated_by    String?  @db.VarChar(100)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  projection ProdevProjection @relation(fields: [projection_id], references: [id], onDelete: Cascade)
+  rm         RawMaterial      @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  @@unique([projection_id, rm_id])
+  @@index([rm_id])
+  @@map("prodev_recommendation_corrections")
+}
+
+// Idempotency for the Prodev Work Order upsert (S11): scope PRODEV_WORK_ORDER_UPSERT:<actor id>.
+// A replay returns `result`; another payload for the same key is 409.
+model ProdevWorkOrderBatch {
+  id                String   @id @default(uuid())
+  projection_id     String   @db.VarChar(36)
+  idempotency_scope String   @db.VarChar(100)
+  idempotency_key   String   @db.Uuid
+  request_hash      String   @db.VarChar(64)
+  result            Json
+  created_by        String   @db.VarChar(100)
+  created_at        DateTime @default(now())
+
+  projection ProdevProjection @relation(fields: [projection_id], references: [id], onDelete: Cascade)
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@index([projection_id, created_at])
+  @@map("prodev_work_order_batches")
 }
 
 model RMWorkOrderChange {
