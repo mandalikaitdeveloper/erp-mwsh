@@ -118,7 +118,7 @@ describe("useProdevProjection", () => {
     it("detail state ignores a cached error of the inactive list query", async () => {
         const { qc, wrapper } = makeWrapper();
         await qc
-            .fetchQuery({
+            .query({
                 queryKey: projectionQueries.list(LIST).queryKey,
                 queryFn: () => Promise.reject(new Error("list failed")),
             })
