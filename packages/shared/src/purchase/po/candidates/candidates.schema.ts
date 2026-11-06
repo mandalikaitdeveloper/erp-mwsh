@@ -31,10 +31,10 @@ export const ResponsePurchaseRmCandidateLockedRateSchema = z.object({
 export type ResponsePurchaseRmCandidateLockedRateDTO = z.infer<typeof ResponsePurchaseRmCandidateLockedRateSchema>;
 // Additive (BR11, H06): the Work Order source. A Prodev bucket names its Projection and FG; a finished one shows "Prodev (selesai)".
 export const ResponsePurchaseRmCandidateWorkOrderSourceSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("GENERAL") }).strict(),
+  z.object({ kind: z.literal("GENERAL") }),
   z.object({
     kind: z.literal("PRODEV"), projection_id: z.guid(), name: z.string(), fg_names: z.array(z.string()), finished: z.boolean(),
-  }).strict(),
+  }),
 ]);
 export type ResponsePurchaseRmCandidateWorkOrderSourceDTO = z.infer<typeof ResponsePurchaseRmCandidateWorkOrderSourceSchema>;
 export const ResponsePurchaseRmCandidateBucketSchema = z.object({

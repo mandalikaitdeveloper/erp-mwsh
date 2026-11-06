@@ -207,7 +207,7 @@ describe("prodev: work_order_source on the bucket (BR11, H06)", () => {
   });
 
   test("accepts the PRODEV source with the Projection name, FG names, and finished flag", () => {
-    const source = { kind: "PRODEV", projection_id: projectionId, name: "Aurora", fg_names: ["AURORA 100", "AURORA 2"], finished: false };
+    const source = { kind: "PRODEV" as const, projection_id: projectionId, name: "Aurora", fg_names: ["AURORA 100", "AURORA 2"], finished: false };
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_source: source }).work_order_source).toEqual(source);
   });
 
@@ -216,16 +216,19 @@ describe("prodev: work_order_source on the bucket (BR11, H06)", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, correction: null, work_order_source: source }).correction).toBeNull();
   });
 
-  test("rejects an unknown kind, a PRODEV source without its fields, and extra keys", () => {
+  test("rejects an unknown kind and a PRODEV source without its fields", () => {
     for (const work_order_source of [
       { kind: "OTHER" },
       { kind: "PRODEV" },
       { kind: "PRODEV", projection_id: projectionId, name: "Aurora", fg_names: [], finished: "no" },
-      { kind: "PRODEV", projection_id: projectionId, name: "Aurora", fg_names: [], finished: false, extra: 1 },
-      { kind: "GENERAL", extra: 1 },
     ]) {
       expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_source }).success).toBe(false);
     }
+  });
+
+  test("the source and the bucket stay non-strict, so a later additive key does not break an old client (L034)", () => {
+    const source = { kind: "PRODEV", projection_id: projectionId, name: "Aurora", fg_names: [], finished: false, later_key: 1 };
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_source: source, later_key: 1 }).success).toBe(true);
   });
 
   test("SELF_APPROVAL is not in the bulk approve codes yet (N9: T15 adds it)", () => {

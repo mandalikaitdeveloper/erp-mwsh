@@ -187,7 +187,7 @@ test("prodev permission keys are registered with Indonesian descriptions", () =>
   expect(PERMISSIONS.prodev.manage).toBe("prodev:manage");
   expect(PERMISSIONS.prodev.finish).toBe("prodev:finish");
   const keys = getAllPermissionKeys();
-  for (const key of ["prodev:read", "prodev:manage", "prodev:finish"]) expect(keys).toContain(key);
+  for (const key of ["prodev:read", "prodev:manage", "prodev:finish"] as const) expect(keys).toContain(key);
   const prodev = getAllPermissions().filter((permission) => permission.module === "prodev");
   expect(prodev.map((permission) => permission.key).sort()).toEqual(["prodev:finish", "prodev:manage", "prodev:read"]);
   for (const permission of prodev) expect(permission.description.trim().length).toBeGreaterThan(10);

@@ -12,7 +12,7 @@ export const QueryPurchaseOrderProdevSourceSchema = z.object({
     .max(MAX_PO_ITEM_SLUGS * (MAX_PO_ITEM_SLUG_LENGTH + 1), "Daftar slug baris PO terlalu panjang")
     .transform((value) => value.split(","))
     .pipe(z.array(poItemSlug).min(1).max(MAX_PO_ITEM_SLUGS, "Maksimal 100 baris PO sekali cek")),
-}).strict();
+});
 export type QueryPurchaseOrderProdevSourceDTO = z.infer<typeof QueryPurchaseOrderProdevSourceSchema>;
 
 export const ResponsePurchaseOrderProdevSourceSchema = z.object({
@@ -21,7 +21,7 @@ export const ResponsePurchaseOrderProdevSourceSchema = z.object({
     po_item_slug: z.string(),
     projections: z.array(z.object({
       projection_id: z.guid(), name: z.string(), finished: z.boolean(),
-    }).strict()),
-  }).strict()),
-}).strict();
+    })),
+  })),
+});
 export type ResponsePurchaseOrderProdevSourceDTO = z.infer<typeof ResponsePurchaseOrderProdevSourceSchema>;

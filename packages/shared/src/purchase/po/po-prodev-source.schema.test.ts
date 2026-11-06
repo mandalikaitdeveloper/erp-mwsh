@@ -25,9 +25,8 @@ describe("prodev-sources query", () => {
     }
   });
 
-  test("rejects a non-string value and unknown keys", () => {
+  test("rejects a non-string value", () => {
     expect(QueryPurchaseOrderProdevSourceSchema.safeParse({ po_item_slugs: ["a"] }).success).toBe(false);
-    expect(QueryPurchaseOrderProdevSourceSchema.safeParse({ po_item_slugs: "a", extra: "1" }).success).toBe(false);
   });
 });
 
@@ -42,9 +41,9 @@ describe("prodev-sources response", () => {
     expect(ResponsePurchaseOrderProdevSourceSchema.parse({ items: [] }).items).toEqual([]);
   });
 
-  test("rejects a missing flag and extra keys", () => {
+  test("rejects a missing flag; the response stays non-strict (L034)", () => {
     expect(ResponsePurchaseOrderProdevSourceSchema.safeParse({ items: [{ ...item, projections: [{ projection_id: projectionId, name: "Aurora" }] }] }).success).toBe(false);
-    expect(ResponsePurchaseOrderProdevSourceSchema.safeParse({ items: [item], extra: 1 }).success).toBe(false);
+    expect(ResponsePurchaseOrderProdevSourceSchema.safeParse({ items: [item], later_key: 1 }).success).toBe(true);
   });
 });
 
