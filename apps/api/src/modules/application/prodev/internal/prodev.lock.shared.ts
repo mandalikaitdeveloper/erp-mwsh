@@ -4,7 +4,9 @@ import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
 type Db = Prisma.TransactionClient;
 
 export const projectionNotFound = () => new NotFoundError("Proyeksi tidak ditemukan");
-export const staleProjection = () => new ConflictError("Proyeksi sudah berubah. Muat ulang lalu coba lagi.", "STALE_VERSION");
+/** 409 STALE_VERSION: the client acted on an old row version (rule D12). */
+export const staleVersion = (message: string) => new ConflictError(message, "STALE_VERSION");
+export const staleProjection = () => staleVersion("Proyeksi sudah berubah. Muat ulang lalu coba lagi.");
 export const finishedProjection = () => new ConflictError("Proyeksi sudah selesai dan tidak bisa diubah");
 
 export type LockedProjection = {
