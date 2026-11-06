@@ -12,6 +12,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import type { ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
 import {
+    BOM_STEP,
     FIRST_STEP,
     fgOptionRowsToMembers,
     isStepValid,
@@ -25,6 +26,7 @@ import {
     type ProjectionFormValues,
 } from "../../projection-form.schema";
 import { toastMessage } from "../../prodev.errors";
+import { useBomCopy } from "../../use.bom-copy";
 import { useProdevFgOptionRowsLoader } from "../../use.option";
 import { useFormProdevProjection } from "../../use.projection";
 import { ConfirmOnDemand, type ConfirmOnDemandHandle } from "./confirm-on-demand";
@@ -73,7 +75,15 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
     const isPending = create.isPending || update.isPending;
     const stepValid = isStepValid(values, step);
 
+    const bomCopy = useBomCopy(form);
+
     const requestClose = () => (isDirty ?closeConfirm.current?.open() : onOpenChange(false));
+
+    // Entering the BOM step copies the reference BOM for each member without lines (BR15, AC18).
+    const goToStep = (next: number) => {
+        if (next === BOM_STEP && step !== BOM_STEP) bomCopy.copyMissing();
+        setStep(next);
+    };
 
     const reloadRows = async () => {
         setLoadingRows(true);
@@ -96,7 +106,7 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
             else await reloadRows();
             return;
         }
-        setStep(step + 1);
+        goToStep(step + 1);
     };
 
     const handleSaveError = (error: unknown, data: ProjectionFormValues) => {
@@ -110,7 +120,7 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
             onUnmappedIssue: (message) => setServerMessage({ step: null, message }),
         });
         if (handled) {
-            if (steps.length > 0) setStep(Math.min(...steps));
+            if (steps.length > 0) goToStep(Math.min(...steps));
             return;
         }
         if (error instanceof ApiClientError && error.status === 409) {
@@ -140,7 +150,7 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
         },
         () => {
             const result = ProjectionFormSchema.safeParse(form.getValues());
-            if (!result.success) setStep(Math.min(...result.error.issues.map((issue) => stepOfPath(issue.path))));
+            if (!result.success) goToStep(Math.min(...result.error.issues.map((issue) => stepOfPath(issue.path))));
         },
     );
 
@@ -155,12 +165,16 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
 
     return (
         <Dialog open onOpenChange={(next) => !next && requestClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+            <DialogContent
+                className="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
+                // "Edit BOM" opens the modal on the BOM step: the opening is the user action that starts the copy.
+                onOpenAutoFocus={() => initialStep === BOM_STEP && bomCopy.copyMissing()}
+            >
                 <DialogHeader>
                     <DialogTitle>Proyeksi New Launching</DialogTitle>
                     <DialogDescription className="sr-only">Atur grup, FG baru, BOM, dan periode Proyeksi.</DialogDescription>
                 </DialogHeader>
-                <Stepper steps={PROJECTION_STEPS} current={step} onStepSelect={setStep} aria-label="Langkah Proyeksi" />
+                <Stepper steps={PROJECTION_STEPS} current={step} onStepSelect={goToStep} aria-label="Langkah Proyeksi" />
                 <Form methods={form} onSubmit={handleSubmit} className="flex flex-col gap-4">
                     {visibleMessage && (
                         <Alert variant="destructive">
@@ -169,14 +183,16 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
                     )}
                     {step === 0 && <StepGroup referenceGroupName={referenceGroupName} onReferenceGroupName={setReferenceGroupName} />}
                     {step === 1 && <StepMembers />}
-                    {step === 2 && <StepBom />}
+                    {step === BOM_STEP && (
+                        <StepBom copying={bomCopy.copying} copyErrors={bomCopy.copyErrors} onCopy={(index) => void bomCopy.copyReference(index)} />
+                    )}
                     {step === LAST_STEP && <StepPeriod referenceGroupName={referenceGroupName} />}
                     <DialogFooter className="gap-2 sm:gap-0">
                         <Button type="button" variant="outline" onClick={requestClose}>
                             Batal
                         </Button>
                         {step > FIRST_STEP && (
-                            <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>
+                            <Button type="button" variant="outline" onClick={() => goToStep(step - 1)}>
                                 Kembali
                             </Button>
                         )}
