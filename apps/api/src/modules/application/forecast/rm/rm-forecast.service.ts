@@ -240,7 +240,7 @@ export const saveWorkOrder = async (
         await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
         const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
           SELECT id, version, quantity, status, approved_by, approved_at FROM "rm_work_orders"
-          WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
+          WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} AND prodev_projection_id IS NULL FOR UPDATE
         `);
         const current = rows[0];
         if ((current?.id ?? null) !== body.expected_work_order_id || (current?.version ?? 0) !== body.expected_version) {
@@ -306,7 +306,7 @@ export const resetWorkOrder = async (
         >`
             SELECT id, rm_id, month, year, quantity, status, version, approved_by, approved_at
             FROM "rm_work_orders"
-            WHERE rm_id = ${rm.id} AND month = ${month} AND year = ${year}
+            WHERE rm_id = ${rm.id} AND month = ${month} AND year = ${year} AND prodev_projection_id IS NULL
             FOR UPDATE
         `;
         const row = locked[0];
@@ -363,6 +363,7 @@ export const listWorkOrders = async (
     const take = Number(query.take ?? 25);
 
     const where: Prisma.RMWorkOrderWhereInput = {
+        prodev_projection_id: null,
         ...(query.status ? { status: query.status } : {}),
         ...(query.month ? { month: query.month } : {}),
         ...(query.year ? { year: query.year } : {}),

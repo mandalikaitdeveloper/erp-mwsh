@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 import type { ResponseRecipeMaterialDTO } from "@erp/shared/forecast/recipe/materials/materials.schema";
-import { BadRequestError } from "../../../../lib/errors.js";
-import { allocateStock } from "../internal/forecast.stock-allocation.utils.js";
-import type { ResponseFGRecipeBOMDTO } from "./recipe.schema.js";
+import { BadRequestError } from "../errors.js";
+import { allocateStock } from "./forecast.stock-allocation.utils.js";
+import type { ResponseFGRecipeBOMDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 export type BomAmount = ResponseFGRecipeBOMDTO["safety_stock"];
 

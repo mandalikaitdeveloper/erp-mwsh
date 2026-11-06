@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { generateUniqueFGSlug } from "../../fg.utils.js";
+import { PRODEV_OPEN_FG_MESSAGE, findOpenProdevMemberFgIds } from "../../../shared/prodev-member.shared.js";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
     const chunks: T[][] = [];
@@ -26,13 +27,46 @@ export type BulkFGRow = {
 };
 
 type UpsertedRow = { id: string; code: string; slug: string };
+export type SkippedFGRow = { code: string; reason: string };
+export type BulkUpsertFGResult = { saved: UpsertedRow[]; skipped: SkippedFGRow[] };
+
+/**
+ * Update mode only: lock the FG rows the chunk updates (id order, BR19), then split off the rows of an
+ * OPEN Prodev member (BR12). The guard filters and never throws, so the other rows still save (plan N11).
+ */
+const splitOpenProdevMembers = async (
+    tx: Prisma.TransactionClient,
+    rows: BulkFGRow[],
+): Promise<{ allowed: BulkFGRow[]; skipped: SkippedFGRow[] }> => {
+    const slugs = rows.flatMap((row) => (row.slug != null ? [row.slug] : []));
+    const codes = rows.filter((row) => row.slug == null).map((row) => row.code);
+    const conditions: Prisma.Sql[] = [];
+    if (slugs.length > 0) conditions.push(Prisma.sql`slug IN (${Prisma.join(slugs)})`);
+    if (codes.length > 0) conditions.push(Prisma.sql`code IN (${Prisma.join(codes)})`);
+    if (conditions.length === 0) return { allowed: rows, skipped: [] };
+    const locked = await tx.$queryRaw<Array<{ id: string; slug: string; code: string }>>(Prisma.sql`
+        SELECT id, slug, code FROM "finish_goods" WHERE ${Prisma.join(conditions, " OR ")} ORDER BY id FOR UPDATE
+    `);
+    const openIds = await findOpenProdevMemberFgIds(tx, locked.map((fg) => fg.id));
+    if (openIds.size === 0) return { allowed: rows, skipped: [] };
+    const blocked = locked.filter((fg) => openIds.has(fg.id));
+    const blockedSlugs = new Set(blocked.map((fg) => fg.slug));
+    const blockedCodes = new Set(blocked.map((fg) => fg.code));
+    const isBlocked = (row: BulkFGRow) => (row.slug != null ? blockedSlugs.has(row.slug) : blockedCodes.has(row.code));
+    return {
+        allowed: rows.filter((row) => !isBlocked(row)),
+        skipped: rows.filter(isBlocked).map((row) => ({ code: row.code, reason: PRODEV_OPEN_FG_MESSAGE })),
+    };
+};
 
 export async function bulkUpsertFG(
     tx: Prisma.TransactionClient,
-    rows: BulkFGRow[],
+    input: BulkFGRow[],
     mode: "skip" | "update",
-): Promise<UpsertedRow[]> {
-    if (rows.length === 0) return [];
+): Promise<BulkUpsertFGResult> {
+    if (input.length === 0) return { saved: [], skipped: [] };
+    const { allowed: rows, skipped } = mode === "update" ? await splitOpenProdevMembers(tx, input) : { allowed: input, skipped: [] };
+    if (rows.length === 0) return { saved: [], skipped };
 
     const now = new Date();
     const slugRows = rows.filter((r) => r.slug != null);
@@ -146,7 +180,7 @@ export async function bulkUpsertFG(
         }
     }
 
-    if (upserted.length === 0) return [];
+    if (upserted.length === 0) return { saved: [], skipped };
 
     // Pass 2: finish_good_forecast_params — rowsByCode memuat SEMUA rows (slug + code path)
     const rowsByCode = new Map(rows.map((r) => [r.code, r]));
@@ -177,5 +211,5 @@ export async function bulkUpsertFG(
             updated_at = NOW() AT TIME ZONE 'UTC'
     `;
 
-    return upserted;
+    return { saved: upserted, skipped };
 }

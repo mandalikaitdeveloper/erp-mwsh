@@ -1,6 +1,6 @@
 // apps/api/src/test/forecast/forecast.engine.test.ts
 import { describe, test, expect } from "bun:test";
-import { linearRegression, runForecastEngine } from "../../modules/application/forecast/forecast.engine.js";
+import { linearRegression, runForecastEngine } from "../../lib/planning/forecast.engine.js";
 
 type ConcreteForecastModel = Exclude<Parameters<typeof runForecastEngine>[0], "AUTO">;
 type ForecastSelectionMetric = NonNullable<Parameters<typeof runForecastEngine>[3]>["selectionMetric"];

@@ -41,7 +41,7 @@ import { diagnoseForecastGroup } from "./settings.diagnostics.engine.js";
 import {
     suggestForecastGroups,
     normalizeForecastGroupName,
-} from "./settings.bootstrap.engine.js";
+} from "../../../../lib/planning/settings.bootstrap.engine.js";
 
 type ForecastSettingsPermissions = {
     canManageStructure: boolean;
@@ -369,10 +369,25 @@ function hasStructureDiff(
 const groupInclude = {
     members: { include: { fg: { include: { category: true } } } },
 } as const;
+/**
+ * BR12: the group of an `OPEN` Prodev Projection belongs to Prodev. Settings refuse it with 409. The projection
+ * row is read `FOR SHARE`, so a finish waits for this transaction (lock order Projection → ForecastGroup, N2).
+ */
+async function assertGroupNotInOpenProdev(client: typeof prisma | Tx, id: string): Promise<void> {
+    const open = await client.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM prodev_projections
+        WHERE forecast_group_id = ${id} AND status = 'OPEN'
+        FOR SHARE
+    `;
+    if (open.length > 0)
+        throw new ConflictError("Group dipakai Proyeksi Prodev yang masih OPEN", "PRODEV_GROUP_OPEN");
+}
+
 async function getGroupRow(
     client: typeof prisma | Tx,
     id: string,
 ): Promise<GroupRow> {
+    await assertGroupNotInOpenProdev(client, id);
     const row = await client.forecastGroup.findFirst({
         where: { id },
         include: groupInclude,
@@ -389,6 +404,8 @@ export async function listGroups(
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 25));
     const where: Prisma.ForecastGroupWhereInput = {
+        // BR12: a group of an OPEN Prodev Projection stays out of the list until the finish.
+        NOT: { prodev_projection: { is: { status: "OPEN" } } },
         ...(query.search
             ? { name: { contains: query.search, mode: "insensitive" } }
             : {}),

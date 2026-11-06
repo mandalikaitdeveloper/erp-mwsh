@@ -389,9 +389,10 @@ describe("Forecast RM Open PO batched read", () => {
         expect(bySlug.get("rm-open-b")?.open_po_quantity).toBe(35);
         // 2 = scope count + scope page, 1 = agregat Open PO total, 1 = agregat Open PO
         // per bulan, 1 = stok GOOD di luar gudang QC_INCOMING (peran gudang), 1 = stok di QC
-        // (HOLD + GOOD, "Di QC"). Semuanya batched per halaman (tidak tumbuh per RM; halaman ini berisi dua RM).
+        // (HOLD + GOOD, "Di QC"), 1 = cadangan dan suplai selesai Prodev (T11, BR8, BR16). Semuanya batched per
+        // halaman (tidak tumbuh per RM; halaman ini berisi dua RM).
         expect(result.items.length).toBeGreaterThanOrEqual(2);
-        expect(rawCalls).toBe(6);
+        expect(rawCalls).toBe(7);
         void rmA;
     });
 

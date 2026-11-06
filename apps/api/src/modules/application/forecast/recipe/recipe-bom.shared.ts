@@ -13,8 +13,8 @@ import {
   makeZeroSalesHistory,
   type ForecastPeriod,
 } from "../internal/forecast.types.shared.js";
-import { allocateBomForecast, calculateBomSafety } from "./recipe-bom.utils.js";
-import type { BomAmount, BomFgProjection, BomProjectionMonth } from "./recipe-bom.utils.js";
+import { allocateBomForecast, calculateBomSafety } from "../../../../lib/planning/recipe-bom.utils.js";
+import type { BomAmount, BomFgProjection, BomProjectionMonth } from "../../../../lib/planning/recipe-bom.utils.js";
 
 export type BomPeriod = { start_month: number; start_year: number; horizon: number };
 
