@@ -63,3 +63,15 @@ Findings:
 ## Loop result
 
 Whole-branch CODE review gate closed: APPROVED in round 2 (cap 2). Merged as 5db40c09 (be) and 9e8d39bb (fe).
+
+## Head moved after approval (Manual merge rule item 3)
+
+- Diff 9b74a220..1d9bff98: PRD row `implemented`, L089–L090 with guards, test fix f3e26340 (grep 6d, FD05).
+- Reviewer: codex `gpt-6-luna` high, `codex exec -s read-only`.
+
+Verdict: APPROVED
+Summary: [Certain] Tes tetap menyimpan error pada key list yang sama, lalu membuktikan state detail tetap sukses. Edit dokumentasi mengikuti standar penulisan dan tidak menambah izin worker yang tidak aman.
+
+Findings:
+- None.
+
