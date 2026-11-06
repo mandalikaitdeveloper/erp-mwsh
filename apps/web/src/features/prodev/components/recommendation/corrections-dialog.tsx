@@ -15,6 +15,7 @@ import {
     toCorrectionsRequest,
     type CorrectionsFormValues,
 } from "../../recommendation-form.schema";
+import { toastMessage } from "../../prodev.errors";
 import { useActionProdevProjection } from "../../use.projection";
 
 interface Props {
@@ -57,7 +58,7 @@ export function CorrectionsDialog({ id, rows, onClose, onConflict }: Props) {
             const handled = handleApiFormError(error, form.setError, {
                 onUnmappedIssue: (message) => setErrorToast({ message }),
             });
-            if (!handled) setErrorToast({ message: error instanceof Error ? error.message : "Gagal menyimpan koreksi" });
+            if (!handled) setErrorToast({ message: toastMessage(error, "Gagal menyimpan koreksi") });
         }
     });
 

@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
+import { toastMessage } from "../../prodev.errors";
 import { useActionProdevProjection, useProdevProjection } from "../../use.projection";
 
 interface Props {
@@ -27,7 +28,7 @@ export function FinishAction({ projection }: Props) {
         try {
             await finish.mutateAsync(projection.id);
         } catch (error) {
-            setErrorToast({ message: error instanceof Error ? error.message : "Gagal menyelesaikan proyeksi" });
+            setErrorToast({ message: toastMessage(error, "Gagal menyelesaikan proyeksi") });
             // A 409 means the Projection changed: reload and close. Another error keeps the dialog open for a retry.
             if (!(error instanceof ApiClientError && error.status === 409)) throw error;
             await refetch();

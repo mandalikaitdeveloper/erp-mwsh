@@ -450,6 +450,67 @@ describe("prodev Rekomendasi RM, discard draft", () => {
     });
 });
 
+// A raw error (a parse failure, a network library message) can name internals. The toast shows only an
+// ApiClientError message; any other error gets a fixed Indonesian text (security F4).
+describe("prodev error toasts, non-API errors", () => {
+    const INTERNAL = "Cannot read properties of undefined (reading 'items')";
+
+    it("shows a generic text when the corrections save throws a plain error", async () => {
+        hooks.saveCorrections.mockRejectedValueOnce(new Error(INTERNAL));
+        const { store } = renderTab();
+        await selectRows("Botol 100");
+
+        fireEvent.click(button("Bulk koreksi"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText("Target Botol 100"), { target: { value: "90" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal menyimpan koreksi"));
+    });
+
+    it("shows a generic text when the draft Work Order save throws a plain error", async () => {
+        hooks.upsert.mockRejectedValueOnce(new Error(INTERNAL));
+        const { store } = renderTab();
+        await selectRows("Botol 100");
+
+        fireEvent.click(button("Buat Draft WO"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal menyimpan draft Work Order"));
+    });
+
+    it("shows a generic text when the discard throws a plain error", async () => {
+        hooks.discard.mockRejectedValueOnce(new Error(INTERNAL));
+        const { store } = renderTab();
+
+        fireEvent.click(button("Buang draft Parfum"));
+        fireEvent.click(await screen.findByRole("button", { name: "Buang Draft" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal membuang draft Work Order"));
+    });
+
+    it("shows a generic text when the finish throws a plain error", async () => {
+        hooks.finish.mockRejectedValueOnce(new Error(INTERNAL));
+        const { store } = renderFinish();
+
+        fireEvent.click(button("Selesai Proyeksi"));
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Selesaikan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Gagal menyelesaikan proyeksi"));
+    });
+
+    it("keeps the backend message of a 403 on the finish", async () => {
+        hooks.finish.mockRejectedValueOnce(new ApiClientError(403, "Anda tidak punya akses"));
+        const { store } = renderFinish();
+
+        fireEvent.click(button("Selesai Proyeksi"));
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Selesaikan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Anda tidak punya akses"));
+    });
+});
+
 describe("prodev finish action", () => {
     it("shows the button only for prodev:finish on an OPEN Projection", () => {
         renderFinish({ permissions: READ });

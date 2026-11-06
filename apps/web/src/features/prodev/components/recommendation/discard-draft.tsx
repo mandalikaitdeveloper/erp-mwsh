@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
+import { toastMessage } from "../../prodev.errors";
 import { useActionProdevProjection } from "../../use.projection";
 
 interface Props {
@@ -28,7 +29,7 @@ export function DiscardDraft({ id, row, onConflict }: Props) {
                 body: { rows: drafts.map((wo) => ({ work_order_id: wo.id, expected_version: wo.version })) },
             });
         } catch (error) {
-            setErrorToast({ message: error instanceof Error ? error.message : "Gagal membuang draft Work Order" });
+            setErrorToast({ message: toastMessage(error, "Gagal membuang draft Work Order") });
             // A 409 means the draft changed or got approved: reload and close. Another error keeps the dialog open.
             if (!(error instanceof ApiClientError && error.status === 409)) throw error;
             onConflict();

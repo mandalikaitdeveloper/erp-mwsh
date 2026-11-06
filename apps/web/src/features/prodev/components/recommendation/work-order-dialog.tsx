@@ -17,6 +17,7 @@ import {
     type WorkOrderFormValues,
     type WorkOrderPeriod,
 } from "../../recommendation-form.schema";
+import { toastMessage } from "../../prodev.errors";
 import { useFormProdevWorkOrder } from "../../use.projection";
 
 interface Props {
@@ -71,7 +72,7 @@ export function WorkOrderDialog({ id, rows, period, onClose, onConflict }: Props
             const handled = handleApiFormError(error, form.setError, {
                 onUnmappedIssue: (message) => setErrorToast({ message }),
             });
-            if (!handled) setErrorToast({ message: error instanceof Error ? error.message : "Gagal menyimpan draft Work Order" });
+            if (!handled) setErrorToast({ message: toastMessage(error, "Gagal menyimpan draft Work Order") });
         }
     });
 
