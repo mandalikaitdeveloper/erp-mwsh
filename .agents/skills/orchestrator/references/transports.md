@@ -109,7 +109,7 @@ Claude ignores the `permissions.allow` list of `.claude/settings.json` in a work
 trusted, and every new worktree path is one. Pass the allowlist on the command line:
 
 ```bash
-CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(bun test *)" "Bash(bun scripts/*)" \
+CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(NODE_OPTIONS=--max-old-space-size=8192 bun run *)" "Bash(bun test *)" "Bash(bun scripts/*)" \
   "Bash(bun --version)" "Bash(bun audit*)" "Bash(bunx turbo *)" "Bash(bunx tsc *)" \
   "Bash(bunx vitest *)" "Bash(bunx prisma generate*)" "Bash(bunx prisma migrate deploy*)" \
   "Bash(bunx prisma migrate status*)" "Bash(git status *)" "Bash(git ls-files *)" \

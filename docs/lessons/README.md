@@ -116,3 +116,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L086 | 2026-11-06 | tooling | Run every Prisma CLI command from apps/api; from the repo root bunx resolves another Prisma version. | prisma, bunx, COMMAND_MOVED, migration status, apps/api, worker, cwd | active |
 | L087 | 2026-11-06 | process | In O7, send a worker-code verify failure to its owner; the orchestrator never edits worker code. | orchestrator, O7, baseline, fix, dispatch, worker, independent-review | active |
 | L088 | 2026-11-06 | shell | For parallel launches with xargs, call a runner script with -n 1; macOS xargs -I fails on a long command. | xargs, macOS, parallel, codex, launch, runner | active |
+| L089 | 2026-11-06 | process | An fe worker runs verify-greps in its track checks; the greps also cover test files for FD05. | verify-greps, FD05, fetchQuery, worker, track-checks, fix | active |
+| L090 | 2026-11-06 | tooling | Put the NODE_OPTIONS gate command on the worker allowlist; an env prefix does not match Bash(bun run *). | worker, allowlist, NODE_OPTIONS, gate, heap, permission | active |

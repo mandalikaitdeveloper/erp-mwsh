@@ -91,7 +91,7 @@ The worker uses them exactly as given.
 |---|---|
 | contract | from `apps/api`: `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`, `bunx prisma generate`, `env DATABASE_URL=<track test db> bunx prisma migrate deploy`, `bun run test:migration` (when a migration changed); then `bun run --cwd packages/shared gate`, `bun run --cwd apps/api gate`, `bun run --cwd apps/web typecheck`, `bun run check:parity` |
 | be | `bun run --cwd apps/api gate`, `bun run --cwd apps/api test src/test/<module>/`, `bun run --cwd packages/shared test` (when it changed), `bun run check:parity` |
-| fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed) |
+| fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed), `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` (6d also covers tests, L089) |
 | docs | links resolve; `git diff --check`; `bun run --cwd apps/api postman:validate` |
 
 Workers never run the full gates (`backend-verify`, `frontend-verify`, `bun run check:security`,
