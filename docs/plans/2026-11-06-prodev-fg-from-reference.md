@@ -95,7 +95,16 @@ No permission key, enum, or route file is added: `adoptable-groups` mounts in
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `7c809e71` (main at branch creation)
-- Environment per track: `PENDING` (O3: contract and be databases, `REDIS_DB` slots)
+- Environment per track:
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` (test) | Command scope |
+  |---|---|---|---|---|---|
+  | contract | `../ERP-FLAMBOYAN-pfgr-contract` (`feature/prodev-fg-from-reference-contract`) | `flamboyan_pfgr_contract` | `flamboyan_pfgr_contract_test` | 3 | `test:migration`, shared gate, api gate |
+  | be | `../ERP-FLAMBOYAN-pfgr-be` (created at fan-out) | `flamboyan_pfgr_be` | `flamboyan_pfgr_be_test` | 4 | `apps/api` tests of T3–T6, api gate |
+  | fe | `../ERP-FLAMBOYAN-pfgr-fe` (created at fan-out) | none (no `apps/api/.env` copy) | none | none | Vitest, web gate, verify-greps only |
+  | orchestrator (O7) | `feature/prodev-fg-from-reference` main checkout | local development database (`apps/api/.env`) | reuses the be slot after be settles | 4 | baseline verify |
+
+  All URLs are `postgresql://Flamboyan@localhost:5432/<db>`, without a query string (L071).
 
 ## GitHub
 
@@ -120,3 +129,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | probe | – | codex:gpt-6-luna (0.167.0) | b452435c | reviewer probe, `-s read-only` | pass (both writes refused) | `/tmp/prodev-fg-from-reference/probe/rev-codex.out` |
 | probe | – | agy:gemini-3.8-flash-high (1.5.1) | b452435c | reviewer probe, `--mode plan --sandbox`, two runs | pass (`write_file`, `command` auto-denied) | `/tmp/prodev-fg-from-reference/probe/rev-agy.out`, `rev-agy2.out` |
 | probe | – | claude:sonnet (2.1.311) | – | existing row 2026-11-06 in `transports.md` §4 | pass (reused, same version) | `transports.md` §4 |
+| readiness | – | claude-code:claude-opus-5-5 | 890a3857 | `createdb` ×4 (contract and be, dev and test) | 0 | this plan → Environment per track |
