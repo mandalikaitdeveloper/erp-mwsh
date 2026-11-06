@@ -42,3 +42,5 @@ None.
 - Tokens: no Web Storage, no server-side store writes.
 - Integrity: no authority fields added to a request; quantities computed in cents, no float drift; no personal data in URLs.
 - Rendering: no raw HTML; the contract type comes from `@erp/shared` (`ResponseForecastRmDTO`), with no local copy of the wire shape.
+
+Re-review (T7): the Work Order cut hint now formats its number with `formatQuantity` from `@/lib/utils`. Presentation only; no new finding.
