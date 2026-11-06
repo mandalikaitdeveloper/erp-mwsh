@@ -35,7 +35,7 @@ saves all steps. Closing a changed modal asks `ConfirmDialog` "Perubahan belum d
 the same modal with the saved values; "Edit BOM" opens it at step 3.
 
 Change 2026-11-06 (BR1, BR23–BR25): step 1 picks the group mode; step 2 creates new FG from the
-reference instead of a pick of existing FG. Status of the two wireframes below: planned.
+reference instead of a pick of existing FG. Status of the two wireframes below: planned ([2026-11-06-prodev-fg-from-reference](../../plans/2026-11-06-prodev-fg-from-reference.md)).
 
 ```wireframe
 Dialog "Proyeksi New Launching" | Stepper: 1 Grup & Referensi > 2 FG Baru > 3 BOM > 4 Periode
@@ -118,7 +118,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
 | Projection modal (4 steps) | step 1: group name, reference group; step 2: one row per reference member with its new FG (auto-filled) or skipped, plus added FG with a manual reference; step 3: BOM items per member (RM, quantity, "Hitung per ukuran"); step 4: launch month and year, horizon; `version` (edit) | 400 (member or reference not allowed) → message on the step that holds the FG; 409 → form message; 422 → field on its step, and the modal opens that step | implemented |
-| Projection modal, change 2026-11-06 | step 1: group mode (new: name, abbreviation, gender; adopt: adoptable group, abbreviation, gender), reference group; step 2: per row an adopted FG, or a new FG code (default from BR24), skip for new-FG rows, "Tambah FG baru" with code and reference; step 3: a BOM tab per member, adopted FG included (BR15); step 4 unchanged. The code suggestion runs again when the abbreviation changes, except for a code the user edited | 400 code taken or duplicate code → message on the row in step 2 (from the `details` path); 409 adopted group used → step 1 message; other mapping as above | planned |
+| Projection modal, change 2026-11-06 | step 1: group mode (new: name, abbreviation, gender; adopt: adoptable group, abbreviation, gender), reference group; step 2: per row an adopted FG, or a new FG code (default from BR24), skip for new-FG rows, "Tambah FG baru" with code and reference; step 3: a BOM tab per member, adopted FG included (BR15); step 4 unchanged. The code suggestion runs again when the abbreviation changes, except for a code the user edited | 400 code taken or duplicate code → message on the row in step 2 (from the `details` path); 409 adopted group used → step 1 message; other mapping as above | planned ([2026-11-06-prodev-fg-from-reference](../../plans/2026-11-06-prodev-fg-from-reference.md)) |
 | Forecast adjust | member, month, year, final forecast, `version` | 409 → toast and reload; 422 → field | implemented |
 | Recommendation corrections (bulk) | rows of RM, target quantity or clear, reason, `version` (at most 100) | 409 → toast and reload; 422 → row | implemented |
 | Discard draft Work Orders | `ConfirmDialog`: "Draft WO yang dipilih akan dihapus."; rows of `work_order_id` and `expected_version` | 409 → toast and reload | implemented |
@@ -130,7 +130,7 @@ The source label shows only when the RM has a Prodev bucket (BR11, BR16).
 - Empty list: "Belum ada Proyeksi" with "Tambah Proyeksi" for `prodev:manage`.
 - Step 1, adoption mode without an adoptable group: "Belum ada grup New Launching yang bisa dipakai."
 - Detail Ringkasan: a member that Prodev created shows a badge "Dibuat Prodev"; an adopted group
-  shows "Grup lama" next to its name (change 2026-11-06, planned).
+  shows "Grup lama" next to its name (planned, [2026-11-06-prodev-fg-from-reference](../../plans/2026-11-06-prodev-fg-from-reference.md)).
 - Forecast FG tab before the first run: "Forecast belum dijalankan" and the run button.
 - Rekomendasi RM without a BOM line: row message "FG belum punya BOM", with "Edit BOM" (opens the
   modal at step 3) only for `prodev:manage`; read-only text otherwise.

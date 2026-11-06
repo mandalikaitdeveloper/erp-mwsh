@@ -49,8 +49,8 @@ Notes (only decisions a skill template cannot show):
 - N3 (slug batch, D09, E03): one `findMany` of the slugs that start with the name base, then pick the
   free values in memory, honoring a reserved set. The single form keeps its signature for Inventory.
   The `finish_goods.slug` unique index decides a parallel pick: on P2002 on `slug`, the create runs
-  its transaction again with a new slug read, at most 3 attempts; after that it fails with a 409
-  "coba lagi" message. P2002 on `code` never retries (N2).
+  its transaction again with a new slug read, at most 3 attempts; after that it fails with a 400
+  "coba lagi" message (P2002 is 400, `rules/architecture.md:186`; PLAN r6 F3, user decision 2026-11-06). P2002 on `code` never retries (N2).
 - N4 (FG write, D09): one `createManyAndReturn` for the FG rows (copied ids and description), one
   `createMany` for their forecast params (group and role set), with the reference FG and params read
   in one query.
@@ -79,7 +79,7 @@ No permission key, enum, or route file is added: `adoptable-groups` mounts in
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user 2026-11-06)
 - Transport: `cli` (no `ORCA_TERMINAL_HANDLE`, Orca not running)
 - Orchestrator: `claude-code:claude-opus-5-5` (this session)
 - Doc author: `claude-code:claude-opus-5-5`
@@ -99,9 +99,9 @@ No permission key, enum, or route file is added: `adoptable-groups` mounts in
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Milestone: #10
+- Issues: contract #220, be #221, fe #222, docs #223
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md`). A `keep` choice is a ledger `cleanup` row, never an edit here
 
 ## Ledger
 
@@ -112,3 +112,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | roster | – | claude-code:claude-opus-5-5 | – | detection: claude 2.1.311, codex 0.167.0, agy 1.5.1, opencode 2.0.27; transport `cli` | 0 | this plan → Execution Context |
 | review-DESIGN-r1..r6 | – | codex:gpt-6-luna (high) | 2369aa20 → e802e4c8 | `codex exec -s read-only` | APPROVED at r6 (fix-only), 0 open | `docs/reviews/2026-11-06-prodev-fg-from-reference-design-r1..r6.md` |
 | design approval | – | user | cde97cc0 | – | approved ("continue", 2026-11-06) | this conversation |
+| review-PLAN-r1..r6 | – | codex:gpt-6-luna (high) | 077007f8 → d798f426 | `codex exec -s read-only` | r6 fix-only: F1–F2 closed, F3 (medium, 409 → 400) left to the user | `docs/reviews/2026-11-06-prodev-fg-from-reference-plan-r1..r6.md` |
+| plan approval | – | user | 7bc260d2 | – | approved; F3 fixed as proposed (400); execution mode 1 | this conversation |
+| github | – | claude-code:claude-opus-5-5 | – | `gh.ts labels ensure`, `milestone create`, `issue create` ×4 | 0 | milestone #10; issues #220–#223 |
