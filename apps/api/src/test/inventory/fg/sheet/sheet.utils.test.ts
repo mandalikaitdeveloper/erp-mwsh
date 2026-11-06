@@ -90,6 +90,28 @@ describe("fgToDataRow", () => {
         expect(row[7]).toBe("0");
     });
 
+    test("escapes a formula-like name with a leading apostrophe (SEC-01)", () => {
+        expect(fgToDataRow(makeFG({ name: '=IMPORTDATA("x")' }))[2]).toBe('\'=IMPORTDATA("x")');
+    });
+
+    test("escapes every formula-like text cell: code, name, category, UOM", () => {
+        for (const lead of ["=", "+", "-", "@", "\t", "\r"]) {
+            const row = fgToDataRow(makeFG({
+                code:     `${lead}code`,
+                name:     `${lead}name`,
+                category: { id: 1, name: `${lead}cat`, slug: "cat" },
+                unit:     { id: 1, name: `${lead}uom`, slug: "uom" },
+            }));
+            expect([row[0], row[2], row[3], row[6]]).toEqual([`'${lead}code`, `'${lead}name`, `'${lead}cat`, `'${lead}uom`]);
+        }
+    });
+
+    test("leaves a plain name and the numeric cells unchanged", () => {
+        const row = fgToDataRow(makeFG({ name: "Aurora 100", forecast_param: null }));
+        expect(row[2]).toBe("Aurora 100");
+        expect([row[1], row[5], row[7]]).toEqual(["0", "40", "0"]);
+    });
+
     test("gender enum passes through verbatim", () => {
         expect(fgToDataRow(makeFG({ gender: "MEN" }))[4]).toBe("MEN");
         expect(fgToDataRow(makeFG({ gender: "WOMEN" }))[4]).toBe("WOMEN");
