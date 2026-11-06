@@ -99,7 +99,7 @@ own service.
 |---|---|---|---|
 | forecast and prodev → `src/lib/planning` | `runForecastEngine`, lead-time factor, BOM conversion, `allocateStock`, `resolveRole`, `normalizeForecastGroupName` (moved, no behavior change) | A02, A08, BR1, BR4, BR5 | implemented |
 | prodev → tables `fg_issuances`, `fg_recipes`, `fg_recipe_items`, `finish_good_forecast_params`, `forecast_groups` | sales copy; reference BOM read; member BOM write; member params; group writes | BR1–BR5, BR15 | implemented |
-| prodev → tables `finish_goods`, `finish_good_sizes`, `finish_good_categories`, `units` | create the new FG with copied attributes; soft delete an FG that Prodev created; `getOrCreateSize`, `getOrCreateCategory`, `getOrCreateUnit` from `src/lib/get-or-create.ts` | BR23, BR26 | planned |
+| prodev → table `finish_goods` | create the new FG with the `size_id`, `category_id`, and `unit_id` of its reference FG (no size, category, or unit lookup); soft delete an FG that Prodev created | BR23, BR26 | planned |
 | inventory FG and prodev → shared FG slug helper and FG sheet record producer (moved, no behavior change) | `generateUniqueFGSlug`; queue `FG_SHEET_SYNC` upsert and delete jobs | A02, A08, BR27 | planned |
 | forecast recipe writes and import → table `prodev_projection_members` | FG row lock, then refuse an `OPEN` member (409 or row error) | BR12, BR15, BR19 | implemented |
 | forecast RM planning → tables `rm_work_orders`, `po_work_order_allocations`, `prodev_projections` | reservation and finished supply, in the General Recommendation and the anchor coverage | BR8, BR16 | implemented |
