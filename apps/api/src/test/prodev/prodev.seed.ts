@@ -12,19 +12,25 @@ export type MemberSpec = {
   bom: Array<{ rm: { slug: string }; quantity: number; use_size_calc?: boolean }>;
 };
 
-/** Creates an OPEN Projection of NEW_LAUNCHING members, each with a reference FG and a BOM, through the T5 service. */
+/**
+ * Creates an OPEN Projection of NEW_LAUNCHING members, each with a reference FG and a BOM, through the service.
+ * The members sit in a fixture group that the Projection adopts (plan N7), so every caller keeps its FG.
+ */
 export async function seedProjection(group: string, specs: MemberSpec[], horizon = 3) {
   const referenceGroup = await createGroup(`${PRDV} ${group} Ref`);
+  const adoptedGroup = await createGroup(`${PRDV} ${group}`);
   const members = [];
   for (const spec of specs) {
     const reference = await createFg({
       code: fgCode(`${spec.key}REF`), name: `${PRDV} ${spec.key} REF`, status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE",
     });
-    const fg = await createFg({ code: fgCode(spec.key), name: `${PRDV} ${spec.key}`, ...(spec.size ? { size: spec.size } : {}) });
+    const fg = await createFg({
+      code: fgCode(spec.key), name: `${PRDV} ${spec.key}`, group_id: adoptedGroup.id, role: "SINGLE", ...(spec.size ? { size: spec.size } : {}),
+    });
     members.push({ spec, reference, fg });
   }
   const projection = await projectionService.create({
-    group_name: `${PRDV} ${group}`,
+    group: { mode: "ADOPT", group_id: adoptedGroup.id, gender: "UNISEX" },
     reference_group_id: referenceGroup.id,
     launch_month: LAUNCH.month,
     launch_year: LAUNCH.year,

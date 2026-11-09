@@ -38,7 +38,7 @@ export const RequestProdevProjectionMemberSchema = z.union([
 ]);
 export type RequestProdevProjectionMemberDTO = z.input<typeof RequestProdevProjectionMemberSchema>;
 
-// Group mode (BR1, BR25): a new group, or the adoption of a NEW_LAUNCHING group by its id.
+// Group mode (BR1, BR25): a new group, or the adoption of a NEW_LAUNCHING group by its id. Both carry the step-1 gender (BR23).
 export const RequestProdevProjectionGroupSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("NEW"),
@@ -49,6 +49,7 @@ export const RequestProdevProjectionGroupSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("ADOPT"),
     group_id: z.guid("Grup tidak valid"),
+    gender: GenderEnumSchema,
   }).strict(),
 ]);
 export type RequestProdevProjectionGroupDTO = z.input<typeof RequestProdevProjectionGroupSchema>;
@@ -95,7 +96,9 @@ export const ResponseProdevProjectionMemberSchema = z.object({
 });
 export type ResponseProdevProjectionMemberDTO = z.infer<typeof ResponseProdevProjectionMemberSchema>;
 
-// One schema for the list item and the detail (H01). `members` is detail only.
+// One schema for the list item and the detail (H01). `members`, `default_abbreviation`, and `gender` are detail only.
+// `default_abbreviation`: the text after the first `-` in the lowest member code, null without a `-` (BR24).
+// `gender`: the majority gender of the members; a tie is UNISEX (BR24).
 export const ResponseProdevProjectionSchema = z.object({
   id: z.guid(),
   group_id: z.guid(),
@@ -119,6 +122,8 @@ export const ResponseProdevProjectionSchema = z.object({
   created_at: zDate,
   updated_at: zDate,
   members: z.array(ResponseProdevProjectionMemberSchema).optional(),
+  default_abbreviation: z.string().nullable().optional(),
+  gender: GenderEnumSchema.optional(),
 });
 export type ResponseProdevProjectionDTO = z.infer<typeof ResponseProdevProjectionSchema>;
 

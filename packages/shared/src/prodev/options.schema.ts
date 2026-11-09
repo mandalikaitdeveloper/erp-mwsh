@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ForecastRoleEnumSchema } from "../enums.js";
+import { ForecastRoleEnumSchema, GenderEnumSchema } from "../enums.js";
 import {
   prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug, prodevGroupAbbreviation, prodevListShape, prodevPageFields,
   prodevRole, prodevSalesMonth, prodevSearch,
@@ -91,11 +91,12 @@ export type ParamProdevReferenceGroupDTO = z.infer<typeof ParamProdevReferenceGr
 export const QueryProdevReferenceMemberSchema = z.object({ ...prodevPageFields });
 export type QueryProdevReferenceMemberDTO = z.infer<typeof QueryProdevReferenceMemberSchema>;
 
-// Sales of the last `sales_history_months` closed months, for the step-1 preview (BR1).
+// Sales of the last `sales_history_months` closed months, for the step-1 preview (BR1). `gender` feeds the default gender (BR24).
 export const ResponseProdevReferenceMemberSchema = z.object({
   ...prodevFgRef,
   role: prodevRole,
   status: z.enum(["ACTIVE", "FAVOURITE"]),
+  gender: GenderEnumSchema,
   sales: z.array(prodevSalesMonth).max(12),
 });
 export type ResponseProdevReferenceMemberDTO = z.infer<typeof ResponseProdevReferenceMemberSchema>;

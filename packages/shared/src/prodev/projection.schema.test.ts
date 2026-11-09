@@ -18,7 +18,7 @@ const bomItem = { rm_slug: "rm-a", quantity: 1.5, use_size_calc: false };
 const member = { fg_slug: "aurora-100", reference_fg_slug: "serenity-100", bom: [bomItem] };
 const newMember = { code: "PW110E-AUR", reference_fg_slug: "serenity-100", bom: [bomItem] };
 const newGroup = { mode: "NEW", name: "Aurora", abbreviation: "AUR", gender: "UNISEX" };
-const adoptGroup = { mode: "ADOPT", group_id: GROUP_ID };
+const adoptGroup = { mode: "ADOPT", group_id: GROUP_ID, gender: "UNISEX" };
 const create = {
   group: newGroup,
   reference_group_id: REFERENCE_ID,
@@ -68,6 +68,7 @@ describe("Projection create request", () => {
     for (const abbreviation of [undefined, "", "-AUR", "=AUR"]) expect(ok({ ...create, group: { ...newGroup, abbreviation } })).toBe(false);
     for (const gender of [undefined, "ROBOT"]) expect(ok({ ...create, group: { ...newGroup, gender } })).toBe(false);
     expect(ok({ ...create, group: { mode: "ADOPT" } })).toBe(false);
+    for (const gender of [undefined, "ROBOT"]) expect(ok({ ...create, group: { ...adoptGroup, gender }, members: [member] })).toBe(false);
     expect(ok({ ...create, group: { ...adoptGroup, group_id: "not-a-uuid" } })).toBe(false);
     expect(ok({ ...create, group: { mode: "OTHER", name: "Aurora" } })).toBe(false);
   });
@@ -216,6 +217,17 @@ describe("Projection responses", () => {
     expect(ResponseProdevProjectionSchema.parse(row).members).toBeUndefined();
     expect(ResponseProdevProjectionSchema.parse({ ...row, members: [memberRow] }).members).toHaveLength(1);
     expect(ResponseProdevProjectionSchema.parse(row).created_at).toBeInstanceOf(Date);
+  });
+
+  test("default_abbreviation and gender: optional on a list item, present on the detail (N10)", () => {
+    expect(ResponseProdevProjectionSchema.safeParse(row).success).toBe(true);
+    for (const default_abbreviation of [null, "AUR"]) {
+      const parsed = ResponseProdevProjectionSchema.parse({ ...row, members: [memberRow], default_abbreviation, gender: "WOMEN" });
+      expect(parsed.default_abbreviation).toBe(default_abbreviation);
+      expect(parsed.gender).toBe("WOMEN");
+    }
+    expect(ResponseProdevProjectionSchema.safeParse({ ...row, gender: "ROBOT" }).success).toBe(false);
+    expect(ResponseProdevProjectionSchema.safeParse({ ...row, default_abbreviation: 5 }).success).toBe(false);
   });
 
   test("the detail carries group_adopted and, per member, fg_created", () => {

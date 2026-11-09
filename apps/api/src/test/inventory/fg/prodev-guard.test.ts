@@ -169,11 +169,12 @@ describe("FG guard races (BR19, AB12, N2)", () => {
       const rm = await createRm(`${KEY}-race-${round}`);
       const referenceGroup = await createGroup(`${PRDV} ${KEY} race ref ${round}`);
       const reference = await createFg({ code: fgCode(`${KEY}RACE${round}REF`), name: `${PRDV} ref`, status: "ACTIVE", group_id: referenceGroup.id, role: "SINGLE" });
-      const candidate = await createFg({ code: fgCode(`${KEY}RACE${round}`), name: `${PRDV} candidate` });
+      const adoptedGroup = await createGroup(`${PRDV} ${KEY} race ${round}`);
+      const candidate = await createFg({ code: fgCode(`${KEY}RACE${round}`), name: `${PRDV} candidate`, group_id: adoptedGroup.id, role: "SINGLE" });
 
       const [created, changed] = await Promise.allSettled([
         projectionService.create({
-          group_name: `${PRDV} ${KEY} race ${round}`,
+          group: { mode: "ADOPT", group_id: adoptedGroup.id, gender: "UNISEX" },
           reference_group_id: referenceGroup.id,
           launch_month: 6,
           launch_year: 2031,
