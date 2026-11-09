@@ -15,14 +15,25 @@ export function useProdevReferenceGroups(search: string) {
     });
 }
 
+const MEMBERS_PARAMS = { page: 1, take: MEMBERS_TAKE };
+
 /** Step-1 preview: the members of the chosen reference group with their sales. */
 export function useProdevReferenceMembers(groupId: string | undefined) {
-    const params = { page: 1, take: MEMBERS_TAKE };
     return useQuery({
-        queryKey: optionQueries.referenceMembers(groupId ?? "", params).queryKey,
-        queryFn: groupId ? optionQueries.referenceMembers(groupId, params).queryFn : skipToken,
+        queryKey: optionQueries.referenceMembers(groupId ?? "", MEMBERS_PARAMS).queryKey,
+        queryFn: groupId ? optionQueries.referenceMembers(groupId, MEMBERS_PARAMS).queryFn : skipToken,
         staleTime: 30_000,
     });
+}
+
+/** Loads the reference members on demand for the default gender of step 1 (BR24). It shares the preview cache. */
+export function useProdevReferenceMembersLoader() {
+    const queryClient = useQueryClient();
+    return useCallback(
+        async (groupId: string) =>
+            (await queryClient.query({ ...optionQueries.referenceMembers(groupId, MEMBERS_PARAMS), staleTime: 30_000 })).items,
+        [queryClient],
+    );
 }
 
 interface FgOptionRowsInput {

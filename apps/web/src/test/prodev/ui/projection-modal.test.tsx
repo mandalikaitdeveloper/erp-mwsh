@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ComponentProps } from "react";
@@ -15,6 +15,7 @@ Element.prototype.scrollIntoView ??= () => {};
 const GROUP = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
 const PROJECTION_ID = "1c0f5b63-2a1d-4b7f-9c8f-3a6e4d2b0f21";
 const ADOPT = "5c2f7a10-3d4e-4b6f-9a1c-7e8d9f0a1b2c";
+const OTHER_GROUP = "7d3a9b21-4c5e-4f60-8b1d-9e0f1a2b3c4d";
 
 const sales = Array.from({ length: 6 }, (_, i) => ({ year: 2026, month: i + 1, qty: 10 }));
 
@@ -36,12 +37,16 @@ const fixtures = vi.hoisted(() => {
         is_extra: false,
     });
     return {
-        referenceGroups: [{ id: "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10", name: "SERENITY", member_count: 4 }],
+        referenceGroups: [
+            { id: "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10", name: "SERENITY", member_count: 4 },
+            { id: "7d3a9b21-4c5e-4f60-8b1d-9e0f1a2b3c4d", name: "AQUA", member_count: 4 },
+        ],
+        // Most members are WOMEN, so the default gender is "Wanita" (BR24).
         referenceMembers: [
-            { fg_slug: "ref-100", fg_code: "R100", fg_name: "SERENITY 100", role: "MAIN_BOTTLE", status: "ACTIVE" },
-            { fg_slug: "ref-2", fg_code: "R2", fg_name: "SERENITY 2", role: "VIAL", status: "ACTIVE" },
-            { fg_slug: "ref-atomizer", fg_code: "RA", fg_name: "SERENITY ATOMIZER", role: "ATOMIZER", status: "FAVOURITE" },
-            { fg_slug: "ref-30", fg_code: "R30", fg_name: "SERENITY 30", role: "SINGLE", status: "ACTIVE" },
+            { fg_slug: "ref-100", fg_code: "R100", fg_name: "SERENITY 100", role: "MAIN_BOTTLE", status: "ACTIVE", gender: "WOMEN" },
+            { fg_slug: "ref-2", fg_code: "R2", fg_name: "SERENITY 2", role: "VIAL", status: "ACTIVE", gender: "WOMEN" },
+            { fg_slug: "ref-atomizer", fg_code: "RA", fg_name: "SERENITY ATOMIZER", role: "ATOMIZER", status: "FAVOURITE", gender: "MEN" },
+            { fg_slug: "ref-30", fg_code: "R30", fg_name: "SERENITY 30", role: "SINGLE", status: "ACTIVE", gender: "UNISEX" },
         ],
         rmOptions: [
             { slug: "rm-a", name: "Botol 100", barcode: null, unit: "pcs" },
@@ -65,6 +70,7 @@ const fixtures = vi.hoisted(() => {
         update: vi.fn(),
         loadRows: vi.fn(),
         loadBom: vi.fn(),
+        loadReferenceMembers: vi.fn(),
         detail: { projection: undefined as unknown, isError: false, refetch: vi.fn() },
         bom: { data: undefined as unknown, isError: false, refetch: vi.fn() },
     };
@@ -89,6 +95,7 @@ vi.mock("@/features/prodev/use.option", () => ({
     }),
     useProdevAdoptableGroups: () => ({ data: { items: fixtures.adoptableGroups }, isLoading: false, isError: false, refetch: vi.fn() }),
     useProdevRmOptions: () => ({ data: { items: fixtures.rmOptions }, isLoading: false }),
+    useProdevReferenceMembersLoader: () => fixtures.loadReferenceMembers,
     useProdevFgOptionRowsLoader: () => fixtures.loadRows,
     useProdevReferenceBomLoader: () => fixtures.loadBom,
 }));
@@ -182,6 +189,8 @@ function savedProjection(overrides: Partial<ResponseProdevProjectionDTO> = {}): 
         updated_by: null,
         created_at: new Date("2026-11-01T03:00:00Z"),
         updated_at: new Date("2026-11-02T03:00:00Z"),
+        default_abbreviation: "AURORA",
+        gender: "MEN",
         members: [
             { fg_slug: "aurora-100", fg_code: "PP100E-AURORA", fg_name: "AURORA 100", role: "MAIN_BOTTLE", reference_fg_slug: "ref-100", reference_fg_code: "R100", reference_fg_name: "SERENITY 100", fg_created: true },
         ],
@@ -200,6 +209,24 @@ const savedBom: ResponseProdevBomDTO = {
     ],
 };
 
+/** An adopted group whose lowest code has no `-`, so the detail has no default abbreviation (BR24). */
+function adoptedProjection(): ResponseProdevProjectionDTO {
+    return savedProjection({
+        group_id: ADOPT,
+        group_name: "MAGNETISM",
+        group_adopted: true,
+        default_abbreviation: null,
+        gender: "WOMEN",
+        members: [
+            { fg_slug: "pu120e", fg_code: "PU120E", fg_name: "MAGNETISM", role: "MAIN_BOTTLE", reference_fg_slug: "ref-100", reference_fg_code: "R100", reference_fg_name: "SERENITY 100", fg_created: false },
+        ],
+    });
+}
+
+const adoptedBom: ResponseProdevBomDTO = {
+    members: [{ fg_slug: "pu120e", fg_code: "PU120E", fg_name: "MAGNETISM", items: savedBom.members[0]?.items ?? [] }],
+};
+
 function openEdit(step = 2, projection = savedProjection(), bom = savedBom) {
     fixtures.detail.projection = projection;
     fixtures.bom.data = bom;
@@ -214,6 +241,7 @@ beforeEach(() => {
     fixtures.bom.isError = false;
     fixtures.adoptableGroups = [{ id: ADOPT, name: "MAGNETISM", member_count: 3, default_abbreviation: "MAG" }];
     fixtures.loadRows.mockResolvedValue(fixtures.fgRows);
+    fixtures.loadReferenceMembers.mockResolvedValue(fixtures.referenceMembers.map((member) => ({ ...member, sales })));
     fixtures.loadBom.mockImplementation(async (slug: string) => ({
         fg_slug: slug,
         fg_code: null,
@@ -268,6 +296,49 @@ describe("projection modal, step 1 (BR1, BR25)", () => {
         expect(await screen.findByText("Grup MAGNETISM sudah dipakai Proyeksi lain")).toBeDefined();
         expect(currentStepText()).toContain("Grup & Referensi");
         expect(fixtures.loadRows.mock.calls).toEqual([[{ referenceGroupId: GROUP, abbreviation: "MAG", adoptGroupId: ADOPT }]]);
+    });
+
+    it("asks 'Gender FG baru' in the adoption mode and sends it in the adoption body (BR23)", async () => {
+        fixtures.loadRows.mockResolvedValue(fixtures.adoptRows.slice(0, 2));
+        renderModal();
+        fireEvent.click(screen.getByRole("radio", { name: "Pakai grup New Launching yang sudah ada" }));
+        await pick(/Grup New Launching/, "MAGNETISM · 3 FG");
+        await pick(/Grup referensi/, /SERENITY/);
+        await pick(/Gender FG baru/, "Pria");
+        fireEvent.click(button("Lanjut"));
+        await screen.findByTestId("member-row-0");
+        await goFromStep2ToStep4();
+
+        fireEvent.click(button("Simpan"));
+
+        await waitFor(() => expect(fixtures.create).toHaveBeenCalledTimes(1));
+        expect(fixtures.create.mock.calls[0]?.[0].group).toEqual({ mode: "ADOPT", group_id: ADOPT, gender: "MEN" });
+    });
+
+    it("defaults the gender to the gender of most reference members, in both modes (BR24)", async () => {
+        renderModal();
+
+        await pick(/Grup referensi/, /SERENITY/);
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /Gender/ }).textContent).toContain("Wanita"));
+        expect(fixtures.loadReferenceMembers.mock.calls).toEqual([[GROUP]]);
+
+        fixtures.loadReferenceMembers.mockResolvedValue(fixtures.referenceMembers.map((member) => ({ ...member, gender: "MEN", sales })));
+        fireEvent.click(screen.getByRole("radio", { name: "Pakai grup New Launching yang sudah ada" }));
+        await pick(/Grup referensi/, /AQUA/);
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /Gender FG baru/ }).textContent).toContain("Pria"));
+        expect(fixtures.loadReferenceMembers.mock.calls).toEqual([[GROUP], [OTHER_GROUP]]);
+    });
+
+    it("keeps the gender the user picked when the reference members load (BR24)", async () => {
+        let resolveMembers: (members: unknown[]) => void = () => {};
+        fixtures.loadReferenceMembers.mockReturnValueOnce(new Promise((resolve) => (resolveMembers = resolve)));
+        renderModal();
+
+        await pick(/Grup referensi/, /SERENITY/);
+        await pick(/Gender/, "Pria");
+        await act(async () => resolveMembers(fixtures.referenceMembers.map((member) => ({ ...member, sales }))));
+
+        expect(screen.getByRole("combobox", { name: /Gender/ }).textContent).toContain("Pria");
     });
 
     it("says so when no group can be adopted", () => {
@@ -488,7 +559,7 @@ describe("projection modal, step 3 and save (AC18)", () => {
         expect(fixtures.create.mock.calls).toEqual([
             [
                 {
-                    group: { mode: "NEW", name: "Aurora", abbreviation: "AUR", gender: "UNISEX" },
+                    group: { mode: "NEW", name: "Aurora", abbreviation: "AUR", gender: "WOMEN" },
                     reference_group_id: GROUP,
                     launch_month: launch.launch_month,
                     launch_year: launch.launch_year,
@@ -611,7 +682,7 @@ describe("projection modal, edit", () => {
                 {
                     id: PROJECTION_ID,
                     body: {
-                        group: { mode: "NEW", name: "Aurora", abbreviation: "AURORA", gender: "UNISEX" },
+                        group: { mode: "NEW", name: "Aurora", abbreviation: "AURORA", gender: "MEN" },
                         reference_group_id: GROUP,
                         launch_month: 2,
                         launch_year: 2027,
@@ -625,6 +696,49 @@ describe("projection modal, edit", () => {
             ],
         ]);
         expect(fixtures.create).not.toHaveBeenCalled();
+    });
+
+    it("prefills the abbreviation and the gender of step 1 from the detail (FS09)", async () => {
+        openEdit(0);
+
+        expect(((await screen.findByLabelText(/Singkatan kode/)) as HTMLInputElement).value).toBe("AURORA");
+        expect(screen.getByRole("combobox", { name: /Gender/ }).textContent).toContain("Pria");
+        expect(fixtures.loadReferenceMembers).not.toHaveBeenCalled();
+    });
+
+    it("saves an adoption whose detail has no abbreviation, with the detail gender and no abbreviation (FS09)", async () => {
+        const { onOpenChange } = openEdit(3, adoptedProjection(), adoptedBom);
+        await screen.findByText(/^Rencana:/);
+
+        fireEvent.click(button("Simpan"));
+
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(fixtures.update.mock.calls[0]?.[0].body.group).toEqual({ mode: "ADOPT", group_id: ADOPT, gender: "WOMEN" });
+    });
+
+    it("needs the abbreviation when an adoption edit without one adds a new FG (FS09)", async () => {
+        openEdit(1, adoptedProjection(), adoptedBom);
+        await screen.findByTestId("member-row-0");
+        await addNewFg("R30-EXTRA", /SERENITY 30/);
+        await goFromStep2ToStep4();
+
+        fireEvent.click(button("Simpan"));
+
+        expect(await screen.findByText("CODE wajib diisi")).toBeDefined();
+        expect(currentStepText()).toContain("Grup & Referensi");
+        expect(fixtures.update).not.toHaveBeenCalled();
+    });
+
+    it("asks the abbreviation before an adoption edit without one loads new FG rows (FS09)", async () => {
+        openEdit(0, adoptedProjection(), adoptedBom);
+        await screen.findByLabelText(/Singkatan kode/);
+        await pick(/Grup referensi/, /AQUA/);
+
+        fireEvent.click(button("Lanjut"));
+
+        expect(await screen.findByText("Singkatan kode wajib diisi untuk FG baru")).toBeDefined();
+        expect(fixtures.loadRows).not.toHaveBeenCalled();
+        expect(screen.queryByText("Muat ulang baris FG?")).toBeNull();
     });
 
     it("shows a loading state, then an error with a retry", async () => {

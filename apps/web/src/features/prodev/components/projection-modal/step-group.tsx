@@ -9,8 +9,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatNumber } from "@/lib/utils";
 import { FORECAST_ROLE_LABEL, GENDER } from "@erp/shared";
 import { PRODEV_GENDER_LABELS } from "../../prodev.labels";
-import type { ProjectionFormValues } from "../../projection-form.schema";
-import { useProdevAdoptableGroups, useProdevReferenceGroups, useProdevReferenceMembers } from "../../use.option";
+import { defaultGender, type ProjectionFormValues } from "../../projection-form.schema";
+import {
+    useProdevAdoptableGroups,
+    useProdevReferenceGroups,
+    useProdevReferenceMembers,
+    useProdevReferenceMembersLoader,
+} from "../../use.option";
 
 const DIRTY = { shouldDirty: true } as const;
 
@@ -160,9 +165,10 @@ function AdoptGroupFields({ disabled }: { disabled: boolean }) {
 
 /** Step 1: the group mode, the group fields, the reference group, and a read-only preview of its members (BR1, BR25). */
 export function StepGroup({ referenceGroupName, onReferenceGroupName, editing }: Props) {
-    const { control, formState } = useFormContext<ProjectionFormValues>();
+    const { control, formState, getValues, setValue } = useFormContext<ProjectionFormValues>();
     const [search, setSearch] = useState("");
     const { data, isLoading } = useProdevReferenceGroups(search);
+    const loadReferenceMembers = useProdevReferenceMembersLoader();
     const mode = useWatch({ control, name: "group_mode" });
     const groupId = useWatch({ control, name: "reference_group_id" });
 
@@ -176,6 +182,17 @@ export function StepGroup({ referenceGroupName, onReferenceGroupName, editing }:
         groupId && referenceGroupName && !fetched.some((option) => option.value === groupId)
             ? [{ value: groupId, label: referenceGroupName }, ...fetched]
             : fetched;
+
+    // The gender of most reference members, until the user picks one (BR24). A later pick or group wins.
+    const applyDefaultGender = async (id: string) => {
+        try {
+            const members = await loadReferenceMembers(id);
+            if (getValues("gender_picked") || getValues("reference_group_id") !== id) return;
+            setValue("gender", defaultGender(members.map((member) => member.gender)), { ...DIRTY, shouldValidate: true });
+        } catch {
+            // The preview shows the load error with a retry; the gender keeps its value.
+        }
+    };
 
     return (
         <div className="flex flex-col gap-4">
@@ -203,17 +220,16 @@ export function StepGroup({ referenceGroupName, onReferenceGroupName, editing }:
                     required
                     error={formState.errors.abbreviation}
                 />
-                {/* An adoption body has no gender (contract `46f0fcbd`), so the select shows only for a new group. */}
-                {mode === "NEW" && (
-                    <SelectForm
-                        name="gender"
-                        control={control}
-                        label="Gender"
-                        options={GENDER_OPTIONS}
-                        required
-                        error={formState.errors.gender}
-                    />
-                )}
+                <SelectForm
+                    name="gender"
+                    control={control}
+                    label={mode === "NEW" ? "Gender" : "Gender FG baru"}
+                    placeholder="Pilih gender"
+                    options={GENDER_OPTIONS}
+                    required
+                    error={formState.errors.gender}
+                    onValueChange={() => setValue("gender_picked", true, DIRTY)}
+                />
             </div>
             <SelectForm
                 name="reference_group_id"
@@ -229,6 +245,7 @@ export function StepGroup({ referenceGroupName, onReferenceGroupName, editing }:
                 onValueChange={(id) => {
                     const picked = options.find((option) => String(option.value) === id);
                     if (picked) onReferenceGroupName(picked.label);
+                    void applyDefaultGender(id);
                 }}
             />
             {groupId && (

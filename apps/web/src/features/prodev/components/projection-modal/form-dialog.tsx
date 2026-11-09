@@ -110,6 +110,11 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
 
     const goNext = async () => {
         if (step === FIRST_STEP && rowsKey(values) !== loadedKey) {
+            // `fg-options` suggests new FG codes from the abbreviation; an adoption edit may have none (FS09).
+            if (values.abbreviation.trim() === "") {
+                form.setError("abbreviation", { type: "required", message: "Singkatan kode wajib diisi untuk FG baru" });
+                return;
+            }
             // New rows replace the BOM of the old rows, so a BOM with lines asks first (BR15).
             if (values.members.some((member) => member.bom.length > 0)) reloadConfirm.current?.open();
             else await reloadRows();

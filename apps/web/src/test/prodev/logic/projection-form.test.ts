@@ -76,6 +76,7 @@ function values(overrides: Partial<ProjectionFormValues> = {}): ProjectionFormVa
         group_name: "Magnetism Baru",
         abbreviation: "MAG",
         gender: "UNISEX",
+        gender_picked: false,
         adopt_group_id: "",
         adopt_group_name: "",
         reference_group_id: REF_GROUP,
@@ -100,6 +101,7 @@ describe("emptyProjectionFormValues", () => {
             group_name: "",
             abbreviation: "",
             gender: "UNISEX",
+            gender_picked: false,
             adopt_group_id: "",
             adopt_group_name: "",
             reference_group_id: "",
@@ -255,6 +257,28 @@ describe("ProjectionFormSchema", () => {
         expect(messagesAt(values({ launch_month: 0 }), "launch_month")).toEqual(["Bulan launching 1-12"]);
     });
 
+    it("lets an adoption without a new FG keep the abbreviation empty, and needs it for a new FG (FS09)", () => {
+        const adoption = (members: ProjectionFormMember[]) =>
+            values({ group_mode: "ADOPT", group_name: "", adopt_group_id: ADOPT_GROUP, abbreviation: "", members });
+
+        expect(messagesAt(adoption([adoptedRow(), newRow({ fg_slug: "pw110e-mag" })]), "abbreviation")).toEqual([]);
+        expect(messagesAt(adoption([adoptedRow(), newRow({ included: false })]), "abbreviation")).toEqual([]);
+        expect(messagesAt(adoption([adoptedRow(), newRow()]), "abbreviation")).toEqual(["CODE wajib diisi"]);
+        // No rows yet: `fg-options` suggests the codes from the abbreviation.
+        expect(messagesAt(adoption([]), "abbreviation")).toEqual(["CODE wajib diisi"]);
+        // A new group sends the abbreviation in the body (contract `f9fa918b`).
+        expect(messagesAt(values({ abbreviation: "", members: [newRow({ fg_slug: "pw110e-mag" })] }), "abbreviation")).toEqual([
+            "CODE wajib diisi",
+        ]);
+        // A typed abbreviation still follows the FG code rule.
+        expect(messagesAt({ ...adoption([adoptedRow()]), abbreviation: "-X" }, "abbreviation")).toHaveLength(1);
+    });
+
+    it("needs a picked gender", () => {
+        expect(messagesAt(values({ gender: "" }), "gender")).toEqual(["Pilih gender"]);
+        expect(messagesAt(values({ gender: "WOMEN" }), "gender")).toEqual([]);
+    });
+
     it("needs the adopted group in adoption mode, and no group name", () => {
         expect(messagesAt(values({ group_mode: "ADOPT", group_name: "" }), "adopt_group_id")).toEqual(["Grup tidak valid"]);
         expect(messagesAt(values({ group_mode: "ADOPT", group_name: "", adopt_group_id: ADOPT_GROUP }), "group_name")).toEqual([]);
@@ -383,10 +407,12 @@ describe("toProjectionRequest", () => {
         expect(RequestProdevProjectionSchema.safeParse(body).success).toBe(true);
     });
 
-    it("sends only the group id for an adoption", () => {
-        const body = toProjectionRequest(values({ group_mode: "ADOPT", adopt_group_id: ADOPT_GROUP, members: [adoptedRow()] }));
+    it("sends the group id and the step-1 gender for an adoption (BR23)", () => {
+        const body = toProjectionRequest(
+            values({ group_mode: "ADOPT", adopt_group_id: ADOPT_GROUP, abbreviation: "", gender: "MEN", members: [adoptedRow()] }),
+        );
 
-        expect(body.group).toEqual({ mode: "ADOPT", group_id: ADOPT_GROUP });
+        expect(body.group).toEqual({ mode: "ADOPT", group_id: ADOPT_GROUP, gender: "MEN" });
         expect(RequestProdevProjectionSchema.safeParse(body).success).toBe(true);
     });
 
@@ -463,6 +489,8 @@ describe("projectionToFormValues (edit)", () => {
                 fg_created: true,
             },
         ],
+        default_abbreviation: "MAGX",
+        gender: "WOMEN",
     } as ResponseProdevProjectionDTO;
     const bom: ResponseProdevBomDTO = {
         members: [
@@ -478,12 +506,7 @@ describe("projectionToFormValues (edit)", () => {
     it("fills an adoption with the group, the saved members by kind, and their saved BOM", () => {
         const result = projectionToFormValues(projection, bom);
 
-        expect([result.group_mode, result.adopt_group_id, result.adopt_group_name, result.abbreviation]).toEqual([
-            "ADOPT",
-            ADOPT_GROUP,
-            "MAGNETISM",
-            "MAG",
-        ]);
+        expect([result.group_mode, result.adopt_group_id, result.adopt_group_name]).toEqual(["ADOPT", ADOPT_GROUP, "MAGNETISM"]);
         expect(result.members.map((m) => [m.kind, m.fg_slug, m.fg_code, m.included, m.bom.length])).toEqual([
             ["ADOPTED", "pu120e-mag", "PU120E-MAG", true, 1],
             ["NEW_FG", "v2e-mag", "V2E-MAG", true, 0],
@@ -492,10 +515,22 @@ describe("projectionToFormValues (edit)", () => {
         expect(ProjectionFormSchema.safeParse({ ...result, members: result.members.slice(0, 1) }).success).toBe(true);
     });
 
-    it("fills a new group with its name and the abbreviation of its lowest code", () => {
+    it("fills a new group with its name", () => {
         const result = projectionToFormValues({ ...projection, group_adopted: false }, bom);
 
-        expect([result.group_mode, result.group_name, result.adopt_group_id, result.abbreviation]).toEqual(["NEW", "MAGNETISM", "", "MAG"]);
+        expect([result.group_mode, result.group_name, result.adopt_group_id]).toEqual(["NEW", "MAGNETISM", ""]);
+    });
+
+    it("takes the abbreviation and the gender from the detail, and keeps the gender as picked (FS09)", () => {
+        const result = projectionToFormValues(projection, bom);
+
+        expect([result.abbreviation, result.gender, result.gender_picked]).toEqual(["MAGX", "WOMEN", true]);
+    });
+
+    it("leaves the abbreviation empty when the detail has none, and the gender empty when it is missing (FS09)", () => {
+        const result = projectionToFormValues({ ...projection, default_abbreviation: null, gender: undefined }, bom);
+
+        expect([result.abbreviation, result.gender, result.gender_picked]).toEqual(["", "", false]);
     });
 
     it("gives an empty member list when the detail has no members", () => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Path } from "react-hook-form";
-import { ForecastRoleEnumSchema, type ForecastRoleDTO, type GenderEnumDTO } from "@erp/shared";
+import { ForecastRoleEnumSchema, GenderEnumSchema, type ForecastRoleDTO, type GenderEnumDTO } from "@erp/shared";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import type { ResponseProdevFgOptionRowDTO } from "@erp/shared/prodev/options.schema";
 import {
@@ -76,8 +76,12 @@ export const ProjectionFormSchema = z
     .object({
         group_mode: z.enum(["NEW", "ADOPT"]),
         group_name: z.string(),
-        abbreviation: NewGroupSchema.shape.abbreviation,
-        gender: NewGroupSchema.shape.gender,
+        /** Checked in `superRefine`: an adoption edit without a new FG may keep it empty (FS09). */
+        abbreviation: z.string(),
+        /** "" until the user picks one, when an edit has no saved gender (FS09). */
+        gender: z.union([GenderEnumSchema, z.literal("")]),
+        /** The user picked the gender, or the edit keeps the saved one: the reference default stops (BR24). */
+        gender_picked: z.boolean(),
         adopt_group_id: z.string(),
         /** Name of the adopted group, for the select label and "Baru · <nama grup>". */
         adopt_group_name: z.string(),
@@ -96,7 +100,18 @@ export const ProjectionFormSchema = z
             ctx.addIssue({ code: "custom", path: [group.field], message: issue.message });
         }
 
+        if (value.gender === "") ctx.addIssue({ code: "custom", path: ["gender"], message: "Pilih gender" });
+
         const taking = value.members.map((member, index) => ({ member, index })).filter(({ member }) => isTakingPart(member));
+
+        // A new group sends the abbreviation; `fg-options` and a new FG code need it (BR24). Else it may stay empty.
+        const needsAbbreviation =
+            value.group_mode === "NEW" || value.members.length === 0 || taking.some(({ member }) => isUnsavedNewFg(member));
+        if (needsAbbreviation || value.abbreviation !== "") {
+            for (const issue of NewGroupSchema.shape.abbreviation.safeParse(value.abbreviation).error?.issues ?? []) {
+                ctx.addIssue({ code: "custom", path: ["abbreviation"], message: issue.message });
+            }
+        }
 
         if (taking.length === 0) {
             ctx.addIssue({ code: "custom", path: ["members"], message: "Minimal 1 FG ikut" });
@@ -168,16 +183,9 @@ export function defaultGender(genders: readonly GenderEnumDTO[]): GenderEnumDTO 
     return first && (!second || second[1] < first[1]) ? first[0] : "UNISEX";
 }
 
-/** The text after the first `-` of the lowest code; "" when that code has no `-` (the server rule for an adopted group). */
-function abbreviationOfLowestCode(codes: readonly (string | null)[]): string {
-    const [lowest] = codes.filter((code): code is string => !!code).sort();
-    const dash = lowest?.indexOf("-") ?? -1;
-    return lowest && dash >= 0 ? lowest.slice(dash + 1) : "";
-}
-
 /* ─── Step of a field ──────────────────────────────────────────────────────── */
 
-const STEP_ONE_FIELDS = new Set(["group_mode", "group_name", "abbreviation", "gender", "adopt_group_id", "adopt_group_name", "reference_group_id"]);
+const STEP_ONE_FIELDS = new Set(["group_mode", "group_name", "abbreviation", "gender", "gender_picked", "adopt_group_id", "adopt_group_name", "reference_group_id"]);
 
 const splitPath = (path: string | ReadonlyArray<PropertyKey>): string[] =>
     (typeof path === "string" ? path.split(".") : path.map(String)).filter((part) => part !== "");
@@ -220,11 +228,13 @@ export function includedMemberIndexes(values: ProjectionFormValues): number[] {
 
 /** Form values → create body. Call after `ProjectionFormSchema` accepted the values. */
 export function toProjectionRequest(values: ProjectionFormValues): RequestProdevProjectionDTO {
+    // The schema refuses an empty gender, so the parse never throws after it; it narrows the type without a cast.
+    const gender = GenderEnumSchema.parse(values.gender);
     return {
         group:
             values.group_mode === "ADOPT"
-                ? { mode: "ADOPT", group_id: values.adopt_group_id }
-                : { mode: "NEW", name: values.group_name.trim(), abbreviation: values.abbreviation.trim(), gender: values.gender },
+                ? { mode: "ADOPT", group_id: values.adopt_group_id, gender }
+                : { mode: "NEW", name: values.group_name.trim(), abbreviation: values.abbreviation.trim(), gender },
         reference_group_id: values.reference_group_id,
         launch_month: values.launch_month,
         launch_year: values.launch_year,
@@ -286,6 +296,7 @@ export function emptyProjectionFormValues(now: Date = new Date()): ProjectionFor
         group_name: "",
         abbreviation: "",
         gender: "UNISEX",
+        gender_picked: false,
         adopt_group_id: "",
         adopt_group_name: "",
         reference_group_id: "",
@@ -353,8 +364,8 @@ export function newFgMember(code: string, reference: ReferenceFgChoice): Project
 export const memberKey = (member: ProjectionFormMember): string => member.fg_slug || `new:${member.fg_code ?? ""}`;
 
 /**
- * Edit: the saved group and members with their saved BOM. The detail has no gender and no abbreviation:
- * the abbreviation comes from the lowest member code, the gender starts at `UNISEX`.
+ * Edit: the saved group and members with their saved BOM. The abbreviation and the gender come from the
+ * detail (BR24); a missing value stays empty, so the request never holds a value the user did not see (FS09).
  */
 export function projectionToFormValues(
     projection: ResponseProdevProjectionDTO,
@@ -365,8 +376,9 @@ export function projectionToFormValues(
     return {
         group_mode: projection.group_adopted ? "ADOPT" : "NEW",
         group_name: projection.group_name,
-        abbreviation: abbreviationOfLowestCode(members.map((member) => member.fg_code)),
-        gender: "UNISEX",
+        abbreviation: projection.default_abbreviation ?? "",
+        gender: projection.gender ?? "",
+        gender_picked: projection.gender !== undefined,
         adopt_group_id: projection.group_adopted ? projection.group_id : "",
         adopt_group_name: projection.group_name,
         reference_group_id: projection.reference_group_id,

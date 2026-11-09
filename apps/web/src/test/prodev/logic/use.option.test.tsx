@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ResponseProdevReferenceMemberDTO } from "@erp/shared/prodev/options.schema";
 
 vi.mock("@/features/prodev/option.service", () => ({
     fgOptions: vi.fn(),
@@ -20,6 +21,7 @@ import {
     useProdevReferenceBomLoader,
     useProdevReferenceGroups,
     useProdevReferenceMembers,
+    useProdevReferenceMembersLoader,
     useProdevRmOptions,
 } from "@/features/prodev/use.option";
 
@@ -62,6 +64,19 @@ describe("prodev option hooks", () => {
         renderHook(() => useProdevReferenceMembers(GROUP), { wrapper });
 
         await waitFor(() => expect(service.referenceMembers).toHaveBeenCalledTimes(1));
+        expect(service.referenceMembers.mock.calls).toEqual([[GROUP, { page: 1, take: 100 }]]);
+    });
+
+    it("loads the reference members on demand for the default gender, from the preview cache (BR24)", async () => {
+        const member: ResponseProdevReferenceMemberDTO = { fg_slug: "ref-1", fg_code: "R1", fg_name: "R", role: "VIAL", status: "ACTIVE", gender: "WOMEN", sales: [] };
+        service.referenceMembers.mockResolvedValue({ ...PAGE, items: [member], query: { page: 1, take: 100 } });
+        const { wrapper } = makeWrapper();
+        const preview = renderHook(() => useProdevReferenceMembers(GROUP), { wrapper });
+        await waitFor(() => expect(preview.result.current.isSuccess).toBe(true));
+        const { result } = renderHook(() => useProdevReferenceMembersLoader(), { wrapper });
+
+        await expect(result.current(GROUP)).resolves.toEqual([member]);
+
         expect(service.referenceMembers.mock.calls).toEqual([[GROUP, { page: 1, take: 100 }]]);
     });
 
