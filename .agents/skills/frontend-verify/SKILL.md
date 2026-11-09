@@ -126,6 +126,7 @@ Steps 0, 4, and 8 may be skipped only when clearly irrelevant. State the reason 
 | typecheck: cannot find `./routeTree.gen` | Route tree not generated | Run `bun run --cwd apps/web build` or `dev` once; commit the file (step 5) |
 | test: `No "x" export is defined on the mock` | `vi.mock` factory misses an export | Add the export to the factory (`frontend-testing`) |
 | test: query error after a long wait | Test `QueryClient` with retries | `retry: false` in the test client (`frontend-testing`) |
+| API build `externref` error, or Vitest fails on a Zod import | Bun does not override a Node shebang; the child runs under a wrong runtime | Run the tool under a Node version from its `engines`. Do not add `--bun` without a check (L079) |
 | test:ui: element not found | Assertion did not wait | `await waitFor(...)` or `findBy*` |
 | build: nitro error | `nitro` is a pinned nightly | Check the pinned version in `apps/web/package.json`; update it on purpose only |
 | build: stale output after an env change | Turbo cache misses a gitignored env file | List the env file as a Turbo task input and its vars as `env` in `turbo.json` (L028) |
