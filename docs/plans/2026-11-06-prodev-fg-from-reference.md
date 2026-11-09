@@ -158,3 +158,10 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | launch | T7–T10 | claude:opus (2.1.311, `--max-budget-usd 25`) | 92edca04 → f669bcf1 | `claude -p`, spec `fe-2.spec` | checkpoint | T7 `4e6b62ac`, T8 `5de3c5af`, T9 `98e7f080`, T10 `2946f088`; web gate green, 2337 logic, 104 UI, 0 grep hits; 1 medium (FS09); `/tmp/prodev-fg-from-reference/run/fe-2.out` |
 | verify | be, fe | claude-code:claude-opus-5-5 | df2f213a, 2946f088 | be `test src/test/prodev/options src/test/lib/fg-slug.test.ts`; fe `test:ui projection-modal.test.tsx` | 0 | 43 pass; 34 pass |
 | disposition | be, fe | user + claude-code:claude-opus-5-5 | – | SEC-01 sink fix; G1–G3 contract; SEC-02..05 accepted | – | N10 |
+| execute | contract N10 | claude:sonnet | f51c7e50 → 7b672652 | spec `be-2a` | 0 | G1–G3 contract; shared 84 pass, gate 1138 pass, parity 0; api tsc 10 errors (fixed in be-2b) |
+| cherry-pick | contract N10 → fe | claude-code:claude-opus-5-5 | 7b672652 → f9fa918b (fe) | `git cherry-pick` | 0 | fe branch carries G1–G3 |
+| execute | be continuation | claude:sonnet | 7b672652 → b25dea20 | spec `be-2b` | succeeded | SEC-01 `2cfb9749` (11 pass), G1–G3 `9e9c9cb1`, re-review `b25dea20` Status PASS; api gate green; 821 pass; check:security PASS |
+| verify | be continuation | claude-code:claude-opus-5-5 | b25dea20 | `test src/test/inventory/fg/sheet/sheet.utils.test.ts` | 0 | 11 pass |
+| incident | fe continuation, be CODE r1 | – | – | machine restart (2026-11-09): `/tmp` cleared; fe-3 stopped with 8 files uncommitted; be CODE r1 lost before a reply | – | L094 |
+| relaunch | fe continuation | claude:opus | f9fa918b → … | spec `fe-3b` (resume note) | running | `/tmp/prodev-fg-from-reference/run/fe-3b.out` |
+| review-CODE-be-r1 | be | codex:gpt-6-luna (high) | b25dea20 | `codex exec -s read-only`, slices A (20 files) and B (13 files) | running | – |

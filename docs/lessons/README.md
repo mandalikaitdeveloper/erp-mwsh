@@ -121,3 +121,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L091 | 2026-11-06 | database | In a worktree, migrate the .env.test database with env DATABASE_URL; test:setup always targets flamboyan_test. | test:setup, worktree, test database, migrate deploy, DATABASE_URL, flamboyan_test | active |
 | L092 | 2026-11-06 | tooling | Probe a Codex worker commit in a linked worktree; workspace-write keeps .git read-only even with --add-dir. | codex, sandbox, workspace-write, git, commit, index.lock, worktree, add-dir | active |
 | L093 | 2026-11-06 | review | Propose claude:opus for the fe executor; a gpt-6-luna worker stopped itself in T7 without a commit. | luna, codex, executor, worker, fe, stopped, roster, failed | active |
+| L094 | 2026-11-09 | process | Copy each worker report summary into the plan ledger at once; /tmp scratch does not survive a restart. | tmp, restart, reboot, scratch, report, ledger, worker, pipeline | active |
