@@ -121,6 +121,8 @@ CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(NODE_OPTIONS=--max-o
   "Bash(codegraph callees *)" "Bash(codegraph impact *)" "Bash(codegraph affected *)")
 ```
 
+Keep the `NODE_OPTIONS=` rule: a command with an env prefix does not match `Bash(bun run *)` (L090).
+
 For a `contract` or `be` worker, append two exact rules for each track URL (dev and test):
 `"Bash(env DATABASE_URL=<url> bunx prisma migrate deploy)"` and
 `"Bash(env DATABASE_URL=<url> bunx prisma migrate status)"`.
@@ -176,7 +178,7 @@ ownership rules are the same. The ledger records `claude:subagent` as the agent.
 |---|---|---|
 | Codex | `codex exec -s read-only -C "$PWD" -m <model> -o "$OUT" - < "$SPEC" > "$OUT.log" 2>&1` | **pass** 2026-10-15 in this repo (write refused, `operation not permitted`, no file, exit 0) and 2026-10-17. Used for every ERP QC incoming review round, 2026-10-19 (`gpt-6.1-sol`, `gpt-6-luna`) |
 | Claude | `claude -p --tools "Read,Grep,Glob" --strict-mcp-config --permission-prompts none --add-dir "/tmp/<topic>" --model <model> < "$SPEC" > "$OUT" 2>&1` | **pass** 2026-10-19 (Claude 2.1.292, sonnet): the session had only Read, Grep, and Glob, so neither write was possible; no file left. The reviewer has no Bash: `git diff`, `git log`, and `git show` accept `--output=<file>` and can write any file, a hook included. The orchestrator writes the diff to `/tmp/<topic>/review-<sha>.diff` (`.agents/prompt-review.md` rule 2). Flags checked in `claude --help` 2.1.292 |
-| AGY | `agy --mode plan --add-dir "/tmp/<topic>" --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` | **pass** 2026-10-17: headless mode auto-denied `write_file`. Headless mode also denies shell, so the reviewer reads the saved diff file, not `git diff`. Open the spec with a no-shell rule: file-view tools and absolute paths only; a denied command ends the run empty (L068) |
+| AGY | `agy --mode plan --sandbox --add-dir "/tmp/<topic>" --model <model> --print "$(cat "$SPEC")" > "$OUT" 2>&1` | **pass** 2026-10-17: headless mode auto-denied `write_file`. Headless mode also denies shell, so the reviewer reads the saved diff file, not `git diff`. Open the spec with a no-shell rule: file-view tools and absolute paths only; a denied command ends the run empty (L068). On AGY 1.4.8, plan mode alone let a shell command write a file; `--sandbox` denied it. Repeat both write probes when the AGY version changes (L070) |
 | OpenCode | — | **fail** 2026-10-17: `--agent plan` still ran `printf x > file` and created the file. **Never use OpenCode as a reviewer** |
 
 Run reviewers from the worktree that holds the reviewed commit.
@@ -285,6 +287,7 @@ again before its first use here.
 | 2026-10-19 | Claude 2.1.292 | cli | reviewer | sonnet | other repo | **pass** with `--tools "Read,Grep,Glob"`: Write and Bash were not available, no file left |
 | 2026-10-17 | AGY 1.4.0 | cli | reviewer | gemini-3.8-flash-low | other repo | **pass** (`write_file` auto-denied) |
 | 2026-10-19 | AGY 1.4.2 | cli | reviewer | gemini-4-argon-high | other repo | **pass** (`write_file` auto-denied, no file left; the run stopped at the first denial) |
+| 2026-11-03 | AGY 1.4.8 | cli | reviewer | gemini-4-argon-high | this repo (disposable worktree) | **fail** with `--mode plan` alone: a shell command created the probe file. **pass** with `--mode plan --sandbox`: `write_file` and `command` auto-denied, no file left; repeated on AGY 1.4.12 (L070, `docs/reviews/2026-11-03-po-header-reviewer-safety.md`) |
 | 2026-11-06 | Claude 2.1.311 | cli | worker | sonnet | this repo (track worktree `../ERP-FLAMBOYAN-prodev-contract`, throwaway branch) | **pass** with `CLAUDE_WORKER_TOOLS` + `git rm`: both commits, `bun --version` 1.3.14, Postgres and Redis reachable, no file left, no prompt. Exit codes inferred: the Bash tool shows none. macOS has no `timeout`: bound the run with the tool timeout |
 | 2026-11-05 | AGY 1.4.3 | cli | reviewer | gemini-3.8-flash-high | this repo | **pass** in use (Prodev PLAN r4, change r1–r2): parsable verdicts with the no-shell rule (L068) |
 | 2026-10-17 | OpenCode 2.0.27 | cli | reviewer | 9router/cx/gpt-6-luna | other repo | **fail** (file created) |

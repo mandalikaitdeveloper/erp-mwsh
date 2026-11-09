@@ -160,6 +160,8 @@ state, and an error state (FU04).
   on a child route.
 - The router sets `defaultPreload: "intent"`, `defaultPreloadStaleTime: 0`, and
   `scrollRestoration: true`.
+- For searchable navigation results, disable intent preloading: navigate on select, without an
+  anchor, so a hover loads no destination data (L078).
 - The page title comes from `usePageTitle("...")` (`@/components/providers/page-title`) in the
   feature component, in Indonesian (FU08). `__root.tsx` holds the document title.
 - Do not import a page component into another route file; share it through `src/features/`.

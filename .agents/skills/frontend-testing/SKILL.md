@@ -64,6 +64,8 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 
 - The `vi.mock` factory lists every export that the import graph reads. A missing export fails
   the import.
+- After you change the hooks a component calls, grep `apps/web/src/test` for the component and
+  run every hit. A test in another folder can still mock the old hook (L074).
 - Never mock shadcn primitives or `fetch` below `apiFetch`.
 - No casts in fakes outside mock plumbing. If one is needed, write `// reason: ...` (FT01).
 
