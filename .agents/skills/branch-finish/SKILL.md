@@ -117,6 +117,8 @@ Right after a push `pr checks` often prints `no check runs` or `in_progress`. Re
 "CI pending", never as green. The `Ready to merge` level needs a completed `success` for every
 job of `.github/workflows/sop-gate.yml`: `sop-gate`, `SECURITY QUALITY`,
 `backend-integration`, `frontend-ui`, and `backend-migration`.
+When `no check runs` lasts, check the PR for a merge conflict first: GitHub runs no
+`pull_request` workflow for a PR that cannot merge (L095).
 
 The workflow does not use `gh`; the script uses the REST API with the git credential token.
 When the plan's `GitHub tracking` is `yes`, the body ends with `Closes #<issue>` for every
