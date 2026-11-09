@@ -94,6 +94,13 @@ const forecastRmOpenPoMonthSchema = z.object({
   quantity: z.number().nonnegative(),
 });
 
+const forecastRmWorkOrderPoGapSchema = z.object({
+  month: z.number().int().min(1).max(12),
+  year: z.number().int().min(2000).max(2100),
+  work_order_quantity: z.number().finite().nonnegative(),
+  po_quantity: z.number().finite().nonnegative(),
+});
+
 export const ResponseForecastRmWorkOrderSchema = z.object({
   status: z.enum(["DRAFT", "APPROVED"]),
   quantity: z.number().min(0),
@@ -136,6 +143,8 @@ export const ResponseForecastRmSchema = z.object({
   open_po_quantity: z.number().nonnegative(),
   // Sparse: hanya bulan dengan quantity > 0, dibatasi 24 bulan historis + 12 horizon.
   open_po_monthly: z.array(forecastRmOpenPoMonthSchema).max(36),
+  // Additive, sparse: only months where the approved Work Order quantity differs from the PO quantity.
+  work_order_po_gaps: z.array(forecastRmWorkOrderPoGapSchema).max(36).optional(),
   available_stock: z.number(),
   recommendation_quantity: z.number().nonnegative(),
   total_need_horizon: z.number().int().min(1).max(12).nullable(),

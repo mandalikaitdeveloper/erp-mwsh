@@ -66,9 +66,6 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     value.items.forEach((item, index) => {
         if (seenRmSlugs.has(item.rm_slug)) ctx.addIssue({ code: "custom", path: ["items", index, "rm_slug"], message: "Raw Material tidak boleh duplikat dalam satu PO" });
         seenRmSlugs.add(item.rm_slug);
-        const ordered = Number(item.ordered_qty);
-        const allocated = item.allocations.reduce((sum, allocation) => sum + Number(allocation.allocated_qty), 0);
-        if (completeNumericText.test(item.ordered_qty) && ordered < allocated) ctx.addIssue({ code: "custom", path: ["items", index, "ordered_qty"], message: "Qty Pesan tidak boleh lebih kecil dari total alokasi Work Order" });
         // A WO quantity difference needs only `manual_reason` (BR6, server gate); `override_reason` is for a price.
         // Hotfix 2026-11-04 (user decision): `override_reason` is temporarily optional, for a price override and a currency mismatch.
         if (currencyMismatch && item.sync_master_price === true) ctx.addIssue({ code: "custom", path: ["items", index, "sync_master_price"], message: "Harga master tidak dapat disimpan karena mata uang PO berbeda dari supplier" });

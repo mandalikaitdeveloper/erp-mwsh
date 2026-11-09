@@ -207,6 +207,20 @@ User decisions 2026-11-04 (hotfix `hotfix/po-draft-date-optional-fields`):
   Contract: `apps/api/docs/application/purchase/po/frontend-integration.md` → Quantity amend.
 - BR16: publishing with the flag off needs a new `publish` key; the migration grants it to `order` holders; no separate reason.
 
+User decisions 2026-11-06 (plan [`2026-11-06-po-wo-qty-gap`](../../../plans/2026-11-06-po-wo-qty-gap.md)), implemented:
+
+- A draft line can order less than its Work Order allocation. The PO form no longer shows "Qty Pesan tidak
+  boleh lebih kecil dari total alokasi Work Order". On save, the form cuts the line allocations down to
+  `ordered_qty`, newest Work Order first, and drops an allocation that reaches 0 (`toPurchaseOrderRequest`).
+  The form shows the hint "Alokasi Work Order dipotong menjadi <qty>. Sisa Work Order tetap terbuka."
+- The PO keeps its own quantity and the Work Order rows never change, so the change log stays clear. The rest of
+  the Work Order stays open and appears again as a PO candidate. BR6 still asks for `manual_reason` (optional
+  since 2026-11-04).
+- The server rule `ordered_qty = Σ allocated + manual_qty` and BR1 (an allocation cannot pass its Work Order) stay.
+- Forecast RM marks the gap on the Open PO cell: [`../../forecast/README.md`](../../forecast/README.md) → Decisions.
+- Fix: the create and replace routes no longer require `destination_warehouse_slug`. The 2026-11-04 round 2
+  made it optional in the service, the web form, and `@erp/shared`, but `po.route.ts` still refused it (400).
+
 ## Open questions
 
 None.

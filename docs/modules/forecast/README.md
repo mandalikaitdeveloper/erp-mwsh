@@ -16,6 +16,7 @@ write one subfolder here (`module-documentation` → split rule).
 | RM forecast buffer applied to the RM forecast M1–Mn while FG Forecast is inactive | implemented ([plan](../../plans/2026-11-04-forecast-buffer-apply.md)) | [`buffer/apply.md`](buffer/apply.md) |
 | FAVOURITE FG counted like ACTIVE in BOM and RM planning | implemented ([plan](../../plans/2026-11-05-favourite-rm-planning.md)) | legacy: `apps/api/docs/application/forecast/recipe/README.md` |
 | Prodev integration: Prodev reservation in the General Recommendation, Work Order source, settings hide Prodev groups, seed history after finish | implemented ([plan](../../plans/2026-11-05-prodev-new-launching.md)) | [`../prodev/`](../prodev/README.md) (BR8–BR14) |
+| Work Order PO gap marker on the Open PO cell of the General Recommendation | implemented ([plan](../../plans/2026-11-06-po-wo-qty-gap.md)) | this README → Decisions |
 
 ## Decisions
 
@@ -23,3 +24,14 @@ write one subfolder here (`module-documentation` → split rule).
   `FAVOURITE` FG (`FORECAST_ELIGIBLE_FG_STATUSES`). `NEW_LAUNCHING` FG stay outside Forecast and RM
   planning until the Prodev module plans them with their own forecast. Purchasing keeps one PO
   flow for both. Prodev: [`../prodev/`](../prodev/README.md) (implemented).
+- Work Order PO gap (user, 2026-11-06): the General Recommendation marks the Open PO cell of month M with
+  "≠ WO" when the PO quantity of the General Work Order of month M differs from the Work Order quantity.
+  The tooltip and the cell label read "PO <po> · WO <wo> · selisih <po − wo>".
+  - Work Order: `APPROVED`, `prodev_projection_id IS NULL`, month inside the Open PO window.
+  - PO quantity: Σ (`allocated_qty` − `cancelled_qty`) of the allocations whose PO status is `ORDERED`,
+    `PARTIALLY_RECEIVED`, or `RECEIVED`. `DRAFT`, `PENDING_APPROVAL`, and `CANCELLED` do not count.
+  - No marker when the PO quantity is 0: "no PO yet" already shows as "Perlu beli" and as a PO candidate.
+  - The Work Order of month M is ordered by the POs of month M. The code does not enforce it; a PO of another
+    month still counts for the Work Order month.
+  - Contract: optional `work_order_po_gaps` on `ResponseForecastRmSchema` (sparse, max 36). CSV and print
+    reports do not include it.
