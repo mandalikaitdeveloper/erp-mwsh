@@ -27,7 +27,7 @@ const createNote = (projection: ResponseProdevProjectionDTO): string => {
 /** The log line part that names the FG that an edit or a delete soft deleted (S02). */
 const deletedNote = (codes: string[]): string => (codes.length > 0 ? `; soft deleted FG: ${codes.join(", ")}` : "");
 
-export const listHandler =async (c: ProdevContext) =>
+export const listHandler = async (c: ProdevContext) =>
     sendSuccess(c, await projectionService.list(getValidated<QueryProdevProjectionDTO>(c, "query")), 200);
 
 export const detailHandler = async (c: ProdevContext) => {
