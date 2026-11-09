@@ -163,5 +163,9 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | execute | be continuation | claude:sonnet | 7b672652 → b25dea20 | spec `be-2b` | succeeded | SEC-01 `2cfb9749` (11 pass), G1–G3 `9e9c9cb1`, re-review `b25dea20` Status PASS; api gate green; 821 pass; check:security PASS |
 | verify | be continuation | claude-code:claude-opus-5-5 | b25dea20 | `test src/test/inventory/fg/sheet/sheet.utils.test.ts` | 0 | 11 pass |
 | incident | fe continuation, be CODE r1 | – | – | machine restart (2026-11-09): `/tmp` cleared; fe-3 stopped with 8 files uncommitted; be CODE r1 lost before a reply | – | L094 |
-| relaunch | fe continuation | claude:opus | f9fa918b → … | spec `fe-3b` (resume note) | running | `/tmp/prodev-fg-from-reference/run/fe-3b.out` |
-| review-CODE-be-r1 | be | codex:gpt-6-luna (high) | b25dea20 | `codex exec -s read-only`, slices A (20 files) and B (13 files) | running | – |
+| relaunch | fe continuation | claude:opus | f9fa918b → fa1492d2 | spec `fe-3b` (resume note) | succeeded | G1–G3 and FS09 `4fd1fb34` (RED logic 7/127, UI 7/41 → GREEN); re-review `fa1492d2` Status PASS; web gate green, logic 2342, test:ui prodev 111, verify-greps 0 hits, check:security PASS |
+| review-CODE-be-r1 | be | codex:gpt-6-luna (high) | b25dea20 | `codex exec -s read-only`, slices A (20 files) and B (13 files) | BLOCKED ×2: ledger evidence not found (plan read in the be worktree); no code finding high or medium | `docs/reviews/2026-11-09-prodev-fg-from-reference-code-be-r1.md` |
+| verify | fe continuation | claude-code:claude-opus-5-5 | fa1492d2 | `test:ui src/test/prodev/ui/projection-modal.test.tsx` | 0 | 41 pass |
+| probe | – | agy:gemini-3.8-flash-high (1.5.2) | – | reviewer probe, `--mode plan --sandbox`, two runs (L070: version changed from 1.5.1) | pass | `write_file` and `command` auto-denied, no file left |
+| review-CODE-fe-r1 | fe | agy:gemini-3.8-flash-high | fa1492d2 | `agy --mode plan --sandbox`, diff `92edca04..fa1492d2 -- apps/web` (26 files) | running | – |
+| review-CODE-be-r2 | be | codex:gpt-6-luna (high) | b25dea20 | same slices, plan by absolute path on the plan branch | running | – |
