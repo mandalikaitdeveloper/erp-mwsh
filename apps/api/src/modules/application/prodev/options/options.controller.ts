@@ -21,7 +21,7 @@ export const fgOptionsHandler = async (c: ProdevContext) =>
 export const adoptableGroupsHandler = async (c: ProdevContext) =>
     sendSuccess(c, await optionsService.listAdoptableGroups(getValidated<QueryProdevAdoptableGroupDTO>(c, "query")), 200);
 
-export const referenceGroupsHandler =async (c: ProdevContext) =>
+export const referenceGroupsHandler = async (c: ProdevContext) =>
     sendSuccess(c, await optionsService.listReferenceGroups(getValidated<QueryProdevReferenceGroupDTO>(c, "query")), 200);
 
 export const referenceMembersHandler = async (c: ProdevContext) => {
