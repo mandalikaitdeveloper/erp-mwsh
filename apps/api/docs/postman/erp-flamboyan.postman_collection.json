@@ -12609,7 +12609,7 @@
                     }
                   ]
                 },
-                "description": "prodev:manage. NEW_LAUNCHING FG without a Projection. Add group_name and reference_group_id together for the step-2 rows (BR1)."
+                "description": "prodev:manage. Step-2 rows for a new group (BR1, N8): reference_group_id and abbreviation are required. One NEW_FG row per reference member with its code, name, role, and suggested_code (reference prefix + abbreviation, BR24)."
               },
               "response": []
             },
@@ -12650,7 +12650,7 @@
                     }
                   ]
                 },
-                "description": "prodev:manage. NEW_LAUNCHING FG without a Projection. Add group_name and reference_group_id together for the step-2 rows (BR1)."
+                "description": "prodev:manage. Step-2 rows for an adopted group (BR1, BR25, N8): reference_group_id, abbreviation, and adopt_group_id. The group FG fill the rows of their role (ADOPTED); an FG whose role the reference lacks gets a row with null reference fields; the other rows are NEW_FG with suggested_code."
               },
               "response": []
             },
@@ -12691,7 +12691,7 @@
                     }
                   ]
                 },
-                "description": "prodev:manage. NEW_LAUNCHING FG without a Projection. Add group_name and reference_group_id together for the step-2 rows (BR1)."
+                "description": "prodev:manage. Groups that a Projection can adopt (BR25): 1 to 20 members, all NEW_LAUNCHING, non-Others, non-deleted, and no Projection. Each item has member_count and default_abbreviation (text after the first '-' of the lowest member code, or null)."
               },
               "response": []
             },
