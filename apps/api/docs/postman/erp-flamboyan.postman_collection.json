@@ -238,6 +238,10 @@
     {
       "key": "po_item_slug",
       "value": ""
+    },
+    {
+      "key": "adopt_group_id",
+      "value": ""
     }
   ],
   "item": [
@@ -12573,7 +12577,7 @@
           "name": "Options",
           "item": [
             {
-              "name": "FG Options",
+              "name": "FG Options - Step 2 Rows (new group)",
               "request": {
                 "method": "GET",
                 "header": [
@@ -12584,7 +12588,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/prodev/fg-options?page=1&take=20&search=",
+                  "raw": "{{base_url}}/api/app/prodev/fg-options?reference_group_id={{reference_group_id}}&abbreviation=MAG",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -12593,6 +12597,84 @@
                     "app",
                     "prodev",
                     "fg-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "reference_group_id",
+                      "value": "{{reference_group_id}}"
+                    },
+                    {
+                      "key": "abbreviation",
+                      "value": "MAG"
+                    }
+                  ]
+                },
+                "description": "prodev:manage. NEW_LAUNCHING FG without a Projection. Add group_name and reference_group_id together for the step-2 rows (BR1)."
+              },
+              "response": []
+            },
+            {
+              "name": "FG Options - Step 2 Rows (adoption)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/fg-options?reference_group_id={{reference_group_id}}&abbreviation=MAG&adopt_group_id={{adopt_group_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "fg-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "reference_group_id",
+                      "value": "{{reference_group_id}}"
+                    },
+                    {
+                      "key": "abbreviation",
+                      "value": "MAG"
+                    },
+                    {
+                      "key": "adopt_group_id",
+                      "value": "{{adopt_group_id}}"
+                    }
+                  ]
+                },
+                "description": "prodev:manage. NEW_LAUNCHING FG without a Projection. Add group_name and reference_group_id together for the step-2 rows (BR1)."
+              },
+              "response": []
+            },
+            {
+              "name": "Adoptable Groups",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/adoptable-groups?page=1&take=20&search=",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "adoptable-groups"
                   ],
                   "query": [
                     {
@@ -12610,43 +12692,6 @@
                   ]
                 },
                 "description": "prodev:manage. NEW_LAUNCHING FG without a Projection. Add group_name and reference_group_id together for the step-2 rows (BR1)."
-              },
-              "response": []
-            },
-            {
-              "name": "FG Options - Step 2 Rows",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/prodev/fg-options?group_name=New Launching Q1&reference_group_id={{reference_group_id}}",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "prodev",
-                    "fg-options"
-                  ],
-                  "query": [
-                    {
-                      "key": "group_name",
-                      "value": "New Launching Q1"
-                    },
-                    {
-                      "key": "reference_group_id",
-                      "value": "{{reference_group_id}}"
-                    }
-                  ]
-                },
-                "description": "prodev:manage. One row per reference member with its matching FG, plus extra matches (BR1)."
               },
               "response": []
             },
@@ -12912,7 +12957,48 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"group_name\": \"New Launching Q1\",\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"fg_slug\": \"{{prodev_fg_slug}}\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ]\n}",
+                  "raw": "{\n  \"group\": {\n    \"mode\": \"NEW\",\n    \"name\": \"MAGNETISM BARU\",\n    \"abbreviation\": \"MGB\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"code\": \"PW110E-MGB\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "prodev:manage. One transaction: group, members, member BOMs, copied sales. 409 when the group name is taken or an FG is already in a Projection."
+              },
+              "response": []
+            },
+            {
+              "name": "Create Projection - Adopt Group",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"group\": {\n    \"mode\": \"ADOPT\",\n    \"group_id\": \"{{adopt_group_id}}\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"fg_slug\": \"{{prodev_fg_slug}}\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    },\n    {\n      \"code\": \"V2E-MAG\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -12954,7 +13040,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"group_name\": \"New Launching Q1\",\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"fg_slug\": \"{{prodev_fg_slug}}\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ],\n  \"version\": 1\n}",
+                  "raw": "{\n  \"group\": {\n    \"mode\": \"NEW\",\n    \"name\": \"MAGNETISM BARU\",\n    \"abbreviation\": \"MGB\",\n    \"gender\": \"UNISEX\"\n  },\n  \"reference_group_id\": \"{{reference_group_id}}\",\n  \"launch_month\": 1,\n  \"launch_year\": 2027,\n  \"horizon\": 6,\n  \"members\": [\n    {\n      \"fg_slug\": \"{{prodev_fg_slug}}\",\n      \"reference_fg_slug\": \"{{reference_fg_slug}}\",\n      \"bom\": [\n        {\n          \"rm_slug\": \"{{rm_slug}}\",\n          \"quantity\": 1.5,\n          \"use_size_calc\": false\n        }\n      ]\n    }\n  ],\n  \"version\": 1\n}",
                   "options": {
                     "raw": {
                       "language": "json"
