@@ -167,5 +167,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE-be-r1 | be | codex:gpt-6-luna (high) | b25dea20 | `codex exec -s read-only`, slices A (20 files) and B (13 files) | BLOCKED ×2: ledger evidence not found (plan read in the be worktree); no code finding high or medium | `docs/reviews/2026-11-09-prodev-fg-from-reference-code-be-r1.md` |
 | verify | fe continuation | claude-code:claude-opus-5-5 | fa1492d2 | `test:ui src/test/prodev/ui/projection-modal.test.tsx` | 0 | 41 pass |
 | probe | – | agy:gemini-3.8-flash-high (1.5.2) | – | reviewer probe, `--mode plan --sandbox`, two runs (L070: version changed from 1.5.1) | pass | `write_file` and `command` auto-denied, no file left |
-| review-CODE-fe-r1 | fe | agy:gemini-3.8-flash-high | fa1492d2 | `agy --mode plan --sandbox`, diff `92edca04..fa1492d2 -- apps/web` (26 files) | running | – |
+| review-CODE-fe-r1 | fe | agy:gemini-3.8-flash-high | fa1492d2 | `agy --mode plan --sandbox`, diff `92edca04..fa1492d2 -- apps/web` (26 files) | APPROVED, 0 findings | `docs/reviews/2026-11-09-prodev-fg-from-reference-code-fe-r1.md` |
 | review-CODE-be-r2 | be | codex:gpt-6-luna (high) | b25dea20 | same slices, plan by absolute path on the plan branch | running | – |
