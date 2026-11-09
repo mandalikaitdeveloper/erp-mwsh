@@ -156,7 +156,7 @@ describe("useProdevRecommendation", () => {
 
 describe("useFormProdevProjection", () => {
     const body = {
-        group_name: "Grup Baru",
+        group: { mode: "ADOPT" as const, group_id: "5c2f7a10-3d4e-4b6f-9a1c-7e8d9f0a1b2c", gender: "UNISEX" as const },
         reference_group_id: "5a1c7d3e-9b2f-4e8a-a6d4-3c0f1b2e7a99",
         launch_month: 2,
         launch_year: 2027,

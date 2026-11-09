@@ -35,8 +35,16 @@ describe("prodev projection query factory", () => {
 
 describe("prodev option query factory", () => {
     it("nests every key under the option root and splits by params", () => {
-        const fg = optionQueries.fgOptions({ page: 1, take: 20 }).queryKey;
+        const fg = optionQueries.fgOptions({ page: 1, take: 20, reference_group_id: ID, abbreviation: "MAG" }).queryKey;
         expect(fg[0]).toBe(PRODEV_OPTION_KEY);
+        expect(fg).not.toEqual(
+            optionQueries.fgOptions({ page: 1, take: 20, reference_group_id: ID, abbreviation: "MAG", adopt_group_id: ID }).queryKey,
+        );
+        expect(optionQueries.adoptableGroups({ page: 1, take: 20 }).queryKey).toEqual([
+            PRODEV_OPTION_KEY,
+            "adoptable-groups",
+            { page: 1, take: 20 },
+        ]);
         expect(optionQueries.rmOptions({ page: 1, take: 20, search: "a" }).queryKey).not.toEqual(
             optionQueries.rmOptions({ page: 1, take: 20 }).queryKey,
         );

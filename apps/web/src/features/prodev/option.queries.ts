@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as optionService from "./option.service";
 import type {
+    QueryProdevAdoptableGroupDTO,
     QueryProdevFgOptionDTO,
     QueryProdevReferenceGroupDTO,
     QueryProdevReferenceMemberDTO,
@@ -14,6 +15,11 @@ export const optionQueries = {
         queryOptions({
             queryKey: [PRODEV_OPTION_KEY, "fg-options", params] as const,
             queryFn: () => optionService.fgOptions(params),
+        }),
+    adoptableGroups: (params: QueryProdevAdoptableGroupDTO) =>
+        queryOptions({
+            queryKey: [PRODEV_OPTION_KEY, "adoptable-groups", params] as const,
+            queryFn: () => optionService.adoptableGroups(params),
         }),
     referenceGroups: (params: QueryProdevReferenceGroupDTO) =>
         queryOptions({

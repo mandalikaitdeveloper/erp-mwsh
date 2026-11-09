@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { toastMessage } from "./prodev.errors";
-import type { ProjectionFormValues } from "./projection-form.schema";
+import { memberKey, type ProjectionFormValues } from "./projection-form.schema";
 import { useProdevReferenceBomLoader } from "./use.option";
 
 const DIRTY = { shouldDirty: true } as const;
@@ -18,20 +18,20 @@ export function useBomCopy(form: UseFormReturn<ProjectionFormValues>) {
     const copyReference = async (index: number) => {
         const member = form.getValues(`members.${index}`);
         // Plain strings: `getValues` returns the live form object, which a later edit changes in place.
-        const slug = member.fg_slug;
+        const key = memberKey(member);
         const referenceSlug = member.reference_fg_slug;
         const referenceName = member.reference_fg_name;
-        setCopying((previous) => new Set(previous).add(slug));
+        setCopying((previous) => new Set(previous).add(key));
         setCopyErrors((previous) => {
             const next = { ...previous };
-            delete next[slug];
+            delete next[key];
             return next;
         });
         try {
             const reference = await loadReferenceBom(referenceSlug);
             // The user may change the row while the request runs (BR15). A stale response is dropped.
             const current = form.getValues(`members.${index}`);
-            if (current?.fg_slug !== slug || current.reference_fg_slug !== referenceSlug) return;
+            if (!current || memberKey(current) !== key || current.reference_fg_slug !== referenceSlug) return;
             form.setValue(
                 `members.${index}.bom`,
                 reference.items.map((item) => ({
@@ -45,20 +45,23 @@ export function useBomCopy(form: UseFormReturn<ProjectionFormValues>) {
             form.setValue(`members.${index}.bom_copied_from`, referenceName, DIRTY);
         } catch (error) {
             const message = toastMessage(error, "BOM referensi gagal dimuat");
-            setCopyErrors((previous) => ({ ...previous, [slug]: message }));
+            setCopyErrors((previous) => ({ ...previous, [key]: message }));
         } finally {
             setCopying((previous) => {
                 const next = new Set(previous);
-                next.delete(slug);
+                next.delete(key);
                 return next;
             });
         }
     };
 
-    /** A member that takes part and has an empty BOM gets a copy. A member with lines keeps them. */
+    /**
+     * A member that takes part, has a reference FG, and has an empty BOM gets a copy: a new FG and an
+     * adopted FG alike (AC32). A member with lines keeps them.
+     */
     const copyMissing = () => {
         form.getValues("members").forEach((member, index) => {
-            if (member.included && member.fg_slug && member.bom.length === 0) void copyReference(index);
+            if (member.included && member.reference_fg_slug && member.bom.length === 0) void copyReference(index);
         });
     };
 

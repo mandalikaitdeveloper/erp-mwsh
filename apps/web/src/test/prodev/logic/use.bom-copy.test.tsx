@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ vi.mock("@/features/prodev/option.service", () => ({
     referenceMembers: vi.fn(),
     referenceBom: vi.fn(),
     rmOptions: vi.fn(),
+    adoptableGroups: vi.fn(),
 }));
 
 import * as optionService from "@/features/prodev/option.service";
@@ -22,6 +23,8 @@ const service = vi.mocked(optionService);
 type Member = ProjectionFormValues["members"][number];
 
 const member = (overrides: Partial<Member>): Member => ({
+    kind: "ADOPTED",
+    code_edited: false,
     reference_fg_slug: "ref-a",
     reference_fg_code: "RA",
     reference_fg_name: "Reference A",
@@ -45,14 +48,14 @@ function deferred<T>() {
     return { promise, resolve };
 }
 
-function setup() {
+function setup(initial: Member = member({})) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     );
     return renderHook(
         () => {
-            const form = useForm<ProjectionFormValues>({ defaultValues: { members: [member({})] } });
+            const form = useForm<ProjectionFormValues>({ defaultValues: { members: [initial] } });
             return { form, copy: useBomCopy(form) };
         },
         { wrapper },
@@ -66,6 +69,16 @@ const REFERENCE_BOM = {
 afterEach(() => vi.clearAllMocks());
 
 describe("useBomCopy", () => {
+    it("copies the BOM of a new FG row, which has no slug yet, when the BOM step opens (AC32)", async () => {
+        service.referenceBom.mockResolvedValueOnce(REFERENCE_BOM as never);
+        const { result } = setup(member({ kind: "NEW_FG", fg_slug: "", fg_code: "PW110E-MAG", fg_name: "" }));
+
+        act(() => result.current.copy.copyMissing());
+
+        await waitFor(() => expect(result.current.form.getValues("members.0.bom")).toEqual(REFERENCE_BOM.items));
+        expect(service.referenceBom.mock.calls).toEqual([["ref-a"]]);
+    });
+
     it("writes the BOM when the row still has the same FG and reference", async () => {
         const pending = deferred<typeof REFERENCE_BOM>();
         service.referenceBom.mockReturnValueOnce(pending.promise as never);

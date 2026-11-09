@@ -1,9 +1,10 @@
 import { FORECAST_ROLE_LABEL } from "@erp/shared";
 import type { ResponseProdevProjectionDTO } from "@erp/shared/prodev/projection.schema";
 import { InfoField } from "@/components/ui/info-field";
+import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatWib } from "@/lib/utils";
-import { formatLaunchPeriod, formatPlanRange } from "../../prodev.labels";
+import { formatLaunchPeriod, formatPlanRange, PRODEV_ADOPTED_GROUP_BADGE, PRODEV_CREATED_FG_BADGE } from "../../prodev.labels";
 
 interface Props {
     projection: ResponseProdevProjectionDTO;
@@ -15,7 +16,14 @@ export function SummaryTab({ projection }: Props) {
     return (
         <div className="flex flex-col gap-5">
             <div className="grid gap-4 rounded-md border border-border p-4 sm:grid-cols-2 lg:grid-cols-3">
-                <InfoField label="Grup">{projection.group_name}</InfoField>
+                <InfoField label="Grup">
+                    <span className="flex flex-wrap items-center gap-2">
+                        {projection.group_name}
+                        {projection.group_adopted && (
+                            <StatusPill className={PRODEV_ADOPTED_GROUP_BADGE.className}>{PRODEV_ADOPTED_GROUP_BADGE.label}</StatusPill>
+                        )}
+                    </span>
+                </InfoField>
                 <InfoField label="Grup referensi">{projection.reference_group_name}</InfoField>
                 <InfoField label="Launch">{formatLaunchPeriod(projection.launch_month, projection.launch_year)}</InfoField>
                 <InfoField label="Horizon">{`${projection.horizon} bulan`}</InfoField>
@@ -53,6 +61,9 @@ export function SummaryTab({ projection }: Props) {
                                     <span className="block text-sm font-medium">{member.fg_name}</span>
                                     {member.fg_code && (
                                         <span className="block text-xs text-muted-foreground">{member.fg_code}</span>
+                                    )}
+                                    {member.fg_created && (
+                                        <StatusPill className={`mt-1 ${PRODEV_CREATED_FG_BADGE.className}`}>{PRODEV_CREATED_FG_BADGE.label}</StatusPill>
                                     )}
                                 </TableCell>
                                 <TableCell className="text-sm">{member.role ? FORECAST_ROLE_LABEL[member.role] : "—"}</TableCell>

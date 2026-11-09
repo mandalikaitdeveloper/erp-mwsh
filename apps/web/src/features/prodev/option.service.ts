@@ -1,10 +1,12 @@
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import type {
+    QueryProdevAdoptableGroupDTO,
     QueryProdevFgOptionDTO,
     QueryProdevReferenceGroupDTO,
     QueryProdevReferenceMemberDTO,
     QueryProdevRmOptionDTO,
+    ResponseListProdevAdoptableGroupDTO,
     ResponseListProdevFgOptionDTO,
     ResponseProdevReferenceBomDTO,
     ResponseProdevReferenceGroupDTO,
@@ -16,6 +18,9 @@ const BASE = "/prodev";
 
 export const fgOptions = (params: QueryProdevFgOptionDTO): Promise<ResponseListProdevFgOptionDTO> =>
     apiFetch<ResponseListProdevFgOptionDTO>(`${BASE}/fg-options`, { searchParams: params });
+
+export const adoptableGroups = (params: QueryProdevAdoptableGroupDTO): Promise<ResponseListProdevAdoptableGroupDTO> =>
+    apiFetch<ResponseListProdevAdoptableGroupDTO>(`${BASE}/adoptable-groups`, { searchParams: params });
 
 export const referenceGroups = (
     params: QueryProdevReferenceGroupDTO,
