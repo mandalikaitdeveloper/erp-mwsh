@@ -176,3 +176,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix | whole-branch r1 S1 F1–F2 | claude:sonnet | b25dea20 → f415869a (merged at 4d1acd90) | `=async` spacing; api gate | 0 | conventions 0/0, arch 23, tsc clean |
 | review-CODE-branch-r1 | branch | agy:gemini-3.8-flash-high (1.5.2) | f173efde | 4 slices, `agy --mode plan --sandbox` | APPROVED ×4; 3 low (fixed) | `docs/reviews/2026-11-09-prodev-fg-from-reference-code-branch-r1.md` |
 | review-CODE-branch-r2 | branch | agy:gemini-3.8-flash-high (1.5.2) | 4d1acd90 | fix-only | APPROVED, 0 findings | `docs/reviews/2026-11-09-prodev-fg-from-reference-code-branch-r2.md` |
+| merge | main (#219) | claude-code:claude-opus-5-5 | a5215457 → 9e11d92a | `git merge origin/main` | 0 | no conflict; lessons check 4 active, 90 folded |
+| lesson | L095 | claude-code:claude-opus-5-5 | 9e11d92a → 879a1b76 | `lessons.ts new`, guard in `branch-finish` §5 | 0 | `docs/lessons/L095-pr-conflict-no-ci.md` |
+| review-CODE-branch-r3-r4 | branch | agy:gemini-3.8-flash-high (1.5.2) | 1f1bcc01, 879a1b76 | fix-only | APPROVED; r3 2 low fixed, r4 0 findings | `docs/reviews/2026-11-09-prodev-fg-from-reference-code-branch-r3-r4.md` |
