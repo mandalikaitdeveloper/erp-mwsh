@@ -40,6 +40,7 @@ export type RmCandidatesListProps = {
     readPerm: PermissionKey;
     createPerm: PermissionKey;
     detailPerm?: PermissionKey;
+    enableBulkApprove?: boolean;
     /** Right-aligned control rendered next to the title, e.g. a period filter. */
     headerAction?: ReactNode;
 };
@@ -56,6 +57,7 @@ export function RmCandidatesList({
     readPerm,
     createPerm,
     detailPerm,
+    enableBulkApprove = false,
     headerAction,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
@@ -101,9 +103,9 @@ export function RmCandidatesList({
         () => pageRows.flatMap((row) => candidateBulkCandidate(row, scope) ?? []),
         [pageRows, scope],
     );
-    const bulk = useMemo<BulkApproveColumnState>(
-        () => ({ selection, failures, viewCandidates, isPending: bulkApprove.isPending, onToggle: toggle, onSelectAll: selectAll, onDeselect: deselect }),
-        [selection, failures, viewCandidates, bulkApprove.isPending, toggle, selectAll, deselect],
+    const bulk = useMemo<BulkApproveColumnState | undefined>(
+        () => enableBulkApprove ? { selection, failures, viewCandidates, isPending: bulkApprove.isPending, onToggle: toggle, onSelectAll: selectAll, onDeselect: deselect } : undefined,
+        [enableBulkApprove, selection, failures, viewCandidates, bulkApprove.isPending, toggle, selectAll, deselect],
     );
     const columns = useMemo(
         () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, scope, prodevRms, bulk }),
@@ -167,7 +169,7 @@ export function RmCandidatesList({
                                     </Button>
                                 )}
                             </div>
-                            <BulkApproveBar selection={selection} isPending={bulkApprove.isPending} onApprove={() => void bulkApprove.approve()} onClear={bulkApprove.clear} />
+                            {enableBulkApprove && <BulkApproveBar selection={selection} isPending={bulkApprove.isPending} onApprove={() => void bulkApprove.approve()} onClear={bulkApprove.clear} />}
                             <DataTable
                                 tableId="rm-wo-candidates"
                                 columns={columns}

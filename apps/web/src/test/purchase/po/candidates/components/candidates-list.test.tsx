@@ -42,10 +42,14 @@ describe("RmCandidatesList", () => {
         expect(screen.getByText("APPROVED")).toBeDefined();
         expect(screen.getByText("120 KG")).toBeDefined();
     });
-    test("renders DRAFT status badge for draft candidate", () => {
+    test("a DRAFT candidate has single approval and no bulk approval controls by default", () => {
         const draftCandidate = { ...candidate, work_order_status: "DRAFT" as const };
         render(<StaticPanel row={draftCandidate} />, { wrapper: Wrapper });
         expect(screen.getByText("DRAFT")).toBeDefined();
+        expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Detail RM A" }));
+        expect(screen.getByRole("button", { name: "Setujui WO" })).toBeDefined();
     });
     test("calls fragrance endpoint", async () => { apiFetchMock.mockResolvedValueOnce([]); render(<Panel />, { wrapper: Wrapper }); await screen.findByText(/tidak ada bahan baku/i); expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance", { searchParams: { month: 8, year: 2026 } }); });
     test("renders error retry", async () => { apiFetchMock.mockRejectedValueOnce(new Error("network")); render(<Panel />, { wrapper: Wrapper }); expect(await screen.findByRole("button", { name: /coba lagi/i })).toBeDefined(); });

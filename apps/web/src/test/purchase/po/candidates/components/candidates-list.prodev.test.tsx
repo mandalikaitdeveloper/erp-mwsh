@@ -57,9 +57,9 @@ const bucket = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO>): ResponseP
 const generalRow = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}) => bucket({ work_order_id: 11, work_order_version: 2, work_order_source: GENERAL, ...patch });
 const prodevRow = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}) => bucket({ work_order_id: 22, work_order_version: 3, work_order_quantity: 40, work_order_source: PRODEV, correction: null, ...patch });
 
-function Screen({ rows }: { rows: ResponsePurchaseRmCandidateBucketDTO[] }) {
+function Screen({ rows, enableBulkApprove }: { rows: ResponsePurchaseRmCandidateBucketDTO[]; enableBulkApprove?: boolean }) {
     return <RmCandidatesList scope="LOCAL" viewKey="2026-8" title="RM Local" subtitle="Daftar" data={rows} isLoading={false} isError={false} refetch={() => undefined}
-        readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} />;
+        readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} enableBulkApprove={enableBulkApprove} />;
 }
 
 const rowOf = (label: string) => screen.getByText(label).closest("tr") as HTMLElement;
@@ -101,7 +101,7 @@ describe("PO Candidate bucket source", () => {
 
 describe("PO Candidate rows keyed by Work Order", () => {
     test("ticking the Prodev row does not tick the General row of the same RM", () => {
-        render(<Screen rows={[generalRow(), prodevRow()]} />, { wrapper: Wrapper });
+        render(<Screen rows={[generalRow(), prodevRow()]} enableBulkApprove />, { wrapper: Wrapper });
 
         fireEvent.click(screen.getByRole("checkbox", { name: `Pilih RM A · ${PRODEV_LABEL} untuk approve` }));
 
