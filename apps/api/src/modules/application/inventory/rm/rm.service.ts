@@ -281,8 +281,14 @@ export const setForecastEligibility = async (
     return { affected: result.count };
 };
 
-export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
-    const rm = await prisma.$transaction(async (tx) => {
+/** The anchor group item that a soft delete removed, for the activity log (anchor group BR18). */
+export type RemovedAnchorGroupItem = { group_name: string; role: "ANCHOR" | "MEMBER"; yield_per_anchor_unit: number | null };
+
+export const softDelete = async (
+    slug: string,
+    actorEmail: string,
+): Promise<{ deleted: boolean; removed_anchor_group_item: RemovedAnchorGroupItem | null }> => {
+    const { rm, item } = await prisma.$transaction(async (tx) => {
         // Lock first, read after: an anchor group save holds this row FOR SHARE while it adds the RM (D14).
         await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE slug = ${slug} FOR UPDATE`;
         const existing = await tx.rawMaterial.findFirst({ where: { slug } });
@@ -293,11 +299,20 @@ export const softDelete = async (slug: string, actorEmail: string): Promise<{ de
             data:  { deleted_at: new Date(), updated_by: actorEmail },
         });
         // Anchor group BR18: a deleted RM leaves its group, so the group stays valid for its other RM.
+        const item = await tx.rmAnchorGroupItem.findUnique({
+            where:  { rm_id: existing.id },
+            select: { role: true, yield_per_anchor_unit: true, group: { select: { name: true } } },
+        });
         await tx.rmAnchorGroupItem.deleteMany({ where: { rm_id: existing.id } });
-        return existing;
+        return { rm: existing, item };
     });
     void enqueueRMSheetSync({ action: "delete", rawMaterialId: rm.id, slug: rm.slug });
-    return { deleted: true };
+    return {
+        deleted: true,
+        removed_anchor_group_item: item
+            ? { group_name: item.group.name, role: item.role, yield_per_anchor_unit: item.yield_per_anchor_unit?.toNumber() ?? null }
+            : null,
+    };
 };
 
 export const restore = async (slug: string, actorEmail: string): Promise<{ restored: boolean }> => {

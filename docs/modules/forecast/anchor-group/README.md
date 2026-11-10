@@ -82,7 +82,7 @@ Out of scope:
 | BR11 | In a valid group, the anchor and every member RM belong to planning group `TESTER`, which wins over the supplier group. The anchor is eligible when one member FG is ACTIVE or FAVOURITE, also without an anchor recipe line, in both modes and with or without a group filter. | scope SQL | implemented |
 | BR12 | Every converted value passes the BOM magnitude guard. Overflow returns 400. | service | implemented |
 | BR13 | A group change applies to the next read. Saved overrides and Work Orders keep their values. | service | implemented |
-| BR18 | A soft delete of an RM deletes its group item in the same transaction (`inventory/rm` `softDelete`). The group row stays. A group without an anchor item, or without a member item, is invalid on read with the reason "Grup belum punya RM anchor" or "Grup belum punya anggota", until the planner completes it in the form. An RM restore does not bring the item back. User decision 2026-11-10. | service + read | implemented |
+| BR18 | A soft delete of an RM deletes its group item in the same transaction (`inventory/rm` `softDelete`). The group row stays. A group without an anchor item, or without a member item, is invalid on read with the reason "Grup belum punya RM anchor" or "Grup belum punya anggota", until the planner completes it in the form. An RM restore does not bring the item back; the activity log of the soft delete keeps the group name, the role, and the yield. User decision 2026-11-10. | service + read | implemented |
 
 ## Acceptance criteria
 
@@ -122,6 +122,7 @@ Out of scope:
 | AB4 | Cross-scope read | Not applicable: anchor groups belong to no warehouse, outlet, or client scope | — | S09 | N/A | implemented |
 | AB5 | Extreme numbers | Yield 0, negative, or above the bound; 201 members | 422 | BR1, BR3 | shared schema test | implemented |
 | AB6 | Overflow by legal inputs | Bounds that are legal one by one give a result above the guard | 400; no partial response | BR12 | service test | implemented |
+| AB7 | Cross-key configuration change | An actor with `inventory:rm:delete` and without `forecast:rm:anchor-groups` soft deletes an RM of a group | Accepted by design (BR18, user decision 2026-11-10): the item is removed. Without `inventory:rm:delete` → 403 and the item stays. The activity log of the delete names the group, the role, and the yield | S01, S02 | route test | implemented |
 
 ## SOP decisions
 

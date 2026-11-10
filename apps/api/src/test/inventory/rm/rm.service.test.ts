@@ -434,8 +434,9 @@ describe("rmService.softDelete with an anchor group (BR18)", () => {
     test("a member RM: its item is removed, the group and the other items stay", async () => {
         const { anchor, memberA, memberB, group } = await createGroup();
 
-        await rmService.softDelete(memberA.slug, ACTOR);
+        const result = await rmService.softDelete(memberA.slug, ACTOR);
 
+        expect(result).toEqual({ deleted: true, removed_anchor_group_item: { group_name: "RM-TEST-group", role: "MEMBER", yield_per_anchor_unit: 256 } });
         expect(await itemRmIds(group.id)).toEqual([anchor.id, memberB.id]);
         expect(await prisma.rmAnchorGroup.count({ where: { id: group.id } })).toBe(1);
     });
@@ -443,7 +444,9 @@ describe("rmService.softDelete with an anchor group (BR18)", () => {
     test("the anchor RM: its item is removed, the group and its members stay", async () => {
         const { anchor, memberA, memberB, group } = await createGroup();
 
-        await rmService.softDelete(anchor.slug, ACTOR);
+        const result = await rmService.softDelete(anchor.slug, ACTOR);
+
+        expect(result.removed_anchor_group_item).toEqual({ group_name: "RM-TEST-group", role: "ANCHOR", yield_per_anchor_unit: null });
 
         expect(await itemRmIds(group.id)).toEqual([memberA.id, memberB.id]);
         expect(await prisma.rmAnchorGroup.count({ where: { id: group.id } })).toBe(1);

@@ -9,11 +9,16 @@ import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const RM_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => p !== "inventory:rm-forecast:read");
 
+const DELETE_ACTOR_EMAIL = "rm-delete-routes@test.local";
+
 let superToken: string;
+let deleteToken: string;
 let noPermToken: string;
 let noFcstToken: string;
 
 async function cleanupRoute() {
+    await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "RT-RM-" } } });
+    await prisma.loggingActivity.deleteMany({ where: { email: DELETE_ACTOR_EMAIL } });
     await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RT-RM-" } } });
     await prisma.rawMatCategories.deleteMany({ where: { name: { startsWith: "RT-RM-Cat-" } } });
     await prisma.supplier.deleteMany({ where: { name: { startsWith: "RT-RM-Supp-" } } });
@@ -28,6 +33,10 @@ beforeAll(async () => {
     noPermToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff",
         perms: [], is_system: false, email: "staff@test.local",
+    });
+    deleteToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff",
+        perms: ["inventory:rm:delete"], is_system: false, email: DELETE_ACTOR_EMAIL,
     });
     // is_system MUST be false here: system claims bypass requirePerm entirely,
     // and this token exists to prove the forecast perm is enforced.
@@ -281,6 +290,57 @@ describe("DELETE /api/app/inventory/rm/:slug", () => {
         await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
         const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
         expect(res.status).toBe(400);
+    });
+
+    /** Puts the RM in a new anchor group as its only member; the rows are written directly. */
+    async function addToAnchorGroup(slug: string) {
+        const member = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug } });
+        const anchor = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: (await createRM({ name: "RT-RM-Anchor" })).slug } });
+        const group = await prisma.rmAnchorGroup.create({
+            data: {
+                name: "RT-RM-group",
+                anchor_unit_label: "lembar",
+                units_per_pack: 100,
+                stock_per_anchor_unit: 1,
+                items: { create: [{ rm_id: anchor.id, role: "ANCHOR" }, { rm_id: member.id, role: "MEMBER", yield_per_anchor_unit: 256 }] },
+            },
+        });
+        return { member, group };
+    }
+
+    test("401 without a token and 403 without inventory:rm:delete; the RM and its anchor group item stay", async () => {
+        const rm = await createRM();
+        const { member } = await addToAnchorGroup(rm.slug);
+
+        expect((await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE" })).status).toBe(401);
+        expect((await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(noPermToken) })).status).toBe(403);
+
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: member.id } })).deleted_at).toBeNull();
+        expect(await prisma.rmAnchorGroupItem.count({ where: { rm_id: member.id } })).toBe(1);
+    });
+
+    test("BR18: 200 removes the anchor group item and the activity log names the group, the role, and the yield", async () => {
+        const rm = await createRM();
+        const { member } = await addToAnchorGroup(rm.slug);
+
+        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(deleteToken) });
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({ deleted: true });
+        expect(await prisma.rmAnchorGroupItem.count({ where: { rm_id: member.id } })).toBe(0);
+        const logs = await prisma.loggingActivity.findMany({ where: { email: DELETE_ACTOR_EMAIL } });
+        expect(logs.map((log) => [log.activity, log.description])).toEqual([
+            ["DELETE", `Soft-delete RM #${rm.slug}; removed from anchor group "RT-RM-group" (MEMBER, yield 256)`],
+        ]);
+    });
+
+    test("an RM outside every anchor group keeps the plain activity description", async () => {
+        const rm = await createRM();
+
+        await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(deleteToken) });
+
+        const logs = await prisma.loggingActivity.findMany({ where: { email: DELETE_ACTOR_EMAIL } });
+        expect(logs.map((log) => log.description)).toEqual([`Soft-delete RM #${rm.slug}`]);
     });
 });
 

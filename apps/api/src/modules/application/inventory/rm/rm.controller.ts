@@ -62,9 +62,13 @@ export const setForecastEligibilityHandler = async (c: Context) => {
 export const softDeleteHandler = async (c: Context) => {
     const { slug }   = getValidated<ParamRMDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await rmService.softDelete(slug, actorEmail);
-    await logActivity(c, "DELETE", `Soft-delete RM #${slug}`);
-    return sendSuccess(c, data, 200);
+    const { deleted, removed_anchor_group_item: item } = await rmService.softDelete(slug, actorEmail);
+    // Anchor group BR18: the removed item is not stored anywhere else, so the log keeps it.
+    const removed = item
+        ? `; removed from anchor group "${item.group_name}" (${item.role}${item.yield_per_anchor_unit === null ? "" : `, yield ${item.yield_per_anchor_unit}`})`
+        : "";
+    await logActivity(c, "DELETE", `Soft-delete RM #${slug}${removed}`);
+    return sendSuccess(c, { deleted }, 200);
 };
 
 export const restoreHandler = async (c: Context) => {
