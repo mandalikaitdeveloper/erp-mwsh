@@ -180,7 +180,7 @@ Limitations: Tidak menjalankan git, tes, gate, browser, atau perintah yang menul
 
 ## Dispositions
 
-Each finding was checked against the code at `aa6e96ed`. All are accepted. Fixes are pending the user's go-ahead.
+Each finding was checked against the code at `aa6e96ed`. All are accepted. The user gave the go-ahead; fixes are in `16b3944b`, `9703fb13`, and `f294ecc1`.
 
 - a-F1: accepted. `forecast/recipe/components/recipe-table.tsx:45` spreads a column and replaces `header` with a renderer; no label. F008 misses it: the object has no direct `id`.
 - a-F2: accepted. `forecast-sales-history.tsx:32` shows "Sales History · MoM"; three labels say "Sales History".
@@ -204,3 +204,19 @@ that replaces `header`, were outside both.
 | a | 1 | `aa6e96ed` | REVISE | 4 |
 | b | 1 | `aa6e96ed` | REVISE | 3 |
 | c | 1 | `aa6e96ed` | REVISE | 1 (same as b-F3) |
+
+## Fixes (after the user's go-ahead)
+
+- F008 (`16b3944b`): a helper call counts as a renderer; an object that spreads a column and replaces `header`
+  counts as a column. Two RED cases first. The rule then reported 18 columns; all have a label now.
+- a-F1: `recipe-table.tsx` sets `meta: { ...column.meta, label }` from the same expression as the header.
+- a-F2: three labels now read "Sales History · MoM".
+- a-F3, a-F4: the labels are templates with the month count and the window.
+- b-F1, b-F2: 6 Prodev and 9 PO candidate columns have `meta.label` from the helper argument.
+- b-F3, c-F1: the label uses `outlet_code`; `src/test/outlet/view/grid-columns.test.ts` asserts it with a null name.
+- Author finding: both stock summary-table month columns set `meta.label` to the same string as `header`.
+- c-F2: the `data-table.md` example has `meta.label` on its three renderer headers.
+- c-F3: `frontend-architecture-tests.md` names F001-F008; the `frontend-code-review` checklist has an FU09 row.
+- c-F4: not closed in the browser. The signed-in account (Staff Purchasing) has no access to Safety Stock
+  outlet and Prodev, and its PO page shows no candidate table. The ledger records the substitution:
+  Daftar RM, Suppliers, and Forecast RM passed; the other screens rely on F008 and the unit tests.
