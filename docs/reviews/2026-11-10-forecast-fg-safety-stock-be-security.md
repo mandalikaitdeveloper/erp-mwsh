@@ -19,6 +19,8 @@ Findings:
 Remediation: no high or medium finding. Findings 1–3 accepted as written above; no code change.
 Re-review: 2026-11-10, same working tree, after the test updates: the diff of the files in Scope re-read once more. `bun run --cwd apps/api test` 4909 pass, 0 fail (run before the report-column change; the affected report tests ran again after it).
 
+Follow-up on `feature/forecast-fg-safety-followup` (2026-11-10): `e293feb4` rounds the FC Safety of the BOM projection to whole FG units (`recipe-bom.shared.ts`); the recipe conversion already rounded the same input, so no RM number changes. `71e5ad79` adds the test of the 50,000-candidate bound named as a gap above ("sortBy=need_produce refuses more than 50,000 candidates with 400 before it loads them"). No new finding.
+
 ### Coverage (owasp.md)
 - Idempotency: n/a: no stock, money, or document POST. The settings PUT is a plain overwrite; a repeat writes no history row when nothing changed.
 - Race conditions: not found: the settings update and its history row share one transaction, as before. The reads write nothing (test "never change the stored rows").

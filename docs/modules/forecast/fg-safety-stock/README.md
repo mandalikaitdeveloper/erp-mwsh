@@ -227,6 +227,17 @@ Tests that hold the numbers: `apps/api/src/test/forecast/forecast.mapper.test.ts
 AB2, history), `apps/web/src/test/forecast/sales-history-view.test.ts` (BR13, BR15, AB5), and
 `components/columns.test.tsx` (AC11, AC12).
 
+Review and visual check (2026-11-10, after the merge of PR #227):
+
+- CODE review of `f6966ba4` by Codex `gpt-6-luna`: APPROVED on three slices, no finding
+  ([record](../../../reviews/2026-11-10-forecast-fg-safety-stock-code-branch-r1.md)).
+- Browser check on a copy of the local development database, system account, 1680×1000 and
+  2300×900: Forecast FG (filter, label, MoM, M1 note and tooltip, filter kept after reload),
+  Forecast Settings (Safety Stock Gudang field), Recommendation RM and Recipe BOM (one Safety Stock
+  column). Result: pass after two fixes on `feature/forecast-fg-safety-followup`: the Sales History
+  column was about twice its old width, and the Recipe BOM Safety Stock showed decimals with a
+  clipped caption. Forecast Others: not checked, the data set has no Others FG.
+
 Release note (deploy-time number changes):
 
 - Need Produce of every FG with Safety Stock Toko above 0 rises at deploy (Toko moves into M1).

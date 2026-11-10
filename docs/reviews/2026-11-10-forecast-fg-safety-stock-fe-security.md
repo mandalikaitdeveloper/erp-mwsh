@@ -11,6 +11,8 @@ Findings:
 Remediation: no high or medium finding. Finding 1 accepted as written above.
 Re-review: 2026-11-10, same working tree, after the test updates: the changed files re-read. `bunx vitest run --config vitest.logic.config.ts src/test/forecast` 514 pass; `--config vitest.ui.config.ts src/test/forecast` 528 pass.
 
+Follow-up on `feature/forecast-fg-safety-followup` (2026-11-10): `b38ab54e` changes only layout classes and option labels of the Sales History header; `e293feb4` replaces the Recipe BOM caption with a short static label. No new input, storage, or request. No new finding.
+
 ### Coverage
 - Permission layers: not found: no new route, action, or menu. The new settings select is disabled without `forecast:settings` (`canWrite`), like its neighbors; the backend `requirePerm` stays the boundary (FS01).
 - Token storage: not found: no token, session, or user data goes to Web Storage; only the display filter (finding 1).
