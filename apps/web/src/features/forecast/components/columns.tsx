@@ -165,7 +165,7 @@ export function getForecastColumns({
             },
             {
                 id: "sales-history",
-                meta: { label: "Sales History" },
+                meta: { label: "Sales History · MoM" },
                 header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryView} calculationLabel={salesHistoryLabel} onMonthsChange={onSalesHistoryViewChange} />,
                 cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} months={salesHistoryView} />,
             },
@@ -202,7 +202,7 @@ export function getForecastColumns({
         ...(showPercentages ? getPercentageColumns() : []),
         {
             id: "sales-history",
-            meta: { label: "Sales History" },
+            meta: { label: "Sales History · MoM" },
             header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryView} calculationLabel={salesHistoryLabel} onMonthsChange={onSalesHistoryViewChange} />,
             cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} months={salesHistoryView} />,
         },

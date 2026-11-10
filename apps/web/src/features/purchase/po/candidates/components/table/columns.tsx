@@ -55,7 +55,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
     {
         id: "rm",
         header: header("Bahan Baku / Barcode"),
-        meta: { getCellClassName: () => "whitespace-normal min-w-[200px]" },
+        meta: { label: "Bahan Baku / Barcode", getCellClassName: () => "whitespace-normal min-w-[200px]" },
         cell: ({ row }) => (
             <div className="flex flex-col">
                 <span className="text-sm font-bold text-foreground">{row.original.rm_name}</span>
@@ -66,12 +66,14 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
     ...(prodevRms.size > 0
         ? [{
             id: "work_order_source",
+            meta: { label: "Sumber" },
             header: header("Sumber"),
             cell: ({ row }) => <span className="whitespace-normal text-xs text-foreground">{candidateRowSourceLabel(row.original, prodevRms) ?? "—"}</span>,
         } satisfies ColumnDef<Row>]
         : []),
     {
         id: "supplier",
+        meta: { label: "Supplier" },
         header: header("Supplier"),
         cell: ({ row }) => (
             <div className="flex flex-col">
@@ -82,6 +84,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
     },
     {
         id: "work_order_quantity",
+        meta: { label: "Kuantitas WO" },
         header: header("Kuantitas WO"),
         cell: ({ row }) => (
             <div className="flex flex-col text-right">
@@ -98,6 +101,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
     },
     {
         id: "min_buy",
+        meta: { label: "Min. Order" },
         header: header("Min. Order"),
         cell: ({ row }) => (
             <span className="block text-right font-mono text-sm tabular-nums text-foreground">
@@ -107,6 +111,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
     },
     {
         id: "unit_price",
+        meta: { label: "Harga/Unit" },
         header: header("Harga/Unit"),
         cell: ({ row }) => (
             <span className="block text-right font-mono text-sm tabular-nums text-foreground">
@@ -116,6 +121,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
     },
     {
         id: "estimate",
+        meta: { label: "Estimasi" },
         header: header("Estimasi"),
         cell: ({ row }) => {
             const lineTotal = candidateLineTotal(row.original);
@@ -136,6 +142,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
     },
     {
         id: "work_order_status",
+        meta: { label: "Status WO" },
         header: header("Status WO"),
         cell: ({ row }) => (
             <span
@@ -153,6 +160,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
     ...(showDetail
         ? [{
             id: "actions",
+            meta: { label: "Aksi" },
             header: header("Aksi"),
             enableHiding: false,
             cell: ({ row }) => (

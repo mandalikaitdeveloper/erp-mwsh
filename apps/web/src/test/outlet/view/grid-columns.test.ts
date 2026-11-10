@@ -24,4 +24,6 @@ it("groups dates by outlet without changing sparse leaf keys", () => {
     expect("columns" in a && a.columns?.map((column) => column.id)).toEqual(columns.slice(0, 2).map((column) => column.key));
     expect("columns" in b && b.columns?.map((column) => column.id)).toEqual([columns[2]!.key]);
     expect(createViewColumns()).toHaveLength(1);
+    const labels = [a, b].flatMap((group) => ("columns" in group ? group.columns ?? [] : []).map((column) => column.meta?.label));
+    expect(labels).toEqual(["O-A · 2026-04-01", "O-A · 2026-04-02", "O-B · 2026-04-01"]);
 });

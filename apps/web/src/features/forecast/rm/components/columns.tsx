@@ -106,7 +106,7 @@ export function getForecastRmColumns({
     },
     {
       id: "sales-history",
-      meta: { label: "Riwayat Pemakaian" },
+      meta: { label: `Riwayat Pemakaian (${salesHistoryMonths} bln)` },
       header: () => (
         <span className="text-[9px] uppercase">
           Riwayat Pemakaian ({salesHistoryMonths} bln)
@@ -303,7 +303,7 @@ export function getForecastRmColumns({
       ? ([
           {
             id: "recipe_safety_stock_avg",
-            meta: { label: "Safety Stok (Avg)" },
+            meta: { label: `Safety Stok (Avg ${safetyWindowMonths}Bln)` },
             header: () => (
               <span className="flex items-center gap-1 text-[9px] uppercase">
                 Safety Stok (Avg {safetyWindowMonths}Bln)

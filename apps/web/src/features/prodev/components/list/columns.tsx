@@ -17,6 +17,7 @@ const plainHeader = (label: string) => () => <span className="text-[9px] font-bl
 export const ProdevProjectionColumns = ({ sortBy, sortOrder, onSort }: Props): ColumnDef<ResponseProdevProjectionDTO>[] => [
     {
         id: "group_name",
+        meta: { label: "Grup" },
         header: plainHeader("Grup"),
         cell: ({ row }) => (
             <Link to="/prodev/$id" params={{ id: row.original.id }} className="text-sm font-bold text-primary hover:underline">
@@ -26,6 +27,7 @@ export const ProdevProjectionColumns = ({ sortBy, sortOrder, onSort }: Props): C
     },
     {
         id: "reference_group_name",
+        meta: { label: "Referensi" },
         header: plainHeader("Referensi"),
         cell: ({ row }) => <span className="text-sm text-foreground">{row.original.reference_group_name}</span>,
     },
@@ -41,16 +43,19 @@ export const ProdevProjectionColumns = ({ sortBy, sortOrder, onSort }: Props): C
     },
     {
         id: "horizon",
+        meta: { label: "Horizon" },
         header: plainHeader("Horizon"),
         cell: ({ row }) => <span className="text-sm tabular-nums text-foreground">{`${row.original.horizon} bulan`}</span>,
     },
     {
         id: "member_count",
+        meta: { label: "Jumlah FG" },
         header: plainHeader("Jumlah FG"),
         cell: ({ row }) => <span className="text-sm tabular-nums text-foreground">{row.original.member_count}</span>,
     },
     {
         id: "status",
+        meta: { label: "Status" },
         header: plainHeader("Status"),
         cell: ({ row }) => {
             const status = PRODEV_STATUS_LABELS[row.original.status];
@@ -59,6 +64,7 @@ export const ProdevProjectionColumns = ({ sortBy, sortOrder, onSort }: Props): C
     },
     {
         id: "updated_at",
+        meta: { label: "Diubah" },
         header: plainHeader("Diubah"),
         cell: ({ row }) => <span className="text-xs text-muted-foreground tabular-nums">{formatWib(row.original.updated_at)}</span>,
     },
