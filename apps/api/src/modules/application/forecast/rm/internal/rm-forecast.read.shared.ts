@@ -233,6 +233,8 @@ const fetchSafetyWindowMonths = async (db: ForecastRmReadDb): Promise<number> =>
 };
 
 const DEFAULT_SALES_HISTORY_MONTHS = 3;
+// The screens filter the shown months themselves (the Forecast FG display filter), like Forecast FG.
+const DISPLAY_SALES_HISTORY_MONTHS = 13;
 
 const fetchSalesHistoryMonths = async (db: ForecastRmReadDb): Promise<number> => {
     const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
@@ -515,9 +517,10 @@ export const getForecastRm = async (
     }));
     const directIssuanceRmIds = new Set(orderedRms.filter((rm) => rm.is_others).map((rm) => rm.id));
 
+    // Reports and exports keep the Forecast Settings months; the screen gets the display window.
     const [safetyWindowMonths, salesHistoryMonths] = await Promise.all([
         fetchSafetyWindowMonths(db),
-        fetchSalesHistoryMonths(db),
+        report ? fetchSalesHistoryMonths(db) : Promise.resolve(DISPLAY_SALES_HISTORY_MONTHS),
     ]);
 
     const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm, workOrderPoGapsByRm, visibilities] =
@@ -684,9 +687,9 @@ export const getForecastRmDetail = async (
     if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
 
     const rm_id = rm.id;
-    const [safetyWindowMonths, salesHistoryMonths, fgForecastActive] = await Promise.all([
+    const salesHistoryMonths = DISPLAY_SALES_HISTORY_MONTHS;
+    const [safetyWindowMonths, fgForecastActive] = await Promise.all([
         fetchSafetyWindowMonths(db),
-        fetchSalesHistoryMonths(db),
         fetchFgForecastActive(db),
     ]);
 

@@ -522,9 +522,9 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         const row = findRow(body.data.items, rm.slug);
         // FG issuance 2025: qty 200 + month → month 12 = 212, month 11 = 211,
         // month 10 = 210; recipe qty 2 → RM BOM sales 424 / 422 / 420.
-        expect(row?.sales_history[0]!.actual_sales).toBeCloseTo(420, 5);
-        expect(row?.sales_history[1]!.actual_sales).toBeCloseTo(422, 5);
-        expect(row?.sales_history[2]!.actual_sales).toBeCloseTo(424, 5);
+        expect(row?.sales_history.at(-3)!.actual_sales).toBeCloseTo(420, 5);
+        expect(row?.sales_history.at(-2)!.actual_sales).toBeCloseTo(422, 5);
+        expect(row?.sales_history.at(-1)!.actual_sales).toBeCloseTo(424, 5);
     });
 
     test("applies the use_size_calc multiplier (fg.size.size) in the BOM sales", async () => {
@@ -532,7 +532,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.sales_history[2]!.actual_sales).toBeCloseTo(212 * RECIPE_SIZE, 5);
+        expect(row?.sales_history.at(-1)!.actual_sales).toBeCloseTo(212 * RECIPE_SIZE, 5);
     });
 
     test("excludes a deleted FG from the BOM sales", async () => {
@@ -541,7 +541,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.sales_history[0]!.actual_sales).toBe(0);
+        expect(row?.sales_history.at(-3)!.actual_sales).toBe(0);
     });
 
     test("includes an is_others FG in the BOM sales", async () => {
@@ -550,9 +550,9 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         expect(res.status).toBe(200);
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.sales_history[0]!.actual_sales).toBeCloseTo(420, 5);
-        expect(row?.sales_history[1]!.actual_sales).toBeCloseTo(422, 5);
-        expect(row?.sales_history[2]!.actual_sales).toBeCloseTo(424, 5);
+        expect(row?.sales_history.at(-3)!.actual_sales).toBeCloseTo(420, 5);
+        expect(row?.sales_history.at(-2)!.actual_sales).toBeCloseTo(422, 5);
+        expect(row?.sales_history.at(-1)!.actual_sales).toBeCloseTo(424, 5);
     });
 
     test("RM with no recipe linkage returns zero BOM sales and zero safety avg", async () => {
@@ -561,7 +561,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         const res = await app.request(`/api/app/forecast/rm?start_month=1&start_year=2026&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.sales_history[0]!.actual_sales).toBe(0);
+        expect(row?.sales_history.at(-3)!.actual_sales).toBe(0);
         expect(row?.recipe_safety_stock_avg).toBe(0);
     });
 
@@ -588,7 +588,7 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         expect(row?.recipe_safety_stock_avg).toBeCloseTo(633, 5);
     });
 
-    test("Riwayat Pemakaian window follows the configured sales_history_months setting", async () => {
+    test("Riwayat Pemakaian: the screen read returns 13 months for any sales_history_months setting", async () => {
         await prisma.forecastSetting.upsert({
             where: { id: 1 },
             create: { id: 1, sales_history_months: 2, updated_by: null },
@@ -599,9 +599,11 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         // FG issuance 2025 last 2 months: month 11 = 211, month 12 = 212; recipe qty 2 → 422 / 424.
-        expect(row?.sales_history).toHaveLength(2);
-        expect(row?.sales_history[0]).toMatchObject({ month: 11, year: 2025, actual_sales: 422 });
-        expect(row?.sales_history[1]).toMatchObject({ month: 12, year: 2025, actual_sales: 424 });
+        // The setting is 2, yet the screen gets M−13 to M−1; the web shows the months of the Forecast FG display filter.
+        expect(row?.sales_history).toHaveLength(13);
+        expect(row?.sales_history[0]).toMatchObject({ month: 12, year: 2024 });
+        expect(row?.sales_history.at(-2)).toMatchObject({ month: 11, year: 2025, actual_sales: 422 });
+        expect(row?.sales_history.at(-1)).toMatchObject({ month: 12, year: 2025, actual_sales: 424 });
     });
 
     test("uses lead time and MOQ from the same deterministic preferred supplier row", async () => {

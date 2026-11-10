@@ -26,6 +26,8 @@ Follow-up 2 on `feature/forecast-fg-safety-followup` (2026-11-10), shared Foreca
 5. **Low** (D12) — two holders who save at the same time: the last write wins on one column; no invariant depends on the order. The first write of a missing settings row is an upsert on the primary key. Disposition: accepted; same behavior as the Recommendation horizons.
 No high or medium finding. A01: the key is checked on the server; the web select is UX only. A05: no raw SQL. A08: value validated by the shared schema and the CHECK. A09: activity log written. API3: the response is the settings DTO that `forecast:read` already reads. Idempotency: n/a, a plain overwrite. N+1: none, one upsert.
 
+Follow-up 3 (2026-11-10), RM Sales History months: `forecast/rm/internal/rm-forecast.read.shared.ts` returns 13 months on the screen read (list without `report`, detail) and keeps the settings months for reports. Same grouped history query, a longer month list; no new route, key, or input. No new finding.
+
 ### Coverage (owasp.md)
 - Idempotency: n/a: no stock, money, or document POST. The settings PUT is a plain overwrite; a repeat writes no history row when nothing changed.
 - Race conditions: not found: the settings update and its history row share one transaction, as before. The reads write nothing (test "never change the stored rows").

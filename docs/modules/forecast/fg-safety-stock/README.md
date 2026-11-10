@@ -246,6 +246,16 @@ Shared Forecast FG horizon (user request 2026-11-10, branch `feature/forecast-fg
   `migration/forecast-fg-horizon-setting.test.ts`, web `use.forecast.test.tsx`,
   `settings/use.settings.test.tsx`, `settings/settings.service.test.ts`, `components/forecast-list.test.tsx`.
 
+RM Sales History months (user request 2026-11-10, same branch):
+
+- Forecast RM and Recommendation RM showed the `sales_history_months` of Forecast Settings (1 month
+  in the user's data). They now show the months of the Forecast FG display filter: the same
+  per-browser preference (`forecast.sales-history.view.v1`), changed only on the Forecast FG page.
+- `GET /api/app/forecast/rm` and `GET /api/app/forecast/rm/:rm_slug` return 13 Sales History months
+  on the screen read. RM reports and exports keep the Forecast Settings months. Contract:
+  `sales_history` maximum 12 → 13 on `ResponseForecastRmSchema`.
+- The RM screens have no select and no MoM chips; the header says where the months are set.
+
 Review and visual check (2026-11-10, after the merge of PR #227):
 
 - CODE review of `f6966ba4` by Codex `gpt-6-luna`: APPROVED on three slices, no finding
