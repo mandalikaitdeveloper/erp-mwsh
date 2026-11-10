@@ -1,0 +1,72 @@
+# Finished goods
+
+## Purpose
+
+Update the lifecycle status of selected finished goods (FG) from Daftar Produk. Use the status options and write permission of the existing row action.
+
+## Codebase findings
+
+- **Exists.** The row action uses the shared lifecycle enum and sends one slug to the API (`apps/web/src/features/inventory/fg/components/table/columns.tsx:259`, `apps/api/src/modules/application/inventory/fg/fg.route.ts:89`).
+- **Exists.** The selection retains slugs across pages and resets when the actor or filters change (`apps/web/src/hooks/use-table-report-selection.ts:6`, `apps/web/src/lib/table-report-selection.ts:22`).
+- **Reuse.** Follow the row lock order and batch Prodev check of the Others action (`apps/api/src/modules/application/inventory/fg/fg.service.ts:435`).
+- **Reuse.** Share the status labels with the existing row action and mutation (`apps/web/src/features/inventory/fg/components/table/columns.tsx:94`, `apps/web/src/features/inventory/fg/use.fg.ts:94`).
+- **Affected.** Prodev create and edit depend on the FG row lock. The bulk action must follow the same protocol (`docs/modules/prodev/README.md:192`).
+- **Not found.** The FG router has no bulk lifecycle status endpoint (`apps/api/src/modules/application/inventory/fg/fg.route.ts:89`).
+- **Practice.** Acquire row locks in a consistent order to reduce deadlock risk. [PostgreSQL 14 explicit locking](https://www.postgresql.org/docs/14/explicit-locking.html#LOCKING-DEADLOCKS).
+- **Recommendation.** Send the selected slugs in one request. Validate and write them in one transaction.
+
+## Actors and permissions
+
+| Actor | Access | Permission | Scope | Status |
+|---|---|---|---|---|
+| FG editor | Set the lifecycle status of selected FG | `inventory:fg:write` | FG master data | planned |
+| FG reader | Open Daftar Produk and read FG status | `inventory:fg:read` | FG master data | implemented |
+
+## Scope
+
+Add the bulk status action to the current FG list. The existing row action, Others actions, and report actions retain their contracts.
+
+## Business rules
+
+| ID | Rule | Status |
+|---|---|---|
+| B1 | Apply one existing lifecycle status to the selected slugs. Include selections across pages in the current selection context. | planned |
+| B2 | Accept 1 to 500 slug entries. Treat duplicate slugs as one FG. | planned |
+| B3 | Refuse the entire batch if any selected FG is missing or in Trash. | planned |
+| B4 | Refuse the entire batch if a status change would affect an FG protected by [Prodev BR12](../../prodev/README.md#business-rules). | planned |
+| B5 | Leave FG that already have the target status untouched. Return the number of FG that changed. | planned |
+
+## Acceptance criteria
+
+| ID | Scenario | Expected result | Status |
+|---|---|---|---|
+| AC1 | Select FG on two pages and confirm one target status. | Each selected FG reaches the target status. Other FG keep their status. | planned |
+| AC2 | Select FG and cancel the dialog. | The dialog closes. The selection stays. The web app sends no request. | planned |
+| AC3 | Submit a batch with changed and unchanged FG. | The result counts only the changed FG. The list refreshes and shows the new status. | planned |
+| AC4 | Select more than 500 FG across pages. | The action is disabled. The selection bar shows the limit. | planned |
+
+## Abuse cases
+
+| ID | Case | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|
+| AB1 | Send the write without a token or FG write permission. | Return 401 or 403. All statuses stay the same. | S01 | Route authorization | planned |
+| AB2 | Send an invalid status, an extra actor field, or too many slugs. | Return 422. All statuses stay the same. | H02, S10 | Shared schema and route validation | planned |
+| AB3 | Include an FG from Trash or a missing slug. | Return 404. The valid FG keeps its original status. | B3 | Service rollback and route error | planned |
+| AB4 | Include an FG whose status is locked by an open Projection. | Return 409. The valid FG keeps its original status. | B4, D12 | Service guard and concurrent Projection write | planned |
+| AB5 | Replay the same target status. | Return zero changed FG when the same target status still applies. | B5 | Service replay | planned |
+| AB6 | Exceed the JSON body limit. | Return 413 before validation or write. | S06 | Route body limit | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D03, D09, D14 | Lock selected FG in ID order. Check membership in one query. Update changed rows in one statement. | Preserve the Prodev lock protocol and atomic batch behavior. |
+| H06 | Add a dedicated endpoint and shared contract. | Preserve the single-row status contract. |
+| S05, FS01 | Reuse FG write permission in the API and the selection bar. | The same FG master data scope applies. |
+| S06 | Limit the batch and the JSON body. | Bound input size before work starts. |
+| FD04 | Keep the current pagination and selection context. | The action belongs to the existing FG list. |
+| J02 | Run the bounded write in the request. | The caller needs the immediate result of the transaction. |
+
+## Open questions
+
+- **ASSUMPTION.** Reject the entire batch when one selected FG cannot change. Confirm this behavior with the module design.
