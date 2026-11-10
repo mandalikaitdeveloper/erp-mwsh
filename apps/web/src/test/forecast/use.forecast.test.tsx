@@ -320,9 +320,11 @@ describe("useForecastTableState — debounce + page reset", () => {
         // The viewer cannot set a horizon through the table state any more.
         expect(shared.result.current).not.toHaveProperty("setHorizon");
 
-        // While the settings load, the URL value and then 4 are the fallbacks.
+        // Without the shared setting (still loading, or the read failed) the default is 4.
+        // A `horizon` of the URL never decides the months of Forecast FG.
         const loading = renderHook(() => useForecastTableState(undefined), { wrapper });
-        expect(loading.result.current.queryParams.horizon).toBe(9);
+        expect(loading.result.current.horizon).toBe(4);
+        expect(loading.result.current.queryParams.horizon).toBe(4);
         searchState = { page: 1 };
         const bare = renderHook(() => useForecastTableState(), { wrapper });
         expect(bare.result.current.queryParams.horizon).toBe(4);

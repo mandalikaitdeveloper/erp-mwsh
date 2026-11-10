@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import { PERMISSIONS, getAllPermissions, isValidPermissionKey, getAllPermissionKeys } from "./permissions.ts";
 import { missingPurchaseCapabilityPermissions, purchaseSupplierReadPermission } from "./purchase-capabilities.ts";
+import { permissionPrerequisites } from "./permission-dependencies.ts";
 
 test("wo-single-approval: amend and publish keys per category; order no longer covers amend (BR7, BR16)", () => {
   const all = getAllPermissions();
@@ -168,6 +169,8 @@ test("PERMISSIONS exposes rmForecastRead/Write on inventory", () => {
 test("registers the Forecast FG horizon permission with its read dependency", () => {
   expect(PERMISSIONS.forecast.horizonSettings).toBe("forecast:horizon-settings");
   expect(isValidPermissionKey("forecast:horizon-settings")).toBe(true);
+  // A holder must be able to open Forecast FG: the key needs forecast:read.
+  expect(permissionPrerequisites("forecast:horizon-settings")).toEqual(["forecast:read"]);
 });
 
 test("registers Forecast Settings field permissions", () => {

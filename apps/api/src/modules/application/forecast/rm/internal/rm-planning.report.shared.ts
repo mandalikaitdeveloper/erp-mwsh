@@ -13,7 +13,9 @@ const REPORT_PAGE_SIZE = 500;
 
 export const DEFAULT_RM_PLANNING_COLUMNS: RmPlanningColumnDTO[] = [
     "rm_code", "rm_name", "supplier_group", "source", "forecast-values",
-    "safety_stock", "safety_stock_outlet", "total_safety_stock", "total_need", "total_need_two_months", "recommendation", "recommendation_correction",
+    // One Safety Stock column. `safety_stock_outlet` and `total_safety_stock` stay valid keys for an
+    // explicit request (deprecated: 0 and the same as `safety_stock`), but no default shows them.
+    "safety_stock", "total_need", "total_need_two_months", "recommendation", "recommendation_correction",
     "current_stock", "in_qc", "net_stock", "current_stock_open_po", "total_po", "workorder",
 ];
 

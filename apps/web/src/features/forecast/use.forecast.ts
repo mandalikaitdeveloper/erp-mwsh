@@ -22,6 +22,8 @@ import * as forecastService from "./forecast.service";
 
 const ROUTE_ID = "/(application)/forecast/";
 const ROUTE_PATH = "/forecast/";
+// Mirrors `forecast_settings.fg_horizon_months` @default(4).
+const DEFAULT_FORECAST_HORIZON = 4;
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
 
@@ -74,8 +76,9 @@ export function useForecastTableState(sharedHorizon?: number) {
         [sortBy, sortOrder, patch],
     );
 
-    // The Forecast FG horizon is one shared setting (Forecast Settings), not a URL value of this viewer.
-    const horizon = sharedHorizon ?? search.horizon ?? 4;
+    // The Forecast FG horizon is one shared setting (Forecast Settings). A `horizon` of the URL never
+    // decides it: without the setting (loading, or a failed read) the default is 4.
+    const horizon = sharedHorizon ?? DEFAULT_FORECAST_HORIZON;
     const currentPeriod = getCurrentPeriod();
     const start_month = search.start_month ?? currentPeriod.month;
     const start_year = search.start_year ?? currentPeriod.year;
