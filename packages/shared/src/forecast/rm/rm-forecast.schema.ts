@@ -132,7 +132,8 @@ export const ResponseForecastRmSchema = z.object({
   add_ss_ratio: z.number(),
   safety_percentage: z.number(),
   mape: z.number().nonnegative().nullable(),
-  sales_history: z.array(forecastRmSalesHistorySchema).min(1).max(12),
+  // The screen reads return 13 months (M−13 to M−1); the web shows the months of the Forecast FG display filter.
+  sales_history: z.array(forecastRmSalesHistorySchema).min(1).max(13),
   monthly_data: z.array(forecastRmMonthlyDataSchema),
   safety_stock_summary: forecastRmSafetyStockSummarySchema.nullable(),
   recipe_safety_stock_avg: z.number(),

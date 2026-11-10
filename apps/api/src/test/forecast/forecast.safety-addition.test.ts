@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import { getForecast, getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
+import { BadRequestError } from "../../lib/errors.js";
 
 // Forecast FG read with Safety Stock Gudang (docs/modules/forecast/fg-safety-stock, BR1–BR6, BR12, BR14).
 const ACTOR = "fg.safety.addition@test.local";
@@ -56,6 +57,23 @@ async function createFixture(suffix: string, options: { m1: number; m2: number; 
     return fg;
 }
 
+/** The real database, with `forecast.count` answering a fixed number: a 50,001-row period needs no 50,001 rows. */
+const withForecastCount = (count: number): { db: typeof prisma; rawQueries: () => number } => {
+    let rawQueries = 0;
+    const forecast = new Proxy(prisma.forecast, {
+        get: (target, property) => property === "count" ? async () => count : Reflect.get(target, property),
+    });
+    const db = new Proxy(prisma, {
+        get: (target, property) => {
+            if (property === "forecast") return forecast;
+            const value: unknown = Reflect.get(target, property);
+            if (property !== "$queryRaw" || typeof value !== "function") return value;
+            return (...args: unknown[]) => { rawQueries += 1; return Reflect.apply(value, target, args); };
+        },
+    });
+    return { db, rawQueries: () => rawQueries };
+};
+
 describe("Forecast FG read with Safety Stock Gudang", () => {
     test("list and detail add Gudang to gross M1 and never change the stored rows", async () => {
         const fg = await createFixture("AC1", { m1: 1000, m2: 900, stock: 500, salesOctober: 800 });
@@ -109,6 +127,21 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         expect(report.sales_history.map((entry) => entry.month)).toEqual([8, 9, 10]);
         // Gudang reads Sales M−1 for any history length.
         expect(report.safety_stock_warehouse).toBe(160);
+    });
+
+    test("sortBy=need_produce refuses more than 50,000 candidates with 400 before it loads them", async () => {
+        const query = { ...PERIOD, sortBy: "need_produce" as const };
+        const atBound = withForecastCount(50_000);
+        await expect(getForecast(atBound.db, query)).resolves.toBeDefined();
+        const baseline = withForecastCount(1);
+        await getForecast(baseline.db, { ...query, search: `${FG_PREFIX}NONE-` });
+
+        const over = withForecastCount(50_001);
+        const refused = getForecast(over.db, query);
+        await expect(refused).rejects.toBeInstanceOf(BadRequestError);
+        await expect(refused).rejects.toThrow("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+        // Only the frozen-membership and period-state reads ran: no candidate load, no page query.
+        expect(over.rawQueries()).toBeLessThan(atBound.rawQueries());
     });
 
     test("sortBy=need_produce orders by the shown Need Produce, not by the stored column", async () => {

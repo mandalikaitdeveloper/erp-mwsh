@@ -66,6 +66,7 @@ export const PERMISSION_PREREQUISITES = {
   "forecast:finalize": ["forecast:read"],
   "forecast:unfinalize": ["forecast:read"],
   "forecast:settings": [],
+  "forecast:horizon-settings": ["forecast:read"],
   "forecast:acuan-manage": [],
   "forecast:edar-manage": [],
   "forecast:history-clear": [],

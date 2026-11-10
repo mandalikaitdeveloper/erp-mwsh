@@ -11,6 +11,12 @@ Findings:
 Remediation: no high or medium finding. Finding 1 accepted as written above.
 Re-review: 2026-11-10, same working tree, after the test updates: the changed files re-read. `bunx vitest run --config vitest.logic.config.ts src/test/forecast` 514 pass; `--config vitest.ui.config.ts src/test/forecast` 528 pass.
 
+Follow-up on `feature/forecast-fg-safety-followup` (2026-11-10): `b38ab54e` changes only layout classes and option labels of the Sales History header; `e293feb4` replaces the Recipe BOM caption with a short static label. No new input, storage, or request. No new finding.
+
+Follow-up 2 on `feature/forecast-fg-safety-followup` (2026-11-10), shared Forecast FG horizon. Scope: `features/forecast/components/index.tsx` (horizon select), `use.forecast.ts`, `settings/settings.service.ts`, `settings/use.settings.ts` (`useActionForecastHorizon`), `app/(application)/forecast/index.tsx` (loader), `features/rbac/permission/permission-scopes.ts`. The select is disabled without `forecast:horizon-settings` and never calls the mutation then (UI test); the backend key is the boundary (FS01; route test 403). The horizon is no longer a URL value of the viewer: `?horizon=9` shows the shared 4 (browser check). No token, storage, redirect, or HTML change. No new finding.
+
+Follow-up 3 (2026-11-10), RM Sales History months: `rm/components/index.tsx`, `columns.tsx`, and `recommendation-columns.tsx` read the same validated display preference and slice the months the API sent. No write to storage from the RM screens. No new finding.
+
 ### Coverage
 - Permission layers: not found: no new route, action, or menu. The new settings select is disabled without `forecast:settings` (`canWrite`), like its neighbors; the backend `requirePerm` stays the boundary (FS01).
 - Token storage: not found: no token, session, or user data goes to Web Storage; only the display filter (finding 1).

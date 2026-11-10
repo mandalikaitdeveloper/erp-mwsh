@@ -42,6 +42,15 @@ export const RequestForecastSettingSchema = z.object({
 });
 export type RequestForecastSettingDTO = z.input<typeof RequestForecastSettingSchema>;
 
+// Shared horizon of the Forecast FG page, the same for every viewer. Holders of
+// `forecast:horizon-settings` change it; it has its own endpoint so the global settings form never moves it.
+const fgHorizonMonths = z.number().int().min(1, "Horizon minimal 1 bulan").max(12, "Horizon maksimal 12 bulan");
+
+export const RequestForecastHorizonSchema = z.object({
+  fg_horizon_months: fgHorizonMonths,
+}).strict();
+export type RequestForecastHorizonDTO = z.input<typeof RequestForecastHorizonSchema>;
+
 export const ResponseForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
   use_lead_time: z.boolean(),
@@ -50,6 +59,7 @@ export const ResponseForecastSettingSchema = z.object({
   fg_forecast_active: z.boolean(),
   outlet_service_level: OutletServiceLevelSchema,
   warehouse_safety_stock_percentage: WarehouseSafetyStockPercentageSchema,
+  fg_horizon_months: fgHorizonMonths,
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
   updated_by: z.string().nullable(),

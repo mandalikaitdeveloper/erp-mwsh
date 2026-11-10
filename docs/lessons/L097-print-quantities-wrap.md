@@ -1,4 +1,4 @@
-# L096 — Keep print quantities intact
+# L097 — Keep print quantities intact
 
 Date: 2026-11-10 · Area: frontend · Source: browser · Status: active
 Keywords: print, PDF, forecast, quantity, overflow-wrap, A4

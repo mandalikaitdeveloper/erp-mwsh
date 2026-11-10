@@ -153,8 +153,9 @@ export const loadBomProjection = async (
     // the actionable month), so the safety line would count it twice. PERCENTAGE and Others keep it apart.
     const m1Forecast = fgForecasts.find((row) => row.month === period.start_month && row.year === period.start_year);
     const safetyInsideM1 = !fg.is_others && m1Forecast !== undefined && m1Forecast.model_used !== "PERCENTAGE";
+    // Whole FG units, like the Safety Stock FC cell of Forecast FG; the recipe conversion rounds the same way.
     const safetyValue = mode.source === "FORECAST"
-      ? (safetyInsideM1 ? 0 : fcSafetyByFg.get(fg.id) ?? 0)
+      ? (safetyInsideM1 ? 0 : Math.round(fcSafetyByFg.get(fg.id) ?? 0))
       : calculateBomSafety(issuance.map(entry => entry.actual_sales), Number(fg.forecast_param?.safety_percentage ?? 0), fg.is_others, mode.windowMonths);
     const safetyStock: BomAmount = { available: true, value: safetyValue };
     // Safety Stock Toko and Gudang are inside Forecast M1, so the projection carries no outlet line.

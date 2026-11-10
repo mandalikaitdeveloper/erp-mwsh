@@ -47,7 +47,7 @@ export function useForecastQuery(params: QueryForecastDTO) {
 
 /* ─── TABLE STATE ─────────────────────────────────────────────────────────── */
 
-export function useForecastTableState() {
+export function useForecastTableState(sharedHorizon?: number) {
     const navigate = useNavigate({ from: ROUTE_PATH });
     const search = useSearch({ from: ROUTE_ID });
 
@@ -74,7 +74,8 @@ export function useForecastTableState() {
         [sortBy, sortOrder, patch],
     );
 
-    const horizon = search.horizon ?? 4;
+    // The Forecast FG horizon is one shared setting (Forecast Settings), not a URL value of this viewer.
+    const horizon = sharedHorizon ?? search.horizon ?? 4;
     const currentPeriod = getCurrentPeriod();
     const start_month = search.start_month ?? currentPeriod.month;
     const start_year = search.start_year ?? currentPeriod.year;
@@ -93,7 +94,6 @@ export function useForecastTableState() {
         [patch],
     );
     const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
-    const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
     const setStartPeriod = useCallback(
         (start_month: number, start_year: number) =>
             patch({ start_month, start_year, page: 1 }),
@@ -107,7 +107,7 @@ export function useForecastTableState() {
             search: search.search ?? undefined,
             sortBy,
             sortOrder,
-            horizon: search.horizon ?? 4,
+            horizon,
             start_month: search.start_month ?? undefined,
             start_year: search.start_year ?? undefined,
             status: search.status,
@@ -117,7 +117,7 @@ export function useForecastTableState() {
             month: search.month,
             year: search.year,
         }),
-        [search, sortBy, sortOrder],
+        [search, sortBy, sortOrder, horizon],
     );
 
     return {
@@ -137,7 +137,6 @@ export function useForecastTableState() {
         start_year,
         setPage: (p: number) => patch({ page: p }),
         setPageSize,
-        setHorizon,
         setStartPeriod,
     };
 }

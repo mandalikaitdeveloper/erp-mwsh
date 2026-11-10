@@ -313,6 +313,28 @@ describe("GlobalSettingsPanel", () => {
         expect(comboboxes.length).toBeGreaterThanOrEqual(2);
     });
 
+    test("Safety Stock Gudang select shows Nonaktif and 10%–70%, and saves the chosen percentage", async () => {
+        // jsdom has no scrollIntoView; the option list calls it on open.
+        Element.prototype.scrollIntoView = vi.fn();
+        render(<GlobalSettingsPanel />, { wrapper });
+        const select = screen.getByRole("combobox", { name: /safety stock gudang/i });
+        expect(select.textContent).toContain("Nonaktif");
+        fireEvent.click(select);
+        const options = await screen.findAllByRole("option");
+        expect(options.map((option) => option.textContent)).toEqual(["Nonaktif", "10%", "20%", "30%", "40%", "50%", "60%", "70%"]);
+        fireEvent.click(screen.getByRole("option", { name: "30%" }));
+        expect(screen.getByRole("combobox", { name: /safety stock gudang/i }).textContent).toContain("30%");
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ warehouse_safety_stock_percentage: 30 });
+    });
+
+    test("Safety Stock Gudang select shows the saved percentage", () => {
+        globalQueryState.setting = { ...mockSetting, warehouse_safety_stock_percentage: 20 };
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.getByRole("combobox", { name: /safety stock gudang/i }).textContent).toContain("20%");
+    });
+
     test("renders lead time toggle and the FG forecast active toggle", () => {
         render(<GlobalSettingsPanel />, { wrapper });
         expect(screen.getByRole("checkbox", { name: /gunakan lead time/i })).toBeTruthy();

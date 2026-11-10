@@ -15,6 +15,7 @@ import type {
     RequestForecastBootstrapConfirmDTO,
     RequestForecastBootstrapDTO,
     RequestForecastHistoryClearDTO,
+    RequestForecastHorizonDTO,
     RequestForecastPercentageDTO,
     RequestForecastSettingDTO,
 } from "./settings.schema.js";
@@ -42,6 +43,13 @@ export const updateGlobalSettingsHandler = async (c: Context) => {
     const data = getValidated<RequestForecastSettingDTO>(c, "json");
     const result = await settingsService.updateGlobalSettings(data, getActorEmail(c));
     await logActivity(c, "UPDATE", "Updated Forecast Settings global configuration");
+    return sendSuccess(c, result, 200);
+};
+
+export const updateForecastHorizonHandler = async (c: Context) => {
+    const data = getValidated<RequestForecastHorizonDTO>(c, "json");
+    const result = await settingsService.updateForecastHorizon(data, getActorEmail(c));
+    await logActivity(c, "UPDATE", `Forecast FG horizon settings: ${data.fg_horizon_months} bulan`);
     return sendSuccess(c, result, 200);
 };
 

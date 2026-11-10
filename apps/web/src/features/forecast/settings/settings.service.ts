@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { PaginatedResponse } from "@erp/shared";
 import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
 import type {
+    RequestForecastHorizonDTO,
     RequestForecastSettingDTO,
     ResponseForecastSettingDTO,
 } from "@erp/shared/forecast/settings/settings.schema";
@@ -104,6 +105,14 @@ export const updateGlobalSettings = async (
 ): Promise<ResponseForecastSettingDTO> =>
     ResponseForecastSettingSchema.parse(
         await apiFetch<ResponseForecastSettingDTO>(`${BASE}`, { method: "PUT", json: body }),
+    );
+
+/** Shared Forecast FG horizon (the same for every viewer); needs `forecast:horizon-settings`. */
+export const updateForecastHorizon = async (
+    body: RequestForecastHorizonDTO,
+): Promise<ResponseForecastSettingDTO> =>
+    ResponseForecastSettingSchema.parse(
+        await apiFetch<ResponseForecastSettingDTO>(`${BASE}/horizon`, { method: "PUT", json: body }),
     );
 
 /* ─── FG GROUPS ─────────────────────────────────────────────────────────────── */

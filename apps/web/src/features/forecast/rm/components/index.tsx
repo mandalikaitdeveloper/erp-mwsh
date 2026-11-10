@@ -39,6 +39,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanningVisibility, useFormRmPlanningOverride } from "../use.planning";
 import { planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
+import { useSalesHistoryView } from "../../use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
 import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
@@ -104,7 +105,9 @@ export function ForecastRmList() {
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
     const safetyWindowMonths = settings?.safety_window_months ?? 4;
-    const salesHistoryMonths = settings?.sales_history_months ?? 3;
+    // The shown Sales History months follow the display filter of Forecast FG (one per-browser
+    // preference, changed on the Forecast FG page), not the calculation months of Forecast Settings.
+    const [salesHistoryMonths] = useSalesHistoryView();
     const {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,

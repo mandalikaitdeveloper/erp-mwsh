@@ -81,6 +81,7 @@ const CATALOG = {
     finalize: { key: "forecast:finalize", description: "Finalize/lock periode forecast, reset periode" },
     unfinalize: { key: "forecast:unfinalize", description: "Unfinalize periode forecast FG agar bisa di-update / run ulang" },
     settingsManage: { key: "forecast:settings", description: "Kelola pengaturan, grouping, dan growth forecast" },
+    horizonSettings: { key: "forecast:horizon-settings", description: "Atur horizon Forecast FG (berlaku untuk semua user)" },
     acuanManage: { key: "forecast:acuan-manage", description: "Kelola persentase ACUAN forecast" },
     edarManage: { key: "forecast:edar-manage", description: "Kelola persentase EDAR forecast" },
     historyClear: { key: "forecast:history-clear", description: "Bersihkan riwayat konfigurasi forecast" },

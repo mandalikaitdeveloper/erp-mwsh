@@ -28,6 +28,7 @@ test("forecast settings service exposes the Task 5 functional API", async () => 
             "listGroups",
             "listHistory",
             "previewBootstrap",
+            "updateForecastHorizon",
             "updateGlobalSettings",
             "updateGroup",
             "updatePercentages",

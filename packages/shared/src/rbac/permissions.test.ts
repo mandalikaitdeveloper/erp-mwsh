@@ -165,6 +165,11 @@ test("PERMISSIONS exposes rmForecastRead/Write on inventory", () => {
   expect(PERMISSIONS.inventory.rmForecastWrite).toBe("inventory:rm-forecast:write");
 });
 
+test("registers the Forecast FG horizon permission with its read dependency", () => {
+  expect(PERMISSIONS.forecast.horizonSettings).toBe("forecast:horizon-settings");
+  expect(isValidPermissionKey("forecast:horizon-settings")).toBe(true);
+});
+
 test("registers Forecast Settings field permissions", () => {
   expect(PERMISSIONS.forecast.acuanManage).toBe("forecast:acuan-manage");
   expect(PERMISSIONS.forecast.edarManage).toBe("forecast:edar-manage");

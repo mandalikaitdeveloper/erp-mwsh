@@ -365,6 +365,50 @@ describe("forecast settings global routes", () => {
         expect(response.status).toBe(422);
     });
 
+    test("Forecast FG horizon: own key, shared value, 1–12, and the global settings form never moves it", async () => {
+        const horizonToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:read", "forecast:horizon-settings"], is_system: false, email: ACTOR });
+        const HORIZON = `${BASE}/horizon`;
+        const put = (body: unknown, token?: string) =>
+            app.request(HORIZON, { method: "PUT", headers: token ? json(token) : { "content-type": "application/json" }, body: JSON.stringify(body) });
+        const stored = async () => (await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { fg_horizon_months: true } }))?.fg_horizon_months;
+        await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, fg_horizon_months: 4 }, update: { fg_horizon_months: 4 } });
+
+        // 401 without a token; 403 for a reader, for forecast:settings alone, and for an adjuster: the horizon has its own key.
+        expect((await put({ fg_horizon_months: 6 })).status).toBe(401);
+        expect((await put({ fg_horizon_months: 6 }, readToken)).status).toBe(403);
+        expect((await put({ fg_horizon_months: 6 }, settingsToken)).status).toBe(403);
+        expect(await stored()).toBe(4);
+
+        const saved = await put({ fg_horizon_months: 6 }, horizonToken);
+        expect(saved.status).toBe(200);
+        expect(successEnvelope(ResponseForecastSettingSchema).parse(await saved.json()).data).toMatchObject({ fg_horizon_months: 6, updated_by: ACTOR });
+        expect((await latestActivity("UPDATE"))?.description).toBe("Forecast FG horizon settings: 6 bulan");
+
+        // Every reader sees the saved value.
+        const read = await app.request(BASE, { headers: auth(readToken) });
+        expect(successEnvelope(ResponseForecastSettingSchema).parse(await read.json()).data.fg_horizon_months).toBe(6);
+
+        for (const invalid of [0, 13, 2.5, "6", null]) expect((await put({ fg_horizon_months: invalid }, horizonToken)).status).toBe(422);
+        expect((await put({ fg_horizon_months: 6, forecast_method: "MODEL" }, horizonToken)).status).toBe(422);
+        expect((await put({}, horizonToken)).status).toBe(422);
+        expect(await stored()).toBe(6);
+        const bypassSchema = async () => prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_horizon_months: 13 } });
+        await expect(bypassSchema()).rejects.toThrow();
+
+        // The global settings form has no horizon field and leaves the saved horizon alone.
+        const global = await app.request(BASE, { method: "PUT", headers: json(settingsToken), body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }) });
+        expect(global.status).toBe(200);
+        expect(await stored()).toBe(6);
+        // The horizon write changes no other setting.
+        const before = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        expect((await put({ fg_horizon_months: 12 }, systemToken)).status).toBe(200);
+        const after = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        expect({ ...after, fg_horizon_months: 0, updated_by: null, updated_at: null }).toEqual({ ...before, fg_horizon_months: 0, updated_by: null, updated_at: null });
+        expect(after.fg_horizon_months).toBe(12);
+
+        await prisma.forecastSetting.update({ where: { id: 1 }, data: { fg_horizon_months: 4 } });
+    });
+
     test("Safety Stock Gudang percentage: old body keeps the value at 0, the list is 0 and 10–70, the history records the change", async () => {
         const body = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 };
         const put = (extra: object, token = settingsToken) =>

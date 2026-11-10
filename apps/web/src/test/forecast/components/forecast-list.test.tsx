@@ -54,10 +54,12 @@ vi.mock("@/features/auth/use.permissions", () => ({
     }),
 }));
 
-const settingsState = vi.hoisted(() => ({ fgForecastActive: true }));
+const settingsState = vi.hoisted(() => ({ fgForecastActive: true, fgHorizonMonths: 4 }));
+const horizonState = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
-    useGlobalSettings: () => ({ data: { fg_forecast_active: settingsState.fgForecastActive } }),
+    useGlobalSettings: () => ({ data: { fg_forecast_active: settingsState.fgForecastActive, fg_horizon_months: settingsState.fgHorizonMonths } }),
+    useActionForecastHorizon: () => horizonState,
 }));
 
 vi.mock("@/features/forecast/components/run-dialog", () => ({
@@ -219,6 +221,35 @@ describe("ForecastList", () => {
         await act(async () => {
             trigger.blur();
         });
+    });
+
+    test("the shared horizon goes to the table state; the select is locked without forecast:horizon-settings", () => {
+        settingsState.fgHorizonMonths = 6;
+        permissionState.permissions = new Set(["forecast:read"]);
+        horizonState.mutate.mockClear();
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 6 }) as never);
+
+        render(<ForecastList />, { wrapper });
+
+        expect(vi.mocked(hooks.useForecastTableState)).toHaveBeenCalledWith(6);
+        const select = screen.getByRole("combobox", { name: "Horizon Forecast FG" });
+        expect(select.textContent).toContain("6 Bulan");
+        expect(select.hasAttribute("disabled")).toBe(true);
+        settingsState.fgHorizonMonths = 4;
+    });
+
+    test("a holder of forecast:horizon-settings saves the horizon for every user from the select", async () => {
+        permissionState.permissions = new Set(["forecast:read", "forecast:horizon-settings"]);
+        horizonState.mutate.mockClear();
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 4 }) as never);
+
+        render(<ForecastList />, { wrapper });
+
+        const select = screen.getByRole("combobox", { name: "Horizon Forecast FG" });
+        expect(select.hasAttribute("disabled")).toBe(false);
+        fireEvent.click(select);
+        fireEvent.click(await screen.findByRole("option", { name: "6 Bulan" }));
+        expect(horizonState.mutate.mock.calls).toEqual([[{ fg_horizon_months: 6 }]]);
     });
 
     test("shows month and year above Sales History and Forecast values", () => {
