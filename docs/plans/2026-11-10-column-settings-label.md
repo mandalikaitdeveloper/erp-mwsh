@@ -53,7 +53,7 @@ layout, so the last task updates the skill, the rule catalog, and the lesson ins
 | T2 | fe | ui | `apps/web/src/features/forecast/**` column files (11 files) | `frontend-ui` | FU08, FU09 | `bun run --cwd apps/web typecheck`; `visual: Forecast RM → Kolom` shows header text, no id | T1 |
 | T3 | fe | ui | `apps/web/src/features/inventory/**` column files (10 files) | `frontend-ui` | FU08, FU09 | `bun run --cwd apps/web typecheck`; `visual: one inventory list → Kolom` | T1 |
 | T4 | fe | ui | Column files in `apps/web/src/features/{outlet,purchase,master,suppliers,prodev,integration-client}/**` (13 files) and `apps/web/src/components/**` (1 file) | `frontend-ui` | FU08, FU09 | `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web test:ui`; `visual: Safety Stock outlet → Kolom` | T1 |
-| T5 | fe | tests | `apps/web/scripts/conventions/f008-column-label.ts`, `apps/web/scripts/conventions/index.ts` (registry), `apps/web/src/test/conventions/f008.test.ts` | `frontend-testing`, `frontend-dev-flow` | FU09, F008 (new) | `bun run --cwd apps/web test:logic src/test/conventions/f008.test.ts` (fails first; cases in N1); `cd apps/web && bun scripts/check-conventions.ts --rule F008` runs the rule and exits 0; a probe column without a label in `/tmp/column-settings-label/` proves exit 1 (see N6); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exits 0 | T2, T3, T4 |
+| T5 | fe | tests | `apps/web/scripts/conventions/f008-column-label.ts`, `apps/web/scripts/conventions/index.ts` (registry), `apps/web/src/test/conventions/f008.test.ts` | `frontend-testing`, `frontend-dev-flow` | FU09, F008 (new) | `bun run --cwd apps/web test:logic src/test/conventions/f008.test.ts` (fails first; cases in N1); the same test file asserts that `rules` from `conventions/index.ts` contains the `F008` rule with severity `error` (see N6); `cd apps/web && bun scripts/check-conventions.ts --rule F008` exits 0; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exits 0 | T2, T3, T4 |
 | T6 | docs | docs | `.agents/skills/frontend-dev-flow/references/{rules,architecture,setup}.md`, `.agents/skills/frontend-ui/SKILL.md` (checklist), `.agents/skills/frontend-ui/references/data-table.md`, `.agents/skills/frontend-verify/SKILL.md` (error rule list), `.agents/skills/frontend-code-review/SKILL.md`, `docs/conventions/frontend-check-conventions.md`, `docs/lessons/L097-column-settings-label.md`, `docs/lessons/README.md` | `lessons-learned`, `frontend-dev-flow` | FU09, F008 | `bun run check:workflow`; links resolve; `lessons-learned` `check` passes; `grep -rn "F007" .agents AGENTS.md docs/conventions docs/testing docs/ai-development-flow.md` shows `F008` beside every active rule list (L005); runs before the last CODE review | T5 |
 
 Notes (only decisions a skill template cannot show):
@@ -74,7 +74,9 @@ Notes (only decisions a skill template cannot show):
   repeats in the same table (example: two "Qty" columns).
 - N4: A column the user cannot hide still gets a label; the panel lists it with a disabled box.
 - N6: The rule must be in the `rules` array of `conventions/index.ts`; `check-conventions.ts`
-  imports only that registry. A file alone never runs.
+  imports only that registry. A file alone never runs. The registry assertion in
+  `f008.test.ts` proves the registration; the rule's in-memory cases prove that it flags. No
+  probe file: the runner reads only `src/**` under its working directory (`check-conventions.ts:25-26`).
 - N5: Skill and rule edits (T6) apply to new agent sessions only (L013). Launch the CODE
   reviewer after the T6 commit.
 
