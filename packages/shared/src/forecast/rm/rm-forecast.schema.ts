@@ -37,6 +37,9 @@ export const QueryForecastRmSchema = z.object({
   page: zQueryNumber.pipe(z.number().int().positive()).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).optional(),
   horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  // Reports and exports only: the Sales History months the screen shows (display filter of
+  // Forecast FG). Absent → the months of Forecast Settings. Never changes a calculation.
+  sales_history_view: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   // `month`/`year` are supplied by RmPlanningQueryFields below (single source).
@@ -303,6 +306,7 @@ const rmReportQuery = z.object({
   work_order_review: QueryForecastRmSchema.shape.work_order_review,
   export_mode: QueryForecastRmSchema.shape.export_mode,
   horizon: z.number().int().min(1).max(12).optional(),
+  sales_history_view: z.number().int().min(1).max(12).optional(),
   start_month: z.number().int().min(1).max(12).optional(),
   start_year: z.number().int().min(2000).max(2100).optional(),
   month: z.number().int().min(1).max(12).optional(),

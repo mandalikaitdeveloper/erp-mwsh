@@ -397,9 +397,10 @@ export const getForecast = async (
     }
 
     const { readSettings, outletSafetyStock } = await loadSafetyContext();
-    // Reports and exports keep the Forecast Settings months; the screen gets the display window.
+    // Reports and exports show the months the screen shows (`sales_history_view`), else the months of
+    // Forecast Settings; the screen gets the display window.
     const salesHistoryMonths = report || maxMonthlyRows !== undefined
-        ? readSettings.salesHistoryMonths
+        ? query.sales_history_view ?? readSettings.salesHistoryMonths
         : DISPLAY_SALES_HISTORY_MONTHS;
     const orderedIds = fgIds;
     const items: ResponseForecastDTO[] = [];

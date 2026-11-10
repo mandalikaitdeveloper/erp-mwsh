@@ -142,7 +142,9 @@ export function ForecastList() {
     const reportColumnIds = [...new Set(withSafetyAdditionColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
         .concat("current_stock"))]
         .filter(isForecastReportColumnId);
-    const reportOptions = (scope: "ALL" | "SELECTED", exportMode?: "PURE" | "DISPLAY") => ({ scope, query: table.queryParams, columnIds: reportColumnIds, selectedIds: reportSelection.selectedIds, exportMode,
+    // CSV and print show the Sales History months that the screen shows (the display filter).
+    const reportQuery = { ...table.queryParams, sales_history_view: salesHistoryView };
+    const reportOptions = (scope: "ALL" | "SELECTED", exportMode?: "PURE" | "DISPLAY") => ({ scope, query: reportQuery, columnIds: reportColumnIds, selectedIds: reportSelection.selectedIds, exportMode,
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined });
 
 
@@ -158,7 +160,7 @@ export function ForecastList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <ForecastCsvExportButton params={{ ...table.queryParams, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-fg" onReport={(mode) => report.exportCsv(reportOptions("ALL", mode))} isPending={report.isPending} />
+                    <ForecastCsvExportButton params={{ ...reportQuery, export_columns: reportColumnIds.join(",") }} filenamePrefix="forecast-fg" onReport={(mode) => report.exportCsv(reportOptions("ALL", mode))} isPending={report.isPending} />
                     <Button size="sm" variant="outline" className="font-bold" disabled={report.isPending} onClick={() => void report.printPdf(reportOptions("ALL"))}>
                         <Printer className="h-4 w-4 mr-2" /> Print PDF
                     </Button>

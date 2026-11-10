@@ -221,7 +221,9 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
         const anchor = { year: query.start_year ?? now.getUTCFullYear(), month: query.start_month ?? now.getUTCMonth() + 1 };
         const periods = Array.from({ length: query.horizon ?? 4 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
         const settings = await tx.forecastSetting.findUnique({ where: { id: 1 } });
-        const history_periods = Array.from({ length: settings?.sales_history_months ?? 3 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - (settings?.sales_history_months ?? 3) + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
+        // The months the screen shows (display filter), else the months of Forecast Settings.
+        const historyMonths = query.sales_history_view ?? settings?.sales_history_months ?? 3;
+        const history_periods = Array.from({ length: historyMonths }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - historyMonths + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
         const selection = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand", "current_stock", "need_produce"] as const;
         const requested = target === "CSV" ? withCsvFgIdentity(selection) : selection;
         const plan = requested.flatMap(key => {

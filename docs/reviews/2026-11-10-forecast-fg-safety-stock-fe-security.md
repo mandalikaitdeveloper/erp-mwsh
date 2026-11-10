@@ -19,6 +19,8 @@ Follow-up 3 (2026-11-10), RM Sales History months: `rm/components/index.tsx`, `c
 
 Follow-up 4 on `bugfix/forecast-horizon-stale-settings` (2026-11-10), review finding F1 of PR #233: `settingsQueries.global()` gets `staleTime: 0` (`settings/settings.queries.ts`), so a page load re-reads the shared settings. One more GET of `/forecast/settings` per mount, behind the same permission; no new input, storage, or route. No new finding.
 
+Follow-up 5 on `bugfix/forecast-report-sales-history-filter` (2026-11-10): the report and CSV requests of Forecast FG, Others, and RM carry `sales_history_view` from the validated display preference (3, 6, or 12). The server validates it again. No storage write, no new route. No new finding.
+
 ### Coverage
 - Permission layers: not found: no new route, action, or menu. The new settings select is disabled without `forecast:settings` (`canWrite`), like its neighbors; the backend `requirePerm` stays the boundary (FS01).
 - Token storage: not found: no token, session, or user data goes to Web Storage; only the display filter (finding 1).

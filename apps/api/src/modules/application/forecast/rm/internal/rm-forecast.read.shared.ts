@@ -517,10 +517,11 @@ export const getForecastRm = async (
     }));
     const directIssuanceRmIds = new Set(orderedRms.filter((rm) => rm.is_others).map((rm) => rm.id));
 
-    // Reports and exports keep the Forecast Settings months; the screen gets the display window.
+    // Reports and exports show the months the screen shows (`sales_history_view`), else the months
+    // of Forecast Settings; the screen gets the display window.
     const [safetyWindowMonths, salesHistoryMonths] = await Promise.all([
         fetchSafetyWindowMonths(db),
-        report ? fetchSalesHistoryMonths(db) : Promise.resolve(DISPLAY_SALES_HISTORY_MONTHS),
+        report ? (query.sales_history_view !== undefined ? Promise.resolve(Number(query.sales_history_view)) : fetchSalesHistoryMonths(db)) : Promise.resolve(DISPLAY_SALES_HISTORY_MONTHS),
     ]);
 
     const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, corrections, openPoByRm, openPoMonthlyByRm, workOrderPoGapsByRm, visibilities] =

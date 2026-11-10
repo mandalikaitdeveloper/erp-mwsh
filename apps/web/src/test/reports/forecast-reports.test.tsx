@@ -19,6 +19,14 @@ describe("Forecast FG/Others report snapshots", () => {
         expect(body.columns).toEqual(["forecast-values", "fg_name"]);
         expect(buildForecastTableReportRequest({ ...options, scope: "SELECTED" })).toHaveProperty("selected_ids", ["one", "two"]);
     });
+
+    it("sends the Sales History months that the screen shows, and omits the field when the screen gives none", () => {
+        const base = { scope: "ALL" as const, columnIds: ["fg_code", "sales-history"], selectedIds: [] };
+        expect(buildForecastTableReportRequest({ ...base, query: { horizon: 4, sales_history_view: 6 } }).query).toMatchObject({ sales_history_view: 6 });
+        expect(buildForecastTableReportRequest({ ...base, query: { horizon: 4 } }).query?.sales_history_view).toBeUndefined();
+        expect(buildRmPlanningTableReportRequest({ query: { group: "FFO", sales_history_view: 12 }, columnIds: ["rm_name", "sales-history"], selectedSlugs: [] }).query).toMatchObject({ sales_history_view: 12 });
+        expect(buildRmPlanningTableReportRequest({ query: { group: "FFO" }, columnIds: ["rm_name"], selectedSlugs: [] }).query?.sales_history_view).toBeUndefined();
+    });
 });
 describe("RM reports", () => {
     it("ALL ignores selectedSlugs and legacy query selection for all four recommendation datasets", () => {
