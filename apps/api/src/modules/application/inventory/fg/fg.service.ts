@@ -17,14 +17,18 @@ import {
     isPrismaUniqueErrorOn,
     isPrismaNotFoundError,
 } from "../../../../lib/prisma-errors.js";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
+import { FG_BULK_STATUS_BLOCKED } from "./fg.schema.js";
 import type {
     RequestFGDTO,
     ResponseFGDTO,
     QueryFGDTO,
     ResponseFGExportRowsDTO,
     ResponseFGCleanDTO,
+    FGBulkStatusBlockedDetailsDTO,
+    RequestFGBulkStatusDTO,
+    ResponseFGBulkStatusDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
 import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
@@ -457,6 +461,48 @@ export const setForecastEligibility = async (
         void enqueueFGSheetSync({ action: "upsert", fgId: id });
     }
     return { affected: count };
+};
+
+export const changeBulkStatus = async (
+    { slugs, status }: RequestFGBulkStatusDTO,
+    actorEmail: string,
+): Promise<ResponseFGBulkStatusDTO & { firstChangedSlug: string | null }> => {
+    const selectedSlugs = [...new Set(slugs)];
+
+    return prisma.$transaction(async (tx) => {
+        // Take the same FG locks as Prodev before checking membership (BR19).
+        const locked = await tx.$queryRaw<Array<Pick<FinishGood, "id" | "slug" | "code" | "status">>>(Prisma.sql`
+            SELECT id, slug, code, status FROM "finish_goods"
+            WHERE slug IN (${Prisma.join(selectedSlugs)}) AND deleted_at IS NULL
+            ORDER BY id FOR UPDATE
+        `);
+        const lockedBySlug = new Map(locked.map((fg) => [fg.slug, fg]));
+        const changing = locked.filter((fg) => fg.status !== status);
+        const changingIds = changing.map((fg) => fg.id);
+        const protectedIds = await findOpenProdevMemberFgIds(tx, changingIds);
+
+        const blocked: FGBulkStatusBlockedDetailsDTO["blocked"] = [];
+        for (const slug of selectedSlugs) {
+            const fg = lockedBySlug.get(slug);
+            if (!fg) {
+                blocked.push({ slug, code: null, reason: "UNAVAILABLE" });
+            } else if (protectedIds.has(fg.id)) {
+                blocked.push({ slug, code: fg.code, reason: "PRODEV_OPEN_MEMBER" });
+            }
+        }
+        if (blocked.length > 0) {
+            throw new ConflictError("Status produk terpilih tidak dapat diubah", FG_BULK_STATUS_BLOCKED, { blocked });
+        }
+
+        const firstChanged = changing[0];
+        if (!firstChanged) return { changed_count: 0, firstChangedSlug: null };
+
+        const { count } = await tx.finishGood.updateMany({
+            where: { id: { in: changingIds } },
+            data: { status, updated_by: actorEmail },
+        });
+        return { changed_count: count, firstChangedSlug: firstChanged.slug };
+    }, { maxWait: 5_000, timeout: 15_000 });
 };
 
 export const changeStatus = async (

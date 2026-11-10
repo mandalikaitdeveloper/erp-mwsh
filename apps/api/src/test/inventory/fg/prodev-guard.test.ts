@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { FG_BULK_STATUS_BLOCKED } from "@erp/shared/inventory/fg/fg.schema";
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
 import * as projectionService from "../../../modules/application/prodev/projection/projection.service.js";
@@ -45,6 +46,37 @@ describe("FG write guard for an OPEN Prodev member (BR12, AC7, AB3)", () => {
     const response = await fgService.changeStatus(member.slug, "NEW_LAUNCHING", ACTOR);
 
     expect(response.status).toBe("NEW_LAUNCHING");
+  });
+
+  test("reports both protected and unavailable selections and leaves the entire batch unchanged", async () => {
+    const { member } = await seedOpenMember("BULK");
+    const free = await createFg({ code: fgCode(`${KEY}BULKFREE`), name: `${PRDV} free`, status: "FAVOURITE" });
+    const missing = "bulk-prodev-missing";
+
+    await expect(fgService.changeBulkStatus({ slugs: [member.slug, free.slug, missing], status: "ACTIVE" }, ACTOR))
+      .rejects.toMatchObject({
+        statusCode: 409,
+        code: FG_BULK_STATUS_BLOCKED,
+        details: { blocked: [
+          { slug: member.slug, code: member.code, reason: "PRODEV_OPEN_MEMBER" },
+          { slug: missing, code: null, reason: "UNAVAILABLE" },
+        ] },
+      });
+
+    expect((await stored(member.id)).status).toBe("NEW_LAUNCHING");
+    expect((await stored(free.id)).status).toBe("FAVOURITE");
+  });
+
+  test("allows an unchanged protected selection in a bulk status assignment", async () => {
+    const { member } = await seedOpenMember("BULKSAME");
+    const free = await createFg({ code: fgCode(`${KEY}BULKSAMEFREE`), name: `${PRDV} free`, status: "ACTIVE" });
+    const before = await stored(member.id);
+
+    const result = await fgService.changeBulkStatus({ slugs: [member.slug, free.slug], status: "NEW_LAUNCHING" }, ACTOR);
+
+    expect(result).toEqual({ changed_count: 1, firstChangedSlug: free.slug });
+    expect(await stored(member.id)).toEqual(before);
+    expect((await stored(free.id)).status).toBe("NEW_LAUNCHING");
   });
 
   test("refuses an edit that changes the status or the Others flag, but allows a name edit", async () => {
@@ -164,7 +196,7 @@ describe("FG import guard for an OPEN Prodev member (BR12, N11)", () => {
 });
 
 describe("FG guard races (BR19, AB12, N2)", () => {
-  test("a Prodev create and a status change to ACTIVE never leave an OPEN Projection with an ACTIVE member", async () => {
+  test.each(["single", "bulk"] as const)("a Prodev create racing a %s status change never leaves an ACTIVE member", async (mode) => {
     for (let round = 0; round < 4; round++) {
       const rm = await createRm(`${KEY}-race-${round}`);
       const referenceGroup = await createGroup(`${PRDV} ${KEY} race ref ${round}`);
@@ -181,7 +213,9 @@ describe("FG guard races (BR19, AB12, N2)", () => {
           horizon: 3,
           members: [{ fg_slug: candidate.slug, reference_fg_slug: reference.slug, bom: [{ rm_slug: rm.slug, quantity: 1, use_size_calc: false }] }],
         }, ACTOR),
-        fgService.changeStatus(candidate.slug, "ACTIVE", ACTOR),
+        mode === "bulk"
+          ? fgService.changeBulkStatus({ slugs: [candidate.slug], status: "ACTIVE" }, ACTOR)
+          : fgService.changeStatus(candidate.slug, "ACTIVE", ACTOR),
       ]);
 
       expect([created.status, changed.status].filter((status) => status === "fulfilled")).toHaveLength(1);
