@@ -77,8 +77,8 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 - Team mode: `solo`
 - Contract SHA: `PENDING`
 - Fork SHA: `n/a`, one inline worktree
-- Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Base commit: `4366abd2` before implementation
+- Environment per track: one local worktree. Dev database `flamboyan_fg_bulk_status`, Redis 14. Test database `flamboyan_fg_bulk_status_test`, Redis 15. Test owner Codex, this session. No app server for automated suites.
 
 ## Ledger
 
@@ -87,3 +87,4 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 | review-PLAN-r1 | plan | claude:opus (high) | 6bed3dad → 6bed3dad | Claude Code read-only plan review | REVISE, 2 medium | `docs/reviews/2026-11-10-fg-bulk-status-plan-r1.md` |
 | review-PLAN-r2 | plan | claude:opus (high) | 4bfdcc74 → 4bfdcc74 | Claude Code scoped plan review | APPROVED, 0 high or medium | `docs/reviews/2026-11-10-fg-bulk-status-plan-r2.md` |
 | review-PLAN-r3 | plan | claude:opus (high) | 9820c0a1 → 9820c0a1 | Claude Code scoped plan review | APPROVED, 0 high or medium | `docs/reviews/2026-11-10-fg-bulk-status-plan-r3.md` |
+| launch | baseline | codex:this session | 4366abd2 → 4366abd2 | baseline suites in the isolated local worktree | pending | PostgreSQL and Redis test slot recorded above |
