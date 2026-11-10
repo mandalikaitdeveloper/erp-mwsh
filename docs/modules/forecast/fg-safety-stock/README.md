@@ -137,7 +137,7 @@ Issue #231 question 1 is BR16 (PR #236).
 
 ## Open questions
 
-- A Safety Stock Toko value above 0 on Forecast Others was not seen in a browser: no Outlet Sales file in the checked data (issue #232, UIT U-15). — owner: team.
+- A Safety Stock Toko value above 0 on Forecast Others was not seen in a browser: no Outlet Sales file in the checked data (issue #232, UIT U-15). Accepted with the UIT skip (user decision 2026-11-10, UIT document → Skipped cases). — owner: user.
 - ASSUMPTION: the migration grants `forecast:horizon-settings` to roles with `forecast:adjust`. — owner: user.
 - ASSUMPTION: a MODEL FG keeps its FC Safety formula; MODEL does not use Window Safety Stock. — owner: user.
 

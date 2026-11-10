@@ -1,6 +1,7 @@
 # Forecast FG safety stock FE UIT
 
-Status: 10 Pass, 0 Fail, 13 Not run on 2026-11-10.
+Status: 10 Pass, 0 Fail, 13 Not run on 2026-11-10. The 13 Not run cases and UAT are skipped by
+user decision (2026-11-10); see Skipped cases.
 FE source of the controls in this document: branch `main`, commit `cf838daa`, plus
 `bugfix/forecast-fg-safety-review-fixes` (`9ffb7942`) for U-12.
 If a control or a message changes after that commit, mark the case
@@ -9,6 +10,26 @@ If a control or a message changes after that commit, mark the case
 The Pass results come from two browser runs with a **system** account on a copy of a
 development database (U-15: the second run, issue #232). A system account cannot prove a 403 or a disabled control, so every
 permission case is Not run.
+
+## Skipped cases
+
+User decision, 2026-11-10: skip UAT and the remaining UIT cases for this scope. The cases keep the
+result Not run. They are not open work. Run them only when a change touches their controls.
+
+What still covers the skipped cases:
+
+- Permission cases (U-08, U-11, U-14, and the 403 of the horizon PUT): the API tests check 401 and
+  403 of `PUT /api/app/forecast/settings/horizon`, also with `forecast:settings` alone. The backend
+  `requirePerm` is the authority. The disabled controls have component tests only; no browser run
+  with a non-system account exists.
+- Logic cases (sort, display filter, reports, RM and Recipe screens): unit and component tests in
+  `apps/api/src/test/forecast/`, `packages/shared/src/forecast/`, and `apps/web/src/test/forecast/`.
+
+Accepted risks, with no test and no browser run:
+
+- The mobile viewport (390 px) of every screen in this document.
+- A Safety Stock Toko value above 0 on Forecast Others (U-05, U-15): the checked data had no Outlet
+  Sales file. The mapper tests cover the sum.
 
 ## Scope and environment
 
@@ -86,7 +107,8 @@ U-09 was seen on 2026-11-10: status 200 and the activity log row "Forecast FG ho
 ## Viewports
 
 Desktop 1440 px and mobile 390 px for each screen. No horizontal page scroll. The run of
-2026-11-10 used 1680 × 1000 and 2300 × 900 only; the mobile viewport is Not run.
+2026-11-10 used 1680 × 1000 and 2300 × 900 only; the mobile viewport is Not run (skipped, see
+Skipped cases).
 
 ## Cleanup
 
@@ -99,3 +121,4 @@ stored display filter. Remove F1–F5.
 | --- | --- | --- | --- |
 | 2026-11-10 | Claude Code (system account, copy of a development database) | `cf838daa` | 9 Pass, 14 Not run; permission and mobile cases still open |
 | 2026-11-10 | Claude Code (system account, copy of a development database, two FG set to Others) | `c36416ee` | U-15 Pass; evidence in issue #232 |
+| 2026-11-10 | User decision | `1fa48df4` | UAT and the 13 Not run cases skipped; risks listed in Skipped cases |
