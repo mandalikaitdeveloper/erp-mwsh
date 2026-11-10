@@ -117,11 +117,11 @@ test("locked needs and read-only users cannot edit", () => {
     expect(screen.queryByRole("button", { name: "Buat Workorder" })).toBeNull();
 });
 
-test("keeps base outlet and total safety stock separate without recomputing recommendation", () => {
+test("shows one Safety Stock without recomputing recommendation", () => {
     render(<Table />);
     expect(screen.getByTestId("recipe_safety_stock_avg").textContent).toBe("10");
-    expect(screen.getByTestId("safety_stock_outlet").textContent).toBe("7");
-    expect(screen.getByTestId("total_safety_stock").textContent).toBe("17");
+    expect(screen.queryByTestId("safety_stock_outlet")).toBeNull();
+    expect(screen.queryByTestId("total_safety_stock")).toBeNull();
     expect(screen.getByTestId("recommendation").textContent).toBe("0,25Perlu beli");
 });
 

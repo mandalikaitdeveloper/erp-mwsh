@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
+import prisma from "../../config/prisma.js";
+import { getForecast, getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
+
+// Forecast FG read with Safety Stock Gudang (docs/modules/forecast/fg-safety-stock, BR1–BR6, BR12, BR14).
+const ACTOR = "fg.safety.addition@test.local";
+const FG_PREFIX = "FGSA-";
+const CHANNEL_PREFIX = "FGSA_";
+const PERIOD = { start_month: 11, start_year: 2026, horizon: 2 };
+const monthDate = (month: number, year: number) => new Date(Date.UTC(year, month - 1, 1));
+
+type PinnedSetting = { sales_history_months: number; warehouse_safety_stock_percentage: number };
+let previousSetting: PinnedSetting | null = null;
+const pinSetting = (values: PinnedSetting) =>
+    prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1, ...values }, update: values });
+
+async function cleanup() {
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
+}
+
+beforeEach(async () => {
+    await cleanup();
+    previousSetting = await prisma.forecastSetting.findUnique({
+        where: { id: 1 },
+        select: { sales_history_months: true, warehouse_safety_stock_percentage: true },
+    });
+    await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 20 });
+});
+afterEach(async () => {
+    await cleanup();
+    if (previousSetting) await prisma.forecastSetting.update({ where: { id: 1 }, data: previousSetting });
+    else await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+});
+
+/** One FG with PERCENTAGE forecasts for November and December 2026, opening stock, and October sales. */
+async function createFixture(suffix: string, options: { m1: number; m2: number; stock: number; salesOctober: number; storedNeedProduce?: number; status?: "DRAFT" | "FINALIZED" }) {
+    const code = `${FG_PREFIX}${suffix}`;
+    const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `FG safety addition ${suffix}`, status: "ACTIVE", updated_by: ACTOR } });
+    for (const [month, base] of [[11, options.m1], [12, options.m2]] as const) {
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month, year: 2026, model_used: "PERCENTAGE", status: options.status ?? "DRAFT",
+                base_forecast: new Prisma.Decimal(base), final_forecast: new Prisma.Decimal(base),
+                need_produce: new Prisma.Decimal(month === 11 ? options.storedNeedProduce ?? 0 : 0),
+                is_actionable: month === 11, forecast_for: monthDate(month, 2026), generated_in: monthDate(11, 2026),
+            },
+        });
+    }
+    if (options.stock > 0) await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: `FGSA-LOC-${suffix}`, period_month: monthDate(11, 2026), qty: options.stock } });
+    if (options.salesOctober > 0) {
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}${suffix.replaceAll("-", "_")}`, name: "FG safety addition", created_by: ACTOR } });
+        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 10, qty: options.salesOctober, created_by: ACTOR } });
+    }
+    return fg;
+}
+
+describe("Forecast FG read with Safety Stock Gudang", () => {
+    test("list and detail add Gudang to gross M1 and never change the stored rows", async () => {
+        const fg = await createFixture("AC1", { m1: 1000, m2: 900, stock: 500, salesOctober: 800 });
+
+        const list = await getForecast(prisma, { ...PERIOD, search: fg.code });
+        const item = list.items.find((row) => row.fg_slug === fg.slug)!;
+        const detail = await getForecastDetail(prisma, fg.slug, 11, 2026, 2);
+
+        for (const row of [item, detail]) {
+            // Gudang = ROUND(800 × 20%) = 160. Toko depends on the Outlet Sales file of the environment.
+            expect(row.safety_stock_warehouse).toBe(160);
+            expect(row.safety_stock_warehouse_percentage).toBe(20);
+            const addition = row.safety_stock_outlet + 160;
+            expect(row.monthly_data[0]?.safety_addition).toBe(addition);
+            expect(row.monthly_data[0]?.gross_forecast).toBe(1000 + addition);
+            expect(row.monthly_data[0]?.final_forecast).toBe(500 + addition);
+            expect(row.need_produce).toBe(500 + addition);
+            expect(row.monthly_data[1]).toMatchObject({ gross_forecast: 900, final_forecast: 900, safety_addition: 0 });
+        }
+
+        const stored = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
+        expect(stored.map((row) => [Number(row.base_forecast), Number(row.final_forecast), Number(row.need_produce)])).toEqual([[1000, 1000, 0], [900, 900, 0]]);
+    });
+
+    test("a FINALIZED period follows a percentage change at once, with no run", async () => {
+        const fg = await createFixture("FINAL", { m1: 1000, m2: 900, stock: 0, salesOctober: 800, status: "FINALIZED" });
+        const before = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
+        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 30 });
+        const after = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
+
+        expect(before.safety_stock_warehouse).toBe(160);
+        expect(after.safety_stock_warehouse).toBe(240);
+        expect((after.monthly_data[0]?.gross_forecast ?? 0) - (before.monthly_data[0]?.gross_forecast ?? 0)).toBe(80);
+
+        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 0 });
+        const off = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
+        expect(off.safety_stock_warehouse).toBe(0);
+        expect(off.monthly_data[0]?.gross_forecast).toBe(1000 + off.safety_stock_outlet);
+    });
+
+    test("the screen read returns 13 Sales History months; reports keep the Forecast Settings months", async () => {
+        const fg = await createFixture("HISTORY", { m1: 100, m2: 100, stock: 0, salesOctober: 800 });
+
+        const screen = (await getForecast(prisma, { ...PERIOD, search: fg.code })).items[0]!;
+        expect(screen.sales_history).toHaveLength(13);
+        expect(screen.sales_history[0]).toMatchObject({ month: 10, year: 2025 });
+        expect(screen.sales_history.at(-1)).toEqual({ month: 10, year: 2026, actual_sales: 800 });
+        expect((await getForecastDetail(prisma, fg.slug, 11, 2026, 2)).sales_history).toHaveLength(13);
+
+        const report = (await getForecast(prisma, { ...PERIOD, search: fg.code }, undefined, { maxRows: 50_000 })).items[0]!;
+        expect(report.sales_history.map((entry) => entry.month)).toEqual([8, 9, 10]);
+        // Gudang reads Sales M−1 for any history length.
+        expect(report.safety_stock_warehouse).toBe(160);
+    });
+
+    test("sortBy=need_produce orders by the shown Need Produce, not by the stored column", async () => {
+        // Stored need_produce says LOW > HIGH; the shown value says the opposite once Gudang applies.
+        const high = await createFixture("SORT-HIGH", { m1: 100, m2: 0, stock: 0, salesOctober: 1000, storedNeedProduce: 1 });
+        const low = await createFixture("SORT-LOW", { m1: 250, m2: 0, stock: 0, salesOctober: 0, storedNeedProduce: 999 });
+        const query = { ...PERIOD, search: `${FG_PREFIX}SORT-`, sortBy: "need_produce" as const };
+
+        const desc = await getForecast(prisma, { ...query, sortOrder: "desc" });
+        const outletOf = (slug: string) => desc.items.find((row) => row.fg_slug === slug)!.safety_stock_outlet;
+        // Without Outlet Sales in the environment: HIGH = 100 + 200 = 300, LOW = 250.
+        expect(outletOf(high.slug)).toBe(0);
+        expect(outletOf(low.slug)).toBe(0);
+        expect(desc.items.map((row) => [row.fg_code, row.need_produce])).toEqual([[high.code, 300], [low.code, 250]]);
+        expect(desc.total).toBe(2);
+
+        const asc = await getForecast(prisma, { ...query, sortOrder: "asc" });
+        expect(asc.items.map((row) => row.fg_code)).toEqual([low.code, high.code]);
+
+        const paged = await getForecast(prisma, { ...query, sortOrder: "desc", take: 1, page: 2 });
+        expect(paged.items.map((row) => row.fg_code)).toEqual([low.code]);
+        expect(paged.total).toBe(2);
+
+        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 0 });
+        const off = await getForecast(prisma, { ...query, sortOrder: "desc" });
+        expect(off.items.map((row) => [row.fg_code, row.need_produce])).toEqual([[low.code, 250], [high.code, 100]]);
+    });
+});

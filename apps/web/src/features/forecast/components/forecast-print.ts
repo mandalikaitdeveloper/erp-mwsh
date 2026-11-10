@@ -216,7 +216,8 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         ...history.map((period) => ({ value: `ACT ${periodLabel(period)}`, className: "sales" })),
         ...(active ? [
             ...periods.map((period) => ({ value: `FC ${periodLabel(period)}`, className: "forecast" })),
-            { value: "TOTAL FORECAST", className: "total-forecast" }, { value: "TOTAL SAFETY STOCK", className: "safety" },
+            { value: "TOTAL FORECAST", className: "total-forecast" }, { value: "SAFETY STOCK FC", className: "safety" },
+            { value: "SS TOKO (DI M1)", className: "safety" }, { value: "SS GUDANG (DI M1)", className: "safety" },
             { value: "JML FC", className: "demand" },
             { value: "STOK FISIK", className: "stock" }, { value: "NEED PRODUCE", className: "need" },
         ] : [{ value: "MAPE" }]),
@@ -240,7 +241,9 @@ const printForecastReport = (items: ResponseForecastDTO[], options: PrintForecas
         return [
             ...identity, ...sales, ...forecast,
             { value: forecastNumber(item.monthly_data.reduce((sum, entry) => sum + (entry.final_forecast ?? entry.base_forecast), 0)), className: "num total-forecast" },
-            { value: `${forecastNumber(item.safety_stock + item.safety_stock_outlet)} (FC ${forecastNumber(item.safety_stock)} + Toko ${forecastNumber(item.safety_stock_outlet)})`, className: "num safety" },
+            { value: forecastNumber(item.safety_stock), className: "num safety" },
+            { value: forecastNumber(item.safety_stock_outlet), className: "num safety" },
+            { value: forecastNumber(item.safety_stock_warehouse), className: "num safety" },
             { value: forecastNumber(item.total_demand), className: "num demand" },
             { value: number(item.current_stock), className: "num stock" },
             { value: needProduceLabel(item), className: "num need" },

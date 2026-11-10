@@ -163,15 +163,15 @@ test("Forecast FG reads M−1 Outlet SS consistently in list, selected report an
     // Start Des reads the Nov file: weeks [11, 9, 15, 10] → SD 2.63 × Z80 = 2.21 → ROUND 2; outlet B stays 0.
     expect(fg.safety_stock_outlet).toBe(2);
     const request: import("@erp/shared/forecast/forecast.schema").RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.fg_slug],
-        columns: ["fg_code", "safety_stock"],
+        columns: ["fg_code", "safety_stock", "safety_stock_outlet"],
         query: { start_month: 12, start_year: 2026, search: `${prefix}FG-1` } };
-    // One report column: print shows the Forecast + Outlet breakdown, CSV only the total.
-    const breakdown = `${fg.safety_stock + 2} (FC ${fg.safety_stock} + Toko 2)`;
+    // Toko is inside Forecast M1: it has its own report column and never adds to FC Safety.
+    expect(fg.monthly_data[0]?.safety_addition).toBe(2 + fg.safety_stock_warehouse);
     const report = await reportRows(request);
-    expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: breakdown }]);
+    expect(report.rows).toEqual([{ fg_code: `${prefix}FG-1`, safety_stock: fg.safety_stock, safety_stock_outlet: 2 }]);
     const csv = (await reportCsv(request)).toString("utf8");
-    expect(csv).toContain("KODE,SIZE,TYPE,TOTAL SAFETY STOCK");
-    expect(csv).toContain(`,${fg.safety_stock + 2}\r\n`);
+    expect(csv).toContain("KODE,SIZE,TYPE,SAFETY STOCK FC,SS TOKO (DI M1)");
+    expect(csv).toContain(`,${fg.safety_stock},2\r\n`);
     expect(csv).not.toContain("(FC ");
 });
 

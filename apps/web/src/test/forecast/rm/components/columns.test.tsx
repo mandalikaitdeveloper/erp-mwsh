@@ -327,9 +327,11 @@ test("Master RM keeps purchasing and planning columns in grouped recommendations
     for (const id of ["net_stock", "current_stock_open_po", "total_need", "recommendation", "workorder", "open_po_monthly", "total_po"]) expect(columns.some((column) => column.id === id)).toBe(false);
 });
 
-test("regular RM displays the active calculation base alongside outlet and total Safety Stock", () => {
+test("regular RM displays one Safety Stock; the outlet and total columns are gone", () => {
     const planning = { source: "RM_ENGINE" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 20, safety_stock_outlet: 7, total_safety_stock: 27, total_need: 0, total_need_two_months: 0, recommendation_quantity: 0 };
     render(<QueryClientProvider client={new QueryClient()}><TestTable rowOverrides={{ planning, safety_stock: 3, safety_stock_outlet: 8, total_safety_stock: 11 }} /></QueryClientProvider>);
-    for (const value of ["20", "7", "27"]) expect(screen.getByText(value)).toBeTruthy();
-    expect(screen.queryByText("11")).toBeNull();
+    expect(screen.getByText("20")).toBeTruthy();
+    for (const value of ["7", "27", "8", "11"]) expect(screen.queryByText(value)).toBeNull();
+    expect(screen.queryByText("SS Outlet")).toBeNull();
+    expect(screen.queryByText("Total Safety Stock")).toBeNull();
 });

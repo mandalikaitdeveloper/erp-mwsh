@@ -184,8 +184,8 @@ export function getPlanningColumns({
           Net Stock
           <FormulaHint
             title="Net Stock"
-            formula="Net Stock = Stok Saat Ini − Total Safety Stock"
-            description="Total Safety Stock dan Net Stock diterima langsung dari backend sesuai mode Forecast aktif."
+            formula="Net Stock = Stok Saat Ini − Safety Stock"
+            description="Safety Stock dan Net Stock diterima langsung dari backend sesuai mode Forecast aktif."
           />
         </span>
       ),

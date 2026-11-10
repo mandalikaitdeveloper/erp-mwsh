@@ -16,12 +16,16 @@ import { SalesHistoryHeader, SalesHistoryValues } from "@/features/forecast/comp
 import { ForecastPeriodsHeader } from "@/features/forecast/components/forecast-periods-header";
 import { ForecastNeedProduceCell } from "@/features/forecast/components/forecast-need-produce-cell";
 
+import type { SalesHistoryView } from "@/features/forecast/sales-history-view";
+
 type Period = { month: number; year: number };
 
 export function getForecastOthersColumns({
     periods,
     safetyWindowMonths,
-    salesHistoryMonths,
+    salesHistoryView,
+    salesHistoryLabel,
+    onSalesHistoryViewChange,
     onEditBase,
     onResetRow,
     sortBy,
@@ -32,7 +36,10 @@ export function getForecastOthersColumns({
     readOnly?: boolean;
     periods: Period[];
     safetyWindowMonths: number | null;
-    salesHistoryMonths: number | null;
+    /** Display filter: how many Sales History months show. Never the calculation window. */
+    salesHistoryView: number;
+    salesHistoryLabel?: string;
+    onSalesHistoryViewChange?: (view: SalesHistoryView) => void;
     onEditBase: (row: ResponseForecastDTO, period: Period) => void;
     onResetRow: (row: ResponseForecastDTO) => void;
     sortBy?: string;
@@ -56,14 +63,14 @@ export function getForecastOthersColumns({
         },
         {
             id: "sales-history",
-            header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryMonths ?? 0} />,
-            cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} />,
+            header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryView} calculationLabel={salesHistoryLabel} onMonthsChange={onSalesHistoryViewChange} />,
+            cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} months={salesHistoryView} />,
         },
         {
             id: "forecast-values",
             header: () => <ForecastPeriodsHeader periods={periods} loading={false} showGrowth={false} />,
             cell: ({ row }) => (
-                <div className="flex items-center gap-2">
+                <div className="flex items-start gap-2">
                     {periods.map((period) => {
                         const found = row.original.monthly_data.find(
                             (m) => m.month === period.month && m.year === period.year,
@@ -95,6 +102,15 @@ export function getForecastOthersColumns({
                                         </span>
                                     </button>
                                 </Can>
+                                {(found?.safety_addition ?? 0) > 0 && (
+                                    <span
+                                        aria-label={`Forecast ${formatForecastPeriod(period.month, period.year)} sudah termasuk Safety Stock Toko ${formatForecastQty(row.original.safety_stock_outlet)} dan Gudang ${formatForecastQty(row.original.safety_stock_warehouse)}`}
+                                        className="flex flex-col items-center whitespace-nowrap text-[8px] font-semibold leading-[10px] tabular-nums text-info"
+                                    >
+                                        <span>+Toko {formatForecastQty(row.original.safety_stock_outlet)}</span>
+                                        <span>+Gudang {formatForecastQty(row.original.safety_stock_warehouse)}</span>
+                                    </span>
+                                )}
                             </div>
                         );
                     })}
@@ -130,11 +146,11 @@ export function getForecastOthersColumns({
             id: "safety_stock",
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
-                    Safety Stok
+                    Safety Stock FC
                     <FormulaHint
-                        title="Safety Stock — FG Others"
-                        formula={`SS = (Rata-rata pengeluaran FG ${safetyWindowMonths} bulan) × %Safety`}
-                        description="Safety reserve dihitung dari pengeluaran langsung Finished Good, bukan resep (BOM)."
+                        title="Safety Stock FC (Others)"
+                        formula={`Safety Stock FC = rata-rata pengeluaran FG ${safetyWindowMonths} bulan sebelum periode × %Safety ÷ 100`}
+                        description={`${safetyWindowMonths} = Window Safety Stock (Pengaturan Forecast). Nilai disimpan saat Forecast Others diisi atau %Safety diubah. Safety Stock Toko dan Gudang tidak ada di kolom ini: keduanya sudah di dalam Forecast M1.`}
                     />
                 </span>
             ),
@@ -149,7 +165,7 @@ export function getForecastOthersColumns({
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Total Demand
-                    <FormulaHint title="Total Demand" formula="Total Demand = Total Forecast + Safety Stock" description="Angka acuan kebutuhan total: total forecast ditambah stok pengaman." />
+                    <FormulaHint title="Total Demand" formula="Total Demand = Total Fc + Safety Stock FC" description="Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali." />
                 </span>
             ),
             cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{formatForecastQty(row.original.total_demand)}</span>,

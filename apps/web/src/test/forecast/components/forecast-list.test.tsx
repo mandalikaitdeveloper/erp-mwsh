@@ -92,7 +92,7 @@ const FIXTURE_ROW: ResponseForecastDTO = {
     current_stock: 10,
     need_produce: 5,
     total_forecast: 999,
-    safety_stock: 15, safety_stock_outlet: 6,
+    safety_stock: 15, safety_stock_outlet: 6, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0,
     total_demand: 135,
     stock_surplus: 0,
     stock_covered_until: null,
@@ -213,7 +213,7 @@ describe("ForecastList", () => {
         const tooltip = await screen.findByRole("tooltip");
         expect(within(tooltip).getByText("Total Forecast")).toBeTruthy();
         expect(
-            within(tooltip).getByText("Total Fc = Σ Final Forecast (sepanjang horizon)"),
+            within(tooltip).getByText("Total Fc = Σ Final Forecast M1–Mn (setelah alokasi stok)"),
         ).toBeTruthy();
 
         await act(async () => {

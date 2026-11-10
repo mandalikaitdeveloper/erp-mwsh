@@ -364,6 +364,39 @@ describe("forecast settings global routes", () => {
         const response = await app.request(BASE, { method: "PUT", headers: json(settingsToken), body: "{}" });
         expect(response.status).toBe(422);
     });
+
+    test("Safety Stock Gudang percentage: old body keeps the value at 0, the list is 0 and 10–70, the history records the change", async () => {
+        const body = { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 };
+        const put = (extra: object, token = settingsToken) =>
+            app.request(BASE, { method: "PUT", headers: json(token), body: JSON.stringify({ ...body, ...extra }) });
+        const stored = async () => (await prisma.forecastSetting.findUnique({ where: { id: 1 }, select: { warehouse_safety_stock_percentage: true } }))?.warehouse_safety_stock_percentage;
+
+        // A body from before this field stays valid and means "off".
+        const legacy = await put({});
+        expect(legacy.status).toBe(200);
+        expect(successEnvelope(ResponseForecastSettingSchema).parse(await legacy.json()).data.warehouse_safety_stock_percentage).toBe(0);
+
+        const accepted = await put({ warehouse_safety_stock_percentage: 30 });
+        expect(accepted.status).toBe(200);
+        expect(successEnvelope(ResponseForecastSettingSchema).parse(await accepted.json()).data.warehouse_safety_stock_percentage).toBe(30);
+        expect(await stored()).toBe(30);
+        const history = await prisma.forecastConfigHistory.findFirst({ where: { entity_type: "SETTINGS" }, orderBy: { id: "desc" } });
+        expect(history?.before).toMatchObject({ warehouse_safety_stock_percentage: 0 });
+        expect(history?.after).toMatchObject({ warehouse_safety_stock_percentage: 30 });
+
+        for (const invalid of [35, 80, -10, 5, "20"]) {
+            expect((await put({ warehouse_safety_stock_percentage: invalid })).status).toBe(422);
+        }
+        // No permission: 403 and the value stays.
+        expect((await put({ warehouse_safety_stock_percentage: 70 }, readToken)).status).toBe(403);
+        expect(await stored()).toBe(30);
+        // The database refuses a value outside the list even when a write skips the schema.
+        const bypassSchema = async () => prisma.forecastSetting.update({ where: { id: 1 }, data: { warehouse_safety_stock_percentage: 35 } });
+        await expect(bypassSchema()).rejects.toThrow();
+
+        expect((await put({ warehouse_safety_stock_percentage: 0 })).status).toBe(200);
+        expect(await stored()).toBe(0);
+    });
 });
 
 describe("forecast settings group CRUD and field permissions", () => {

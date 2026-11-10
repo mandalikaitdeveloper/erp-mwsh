@@ -3,6 +3,9 @@ import { formatForecastPeriod } from "./period-label";
 
 type Period = { month: number; year: number };
 
+/** Shown above the forecast months so the M1 composition is clear without a hover. */
+export const M1_SAFETY_LEGEND = "M1 sudah termasuk Safety Stock Toko + Gudang";
+
 function GrowthLabel({ value, loading }: { value: number | null | undefined; loading: boolean }) {
     const text = value == null ? (loading ? "…" : "—") : `${value > 0 ? "+" : ""}${value}%`;
     return (
@@ -28,9 +31,10 @@ export function ForecastPeriodsHeader({ periods, growthByPeriod, loading, safety
             <div className="flex items-center justify-between gap-2 leading-3">
                 <span className="text-[9px] uppercase">Forecast</span>
                 {safetyWindowMonths !== undefined && (
-                    <span className="text-[8px] font-medium normal-case text-success">Horizon Safety: {safetyWindowMonths} bulan</span>
+                    <span className="text-[8px] font-medium normal-case text-success">Window Safety Stock: {safetyWindowMonths} bulan</span>
                 )}
             </div>
+            <span className="text-[8px] font-medium normal-case leading-3 text-info">{M1_SAFETY_LEGEND}</span>
             <div className="flex items-start gap-2">
                 {periods.map((period) => (
                     <div key={`${period.year}-${period.month}`} className="flex min-w-[64px] flex-1 flex-col items-center normal-case">

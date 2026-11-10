@@ -55,6 +55,10 @@ export const ResponseFGRecipeBOMSchema = z.object({
   safety_stock: bomAmountSchema,
   safety_stock_outlet: bomAmountSchema.optional(),
   total_safety_stock: bomAmountSchema.optional(),
+  // Source of safety_stock on this read: FG Forecast active → FORECAST (FC Safety of Forecast FG);
+  // inactive → AVG_SALES (mean issuance of safety_window_months × FG safety percentage).
+  safety_source: z.enum(["FORECAST", "AVG_SALES"]).optional(),
+  safety_window_months: z.number().int().min(1).max(12).optional(),
   ingredients: z.array(z.object({
     line_index: z.number().int().nonnegative(),
     rm_slug: z.string(),

@@ -11,7 +11,7 @@ function fixture(monthly_data: ResponseForecastDTO["monthly_data"] = []): Respon
         fg_slug: "print-test", fg_code: "FG-PRINT", fg_name: "Print <Test>",
         fg_category: null, fg_size: null, fg_unit: null, forecast_group: null,
         z_value: 1.65, lead_time: 30, current_stock: 1500, need_produce: 0,
-        total_forecast: 500, safety_stock: 12, safety_stock_outlet: 6, total_demand: 512,
+        total_forecast: 500, safety_stock: 12, safety_stock_outlet: 6, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0, total_demand: 512,
         stock_surplus: 1000, stock_covered_until: { month: 3, year: 2026 },
         add_ss_ratio: 0, safety_percentage: 20, distribution_percentage: 60,
         reference_distribution_percentage: 50, mape: 4.25,
@@ -43,10 +43,11 @@ describe("General flexible print", () => {
         });
         const doc = capture.html();
         expect([...doc.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual([
-            "#", "KODE", "% SAFETY", "TOTAL FORECAST", "TOTAL SAFETY STOCK", "JML FC", "FC Jan 2026", "FC Feb 2026",
+            "#", "KODE", "% SAFETY", "TOTAL FORECAST", "SAFETY STOCK FC", "JML FC", "FC Jan 2026", "FC Feb 2026",
         ]);
+        // FC Safety only: Safety Stock Toko (6) is inside Forecast M1, not in this column.
         expect([...doc.querySelectorAll("tbody td")].map((cell) => cell.textContent)).toEqual([
-            "1", "FG-PRINT", "20%", "500", "18 (FC 12 + Toko 6)", "512", "0", "—",
+            "1", "FG-PRINT", "20%", "500", "12", "512", "0", "—",
         ]);
         expect(doc.body.textContent).toContain("Budi <PPIC>");
         expect(doc.querySelector(".header")?.textContent).toContain("Brand <Uji> & Co - AUTO GENERATED");
@@ -329,14 +330,14 @@ describe("forecast print utilities", () => {
 });
 
 
-test("FG print keeps one Safety Stock column with its Forecast + Outlet breakdown", () => {
+test("FG print shows FC Safety alone and Toko and Gudang as their own M1 columns", () => {
     const capture = capturePrint();
-    printForecast([fixture()], { columnIds: ["fg_code", "safety_stock"] });
+    printForecast([{ ...fixture(), safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20 }], { columnIds: ["fg_code", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse"] });
     const doc = capture.html();
     expect([...doc.querySelectorAll("th")].map(cell => cell.textContent)).toEqual([
-        "#", "KODE", "TOTAL SAFETY STOCK",
+        "#", "KODE", "SAFETY STOCK FC", "SS TOKO (DI M1)", "SS GUDANG (DI M1)",
     ]);
-    expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "18 (FC 12 + Toko 6)"]);
+    expect([...doc.querySelectorAll("tbody td")].map(cell => cell.textContent)).toEqual(["1", "FG-PRINT", "12", "6", "160"]);
 });
 
 // Plan 2026-10-28-print-popup-low-spec-render N1: RM prints call print() only after the report is painted.

@@ -124,7 +124,7 @@ const FIXTURE_ROW: ResponseForecastDTO = {
     current_stock: 10,
     need_produce: 5,
     total_forecast: 999,
-    safety_stock: 15, safety_stock_outlet: 6,
+    safety_stock: 15, safety_stock_outlet: 6, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0,
     total_demand: 135,
     stock_surplus: 0,
     stock_covered_until: null,
@@ -471,7 +471,8 @@ describe("ForecastList — monthly Growth display", () => {
         const body = screen.getByRole("table").querySelector("tbody");
         expect(body?.textContent).not.toContain("Okt 2026");
         expect(body?.textContent).not.toContain("+8%");
-        expect(within(forecastHeader).getByText("Horizon Safety: 2 bulan")).toBeTruthy();
+        expect(within(forecastHeader).getByText("Window Safety Stock: 2 bulan")).toBeTruthy();
+        expect(within(forecastHeader).getByText("M1 sudah termasuk Safety Stock Toko + Gudang")).toBeTruthy();
         const highlighted = body?.querySelectorAll(".bg-success\\/10");
         expect(highlighted?.length).toBe(2);
         const historyHeader = screen.getByRole("columnheader", { name: /Sales History/ });
@@ -523,7 +524,8 @@ describe("ForecastList — monthly Growth display", () => {
         ]);
         renderList();
         expect(await screen.findByText("0%")).toBeTruthy();
-        expect(screen.getAllByText("—").length).toBe(11);
+        // 11 missing Growth months, plus the MoM of the first shown Sales History month (no month before it in the fixture).
+        expect(screen.getAllByText("—").length).toBe(12);
     });
 
     test("does not load or show Growth when MODEL is selected", () => {

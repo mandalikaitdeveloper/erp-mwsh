@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { QueryForecastSchema, ResponseForecastSchema, ResponseForecastListSchema } from "./forecast.schema.js";
-import { buildForecastReportColumns } from "./forecast-report.js";
+import { buildForecastReportColumns, withSafetyAdditionColumns } from "./forecast-report.js";
 
 const item = ResponseForecastSchema.parse({
     fg_slug: "fg", fg_code: "FG", fg_name: "Forecast", fg_category: null,
@@ -62,27 +62,33 @@ test("whole-period finalization metadata validates booleans and preserves old li
 });
 
 
-test("outlet safety stock validates whole units and combines with forecast safety in reports", () => {
+test("outlet and warehouse safety stock validate whole units and stay apart from FC Safety in reports", () => {
     const row = ResponseForecastSchema.parse({ ...item, safety_stock_outlet: 6 });
     expect(row).toHaveProperty("safety_stock_outlet", 6);
     expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_outlet: -1 }).success).toBe(false);
     expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_outlet: 1.5 }).success).toBe(false);
-    const columns = buildForecastReportColumns([row], ["safety_stock"]);
-    expect(columns.map(column => column.label)).toEqual(["TOTAL SAFETY STOCK"]);
-    expect(columns[0]!.value(row)).toBe("16 (FC 10 + Toko 6)");
-    expect(buildForecastReportColumns([row], ["safety_stock_outlet"])).toHaveLength(0);
+    const warehouseRow = ResponseForecastSchema.parse({ ...item, safety_stock_outlet: 6, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20 });
+    expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_warehouse: -1 }).success).toBe(false);
+    expect(ResponseForecastSchema.safeParse({ ...item, safety_stock_warehouse: 1.5 }).success).toBe(false);
+    expect(ResponseForecastSchema.parse(item)).toMatchObject({ safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0 });
+    const columns = buildForecastReportColumns([warehouseRow], ["safety_stock", "safety_stock_outlet", "safety_stock_warehouse"]);
+    expect(columns.map(column => column.label)).toEqual(["SAFETY STOCK FC", "SS TOKO (DI M1)", "SS GUDANG (DI M1)"]);
+    // FC Safety only: Toko and Gudang are inside Forecast M1 and never add to this column.
+    expect(columns.map(column => column.value(warehouseRow))).toEqual([10, 6, 160]);
+    expect(withSafetyAdditionColumns(["fg_code", "safety_stock", "safety_stock_outlet", "total_demand"])).toEqual(["fg_code", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand"]);
+    expect(withSafetyAdditionColumns(["fg_code", "total_demand"])).toEqual(["fg_code", "total_demand"]);
     const stockColumn = buildForecastReportColumns([row], ["current_stock"])[0]!;
     expect(stockColumn.label).toBe("STOK FISIK");
     expect(stockColumn.value(row)).toBe(300);
     expect(row.total_demand).toBe(210);
 });
 
-test("CSV target writes safety stock as a plain total and labels FG size in ml with its type", () => {
+test("CSV target writes FC Safety as a plain number and labels FG size in ml with its type", () => {
     const row = ResponseForecastSchema.parse({ ...item, safety_stock_outlet: 6, fg_size: 60, fg_category: "EDP" });
     const csv = buildForecastReportColumns([row], ["fg_size", "fg_category", "safety_stock"], undefined, "DISPLAY", "CSV");
-    expect(csv.map(column => column.label)).toEqual(["SIZE", "TYPE", "TOTAL SAFETY STOCK"]);
-    expect(csv.map(column => column.value(row))).toEqual(["60 ml", "EDP", 16]);
+    expect(csv.map(column => column.label)).toEqual(["SIZE", "TYPE", "SAFETY STOCK FC"]);
+    expect(csv.map(column => column.value(row))).toEqual(["60 ml", "EDP", 10]);
     const missing = ResponseForecastSchema.parse({ ...item, fg_size: null, fg_category: null });
     expect(csv.slice(0, 2).map(column => column.value(missing))).toEqual([null, null]);
-    expect(buildForecastReportColumns([row], ["safety_stock"])[0]!.value(row)).toBe("16 (FC 10 + Toko 6)");
+    expect(buildForecastReportColumns([row], ["safety_stock"])[0]!.value(row)).toBe(10);
 });

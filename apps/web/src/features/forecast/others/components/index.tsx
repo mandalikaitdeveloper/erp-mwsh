@@ -3,7 +3,9 @@ import { GenericReportActions } from "@/components/ui/table/report-actions";
 import { useActionForecastReport } from "@/features/forecast/use.forecast-report";
 import { useMemo, useState } from "react";
 import { useAuthQuery } from "@/features/auth/use.auth";
-import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
+import { isForecastReportColumnId, withSafetyAdditionColumns } from "@erp/shared/forecast/forecast-report";
+import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
+import { salesHistoryCalculationLabel } from "@/features/forecast/sales-history-view";
 import { Search, Printer, LockOpen } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -44,7 +46,13 @@ export function ForecastOthersList() {
     const { data: forecasts, meta, isLoading, isError } = useForecastOthersQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const safetyWindowMonths = settings?.safety_window_months ?? 4;
-    const salesHistoryMonths = settings?.sales_history_months ?? 3;
+    const [salesHistoryView, setSalesHistoryView] = useSalesHistoryView();
+    const salesHistoryLabel = salesHistoryCalculationLabel({
+        method: "OTHERS",
+        salesHistoryMonths: settings?.sales_history_months,
+        safetyWindowMonths,
+        view: salesHistoryView,
+    });
 
     const [baseTarget, setBaseTarget] = useState<BaseForecastTarget | null>(null);
     const [resetRow, setResetRow] = useState<ResponseForecastDTO | null>(null);
@@ -72,17 +80,19 @@ export function ForecastOthersList() {
         () => getForecastOthersColumns({
             periods,
             safetyWindowMonths,
-            salesHistoryMonths,
+            salesHistoryView,
+            salesHistoryLabel,
+            onSalesHistoryViewChange: setSalesHistoryView,
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
             onSort: table.onSort,
             onEditBase: (row, period) => setBaseTarget({ row, month: period.month, year: period.year }),
             onResetRow: setResetRow,
         }),
-        [periods, safetyWindowMonths, salesHistoryMonths, table.sortBy, table.sortOrder, table.onSort],
+        [periods, safetyWindowMonths, salesHistoryView, salesHistoryLabel, setSalesHistoryView, table.sortBy, table.sortOrder, table.onSort],
     );
 
-    const reportColumnIds = (visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
+    const reportColumnIds = withSafetyAdditionColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
         .filter(isForecastReportColumnId);
     const reportOptions = (scope: "ALL" | "SELECTED", exportMode?: "PURE" | "DISPLAY") => ({ scope, query: table.queryParams, columnIds: reportColumnIds, selectedIds: reportSelection.selectedIds, exportMode,
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined });

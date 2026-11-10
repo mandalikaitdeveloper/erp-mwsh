@@ -40,13 +40,16 @@ describe("BOM material decisions", () => {
     expect(screen.getByText("Harga beli")).toBeTruthy();
     expect(screen.getByText(/Rp.*0/)).toBeTruthy();
   });
-  it("shows converted outlet and combined safety stock alongside the base allocation", () => {
+  it("shows one Safety Stock column; the outlet and total columns are gone", () => {
     const data: ResponseRecipeMaterialDTO = { ...fixture, allocations: [{ ...fixture.allocations[0]!, safety_stock: { available: true, value: 10 }, safety_stock_outlet: { available: true, value: 7 }, total_safety_stock: { available: true, value: 17 } }], totals: { ...fixture.totals, safety_stock: { value: 10, complete: true }, safety_stock_outlet: { value: 7, complete: false }, total_safety_stock: { value: 17, complete: false } } };
     render(<MaterialAllocations data={data} />);
-    expect(screen.getByRole("columnheader", { name: "SS Outlet × BOM" })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Total Safety Stock" })).toBeTruthy();
-    for (const value of ["10", "7", "17"]) expect(screen.getAllByText(value)).toHaveLength(2);
-    expect(screen.getAllByText("Diketahui")).toHaveLength(3);
+    expect(screen.getByRole("columnheader", { name: "Safety Stock × BOM" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "SS Outlet × BOM" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Total Safety Stock" })).toBeNull();
+    // The row and the footer show the Safety Stock (10). The deprecated outlet (7) and total (17) values never render.
+    expect(screen.getAllByText("10")).toHaveLength(2);
+    expect(screen.queryByText("7")).toBeNull();
+    expect(screen.queryByText("17")).toBeNull();
   });
   it("renders one BE allocation and labels known totals while missing values remain missing", () => {
     render(<MaterialAllocations data={fixture} />);

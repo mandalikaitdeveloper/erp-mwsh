@@ -10,6 +10,8 @@ import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
 
+const periodLabelOf = (period: Period): string => formatForecastPeriod(period.month, period.year);
+
 export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighlighted = false, readOnly: archiveReadOnly = false }: {
     readOnly?: boolean;
     period: Period;
@@ -41,6 +43,18 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
     const finalFc = found.final_forecast ?? found.base_forecast;
     const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
     const trendColor = found.trend === "UP" ? "text-success" : found.trend === "DOWN" ? "text-destructive" : "text-muted-foreground";
+
+    // Safety Stock Toko + Gudang inside this month's forecast (M1 only). Shown under the cell, no hover needed.
+    const safetyAddition = found.safety_addition ?? 0;
+    const safetyAdditionNote = safetyAddition > 0 && (
+        <span
+            aria-label={`Forecast ${periodLabelOf(period)} sudah termasuk Safety Stock Toko ${formatForecastQty(row.safety_stock_outlet)} dan Gudang ${formatForecastQty(row.safety_stock_warehouse)}`}
+            className="flex flex-col items-center whitespace-nowrap text-[8px] font-semibold leading-[10px] tabular-nums text-info"
+        >
+            <span>+Toko {formatForecastQty(row.safety_stock_outlet)}</span>
+            <span>+Gudang {formatForecastQty(row.safety_stock_warehouse)}</span>
+        </span>
+    );
 
     const cellContent = (
         <>
@@ -114,7 +128,15 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
                 <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
                     <span className="text-muted-foreground">Base Forecast</span>
                     <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
-                    {!isPercentage && (
+                    {safetyAddition > 0 && (
+                        <>
+                            <span className="text-muted-foreground">Safety Stock Toko</span>
+                            <span className="font-mono font-bold tabular-nums text-info">+{formatQty(row.safety_stock_outlet)}</span>
+                            <span className="text-muted-foreground">Safety Stock Gudang ({row.safety_stock_warehouse_percentage}% × Sales M−1)</span>
+                            <span className="font-mono font-bold tabular-nums text-info">+{formatQty(row.safety_stock_warehouse)}</span>
+                        </>
+                    )}
+                    {(!isPercentage || safetyAddition > 0) && (
                         <>
                             <span className="text-muted-foreground">Forecast sebelum stok</span>
                             <span className="font-mono font-bold tabular-nums text-foreground">{found.gross_forecast == null ? "—" : formatQty(found.gross_forecast)}</span>
@@ -124,7 +146,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
                     <span className="font-mono font-bold tabular-nums text-success">{formatQty(Math.max(0, (found.gross_forecast ?? found.base_forecast) - finalFc))}</span>
                     {isPercentage ? (
                         <p className="col-span-2 rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] leading-normal text-info">
-                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Need Produce mengurangi stok dari M1; jika stok cukup, sisanya dialokasikan lagi mulai M1. Trend mengikuti gross demand. Safety stock disimpan terpisah.
+                            Gross demand mengikuti growth dan pembagian EDAR sesuai role. Need Produce mengurangi stok dari M1; jika stok cukup, sisanya dialokasikan lagi mulai M1. Trend mengikuti gross demand. Safety Stock FC disimpan terpisah; Safety Stock Toko dan Gudang masuk Forecast M1.
                         </p>
                     ) : found.is_actionable ? (
                         <>
@@ -191,6 +213,7 @@ export function ForecastMonthCell({ period, row, showPeriod = true, safetyHighli
                     {tooltip}
                 </Tooltip>
             </TooltipProvider>
+            {safetyAdditionNote}
         </div>
     );
 }

@@ -56,16 +56,16 @@ test("Forecast FG CSV adds SIZE in ml and TYPE after NAMA FG and writes plain sa
     const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE", size_id: size.id, category_id: category.id } });
     const request: RequestForecastReportDTO = { scope: "SELECTED", selected_ids: [fg.slug], query: { ...period, search: PREFIX }, columns: ["fg_code", "fg_name", "total_forecast", "safety_stock"] };
     const report = await forecast.reportRows(request);
-    expect(report.columns.map(column => column.label)).toEqual(["KODE", "NAMA FG", "TOTAL FORECAST", "TOTAL SAFETY STOCK"]);
+    expect(report.columns.map(column => column.label)).toEqual(["KODE", "NAMA FG", "TOTAL FORECAST", "SAFETY STOCK FC"]);
     const row = report.rows[0];
     if (!row) throw new Error("Fixture FG missing");
     const rows = z.array(z.record(z.string(), z.string())).parse(parse(await forecast.reportCsv(request), { columns: true, bom: true, skip_empty_lines: true }));
-    expect(Object.keys(rows[0] ?? {})).toEqual(["KODE", "NAMA FG", "SIZE", "TYPE", "TOTAL FORECAST", "TOTAL SAFETY STOCK"]);
+    expect(Object.keys(rows[0] ?? {})).toEqual(["KODE", "NAMA FG", "SIZE", "TYPE", "TOTAL FORECAST", "SAFETY STOCK FC"]);
     expect(rows[0]?.SIZE).toBe("60 ml");
     expect(rows[0]?.TYPE).toBe("EDP");
     expect(rows[0]?.["TOTAL FORECAST"]).toBe(String(row.total_forecast));
-    expect(rows[0]?.["TOTAL SAFETY STOCK"]).toMatch(/^\d+$/);
-    expect(String(row.safety_stock)).toStartWith(`${rows[0]?.["TOTAL SAFETY STOCK"]} (FC `);
+    expect(rows[0]?.["SAFETY STOCK FC"]).toMatch(/^\d+$/);
+    expect(String(row.safety_stock)).toBe(rows[0]?.["SAFETY STOCK FC"] ?? "");
 });
 test("Recipe reports preserve product identity and exact selection", async () => {
     const fg = await prisma.finishGood.create({ data: { code: PREFIX, slug: PREFIX, name: PREFIX, status: "ACTIVE" } });

@@ -38,7 +38,7 @@ const ACTIF_COLUMN_IDS = [
 function OthersTable({ row }: { row: ResponseForecastDTO }) {
     const columns = getForecastOthersColumns({
         periods: [{ month: 1, year: 2026 }],
-        safetyWindowMonths: 4, salesHistoryMonths: 3,
+        safetyWindowMonths: 4, salesHistoryView: 3,
         onEditBase: () => {}, onResetRow: () => {},
     });
     const table = useReactTable({ data: [row], columns: columns.filter((column) => column.id === "forecast-values"), getCoreRowModel: getCoreRowModel() });
@@ -77,7 +77,7 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
         current_stock: 10,
         need_produce: 5,
         total_forecast: 120,
-        safety_stock: 15, safety_stock_outlet: 6,
+        safety_stock: 15, safety_stock_outlet: 6, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0,
         total_demand: 135,
         stock_surplus: 0,
         stock_covered_until: null,
@@ -104,19 +104,19 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
 
 function TestTable({
     fgForecastActive,
-    salesHistoryMonths,
+    salesHistoryView,
     showPercentages = false,
     row = mockRow(),
 }: {
     fgForecastActive: boolean;
-    salesHistoryMonths?: number;
+    salesHistoryView?: number;
     showPercentages?: boolean;
     row?: ResponseForecastDTO;
 }) {
     const columns = getForecastColumns({
         periods: [{ month: 1, year: 2026 }],
         fgForecastActive,
-        salesHistoryMonths,
+        salesHistoryView,
         showPercentages,
         onEditSafetyRatio: vi.fn(),
         onRunRow: vi.fn(),
@@ -184,7 +184,8 @@ describe("getForecastColumns", () => {
             distribution_percentage: 0, reference_distribution_percentage: null, safety_percentage: 0,
         })} />);
         expect(screen.getAllByText("0%")).toHaveLength(2);
-        expect(screen.getByText("—")).toBeTruthy();
+        // The Sales History MoM chips also use a dash, so the Acuan badge is read by its own title.
+        expect(screen.getByTitle("Persentase EDAR acuan pada parameter FG.").textContent).toBe("—");
     });
 
     it("shows unavailable historical percentages instead of current master values", () => {
@@ -214,10 +215,69 @@ describe("getForecastColumns", () => {
         expect(screen.getByText("12.35%")).toBeTruthy();
     });
 
-    it("includes configured month count in active Sales History header", () => {
-        render(<TestTable fgForecastActive salesHistoryMonths={6} />);
+    it("shows the display-filter months in the Sales History header, not the calculation window", () => {
+        render(<TestTable fgForecastActive salesHistoryView={6} />);
 
-        expect(screen.getByText("Sales History (6 bln)")).toBeTruthy();
+        expect(screen.getByText("Sales History · MoM")).toBeTruthy();
+        // Six header chips end at the month before the January 2026 period.
+        for (const label of ["Jul 2025", "Agu 2025", "Sep 2025", "Okt 2025", "Nov 2025", "Des 2025"]) expect(screen.getByText(label)).toBeTruthy();
+    });
+
+    it("shows the last months of the display filter with a MoM chip under each value", () => {
+        const row = mockRow({ sales_history: [
+            { month: 9, year: 2025, actual_sales: 0 },
+            { month: 10, year: 2025, actual_sales: 400 },
+            { month: 11, year: 2025, actual_sales: 380 },
+            { month: 12, year: 2025, actual_sales: 380 },
+        ] });
+        render(<TestTable fgForecastActive salesHistoryView={3} row={row} />);
+
+        expect(screen.queryByLabelText("Actual Sep 2025")).toBeNull();
+        expect(screen.getByLabelText("Actual Okt 2025").textContent).toBe("400");
+        // October reads September (0, not shown): no MoM. November falls 5%. December is flat.
+        expect(screen.getByLabelText("MoM Okt 2025").textContent).toBe("—");
+        expect(screen.getByLabelText("MoM Nov 2025").textContent).toBe("▼ −5,0%");
+        expect(screen.getByLabelText("MoM Nov 2025").className).toContain("text-destructive");
+        expect(screen.getByLabelText("MoM Des 2025").textContent).toBe("0,0%");
+    });
+
+    it("shows a rise in the success token with an arrow and a sign", () => {
+        render(<TestTable fgForecastActive salesHistoryView={3} />);
+        // Fixture: 80 → 90 → 100.
+        expect(screen.getByLabelText("MoM Nov 2025").textContent).toBe("▲ +12,5%");
+        expect(screen.getByLabelText("MoM Nov 2025").className).toContain("text-success");
+        expect(screen.getByLabelText("MoM Des 2025").textContent).toBe("▲ +11,1%");
+    });
+
+    it("Safety Stock column shows FC Safety only; Toko and Gudang show under the M1 cell without a hover", () => {
+        const month: ResponseForecastDTO["monthly_data"][number] = {
+            month: 1, year: 2026, base_forecast: 1000, gross_forecast: 1280, safety_addition: 280, final_forecast: 780,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
+        };
+        render(<TestTable fgForecastActive row={mockRow({
+            monthly_data: [month], safety_stock: 150, safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20,
+        })} />, { wrapper });
+
+        expect(screen.getByLabelText("Safety Stock FC 150").textContent).toBe("150");
+        expect(screen.queryByText(/FC 150 \+ Toko/)).toBeNull();
+        expect(screen.getByText("+Toko 120")).toBeTruthy();
+        expect(screen.getByText("+Gudang 160")).toBeTruthy();
+        expect(screen.getByLabelText("Forecast Jan 2026 sudah termasuk Safety Stock Toko 120 dan Gudang 160")).toBeTruthy();
+        expect(screen.getByText("M1 sudah termasuk Safety Stock Toko + Gudang")).toBeTruthy();
+    });
+
+    it("shows no Toko and Gudang note when the month has no addition", () => {
+        const month: ResponseForecastDTO["monthly_data"][number] = {
+            month: 1, year: 2026, base_forecast: 1000, gross_forecast: 1000, final_forecast: 1000,
+            trend: "STABLE", status: "DRAFT", is_actionable: true,
+            additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
+            system_ratio: 0, model_used: "PERCENTAGE", mape: null, actual_sales: null,
+        };
+        render(<TestTable fgForecastActive row={mockRow({ monthly_data: [month], safety_stock_outlet: 0 })} />, { wrapper });
+        expect(screen.queryByText(/^\+Toko/)).toBeNull();
+        expect(screen.queryByText(/^\+Gudang/)).toBeNull();
     });
 
     it.each(["ETS", "PERCENTAGE"] as const)(
@@ -333,6 +393,6 @@ describe("archived Forecast controls", () => {
     it("removes reset columns independently of captured row status", () => {
         const options = { readOnly: true, periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() };
         expect(getForecastColumns(options).some((column) => column.id === "actions")).toBe(false);
-        expect(getForecastOthersColumns({ ...options, onEditBase: vi.fn(), safetyWindowMonths: 4, salesHistoryMonths: 3 }).some((column) => column.id === "actions")).toBe(false);
+        expect(getForecastOthersColumns({ ...options, onEditBase: vi.fn(), safetyWindowMonths: 4, salesHistoryView: 3 }).some((column) => column.id === "actions")).toBe(false);
     });
 });

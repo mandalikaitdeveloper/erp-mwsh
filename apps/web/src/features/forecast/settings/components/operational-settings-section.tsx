@@ -2,6 +2,7 @@ import type { UseFormReturn } from "react-hook-form";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { SelectForm, type Option } from "@/components/ui/form/select";
 import type { RequestForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import { WAREHOUSE_SAFETY_STOCK_PERCENTAGES } from "@erp/shared/forecast/settings/settings.schema";
 import { SAFETY_STOCK_SERVICE_LEVELS } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 import { formatZ } from "@/features/outlet/safety-stock/format";
 
@@ -11,6 +12,9 @@ const MONTH_OPTIONS: Option[] = Array.from({ length: 12 }, (_, index) => {
 });
 // One global Z for Outlet Safety Stock inside Forecast FG/RM/BOM.
 const OUTLET_LEVEL_OPTIONS: Option[] = SAFETY_STOCK_SERVICE_LEVELS.map((level) => ({ value: level, label: `${level}% (Z ${formatZ(level)})` }));
+
+// Safety Stock Gudang = ROUND(Sales M−1 × percentage ÷ 100), added to Forecast M1. 0 = off.
+const WAREHOUSE_PERCENTAGE_OPTIONS: Option[] = WAREHOUSE_SAFETY_STOCK_PERCENTAGES.map((percentage) => ({ value: percentage, label: percentage === 0 ? "Nonaktif" : `${percentage}%` }));
 
 interface OperationalSettingsSectionProps {
   form: UseFormReturn<RequestForecastSettingDTO>;
@@ -57,9 +61,24 @@ export function OperationalSettingsSection({
             disabled={!canWrite}
             error={form.formState.errors.outlet_service_level}
           />
+          <SelectForm
+            control={form.control}
+            name="warehouse_safety_stock_percentage"
+            label="Safety Stock Gudang (% Sales M−1)"
+            options={WAREHOUSE_PERCENTAGE_OPTIONS}
+            placeholder="Pilih persentase"
+            disabled={!canWrite}
+            error={form.formState.errors.warehouse_safety_stock_percentage}
+          />
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          Z Safety Stock Toko dipakai Forecast FG, Rekomendasi RM, dan BOM; dihitung dari Sales mingguan toko pada bulan sebelum periode Forecast (M−1), hasilnya dibulatkan (ROUND) per toko.
+          Window Safety Stock: bulan rata-rata Safety Stock FC metode Percentage (Forecast M1–M{form.watch("safety_window_months")} setelah stok) dan Others. Metode Model tidak memakai window ini. Saat FG Forecast nonaktif, Safety Stock di Resep BOM memakai rata-rata pengeluaran FG selama window ini.
+        </p>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Z Safety Stock Toko dipakai Forecast FG; dihitung dari Sales mingguan toko pada bulan sebelum periode Forecast (M−1), hasilnya dibulatkan (ROUND) per toko. Safety Stock Toko dan Gudang masuk Forecast M1, lalu ke RM lewat resep BOM.
+        </p>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Safety Stock Gudang = ROUND(Sales M−1 × persen ÷ 100). Ditambahkan ke Forecast M1 sebelum stok. Berlaku langsung, termasuk periode final.
         </p>
       </div>
 

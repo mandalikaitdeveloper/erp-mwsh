@@ -224,7 +224,9 @@ describe("ForecastRmList", () => {
         fireEvent.click(csv);
         const options = planningMocks.exportCsv.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
-        expect(options.columnIds.slice(0, 5)).toEqual(["rm_name", "moq", "recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock"]);
+        expect(options.columnIds.slice(0, 3)).toEqual(["rm_name", "moq", "recipe_safety_stock_avg"]);
+        expect(options.columnIds).not.toContain("safety_stock_outlet");
+        expect(options.columnIds).not.toContain("total_safety_stock");
         expect(options.columnIds).not.toContain("mape");
         expect(options.columnIds).not.toContain("total_forecast");
         // The "Work Order" group header is not a report column; its leaf columns are.

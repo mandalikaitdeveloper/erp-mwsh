@@ -84,6 +84,7 @@ const settingResponse: ResponseForecastSettingDTO = {
     use_lead_time: true,
     sales_history_months: 3,
     safety_window_months: 4,
+    warehouse_safety_stock_percentage: 0,
     fg_forecast_active: true,
     outlet_service_level: 80,
     auto_selection_metric: "MAE",

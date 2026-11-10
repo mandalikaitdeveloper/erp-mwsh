@@ -84,11 +84,15 @@ async function seedActivePlanningFixture(): Promise<{ rmSlug: string; rmId: stri
                 fg_id: fg.id, month, year: 2026,
                 base_forecast: new Prisma.Decimal(base),
                 final_forecast: new Prisma.Decimal(base),
-                model_used: "LINEAR_REGRESSION", status: "DRAFT",
+                model_used: "PERCENTAGE", status: "DRAFT",
                 forecast_for: monthDate(month, 2026), generated_in: monthDate(month, 2026),
             },
         });
     }
+    // FG Forecast active: the RM safety is the FC Safety of the M1 row × recipe (9 × 2 = 18).
+    await prisma.fGSafetyStock.create({
+        data: { fg_id: fg.id, month: 10, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 9, safety_stock_ratio: 0, z_value_used: 1.65 },
+    });
     await prisma.fGStock.create({ data: { fg_id: fg.id, location_id: "RMPR-LOC", period_month: monthDate(10, 2026), qty: 150 } });
     const channel = await prisma.issuanceChannel.create({
         data: { code: `${CH_PREFIX}ACTUAL`, name: "RM planning actual", created_by: ACTOR },
@@ -265,7 +269,7 @@ describe("getForecastRm nonactive engine overlay", () => {
 });
 
 
-test("Outlet SS flows through BOM conversion and is included once in RM recommendation", async () => {
+test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month need", async () => {
     const { mkdtemp, mkdir, writeFile, rm: remove } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -284,35 +288,43 @@ test("Outlet SS flows through BOM conversion and is included once in RM recommen
         const period = { start_month: 10, start_year: 2026, horizon: 2 };
         const recipes = await recipeService.list({ ...period, search: `${FG_PREFIX}CORE`, recipe_state: "with_recipe" });
         const calculation = recipes.items[0]!.calculation!;
+        // FG: M1 100 + Toko 3 = 103, stock 150 leaves 47 for M2 → forecast [0, 53]. Without Toko: [0, 50].
+        expect(calculation.forecast.map(month => month.amount.value)).toEqual([0, 53, 0, 0]);
         expect(calculation.safety_stock.value).toBe(9);
-        expect(calculation.safety_stock_outlet?.value).toBe(3);
-        expect(calculation.total_safety_stock?.value).toBe(12);
-        expect(calculation.ingredients[0]!.safety_stock_outlet?.value).toBe(6);
-        expect(calculation.ingredients[0]!.total_safety_stock?.value).toBe(24);
+        expect(calculation.safety_source).toBe("FORECAST");
+        // The separate outlet line is gone: 0, and the total equals the FC Safety line.
+        expect(calculation.safety_stock_outlet?.value).toBe(0);
+        expect(calculation.total_safety_stock?.value).toBe(9);
+        expect(calculation.ingredients[0]!.monthly.map(month => month.amount.value)).toEqual([0, 106, 0, 0]);
+        expect(calculation.ingredients[0]!.safety_stock_outlet?.value).toBe(0);
+        expect(calculation.ingredients[0]!.total_safety_stock?.value).toBe(18);
         const recipeReportRequest: import("@erp/shared/forecast/recipe/recipe.schema").RequestFGRecipeTableReportDTO = { scope: "SELECTED", selected_ids: [recipes.items[0]!.fg_slug],
             columns: ["bom-safety-stock", "bom-safety-stock-outlet", "bom-total-safety-stock"],
             query: period };
         const recipeReport = await recipeService.reportRows(recipeReportRequest);
-        expect(recipeReport.rows).toEqual([{ "bom-safety-stock": 9, "bom-safety-stock-outlet": 3, "bom-total-safety-stock": 12 }]);
+        expect(recipeReport.rows).toEqual([{ "bom-safety-stock": 9, "bom-safety-stock-outlet": 0, "bom-total-safety-stock": 9 }]);
         const recipeCsv = (await recipeService.reportCsv(recipeReportRequest)).toString("utf8");
-        expect(recipeCsv).toContain("9,3,12");
+        expect(recipeCsv).toContain("9,0,9");
         const material = await materialService.detail(rmSlug, { ...period, horizon: 4 });
-        expect(material.totals.safety_stock_outlet?.value).toBe(6);
-        expect(material.totals.total_safety_stock?.value).toBe(24);
+        expect(material.safety_source).toBe("FORECAST");
+        expect(material.totals.safety_stock_outlet?.value).toBe(0);
+        expect(material.totals.total_safety_stock?.value).toBe(18);
+        // Month need 106 + safety 18. Before: 100 + 18 + outlet line 6. Toko counts once in both.
         expect(material.total_requirement).toBe(124);
         expect(material.stock_gap).toBe(-74);
         const list = await withRmPlanningSnapshot(prisma, db => getForecastRm(db, { ...period, search: RM_PREFIX }));
         const detail = await withRmPlanningSnapshot(prisma, db => getForecastRmDetail(db, rmSlug, 10, 2026, 2));
         for (const row of [list.items[0]!, detail]) {
+            expect(row.planning?.monthly.map(month => month.source_need)).toEqual([0, 106]);
             expect(row.planning?.safety_stock).toBe(18);
-            expect(row.safety_stock_outlet).toBe(6);
-            expect(row.total_safety_stock).toBe(24);
-            expect(row.net_stock).toBe(26);
+            expect(row.safety_stock_outlet).toBe(0);
+            expect(row.total_safety_stock).toBe(18);
+            expect(row.net_stock).toBe(32);
             expect(row.recommendation_quantity).toBe(74);
         }
         const { reportRows } = await import("../../../modules/application/forecast/rm/rm-forecast.service.js");
         const report = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], columns: ["safety_stock_outlet", "total_safety_stock", "recommendation"], query: period });
-        expect(report.rows[0]).toEqual({ safety_stock_outlet: 6, total_safety_stock: 24, recommendation: 74 });
+        expect(report.rows[0]).toEqual({ safety_stock_outlet: 0, total_safety_stock: 18, recommendation: 74 });
         await setMode(false);
         await prisma.rMForecast.create({ data: {
             rm_id: rmId, month: 10, year: 2026, base_forecast: 100, final_forecast: 100,
@@ -321,8 +333,9 @@ test("Outlet SS flows through BOM conversion and is included once in RM recommen
         } });
         const engine = await withRmPlanningSnapshot(prisma, db => getForecastRmDetail(db, rmSlug, 10, 2026, 2));
         expect(engine.planning?.source).toBe("RM_ENGINE");
-        expect(engine.safety_stock_outlet).toBe(6);
-        expect(engine.total_safety_stock).toBe((engine.planning?.safety_stock ?? 0) + 6);
+        // RM_ENGINE does not read Forecast FG M1, so it gets no Safety Stock Toko and Gudang.
+        expect(engine.safety_stock_outlet).toBe(0);
+        expect(engine.total_safety_stock).toBe(engine.planning?.safety_stock ?? 0);
         expect(engine.recommendation_quantity).toBe(Math.max(0, engine.total_need + engine.total_safety_stock! - 50 - engine.open_po_quantity));
     } finally {
         if (previous === undefined) delete process.env.OUTLET_JSON_STORAGE_DIR;

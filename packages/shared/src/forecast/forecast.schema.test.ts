@@ -304,7 +304,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       safety_stock_summary: null,
     };
 
-    expect(ResponseForecastSchema.parse(response)).toEqual({ ...response, safety_stock_outlet: 0 });
+    expect(ResponseForecastSchema.parse(response)).toEqual({ ...response, safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0 });
     expect(ResponseForecastSchema.safeParse({ ...response, safety_percentage: undefined }).success).toBe(false);
     expect(ResponseForecastSchema.safeParse({ ...response, safety_percentage: -1 }).success).toBe(false);
     expect(ResponseForecastSchema.safeParse({ ...response, fg_category: undefined }).success).toBe(false);
@@ -351,7 +351,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
     expect(ResponseForecastSchema.safeParse(base).success).toBe(false);
   });
 
-  test("sales_history accepts 1-12 entries (sales_history_months), rejects 0 or 13", () => {
+  test("sales_history accepts 1-13 entries, rejects 0 or 14", () => {
     const base = {
       fg_slug: FG_SLUG,
       fg_code: null,
@@ -380,8 +380,11 @@ describe("ResponseForecastSchema — nested contracts", () => {
     expect(() =>
       ResponseForecastSchema.parse({ ...base, sales_history: [] }),
     ).toThrow();
+    // The screen read returns 13 months (M−13 to M−1): 12 shown at most, plus one for the first MoM.
+    const thirteen = Array.from({ length: 13 }, (_, i) => ({ month: (i % 12) + 1, year: 2025 + Math.floor(i / 12), actual_sales: 1 }));
+    expect(ResponseForecastSchema.parse({ ...base, sales_history: thirteen }).sales_history).toHaveLength(13);
     expect(() =>
-      ResponseForecastSchema.parse({ ...base, sales_history: Array.from({ length: 13 }, (_, i) => ({ month: i + 1, year: 2025, actual_sales: 1 })) }),
+      ResponseForecastSchema.parse({ ...base, sales_history: [...thirteen, { month: 2, year: 2026, actual_sales: 1 }] }),
     ).toThrow();
     const two = ResponseForecastSchema.parse({ ...base, sales_history: [{ month: 1, year: 2025, actual_sales: 1 }, { month: 2, year: 2025, actual_sales: 2 }] });
     expect(two.sales_history).toHaveLength(2);

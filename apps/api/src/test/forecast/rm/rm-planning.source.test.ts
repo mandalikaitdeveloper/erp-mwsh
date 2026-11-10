@@ -106,12 +106,21 @@ describe("loadRmPlanningSource", () => {
         await createIssuance(fg.id, 7, 2026, 60);
         await createIssuance(fg.id, 8, 2026, 90);
         await createIssuance(fg.id, 9, 2026, 120);
+        // FG Forecast active (default): the safety line is the FC Safety of the M1 row, not the issuance mean.
+        await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { model_used: "PERCENTAGE" } });
+        await prisma.fGSafetyStock.create({
+            data: { fg_id: fg.id, month: 10, year: 2026, mean_absolute_error: 0, safety_stock_quantity: 9, safety_stock_ratio: 0, z_value_used: 1.65 },
+        });
 
         const source = await loadRmPlanningSource(prisma, [rm.id], ANCHOR);
         const entry = source.get(rm.id);
         expect(entry).toBeDefined();
         expect(entry!.monthly.map((value) => value.toNumber())).toEqual([0, 100]);
         expect(entry!.safety.toNumber()).toBe(18);
+
+        // A MODEL forecast holds FC Safety inside Forecast M1, so the safety line adds nothing.
+        await prisma.forecast.updateMany({ where: { fg_id: fg.id }, data: { model_used: "LINEAR_REGRESSION" } });
+        expect((await loadRmPlanningSource(prisma, [rm.id], ANCHOR)).get(rm.id)!.safety.toNumber()).toBe(0);
     });
 
     test("multiplies by FG size when use_size_calc is enabled", async () => {

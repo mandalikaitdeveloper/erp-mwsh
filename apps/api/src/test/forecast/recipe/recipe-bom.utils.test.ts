@@ -120,10 +120,16 @@ test("allocates opening stock chronologically once", () => {
   expect(allocateBomForecast([100, 100], 150)).toEqual([0, 50]);
   expect(allocateBomForecast([112.6, 0], 0)).toEqual([113, 0]);
 });
-test("Safety uses latest three actual months and Others fallback", () => {
-  expect(calculateBomSafety([999, 100, 80, 60], 10, false)).toBe(8);
-  expect(calculateBomSafety([999, 100, 80, 60], 0, true)).toBe(20);
-  expect(calculateBomSafety([0, 0, 0, 0], 10, false)).toBe(0);
+test("AVG_SALES Safety uses the Window Safety Stock months and the Others fallback", () => {
+  expect(calculateBomSafety([999, 100, 80, 60], 10, false, 3)).toBe(8);
+  expect(calculateBomSafety([999, 100, 80, 60], 0, true, 3)).toBe(20);
+  expect(calculateBomSafety([0, 0, 0, 0], 10, false, 3)).toBe(0);
+  // Window 4: (650 + 700 + 750 + 800) ÷ 4 × 20% = 145; the old fixed 3 months gave 150.
+  expect(calculateBomSafety([650, 700, 750, 800], 20, false, 4)).toBe(145);
+  expect(calculateBomSafety([650, 700, 750, 800], 20, false, 3)).toBe(150);
+  // A window longer than the issuance still divides by the window: missing months count as 0.
+  expect(calculateBomSafety([800], 20, false, 4)).toBe(40);
+  expect(calculateBomSafety([650, 700, 750, 800], 20, false, 1)).toBe(160);
 });
 
 test("actual material usage floors without rounding actual first", () => {

@@ -8,6 +8,12 @@ export const OutletServiceLevelSchema = z.number()
   .refine((value) => (SAFETY_STOCK_SERVICE_LEVELS as readonly number[]).includes(value), "Target layanan Outlet tidak tersedia");
 export type OutletServiceLevelDTO = z.infer<typeof OutletServiceLevelSchema>;
 
+/** Safety Stock Gudang percentage of Sales M−1. 0 = off. Mirrors the CHECK on forecast_settings. */
+export const WAREHOUSE_SAFETY_STOCK_PERCENTAGES = [0, 10, 20, 30, 40, 50, 60, 70] as const;
+export const WarehouseSafetyStockPercentageSchema = z.number()
+  .refine((value) => (WAREHOUSE_SAFETY_STOCK_PERCENTAGES as readonly number[]).includes(value), "Persentase Safety Stock Gudang tidak tersedia");
+export type WarehouseSafetyStockPercentageDTO = z.infer<typeof WarehouseSafetyStockPercentageSchema>;
+
 export const RequestForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
   use_lead_time: z.boolean(),
@@ -15,6 +21,7 @@ export const RequestForecastSettingSchema = z.object({
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean().default(true),
   outlet_service_level: OutletServiceLevelSchema.default(80),
+  warehouse_safety_stock_percentage: WarehouseSafetyStockPercentageSchema.default(0),
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),
   auto_mape_threshold: z.number().min(0).max(999.99).nullable().default(null),
 }).superRefine((data, ctx) => {
@@ -42,6 +49,7 @@ export const ResponseForecastSettingSchema = z.object({
   safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean(),
   outlet_service_level: OutletServiceLevelSchema,
+  warehouse_safety_stock_percentage: WarehouseSafetyStockPercentageSchema,
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
   updated_by: z.string().nullable(),

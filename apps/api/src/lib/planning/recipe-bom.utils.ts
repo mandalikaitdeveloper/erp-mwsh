@@ -157,10 +157,12 @@ export const bomTotalsToWire = (totals: BomTotals): ResponseRecipeMaterialDTO["t
 export const allocateBomForecast = (gross: number[], stock: number): number[] =>
   allocateStock(gross, stock, []).final.map(value => Math.round(value));
 
-export const calculateBomSafety = (actual: number[], percentage: number, isOthers: boolean): number => {
+/** FG Forecast inactive: mean issuance of the last `months` (Window Safety Stock) × FG safety percentage. */
+export const calculateBomSafety = (actual: number[], percentage: number, isOthers: boolean, months: number): number => {
   const fraction = percentage > 0 ? percentage / 100 : isOthers ? 0.25 : 0;
-  const latest = actual.slice(-3);
-  return Math.round(latest.reduce((sum, value) => sum + value, 0) / 3 * fraction);
+  const window = Math.max(1, Math.floor(months));
+  const latest = actual.slice(-window);
+  return Math.round(latest.reduce((sum, value) => sum + value, 0) / window * fraction);
 };
 
 
