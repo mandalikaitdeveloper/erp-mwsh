@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
     evaluateGroupItems,
+    missingRoleReasons,
     type AnchorGroupCheckItem,
     type RecipeLine,
 } from "../../../../modules/application/forecast/rm/anchor-group/anchor-group.read.shared.js";
@@ -54,5 +55,23 @@ describe("evaluateGroupItems", () => {
             "Resep FG pasangan tidak memuat RM RM 2",
             "Resep FG pasangan RM RM 2 memuat RM selain RM anggota dan anchor grup",
         ]);
+    });
+});
+
+describe("missingRoleReasons (BR18)", () => {
+    test("a complete group has no reason", () => {
+        expect(missingRoleReasons([anchor, member(1)])).toEqual([]);
+    });
+
+    test("a group without an anchor item has one reason", () => {
+        expect(missingRoleReasons([member(1)])).toEqual(["Grup belum punya RM anchor"]);
+    });
+
+    test("a group without a member item has one reason", () => {
+        expect(missingRoleReasons([anchor])).toEqual(["Grup belum punya anggota"]);
+    });
+
+    test("a group without any item has both reasons", () => {
+        expect(missingRoleReasons([])).toEqual(["Grup belum punya RM anchor", "Grup belum punya anggota"]);
     });
 });
