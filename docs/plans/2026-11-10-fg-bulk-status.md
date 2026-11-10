@@ -86,3 +86,4 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 |---|---|---|---|---|---|---|
 | review-PLAN-r1 | plan | claude:opus (high) | 6bed3dad → 6bed3dad | Claude Code read-only plan review | REVISE, 2 medium | `docs/reviews/2026-11-10-fg-bulk-status-plan-r1.md` |
 | review-PLAN-r2 | plan | claude:opus (high) | 4bfdcc74 → 4bfdcc74 | Claude Code scoped plan review | APPROVED, 0 high or medium | `docs/reviews/2026-11-10-fg-bulk-status-plan-r2.md` |
+| review-PLAN-r3 | plan | claude:opus (high) | 9820c0a1 → 9820c0a1 | Claude Code scoped plan review | APPROVED, 0 high or medium | `docs/reviews/2026-11-10-fg-bulk-status-plan-r3.md` |
