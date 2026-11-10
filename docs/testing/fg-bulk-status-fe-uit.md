@@ -1,7 +1,7 @@
 # FG bulk status FE UIT
 
 Browser status is not run. The user selected automated verification on 2026-11-11.
-FE source is branch `feature/fg-bulk-status`, commit `b4080689`.
+FE source is branch `feature/fg-bulk-status`, commit `90821a05` after the main merge.
 
 ## Scope
 
@@ -28,7 +28,7 @@ The mutation request is `PATCH /api/app/inventory/fg/bulk/status`. Inspect the s
 
 ## Automated evidence
 
-- The focused FG list component suite passed 9 tests.
+- The focused FG list component suite passed 11 tests after the main merge.
 - The FG and report component suites passed 152 tests.
 - The tests cover permission, Trash, selection across pages, duplicate submission, cancellation, blockers, and errors.
 - The API route and service suites passed 114 tests after the shared row lock change.
