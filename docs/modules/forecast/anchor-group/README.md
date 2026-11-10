@@ -63,14 +63,14 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | A group has exactly one anchor RM and 1–200 member RM. At most 200 groups exist. | DB partial unique + shared schema | implemented |
+| BR1 | A group save has exactly one anchor RM and 1–200 member RM. At most 200 groups exist. A stored group can later lose an item (BR18). | DB partial unique + shared schema | implemented |
 | BR2 | An RM has at most one role in all groups: anchor or member. | DB unique on `rm_id` | implemented |
 | BR3 | Numbers are in bounds: see data.md → Precision and bounds. | shared schema + DB CHECK | implemented |
 | BR4 | A member item has a yield. An anchor item has none. | shared schema + DB CHECK | implemented |
 | BR5 | A member RM has a `paired_fg_id`, its FG recipe has a line of that RM, and no other FG recipe uses that RM. The yield is member RM units per one anchor unit (for example 232 pcs per sheet). | service on save; validity on read | implemented |
 | BR5b | A member FG recipe holds only the paired RM line and, optionally, lines of the group anchor RM. A change of the anchor RM therefore needs a recipe edit first (old anchor → new anchor). | service on save; validity on read | implemented |
 | BR6 | Group save needs every RM regular (`is_others = false`) and not deleted, and every member FG not deleted. | service | implemented |
-| BR6a | A group is valid on read only when BR5, BR5b, and BR6 hold for every item. An invalid group is inactive: its RM follow today's path (supplier group, every recipe line counted). The settings list shows "Tidak valid" with the reasons. | service + read | implemented |
+| BR6a | A group is valid on read only when it has an anchor item and one member item or more (BR18), and BR5, BR5b, and BR6 hold for every item. An invalid group is inactive: its RM follow today's path (supplier group, every recipe line counted). The settings list shows "Tidak valid" with the reasons. | service + read | implemented |
 | BR7 | The RM of a valid group use the FG forecast path in both modes. A member uses the **gross** FG forecast of its paired FG × the recipe line of the member RM (no FG stock allocation in the BOM path), as in legacy. Saved RM engine forecasts of these RM are not read. User decision 2026-10-21 20:44 WIB. | service | implemented |
 | BR8 | **Member stock** = paired FG stock × recipe multiplier of the member line. The member RM stock is not counted. The local producer cuts the KA sheets, and the cut pieces arrive directly as FG stock (user decision 2026-10-22). This replaces the 2026-10-21 rule "RM stock plus FG stock". It is shown in the Stok RM column and counts once in the recommendation. Implemented ([handover to FG](../../qc/handover-to-fg/README.md) BR11): the member RM still in QC of kind FG ("Di QC") joins member stock and open PO in the cover order. Member stock and open PO (total outstanding, no period filter) cover, in order: the months of the member effective horizon, the member safety, then the later months. Anchor sheets = uncovered need ÷ yield; anchor safety sheets = uncovered safety ÷ yield. **Member coverage** = member stock ÷ mean member effective need over the horizon; empty when that mean is 0. | service | implemented |
 | BR9 | The anchor need = anchor sheets × `stock_per_anchor_unit` + the recipe need of FG that are not members (FG forecast path). The recipe anchor line of a member FG is not counted. **Anchor stock** = anchor RM stock only; the member FG stock reached the anchor through the uncovered member need, so it is not added again. The paired FG stock in sheets is display only. | service | implemented |
@@ -82,6 +82,7 @@ Out of scope:
 | BR11 | In a valid group, the anchor and every member RM belong to planning group `TESTER`, which wins over the supplier group. The anchor is eligible when one member FG is ACTIVE or FAVOURITE, also without an anchor recipe line, in both modes and with or without a group filter. | scope SQL | implemented |
 | BR12 | Every converted value passes the BOM magnitude guard. Overflow returns 400. | service | implemented |
 | BR13 | A group change applies to the next read. Saved overrides and Work Orders keep their values. | service | implemented |
+| BR18 | A soft delete of an RM deletes its group item in the same transaction (`inventory/rm` `softDelete`). The group row stays. A group without an anchor item, or without a member item, is invalid on read with the reason "Grup belum punya RM anchor" or "Grup belum punya anggota", until the planner completes it in the form. An RM restore does not bring the item back. User decision 2026-11-10. | service + read | implemented |
 
 ## Acceptance criteria
 
@@ -109,6 +110,7 @@ Out of scope:
 | AC12 | Given two groups A and B. Then the `TESTER` list order is anchor A, anchor B, then members of A, then members of B, before pagination and in the report. | route test |
 | AC10 | Given a user with only `forecast:read`, then the group list and preview return 200 and POST returns 403. Given only `forecast:rm:read`, then the list returns 200. | route tests |
 | AC11 | Given yield 0.000001, conversion 1,000,000, and a large need. Then the read returns 400 with the BOM magnitude message. | service test |
+| AC15 | Given a group with an anchor and two members. When one member RM is soft deleted. Then its item is gone, the group is valid, and the anchor and the other member keep the `TESTER` projection. When the anchor RM, or the last member RM, is soft deleted. Then the item is gone, the group row stays, and the list shows "Tidak valid" with the BR18 reason; the preview returns 409. Given a group save that adds the RM while the soft delete waits. Then no item of the deleted RM remains. | service + route tests |
 
 ## Abuse cases
 

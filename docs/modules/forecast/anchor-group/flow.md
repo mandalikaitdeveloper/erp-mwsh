@@ -89,10 +89,17 @@ The scope SQL (`rm-planning.scope.shared.ts`) joins `rm_anchor_group_items`. The
    BR2).
 3. The controller writes the activity log.
 
-BR5, BR5b, and BR6 can break after save: a recipe edit, an eligibility change, or a soft delete. The
+BR5, BR5b, and BR6 can break after save: a recipe edit or an eligibility change. The
 group then becomes inactive on read (README BR6a). Its RM fall back to today's path, so no need
 is lost or counted twice. The settings list and the group detail show the status and the
 reasons. No lock on other writers is needed.
+
+A soft delete of an RM deletes its group item (README BR18). `softDelete` locks the RM row
+`FOR UPDATE`, writes `deleted_at`, and deletes the item, in one transaction. The group save holds
+the same RM row `FOR SHARE`, so the two writers serialize on that row. Save first: the delete
+removes the new item. Delete first: the save reads `deleted_at` and returns 404. The group stays
+valid for its other RM. A group that lost its anchor item or its last member item is invalid on
+read until the planner completes it.
 
 ## Preview
 
