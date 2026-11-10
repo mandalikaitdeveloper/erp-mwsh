@@ -30,7 +30,7 @@ import type {
     QueryForecastFgOptionDTO,
 } from "@erp/shared/forecast/settings/fg-option.schema";
 import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
-import type { RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import type { RequestForecastHorizonDTO, RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import type { ResponseForecastCountDTO } from "@erp/shared/forecast/forecast.schema";
 import {
     QueryRmAnchorGroupSchema,
@@ -187,6 +187,27 @@ export function usePercentages(params: { year: number }) {
 
 export function useHistory(params: QueryForecastHistoryDTO) {
     return useQuery(settingsQueries.history(params));
+}
+
+/* ─── ACTION: SHARED FORECAST FG HORIZON ────────────────────────────────────── */
+
+export function useActionForecastHorizon() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+
+    return useMutation<ResponseForecastSettingDTO, ApiClientError, RequestForecastHorizonDTO>({
+        mutationKey: [...settingsKeys.all, "horizon", "update"],
+        mutationFn: (body) => settingsService.updateForecastHorizon(body),
+        onSuccess: (data) => {
+            // Patch the cache first so the select shows the saved value at once; the horizon then
+            // changes the months of the Forecast FG list, so its queries refetch.
+            qc.setQueryData<ResponseForecastSettingDTO>(settingsKeys.global(), data);
+            invalidateForecastData(qc);
+            setNotif({ title: "Horizon Forecast FG", message: `Horizon disimpan: ${data.fg_horizon_months} bulan. Berlaku untuk semua user.` });
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menyimpan horizon Forecast FG" }),
+    });
 }
 
 /* ─── WRITE: GLOBAL SETTINGS ────────────────────────────────────────────────── */

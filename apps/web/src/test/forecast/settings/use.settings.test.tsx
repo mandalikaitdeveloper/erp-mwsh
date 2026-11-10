@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
-import { errorAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 
 const getGlobalSettingsMock = vi.fn();
@@ -15,6 +15,7 @@ const listFgOptionsMock = vi.fn();
 const getPercentagesMock = vi.fn();
 const listHistoryMock = vi.fn();
 const updateGlobalSettingsMock = vi.fn();
+const updateForecastHorizonMock = vi.fn();
 const createGroupMock = vi.fn();
 const updateGroupMock = vi.fn();
 const deleteGroupMock = vi.fn();
@@ -31,6 +32,7 @@ vi.mock("@/features/forecast/settings/settings.service", () => ({
     getPercentages: (...a: unknown[]) => getPercentagesMock(...a),
     listHistory: (...a: unknown[]) => listHistoryMock(...a),
     updateGlobalSettings: (...a: unknown[]) => updateGlobalSettingsMock(...a),
+    updateForecastHorizon: (...a: unknown[]) => updateForecastHorizonMock(...a),
     createGroup: (...a: unknown[]) => createGroupMock(...a),
     updateGroup: (...a: unknown[]) => updateGroupMock(...a),
     deleteGroup: (...a: unknown[]) => deleteGroupMock(...a),
@@ -49,6 +51,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import {
+    useActionForecastHorizon,
     useFormSettingsGlobal,
     useFormSettingsGroup,
     useFormSettingsPercentages,
@@ -63,6 +66,7 @@ import {
 } from "@/features/forecast/settings/use.settings";
 import { settingsKeys } from "@/features/forecast/settings/settings.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { forecastKeys } from "@/features/forecast/forecast.queries";
 import type { ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import type { ResponseForecastGroupDTO } from "@erp/shared/forecast/settings/group.schema";
 
@@ -85,6 +89,7 @@ const settingResponse: ResponseForecastSettingDTO = {
     sales_history_months: 3,
     safety_window_months: 4,
     warehouse_safety_stock_percentage: 0,
+    fg_horizon_months: 4,
     fg_forecast_active: true,
     outlet_service_level: 80,
     auto_selection_metric: "MAE",
@@ -96,6 +101,40 @@ const settingResponse: ResponseForecastSettingDTO = {
 afterEach(() => {
     vi.resetAllMocks();
     searchState = {};
+});
+
+describe("useActionForecastHorizon", () => {
+    it("saves the shared horizon, patches the settings cache, and refetches the Forecast FG list", async () => {
+        const saved = { ...settingResponse, fg_horizon_months: 6 };
+        updateForecastHorizonMock.mockResolvedValueOnce(saved);
+        const { qc, store, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.global(), settingResponse);
+        const listKey = [...forecastKeys.all, "list", { horizon: 4 }];
+        qc.setQueryData(listKey, { items: [], total: 0, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => useActionForecastHorizon(), { wrapper });
+        act(() => {
+            result.current.mutate({ fg_horizon_months: 6 });
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(updateForecastHorizonMock.mock.calls).toEqual([[{ fg_horizon_months: 6 }]]);
+        // The select shows the saved value at once, without a settings refetch.
+        expect(qc.getQueryData(settingsKeys.global())).toEqual(saved);
+        expect(qc.getQueryState(listKey)?.isInvalidated).toBe(true);
+        expect(store.get(notificationAtom)?.message).toBe("Horizon disimpan: 6 bulan. Berlaku untuk semua user.");
+    });
+
+    it("keeps the cached horizon and writes the API error to errorAtom on failure", async () => {
+        updateForecastHorizonMock.mockRejectedValueOnce(new ApiClientError(403, "Tidak punya akses"));
+        const { qc, store, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.global(), settingResponse);
+        const { result } = renderHook(() => useActionForecastHorizon(), { wrapper });
+        act(() => {
+            result.current.mutate({ fg_horizon_months: 6 });
+        });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(qc.getQueryData(settingsKeys.global())).toEqual(settingResponse);
+        expect(store.get(errorAtom)?.message).toBe("Tidak punya akses");
+    });
 });
 
 describe("useFormSettingsGlobal", () => {

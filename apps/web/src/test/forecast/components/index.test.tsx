@@ -59,6 +59,7 @@ vi.mock("@/features/forecast/use.forecast", () => ({
 }));
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
+    useActionForecastHorizon: () => ({ mutate: vi.fn(), isPending: false }),
     useGlobalSettings: () => ({
         data: settingsState.isLoading ? undefined : {
             fg_forecast_active: settingsState.fgForecastActive,

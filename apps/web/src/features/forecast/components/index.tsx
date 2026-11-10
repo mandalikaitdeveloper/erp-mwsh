@@ -18,6 +18,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { useActionUnfinalizeForecast, useForecastQuery, useForecastTableState } from "../use.forecast";
 import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
@@ -26,7 +27,7 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { getForecastColumns } from "./columns";
-import { useGlobalSettings } from "../settings/use.settings";
+import { useActionForecastHorizon, useGlobalSettings } from "../settings/use.settings";
 import { useSalesHistoryView } from "../use.sales-history-view";
 import { salesHistoryCalculationLabel } from "../sales-history-view";
 import { useForecastGrowth } from "../use.forecast-growth";
@@ -68,7 +69,11 @@ function useForecastDialogs() {
 export function ForecastList() {
     usePageTitle("Forecast FG");
     const { user } = useAuthQuery();
-    const table = useForecastTableState();
+    const { data: setting } = useGlobalSettings();
+    // One horizon for every viewer; holders of `forecast:horizon-settings` change it in place.
+    const table = useForecastTableState(setting?.fg_horizon_months);
+    const canManageHorizon = usePermissions().has(PERMISSIONS.forecast.horizonSettings);
+    const horizonSetting = useActionForecastHorizon();
     const { data: forecasts, meta, isLoading, isError } = useForecastQuery(table.queryParams);
     const {
         runOpen, setRunOpen, runRow, setRunRow,
@@ -85,7 +90,6 @@ export function ForecastList() {
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selectedIds = reportSelection.selectedIds;
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_slug));
-    const { data: setting } = useGlobalSettings();
     const fgForecastActive = setting?.fg_forecast_active ?? true; // default to aktif while loading
     const groupColors = useMemo(() => getForecastGroupColors(forecasts ?? []), [forecasts]);
     const safetyWindowMonths = setting?.safety_window_months;
@@ -245,9 +249,13 @@ export function ForecastList() {
                             </div>
                             {fgForecastActive && (
                                 <div className="w-full sm:w-32">
-                                    <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
-                                    <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
-                                        <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
+                                    <Label htmlFor="forecast-fg-horizon" className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
+                                    <Select
+                                        value={String(table.horizon)}
+                                        disabled={!canManageHorizon || horizonSetting.isPending}
+                                        onValueChange={(v) => { if (canManageHorizon && !horizonSetting.isPending) horizonSetting.mutate({ fg_horizon_months: Number(v) }); }}
+                                    >
+                                        <SelectTrigger id="forecast-fg-horizon" aria-label="Horizon Forecast FG" className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
                                         <SelectContent>
                                             {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
                                                 <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>
