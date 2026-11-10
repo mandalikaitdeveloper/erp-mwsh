@@ -38,8 +38,6 @@ import { useAuthQuery } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanningVisibility, useFormRmPlanningOverride } from "../use.planning";
 import { planningSelectionKey, selectPlanningRows } from "../planning-state";
-import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
-import { BulkApproveBar } from "@/features/purchase/po/candidates/components/bulk-approve";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { useSalesHistoryView } from "../../use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
@@ -153,9 +151,6 @@ export function ForecastRmList() {
         }
     };
 
-    const bulkApprove = useRecommendationBulkApprove(forecasts, selectionKey);
-    const bulk = bulkApprove.columnState;
-
     const periods = useMemo(
         () => Array.from({ length: table.horizon }, (_, i) => {
             const d = new Date(table.start_year, table.start_month - 1 + i, 1);
@@ -194,9 +189,9 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ rm_slug: row.rm_slug, rm_name: row.rm_name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug), showProdevReservation, bulk }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewSlug(row.rm_slug), showProdevReservation }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulk],
+        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths, showProdevReservation],
     );
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
@@ -321,7 +316,6 @@ export function ForecastRmList() {
                     <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} isPending={visibilityMutation.isPending || horizonMutation.isPending}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} />}
                     />
-                    {table.group && <BulkApproveBar selection={bulkApprove.selection} isPending={bulkApprove.isPending} onApprove={() => void bulkApprove.approve()} onClear={bulkApprove.clear} />}
                     {isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : isError ? (

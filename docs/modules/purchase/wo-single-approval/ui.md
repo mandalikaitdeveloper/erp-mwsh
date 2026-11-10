@@ -4,26 +4,21 @@ UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md`.
 
 ## Recommendation table (`/forecast/rm`, Rekomendasi tab)
 
-- Row checkbox on rows with WO status `Pending` (DRAFT, no open correction) and a purchase category.
-- Toolbar action "Approve terpilih (n)", gated by `candidate-approve` of the category.
-- After the call: a toast with "n disetujui, m gagal", and the failed rows keep their checkbox with
-  the error in a tooltip-free inline note.
-- Selection holds one category; rows of another category are disabled while a selection exists.
-- Selection holds at most 100 rows, the API limit. At 100, the other checkboxes are disabled and a
-  note says "Maksimal 100 baris per approve". "Pilih semua" selects the first 100 eligible rows of
-  the current view. No automatic batch split.
+- Use the left selection column for reports and planning actions.
+- Open "Review" in Status WO to approve a draft WO with the category's `candidate-approve` permission.
 
 ```wireframe
-[x] RM-001  Biang A   WO 120  Pending   Lokal
-[x] RM-004  Biang B   WO  80  Pending   Lokal
-[ ] RM-007  Biang C   WO  40  Approved  Lokal
-------------------------------------------------
-                      [ Approve terpilih (2) ]
+2 RM dipilih   [ CSV Terpilih ]   [ Atur horizon ]
+--------------------------------------------------
+[x] RM-001  Biang A   Qty 120  Pending   Lokal
+[x] RM-004  Biang B   Qty  80  Pending   Lokal
+[ ] RM-007  Biang C   Qty  40  Approved  Lokal
 ```
 
 ## Purchase Draft candidate panel
 
-Same checkbox and "Approve terpilih" action in `candidate-work-order-panel.tsx`, calling the same hook.
+Open "Detail" on a draft candidate to approve its WO with the category's `candidate-approve` permission.
+Bulk approval controls are hidden in both screens.
 
 ## PO editor
 

@@ -36,7 +36,7 @@ const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketD
 
 function Screen({ rows, viewKey = "2026-8" }: { rows: ResponsePurchaseRmCandidateBucketDTO[]; viewKey?: string }) {
     return <RmCandidatesList scope="LOCAL" viewKey={viewKey} title="RM Local" subtitle="Daftar" data={rows} isLoading={false} isError={false} refetch={() => undefined}
-        readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} />;
+        readPerm={PERMISSIONS.purchase.localRead} createPerm={PERMISSIONS.purchase.localWrite} enableBulkApprove />;
 }
 
 const checkbox = (name: string) => screen.getByRole("checkbox", { name });

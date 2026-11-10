@@ -126,6 +126,25 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Hide RM (1)" }));
         expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
     });
+    test("keeps the left selection column and offers Work Order approval only from row review", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["rm_name", "moq", "bulk_approve", "recipe_safety_stock_avg"]));
+        localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({ left: ["rm_name", "moq", "bulk_approve"], right: [] }));
+        renderList();
+        await screen.findByText("RM-001");
+        const table = screen.getByRole("table");
+        expect(within(table).getAllByRole("checkbox")).toHaveLength(2);
+        expect(within(table).getByRole("columnheader", { name: "MOQ" }).nextElementSibling?.getAttribute("data-column-id")).toBe("recipe_safety_stock_avg");
+        fireEvent.click(within(table).getByRole("checkbox", { name: "Select row" }));
+        const toolbar = within(screen.getByLabelText("Aksi RM terpilih"));
+        expect(toolbar.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
+        expect(toolbar.queryByRole("button", { name: /Approve .* WO|Review approval WO/ })).toBeNull();
+        expect(toolbar.queryByRole("group", { name: "Kelayakan approval WO" })).toBeNull();
+        expect(within(table).getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
+        fireEvent.click(within(table).getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        const dialog = screen.getByRole("dialog", { name: "Review Work Order Kain Katun" });
+        expect(within(dialog).getByRole("button", { name: "Setujui WO" })).toBeTruthy();
+    });
     test("bulk horizon picker preserves table selection and uses its explicit material targets", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");
