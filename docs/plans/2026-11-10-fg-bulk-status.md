@@ -62,7 +62,7 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (full execution), user approval 2026-11-11
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `codex:this session`

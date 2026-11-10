@@ -1,6 +1,6 @@
 # Bulk FG status flow
 
-Status is planned. See the [business rules](README.md#business-rules).
+Status is planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)). See the [business rules](README.md#business-rules).
 
 ```mermaid
 flowchart TD

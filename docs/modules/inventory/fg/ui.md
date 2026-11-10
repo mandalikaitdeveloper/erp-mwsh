@@ -3,7 +3,7 @@
 | Screen | Route | Permission | Status |
 |---|---|---|---|
 | FG list | `/inventory/fg/` | `inventory:fg:read` | implemented |
-| Bulk status dialog | FG list selection bar | `inventory:fg:write` | planned |
+| Bulk status dialog | FG list selection bar | `inventory:fg:write` | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 
 ## Selection bar
 
