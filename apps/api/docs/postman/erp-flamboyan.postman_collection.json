@@ -7430,6 +7430,192 @@
               ]
             }
           ]
+        },
+        {
+          "name": "FG safety stock",
+          "description": "Safety Stock Gudang, Safety Stock Toko and Gudang in Forecast M1, shared Forecast FG horizon, and reports that follow the Sales History display filter. Base path: /api/app/forecast. Docs: docs/modules/forecast/fg-safety-stock/.",
+          "item": [
+            {
+              "name": "Get settings (warehouse percentage, shared horizon)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "description": "Permission: forecast:read or forecast:rm:read. The response holds warehouse_safety_stock_percentage (0, 10-70) and fg_horizon_months (1-12).",
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "settings"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update settings with Safety Stock Gudang 20%",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "description": "Permission: forecast:settings. warehouse_safety_stock_percentage: 0 (Nonaktif), 10, 20, 30, 40, 50, 60, or 70; another value returns 422. This request never changes fg_horizon_months.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"forecast_method\": \"PERCENTAGE\",\n  \"use_lead_time\": false,\n  \"sales_history_months\": 3,\n  \"safety_window_months\": 4,\n  \"fg_forecast_active\": true,\n  \"outlet_service_level\": 80,\n  \"warehouse_safety_stock_percentage\": 20,\n  \"auto_selection_metric\": \"MAE\",\n  \"auto_mape_threshold\": null\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "settings"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update shared Forecast FG horizon",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "description": "Permission: forecast:horizon-settings. One horizon for every viewer of Forecast FG. fg_horizon_months: integer 1-12; an extra field returns 422. Writes the activity log.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fg_horizon_months\": 6\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/settings/horizon",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "settings",
+                    "horizon"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "List Forecast FG sorted by the shown Need Produce",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "description": "Permission: forecast:read. Each row holds safety_stock (FC Safety), safety_stock_outlet, safety_stock_warehouse, safety_stock_warehouse_percentage, and 13 sales_history months. monthly_data[0].safety_addition is Toko + Gudang inside gross M1. More than 50,000 candidates for sortBy=need_produce returns 400.",
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast?start_month=11&start_year=2026&horizon=4&sortBy=need_produce&sortOrder=desc&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast"
+                  ],
+                  "query": [
+                    {
+                      "key": "start_month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "start_year",
+                      "value": "2026"
+                    },
+                    {
+                      "key": "horizon",
+                      "value": "4"
+                    },
+                    {
+                      "key": "sortBy",
+                      "value": "need_produce"
+                    },
+                    {
+                      "key": "sortOrder",
+                      "value": "desc"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Print report with the Sales History months of the screen",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "description": "Permission: forecast:read. sales_history_view (1-12) is the display filter of the screen; without it the report uses sales_history_months of Forecast Settings. Report columns: safety_stock = SAFETY STOCK FC, safety_stock_outlet = SS TOKO (DI M1), safety_stock_warehouse = SS GUDANG (DI M1).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"scope\": \"ALL\",\n  \"query\": {\n    \"start_month\": 11,\n    \"start_year\": 2026,\n    \"horizon\": 4,\n    \"sales_history_view\": 6\n  },\n  \"columns\": [\n    \"fg_code\",\n    \"fg_name\",\n    \"sales-history\",\n    \"forecast-values\",\n    \"total_forecast\",\n    \"safety_stock\",\n    \"safety_stock_outlet\",\n    \"safety_stock_warehouse\",\n    \"total_demand\",\n    \"current_stock\",\n    \"need_produce\"\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/report/print",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "report",
+                    "print"
+                  ]
+                }
+              }
+            }
+          ]
         }
       ]
     },
