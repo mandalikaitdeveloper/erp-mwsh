@@ -17,6 +17,8 @@ Follow-up 2 on `feature/forecast-fg-safety-followup` (2026-11-10), shared Foreca
 
 Follow-up 3 (2026-11-10), RM Sales History months: `rm/components/index.tsx`, `columns.tsx`, and `recommendation-columns.tsx` read the same validated display preference and slice the months the API sent. No write to storage from the RM screens. No new finding.
 
+Follow-up 4 on `bugfix/forecast-horizon-stale-settings` (2026-11-10), review finding F1 of PR #233: `settingsQueries.global()` gets `staleTime: 0` (`settings/settings.queries.ts`), so a page load re-reads the shared settings. One more GET of `/forecast/settings` per mount, behind the same permission; no new input, storage, or route. No new finding.
+
 ### Coverage
 - Permission layers: not found: no new route, action, or menu. The new settings select is disabled without `forecast:settings` (`canWrite`), like its neighbors; the backend `requirePerm` stays the boundary (FS01).
 - Token storage: not found: no token, session, or user data goes to Web Storage; only the display filter (finding 1).
