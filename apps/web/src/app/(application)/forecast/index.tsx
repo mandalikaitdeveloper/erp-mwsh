@@ -11,8 +11,9 @@ export const Route = createFileRoute("/(application)/forecast/")({
     loaderDeps: ({ search }) => ({ search }),
     // The horizon is one shared setting, so the list prefetch reads it first and never uses a URL horizon.
     loader: async ({ context, deps }) => {
-        const setting = await context.queryClient.ensureQueryData(settingsQueries.global());
-        return context.queryClient.ensureQueryData(forecastQueries.list({ ...deps.search, horizon: setting.fg_horizon_months }));
+        // No "static" stale time for the settings: another user can change the shared horizon.
+        const setting = await context.queryClient.query(settingsQueries.global());
+        return context.queryClient.query({ ...forecastQueries.list({ ...deps.search, horizon: setting.fg_horizon_months }), staleTime: "static" });
     },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecast.read),
     component: ForecastListPage,
