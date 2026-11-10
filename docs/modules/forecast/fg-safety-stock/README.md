@@ -1,0 +1,153 @@
+# Forecast — FG safety stock
+
+Status: planned (plan path: PENDING)
+Owner modules: backend `apps/api/src/modules/application/forecast/` (Forecast FG read, settings, recipe BOM, RM planning), contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/` (Forecast FG, Others, settings, recipe, RM)
+Base path: `/api/app/forecast`
+Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
+
+## Purpose
+
+The PPIC planner wants Forecast M1 of each FG to hold the stock that the stores and the warehouse
+must keep. Safety Stock Toko exists today, but it is display only on Forecast FG and it reaches RM
+as a separate line. This feature adds **Safety Stock Gudang**, moves Toko and Gudang into Forecast
+M1 before the stock allocation, and makes the Sales History easier to read: a display filter and
+month-over-month (MoM) percentages.
+
+## Codebase findings
+
+- Exists: Forecast M1 gross = stored `final_forecast` (MODEL) or `base_forecast` (PERCENTAGE), else a preview from the ratios; then `allocateStock` gives `final_forecast`, `need_produce`, surplus, and covered-until (`apps/api/src/modules/application/forecast/internal/forecast.mapper.utils.ts:55-85,156-158`; `apps/api/src/lib/planning/forecast.stock-allocation.utils.ts:22`). The MODEL gross M1 already holds the FC safety ratio (preview `:73-76`; hint `apps/web/src/features/forecast/components/columns.tsx:212`).
+- Exists: `total_demand` = `total_forecast` + `safety_stock` (FC Safety, `FGSafetyStock.safety_stock_quantity`) (`forecast.mapper.utils.ts:132-162`).
+- Exists: Safety Stock Toko = `loadForecastOutletSafetyStock`, the Outlet Sales file of M−1 of the period anchor (`shiftMonth(year, month, -1)`), Z from `forecast_settings.outlet_service_level` (`internal/forecast.outlet-safety-stock.shared.ts:16-40`). The FG read passes it as `safety_stock_outlet` for the regular and the Others tab (`internal/forecast.read.shared.ts:339,407,489,497`).
+- Exists: Safety Stock Toko reaches RM. `loadBomProjection` puts it in `safety_stock_outlet` (`forecast/recipe/recipe-bom.shared.ts:74,115`). `convertFgAllocation` converts it through the recipe lines as its own line and adds it to `total_safety_stock` (`apps/api/src/lib/planning/recipe-bom.utils.ts:84-95`). RM planning adds it to the planning safety (`forecast/rm/internal/rm-planning.source.shared.ts:148`, `rm-planning.read.shared.ts:163-201`).
+- Exists: the BOM safety line is `calculateBomSafety` = mean of the last 3 issuance months × FG `safety_percentage` (25% for Others) (`recipe-bom.utils.ts:160-164`, `recipe-bom.shared.ts:109-111`). It is not the FC Safety number of the Forecast FG screen.
+- Exists: the BOM path reads `gross_forecast` of the FG read and allocates opening FG stock; anchor group members keep the gross (`recipe-bom.shared.ts:88-98`). Members get outlet safety 0 (anchor-group BR14, `rm-planning.source.shared.ts:118-127`).
+- Exists: Sales History = `fg_issuances` of the N months that end at M−1; N = `forecast_settings.sales_history_months` (1–12, default 3) (`forecast.read.shared.ts:118-121,179-203`; `apps/api/prisma/schema.prisma:505`). The engine run uses the same N (`internal/forecast.run.shared.ts:731`). The contract caps `sales_history` at 12 (`packages/shared/src/forecast/forecast.schema.ts:139`).
+- Exists: the stored `forecasts.need_produce` is written at run and frozen at finalize without any outlet safety (`internal/forecast.mutation.shared.ts:692-721`). Only the `sortBy=need_produce` order reads it (`forecast.read.shared.ts:289`).
+- Exists: Forecast FG list is paged, `take` 25 in the URL (`apps/web/src/features/forecast/use.forecast.ts:95,106`). With FG Forecast inactive it shows only code, name, Sales History, and MAPE (`components/columns.tsx:134-170`).
+- Exists: reports. `formatSafetyStockBreakdown` writes "FC x + Toko y" (`packages/shared/src/forecast/forecast-report.ts:27-28,51-52`); print copies it (`apps/web/src/features/forecast/components/forecast-print.ts:243`). The report history months come from the settings (`forecast/forecast.service.ts:224`).
+- Affected (D1): RM fields `safety_stock_outlet` and `total_safety_stock` on `ResponseForecastRmSchema`, the planning schema, the recipe BOM schema, and the materials schema; all are optional (`packages/shared/src/forecast/rm/rm-forecast.schema.ts:129-130`, `rm/rm-planning.schema.ts:25,91-92`, `recipe/recipe.schema.ts:56-57,64-65`, `recipe/materials/materials.schema.ts:38-39,60-61`). Consumers: `recipe.service.ts:52-76`, `materials.service.ts:105-126`, `rm-planning.report.shared.ts:16,61-62,93-94`, `rm-forecast.service.ts:511,529`, web `rm/components/columns.tsx:241-242`, `rm/components/recommendation-columns.tsx:175-176`, `rm/planning-report.ts:32,58-59`, `recipe/components/recipe-bom-columns.tsx:44-48`.
+- Exists: settings contract and form. `outlet_service_level` is an option field (`packages/shared/src/forecast/settings/settings.schema.ts:7-8,17`; `settings/components/operational-settings-section.tsx:51-58`). PUT needs `forecast:settings`; GET accepts `forecast:read` or `forecast:rm:read` (`settings/settings.route.ts:37-43`). Each save writes a history snapshot (`settings.service.ts:186-205`; `history-snapshot-diff.tsx:55`).
+- Reuse: a per-browser preference is a feature module with a versioned key and a Zod `safeParse` (`apps/web/src/features/outlet/safety-stock/safety-stock-preferences.ts:5-31`, `purchase/po/po-view-mode.ts:4-36`); hook `apps/web/src/hooks/use-local-storage.ts:4`. Jotai is not the pattern for it (FT07).
+- Not affected: Prodev forecasts. No Prodev code calls `buildForecastResponse`, `loadBomProjection`, or `loadForecastOutletSafetyStock`. The RM engine run and the RM Others list (direct issuance) do not read the FG projection (`rm/internal/rm-forecast.read.shared.ts:354,498`).
+- Not found: a MoM or percent-change helper in `apps/web/src`, `packages/shared/src`, or `apps/api/src/lib`.
+- Recommendation: add Toko and Gudang inside `buildForecastResponse`, before `allocateStock`, so the FG list, the detail, the reports, and the BOM path read one value. `gross_forecast` M1 then includes them. One pure function computes Gudang. Remove the separate Toko line in `convertFgAllocation`. Return 13 Sales History months; the web filters them. Reason: one place per value prevents a double count (L026).
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| Forecast user | Read Forecast FG and Others with Toko and Gudang in M1; use the display filter and MoM | `forecast:read` | all | planned |
+| Forecast admin | Set the Safety Stock Gudang percentage | `forecast:settings` | all | planned |
+| RM planner | Read RM Forecast, Recommendation, Recipe BOM, and materials without the SS Outlet line | `forecast:rm:read`, `forecast:recipe:read` | all | planned |
+
+No new permission key. A system position passes every permission check. Do not use it to show a
+403 or a hidden control.
+
+## Scope
+
+In scope:
+- Safety Stock Gudang and its percentage in Forecast Settings.
+- Toko and Gudang added to Forecast M1 before the stock allocation, in the FG read and the BOM path.
+- Removal of the SS Outlet line from RM planning, Recipe BOM, materials, and their reports.
+- Sales History display filter, the calculation-months label, and MoM chips on Forecast FG and Others.
+
+Out of scope:
+- A new formula for Safety Stock Toko or for FC Safety. The BOM safety line keeps `calculateBomSafety`.
+- A snapshot of the percentage at finalize (user decision D3).
+- A display filter or MoM on RM screens.
+- A `need_produce` sort that includes Toko and Gudang (BR12).
+
+## Business rules
+
+| ID | Rule | Enforced in | Status |
+|---|---|---|---|
+| BR1 | Safety Stock Gudang = ROUND(Sales M−1 × p ÷ 100), half up, in whole FG units. p is `forecast_settings` Safety Stock Gudang percentage: 0 (Nonaktif), 10, 20, 30, 40, 50, 60, or 70. p = 0 gives 0. | pure function + shared schema + DB CHECK | planned |
+| BR2 | Sales M−1 = the FG issuance (`fg_issuances`, the Sales History source) of the month before M1 of the period that the read shows. It is the last Sales History month. No issuance gives 0. The period anchor decides M−1, not the wall clock. | service | planned |
+| BR3 | Safety Stock Toko keeps its formula and source (Outlet Sales file of M−1). | service | implemented |
+| BR4 | Forecast M1 gross = stored gross M1 + Safety Stock Toko + Safety Stock Gudang. M2–Mn do not change. The stock allocation runs after the addition. Need Produce = max(0, Forecast M1 gross − opening FG stock). | mapper | planned |
+| BR5 | Toko and Gudang are computed on every read and never stored. `base_forecast`, `final_forecast`, `need_produce` (`forecasts` and `fg_safety_stocks`), FC Safety, and every snapshot keep values without them. The engines and the write paths never read a response value. | service | planned |
+| BR6 | BR4 applies to every period, FINALIZED included. A change of p, of the M−1 issuance, or of the M−1 Outlet Sales file changes the shown M1, Total Fc, Total Demand, and Need Produce of a finalized period at once, with no run. User decision D3. | service | planned |
+| BR7 | FC Safety (`safety_stock`) does not change and stays outside M1. Total Demand = Total Fc + FC Safety. Toko and Gudang are inside Total Fc, so they count once. | mapper | planned |
+| BR8 | RM in `FG_BOM`: month need = Σ FG net month forecast (after BR4) × recipe line; safety = the BOM safety line × recipe line. The SS Outlet line is removed. RM Total Safety Stock = the BOM safety line only. User decision D1. | BOM utils | planned |
+| BR9 | Anchor group members get no Toko and no Gudang in RM planning and in the group preview, so anchor-group BR7 and BR14 keep their results. Non-member FG follow BR8. | RM planning source | planned |
+| BR10 | BR1–BR8 apply to every FG of the Forecast FG read: regular and Others (`is_others`), MODEL and PERCENTAGE. Prodev forecasts and `NEW_LAUNCHING` FG do not use this read and do not change. | service | planned |
+| BR11 | With FG Forecast inactive, RM uses `RM_ENGINE` and gets no Toko and no Gudang (BR9 for anchor groups). The FG list keeps its audit columns; BR13–BR15 still apply. | service + UI | planned |
+| BR12 | `sortBy=need_produce` keeps the stored column. Its order can differ from the shown Need Produce. | scope SQL | planned |
+| BR13 | The Sales History display filter has 3, 6, and 12 months, default 3. The browser keeps it in localStorage; an invalid value gives 3. It changes only the shown months. It never changes a calculation, an API query, or a stored value. The header always shows the calculation months from Forecast Settings. | web | planned |
+| BR14 | The FG read returns 13 Sales History months (M−13 to M−1) for every FG, for any setting. The engine window and the BOM history keep their own month counts. | service | planned |
+| BR15 | MoM of month m = (Sales m − Sales m−1) ÷ Sales m−1 × 100, one decimal. Sales m−1 ≤ 0 shows "—". A rise shows "▲ +x,x%" in the success token. A fall shows "▼ −x,x%" in the destructive token. Zero shows "0,0%" muted. One shared pure function computes it. | shared helper + web | planned |
+| BR16 | CSV and print of Forecast FG and Others show the Sales History months of the display filter. The Safety Stock cell shows FC, Toko, and Gudang as the screen does. RM, Recipe BOM, and materials reports drop SS Outlet. | report + web | planned |
+| BR17 | Only `forecast:settings` changes p. Each change writes the activity log and a settings history snapshot with the old and the new p. | route + service | planned |
+
+## Acceptance criteria
+
+Common data for AC1–AC5: stored gross M1 1,000 and M2 900; Sales M−1 (Oktober 2026) 800; p 20;
+Toko 120; FC Safety 150; recipe line 0,05 per pcs without size; last three issuance months 700, 750,
+800; FG `safety_percentage` 20.
+
+| ID | Given / when / then | Covered by |
+|---|---|---|
+| AC1 | Opening stock 500. Then Gudang = 160, M1 gross = 1,280, M1 final = 780, Need Produce = 780, M2 final = 900, Total Fc = 1,680, Total Demand = 1,830. The stored `need_produce` and `final_forecast` do not change. | service test |
+| AC2 | Opening stock 2,000 (larger than M1). Then M1 final = 0, Need Produce = 0, M2 final = 180, surplus = 720, covered until M1. With p 0 and without Toko (old rule): M2 final 0, surplus 1,000, covered until M2. | service test |
+| AC3 | AC1 in RM. Then RM M1 = floor(780 × 0,05) = 39, M2 = 45, safety = floor(150 × 0,05) = 7, no SS Outlet line, Total Safety Stock = 7. Old rule: M1 25, SS Outlet 6, Total Safety Stock 13. M1 plus safety grows from 38 to 46 = Gudang 160 × 0,05. | service test |
+| AC4 | AC2 in RM. Then RM M1 = 0 and M2 = floor(180 × 0,05) = 9 (old rule: 0 and 0). | service test |
+| AC5 | Sales M−1 805, p 30. Then Gudang = 242 (241,5 rounds up). p Nonaktif gives Gudang 0. No issuance in M−1 gives 0. | unit test |
+| AC6 | A FINALIZED period with p 20. When p changes to 30. Then the next read shows M1 gross +80; no forecast row changes; the settings history shows 20 → 30 with the actor. | service + route test |
+| AC7 | An anchor group member FG with Toko 50 and p 20. Then its member RM need and the anchor need equal the values before this feature. | service test |
+| AC8 | An Others FG with the AC1 data. Then the Others read returns the AC1 values. A Prodev projection need does not change. | service test |
+| AC9 | FG Forecast inactive and an `RM_ENGINE` RM. Then its RM read equals the read before this feature. | service test |
+| AC10 | Settings `sales_history_months` 6, no stored filter. Then 3 Sales History cells and the label "Perhitungan memakai 6 bln (Pengaturan Forecast) · tampil 3 bln" show. Pick 12: 12 cells; reload keeps 12; no new API request. Stored value "99": 3 cells. | UI test |
+| AC11 | Sales Juli 0, Agustus 400, September 380, Oktober 380, filter 3. Then the cells are Agustus, September, Oktober. Agustus shows "—" (Juli is 0 and not shown). September shows "▼ −5,0%". Oktober shows "0,0%". | UI + unit test |
+| AC12 | AC1 data. Then the M1 cell shows "780" and, without hover, the text "termasuk Toko 120 + Gudang 160". The Safety Stock cell shows "150" and "Toko 120 + Gudang 160 · sudah di M1". With Toko and Gudang both 0, the extra text is hidden. | UI test |
+| AC13 | Settings form shows Nonaktif, 10%–70%. After deploy the value is Nonaktif. PUT with 35 → 422. A user without `forecast:settings` → 403. | route + UI test |
+| AC14 | AC1 data. Then CSV and print show the same Sales History months, M1, Need Produce, and safety values as the screen. RM, Recipe BOM, and materials reports have no SS Outlet column. | route + UI test |
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Tampered percentage | PUT settings with 35, 100, −10, or "20" | 422; the DB CHECK also rejects a value outside the list | S10, H02, D13 | route test | planned |
+| AB2 | Change without the key | PUT settings without `forecast:settings` | 403; the value stays | S01 | route test | planned |
+| AB3 | Silent change of a finalized period | An actor with `forecast:settings` raises p to grow Need Produce of a finalized period | Accepted by design (D3). The activity log and the settings history name the actor, the old p, and the new p | S02, BR6, BR17 | route test | planned |
+| AB4 | Cross-scope read | Not applicable: settings and forecasts belong to no warehouse, outlet, or client scope | — | S09 | N/A | planned |
+| AB5 | Tampered localStorage | A script stores 999 or markup as the filter value | The parse fails, the filter shows 3, nothing goes to the API, React renders text only | FT03, FS03 | logic test | planned |
+| AB6 | Double count by a write path | A write path stores a response M1 that holds Toko and Gudang | Stored rows stay without them after a read, a manual update, and a finalize | BR5 | service test | planned |
+| AB7 | Overflow by legal inputs | A very large Sales M−1 × 70% through the recipe | The BOM magnitude guard returns 400; no partial response | BR8 | service test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | Additive FG fields for Gudang and its percentage and for the M1 addition. `sales_history` may hold 13 months. `gross_forecast` M1 includes Toko and Gudang. RM, recipe, and materials responses stop sending the optional `safety_stock_outlet`; `total_safety_stock` keeps the BOM safety only. The RM report column key `safety_stock_outlet` is removed; `apps/web` changes in the same branch. See [api.md](api.md) | D1 removes the line; only `apps/web` consumes these responses |
+| D01, D13 | One migration adds the percentage column to `forecast_settings`, default 0, with a named CHECK on the allowed values. No backfill | Data-preserving (D4) |
+| D09 | The read loads p once per request. Sales M−1 comes from the issuance query that already runs | No N+1 |
+| J02 | n/a: no job | Read-time computation |
+| D10, FD04 | Forecast FG and Others lists stay paged (`take` 25). The display filter is not list state and stays out of the URL | User asked for localStorage (R1) |
+| FT07, FT03 | The filter uses a feature preference module with a versioned key and `safeParse`, not jotai | Repo pattern for a per-browser preference |
+| FS02 | Only the display filter goes to Web Storage. It is not auth data | Tokens never go to Web Storage |
+| S01 | Reuse `forecast:read`, `forecast:settings`, `forecast:rm:read`, `forecast:recipe:read` | The settings route already gates PUT |
+| FU02, DS-A05 | MoM uses `success`, `destructive`, and `muted-foreground` tokens with a sign and an arrow | Color is not the only signal |
+
+## Decisions
+
+User answers of 2026-11-10 (question batch through the orchestrator):
+
+- D1: Toko and Gudang reach RM only through Forecast M1 × BOM. The SS Outlet × BOM line is removed. RM = (Forecast M1 with Toko and Gudang) × BOM + BOM safety line × BOM (BR8).
+- D2: Sales M−1 is the month before M1 of the Forecast period, the same anchor as Safety Stock Toko. Source: FG issuance, not the Outlet Sales file (BR2).
+- D3: Toko and Gudang are computed live and added to gross M1 before the stock allocation. Stored `base_forecast` does not change. Finalized forecasts change too (BR5, BR6).
+- D4: options Nonaktif (0) and 10–70 in steps of 10; Nonaktif after deploy; one column with default 0 ([data.md](data.md)).
+- D5 (orchestrator default): display filter 3, 6, 12 months, default 3, per browser, display only (BR13, BR14).
+- D6 (orchestrator default): MoM formula, "—" for a previous month of 0, one extra month from the API, tokens with a sign and an arrow (BR14, BR15).
+
+## Open questions
+
+- Risk: D4 holds for Gudang only. The Toko move (R3, D1) changes Need Produce and RM need at deploy for every FG with Toko above 0. — owner: user, blocks: release note.
+- ASSUMPTION (D2): Sales M−1 uses the period anchor, not the wall clock. For a future start month, Sales M−1 can be 0 until issuance exists. — owner: user.
+- ASSUMPTION (D5): the filter has 3, 6, and 12 months, default 3, per browser, display only. — owner: user.
+- ASSUMPTION (D6): MoM formula, "—" for a previous month of 0, and one extra month from the API. — owner: user.
+- ASSUMPTION (BR9): anchor group members get no Toko and no Gudang in RM. The Forecast FG screen still shows them in the member FG M1. — owner: user.
+- ASSUMPTION (BR10): Others FG get Toko and Gudang like regular FG. — owner: user.
+- ASSUMPTION (BR16): CSV and print show no MoM. — owner: user.
+- Open (BR12): a `need_produce` sort that follows the shown value needs Toko in SQL. Proposed as a follow-up. — owner: user.
+- Open: the BOM safety line (`calculateBomSafety`) differs from FC Safety on Forecast FG. This design keeps it. — owner: user.
+- Open: RM Total Safety Stock equals RM Safety Stock after D1. Keep both columns or hide one? Default: keep both. — owner: user.
