@@ -84,6 +84,7 @@ export const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
 const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
     ...(query.status && { status: query.status as FGStatus }),
+    ...(!query.status && query.exclude_status && { status: { not: query.exclude_status as FGStatus } }),
     ...(query.gender && { gender: query.gender as GENDER }),
     ...(typeof query.is_others === "boolean" && { is_others: query.is_others }),
     ...(query.category_id && { category_id: query.category_id }),
@@ -143,6 +144,10 @@ const fgFilterSql = (query: QueryFGDTO): Prisma.Sql => {
     if (query.status)
         filters.push(
             Prisma.sql`"fg"."status" = CAST(${query.status} AS "FGStatus")`,
+        );
+    else if (query.exclude_status)
+        filters.push(
+            Prisma.sql`"fg"."status" <> CAST(${query.exclude_status} AS "FGStatus")`,
         );
     if (query.gender)
         filters.push(

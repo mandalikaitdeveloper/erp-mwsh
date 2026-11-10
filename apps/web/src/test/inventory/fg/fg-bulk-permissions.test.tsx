@@ -11,6 +11,7 @@ globalThis.ResizeObserver = class {
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const multiSelectState = vi.hoisted(() => ({ enabled: null as boolean | null }));
+const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -41,10 +42,11 @@ vi.mock("@/features/inventory/fg/components/fg-form-dialog", () => ({
 }));
 vi.mock("@/features/inventory/fg/components/fg-filter-dialog", () => ({ FGFilterDialog: () => null }));
 vi.mock("@/features/inventory/fg/components/table/columns", () => ({ FGColumns: () => [] }));
+vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 vi.mock("@/features/inventory/fg/use.fg", () => ({
     useActionFGReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
+    useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, ...queryState, refetch: vi.fn() }),
     useInventoryFGTableState: () => ({
         queryParams: {},
         search: "",
@@ -76,6 +78,8 @@ describe("FG list bulk-write permission gate", () => {
     beforeEach(() => {
         permissionState.permissions = new Set();
         multiSelectState.enabled = null;
+        queryState.isLoading = false;
+        queryState.isFetching = false;
     });
 
     test("read-only users can select reports and see no bulk write actions", () => {
@@ -95,5 +99,30 @@ describe("FG list bulk-write permission gate", () => {
         render(<FGList />);
 
         expect(multiSelectState.enabled).toBe(true);
+    });
+});
+
+describe("FG list loading state", () => {
+    beforeEach(() => {
+        permissionState.permissions = new Set(["inventory:fg:read"]);
+        queryState.isLoading = false;
+        queryState.isFetching = false;
+    });
+
+    test("keeps the table on a background refetch after a mutation invalidates the list", () => {
+        queryState.isFetching = true;
+        render(<FGList />);
+
+        expect(screen.getByTestId("datatable")).toBeTruthy();
+        expect(screen.queryByTestId("table-skeleton")).toBeNull();
+    });
+
+    test("shows the skeleton on the first load", () => {
+        queryState.isLoading = true;
+        queryState.isFetching = true;
+        render(<FGList />);
+
+        expect(screen.getByTestId("table-skeleton")).toBeTruthy();
+        expect(screen.queryByTestId("datatable")).toBeNull();
     });
 });
