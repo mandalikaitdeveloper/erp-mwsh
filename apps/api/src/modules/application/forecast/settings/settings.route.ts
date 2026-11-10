@@ -12,6 +12,7 @@ import {
     RequestForecastBootstrapSchema,
     RequestForecastGroupSchema,
     RequestForecastHistoryClearSchema,
+    RequestForecastHorizonSchema,
     RequestForecastPercentageSchema,
     RequestForecastSettingSchema,
 } from "./settings.schema.js";
@@ -27,6 +28,7 @@ import {
     listGroupsHandler,
     listHistoryHandler,
     previewHandler,
+    updateForecastHorizonHandler,
     updateGlobalSettingsHandler,
     updateGroupHandler,
     updatePercentagesHandler,
@@ -40,6 +42,13 @@ settingsRoute.put(
     requirePerm("forecast:settings"),
     validate("json", RequestForecastSettingSchema),
     updateGlobalSettingsHandler,
+);
+// Shared Forecast FG horizon (the same for every viewer). Its own key: a holder needs no `forecast:settings`.
+settingsRoute.put(
+    "/horizon",
+    requirePerm("forecast:horizon-settings"),
+    validate("json", RequestForecastHorizonSchema),
+    updateForecastHorizonHandler,
 );
 
 settingsRoute.get(

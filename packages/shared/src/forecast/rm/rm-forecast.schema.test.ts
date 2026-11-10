@@ -97,7 +97,7 @@ describe("Forecast RM contracts", () => {
     expect(ParamForecastRmSchema.safeParse({ rm_slug: "kain-katun" }).success).toBe(true);
   });
 
-  test("ResponseForecastRmSchema accepts 1-12 sales_history entries (sales_history_months)", () => {
+  test("ResponseForecastRmSchema accepts 1-13 sales_history entries", () => {
     const base = {
       rm_slug: "kain-katun",
       rm_code: null,
@@ -134,12 +134,10 @@ describe("Forecast RM contracts", () => {
         sales_history: [],
       }).success,
     ).toBe(false);
-    expect(
-      ResponseForecastRmSchema.safeParse({
-        ...base,
-        sales_history: Array.from({ length: 13 }, (_, i) => ({ month: i + 1, year: 2026, actual_sales: 0 })),
-      }).success,
-    ).toBe(false);
+    // The screen read returns 13 months (M−13 to M−1); 14 is refused.
+    const months = (length: number) => Array.from({ length }, (_, i) => ({ month: (i % 12) + 1, year: 2025 + Math.floor(i / 12), actual_sales: 0 }));
+    expect(ResponseForecastRmSchema.safeParse({ ...base, sales_history: months(13) }).success).toBe(true);
+    expect(ResponseForecastRmSchema.safeParse({ ...base, sales_history: months(14) }).success).toBe(false);
     expect(
       ResponseForecastRmSchema.safeParse({
         ...base,

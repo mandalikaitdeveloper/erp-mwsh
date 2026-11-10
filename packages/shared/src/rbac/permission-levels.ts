@@ -89,6 +89,7 @@ export const PERMISSION_LEVELS = {
   "forecast:finalize": "full",
   "forecast:unfinalize": "full",
   "forecast:settings": "full",
+  "forecast:horizon-settings": "full",
   "forecast:acuan-manage": "full",
   "forecast:edar-manage": "full",
   "forecast:history-clear": "full",

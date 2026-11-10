@@ -25,25 +25,27 @@ export function SalesHistoryHeader({ start, months, calculationLabel, onMonthsCh
         return { month: date.getMonth() + 1, year: date.getFullYear() };
     }) : [];
     return (
-        <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
+        // The month chips set the column width. The title row and the label take no intrinsic width
+        // (w-0 + min-w-full), so a long label wraps instead of stretching the column.
+        <div className="inline-flex flex-col gap-1">
+            <div className="flex w-0 min-w-full items-center justify-between gap-1">
                 <span className="text-[9px] uppercase">Sales History · MoM</span>
                 {onMonthsChange && (
                     <Select value={String(months)} onValueChange={(value) => { const next = Number(value); if (isView(next)) onMonthsChange(next); }}>
-                        <SelectTrigger size="sm" aria-label="Jumlah bulan Sales History yang ditampilkan" className="h-6 gap-1 px-2 py-0 text-[10px] font-semibold normal-case">
+                        <SelectTrigger size="sm" aria-label="Jumlah bulan Sales History yang ditampilkan" className="h-5 gap-0.5 px-1.5 py-0 text-[9px] font-semibold normal-case data-[size=sm]:h-5">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                             {SALES_HISTORY_VIEW_OPTIONS.map((option) => (
-                                <SelectItem key={option} value={String(option)} className="text-xs">Tampil {option} bln</SelectItem>
+                                <SelectItem key={option} value={String(option)} className="text-xs">{option} bln</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>
                 )}
             </div>
-            {calculationLabel && <span className="text-[9px] font-medium normal-case leading-3 text-muted-foreground">{calculationLabel}</span>}
+            {calculationLabel && <span className="w-0 min-w-full whitespace-normal text-[9px] font-medium normal-case leading-3 text-muted-foreground">{calculationLabel}</span>}
             <div className="flex items-center gap-2">
-                {periods.map((period) => <span key={`${period.year}-${period.month}`} className="min-w-[64px] flex-1 rounded-md border border-info/25 bg-info/10 px-1 py-1 text-center text-[9px] font-medium leading-3 text-info normal-case">
+                {periods.map((period) => <span key={`${period.year}-${period.month}`} className="w-[64px] shrink-0 rounded-md border border-info/25 bg-info/10 px-1 py-1 text-center text-[9px] font-medium leading-3 text-info normal-case">
                     {formatForecastPeriod(period.month, period.year)}
                 </span>)}
             </div>
@@ -54,10 +56,10 @@ export function SalesHistoryHeader({ start, months, calculationLabel, onMonthsCh
 /** Shows the last `months` entries. The API sends one more month, so the first shown month has a MoM. */
 export function SalesHistoryValues({ history, months }: { history: ResponseForecastDTO["sales_history"]; months?: number }) {
     const cells = visibleSalesHistory(history, months ?? history.length);
-    return <div className="flex items-start gap-2">
+    return <div className="inline-flex items-start gap-2">
         {cells.map((entry) => {
             const period = formatForecastPeriod(entry.month, entry.year);
-            return <div key={`${entry.year}-${entry.month}`} className="flex min-w-[64px] flex-1 flex-col items-center gap-0.5">
+            return <div key={`${entry.year}-${entry.month}`} className="flex w-[64px] shrink-0 flex-col items-center gap-0.5">
                 <div aria-label={`Actual ${period}`} className="flex h-7 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">
                     <span className="text-[10px] font-bold tabular-nums text-info">{formatQty(entry.actual_sales)}</span>
                 </div>

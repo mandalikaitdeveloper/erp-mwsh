@@ -36,6 +36,10 @@ write one subfolder here (`module-documentation` → split rule).
     month still counts for the Work Order month.
   - Contract: optional `work_order_po_gaps` on `ResponseForecastRmSchema` (sparse, max 36). CSV and print
     reports do not include it.
+- Forecast FG horizon (user, 2026-11-10; implemented): one shared horizon for every viewer in
+  `forecast_settings.fg_horizon_months`, changed with `forecast:horizon-settings` through
+  `PUT /api/app/forecast/settings/horizon`. Rules: [`fg-safety-stock/`](fg-safety-stock/README.md) →
+  Implementation record → Shared Forecast FG horizon.
 - FG safety stock (user, 2026-11-10; implemented): Safety Stock Toko and Safety Stock Gudang go into Forecast M1
   before the stock allocation. They reach RM only through Forecast M1 × BOM. The separate SS Outlet line of
   RM planning, Recipe BOM, and materials is removed. Rules: [`fg-safety-stock/`](fg-safety-stock/README.md).

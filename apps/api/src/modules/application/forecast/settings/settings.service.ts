@@ -9,6 +9,7 @@ import type {
     RequestForecastGroupDTO,
     RequestForecastHistoryClearDTO,
     RequestForecastPercentageDTO,
+    RequestForecastHorizonDTO,
     RequestForecastSettingDTO,
     ResponseForecastBootstrapConfirmDTO,
     ResponseForecastBootstrapDTO,
@@ -85,6 +86,7 @@ function settingResponse(row: {
     fg_forecast_active: boolean;
     outlet_service_level: Prisma.Decimal;
     warehouse_safety_stock_percentage: number;
+    fg_horizon_months: number;
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: Prisma.Decimal | null;
     updated_by: string | null;
@@ -155,6 +157,22 @@ async function loadSetting(
 
 export async function getGlobalSettings(): Promise<ResponseForecastSettingDTO> {
     return settingResponse(await loadSetting(prisma));
+}
+
+/**
+ * Shared horizon of the Forecast FG page. One conditional-free upsert of the single settings row;
+ * the global settings form (`updateGlobalSettings`) never writes this column.
+ */
+export async function updateForecastHorizon(
+    data: RequestForecastHorizonDTO,
+    actorEmail: string,
+): Promise<ResponseForecastSettingDTO> {
+    const values = { fg_horizon_months: data.fg_horizon_months, updated_by: actorEmail };
+    return settingResponse(await prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1, ...values },
+        update: values,
+    }));
 }
 
 export async function updateGlobalSettings(

@@ -46,7 +46,7 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "master-user", module: "master", family: "user", label: "Master — User", breadcrumb: ["Master", "User"], prefixes: ["master:user:"] },
     { id: "forecast-rm-anchor-group", module: "forecast", family: "rm", label: "Forecast — Grup Anchor RM", breadcrumb: ["Forecast", "Grup Anchor RM"], prefixes: ["forecast:rm:anchor-groups"], exact: ["forecast:rm:anchor-groups"] },
     { id: "forecast-rm-buffer", module: "forecast", family: "rm", label: "Forecast — Buffer RM", breadcrumb: ["Forecast", "Buffer RM"], prefixes: ["forecast:rm:buffer"], exact: ["forecast:rm:buffer"] },
-    { id: "forecast-configuration", module: "forecast", family: "configuration", label: "Forecast — Configuration", breadcrumb: ["Forecast", "Configuration"], exact: ["forecast:settings", "forecast:acuan-manage", "forecast:edar-manage", "forecast:history-clear"] },
+    { id: "forecast-configuration", module: "forecast", family: "configuration", label: "Forecast — Configuration", breadcrumb: ["Forecast", "Configuration"], exact: ["forecast:settings", "forecast:horizon-settings", "forecast:acuan-manage", "forecast:edar-manage", "forecast:history-clear"] },
     { id: "forecast-recipe", module: "forecast", family: "recipe", label: "Forecast — Recipe", breadcrumb: ["Forecast", "Recipe"], prefixes: ["forecast:recipe:"] },
     { id: "forecast-operational", module: "forecast", family: "operational", label: "Forecast — Operational", breadcrumb: ["Forecast", "Operational"], prefixes: ["forecast:"] },
     { id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"], prefixes: ["prodev:"] },

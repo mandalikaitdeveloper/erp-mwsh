@@ -227,6 +227,46 @@ Tests that hold the numbers: `apps/api/src/test/forecast/forecast.mapper.test.ts
 AB2, history), `apps/web/src/test/forecast/sales-history-view.test.ts` (BR13, BR15, AB5), and
 `components/columns.test.tsx` (AC11, AC12).
 
+Shared Forecast FG horizon (user request 2026-11-10, branch `feature/forecast-fg-safety-followup`):
+
+- The horizon of the Forecast FG page is one shared value for every viewer, like the horizons of
+  the RM Recommendation page. It lives in `forecast_settings.fg_horizon_months` (1–12, default 4, CHECK).
+  The page no longer reads a `horizon` of its URL.
+- New permission key `forecast:horizon-settings` (depends on `forecast:read`). A holder changes the
+  horizon in place on the Forecast FG page (auto-save); every other viewer sees the select disabled.
+  The migration grants the key to every role that holds `forecast:adjust`.
+- Endpoint `PUT /api/app/forecast/settings/horizon` (`forecast:horizon-settings`), body
+  `fg_horizon_months`. It writes the activity log. `GET /api/app/forecast/settings` returns the value.
+  The global settings form (`PUT /api/app/forecast/settings`, `forecast:settings`) never writes it.
+- Not changed: Forecast Others keeps its own horizon in the URL; reports and exports send the horizon of
+  the screen; the run dialog keeps its own horizon field.
+- ASSUMPTION: the grant goes to holders of `forecast:adjust` (the Recommendation migration used
+  `forecast:rm:adjust` the same way). A role with `forecast:read` only can no longer change the horizon.
+- Tests: `settings/settings.routes.test.ts` ("Forecast FG horizon: own key, shared value, 1–12, …"),
+  `migration/forecast-fg-horizon-setting.test.ts`, web `use.forecast.test.tsx`,
+  `settings/use.settings.test.tsx`, `settings/settings.service.test.ts`, `components/forecast-list.test.tsx`.
+
+RM Sales History months (user request 2026-11-10, same branch):
+
+- Forecast RM and Recommendation RM showed the `sales_history_months` of Forecast Settings (1 month
+  in the user's data). They now show the months of the Forecast FG display filter: the same
+  per-browser preference (`forecast.sales-history.view.v1`), changed only on the Forecast FG page.
+- `GET /api/app/forecast/rm` and `GET /api/app/forecast/rm/:rm_slug` return 13 Sales History months
+  on the screen read. RM reports and exports keep the Forecast Settings months. Contract:
+  `sales_history` maximum 12 → 13 on `ResponseForecastRmSchema`.
+- The RM screens have no select and no MoM chips; the header says where the months are set.
+
+Review and visual check (2026-11-10, after the merge of PR #227):
+
+- CODE review of `f6966ba4` by Codex `gpt-6-luna`: APPROVED on three slices, no finding
+  ([record](../../../reviews/2026-11-10-forecast-fg-safety-stock-code-branch-r1.md)).
+- Browser check on a copy of the local development database, system account, 1680×1000 and
+  2300×900: Forecast FG (filter, label, MoM, M1 note and tooltip, filter kept after reload),
+  Forecast Settings (Safety Stock Gudang field), Recommendation RM and Recipe BOM (one Safety Stock
+  column). Result: pass after two fixes on `feature/forecast-fg-safety-followup`: the Sales History
+  column was about twice its old width, and the Recipe BOM Safety Stock showed decimals with a
+  clipped caption. Forecast Others: not checked, the data set has no Others FG.
+
 Release note (deploy-time number changes):
 
 - Need Produce of every FG with Safety Stock Toko above 0 rises at deploy (Toko moves into M1).

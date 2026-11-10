@@ -104,7 +104,7 @@ describe("getForecastRmColumns", () => {
         const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
         const leadIdx = headers.indexOf("Lead Time");
         const moqIdx = headers.indexOf("MOQ");
-        const histIdx = headers.indexOf("Riwayat Pemakaian (3 bln)");
+        const histIdx = headers.findIndex((header) => header?.startsWith("Riwayat Pemakaian (3 bln)"));
         expect(leadIdx).toBeGreaterThanOrEqual(0);
         expect(moqIdx).toBeGreaterThan(leadIdx);
         expect(histIdx).toBeGreaterThan(moqIdx);
@@ -145,7 +145,21 @@ describe("getForecastRmColumns", () => {
                 <TestTable salesHistoryMonths={2} />
             </QueryClientProvider>,
         );
-        expect(screen.getByText("Riwayat Pemakaian (2 bln)")).toBeTruthy();
+        expect(screen.getByText(/Riwayat Pemakaian \(2 bln\)/)).toBeTruthy();
+        expect(screen.getByText("Jumlah bulan diatur di Forecast FG")).toBeTruthy();
+    });
+
+    test("shows only the last months of the Forecast FG display filter", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable salesHistoryMonths={2} />
+            </QueryClientProvider>,
+        );
+        // The fixture holds Nov 2025, Des 2025, and Jan 2026; a filter of 2 hides the oldest month.
+        expect(screen.queryByText("Nov 2025")).toBeNull();
+        expect(screen.getByText("Des 2025")).toBeTruthy();
+        expect(screen.getByText("90")).toBeTruthy();
+        expect(screen.queryByText("80")).toBeNull();
     });
 
     test("renders MAPE in active and inactive modes after Forecast", () => {

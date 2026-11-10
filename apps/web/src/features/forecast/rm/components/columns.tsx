@@ -105,11 +105,12 @@ export function getForecastRmColumns({
       header: () => (
         <span className="text-[9px] uppercase">
           Riwayat Pemakaian ({salesHistoryMonths} bln)
+          <span className="block text-[8px] font-medium normal-case text-muted-foreground">Jumlah bulan diatur di Forecast FG</span>
         </span>
       ),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
-          {row.original.sales_history.map((h) => (
+          {row.original.sales_history.slice(-salesHistoryMonths).map((h) => (
             <div
               key={`${h.year}-${h.month}`}
               className="flex min-w-[64px] flex-col items-center gap-1"

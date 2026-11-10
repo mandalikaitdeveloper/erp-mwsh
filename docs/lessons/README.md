@@ -123,3 +123,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L093 | 2026-11-06 | review | Propose claude:opus for the fe executor; a gpt-6-luna worker stopped itself in T7 without a commit. | luna, codex, executor, worker, fe, stopped, roster, failed | active |
 | L094 | 2026-11-09 | process | Copy each worker report summary into the plan ledger at once; /tmp scratch does not survive a restart. | tmp, restart, reboot, scratch, report, ledger, worker, pipeline | active |
 | L095 | 2026-11-09 | tooling | When a PR shows no check runs, check it for a merge conflict first; GitHub skips pull_request workflows then. | CI, check runs, pull_request, merge conflict, sop-gate, PR, billing | active |
+| L096 | 2026-11-10 | database | Before a migration reuses a data statement of an older migration, read the table in the current schema.prisma. | migration, grant, permissions, roles, positions, copy, partial, resolve, rolled-back | active |

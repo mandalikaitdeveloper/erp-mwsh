@@ -311,14 +311,21 @@ describe("useForecastTableState — debounce + page reset", () => {
         });
     });
 
-    it("resets page to 1 for horizon change", async () => {
-        searchState = { page: 3 };
+    it("uses the shared horizon of Forecast Settings, not the URL horizon of this viewer", async () => {
+        searchState = { page: 3, horizon: 9 };
         const { wrapper } = makeWrapper();
-        const { result } = renderHook(() => useForecastTableState(), { wrapper });
-        act(() => {
-            result.current.setHorizon(6);
-        });
-        expect(appliedSearch({ page: 3 })).toMatchObject({ horizon: 6, page: 1 });
+        const shared = renderHook(() => useForecastTableState(6), { wrapper });
+        expect(shared.result.current.horizon).toBe(6);
+        expect(shared.result.current.queryParams.horizon).toBe(6);
+        // The viewer cannot set a horizon through the table state any more.
+        expect(shared.result.current).not.toHaveProperty("setHorizon");
+
+        // While the settings load, the URL value and then 4 are the fallbacks.
+        const loading = renderHook(() => useForecastTableState(undefined), { wrapper });
+        expect(loading.result.current.queryParams.horizon).toBe(9);
+        searchState = { page: 1 };
+        const bare = renderHook(() => useForecastTableState(), { wrapper });
+        expect(bare.result.current.queryParams.horizon).toBe(4);
     });
 
     it("changes only page with setPage", async () => {
