@@ -469,6 +469,7 @@ export const getForecast = async (
             salesHistory,
             stockByFg.get(fg.id) ?? 0,
             resolveSafetyAddition(fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage),
+            query.is_others ?? false,
         );
     });
 

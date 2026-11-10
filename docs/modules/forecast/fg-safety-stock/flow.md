@@ -12,7 +12,7 @@ Each demand source has one home, so nothing counts twice (L026):
 | Stored gross M1 | `forecasts` (MODEL `final_forecast`, PERCENTAGE `base_forecast`) or the preview | Forecast M1 gross | M1 |
 | Safety Stock Toko | Outlet Sales file of M−1 | Forecast M1 gross (BR4) | M1 only |
 | Safety Stock Gudang | `fg_issuances` of M−1 × p | Forecast M1 gross (BR4) | M1 only |
-| FC Safety | `fg_safety_stocks`, M1 row | Total Demand (BR7); BOM safety line when FG Forecast is active (BR8a) | Total Demand; RM Safety Stock. For MODEL it is inside M1, so the BOM safety line is 0 |
+| FC Safety | `fg_safety_stocks`, M1 row | Total Demand (BR7); BOM safety line when FG Forecast is active (BR8a) | Total Demand; RM Safety Stock. For MODEL it is inside M1, so Total Demand does not add it and the BOM safety line is 0 |
 | Mean issuance of N months | `fg_issuances`, the N months to M−1 | BOM safety line when FG Forecast is inactive (BR8b) | Recipe BOM, materials, anchor RM |
 | Opening FG stock | `loadOpeningFgStock` | Stock allocation | Allocation only |
 

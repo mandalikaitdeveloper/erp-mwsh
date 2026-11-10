@@ -354,8 +354,8 @@ export function getForecastColumns({
                     Total Demand
                     <FormulaHint
                         title="Total Demand"
-                        formula="Total Demand = Total Fc + Safety Stock FC"
-                        description="Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali."
+                        formula="Percentage: Total Demand = Total Fc + Safety Stock FC · Model: Total Demand = Total Fc"
+                        description="Metode mengikuti baris Forecast M1 tiap FG. Forecast M1 Model sudah termasuk Safety Stock FC, jadi tidak ditambah lagi. FG tanpa baris M1 memakai rumus Percentage. Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali."
                     />
                 </span>
             ),

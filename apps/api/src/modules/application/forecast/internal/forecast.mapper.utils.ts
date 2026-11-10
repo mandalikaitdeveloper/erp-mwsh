@@ -73,6 +73,7 @@ export function buildForecastResponse(
     salesHistory: SalesHistory,
     currentStock: number,
     safetyAddition: ForecastSafetyAddition = NO_SAFETY_ADDITION,
+    isOthers = false,
 ): ResponseForecastDTO {
     // Live on read, never stored: the engines and the write paths keep base and final without it.
     const m1Addition = safetyAddition.outlet + safetyAddition.warehouse;
@@ -161,6 +162,9 @@ export function buildForecastResponse(
         ? Number(anchorSs.safety_stock_quantity)
         : 0;
     const addSsRatioTop = anchorSs ? Number(anchorSs.additional_ratio) : 0;
+    // A MODEL forecast already holds FC Safety inside Forecast M1 (the engine adds the safety ratio to
+    // the actionable month), so Total Demand must not add it again. PERCENTAGE and Others keep it apart.
+    const safetyInsideM1 = !isOthers && anchorForecast !== undefined && anchorForecast.model_used !== "PERCENTAGE";
 
     return {
         fg_slug: fg.slug,
@@ -189,7 +193,7 @@ export function buildForecastResponse(
         safety_stock_outlet: safetyAddition.outlet,
         safety_stock_warehouse: safetyAddition.warehouse,
         safety_stock_warehouse_percentage: safetyAddition.warehousePercentage,
-        total_demand: totalForecast + safetyStockQty,
+        total_demand: safetyInsideM1 ? totalForecast : totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
         ...(isFinalizedPercentage ? { percentage_snapshot_available: hasPercentageSnapshot } : {}),
         safety_percentage: hasPercentageSnapshot

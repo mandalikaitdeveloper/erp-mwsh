@@ -92,3 +92,12 @@ test("CSV target writes FC Safety as a plain number and labels FG size in ml wit
     expect(csv.slice(0, 2).map(column => column.value(missing))).toEqual([null, null]);
     expect(buildForecastReportColumns([row], ["safety_stock"])[0]!.value(row)).toBe(10);
 });
+
+test("PURE Total Demand adds only the FC Safety that the response counts outside Total Fc", () => {
+    const column = buildForecastReportColumns([item], ["total_demand"], undefined, "PURE")[0]!;
+    // PERCENTAGE: total_demand = total_forecast + FC Safety, so PURE = gross + FC Safety.
+    expect(column.value(item)).toBe(510);
+    // MODEL: FC Safety is inside Forecast M1 and total_demand = total_forecast, so PURE = gross.
+    const model = ResponseForecastSchema.parse({ ...item, total_demand: 200 });
+    expect(column.value(model)).toBe(500);
+});

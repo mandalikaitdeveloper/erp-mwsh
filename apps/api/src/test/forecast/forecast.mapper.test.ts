@@ -250,4 +250,22 @@ describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, 
         expect(actual.monthly_data[0]?.gross_forecast).toBe(280);
         expect(actual.need_produce).toBe(280);
     });
+
+    // The engine stores a MODEL M1 with the safety ratio inside it, so FC Safety is already in Total Fc.
+    test("MODEL counts FC Safety once: Total Demand = Total Fc", () => {
+        const model: ForecastRow[] = [forecastRow(11, 1000), forecastRow(12, 900)];
+        const actual = buildForecastResponse(product(60, 50, 25), months, model, fcSafety(150), history, 500);
+        expect(actual.total_forecast).toBe(1400);
+        expect(actual.safety_stock).toBe(150);
+        expect(actual.total_demand).toBe(1400);
+    });
+
+    test("PERCENTAGE, Others, and a period without an M1 row keep FC Safety outside Total Fc", () => {
+        const percentage = buildForecastResponse(product(60, 50, 25), months, rows(), fcSafety(150), history, 500);
+        expect(percentage.total_demand).toBe(percentage.total_forecast + 150);
+        const others = buildForecastResponse(product(60, 50, 25), months, [forecastRow(11, 1000), forecastRow(12, 900)], fcSafety(150), history, 500, undefined, true);
+        expect(others.total_demand).toBe(others.total_forecast + 150);
+        const noRow = buildForecastResponse(product(60, 50, 25), months, [], fcSafety(150), history, 0);
+        expect(noRow.total_demand).toBe(noRow.total_forecast + 150);
+    });
 });

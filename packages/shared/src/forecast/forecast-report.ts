@@ -51,7 +51,8 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
         safety_stock: [{ label: "SAFETY STOCK FC", tone: "safety", value: (item) => item.safety_stock }],
         safety_stock_outlet: [{ label: "SS TOKO (DI M1)", tone: "safety", value: (item) => item.safety_stock_outlet }],
         safety_stock_warehouse: [{ label: "SS GUDANG (DI M1)", tone: "safety", value: (item) => item.safety_stock_warehouse }],
-        total_demand: [{ label: "JML FC", tone: "demand", value: (item) => pure ? grossTotal(item) + item.safety_stock : item.total_demand }],
+        // PURE adds the FC Safety that the response counts outside Total Forecast: 0 for a MODEL row.
+        total_demand: [{ label: "JML FC", tone: "demand", value: (item) => pure ? grossTotal(item) + (item.total_demand - item.total_forecast) : item.total_demand }],
         current_stock: [{ label: "STOK FISIK", tone: "stock", value: (item) => item.current_stock }],
         need_produce: [{ label: "NEED PRODUCE", tone: "need", value: (item) => item.need_produce }],
         mape: [{ label: "MAPE", tone: "percentage", value: (item) => item.mape }],
