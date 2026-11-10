@@ -1,0 +1,30 @@
+# PO discount as a deduction — API
+
+No new endpoint and no new permission key. The wire contract is `@erp/shared`
+(`packages/shared/src/purchase/po/po.schema.ts`,
+`packages/shared/src/master/charge-category/charge-category.schema.ts`, `packages/shared/src/enums.ts`).
+
+## Contract changes
+
+| Item | Change | Status |
+|---|---|---|
+| `PurchaseChargeTreatmentEnumSchema` | New value `DISCOUNT` | planned |
+| `RequestChargeCategorySchema` | Refuses `DISCOUNT` with `THIRD_PARTY` (README BR1) | planned |
+| `PurchaseOrderChargeBreakdownSchema` | New key `discount` (amount pair) | planned |
+| `PurchaseOrderChargeInputSchema` | No change. A discount is sent as a normal charge with a positive value | implemented |
+| PO error codes | New `PO_DISCOUNT_EXCEEDS_SUBTOTAL` | planned |
+
+## Endpoints with changed behavior
+
+Every endpoint keeps its path, permission key, and success code.
+
+| Endpoint group | Changed behavior | New error |
+|---|---|---|
+| Charge category create and update (`master:charge_category:create`, `:update`) | Accepts treatment `DISCOUNT`; refuses it with `THIRD_PARTY`. A partial update is checked on the merged row | 422 `VALIDATION_ERROR` |
+| PO draft create and replace (`purchase:po:<category>:write`) | Totals follow README BR4–BR6; BR3 and BR8 apply | 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` |
+| PO financials edit (`purchase:po:<category>:write`) | The same | 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` |
+| PO amend (`purchase:po:<category>:amend`) | The same; the `AMENDED` change row holds the treatment before and after | 422 `PO_DISCOUNT_EXCEEDS_SUBTOTAL` |
+| PO detail (`purchase:po:<category>:read`) | `charge_breakdown.discount` is present; `landed_cost` follows README BR7. A discount charge row has a positive `amount` and `treatment = DISCOUNT` | – |
+
+The route files are the source of the exact paths. The Postman collection gets one example
+request with a discount charge per changed PO writer.
