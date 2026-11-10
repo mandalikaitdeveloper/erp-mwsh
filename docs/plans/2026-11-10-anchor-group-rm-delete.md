@@ -70,6 +70,9 @@ Notes (only decisions a skill template cannot show):
   (`evaluateStoredGroups`), not in `evaluateGroupItems`. The save path keeps BR1 through the
   request schema (one anchor, 1–200 members). In `evaluateGroupItems` the new reason turned the
   422 of `anchor-group.minimum.test.ts:188` into a 409; that test file is outside every task.
+- N5 (security gate, user go-ahead 2026-11-10): the fixes of security findings 1 and 2 add
+  `apps/api/src/modules/application/inventory/rm/rm.controller.ts` and
+  `apps/api/src/test/inventory/rm/rm.routes.test.ts` to the `be` track.
 
 ## Ownership
 
@@ -105,3 +108,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | review-PLAN-r1 | plan | agy:gemini-3.8-flash-high | 6e7d1748 | `agy --mode plan --sandbox` (probe pass on AGY 1.5.3 first) | 0 | APPROVED, F1 low accepted: `docs/reviews/2026-11-10-anchor-group-rm-delete-plan-r1.md`; no lesson |
+| task | T1 | claude:fable-5 | 93f15aa2 → d482a29d | `bun run --cwd apps/api test src/test/forecast/rm/anchor-group/` | 1, then 0 | RED: 5 fail (3 unit, 2 route). GREEN: 118 pass. Reasons moved to the read path (N4); no lesson |
+| task | T2 | claude:fable-5 | d482a29d → b68b089b | `bun run --cwd apps/api test src/test/inventory/rm/rm.service.test.ts src/test/forecast/rm/anchor-group/` | 1, then 0 | RED: 5 service tests and the planning-read test "BR18: a soft delete of one member RM…" fail (production symptom reproduced). GREEN: 185 pass. Race test fails with the lock and the order removed (L036). The anchor-delete read test passed before the fix: it pins behavior; no lesson |
+| task | T3 | claude:fable-5 | b68b089b → a57bf2bf | links checked by path | 0 | README BR1, BR6a, BR18, AC15; `data.md` delete strategy; `flow.md`; `ui.md`. PRD row stays `implemented` |
+| security | be | claude:fable-5 | a57bf2bf → a91eefe9 | `backend-security-review`; `bun run --cwd apps/api test src/test/inventory/rm/ src/test/forecast/rm/anchor-group/`; `bun run --cwd apps/api gate` | 0 | 3 low findings, user go-ahead 2026-11-10: F1 and F2 fixed, F3 accepted (AB7): `docs/reviews/2026-11-10-anchor-group-rm-delete-be-security.md`; 471 pass; no lesson |
