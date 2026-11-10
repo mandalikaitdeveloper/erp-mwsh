@@ -2,7 +2,7 @@
 
 | Method and path | Permission | Request and response schemas | Success | Status |
 |---|---|---|---|---|
-| `PATCH /api/app/inventory/fg/bulk/status` | `inventory:fg:write` | `RequestFGBulkStatusSchema` and `ResponseFGBulkStatusSchema` | 200 with the changed count | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| `PATCH /api/app/inventory/fg/bulk/status` | `inventory:fg:write` | `RequestFGBulkStatusSchema` and `ResponseFGBulkStatusSchema` | 200 with the changed count | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 
 Keep both schemas in `packages/shared/src/inventory/fg/fg.schema.ts`. Limit the JSON body to 512 KiB.
 

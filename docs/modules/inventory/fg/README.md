@@ -21,7 +21,7 @@ Update the lifecycle status of selected finished goods (FG) from Daftar Produk. 
 
 | Actor | Access | Permission | Scope | Status |
 |---|---|---|---|---|
-| FG editor | Set the lifecycle status of selected FG | `inventory:fg:write` | FG master data | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| FG editor | Set the lifecycle status of selected FG | `inventory:fg:write` | FG master data | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 | FG reader | Open Daftar Produk and read FG status | `inventory:fg:read` | FG master data | implemented |
 
 ## Scope
@@ -32,32 +32,32 @@ Add the bulk status action to the current FG list in Data Master.
 
 | ID | Rule | Status |
 |---|---|---|
-| B1 | Apply one existing lifecycle status to the selected slugs. Include selections across pages in the current selection context. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| B2 | Accept 1 to 500 slug entries. Treat duplicate slugs as one FG. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| B3 | Refuse the entire batch if any selected FG is missing or in Trash. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| B4 | Refuse the entire batch if a status change would affect an FG protected by [Prodev BR12](../../prodev/README.md#business-rules). | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| B5 | Update the status, timestamp, and authenticated actor of changed FG. Leave FG with the target status untouched. Return the changed count. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| B1 | Apply one existing lifecycle status to the selected slugs. Include selections across pages in the current selection context. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| B2 | Accept 1 to 500 slug entries. Treat duplicate slugs as one FG. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| B3 | Refuse the entire batch if any selected FG is missing or in Trash. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| B4 | Refuse the entire batch if a status change would affect an FG protected by [Prodev BR12](../../prodev/README.md#business-rules). | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| B5 | Update the status, timestamp, and authenticated actor of changed FG. Leave FG with the target status untouched. Return the changed count. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 
 ## Acceptance criteria
 
 | ID | Scenario | Expected result | Status |
 |---|---|---|---|
-| AC1 | Select FG on two pages and confirm one target status. | Each selected FG reaches the target status. Other FG keep their status. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AC2 | Select FG and cancel the dialog. | The dialog closes. The selection stays. The web app sends no request. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AC3 | Submit a batch with changed and unchanged FG. | The result counts only the changed FG. The list refreshes and shows the new status. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AC4 | Select more than 500 FG across pages. | The action is disabled. The selection bar shows the limit. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AC5 | Submit a batch that contains unavailable FG or an FG protected by Prodev. | The dialog identifies the blocking FG. The user can remove only those FG from the selection. | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AC1 | Select FG on two pages and confirm one target status. | Each selected FG reaches the target status. Other FG keep their status. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AC2 | Select FG and cancel the dialog. | The dialog closes. The selection stays. The web app sends no request. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AC3 | Submit a batch with changed and unchanged FG. | The result counts only the changed FG. The list refreshes and shows the new status. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AC4 | Select more than 500 FG across pages. | The action is disabled. The selection bar shows the limit. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AC5 | Submit a batch that contains unavailable FG or an FG protected by Prodev. | The dialog identifies the blocking FG. The user can remove only those FG from the selection. | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 
 ## Abuse cases
 
 | ID | Case | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|
-| AB1 | Send the write without a token or FG write permission. | Return 401 or 403. All statuses stay the same. | S01 | Route authorization | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AB2 | Send an invalid status, an extra actor field, or too many slugs. | Return 422. All statuses stay the same. | H02, S10 | Shared schema and route validation | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AB3 | Include an FG from Trash or a missing slug. | Return 409 with the unavailable slugs. The valid FG keeps its original status. | B3 | Service rollback and route error | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AB4 | Include an FG whose status is protected by Prodev. | Return 409 with the blocked slugs. The valid FG keeps its original status. | B4, D12 | Service guard and concurrent Projection write | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AB5 | Replay the same target status. | Return zero changed FG when the same target status still applies. | B5 | Service replay | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
-| AB6 | Exceed the JSON body limit. | Return 413 before validation or write. | S06 | Route body limit | planned ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AB1 | Send the write without a token or FG write permission. | Return 401 or 403. All statuses stay the same. | S01 | Route authorization | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AB2 | Send an invalid status, an extra actor field, or too many slugs. | Return 422. All statuses stay the same. | H02, S10 | Shared schema and route validation | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AB3 | Include an FG from Trash or a missing slug. | Return 409 with the unavailable slugs. The valid FG keeps its original status. | B3 | Service rollback and route error | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AB4 | Include an FG whose status is protected by Prodev. | Return 409 with the blocked slugs. The valid FG keeps its original status. | B4, D12 | Service guard and concurrent Projection write | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AB5 | Replay the same target status. | Return zero changed FG when the same target status still applies. | B5 | Service replay | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
+| AB6 | Exceed the JSON body limit. | Return 413 before validation or write. | S06 | Route body limit | implemented ([plan](../../../plans/2026-11-10-fg-bulk-status.md)) |
 
 ## SOP decisions
 
