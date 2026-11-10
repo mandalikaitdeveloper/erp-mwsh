@@ -14,21 +14,22 @@ One endpoint is new. The others exist and change their values or fields.
 | PUT | `/api/app/forecast/settings/horizon` | New. Set the shared Forecast FG horizon; writes the activity log | `forecast:horizon-settings` | 200 | 401, 403, 422 | implemented |
 | GET | `/api/app/forecast/settings` | Returns the Safety Stock Gudang percentage and the shared horizon | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | implemented |
 | PUT | `/api/app/forecast/settings` | Accepts the percentage; never writes the horizon | `forecast:settings` | 200 | 401, 403, 422 | implemented |
-| GET | `/api/app/forecast` (regular and `is_others=true`) | M1 with Toko and Gudang; Gudang fields; 13 Sales History months; the Need Produce sort | `forecast:read` | 200 | 400, 401, 403 | implemented |
-| GET | `/api/app/forecast/:fg_slug` | The same row change as the list | `forecast:read` | 200 | 401, 403, 404 | implemented |
-| GET | `/api/app/forecast/export` | CSV with the M1 values and the report columns below | `forecast:read` | 200 | 400, 401, 403 | implemented |
-| POST | `/api/app/forecast/report/print`, `/report/csv`, `/others/report/print`, `/others/report/csv` | Report columns below; Sales History months per BR16 | `forecast:read` | 200 | 400, 401, 403, 409 | implemented |
-| GET | `/api/app/forecast/rm`, `/api/app/forecast/rm/:rm_slug` | `FG_BOM` need includes Toko and Gudang through M1; safety per BR8a or BR8b; 13 Sales History months | `forecast:rm:read` | 200 | 401, 403, 404 | implemented |
-| GET, POST | `/api/app/forecast/rm/export`, `/rm/report/print`, `/rm/report/csv` | One default Safety Stock column; Sales History months per BR16 | `forecast:rm:read` | 200 | 400, 401, 403, 409 | implemented |
-| GET | `/api/app/forecast/recipe` (with a period), `/recipe/materials/:rm_slug` | BOM forecast follows M1; safety per BR8a or BR8b; the BOM calculation and the materials response name the safety source | `forecast:recipe:read` | 200 | 401, 403, 404 | implemented |
-| POST | `/api/app/forecast/recipe/report/print`, `/recipe/report/csv` | `bom-safety-stock` follows BR8a or BR8b; `bom-safety-stock-outlet` is 0 and `bom-total-safety-stock` equals it. The web requests one Safety Stock column | `forecast:recipe:read` | 200 | 400, 401, 403, 409 | implemented |
-| GET | `/api/app/forecast/recipe/export/csv`, `/recipe/export/print` | No change: these exports hold recipe lines and no safety column | `forecast:recipe:read` | 200 | 401, 403 | implemented |
+| GET | `/api/app/forecast` (regular and `is_others=true`) | M1 with Toko and Gudang; Gudang fields; 13 Sales History months; the Need Produce sort | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
+| GET | `/api/app/forecast/:fg_slug` | The same row change as the list | `forecast:read` | 200 | 401, 403, 404, 422 | implemented |
+| GET | `/api/app/forecast/export` | CSV with the M1 values and the report columns below | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
+| POST | `/api/app/forecast/report/print`, `/report/csv`, `/others/report/print`, `/others/report/csv` | Report columns below; Sales History months per BR16 | `forecast:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
+| GET | `/api/app/forecast/rm`, `/api/app/forecast/rm/:rm_slug` | `FG_BOM` need includes Toko and Gudang through M1; safety per BR8a or BR8b; 13 Sales History months | `forecast:rm:read` | 200 | 401, 403, 404, 422 | implemented |
+| GET, POST | `/api/app/forecast/rm/export`, `/rm/report/print`, `/rm/report/csv` | One default Safety Stock column; Sales History months per BR16 | `forecast:rm:read` | 200 | 400, 401, 403, 409, 422; POST also 413 | implemented |
+| GET | `/api/app/forecast/recipe` (with a period), `/recipe/materials/:rm_slug` | BOM forecast follows M1; safety per BR8a or BR8b; the BOM calculation and the materials response name the safety source | `forecast:recipe:read` | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/api/app/forecast/recipe/report/print`, `/recipe/report/csv` | `bom-safety-stock` follows BR8a or BR8b; `bom-safety-stock-outlet` is 0 and `bom-total-safety-stock` equals it. The web requests one Safety Stock column | `forecast:recipe:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
+| GET | `/api/app/forecast/recipe/export/csv`, `/recipe/export/print` | No change: these exports hold recipe lines and no safety column | `forecast:recipe:read` | 200 | 401, 403, 422 | implemented |
 
 ## Error cases
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 422 | `VALIDATION_ERROR` | A percentage outside 0, 10–70; a horizon outside 1–12; an extra field in the horizon body; `sales_history_view` outside 1–12 | implemented |
+| 422 | `VALIDATION_ERROR` | A percentage outside 0, 10–70; a horizon outside 1–12; an extra field in the horizon body; `sales_history_view` outside 1–12; any other query, param, or report body that fails its schema | implemented |
+| 413 | `PAYLOAD_TOO_LARGE` | A report body (`POST …/report/print`, `…/report/csv`) above 16 MiB | implemented |
 | 403 | `FORBIDDEN` | The horizon PUT without `forecast:horizon-settings`, also with `forecast:settings` alone | implemented |
 | 400 | `BAD_REQUEST` | `sortBy=need_produce` with more than 50,000 candidates: "Data terlalu besar. Persempit filter; maksimal 50.000 baris." | implemented |
 
