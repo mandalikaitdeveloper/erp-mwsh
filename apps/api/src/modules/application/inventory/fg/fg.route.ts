@@ -13,6 +13,7 @@ import {
     QueryFGSchema,
     ParamFGSchema,
     RequestFGBulkForecastSchema,
+    RequestFGBulkStatusSchema,
 } from "./fg.schema.js";
 import {
     listHandler,
@@ -20,6 +21,7 @@ import {
     createHandler,
     updateHandler,
     changeStatusHandler,
+    changeBulkStatusHandler,
     setForecastEligibilityHandler,
     softDeleteHandler,
     restoreHandler,
@@ -92,6 +94,17 @@ fgRoute.patch(
     validate("param", ParamFGSchema),
     validate("query", QueryFGSchema.pick({ status: true }).required()),
     changeStatusHandler,
+);
+
+fgRoute.patch(
+    "/bulk/status",
+    requirePerm(PERMISSIONS.inventory.fgWrite),
+    bodyLimit({
+        maxSize: 512 * 1024,
+        onError: () => { throw new PayloadTooLargeError("Permintaan ubah status melebihi 512 KiB."); },
+    }),
+    validate("json", RequestFGBulkStatusSchema),
+    changeBulkStatusHandler,
 );
 
 fgRoute.patch(

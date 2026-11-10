@@ -90,3 +90,4 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 | launch | baseline | codex:this session | 4366abd2 → 4366abd2 | baseline suites in the isolated local worktree | pending | PostgreSQL and Redis test slot recorded above |
 | verify | baseline | codex:this session | fc584ae2 → fc584ae2 | migrations, API build and gate, FG integration, shared gate, web gate and FG UI, parity | 0 after runtime retry | 1140 shared, 23 API architecture, 462 FG API, 2374 web logic, 102 FG UI. Prisma and Vitest child runtime setup recovered under L079. |
 | task | T1 | codex:this session | fc584ae2 → e59399f2 | FG schema tests, shared gate, parity, API and web typecheck | 1 RED → 0 | 86 focused, 1151 shared, 0 parity findings, 3 type/build tasks green. No migration. |
+| task | T2 | codex:this session | 5300a179 → b8bb5e65 | FG service and Prodev guard tests | 1 RED → 0 | 69 tests passed, including overlap and adoption races. |
