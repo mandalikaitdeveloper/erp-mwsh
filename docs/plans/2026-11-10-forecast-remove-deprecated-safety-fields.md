@@ -61,7 +61,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 (Full execution, user approval 2026-11-10)
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:claude-fable-5-2`

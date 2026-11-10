@@ -8,6 +8,8 @@ import {
   ParamFGRecipeSchema,
   ResponseFGRecipeMaterialOptionSchema,
   ResponseFGRecipeReportSchema,
+  RequestFGRecipeTableReportSchema,
+  FG_RECIPE_TABLE_REPORT_COLUMN_KEYS,
 } from "./recipe.schema.ts";
 
 const bomAmount = (value: number) => ({ available: true as const, value });
@@ -242,11 +244,14 @@ describe("ResponseFGRecipeBOMSchema", () => {
 });
 
 
-test("BOM response preserves separate Outlet and Total SS and rejects invalid amounts", () => {
-  const row = { ...bomFixture, safety_stock_outlet: bomAmount(3), total_safety_stock: bomAmount(5) };
-  const parsed = ResponseFGRecipeBOMSchema.parse(row);
-  expect(parsed.safety_stock_outlet).toEqual(bomAmount(3));
-  expect(parsed.total_safety_stock).toEqual(bomAmount(5));
-  expect(ResponseFGRecipeBOMSchema.safeParse({ ...row, safety_stock_outlet: { available: true, value: "3" } }).success).toBe(false);
-  expect(ResponseFGRecipeBOMSchema.safeParse({ ...row, total_safety_stock: { available: true, value: Infinity } }).success).toBe(false);
+test("BOM response holds one Safety Stock; the removed Outlet and Total fields and report keys are gone", () => {
+  const parsed = ResponseFGRecipeBOMSchema.parse({ ...bomFixture, safety_stock_outlet: bomAmount(3), total_safety_stock: bomAmount(5) });
+  expect(parsed).not.toHaveProperty("safety_stock_outlet");
+  expect(parsed).not.toHaveProperty("total_safety_stock");
+  expect(FG_RECIPE_TABLE_REPORT_COLUMN_KEYS).toContain("bom-safety-stock");
+  expect(FG_RECIPE_TABLE_REPORT_COLUMN_KEYS).not.toContain("bom-safety-stock-outlet");
+  expect(FG_RECIPE_TABLE_REPORT_COLUMN_KEYS).not.toContain("bom-total-safety-stock");
+  const request = { scope: "ALL", query: {}, columns: ["fg_code", "bom-safety-stock"] };
+  expect(RequestFGRecipeTableReportSchema.safeParse(request).success).toBe(true);
+  expect(RequestFGRecipeTableReportSchema.safeParse({ ...request, columns: ["fg_code", "bom-total-safety-stock"] }).success).toBe(false);
 });

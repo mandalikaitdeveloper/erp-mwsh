@@ -53,8 +53,6 @@ export const ResponseFGRecipeBOMSchema = z.object({
   history: z.array(bomMonthlySchema).length(4),
   forecast: z.array(bomMonthlySchema).min(1).max(12),
   safety_stock: bomAmountSchema,
-  safety_stock_outlet: bomAmountSchema.optional(),
-  total_safety_stock: bomAmountSchema.optional(),
   // Source of safety_stock on this read: FG Forecast active → FORECAST (FC Safety of Forecast FG);
   // inactive → AVG_SALES (mean issuance of safety_window_months × FG safety percentage).
   safety_source: z.enum(["FORECAST", "AVG_SALES"]).optional(),
@@ -65,8 +63,6 @@ export const ResponseFGRecipeBOMSchema = z.object({
     valid: z.boolean(),
     monthly: z.array(bomMonthlySchema).min(1).max(12),
     safety_stock: bomAmountSchema,
-  safety_stock_outlet: bomAmountSchema.optional(),
-  total_safety_stock: bomAmountSchema.optional(),
   })),
 });
 export type ResponseFGRecipeBOMDTO = z.infer<typeof ResponseFGRecipeBOMSchema>;
@@ -159,7 +155,7 @@ export type ResponseFGRecipeMaterialListDTO = z.infer<typeof ResponseFGRecipeMat
 export const ResponseFGRecipeDeleteSchema = z.object({ message: z.string() });
 export type ResponseFGRecipeDeleteDTO = z.infer<typeof ResponseFGRecipeDeleteSchema>;
 
-export const FG_RECIPE_TABLE_REPORT_COLUMN_KEYS = ["fg_code", "fg_name", "fg_unit", "description", "item_count", "updated_at", "rm_barcode", "rm_name", "rm_unit", "quantity", "use_size_calc", "bom-safety-stock", "bom-safety-stock-outlet", "bom-total-safety-stock"] as const;
+export const FG_RECIPE_TABLE_REPORT_COLUMN_KEYS = ["fg_code", "fg_name", "fg_unit", "description", "item_count", "updated_at", "rm_barcode", "rm_name", "rm_unit", "quantity", "use_size_calc", "bom-safety-stock"] as const;
 const recipeTableReportColumn = z.enum(FG_RECIPE_TABLE_REPORT_COLUMN_KEYS);
 const recipeTableReportQuery = z.object({
   search: QueryFGRecipeSchema.shape.search,
