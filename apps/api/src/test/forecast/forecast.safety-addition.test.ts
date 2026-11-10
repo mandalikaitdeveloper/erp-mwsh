@@ -37,9 +37,9 @@ afterEach(async () => {
 });
 
 /** One FG with PERCENTAGE forecasts for November and December 2026, opening stock, and October sales. */
-async function createFixture(suffix: string, options: { m1: number; m2: number; stock: number; salesOctober: number; storedNeedProduce?: number; status?: "DRAFT" | "FINALIZED" }) {
+async function createFixture(suffix: string, options: { m1: number; m2: number; stock: number; salesOctober: number; storedNeedProduce?: number; status?: "DRAFT" | "FINALIZED"; isOthers?: boolean }) {
     const code = `${FG_PREFIX}${suffix}`;
-    const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `FG safety addition ${suffix}`, status: "ACTIVE", updated_by: ACTOR } });
+    const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: `FG safety addition ${suffix}`, status: "ACTIVE", is_others: options.isOthers ?? false, updated_by: ACTOR } });
     for (const [month, base] of [[11, options.m1], [12, options.m2]] as const) {
         await prisma.forecast.create({
             data: {
@@ -97,6 +97,53 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
 
         const stored = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
         expect(stored.map((row) => [Number(row.base_forecast), Number(row.final_forecast), Number(row.need_produce)])).toEqual([[1000, 1000, 0], [900, 900, 0]]);
+    });
+
+    test("Forecast Others gets the same M1 addition: Gudang from Sales M−1, before the stock allocation", async () => {
+        const fg = await createFixture("OTHERS", { m1: 1000, m2: 900, stock: 500, salesOctober: 800, isOthers: true });
+
+        const others = (await getForecast(prisma, { ...PERIOD, search: fg.code, is_others: true })).items[0]!;
+        const addition = others.safety_stock_outlet + 160;
+        expect(others.safety_stock_warehouse).toBe(160);
+        expect(others.monthly_data[0]).toMatchObject({ gross_forecast: 1000 + addition, final_forecast: 500 + addition, safety_addition: addition });
+        expect(others.need_produce).toBe(500 + addition);
+        // The regular tab does not list an Others FG.
+        expect((await getForecast(prisma, { ...PERIOD, search: fg.code })).items).toHaveLength(0);
+    });
+
+    test("a January period reads Sales of December of the previous year for Gudang", async () => {
+        const code = `${FG_PREFIX}JANUARY`;
+        const fg = await prisma.finishGood.create({ data: { code, slug: code.toLowerCase(), name: "FG safety addition January", status: "ACTIVE", updated_by: ACTOR } });
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 1, year: 2027, model_used: "PERCENTAGE", status: "DRAFT",
+                base_forecast: new Prisma.Decimal(1000), final_forecast: new Prisma.Decimal(1000),
+                is_actionable: true, forecast_for: monthDate(1, 2027), generated_in: monthDate(1, 2027),
+            },
+        });
+        const channel = await prisma.issuanceChannel.create({ data: { code: `${CHANNEL_PREFIX}JANUARY`, name: "FG safety addition", created_by: ACTOR } });
+        // December 2026 is M−1. January 2026 and November 2026 must not be read as M−1.
+        await prisma.fGIssuance.createMany({ data: [
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 12, qty: 805, created_by: ACTOR },
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 11, qty: 300, created_by: ACTOR },
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 9000, created_by: ACTOR },
+        ] });
+        await pinSetting({ sales_history_months: 3, warehouse_safety_stock_percentage: 30 });
+        const period = { start_month: 1, start_year: 2027, horizon: 1 };
+
+        const list = (await getForecast(prisma, { ...period, search: code })).items[0]!;
+        const detail = await getForecastDetail(prisma, fg.slug, 1, 2027, 1);
+        for (const row of [list, detail]) {
+            // ROUND(805 × 30%) = ROUND(241.5) = 242.
+            expect(row.safety_stock_warehouse).toBe(242);
+            expect(row.sales_history.at(-1)).toEqual({ month: 12, year: 2026, actual_sales: 805 });
+            expect(row.sales_history[0]).toMatchObject({ month: 12, year: 2025 });
+            expect(row.sales_history).toHaveLength(13);
+        }
+        // The sort path computes the same value for the same period.
+        const sorted = (await getForecast(prisma, { ...period, search: code, sortBy: "need_produce", sortOrder: "desc" })).items[0]!;
+        expect(sorted.need_produce).toBe(list.need_produce);
+        expect(sorted.need_produce).toBe(1000 + list.safety_stock_outlet + 242);
     });
 
     test("a FINALIZED period follows a percentage change at once, with no run", async () => {

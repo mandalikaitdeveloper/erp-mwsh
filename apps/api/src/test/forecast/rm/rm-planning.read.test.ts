@@ -269,6 +269,27 @@ describe("getForecastRm nonactive engine overlay", () => {
 });
 
 
+test("a report without `columns` shows one Safety Stock column: no outlet and no total column by default", async () => {
+    const { rmSlug } = await seedActivePlanningFixture();
+    const { reportRows } = await import("../../../modules/application/forecast/rm/rm-forecast.service.js");
+    const { DEFAULT_RM_PLANNING_COLUMNS } = await import("../../../modules/application/forecast/rm/internal/rm-planning.report.shared.js");
+    const period = { start_month: 10, start_year: 2026, horizon: 2 };
+
+    // Master RM report (no group) with the default columns.
+    const master = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], query: period });
+    const keys = master.columns.map((column) => String(column.key));
+    expect(keys).toContain("safety_stock");
+    expect(keys).not.toContain("safety_stock_outlet");
+    expect(keys).not.toContain("total_safety_stock");
+    // Recommendation report and the legacy table export share this default list.
+    expect(DEFAULT_RM_PLANNING_COLUMNS).toContain("safety_stock");
+    expect(DEFAULT_RM_PLANNING_COLUMNS).not.toContain("safety_stock_outlet");
+    expect(DEFAULT_RM_PLANNING_COLUMNS).not.toContain("total_safety_stock");
+    // A request that names the deprecated keys still works (the contract keeps them).
+    const explicit = await reportRows({ scope: "SELECTED", selected_ids: [rmSlug], query: period, columns: ["rm_name", "safety_stock", "safety_stock_outlet", "total_safety_stock"] });
+    expect(explicit.rows[0]).toMatchObject({ safety_stock: 18, safety_stock_outlet: 0, total_safety_stock: 18 });
+});
+
 test("Outlet SS goes into Forecast M1 and reaches RM once, through the BOM month need", async () => {
     const { mkdtemp, mkdir, writeFile, rm: remove } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");
