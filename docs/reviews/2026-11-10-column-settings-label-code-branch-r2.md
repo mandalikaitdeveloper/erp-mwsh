@@ -24,10 +24,10 @@ Limitations: Review statis; tidak menjalankan git, tes, gate, browser, atau peri
 ## Dispositions
 
 - F1 (low, c-F4): accepted, open. The visual check of Safety Stock outlet needs an account with that
-  permission, or the user's approval of the substitution (Daftar RM, Suppliers, Forecast RM). The author asks
-  the user; the answer goes into the plan ledger.
+  permission, or the user's approval of the substitution (Daftar RM, Suppliers, Forecast RM). The author asked
+  the user. The user approved the substitution on 2026-11-10 ("Setujui pengganti"); the plan ledger has the row.
 
 | Round | Reviewed commit | Verdict | Open high/medium |
 |---|---|---|---|
 | 1 | `aa6e96ed` | REVISE | 7 |
-| 2 | `a9e78c48` | APPROVED | 0 (1 low open) |
+| 2 | `a9e78c48` | APPROVED | 0 (low F1 closed: the user approved the substitution, 2026-11-10) |
