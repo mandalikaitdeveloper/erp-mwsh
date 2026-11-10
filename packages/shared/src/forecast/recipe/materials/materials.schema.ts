@@ -53,6 +53,9 @@ const materialFields = {
   complete: z.boolean(),
   affected_fg_count: z.number().int().nonnegative(),
   allocations: z.array(allocationSchema),
+  // Source of every safety_stock on this read (see ResponseFGRecipeBOMSchema).
+  safety_source: ResponseFGRecipeBOMSchema.shape.safety_source,
+  safety_window_months: ResponseFGRecipeBOMSchema.shape.safety_window_months,
   totals: z.object({
     history: z.array(totalsEntrySchema),
     monthly: z.array(totalsEntrySchema),

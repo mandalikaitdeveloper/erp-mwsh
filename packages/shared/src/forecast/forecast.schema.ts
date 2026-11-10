@@ -90,6 +90,8 @@ const forecastMonthlyDataSchema = z.object({
   year: z.number(),
   base_forecast: z.number(),
   gross_forecast: z.number().finite().nullable(),
+  // Safety Stock Toko + Gudang inside gross_forecast. Only M1 holds a value above 0; absent reads as 0.
+  safety_addition: z.number().finite().nonnegative().optional(),
   final_forecast: z.number().nullable(),
   trend: ForecastTrendEnumSchema,
   status: ForecastStatusEnumSchema.nullable(),
@@ -125,6 +127,9 @@ export const ResponseForecastSchema = z.object({
   total_forecast: z.number(),
   safety_stock: z.number(),
   safety_stock_outlet: z.number().int().nonnegative().default(0),
+  // Safety Stock Gudang = ROUND(Sales M−1 × percentage ÷ 100). Like Toko, it is inside gross M1.
+  safety_stock_warehouse: z.number().int().nonnegative().default(0),
+  safety_stock_warehouse_percentage: z.number().int().min(0).max(70).default(0),
   total_demand: z.number(),
   stock_surplus: z.number().finite().nonnegative(),
   stock_covered_until: z
@@ -136,7 +141,8 @@ export const ResponseForecastSchema = z.object({
   distribution_percentage: z.number().finite().min(0).max(999.99),
   reference_distribution_percentage: z.number().finite().min(0).max(999.99).nullable(),
   mape: z.number().nonnegative().nullable(),
-  sales_history: z.array(forecastSalesHistorySchema).min(1).max(12),
+  // The list and the detail return 13 months (M−13 to M−1) so the screen can filter and show MoM.
+  sales_history: z.array(forecastSalesHistorySchema).min(1).max(13),
   monthly_data: z.array(forecastMonthlyDataSchema),
   safety_stock_summary: forecastSafetyStockSummarySchema.nullable(),
 });

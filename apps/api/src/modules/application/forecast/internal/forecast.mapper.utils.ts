@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastDTO } from "../forecast.schema.js";
 import { allocateStock } from "../../../../lib/planning/forecast.stock-allocation.utils.js";
+import { warehouseSafetyStock } from "../../../../lib/planning/forecast.formula.utils.js";
 import type {
     ForecastPeriod,
     SalesHistory,
@@ -43,6 +44,27 @@ export const buildSalesHistoryMap = (
     return result;
 };
 
+/** Safety Stock Toko and Gudang of one FG. Both are added to gross M1 before the stock allocation. */
+export type ForecastSafetyAddition = {
+    outlet: number;
+    warehouse: number;
+    warehousePercentage: number;
+};
+
+export const NO_SAFETY_ADDITION: ForecastSafetyAddition = { outlet: 0, warehouse: 0, warehousePercentage: 0 };
+
+/** Toko from the Outlet Sales map (by FG code); Gudang from Sales M−1, the last Sales History month. */
+export const resolveSafetyAddition = (
+    fgCode: string | null,
+    salesPreviousMonth: number,
+    outletSafetyStock: ReadonlyMap<string, number>,
+    warehousePercentage: number,
+): ForecastSafetyAddition => ({
+    outlet: fgCode ? outletSafetyStock.get(fgCode) ?? 0 : 0,
+    warehouse: warehouseSafetyStock(salesPreviousMonth, warehousePercentage),
+    warehousePercentage,
+});
+
 export function buildForecastResponse(
     fg: SelectedFG,
     monthsWindow: { month: number; year: number }[],
@@ -50,9 +72,11 @@ export function buildForecastResponse(
     ssByPeriod: Map<string, SafetyStockRow>,
     salesHistory: SalesHistory,
     currentStock: number,
-    outletSafetyStock = 0,
+    safetyAddition: ForecastSafetyAddition = NO_SAFETY_ADDITION,
 ): ResponseForecastDTO {
-    const grossByMonth = monthsWindow.map((m) => {
+    // Live on read, never stored: the engines and the write paths keep base and final without it.
+    const m1Addition = safetyAddition.outlet + safetyAddition.warehouse;
+    const grossByMonth = monthsWindow.map((m, index) => {
         const f = fgForecasts.find(
             (x) => x.month === m.month && x.year === m.year,
         );
@@ -67,7 +91,7 @@ export function buildForecastResponse(
                 m.year === monthsWindow[0]!.year);
         // Percentage base is always gross, including historical FINALIZED
         // rows whose final still stores net. MODEL final includes manual edits.
-        const gross = f
+        const storedGross = f
             ? Number(f.model_used === "PERCENTAGE" ? f.base_forecast : f.final_forecast)
             : (() => {
                   const previewRatio =
@@ -75,7 +99,10 @@ export function buildForecastResponse(
                       perMonthAddRatio;
                   return baseFc * (1 + previewRatio / 100);
               })();
-        return { f, ssRatio, addSsRatio, baseFc, perMonthAddRatio, isActionable, gross };
+        const safetyAdditionQty = index === 0 ? m1Addition : 0;
+        // A stored forecast can be negative (legacy rows); the addition starts from 0, like the allocation.
+        const gross = safetyAdditionQty > 0 ? Math.max(0, storedGross) + safetyAdditionQty : storedGross;
+        return { f, ssRatio, addSsRatio, baseFc, perMonthAddRatio, isActionable, gross, safetyAdditionQty };
     });
 
     const allocation = allocateStock(
@@ -92,6 +119,7 @@ export function buildForecastResponse(
                 year: m.year,
                 base_forecast: entry.baseFc,
                 gross_forecast: entry.gross,
+                safety_addition: entry.safetyAdditionQty,
                 final_forecast: allocation.final[index]!,
                 trend: entry.f?.trend ?? "STABLE",
                 status: entry.f?.status ?? null,
@@ -158,7 +186,9 @@ export function buildForecastResponse(
         stock_covered_until: allocation.coveredUntil,
         total_forecast: totalForecast,
         safety_stock: safetyStockQty,
-        safety_stock_outlet: outletSafetyStock,
+        safety_stock_outlet: safetyAddition.outlet,
+        safety_stock_warehouse: safetyAddition.warehouse,
+        safety_stock_warehouse_percentage: safetyAddition.warehousePercentage,
         total_demand: totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
         ...(isFinalizedPercentage ? { percentage_snapshot_available: hasPercentageSnapshot } : {}),

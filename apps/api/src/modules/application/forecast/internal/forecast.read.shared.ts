@@ -9,6 +9,7 @@ import type { ForecastReadDb } from "./forecast.db.shared.js";
 import {
     buildForecastResponse,
     buildSalesHistoryMap,
+    resolveSafetyAddition,
     type SafetyStockRow,
 } from "./forecast.mapper.utils.js";
 import { assertForecastPeriodRange, shiftMonth } from "./forecast.period.utils.js";
@@ -25,6 +26,9 @@ import {
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const DEFAULT_SALES_HISTORY_MONTHS = 3;
+// The screen filters the shown months itself and needs one more month for the first MoM value.
+const DISPLAY_SALES_HISTORY_MONTHS = 13;
+const NEED_PRODUCE_SORT_MAX_ROWS = 50_000;
 
 type ForecastPageIdRow = { fg_id: string };
 
@@ -115,9 +119,15 @@ const forecastStatusSql = (query: QueryForecastDTO): Prisma.Sql =>
         ? Prisma.sql`AND "f"."status" = CAST(${query.status} AS "ForecastStatus")`
         : Prisma.empty;
 
-const fetchSalesHistoryMonths = async (db: ForecastReadDb): Promise<number> => {
-    const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
-    return setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS;
+const fetchReadSettings = async (db: ForecastReadDb): Promise<{ salesHistoryMonths: number; warehousePercentage: number }> => {
+    const setting = await db.forecastSetting.findUnique({
+        where: { id: 1 },
+        select: { sales_history_months: true, warehouse_safety_stock_percentage: true },
+    });
+    return {
+        salesHistoryMonths: setting?.sales_history_months ?? DEFAULT_SALES_HISTORY_MONTHS,
+        warehousePercentage: setting?.warehouse_safety_stock_percentage ?? 0,
+    };
 };
 
 // Search plus the product filters (category, size, gender); mirrored in forecastSearchSql.
@@ -202,6 +212,43 @@ const fetchSalesHistory = async (
     return buildSalesHistoryMap(fgIds, periods, rows);
 };
 
+/**
+ * Shown Need Produce of every scoped FG of the period: max(0, gross M1 + Toko + Gudang − opening stock).
+ * Safety Stock Toko comes from the Outlet Sales file, so SQL alone cannot order by it. Batches of
+ * 1000 keep the bind count bounded; the caller caps the candidate count.
+ */
+const loadShownNeedProduce = async (
+    db: ForecastReadDb,
+    sourceSql: Prisma.Sql,
+    year: number,
+    month: number,
+    outletSafetyStock: ReadonlyMap<string, number>,
+    warehousePercentage: number,
+): Promise<{ fgIds: string[]; needProduce: number[] }> => {
+    const candidates = await db.$queryRaw<Array<{ fg_id: string; fg_code: string | null; gross: number }>>`
+        SELECT "fg"."id" AS "fg_id", "fg"."code" AS "fg_code",
+               (CASE WHEN "f"."model_used" = 'PERCENTAGE' THEN "f"."base_forecast" ELSE "f"."final_forecast" END)::float8 AS "gross"
+        ${sourceSql}
+    `;
+    const fgIds: string[] = [];
+    const needProduce: number[] = [];
+    for (let offset = 0; offset < candidates.length; offset += 1000) {
+        const batch = candidates.slice(offset, offset + 1000);
+        const batchIds = batch.map((row) => row.fg_id);
+        const [stockByFg, salesByFg] = await Promise.all([
+            loadOpeningFgStock(db, batchIds, month, year),
+            fetchSalesHistory(db, batchIds, year, month, 1),
+        ]);
+        for (const row of batch) {
+            const addition = resolveSafetyAddition(row.fg_code, salesByFg.get(row.fg_id)?.at(-1)?.actual_sales ?? 0, outletSafetyStock, warehousePercentage);
+            const gross = Math.max(0, Number(row.gross)) + addition.outlet + addition.warehouse;
+            fgIds.push(row.fg_id);
+            needProduce.push(Math.max(0, gross - Math.max(0, stockByFg.get(row.fg_id) ?? 0)));
+        }
+    }
+    return { fgIds, needProduce };
+};
+
 export const getForecast = async (
     db: ForecastReadDb,
     query: QueryForecastDTO,
@@ -263,6 +310,13 @@ export const getForecast = async (
     let fgIds: string[];
     let total: number;
 
+    // Loaded once, and only after the size guards: a refused export reads no settings and no Outlet Sales file.
+    let safetyContext: Promise<{ readSettings: Awaited<ReturnType<typeof fetchReadSettings>>; outletSafetyStock: Map<string, number> }> | undefined;
+    const loadSafetyContext = () => safetyContext ??= (async () => ({
+        readSettings: await fetchReadSettings(db),
+        outletSafetyStock: await loadForecastOutletSafetyStock(db, anchorYear, anchorMonth),
+    }))();
+
     if (query.sortBy === "need_produce") {
         const forecastWhere: Prisma.ForecastWhereInput = {
             year: anchorYear,
@@ -273,12 +327,18 @@ export const getForecast = async (
         total = scopedCount ?? await db.forecast.count({ where: forecastWhere });
         assertExportSize(total, horizon, maxMonthlyRows);
         if (total === 0) return { items: [], total: 0, page, take, query, period_finalized };
+        if (total > NEED_PRODUCE_SORT_MAX_ROWS) throw new BadRequestError("Data terlalu besar. Persempit filter; maksimal 50.000 baris.");
+        // The stored need_produce has no Safety Stock Toko and Gudang. Order by the shown value instead.
+        const sortContext = await loadSafetyContext();
+        const shown = await loadShownNeedProduce(db, sourceSql, anchorYear, anchorMonth, sortContext.outletSafetyStock, sortContext.readSettings.warehousePercentage);
         const forecastPage = await db.$queryRaw<ForecastPageIdRow[]>`
             SELECT "fg"."id" AS "fg_id"
             FROM "forecasts" AS "f"
             JOIN "finish_goods" AS "fg" ON "fg"."id" = "f"."fg_id"
             LEFT JOIN "finish_good_forecast_params" AS "fp" ON "fp"."fg_id" = "fg"."id"
             LEFT JOIN "forecast_groups" AS "fg_group" ON "fg_group"."id" = "fp"."forecast_group_id"
+            LEFT JOIN unnest(${shown.fgIds}::text[], ${shown.needProduce}::float8[]) AS "shown"("fg_id", "need_produce")
+              ON "shown"."fg_id" = "fg"."id"
             ${productMetadataJoin}
             ${salesJoin}
             WHERE "f"."year" = ${anchorYear}
@@ -286,7 +346,7 @@ export const getForecast = async (
               AND ${membership}
               ${forecastStatusSql(query)}
               ${forecastSearchSql(query)}
-            ORDER BY ${groupedOrder(Prisma.sql`"f"."need_produce"`, query.sortOrder)}
+            ORDER BY ${groupedOrder(Prisma.sql`COALESCE("shown"."need_produce", 0)`, query.sortOrder)}
             ${paginationSql}
         `;
         fgIds = forecastPage.map((p) => p.fg_id);
@@ -336,7 +396,11 @@ export const getForecast = async (
         fgIds = fgPage.map((p) => p.fg_id);
     }
 
-    const outletSafetyStock = await loadForecastOutletSafetyStock(db, anchorYear, anchorMonth);
+    const { readSettings, outletSafetyStock } = await loadSafetyContext();
+    // Reports and exports keep the Forecast Settings months; the screen gets the display window.
+    const salesHistoryMonths = report || maxMonthlyRows !== undefined
+        ? readSettings.salesHistoryMonths
+        : DISPLAY_SALES_HISTORY_MONTHS;
     const orderedIds = fgIds;
     const items: ResponseForecastDTO[] = [];
     for (let offset = 0; offset < orderedIds.length; offset += 1000) {
@@ -354,8 +418,6 @@ export const getForecast = async (
         year: m.year,
         month: m.month,
     }));
-
-    const salesHistoryMonths = await fetchSalesHistoryMonths(db);
 
     const [forecasts, safetyStocks, openingStockByFg, salesHistoryMap] =
         await Promise.all([
@@ -396,17 +458,18 @@ export const getForecast = async (
     }
     const stockByFg = openingStockByFg;
 
-    const batchItems: ResponseForecastDTO[] = orderedFgs.map((fg) =>
-        buildForecastResponse(
+    const batchItems: ResponseForecastDTO[] = orderedFgs.map((fg) => {
+        const salesHistory = salesHistoryMap.get(fg.id) ?? makeZeroSalesHistory(salesHistoryMonths);
+        return buildForecastResponse(
             fg,
             monthsWindow,
             forecastsByFg.get(fg.id) ?? [],
             ssByFgPeriod.get(fg.id) ?? new Map(),
-            salesHistoryMap.get(fg.id) ?? makeZeroSalesHistory(salesHistoryMonths),
+            salesHistory,
             stockByFg.get(fg.id) ?? 0,
-            fg.code ? outletSafetyStock.get(fg.code) ?? 0 : 0,
-        ),
-    );
+            resolveSafetyAddition(fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage),
+        );
+    });
 
         items.push(...batchItems);
     }
@@ -455,7 +518,8 @@ export const getForecastDetail = async (
         month: m.month,
     }));
 
-    const salesHistoryMonths = await fetchSalesHistoryMonths(db);
+    const readSettings = await fetchReadSettings(db);
+    const salesHistoryMonths = DISPLAY_SALES_HISTORY_MONTHS;
 
     const [forecasts, safetyStocks, openingStockByFg, salesHistoryMap] =
         await Promise.all([
@@ -487,13 +551,14 @@ export const getForecastDetail = async (
     }
 
     const outletSafetyStock = await loadForecastOutletSafetyStock(db, year, month);
+    const salesHistory = salesHistoryMap.get(fg_id) ?? makeZeroSalesHistory(salesHistoryMonths);
     return buildForecastResponse(
         fg,
         monthsWindow,
         forecasts,
         ssByPeriod,
-        salesHistoryMap.get(fg_id) ?? makeZeroSalesHistory(salesHistoryMonths),
+        salesHistory,
         openingStockByFg.get(fg_id) ?? 0,
-        fg.code ? outletSafetyStock.get(fg.code) ?? 0 : 0,
+        resolveSafetyAddition(fg.code, salesHistory.at(-1)?.actual_sales ?? 0, outletSafetyStock, readSettings.warehousePercentage),
     );
 };

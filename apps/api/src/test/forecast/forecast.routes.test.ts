@@ -404,7 +404,8 @@ describe("GET /api/app/forecast", () => {
             { month: 11, year: 2026 },
             { month: 12, year: 2026 },
         ]);
-        expect(item.sales_history).toHaveLength(3);
+        // The screen read returns 13 Sales History months for the display filter and MoM.
+        expect(item.sales_history).toHaveLength(13);
     });
 
     test("searches by FG code and name", async () => {
@@ -713,7 +714,7 @@ describe("GET /api/app/forecast/:fg_id", () => {
         const parsed = ResponseForecastSchema.safeParse((body as { data: unknown }).data);
         expect(parsed.success).toBe(true);
         expect(parsed.data!.monthly_data).toHaveLength(3);
-        expect(parsed.data!.sales_history).toHaveLength(3);
+        expect(parsed.data!.sales_history).toHaveLength(13);
         expect(parsed.data!.fg_slug).toBe(fg.slug);
     });
 

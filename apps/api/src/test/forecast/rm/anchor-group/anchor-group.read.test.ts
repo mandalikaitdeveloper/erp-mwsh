@@ -370,7 +370,7 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         expect(source.get(member.id)!.safety.toNumber()).toBe(5938);
     });
 
-    test("AC4e: positive outlet safety is ignored for a member FG and kept for a non-member FG", async () => {
+    test("AC4e: positive outlet safety is ignored for a member FG; a non-member FG gets it inside Forecast M1", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 250, safetyPercentage: 25 });
         await forecastFourMonths(fg.id, flat(23_750));
         const other = await createFg();
@@ -384,7 +384,10 @@ describe("loadRmPlanningSource: member stock, safety, and coverage (A1)", () => 
         expect(source.get(member.id)!.safety.toNumber()).toBe(5938);
         expect(source.get(anchor.id)!.safety.toNumber()).toBe(plain.get(anchor.id)!.safety.toNumber());
         expect(plain.get(anchor.id)!.outletSafety.toNumber()).toBe(0);
-        expect(source.get(anchor.id)!.outletSafety.toNumber()).toBe(700);
+        // No separate outlet line any more: the 700 pcs of the non-member FG are in its Forecast M1 (10 → 710).
+        expect(source.get(anchor.id)!.outletSafety.toNumber()).toBe(0);
+        expect(source.get(member.id)!.monthly.map((value) => value.toNumber())).toEqual(plain.get(member.id)!.monthly.map((value) => value.toNumber()));
+        expect(source.get(anchor.id)!.monthly[0]!.sub(plain.get(anchor.id)!.monthly[0]!).toNumber()).toBe(700);
     });
 
     test("AC4c: member stock is the paired FG stock only, counted once; anchor stock excludes the FG stock", async () => {

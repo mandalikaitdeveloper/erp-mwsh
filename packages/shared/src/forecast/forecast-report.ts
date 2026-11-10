@@ -4,7 +4,7 @@ import type { ResponseForecastDTO } from "./forecast.schema.js";
 export const FORECAST_REPORT_COLUMN_IDS = [
     "fg_code", "fg_name", "fg_size", "fg_category", "distribution_percentage", "reference_distribution_percentage",
     "safety_percentage", "sales-history", "forecast-values", "add_ss_ratio",
-    "total_forecast", "safety_stock", "safety_stock_outlet", "total_demand", "current_stock", "need_produce", "mape",
+    "total_forecast", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand", "current_stock", "need_produce", "mape",
 ] as const;
 export type ForecastReportColumnId = typeof FORECAST_REPORT_COLUMN_IDS[number];
 export const isForecastReportColumnId = (id: string): id is ForecastReportColumnId =>
@@ -23,14 +23,13 @@ const periods = (values: Period[]): Period[] => [...new Map(values.map((p) => [`
 const matches = (a: Period, b: Period): boolean => a.month === b.month && a.year === b.year;
 const label = (p: Period): string => `${MONTHS[p.month - 1]} ${p.year}`;
 
-/** `total (FC a + Toko b)`; raw numbers so CSV stays locale-free. */
-export const formatSafetyStockBreakdown = (item: Pick<ResponseForecastDTO, "safety_stock" | "safety_stock_outlet">): string =>
-    `${item.safety_stock + item.safety_stock_outlet} (FC ${item.safety_stock} + Toko ${item.safety_stock_outlet})`;
+/** Report column ids that follow `safety_stock`, so a report shows what Forecast M1 already holds. */
+export const withSafetyAdditionColumns = (ids: readonly string[]): string[] =>
+    ids.flatMap((id) => id === "safety_stock" ? [id, "safety_stock_outlet", "safety_stock_warehouse"] : id === "safety_stock_outlet" || id === "safety_stock_warehouse" ? [] : [id]);
 
 /** Forecast report only; not an import template. Selection order is preserved. */
-export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: readonly ForecastReportColumnId[], forecastPeriods?: Period[], mode: typeof FORECAST_EXPORT_MODE[number] = "DISPLAY", target: "PRINT" | "CSV" = "PRINT"): ForecastReportColumn[] {
+export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: readonly ForecastReportColumnId[], forecastPeriods?: Period[], mode: typeof FORECAST_EXPORT_MODE[number] = "DISPLAY", _target: "PRINT" | "CSV" = "PRINT"): ForecastReportColumn[] {
     const pure = mode === "PURE";
-    const csv = target === "CSV";
     const grossTotal = (item: ResponseForecastDTO): number => item.monthly_data.reduce((sum, entry) => sum + (entry.gross_forecast ?? entry.base_forecast), 0);
     const history = periods(items.flatMap((item) => item.sales_history));
     const forecast = forecastPeriods ?? periods(items.flatMap((item) => item.monthly_data));
@@ -47,9 +46,11 @@ export function buildForecastReportColumns(items: ResponseForecastDTO[], ids: re
             { label: "% SAFETY MANUAL", tone: "safety-percentage", value: (item) => item.add_ss_ratio },
         ],
         total_forecast: [{ label: "TOTAL FORECAST", tone: "total-forecast", value: (item) => pure ? grossTotal(item) : item.total_forecast }],
-        // One column: print shows the auditable breakdown, CSV the plain total quantity.
-        safety_stock: [{ label: "TOTAL SAFETY STOCK", tone: "safety", value: (item) => csv ? item.safety_stock + item.safety_stock_outlet : formatSafetyStockBreakdown(item) }],
-        safety_stock_outlet: [],
+        // FC Safety only. Safety Stock Toko and Gudang are inside Forecast M1 and Total Forecast, so they
+        // get their own columns and never add to this one.
+        safety_stock: [{ label: "SAFETY STOCK FC", tone: "safety", value: (item) => item.safety_stock }],
+        safety_stock_outlet: [{ label: "SS TOKO (DI M1)", tone: "safety", value: (item) => item.safety_stock_outlet }],
+        safety_stock_warehouse: [{ label: "SS GUDANG (DI M1)", tone: "safety", value: (item) => item.safety_stock_warehouse }],
         total_demand: [{ label: "JML FC", tone: "demand", value: (item) => pure ? grossTotal(item) + item.safety_stock : item.total_demand }],
         current_stock: [{ label: "STOK FISIK", tone: "stock", value: (item) => item.current_stock }],
         need_produce: [{ label: "NEED PRODUCE", tone: "need", value: (item) => item.need_produce }],

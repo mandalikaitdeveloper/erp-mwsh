@@ -35,6 +35,15 @@ export const safetyStockQty = (
     factor: number,
 ): number => zValue * mae * factor;
 
+/** Safety Stock Gudang: ROUND(Sales M−1 × percentage ÷ 100), in whole FG units. 0% is off. */
+export const warehouseSafetyStock = (
+    salesPreviousMonth: number,
+    percentage: number,
+): number =>
+    percentage > 0 && salesPreviousMonth > 0
+        ? Math.round((salesPreviousMonth * percentage) / 100)
+        : 0;
+
 export const safetyStockRatio = (
     ssQty: number,
     firstForecast: number,

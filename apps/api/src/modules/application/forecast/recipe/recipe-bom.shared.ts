@@ -2,6 +2,8 @@ import type { ForecastReadDb } from "../internal/forecast.db.shared.js";
 import {
   buildForecastResponse,
   buildSalesHistoryMap,
+  NO_SAFETY_ADDITION,
+  resolveSafetyAddition,
   type ForecastRow,
 } from "../internal/forecast.mapper.utils.js";
 import { shiftMonth } from "../internal/forecast.period.utils.js";
@@ -21,6 +23,30 @@ export type BomPeriod = { start_month: number; start_year: number; horizon: numb
 export type BomFgProjectionEntry = {
   size: number | null;
   projection: BomFgProjection;
+  /** Source and window of `projection.safety_stock` on this read; the screens build their help text from it. */
+  safety: Pick<BomSafetyMode, "source" | "windowMonths">;
+};
+
+/** Source of the BOM safety line, chosen by `forecast_settings.fg_forecast_active`. */
+export type BomSafetyMode = {
+  /** FORECAST: FC Safety of Forecast FG. AVG_SALES: mean issuance of `windowMonths` × FG safety percentage. */
+  source: "FORECAST" | "AVG_SALES";
+  windowMonths: number;
+  warehousePercentage: number;
+};
+
+const DEFAULT_SAFETY_WINDOW_MONTHS = 4;
+
+export const loadBomSafetyMode = async (db: Pick<ForecastReadDb, "forecastSetting">): Promise<BomSafetyMode> => {
+  const setting = await db.forecastSetting.findUnique({
+    where: { id: 1 },
+    select: { fg_forecast_active: true, safety_window_months: true, warehouse_safety_stock_percentage: true },
+  });
+  return {
+    source: (setting?.fg_forecast_active ?? true) ? "FORECAST" : "AVG_SALES",
+    windowMonths: setting?.safety_window_months ?? DEFAULT_SAFETY_WINDOW_MONTHS,
+    warehousePercentage: setting?.warehouse_safety_stock_percentage ?? 0,
+  };
 };
 
 // BOM and RM planning count the same FG statuses as Forecast FG. NEW_LAUNCHING stays out until Prodev.
@@ -39,8 +65,11 @@ export const loadBomProjection = async (
 
   const months: ForecastPeriod[] = Array.from({ length: period.horizon }, (_, index) =>
     shiftMonth(period.start_year, period.start_month, index));
-  const historyPeriods: ForecastPeriod[] = Array.from({ length: HISTORY_MONTHS }, (_, index) =>
-    shiftMonth(period.start_year, period.start_month, index - HISTORY_MONTHS));
+  const mode = await loadBomSafetyMode(db);
+  // The response shows HISTORY_MONTHS; the AVG_SALES safety can need a longer issuance window.
+  const issuanceMonths = mode.source === "AVG_SALES" ? Math.max(HISTORY_MONTHS, mode.windowMonths) : HISTORY_MONTHS;
+  const historyPeriods: ForecastPeriod[] = Array.from({ length: issuanceMonths }, (_, index) =>
+    shiftMonth(period.start_year, period.start_month, index - issuanceMonths));
 
   const fgs = await db.finishGood.findMany({
     where: {
@@ -55,7 +84,7 @@ export const loadBomProjection = async (
   const eligibleIds = fgs.map((fg) => fg.id);
   const windowPeriods = months.map((month) => ({ year: month.year, month: month.month }));
 
-  const [forecasts, openingStockByFg, issuanceRows, outletSafety] = await Promise.all([
+  const [forecasts, openingStockByFg, issuanceRows, outletSafety, safetyRows] = await Promise.all([
     db.forecast.findMany({
       where: {
         fg_id: { in: eligibleIds },
@@ -72,7 +101,14 @@ export const loadBomProjection = async (
       },
     }),
     outletSafetyStock === undefined ? loadForecastOutletSafetyStock(db, period.start_year, period.start_month) : Promise.resolve(outletSafetyStock),
+    mode.source === "FORECAST"
+      ? db.fGSafetyStock.findMany({
+          where: { fg_id: { in: eligibleIds }, month: period.start_month, year: period.start_year },
+          select: { fg_id: true, safety_stock_quantity: true },
+        })
+      : Promise.resolve([]),
   ]);
+  const fcSafetyByFg = new Map(safetyRows.map((row) => [row.fg_id, Number(row.safety_stock_quantity)]));
 
   const forecastsByFg = new Map<string, ForecastRow[]>();
   for (const forecast of forecasts) {
@@ -84,14 +120,21 @@ export const loadBomProjection = async (
 
   const result = new Map<string, BomFgProjectionEntry>();
   for (const fg of fgs) {
-    const history = historyByFg.get(fg.id) ?? makeZeroSalesHistory(HISTORY_MONTHS);
+    const issuance = historyByFg.get(fg.id) ?? makeZeroSalesHistory(issuanceMonths);
+    const history = issuance.slice(-HISTORY_MONTHS);
+    const fgForecasts = forecastsByFg.get(fg.id) ?? [];
+    // Anchor group members (gross FG) get no Safety Stock Toko and Gudang in RM planning.
+    const safetyAddition = grossFgIds?.has(fg.id)
+      ? NO_SAFETY_ADDITION
+      : resolveSafetyAddition(fg.code, issuance.at(-1)?.actual_sales ?? 0, outletSafety, mode.warehousePercentage);
     const projected = buildForecastResponse(
       fg,
       months,
-      forecastsByFg.get(fg.id) ?? [],
+      fgForecasts,
       new Map(),
       history,
       openingStockByFg.get(fg.id) ?? 0,
+      safetyAddition,
     );
     const grossForecast = projected.monthly_data.map(month => month.gross_forecast ?? 0);
     // A stored forecast can be negative (legacy rows); clamp it like allocateStock does on the net path.
@@ -106,13 +149,19 @@ export const loadBomProjection = async (
       year: entry.year,
       amount: { available: true, value: entry.actual_sales },
     }));
-    const safetyStock: BomAmount = { available: true, value: calculateBomSafety(
-      history.map(entry => entry.actual_sales), Number(fg.forecast_param?.safety_percentage ?? 0), fg.is_others,
-    ) };
+    // A MODEL forecast already holds FC Safety inside Forecast M1 (the engine adds the safety ratio to
+    // the actionable month), so the safety line would count it twice. PERCENTAGE and Others keep it apart.
+    const m1Forecast = fgForecasts.find((row) => row.month === period.start_month && row.year === period.start_year);
+    const safetyInsideM1 = !fg.is_others && m1Forecast !== undefined && m1Forecast.model_used !== "PERCENTAGE";
+    const safetyValue = mode.source === "FORECAST"
+      ? (safetyInsideM1 ? 0 : fcSafetyByFg.get(fg.id) ?? 0)
+      : calculateBomSafety(issuance.map(entry => entry.actual_sales), Number(fg.forecast_param?.safety_percentage ?? 0), fg.is_others, mode.windowMonths);
+    const safetyStock: BomAmount = { available: true, value: safetyValue };
+    // Safety Stock Toko and Gudang are inside Forecast M1, so the projection carries no outlet line.
     result.set(fg.id, {
       size: fg.size?.size ?? null,
-      projection: { history: historyAmounts, forecast, safety_stock: safetyStock,
-        safety_stock_outlet: { available: true, value: outletSafety.get(fg.code) ?? 0 } },
+      projection: { history: historyAmounts, forecast, safety_stock: safetyStock },
+      safety: { source: mode.source, windowMonths: mode.windowMonths },
     });
   }
   return result;

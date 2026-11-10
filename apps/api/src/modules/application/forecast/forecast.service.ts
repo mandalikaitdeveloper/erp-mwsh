@@ -222,7 +222,7 @@ export const reportRows = async (request: import("@erp/shared/forecast/forecast.
         const periods = Array.from({ length: query.horizon ?? 4 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
         const settings = await tx.forecastSetting.findUnique({ where: { id: 1 } });
         const history_periods = Array.from({ length: settings?.sales_history_months ?? 3 }, (_, i) => { const date = new Date(Date.UTC(anchor.year, anchor.month - 1 - (settings?.sales_history_months ?? 3) + i, 1)); return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 }; });
-        const selection = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "total_demand", "current_stock", "need_produce"] as const;
+        const selection = request.columns ?? ["fg_code", "fg_name", "sales-history", "forecast-values", "total_forecast", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "total_demand", "current_stock", "need_produce"] as const;
         const requested = target === "CSV" ? withCsvFgIdentity(selection) : selection;
         const plan = requested.flatMap(key => {
             if (key === "sales-history" || key === "forecast-values") {

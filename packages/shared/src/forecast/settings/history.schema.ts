@@ -26,6 +26,8 @@ const settingsSnapshotSchema = z.object({
   fg_forecast_active: z.boolean(),
   // Optional: snapshots written before the Outlet service level existed.
   outlet_service_level: z.number().optional(),
+  // Optional: snapshots written before Safety Stock Gudang existed read as 0.
+  warehouse_safety_stock_percentage: z.number().optional(),
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
 });

@@ -3,7 +3,7 @@ import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js";
-import { loadBomProjection, BOM_ELIGIBLE_FG_STATUSES } from "../recipe-bom.shared.js";
+import { loadBomProjection, loadBomSafetyMode, BOM_ELIGIBLE_FG_STATUSES } from "../recipe-bom.shared.js";
 import {
     accumulateBomAllocation,
     bomDecimalToNumber,
@@ -73,6 +73,7 @@ export const detail = async (
             (identityByFg.get(a)?.code ?? "").localeCompare(identityByFg.get(b)?.code ?? ""));
 
         const projection = await loadBomProjection(tx, fgIds, query);
+        const safetyMode = await loadBomSafetyMode(tx);
 
         // Legacy detail uses the selected month only; booking is unavailable in this domain.
         // Only GOOD outside QC warehouses is operational stock (ST-08).
@@ -127,6 +128,8 @@ export const detail = async (
             affected_fg_count: totals.fgIds.size,
             allocations,
             totals: bomTotalsToWire(totals),
+            safety_source: safetyMode.source,
+            safety_window_months: safetyMode.windowMonths,
             commercial: {
                 supplier: preferred?.supplier.name ?? null,
                 category: rm.raw_mat_category?.name ?? null,

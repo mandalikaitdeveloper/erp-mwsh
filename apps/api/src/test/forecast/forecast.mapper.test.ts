@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { ResponseForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { buildForecastResponse } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
-import type { ForecastRow } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
+import { resolveSafetyAddition } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
+import type { ForecastRow, SafetyStockRow } from "../../modules/application/forecast/internal/forecast.mapper.utils.js";
+import { warehouseSafetyStock } from "../../lib/planning/forecast.formula.utils.js";
 import type { SelectedFG } from "../../modules/application/forecast/internal/forecast.types.shared.js";
 
 function product(edar: number, acuan: number | null, safety: number): SelectedFG {
@@ -177,12 +179,75 @@ test.each(["DRAFT", "ADJUSTED"] as const)("%s Percentage rows use current master
 });
 
 
-test("outlet reserve is a separate display value and does not change production", () => {
-    const fg = product(60, 50, 25);
-    const base = response(fg);
-    const actual = buildForecastResponse(fg, [{ month: 10, year: 2026 }], [], new Map(),
-        [{ month: 9, year: 2026, actual_sales: 0 }], 0, 6);
-    expect(actual.safety_stock_outlet).toBe(6);
-    expect(actual.total_demand).toBe(base.total_demand);
-    expect(actual.need_produce).toBe(base.need_produce);
+describe("Safety Stock Toko and Gudang inside Forecast M1 (fg-safety-stock BR1, BR4, BR5, BR7)", () => {
+    const months = [{ month: 11, year: 2026 }, { month: 12, year: 2026 }];
+    const history = [{ month: 10, year: 2026, actual_sales: 800 }];
+    // PERCENTAGE rows: gross = base_forecast; FC Safety stays outside M1.
+    const rows = (): ForecastRow[] => [
+        { ...forecastRow(11, 1000), model_used: "PERCENTAGE" },
+        { ...forecastRow(12, 900), model_used: "PERCENTAGE" },
+    ];
+    const fcSafety = (quantity: number): Map<string, SafetyStockRow> => new Map([["11|2026", {
+        id: 1, fg_id: "fg-parameter-columns", month: 11, year: 2026,
+        mean_absolute_error: new Prisma.Decimal(0), safety_stock_quantity: new Prisma.Decimal(quantity),
+        safety_stock_ratio: new Prisma.Decimal(0), z_value_used: new Prisma.Decimal(1.65), lead_time_used: null,
+        additional_ratio: new Prisma.Decimal(0), avg_forecast: null, total_forecast: null,
+        need_produce: new Prisma.Decimal(0),
+        created_at: new Date("2026-11-01T00:00:00.000Z"), updated_at: new Date("2026-11-01T00:00:00.000Z"),
+    }]]);
+    const addition = { outlet: 120, warehouse: 160, warehousePercentage: 20 };
+
+    test("Gudang = ROUND(Sales M−1 × p ÷ 100); 0% and no sales give 0", () => {
+        expect(warehouseSafetyStock(800, 20)).toBe(160);
+        expect(warehouseSafetyStock(805, 30)).toBe(242);
+        expect(warehouseSafetyStock(800, 0)).toBe(0);
+        expect(warehouseSafetyStock(0, 70)).toBe(0);
+        expect(resolveSafetyAddition("FG-PCT", 800, new Map([["FG-PCT", 120]]), 20)).toEqual(addition);
+        expect(resolveSafetyAddition(null, 800, new Map([["FG-PCT", 120]]), 20)).toEqual({ outlet: 0, warehouse: 160, warehousePercentage: 20 });
+    });
+
+    test("adds Toko and Gudang to gross M1 before the stock allocation; M2 and FC Safety do not change", () => {
+        const stored = rows();
+        const actual = buildForecastResponse(product(60, 50, 25), months, stored, fcSafety(150), history, 500, addition);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1280, 900]);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([280, 0]);
+        expect(actual.monthly_data.map((m) => m.final_forecast)).toEqual([780, 900]);
+        expect(actual.monthly_data.map((m) => m.base_forecast)).toEqual([1000, 900]);
+        expect(actual.need_produce).toBe(780);
+        expect(actual.total_forecast).toBe(1680);
+        expect(actual.safety_stock).toBe(150);
+        expect(actual.total_demand).toBe(1830);
+        expect(actual).toMatchObject({ safety_stock_outlet: 120, safety_stock_warehouse: 160, safety_stock_warehouse_percentage: 20 });
+        expect(ResponseForecastSchema.parse(actual)).toEqual(actual);
+        // The read never writes the addition back to the stored rows.
+        expect(stored.map((row) => [Number(row.base_forecast), Number(row.final_forecast)])).toEqual([[1000, 1000], [900, 900]]);
+    });
+
+    test("opening stock larger than M1 carries less stock to M2 than without the addition", () => {
+        const withAddition = buildForecastResponse(product(60, 50, 25), months, rows(), fcSafety(150), history, 2000, addition);
+        expect(withAddition.monthly_data.map((m) => m.final_forecast)).toEqual([0, 180]);
+        expect(withAddition.need_produce).toBe(0);
+        expect(withAddition.stock_surplus).toBe(720);
+        expect(withAddition.stock_covered_until).toEqual({ month: 11, year: 2026 });
+
+        const without = buildForecastResponse(product(60, 50, 25), months, rows(), fcSafety(150), history, 2000);
+        expect(without.monthly_data.map((m) => m.final_forecast)).toEqual([0, 0]);
+        expect(without.stock_surplus).toBe(1000);
+        expect(without.stock_covered_until).toEqual({ month: 12, year: 2026 });
+    });
+
+    test("without Toko and Gudang the response equals the response before this feature", () => {
+        const actual = buildForecastResponse(product(60, 50, 25), months, rows(), fcSafety(150), history, 500);
+        expect(actual.monthly_data.map((m) => m.gross_forecast)).toEqual([1000, 900]);
+        expect(actual.monthly_data.map((m) => m.safety_addition)).toEqual([0, 0]);
+        expect(actual.need_produce).toBe(500);
+        expect(actual).toMatchObject({ safety_stock_outlet: 0, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0 });
+    });
+
+    test("a negative stored gross M1 starts from 0 when the addition applies", () => {
+        const negative: ForecastRow[] = [{ ...forecastRow(11, 100), final_forecast: new Prisma.Decimal(-50) }];
+        const actual = buildForecastResponse(product(60, 50, 25), [months[0]!], negative, new Map(), history, 0, addition);
+        expect(actual.monthly_data[0]?.gross_forecast).toBe(280);
+        expect(actual.need_produce).toBe(280);
+    });
 });

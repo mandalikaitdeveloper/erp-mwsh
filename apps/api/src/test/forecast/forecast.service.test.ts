@@ -2726,7 +2726,7 @@ describe("forecast.service — anchor month boundary", () => {
         const result = await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
         expect(result.processed_record_count).toBe(1);
         expect(result.skipped_fg_count).toBe(0);
-        expect((await detail(fg.slug, 1, 2026, 1)).sales_history).toEqual([
+        expect((await detail(fg.slug, 1, 2026, 1)).sales_history.slice(-3)).toEqual([
             { month: 10, year: 2025, actual_sales: 110 },
             { month: 11, year: 2025, actual_sales: 111 },
             { month: 12, year: 2025, actual_sales: 200 },
@@ -2768,7 +2768,7 @@ describe("forecast.service — channel summation", () => {
         expect(result.processed_record_count).toBe(1);
         const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 4, year: 2026 } });
         expect(Number(row.base_forecast)).toBeGreaterThan(0);
-        expect((await detail(fg.slug, 4, 2026, 1)).sales_history).toEqual([
+        expect((await detail(fg.slug, 4, 2026, 1)).sales_history.slice(-3)).toEqual([
             { month: 1, year: 2026, actual_sales: 30 },
             { month: 2, year: 2026, actual_sales: 70 },
             { month: 3, year: 2026, actual_sales: 150 },
@@ -3239,7 +3239,8 @@ describe("forecast.service — sales_history period and value semantics", () => 
     beforeEach(cleanupSh);
     afterEach(cleanupSh);
 
-    test("detail() returns the exact three periods before the February 2026 forecast", async () => {
+    // The screen read returns 13 months (M−13 to M−1) for the display filter and MoM; the last three are checked here.
+    test("detail() ends the Sales History at the month before the February 2026 forecast", async () => {
         const fg = await seedSh("DET", [
             { month: 11, year: 2025, qty: 11 },
             { month: 12, year: 2025, qty: 12 },
@@ -3247,7 +3248,9 @@ describe("forecast.service — sales_history period and value semantics", () => 
         ]);
         await run({ fg_slug: fg.slug, start_month: 2, start_year: 2026, horizon: 4, model_used: "AUTO" }, ACTOR);
         const result = await detail(fg.slug, 2, 2026);
-        expect(result.sales_history).toEqual([
+        expect(result.sales_history).toHaveLength(13);
+        expect(result.sales_history[0]).toEqual({ month: 1, year: 2025, actual_sales: 0 });
+        expect(result.sales_history.slice(-3)).toEqual([
             { month: 11, year: 2025, actual_sales: 11 },
             { month: 12, year: 2025, actual_sales: 12 },
             { month: 1, year: 2026, actual_sales: 13 },
@@ -3282,8 +3285,8 @@ describe("forecast.service — sales_history period and value semantics", () => 
 
         expect(horizonOne.monthly_data).toHaveLength(1);
         expect(horizonFour.monthly_data).toHaveLength(4);
-        expect(horizonOne.sales_history).toEqual(expectedSalesHistory);
-        expect(horizonFour.sales_history).toEqual(expectedSalesHistory);
+        expect(horizonOne.sales_history.slice(-3)).toEqual(expectedSalesHistory);
+        expect(horizonFour.sales_history).toEqual(horizonOne.sales_history);
     });
 
     test("zero-fills only missing history months and preserves the present month", async () => {
@@ -3293,7 +3296,7 @@ describe("forecast.service — sales_history period and value semantics", () => 
             search: fg.code, start_month: 2, start_year: 2026,
             page: 1, take: 25, sortBy: "code", sortOrder: "asc",
         });
-        expect(result.items[0]?.sales_history).toEqual([
+        expect(result.items[0]?.sales_history.slice(-3)).toEqual([
             { month: 11, year: 2025, actual_sales: 0 },
             { month: 12, year: 2025, actual_sales: 0 },
             { month: 1, year: 2026, actual_sales: 100 },
@@ -3314,7 +3317,7 @@ describe("forecast.service — sales_history period and value semantics", () => 
         });
 
         expect(listResult.items).toHaveLength(1);
-        expect(detailResult.sales_history).toEqual([
+        expect(detailResult.sales_history.slice(-3)).toEqual([
             { month: 11, year: 2025, actual_sales: 21 },
             { month: 12, year: 2025, actual_sales: 0 },
             { month: 1, year: 2026, actual_sales: 23 },
@@ -3322,7 +3325,7 @@ describe("forecast.service — sales_history period and value semantics", () => 
         expect(listResult.items[0]?.sales_history).toEqual(detailResult.sales_history);
     });
 
-    test("detail() honors the configured sales_history_months window", async () => {
+    test("the screen read ignores sales_history_months; the report read keeps the configured window", async () => {
         await prisma.forecastSetting.upsert({
             where: { id: 1 },
             create: { id: 1, sales_history_months: 2, updated_by: null },
@@ -3336,7 +3339,14 @@ describe("forecast.service — sales_history period and value semantics", () => 
             ]);
             await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
             const result = await detail(fg.slug, 1, 2026);
-            expect(result.sales_history).toEqual([
+            expect(result.sales_history).toHaveLength(13);
+            expect(result.sales_history.slice(-3)).toEqual([
+                { month: 10, year: 2025, actual_sales: 10 },
+                { month: 11, year: 2025, actual_sales: 11 },
+                { month: 12, year: 2025, actual_sales: 12 },
+            ]);
+            const report = await getForecast(prisma, { search: fg.code, start_month: 1, start_year: 2026, horizon: 1 }, undefined, { maxRows: 50_000 });
+            expect(report.items[0]?.sales_history).toEqual([
                 { month: 11, year: 2025, actual_sales: 11 },
                 { month: 12, year: 2025, actual_sales: 12 },
             ]);
