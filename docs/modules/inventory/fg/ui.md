@@ -17,21 +17,27 @@ Paginasi @muted
 
 Show **Ubah Status** beside the existing actions when the user can edit and has selected FG outside Trash.
 
-Keep pagination and selection behavior from the FG list. When the count exceeds the limit, disable **Ubah Status** and show **Maksimal 500 produk per perubahan**.
+Keep pagination and selection behavior from the FG list. Status uses all checked rows. The Others buttons act on checked rows on the current page. When the count exceeds the limit, disable **Ubah Status** and show **Maksimal 500 produk per perubahan**.
 
 ## Bulk status dialog
 
 ```wireframe
 Ubah Status Produk
-25 produk terpilih
+25 produk terpilih | Termasuk pilihan dari halaman lain
 Status baru | Pilih status
 Batal @muted | Ubah Status @primary
 ```
 
 Show the number of selected FG and the same five status labels as the row action. Require a status choice before confirmation.
 
+Use one typed label map in `apps/web/src/features/inventory/fg/fg.labels.ts` for the row action, dialog, and notification.
+
 Send the selection shown in the dialog when the user confirms. Close the dialog if the selection or access context changes before confirmation.
 
 Disable submission while the request runs. On success, close the dialog and show the changed count. Clear the submitted selection if it is still current.
 
-On error, show the failure reason and preserve the selection.
+On error, show the failure reason and preserve the selection. For a blocked batch, list the affected FG with each reason.
+
+Show the product code when available. Use the requested slug when the product code is unavailable.
+
+Offer **Keluarkan dari pilihan** to remove the blocking FG from the checked selection and close the dialog. Require confirmation again before a write.
