@@ -508,6 +508,8 @@ model ForecastSetting {
   outlet_service_level  Decimal            @default(80) @db.Decimal(5, 2)
   // Safety Stock Gudang = Sales M-1 x this percentage. 0 = off. CHECK: 0, 10, ..., 70 (migration).
   warehouse_safety_stock_percentage Int    @default(0) @db.SmallInt
+  // Shared horizon of the Forecast FG page: every viewer sees the same months. CHECK: 1..12 (migration).
+  fg_horizon_months     Int                @default(4) @db.SmallInt
   auto_selection_metric ForecastAutoMetric @default(MAE)
   auto_mape_threshold   Decimal?           @db.Decimal(7, 2)
   use_size_calc_default Boolean            @default(false)
