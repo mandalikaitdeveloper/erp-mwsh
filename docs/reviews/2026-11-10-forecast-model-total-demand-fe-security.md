@@ -1,7 +1,7 @@
 # Frontend security evidence — Forecast FG Total Demand help text for MODEL (issue #230), track fe
 
 Skill: frontend-security-review
-Scope: apps/web (`git diff main..HEAD` on `bugfix/forecast-model-total-demand`): `apps/web/src/features/forecast/components/columns.tsx` (the Total Demand help text per method).
+Scope: apps/web (`git diff main..HEAD` on `bugfix/forecast-model-total-demand`): `apps/web/src/features/forecast/components/columns.tsx` (one Total Demand help text that states the formula of each method).
 Findings: none
 Remediation: not needed
 Re-review: 2026-11-10 on the same diff: static Indonesian help text in an existing `FormulaHint`; the cell still shows the API value.
