@@ -102,11 +102,10 @@ describe("ResponseRecipeMaterialSchema", () => {
 });
 
 
-test("material totals preserve converted Outlet SS and Total SS", () => {
+test("material totals hold one Safety Stock; the removed Outlet and Total fields are gone", () => {
   const row = { ...base, commercial_access: false, totals: { ...totals,
     safety_stock_outlet: { value: 3, complete: true }, total_safety_stock: { value: 5, complete: true } } };
   const parsed = ResponseRecipeMaterialSchema.parse(row);
-  expect(parsed.totals.safety_stock_outlet?.value).toBe(3);
-  expect(parsed.totals.total_safety_stock?.value).toBe(5);
-  expect(ResponseRecipeMaterialSchema.safeParse({ ...row, totals: { ...row.totals, total_safety_stock: { value: "5", complete: true } } }).success).toBe(false);
+  expect(parsed.totals).not.toHaveProperty("safety_stock_outlet");
+  expect(parsed.totals).not.toHaveProperty("total_safety_stock");
 });

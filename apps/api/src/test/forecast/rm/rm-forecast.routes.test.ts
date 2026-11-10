@@ -1141,3 +1141,20 @@ describe("planning overlay routes", () => {
         expect(res.status).toBe(400);
     });
 });
+
+describe("removed Safety Stock Outlet and Total report keys (issue #229)", () => {
+    test.each(["safety_stock_outlet", "total_safety_stock"])("POST /rm/report/csv answers 422 for the removed column %s", async (column) => {
+        const res = await app.request("/api/app/forecast/rm/report/csv", {
+            method: "POST",
+            headers: { ...auth(readToken), "Content-Type": "application/json" },
+            body: JSON.stringify({ scope: "ALL", query: { start_month: 10, start_year: 2026 }, columns: ["rm_code", column] }),
+        });
+        expect(res.status).toBe(422);
+    });
+
+    test("GET /rm/export answers 400 for a removed column and 200 for safety_stock", async () => {
+        const base = "/api/app/forecast/rm/export?start_month=10&start_year=2026&export_mode=table&export_columns=rm_code,";
+        expect((await app.request(`${base}total_safety_stock`, { headers: auth(readToken) })).status).toBe(400);
+        expect((await app.request(`${base}safety_stock`, { headers: auth(readToken) })).status).toBe(200);
+    });
+});

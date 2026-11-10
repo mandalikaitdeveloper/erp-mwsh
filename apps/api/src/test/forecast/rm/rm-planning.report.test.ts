@@ -119,8 +119,8 @@ describe("buildRmPlanningTableCsv", () => {
         const rows = await getRmPlanningReport(prisma, { search: RM_PREFIX, start_month: 10, start_year: 2026 });
         const source = rows[0]!;
         const row = { ...source, current_stock: 100, open_po_quantity: 20, available_stock: 90,
-            effective_safety_stock: 37, total_safety_stock: 37, safety_stock_outlet: 7, recipe_safety_stock_avg: 5,
-            ...(source.planning ? { planning: { ...source.planning, safety_stock: 30, safety_stock_outlet: 7, total_safety_stock: 37 } } : {}),
+            effective_safety_stock: 37, recipe_safety_stock_avg: 5,
+            ...(source.planning ? { planning: { ...source.planning, safety_stock: 30 } } : {}),
         };
         const csv = buildRmPlanningTableCsv([row], ["current_stock_open_po", "recipe_safety_stock_avg"]).toString("utf8");
         expect(csv.split("\r\n")[1]).toBe("90,30");

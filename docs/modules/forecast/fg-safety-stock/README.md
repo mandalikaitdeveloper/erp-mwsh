@@ -115,7 +115,7 @@ Test paths start at `apps/api/src/test/forecast/` (API) and `apps/web/src/test/f
 
 | Rule | Decision | Reason |
 |---|---|---|
-| H06 | Additive FG and settings fields. The RM, Recipe BOM, and materials fields `safety_stock_outlet` and `total_safety_stock` stay as deprecated values (0 and the same as `safety_stock`); see [api.md](api.md) | Smaller change; issue #229 removes them |
+| H06 | Additive FG and settings fields. The RM, planning, Recipe BOM, and materials fields `safety_stock_outlet` and `total_safety_stock`, and their report keys, are removed with every consumer in one branch; see [api.md](api.md) | They held 0 and a copy of `safety_stock` since PR #227 (issue #229) |
 | D01, D13 | Two additive migrations with named CHECKs; no backfill | Data-preserving |
 | D09, D10 | The Need Produce sort loads candidates in batches of 1,000, with a 50,000 bound | Toko comes from a file, not SQL |
 | S01 | A new key `forecast:horizon-settings` with its own endpoint | The horizon manager needs no `forecast:settings` |
@@ -137,8 +137,7 @@ Issue #231 question 1 is BR16 (PR #236).
 
 ## Open questions
 
-- Issue #229: remove the deprecated contract fields and report keys. — owner: team.
-- Issue #232: see Forecast Others in the browser with Others FG data. — owner: team.
+- A Safety Stock Toko value above 0 on Forecast Others was not seen in a browser: no Outlet Sales file in the checked data (issue #232, UIT U-15). — owner: team.
 - ASSUMPTION: the migration grants `forecast:horizon-settings` to roles with `forecast:adjust`. — owner: user.
 - ASSUMPTION: a MODEL FG keeps its FC Safety formula; MODEL does not use Window Safety Stock. — owner: user.
 

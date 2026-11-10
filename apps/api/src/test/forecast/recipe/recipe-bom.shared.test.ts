@@ -195,7 +195,7 @@ describe("loadBomProjection", () => {
     expect(projection.get(withSafety.id)?.projection.safety_stock).toEqual({ available: true, value: 150 });
     expect(projection.get(withSafety.id)?.safety).toEqual({ source: "FORECAST", windowMonths: 4 });
     expect(projection.get(missingFg.id)?.projection.safety_stock).toEqual({ available: true, value: 0 });
-    expect(projection.get(withSafety.id)?.projection.safety_stock_outlet).toBeUndefined();
+    expect(projection.get(withSafety.id)?.projection).not.toHaveProperty("safety_stock_outlet");
 
     // A stored fraction shows as whole FG units, like the Safety Stock FC cell of Forecast FG.
     await prisma.fGSafetyStock.update({ where: { fg_id_month_year: { fg_id: withSafety.id, month: 10, year: 2026 } }, data: { safety_stock_quantity: 41.67 } });

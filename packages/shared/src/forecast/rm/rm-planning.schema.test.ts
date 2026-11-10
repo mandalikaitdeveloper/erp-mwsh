@@ -203,7 +203,8 @@ describe("RM planning response contract", () => {
 });
 
 
-test("planning reports accept separate Outlet SS and Total SS columns", () => {
-  expect(RmPlanningColumnSchema.safeParse("safety_stock_outlet").success).toBe(true);
-  expect(RmPlanningColumnSchema.safeParse("total_safety_stock").success).toBe(true);
+test("planning reports hold one Safety Stock column; the removed Outlet SS and Total SS keys are rejected", () => {
+  expect(RmPlanningColumnSchema.safeParse("safety_stock").success).toBe(true);
+  expect(RmPlanningColumnSchema.safeParse("safety_stock_outlet").success).toBe(false);
+  expect(RmPlanningColumnSchema.safeParse("total_safety_stock").success).toBe(false);
 });

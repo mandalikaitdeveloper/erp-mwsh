@@ -342,8 +342,8 @@ test("Master RM keeps purchasing and planning columns in grouped recommendations
 });
 
 test("regular RM displays one Safety Stock; the outlet and total columns are gone", () => {
-    const planning = { source: "RM_ENGINE" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 20, safety_stock_outlet: 7, total_safety_stock: 27, total_need: 0, total_need_two_months: 0, recommendation_quantity: 0 };
-    render(<QueryClientProvider client={new QueryClient()}><TestTable rowOverrides={{ planning, safety_stock: 3, safety_stock_outlet: 8, total_safety_stock: 11 }} /></QueryClientProvider>);
+    const planning = { source: "RM_ENGINE" as const, group: null, supplier_priority_valid: true, work_order_id: null, hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 20, total_need: 0, total_need_two_months: 0, recommendation_quantity: 0 };
+    render(<QueryClientProvider client={new QueryClient()}><TestTable rowOverrides={{ planning, safety_stock: 3 }} /></QueryClientProvider>);
     expect(screen.getByText("20")).toBeTruthy();
     for (const value of ["7", "27", "8", "11"]) expect(screen.queryByText(value)).toBeNull();
     expect(screen.queryByText("SS Outlet")).toBeNull();

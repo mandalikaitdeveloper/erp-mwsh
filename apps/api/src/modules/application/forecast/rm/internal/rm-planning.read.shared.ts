@@ -62,7 +62,6 @@ export type ApplyRmPlanningContext = {
     readMonths: PlanningPeriod[];
     sourceMonthly: number[];
     sourceSafety: number;
-    sourceOutletSafety?: number;
     overrides: Map<string, number>;
     locked: Set<string>;
     workOrder: RmPlanningWorkOrderInfo | null;
@@ -160,13 +159,10 @@ export const applyRmPlanning = (
         new Prisma.Decimal(stock).add(openPo).add(inQc),
     );
     const covering = new Prisma.Decimal(openPo).add(inQc).add(prodev.adjustment).toNumber();
-    const outletSafety = ctx.sourceOutletSafety ?? 0;
-    const totalSafetyDecimal = new Prisma.Decimal(ctx.sourceSafety).add(outletSafety);
-    // BR12: an RM of a valid group answers 400 when any safety field of the response is above the BOM
-    // magnitude. The combined safety can overflow while each part fits. An RM outside a group is unchanged.
-    if (ctx.anchor) [new Prisma.Decimal(ctx.sourceSafety), new Prisma.Decimal(outletSafety), totalSafetyDecimal]
-        .forEach((value) => bomDecimalToNumber(value));
-    const totalSafety = totalSafetyDecimal.toNumber();
+    // BR12: an RM of a valid group answers 400 when the safety of the response is above the BOM
+    // magnitude. An RM outside a group is unchanged.
+    if (ctx.anchor) bomDecimalToNumber(new Prisma.Decimal(ctx.sourceSafety));
+    const totalSafety = ctx.sourceSafety;
     const calc = ctx.anchor
         ? calculateGroupPlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering, ctx.anchor.monthlyExact)
         : calculatePlanning(ctx.sourceMonthly, overrideArray, effectiveHorizon, totalSafety, stock, covering);
@@ -188,8 +184,6 @@ export const applyRmPlanning = (
             locked: ctx.locked.has(planningKey(ctx.rm.id, month.year, month.month)),
         })),
         safety_stock: ctx.sourceSafety,
-        safety_stock_outlet: outletSafety,
-        total_safety_stock: totalSafety,
         total_need: calc.totalNeed,
         total_need_two_months: calc.twoMonths,
         recommendation_quantity: calc.recommendation,
@@ -197,8 +191,6 @@ export const applyRmPlanning = (
     };
 
     response.total_need = calc.totalNeed;
-    response.safety_stock_outlet = outletSafety;
-    response.total_safety_stock = totalSafety;
     response.effective_safety_stock = totalSafety;
     response.net_stock = stock - totalSafety;
     response.available_stock = new Prisma.Decimal(response.net_stock).add(openPo).add(prodev.adjustment).toNumber();

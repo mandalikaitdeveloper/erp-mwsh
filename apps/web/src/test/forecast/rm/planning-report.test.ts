@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRmPlanningReportQuery, renderRmPlanningReport, renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
+import { buildRmPlanningReportQuery, renderRmPlanningReport, renderRmPlanningTableReport, visibleRmPlanningColumns } from "@/features/forecast/rm/planning-report";
 import type { ResponseForecastRmDTO, ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 describe("RM planning report", () => {
  it("includes item correction in recommendation print and table report query", () => {
@@ -64,13 +64,21 @@ describe("RM planning report", () => {
    expect(html).toContain("Dibuat Oleh:"); expect(html).toContain("Diketahui Oleh:"); expect(html).toContain("Disetujui Oleh:");
   }
  });
- it("prints base outlet and total Safety Stock from the active planning source", () => {
-  const row = { rm_name: "Oil", safety_stock: 2, safety_stock_outlet: 3, total_safety_stock: 5, effective_safety_stock: 17,
-   planning: { safety_stock: 10, safety_stock_outlet: 7, total_safety_stock: 17 }, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
+ it("prints one Safety Stock from the active planning source and drops the removed column ids", () => {
+  const row = { rm_name: "Oil", safety_stock: 2, effective_safety_stock: 17,
+   planning: { safety_stock: 10 }, sales_history: [], open_po_monthly: [] } as unknown as ResponseForecastRmDTO;
+  // An old stored column preference can still hold the removed ids (issue #229).
   const ids = ["recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock"];
   const html = renderRmPlanningReport([row], { group: "FFO" }, ids);
-  for (const value of [10, 7, 17]) expect(html).toContain(`>${value}</td>`);
-  expect(html).toContain("SS Outlet</th>"); expect(html).toContain("Total Safety Stock</th>");
+  expect(html).toContain(">10</td>");
+  expect(html).not.toContain("SS Outlet"); expect(html).not.toContain("Total Safety Stock");
+  // Without planning, the effective Safety Stock prints, like the API report.
+  const engine = { ...row, planning: undefined } as unknown as ResponseForecastRmDTO;
+  expect(renderRmPlanningReport([engine], { group: "FFO" }, ids)).toContain(">17</td>");
+ });
+ it("drops the removed Safety Stock column ids before the export request", () => {
+  expect(visibleRmPlanningColumns(["rm_name", "safety_stock", "safety_stock_outlet", "total_safety_stock"])).toEqual(["rm_name", "safety_stock"]);
+  expect(buildRmPlanningReportQuery({ group: "FFO" }, ["rm_name", "safety_stock_outlet", "total_safety_stock", "safety_stock"], []).export_columns).toBe("rm_name,safety_stock");
  });
  it("keeps filters and ordered visible columns while removing pagination and stale selection", () => {
   expect(buildRmPlanningReportQuery({ page: 2, take: 25, group: "FP_LOCAL", visibility: "HIDDEN", start_month: 12, start_year: 2026, horizon: 4, po_months: 2, search: "oil", sortBy: "code", sortOrder: "desc", selected_rm_slugs: "stale" }, ["select", "rm_name", "actions", "source", "total_need_two_months", "rm_name"], [])).toEqual({ group: "FP_LOCAL", visibility: "HIDDEN", start_month: 12, start_year: 2026, horizon: 4, po_months: 2, search: "oil", sortBy: "code", sortOrder: "desc", export_mode: "table", export_columns: "rm_name,source,total_need_two_months" });
@@ -136,7 +144,7 @@ describe("RM planning report", () => {
  });
 
  it("keeps wide recommendation prints in one continuous Legacy table", () => {
-  const keys = ["rm_name", "net_stock", "current_stock", "moq", "recipe_safety_stock_avg", "safety_stock_outlet", "total_safety_stock", "current_stock_open_po", "sales-history:2026:1", "sales-history:2026:2", "sales-history:2026:3", "lead_time", "forecast-values:2026:1", "forecast-values:2026:2", "forecast-values:2026:3", "total_need", "recommendation", "open_po_monthly:2026:1", "total_po", "workorder"] as const;
+  const keys = ["rm_name", "net_stock", "current_stock", "moq", "recipe_safety_stock_avg", "current_stock_open_po", "sales-history:2026:1", "sales-history:2026:2", "sales-history:2026:3", "lead_time", "forecast-values:2026:1", "forecast-values:2026:2", "forecast-values:2026:3", "total_need", "recommendation", "open_po_monthly:2026:1", "total_po", "workorder"] as const;
   const input: ResponseForecastRmReportDTO = {
    title: "Rekomendasi FFO",
    columns: keys.map(key => ({ key, label: key === "rm_name" ? "Material / Kode" : key === "current_stock" ? "Stok" : key.toUpperCase() })),

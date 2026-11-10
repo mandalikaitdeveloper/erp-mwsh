@@ -203,7 +203,7 @@ describe.each(BOTH_MODES)("TESTER tab in $label mode", ({ active }) => {
 
         for (const row of [rows.get(member.slug)!, detail]) {
             expect(row.current_stock).toBe(14_373);
-            expect(row.planning!.safety_stock_outlet).toBe(0);
+            expect(row.planning!).not.toHaveProperty("safety_stock_outlet");
             expect(row.planning!.safety_stock).toBe(5938);
             expect(row.planning!.recommendation_quantity).toBe(86_565);
             // 14,373 / mean need 23,750

@@ -21,14 +21,14 @@ One endpoint is new. The others exist and change their values or fields.
 | GET | `/api/app/forecast/rm`, `/api/app/forecast/rm/:rm_slug` | `FG_BOM` need includes Toko and Gudang through M1; safety per BR8a or BR8b; 13 Sales History months | `forecast:rm:read` | 200 | 400 (list query), 401, 403, 404, 422 (detail) | implemented |
 | GET, POST | `/api/app/forecast/rm/export`, `/rm/report/print`, `/rm/report/csv` | One default Safety Stock column; Sales History months per BR16 | `forecast:rm:read` | 200 | 400, 401, 403, 409; POST also 413, 422 | implemented |
 | GET | `/api/app/forecast/recipe` (with a period), `/recipe/materials/:rm_slug` | BOM forecast follows M1; safety per BR8a or BR8b; the BOM calculation and the materials response name the safety source | `forecast:recipe:read` | 200 | 401, 403, 404, 422 | implemented |
-| POST | `/api/app/forecast/recipe/report/print`, `/recipe/report/csv` | `bom-safety-stock` follows BR8a or BR8b; `bom-safety-stock-outlet` is 0 and `bom-total-safety-stock` equals it. The web requests one Safety Stock column | `forecast:recipe:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
+| POST | `/api/app/forecast/recipe/report/print`, `/recipe/report/csv` | `bom-safety-stock` follows BR8a or BR8b. It is the only safety column; a request that names `bom-safety-stock-outlet` or `bom-total-safety-stock` gets 422 | `forecast:recipe:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
 | GET | `/api/app/forecast/recipe/export/csv`, `/recipe/export/print` | No change: these exports hold recipe lines and no safety column | `forecast:recipe:read` | 200 | 401, 403, 422 | implemented |
 
 ## Error cases
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 422 | `VALIDATION_ERROR` | A percentage outside 0, 10–70; a horizon outside 1–12; an extra field in the horizon body; `sales_history_view` outside 1–12; any other query, param, or report body that fails its schema. Exception: the RM list and the RM export query return 400 | implemented |
+| 422 | `VALIDATION_ERROR` | A removed report column key (see Contract changes); a percentage outside 0, 10–70; a horizon outside 1–12; an extra field in the horizon body; `sales_history_view` outside 1–12; any other query, param, or report body that fails its schema. Exception: the RM list and the RM export query return 400 | implemented |
 | 413 | `PAYLOAD_TOO_LARGE` | A report body (`POST …/report/print`, `…/report/csv`) above 16 MiB | implemented |
 | 403 | `FORBIDDEN` | The horizon PUT without `forecast:horizon-settings`, also with `forecast:settings` alone | implemented |
 | 400 | `VALIDATION_ERROR` | A query of `GET /api/app/forecast/rm` or `/rm/export` that fails its schema (`validate(..., 400)` in `rm-forecast.route.ts`) | implemented |
@@ -49,7 +49,8 @@ invalid.
 | 2026-11-10 | `sales_history` maximum 12 → 13 on the FG and the RM response | no, wider | none |
 | 2026-11-10 | FG and RM query and report query: optional `sales_history_view` (1–12) | no | none |
 | 2026-11-10 | Recipe BOM and materials responses: optional `safety_source` (`FORECAST` or `AVG_SALES`) and `safety_window_months` | no | none |
-| 2026-11-10 | RM, planning, Recipe BOM, and materials: `safety_stock` follows BR8a or BR8b. `safety_stock_outlet` is always 0 and `total_safety_stock` equals `safety_stock`; both are deprecated and stay optional | value meaning | none; removal: issue #229 |
+| 2026-11-10 | RM, planning, Recipe BOM, and materials: `safety_stock` follows BR8a or BR8b | value meaning | none |
+| 2026-11-10 | Removed from the RM, planning, Recipe BOM, and materials responses: `safety_stock_outlet` and `total_safety_stock`. Removed report keys: `safety_stock_outlet`, `total_safety_stock` (RM), `bom-safety-stock-outlet`, `bom-total-safety-stock` (Recipe). A request that names one gets 422 (report POST) or 400 (RM export query). The web drops an old id before the request. The FG field `safety_stock_outlet` (Safety Stock Toko) stays | yes, for an explicit old key (issue #229) | `docs/plans/2026-11-10-forecast-remove-deprecated-safety-fields.md` |
 | 2026-11-10 | New permission key `forecast:horizon-settings` in `packages/shared/src/rbac/` | no | none |
 
 ## Report columns
@@ -66,6 +67,5 @@ FG report (`packages/shared/src/forecast/forecast-report.ts`), Forecast FG and O
 
 The web adds the Toko and Gudang columns after Safety Stock FC (`withSafetyAdditionColumns`).
 
-RM, Recommendation, Recipe BOM, and materials reports: one `safety_stock` column in every default
-list. The keys `safety_stock_outlet`, `total_safety_stock`, `bom-safety-stock-outlet`, and
-`bom-total-safety-stock` stay valid for an explicit request and hold the deprecated values.
+RM, Recommendation, Recipe BOM, and materials reports: one Safety Stock column (`safety_stock`,
+`bom-safety-stock`). No outlet key and no total key exists for these reports.

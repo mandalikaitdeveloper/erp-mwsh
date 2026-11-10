@@ -8,8 +8,7 @@ import * as service from "./recipe.service";
 export function buildRecipeReportRequest(params: QueryFGRecipeDTO, scope: "ALL" | "SELECTED", selectedIds: readonly string[]): RequestFGRecipeTableReportDTO {
     const { page: _page, take: _take, ...query } = params;
     const columns = params.start_month !== undefined && params.start_year !== undefined && params.recipe_state !== "without_recipe"
-        // One Safety Stock column: Safety Stock Toko and Gudang are inside Forecast M1, so the outlet and total columns are not requested.
-        ? FG_RECIPE_TABLE_REPORT_COLUMN_KEYS.filter((key) => key !== "bom-safety-stock-outlet" && key !== "bom-total-safety-stock")
+        ? [...FG_RECIPE_TABLE_REPORT_COLUMN_KEYS]
         : undefined;
     return RequestFGRecipeTableReportSchema.parse({ scope, query, ...(columns ? { columns } : {}), ...(scope === "SELECTED" ? { selected_ids: [...new Set(selectedIds)] } : {}) });
 }

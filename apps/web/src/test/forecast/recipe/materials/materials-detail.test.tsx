@@ -41,7 +41,7 @@ describe("BOM material decisions", () => {
     expect(screen.getByText(/Rp.*0/)).toBeTruthy();
   });
   it("shows one Safety Stock column; the outlet and total columns are gone", () => {
-    const data: ResponseRecipeMaterialDTO = { ...fixture, allocations: [{ ...fixture.allocations[0]!, safety_stock: { available: true, value: 10 }, safety_stock_outlet: { available: true, value: 7 }, total_safety_stock: { available: true, value: 17 } }], totals: { ...fixture.totals, safety_stock: { value: 10, complete: true }, safety_stock_outlet: { value: 7, complete: false }, total_safety_stock: { value: 17, complete: false } } };
+    const data: ResponseRecipeMaterialDTO = { ...fixture, allocations: [{ ...fixture.allocations[0]!, safety_stock: { available: true, value: 10 } }], totals: { ...fixture.totals, safety_stock: { value: 10, complete: true } } };
     render(<MaterialAllocations data={data} />);
     expect(screen.getByRole("columnheader", { name: "Safety Stock × BOM" })).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: "SS Outlet × BOM" })).toBeNull();
