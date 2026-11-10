@@ -8,6 +8,13 @@ Keep both schemas in `packages/shared/src/inventory/fg/fg.schema.ts`. Limit the 
 
 Use the existing authentication and validation error envelope. Return 409 `FG_BULK_STATUS_BLOCKED` if the batch contains an unavailable FG or a protected status change.
 
-Use the shared error details schema. Include one entry per blocking selection, up to the batch limit. Include its requested slug, reason, and code when available.
+Define `FGBulkStatusBlockedDetailsSchema` beside the request and response schemas in the shared contract. Parse error details with that schema in the web app.
+
+The details contain a `blocked` list with at most one entry per requested slug. Each entry contains the slug, a nullable product code, and one reason from this table.
+
+| Reason | Meaning |
+|---|---|
+| `UNAVAILABLE` | The selected FG is missing or in Trash. Use a null product code. |
+| `PRODEV_OPEN_MEMBER` | Prodev protects the requested status change. Include the product code. |
 
 Log the target status and changed count after success. Include the first changed slug when the batch changes an FG. Derive the actor from the authenticated request.

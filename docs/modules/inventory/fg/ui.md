@@ -23,7 +23,7 @@ Keep pagination and selection behavior from the FG list. Status uses all checked
 
 ```wireframe
 Ubah Status Produk
-25 produk terpilih | Termasuk pilihan dari halaman lain
+25 produk terpilih | Dapat mencakup pilihan dari halaman lain
 Status baru | Pilih status
 Batal @muted | Ubah Status @primary
 ```
@@ -39,5 +39,7 @@ Disable submission while the request runs. On success, close the dialog and show
 On error, show the failure reason and preserve the selection. For a blocked batch, list the affected FG with each reason.
 
 Show the product code when available. Use the requested slug when the product code is unavailable.
+
+Map `UNAVAILABLE` to **Produk tidak tersedia**. Map `PRODEV_OPEN_MEMBER` to **Status produk terkunci**.
 
 Offer **Keluarkan dari pilihan** to remove the blocking FG from the checked selection and close the dialog. Require confirmation again before a write.

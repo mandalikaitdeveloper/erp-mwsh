@@ -36,7 +36,7 @@ Add the bulk status action to the current FG list in Data Master.
 | B2 | Accept 1 to 500 slug entries. Treat duplicate slugs as one FG. | planned |
 | B3 | Refuse the entire batch if any selected FG is missing or in Trash. | planned |
 | B4 | Refuse the entire batch if a status change would affect an FG protected by [Prodev BR12](../../prodev/README.md#business-rules). | planned |
-| B5 | Update the status and timestamp of changed FG. Leave FG with the target status untouched. Return the changed count. | planned |
+| B5 | Update the status, timestamp, and authenticated actor of changed FG. Leave FG with the target status untouched. Return the changed count. | planned |
 
 ## Acceptance criteria
 
@@ -46,7 +46,7 @@ Add the bulk status action to the current FG list in Data Master.
 | AC2 | Select FG and cancel the dialog. | The dialog closes. The selection stays. The web app sends no request. | planned |
 | AC3 | Submit a batch with changed and unchanged FG. | The result counts only the changed FG. The list refreshes and shows the new status. | planned |
 | AC4 | Select more than 500 FG across pages. | The action is disabled. The selection bar shows the limit. | planned |
-| AC5 | Submit a batch that contains unavailable or locked FG. | The dialog identifies the blocking FG. The user can remove only those FG from the selection. | planned |
+| AC5 | Submit a batch that contains unavailable FG or an FG protected by Prodev. | The dialog identifies the blocking FG. The user can remove only those FG from the selection. | planned |
 
 ## Abuse cases
 
@@ -55,7 +55,7 @@ Add the bulk status action to the current FG list in Data Master.
 | AB1 | Send the write without a token or FG write permission. | Return 401 or 403. All statuses stay the same. | S01 | Route authorization | planned |
 | AB2 | Send an invalid status, an extra actor field, or too many slugs. | Return 422. All statuses stay the same. | H02, S10 | Shared schema and route validation | planned |
 | AB3 | Include an FG from Trash or a missing slug. | Return 409 with the unavailable slugs. The valid FG keeps its original status. | B3 | Service rollback and route error | planned |
-| AB4 | Include an FG whose status is locked by an open Projection. | Return 409 with the blocked slugs. The valid FG keeps its original status. | B4, D12 | Service guard and concurrent Projection write | planned |
+| AB4 | Include an FG whose status is protected by Prodev. | Return 409 with the blocked slugs. The valid FG keeps its original status. | B4, D12 | Service guard and concurrent Projection write | planned |
 | AB5 | Replay the same target status. | Return zero changed FG when the same target status still applies. | B5 | Service replay | planned |
 | AB6 | Exceed the JSON body limit. | Return 413 before validation or write. | S06 | Route body limit | planned |
 
@@ -70,9 +70,11 @@ Add the bulk status action to the current FG list in Data Master.
 | FD04 | Reuse the current pagination and full checked selection for status. | The status dialog states that checked FG can span pages. |
 | C01 | Run the bounded write in the request. | The caller needs the immediate result of the transaction. |
 | S02 | Use one bounded activity entry after success. | The existing operational log stores up to 255 characters. |
-| S11 | Use a status assignment with a no-op check. | Repeating the same assignment leaves rows with the target status untouched. |
+| S11 | Scope is FG master data. | B5 makes a repeated assignment a no-op when the target status still applies. |
 | T07 | Verify the outcome of a concurrent Prodev write. | A batch must respect the same invariant as the row action. |
 
-## Design assumption
+## Open questions
 
-**ASSUMPTION.** Reject the batch when a selected FG cannot change. Let the user remove the blockers and confirm again.
+**ASSUMPTION.** Reject the batch when a selected FG cannot change. Let the user remove the blocking selections and confirm again.
+
+Owner is the user. Module approval resolves this choice before implementation.
