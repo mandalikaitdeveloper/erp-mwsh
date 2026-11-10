@@ -304,7 +304,7 @@ export function getForecastRmColumns({
             ),
             cell: ({ row }) => (
               <span className="font-mono text-sm tabular-nums text-muted-foreground">
-                {formatQty(row.original.planning?.safety_stock ?? (row.original.total_safety_stock === undefined ? row.original.effective_safety_stock : row.original.safety_stock))}
+                {formatQty(row.original.planning?.safety_stock ?? row.original.effective_safety_stock)}
               </span>
             ),
           },

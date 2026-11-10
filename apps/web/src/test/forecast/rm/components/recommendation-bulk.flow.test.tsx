@@ -36,7 +36,7 @@ const rowOf = (id: number, patch: Partial<ResponseForecastRmDTO> = {}): Response
     ...base, rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`, work_order_id: id, work_order_version: 1, ...patch,
     planning: {
         source: "FG_BOM", group: null, supplier_priority_valid: true, purchase_category: "LOCAL", work_order_id: id,
-        hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 10, safety_stock_outlet: 0, total_safety_stock: 10,
+        hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 10,
         total_need: 1, total_need_two_months: 1, recommendation_quantity: 1,
     },
 });

@@ -35,7 +35,7 @@ const withPlanning = (row: ResponseForecastRmDTO, category: "LOCAL" | "IMPORT" |
     ...row,
     planning: {
         source: "FG_BOM", group: null, supplier_priority_valid: true, purchase_category: category, work_order_id: row.work_order_id ?? null,
-        hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 10, safety_stock_outlet: 0, total_safety_stock: 10,
+        hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 10,
         total_need: 1, total_need_two_months: 1, recommendation_quantity: 1,
     },
 });

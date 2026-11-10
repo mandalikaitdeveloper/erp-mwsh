@@ -83,7 +83,7 @@ describe("WorkOrderDialog", () => {
             recommendation_quantity: 784.74,
             planning: {
                 source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, work_order_id: null, hidden_at: null,
-                effective_horizon: 1, monthly: [], safety_stock: 0, safety_stock_outlet: 0, total_safety_stock: 0,
+                effective_horizon: 1, monthly: [], safety_stock: 0,
                 total_need: 784.74, total_need_two_months: 784.74, recommendation_quantity: 784.74,
                 anchor: {
                     role: "ANCHOR", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 2197.27, packs: 21.97,
@@ -103,7 +103,7 @@ describe("WorkOrderDialog", () => {
         renderDialog({
             planning: {
                 source: "FG_BOM", group: "TESTER", supplier_priority_valid: true, work_order_id: null, hidden_at: null,
-                effective_horizon: 1, monthly: [], safety_stock: 0, safety_stock_outlet: 0, total_safety_stock: 0,
+                effective_horizon: 1, monthly: [], safety_stock: 0,
                 total_need: 0, total_need_two_months: 0, recommendation_quantity: 0,
                 anchor: {
                     role: "MEMBER", group_id: 1, group_name: "Kertas Absorb 0.6MM", sheets: 0, packs: 0,
@@ -164,7 +164,7 @@ describe("WorkOrderDialog", () => {
             planning: {
                 source: "FG_BOM", group: null, supplier_priority_valid: true,
                 work_order_id: 1, hidden_at: null, effective_horizon: 1,
-                monthly: [], safety_stock: 0, safety_stock_outlet: 0, total_safety_stock: 0,
+                monthly: [], safety_stock: 0,
                 total_need: 0, total_need_two_months: 0, recommendation_quantity: 0,
             },
             open_po_quantity: 100,

@@ -28,9 +28,8 @@ Design note:
 - **Codebase findings.** Producers: `apps/api/src/lib/planning/recipe-bom.utils.ts`,
   `forecast/recipe/recipe.service.ts`, `recipe/materials/materials.service.ts`,
   `rm/internal/rm-planning.{source,read,report}.shared.ts`, `rm/internal/rm-forecast.mapper.utils.ts`,
-  `rm/rm-forecast.service.ts`. The RM mapper always sets `total_safety_stock`, so the web check
-  `total_safety_stock === undefined` never picks `effective_safety_stock` for a real response; the
-  shown value is `planning.safety_stock`, else `safety_stock`. The web keeps that value (N1).
+  `rm/rm-forecast.service.ts`. Every RM read sets `planning` (`applyRmPlanning`), so the web shows
+  `planning.safety_stock`; the fallback behind it runs only without `planning` (N1).
 - **Non-goals.** No formula change. No change to legacy docs in `apps/api/docs/application/` (history).
 
 ## Tasks
@@ -45,8 +44,9 @@ Design note:
 Notes:
 
 - N1: the web Safety Stock cell and the report value `recipe_safety_stock_avg` become
-  `planning.safety_stock ?? safety_stock`. Fixtures that relied on a missing `total_safety_stock`
-  to show `effective_safety_stock` change with the code.
+  `planning.safety_stock ?? effective_safety_stock`, the same fallback as the API report
+  (`rm-planning.report.shared.ts`). Corrected during T3: the first draft named `safety_stock`; two
+  existing tests showed that the fallback is `effective_safety_stock`.
 - N2: `BomFgProjection.safety_stock_outlet` (internal, `recipe-bom.utils.ts`) goes with the wire fields;
   the anchor path that set it to 0 (`rm-planning.source.shared.ts`) no longer needs it.
 
