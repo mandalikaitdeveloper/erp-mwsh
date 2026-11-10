@@ -31,6 +31,7 @@ export const ProdevProjectionColumns = ({ sortBy, sortOrder, onSort }: Props): C
     },
     {
         id: "launch",
+        meta: { label: "LAUNCH" },
         header: () => <SortableHeader label="LAUNCH" sortKey="launch" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
         cell: ({ row }) => (
             <span className="text-sm tabular-nums text-foreground">

@@ -44,6 +44,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, scope, 
         ? [{
             // Not "select": DataTable reserves that id for its own row-selection column.
             id: "bulk_approve",
+            meta: { label: "Pilih Approve" },
             header: () => <BulkApproveSelectAll state={bulk} />,
             enableHiding: false,
             cell: ({ row }) => (

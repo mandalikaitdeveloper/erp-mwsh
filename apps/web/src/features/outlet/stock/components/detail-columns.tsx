@@ -19,6 +19,7 @@ export const getOutletStockDetailColumns = (props: {
     {
         id: "fg_code",
         accessorKey: "fg_code",
+        meta: { label: "KODE FG" },
         header: () => (
             <SortableHeader
                 label="KODE FG"
@@ -37,6 +38,7 @@ export const getOutletStockDetailColumns = (props: {
     {
         id: "fg_name",
         accessorKey: "fg_name",
+        meta: { label: "NAMA FG" },
         header: () => (
             <SortableHeader
                 label="NAMA FG"
@@ -55,6 +57,7 @@ export const getOutletStockDetailColumns = (props: {
     {
         id: "category_name",
         accessorKey: "category_name",
+        meta: { label: "KATEGORI" },
         header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">KATEGORI</span>,
         cell: ({ row }) => (
             <span className="text-xs text-muted-foreground">
@@ -65,6 +68,7 @@ export const getOutletStockDetailColumns = (props: {
     {
         id: "size",
         accessorKey: "size",
+        meta: { label: "UKURAN" },
         header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">UKURAN</span>,
         cell: ({ row }) => (
             <span className="text-xs text-muted-foreground">
@@ -80,6 +84,7 @@ export const getOutletStockDetailColumns = (props: {
     {
         id: "qty",
         accessorKey: "qty",
+        meta: { label: "TOTAL FISIK" },
         header: () => (
             <div className="flex justify-end">
                 <SortableHeader
@@ -105,6 +110,7 @@ export const getOutletStockDetailColumns = (props: {
     {
         id: "updated_at",
         accessorKey: "updated_at",
+        meta: { label: "UPDATE TERAKHIR" },
         header: () => (
             <SortableHeader
                 label="UPDATE TERAKHIR"
@@ -122,6 +128,7 @@ export const getOutletStockDetailColumns = (props: {
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">AKSI</span>,
         cell: ({ row }) =>
             props.onReject ? (

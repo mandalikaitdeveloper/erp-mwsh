@@ -13,6 +13,7 @@ export function createViewColumns(data?: ResponseOutletViewDTO): ColumnDef<Outle
             id: column.key,
             enableSorting: false,
             enablePinning: false,
+            meta: { label: `${column.outlet_name} · ${column.date}` },
             header: () => (
                 <span className="block min-w-28 text-center font-mono text-[10px] font-semibold uppercase text-muted-foreground">
                     {column.date}
@@ -37,6 +38,7 @@ export function createViewColumns(data?: ResponseOutletViewDTO): ColumnDef<Outle
     return [
         {
             id: "fg",
+            meta: { label: "PRODUK (FG)" },
             header: () => (
                 <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
                     PRODUK (FG)
