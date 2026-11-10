@@ -21,7 +21,7 @@ Set meta.label on every table column whose header is a renderer.
 
 ## Guard
 
-- Machine: convention rule `F008` (error; function, helper-call, and spread headers) in `apps/web/scripts/conventions/f008-column-label.ts`, registered
+- Machine: convention rule `F008` (error; function, helper-call, spread, and empty string headers) in `apps/web/scripts/conventions/f008-column-label.ts`, registered
   in `conventions/index.ts`; `apps/web/src/test/conventions/f008.test.ts` also checks the registration.
 - Catalog: `FU09` in `.agents/skills/frontend-dev-flow/references/rules.md`.
 - Skill: `.agents/skills/frontend-ui/references/data-table.md` → "Column settings label" and its checklist.

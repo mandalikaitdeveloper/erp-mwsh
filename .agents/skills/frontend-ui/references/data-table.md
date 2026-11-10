@@ -124,7 +124,7 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
   Use the first line of the header text the table shows, with its dynamic parts (`(3 bln)`).
   Never use a tooltip title or the id:
   `{ id: "net_stock", meta: { label: "Net Stock" }, header: () => <FormulaHeader title="Net Stock" ... /> }`.
-  A string `header` needs no label. A dynamic header uses the same expression: `meta: { label: name }`.
+  A string `header` needs no label, except an empty one: `{ id: "actions", meta: { label: "Aksi" }, header: "" }`. A dynamic header uses the same expression: `meta: { label: name }`.
   A leaf text that repeats under several group headers uses `"<group> · <leaf>"`. Build the group
   part from the text the group header shows, never from a nullable field.
   The panel (`column-settings.tsx`) reads `meta.label`, then a string `header`, then `column.id`.
