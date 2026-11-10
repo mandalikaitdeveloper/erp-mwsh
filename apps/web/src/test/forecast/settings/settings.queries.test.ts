@@ -40,6 +40,20 @@ describe("settingsQueries", () => {
         expect(getGlobalMock).toHaveBeenCalled();
     });
 
+    it("global is always stale: a page load re-reads the shared horizon another user saved, not a 15-minute cache", async () => {
+        expect(settingsQueries.global().staleTime).toBe(0);
+        const setting = (horizon: number) => ({ forecast_method: "MODEL", fg_horizon_months: horizon }) as never;
+        getGlobalMock.mockReset();
+        getGlobalMock.mockResolvedValueOnce(setting(4)).mockResolvedValueOnce(setting(6));
+        // The application client keeps other queries fresh for 15 minutes (lib/query.ts).
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15 * 60 * 1000 } } });
+        // What the Forecast FG route loader runs on every page load.
+        await expect(qc.query(settingsQueries.global())).resolves.toMatchObject({ fg_horizon_months: 4 });
+        await expect(qc.query(settingsQueries.global())).resolves.toMatchObject({ fg_horizon_months: 6 });
+        expect(getGlobalMock).toHaveBeenCalledTimes(2);
+        qc.clear();
+    });
+
     it("delegates groups to service with params", async () => {
         const params = { page: 2, take: 10 };
         listGroupsMock.mockResolvedValueOnce({ items: [], total: 0, page: 2, take: 10, query: params } as never);

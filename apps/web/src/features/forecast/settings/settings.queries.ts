@@ -18,10 +18,13 @@ export const settingsKeys = {
 };
 
 export const settingsQueries = {
+    // Shared by every user (horizon, Safety Stock Gudang, method): always stale, so each page load
+    // re-reads the saved values instead of serving another user's edit from the 15-minute cache.
     global: () =>
         queryOptions({
             queryKey: settingsKeys.global(),
             queryFn: () => settingsService.getGlobalSettings(),
+            staleTime: 0,
         }),
     groups: (params: QueryForecastGroupDTO) =>
         queryOptions({

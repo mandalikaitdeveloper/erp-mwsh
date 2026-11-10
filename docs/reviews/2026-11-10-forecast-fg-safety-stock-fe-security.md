@@ -17,6 +17,8 @@ Follow-up 2 on `feature/forecast-fg-safety-followup` (2026-11-10), shared Foreca
 
 Follow-up 3 (2026-11-10), RM Sales History months: `rm/components/index.tsx`, `columns.tsx`, and `recommendation-columns.tsx` read the same validated display preference and slice the months the API sent. No write to storage from the RM screens. No new finding.
 
+Follow-up 4 on `bugfix/forecast-horizon-stale-settings` (2026-11-10), review finding F1 of PR #233: `settingsQueries.global()` gets `staleTime: 0` (`settings/settings.queries.ts`), so a page load re-reads the shared settings. One more GET of `/forecast/settings` per mount, behind the same permission; no new input, storage, or route. No new finding.
+
 Follow-up 5 on `bugfix/forecast-report-sales-history-filter` (2026-11-10): the report and CSV requests of Forecast FG, Others, and RM carry `sales_history_view` from the validated display preference (3, 6, or 12). The server validates it again. No storage write, no new route. No new finding.
 
 ### Coverage
