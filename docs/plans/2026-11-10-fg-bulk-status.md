@@ -99,3 +99,4 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 | task | T5 | codex:this session | 69e9c43e → a4bf5a95 | selection hook test | 1 RED → 0 | 3 tests passed, including new-selection and changed-context races. |
 | task | T6 | codex:this session | a4bf5a95 → b4080689 | FG and reports UI tests, conventions, architecture, typecheck, added-line checks | 1 RED → 0 | 152 related UI tests, 9 focused UI tests after test-option fix, typecheck passed. User selected automated testing. |
 | security | fe | codex:this session | b4080689 → b4080689 | frontend security checklist | PASS | `docs/reviews/2026-11-11-fg-bulk-status-fe-security.md` |
+| task | T7 | codex:this session | 36244ea6 → 93ea7628 | Postman validation, plan rendering, and links | 0 | Docs implemented. Browser UIT not run by user choice. |
