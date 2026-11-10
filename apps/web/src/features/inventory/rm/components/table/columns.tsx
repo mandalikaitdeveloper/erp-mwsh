@@ -37,6 +37,7 @@ export const RMColumns = ({
 }: Props): ColumnDef<ResponseRMDTO>[] => [
     {
         id: "barcode",
+        meta: { label: "BARCODE" },
         header: () => (
             <SortableHeader
                 label="BARCODE"
@@ -57,6 +58,7 @@ export const RMColumns = ({
     },
     {
         id: "name",
+        meta: { label: "NAMA" },
         header: () => (
             <SortableHeader
                 label="NAMA"
@@ -79,6 +81,7 @@ export const RMColumns = ({
     },
     {
         id: "unit",
+        meta: { label: "UOM" },
         header: () => <span className="text-[9px] font-black uppercase">UOM</span>,
         cell: ({ row }) => (
             <span className="text-[10px] text-muted-foreground font-medium uppercase">
@@ -88,6 +91,7 @@ export const RMColumns = ({
     },
     {
         id: "is_others",
+        meta: { label: "OTHERS" },
         header: () => <span className="text-[9px] font-black uppercase">OTHERS</span>,
         cell: ({ row }) =>
             row.original.is_others ? (
@@ -102,6 +106,7 @@ export const RMColumns = ({
     },
     {
         id: "z_value",
+        meta: { label: "Z-Value" },
         header: () => <span className="text-[9px] uppercase">Z-Value</span>,
         cell: ({ row }) => (
             <span className="font-mono text-sm tabular-nums">
@@ -111,6 +116,7 @@ export const RMColumns = ({
     },
     {
         id: "suppliers",
+        meta: { label: "SUPPLIERS" },
         header: () => <span className="text-[9px] font-black uppercase">SUPPLIERS</span>,
         cell: ({ row }) => {
             const list = row.original.suppliers ?? [];
@@ -152,6 +158,7 @@ export const RMColumns = ({
     },
     {
         id: "updated_at",
+        meta: { label: "DIPERBARUI" },
         header: () => (
             <SortableHeader
                 label="DIPERBARUI"
@@ -169,6 +176,7 @@ export const RMColumns = ({
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => {
             if (isTrashMode) {

@@ -12,6 +12,7 @@ interface Props {
 export const RMRekapColumns = ({ channelCols, sortBy, sortOrder, onSort }: Props): ColumnDef<ResponseRMIssuanceRekapDTO>[] => [
     {
         id: "rm_barcode",
+        meta: { label: "BARCODE" },
         header: () => (
             <SortableHeader label="BARCODE" sortKey="rm_barcode" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
         ),
@@ -21,6 +22,7 @@ export const RMRekapColumns = ({ channelCols, sortBy, sortOrder, onSort }: Props
     },
     {
         id: "rm_name",
+        meta: { label: "NAMA" },
         header: () => (
             <SortableHeader label="NAMA" sortKey="rm_name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
         ),
@@ -35,6 +37,7 @@ export const RMRekapColumns = ({ channelCols, sortBy, sortOrder, onSort }: Props
     },
     ...channelCols.map(([code, name]) => ({
         id: `channel_${code}`,
+        meta: { label: name },
         header: () => <span className="text-[9px] font-black uppercase whitespace-nowrap">{name}</span>,
         enableSorting: false,
         cell: ({ row }: { row: { original: ResponseRMIssuanceRekapDTO } }) => {
@@ -44,6 +47,7 @@ export const RMRekapColumns = ({ channelCols, sortBy, sortOrder, onSort }: Props
     })),
     {
         id: "total_qty",
+        meta: { label: "TOTAL" },
         header: () => (
             <SortableHeader label="TOTAL" sortKey="total_qty" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
         ),
