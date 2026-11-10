@@ -2,7 +2,7 @@ import { RequestFGReportSchema, ResponseFGReportSchema, type RequestFGReportDTO,
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
 import type { FGStatusEnumDTO } from "@erp/shared";
-import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
+import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO, ResponseFGBulkStatusDTO } from "@erp/shared/inventory/fg/fg.schema";
 import type { RequestFGGroupingChangeDTO } from "@erp/shared/inventory/fg/grouping/grouping.schema";
 import { ResponseFGCleanSchema, type ResponseFGCleanDTO } from "@erp/shared/inventory/fg/fg.schema";
 
@@ -62,6 +62,9 @@ export const changeStatus = (
     });
 
 // ─── BULK ──────────────────────────────────────────────────────────
+export const changeBulkStatus = (body: RequestFGBulkStatusDTO): Promise<ResponseFGBulkStatusDTO> =>
+    apiFetch(`${BASE}/bulk/status`, { method: "PATCH", json: body });
+
 export const bulkForecast = (body: RequestFGBulkForecastDTO): Promise<{ affected: number }> =>
     apiFetch(`${BASE}/forecast-eligibility`, { method: "PATCH", json: body });
 

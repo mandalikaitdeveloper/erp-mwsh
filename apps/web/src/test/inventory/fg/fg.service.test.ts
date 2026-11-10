@@ -146,3 +146,16 @@ describe("fgService.bulkForecast", () => {
         expect(res).toEqual({ affected: 2 });
     });
 });
+
+describe("fgService.changeBulkStatus", () => {
+    it("PATCHes exactly the selected slugs and target status in one request", async () => {
+        apiFetchMock.mockResolvedValueOnce({ changed_count: 2 });
+        const request = { slugs: ["fg-01", "fg-04"], status: "FAVOURITE" as const };
+
+        await expect(fgService.changeBulkStatus(request)).resolves.toEqual({ changed_count: 2 });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/fg/bulk/status", { method: "PATCH", json: request }],
+        ]);
+    });
+});
