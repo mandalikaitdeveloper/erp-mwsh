@@ -64,8 +64,7 @@ new amend key can change it after.
 ## Scope
 
 In scope:
-- Bulk WO approval for the selected rows, in the Recommendation table and the Purchase Draft
-  candidate panel.
+- Bulk WO approval endpoints for existing clients. Both screens offer single WO approval.
 - Env flag `PURCHASE_PO_APPROVAL_ENABLED` (default `true`). When `false`, submit publishes the PO.
 - The PO completeness gate at submit and at approve.
 - A required reason per line when the PO quantity differs from the open WO quantity (BR6); the
@@ -126,8 +125,8 @@ Out of scope:
 | AC21 | With the flag off and no pending PO: the PO detail has no approve or correction control and no "Menunggu persetujuan" step, the sidebar has no approval inbox, and the submit button says "Terbitkan PO". With the flag off and one pending PO: the inbox shows, and an eligible approver sees the approve and correction controls on it. With the flag on: today's screens. | UI test |
 | AC22 | Given the flag off, a Role with `order` but without `publish` submits a complete PO, then 403 and the PO stays DRAFT; with `publish`, it becomes `ORDERED`. With the flag on, `publish` is not needed. | route + service test |
 | AC23 | A submit and an approve by actors with UUID ids store their decision request rows (scope length up to 84). | service test |
-| AC24 | The request contains up to 100 eligible WO from one category. In Recommendation, select materials in the shared left column and review up to 100 WO on the current page. The toolbar explains the count difference. Approval leaves the shared selection available for other actions. In Purchase Draft, the approval selection itself stops at 100. | UI test |
-| AC25 | Only users with `candidate-approve` for the category can approve. In Recommendation, the toolbar uses the shared selection and requires confirmation of the listed WO. In Purchase Draft, use the candidate approval checkboxes. For two successes and one failure, show "2 disetujui, 1 gagal" and the failure message on its row. | UI test (both screens) + logic test (hook) |
+| AC24 | Bulk requests contain up to 100 eligible WO from one category. The Recommendation selection column serves reports and planning. Purchase Draft hides the bulk approval column. | Route test + UI test |
+| AC25 | Open a draft WO from either screen. Show "Setujui WO" to users with the category's `candidate-approve` permission. The approval applies to that WO. | UI test + route test |
 | AC26 | Omitted flags, per endpoint. Financials on a DRAFT with `no_additional_charges = true`: only a new charge → 422 `PO_CHARGE_CHOICE_CONFLICT`, flag stays `true`; only new terms → saves, flag stays `true`. Replace on that DRAFT with a full payload that adds a charge and omits the flags → 422; the same full payload without a charge → saves, flag stays `true`. Amend on an ORDERED PO with `no_additional_charges = true` that adds a charge and omits the flags → 422. Financials with only `vat_exempt = true` on a DRAFT that has a stored `INPUT_VAT` charge → 422. Create with omitted flags → both `false`. | service + route test |
 | AC27 | Given a DRAFT whose supplier became inactive, no warehouse, and no payment term, when submit runs, then one 422 `PO_INCOMPLETE` lists `supplier`, `destination_warehouse`, and `payment_terms`. | service test |
 | AC28 | Given WO 100 and another PO holding 30, `item_extras[<slug>].wo_open_qty = 70` on the detail; the line editor shows "Alasan qty beda WO" for 80 and not for 70, and the checklist matches `completeness_missing` of the detail. | service test + UI test |

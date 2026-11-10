@@ -4,18 +4,11 @@ UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md`.
 
 ## Recommendation table (`/forecast/rm`, Rekomendasi tab)
 
-- The left selection column serves reports, planning actions, and Work Order approval.
-- The selection toolbar offers approval when a selected row on the current page has a `Pending` WO
-  and the user holds `candidate-approve` for its purchase category.
-- The toolbar explains the count difference and lists why selected materials are ineligible.
-- The confirmation lists each WO ID, material, and quantity. It explains skipped rows and off-page selections.
-- Choose one purchase category if several qualify. The confirmation lists up to 100 WO in that category.
-- If a WO changes while the dialog is open, close the dialog and review the latest data before submitting.
-- After submission, the toast gives success and failure counts. Failed rows show the message in Status WO.
-- The selection stays available for reports and planning after approval.
+- Use the left selection column for reports and planning actions.
+- Open "Review" in Status WO to approve a draft WO with the category's `candidate-approve` permission.
 
 ```wireframe
-2 RM dipilih   [ CSV Terpilih ]   [ Approve 2 WO ]
+2 RM dipilih   [ CSV Terpilih ]   [ Atur horizon ]
 --------------------------------------------------
 [x] RM-001  Biang A   Qty 120  Pending   Lokal
 [x] RM-004  Biang B   Qty  80  Pending   Lokal
@@ -24,8 +17,8 @@ UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md`.
 
 ## Purchase Draft candidate panel
 
-The candidate list has its own approval checkboxes and "Approve terpilih" action.
-Its selection holds one category and up to 100 eligible rows. Both screens use the same approval endpoint.
+Open "Detail" on a draft candidate to approve its WO with the category's `candidate-approve` permission.
+Bulk approval controls are hidden in both screens.
 
 ## PO editor
 

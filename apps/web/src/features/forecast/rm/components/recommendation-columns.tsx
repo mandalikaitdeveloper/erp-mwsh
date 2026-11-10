@@ -11,8 +11,10 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { cn, formatQuantity } from "@/lib/utils";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { RM_ANCHOR_ROLE_LABELS, anchorFgStockUnit, anchorStockLabel, stockUnitLabel } from "../anchor-role.labels";
-import { formatRmQuantity, planningNeedCells, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
+import { formatRmQuantity, planningNeedCells, recommendationBulkCandidate, workOrderReviewState, type WorkOrderReviewState } from "../recommendation-state";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import type { BulkApproveColumnState } from "@/features/purchase/po/candidates/candidates.bulk";
+import { BulkApproveRowCheckbox, BulkApproveSelectAll } from "@/features/purchase/po/candidates/components/bulk-approve";
 import type { getForecastRmColumns } from "./columns";
 import { FormulaHint } from "./column-cells";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
@@ -112,8 +114,15 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     group?: string;
     /** Adds the "Cadangan Prodev" column. The list sets it from `hasProdevReservation`. */
     showProdevReservation?: boolean;
-    approvalFailures?: ReadonlyMap<number, string>;
+    /** Bulk Work Order approve (AC24, AC25). Omit it and the table has no approve checkbox column. */
+    bulk?: BulkApproveColumnState;
 }): ColumnDef<ResponseForecastRmDTO>[] {
+    const bulk = options.bulk;
+    const bulkColumns: ColumnDef<ResponseForecastRmDTO>[] = bulk && !options.readOnly ? [
+        // Not "select": DataTable reserves that id for the report selection column.
+        { id: "bulk_approve", enableHiding: false, header: () => <BulkApproveSelectAll state={bulk} />,
+            cell: ({ row }) => <BulkApproveRowCheckbox candidate={recommendationBulkCandidate(row.original)} rowLabel={row.original.rm_name} state={bulk} /> },
+    ] : [];
     const isTester = options.group === "TESTER";
     const anchorLeadingColumns: ColumnDef<ResponseForecastRmDTO>[] = isTester ? [
         { id: "anchor_group", header: "Grup", cell: ({ row }) => <span className="text-xs font-semibold">{row.original.planning?.anchor?.group_name ?? "—"}</span> },
@@ -147,6 +156,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     ] : [];
 
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
+        ...bulkColumns,
         ...anchorLeadingColumns,
         { id: "rm_name", enableHiding: false, header: "Material", size: 220, cell: ({ row }) => <div className="w-52 max-w-52 whitespace-normal [overflow-wrap:anywhere]">
             <Can perm={PERMISSIONS.forecastRecipe.read} fallback={<p className="text-sm font-bold text-foreground">{row.original.rm_name}</p>}>
@@ -224,19 +234,12 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             if (correction?.quantity == null) return <span className="text-xs text-muted-foreground">—</span>;
             return <div className="flex max-w-40 flex-col whitespace-normal"><Quantity value={correction.quantity} />{correction.reason && <span className="text-[9px] text-muted-foreground [overflow-wrap:anywhere]">{correction.reason}</span>}</div>;
         } },
-        { id: "work_order_review", header: "Status WO", cell: ({ row }) => {
-            const { work_order_id } = row.original;
-            const failure = work_order_id == null ? undefined : options.approvalFailures?.get(work_order_id);
-            return <div className="space-y-1">
-                <WorkOrderReviewCell row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} />
-                {failure && <p role="alert" className="max-w-40 whitespace-normal text-xs text-destructive">{failure}</p>}
-            </div>;
-        } },
+        { id: "work_order_review", header: "Status WO", cell: ({ row }) => <WorkOrderReviewCell row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} /> },
     ];
     const withMeta = (column: ColumnDef<ResponseForecastRmDTO>): ColumnDef<ResponseForecastRmDTO> => ({ ...column, meta: { ...column.meta, headerClassName: "px-3 py-2 text-[9px] uppercase", getCellClassName: (row: ResponseForecastRmDTO, cell: Cell<ResponseForecastRmDTO, unknown>) => {
         const state = workOrderReviewState(row);
         // The strip goes on the first visible data cell, so it follows reorder, hiding, and pinning.
-        const isFirst = cell.row.getVisibleCells().find(visible => visible.column.id !== "select")?.id === cell.id;
+        const isFirst = cell.row.getVisibleCells().find(visible => visible.column.id !== "select" && visible.column.id !== "bulk_approve")?.id === cell.id;
         return cn("px-3 py-2 align-middle", REVIEW_TINT[state], isFirst && REVIEW_STRIP[state]);
     } } });
     // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header; the leaf ids stay the report column ids.
