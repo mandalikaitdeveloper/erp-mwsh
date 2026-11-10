@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-// Browser-local display preference for the Sales History columns of Forecast FG and Others.
-// It never changes a calculation or a request: Forecast Settings stays the calculation source.
+// Browser-local display preference for the Sales History columns of Forecast FG, Others, Forecast RM,
+// and Recommendation. It never changes a calculation or forecast data: Forecast Settings stays the
+// calculation source. Reports and exports send it as `sales_history_view`, so they show the same months.
 export const SALES_HISTORY_VIEW_KEY = "forecast.sales-history.view.v1";
 export const SALES_HISTORY_VIEW_OPTIONS = [3, 6, 12] as const;
 export type SalesHistoryView = typeof SALES_HISTORY_VIEW_OPTIONS[number];
