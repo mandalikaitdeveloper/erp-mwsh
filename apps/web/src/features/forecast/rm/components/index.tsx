@@ -196,7 +196,8 @@ export function ForecastRmList() {
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
     const reportOptions = {
-        query: table.queryParams, columnIds: reportColumnIds, selectedSlugs: [],
+        // CSV and print show the Sales History months that the screen shows (the Forecast FG display filter).
+        query: { ...table.queryParams, sales_history_view: salesHistoryMonths }, columnIds: reportColumnIds, selectedSlugs: [],
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
     // The PDF always shows physical stock after Net Stock and leaves out the Purchasing correction.

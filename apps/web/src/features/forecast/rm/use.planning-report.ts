@@ -12,7 +12,7 @@ export function buildRmPlanningTableReportRequest(options: ReportOptions) {
     const scope = options.scope ?? "ALL";
     return RequestForecastRmReportSchema.parse({
         scope,
-        query: { search: query.search, status: query.status, sortBy: query.sortBy, sortOrder: query.sortOrder, group: query.group, visibility: query.visibility, work_order_review: query.work_order_review, horizon: query.horizon, start_month: query.start_month, start_year: query.start_year, month: query.month, year: query.year, po_months: query.po_months, is_others: query.is_others, export_mode: "table" },
+        query: { search: query.search, status: query.status, sortBy: query.sortBy, sortOrder: query.sortOrder, group: query.group, visibility: query.visibility, work_order_review: query.work_order_review, horizon: query.horizon, sales_history_view: query.sales_history_view, start_month: query.start_month, start_year: query.start_year, month: query.month, year: query.year, po_months: query.po_months, is_others: query.is_others, export_mode: "table" },
         columns: visibleRmPlanningColumns(options.columnIds).filter(id => query.group !== undefined || isMasterRmColumn(id)),
         ...(scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedSlugs)] } : {}),
     });

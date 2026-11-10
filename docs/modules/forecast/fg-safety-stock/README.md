@@ -256,6 +256,15 @@ RM Sales History months (user request 2026-11-10, same branch):
   `sales_history` maximum 12 → 13 on `ResponseForecastRmSchema`.
 - The RM screens have no select and no MoM chips; the header says where the months are set.
 
+Reports follow the display filter (user decision 2026-11-10, closes the first question of issue #231):
+
+- CSV and print of Forecast FG, Forecast Others, Forecast RM, and Recommendation RM show the Sales
+  History months that the screen shows. The web sends the display filter as the optional
+  `sales_history_view` (1–12) in the report request and in the export query. Without the field a
+  report keeps the `sales_history_months` of Forecast Settings, so an older client is not broken.
+- The field changes only the Sales History columns of a report. It never changes a calculation.
+- This replaces the earlier lines of this record that say reports keep the settings months.
+
 Review and visual check (2026-11-10, after the merge of PR #227):
 
 - CODE review of `f6966ba4` by Codex `gpt-6-luna`: APPROVED on three slices, no finding

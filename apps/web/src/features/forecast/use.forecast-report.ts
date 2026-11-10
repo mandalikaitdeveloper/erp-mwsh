@@ -9,7 +9,7 @@ export function buildForecastTableReportRequest(options: ReportOptions) {
     const query = options.query;
     return RequestForecastReportSchema.parse({
         scope: options.scope,
-        query: { search: query.search, status: query.status, sortBy: query.sortBy, sortOrder: query.sortOrder, horizon: query.horizon, start_month: query.start_month, start_year: query.start_year, month: query.month, year: query.year, is_others: query.is_others, export_mode: options.exportMode ?? query.export_mode },
+        query: { search: query.search, status: query.status, sortBy: query.sortBy, sortOrder: query.sortOrder, horizon: query.horizon, sales_history_view: query.sales_history_view, start_month: query.start_month, start_year: query.start_year, month: query.month, year: query.year, is_others: query.is_others, export_mode: options.exportMode ?? query.export_mode },
         columns: [...new Set(options.columnIds.filter(id => id !== "select" && id !== "actions"))],
         ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
     });

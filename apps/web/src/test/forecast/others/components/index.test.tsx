@@ -39,14 +39,15 @@ describe("Others report actions", () => {
 
     test("CSV preserves Others filters and sends table data columns including safety and demand", () => {
         render(<ForecastOthersList />);
-        expect(state.csvParams).toEqual({ ...state.query, export_columns: "fg_code,fg_name,sales-history,forecast-values,safety_percentage,total_forecast,safety_stock,safety_stock_outlet,safety_stock_warehouse,total_demand,current_stock,need_produce" });
+        // CSV and print carry the Sales History months that the screen shows (display filter, default 3).
+        expect(state.csvParams).toEqual({ ...state.query, sales_history_view: 3, export_columns: "fg_code,fg_name,sales-history,forecast-values,safety_percentage,total_forecast,safety_stock,safety_stock_outlet,safety_stock_warehouse,total_demand,current_stock,need_produce" });
     });
 
     test("PDF and CSV share visible order, exclude action columns, and retain cross-year horizon", () => {
         render(<ForecastOthersList />);
         fireEvent.click(screen.getByRole("button", { name: "Change visible columns" }));
-        expect(state.csvParams).toEqual({ ...state.query, export_columns: "total_demand,safety_stock,safety_stock_outlet,safety_stock_warehouse,fg_code" });
+        expect(state.csvParams).toEqual({ ...state.query, sales_history_view: 3, export_columns: "total_demand,safety_stock,safety_stock_outlet,safety_stock_warehouse,fg_code" });
         fireEvent.click(screen.getByRole("button", { name: /Print PDF/ }));
-        expect(state.print).toHaveBeenCalledWith(expect.objectContaining({ scope: "ALL", columnIds: ["total_demand", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "fg_code"], query: state.query, selectedIds: [] }));
+        expect(state.print).toHaveBeenCalledWith(expect.objectContaining({ scope: "ALL", columnIds: ["total_demand", "safety_stock", "safety_stock_outlet", "safety_stock_warehouse", "fg_code"], query: { ...state.query, sales_history_view: 3 }, selectedIds: [] }));
     });
 });

@@ -604,6 +604,17 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         expect(row?.sales_history[0]).toMatchObject({ month: 12, year: 2024 });
         expect(row?.sales_history.at(-2)).toMatchObject({ month: 11, year: 2025, actual_sales: 422 });
         expect(row?.sales_history.at(-1)).toMatchObject({ month: 12, year: 2025, actual_sales: 424 });
+
+        // A report shows the months of the screen display filter when the request names them, else the setting (2).
+        const { reportRows } = await import("../../../modules/application/forecast/rm/rm-forecast.service.js");
+        const base = { scope: "SELECTED" as const, selected_ids: [rm.slug], columns: ["rm_name" as const, "sales-history" as const] };
+        const shown = await reportRows({ ...base, query: { start_month: 1, start_year: 2026, sales_history_view: 6 } });
+        expect(shown.columns.filter((column) => column.key.startsWith("sales-history:")).map((column) => String(column.key))).toEqual(
+            ["2025:7", "2025:8", "2025:9", "2025:10", "2025:11", "2025:12"].map((period) => `sales-history:${period}`),
+        );
+        expect(shown.rows[0]?.["sales-history:2025:12"]).toBe(424);
+        const fromSetting = await reportRows({ ...base, query: { start_month: 1, start_year: 2026 } });
+        expect(fromSetting.columns.filter((column) => column.key.startsWith("sales-history:"))).toHaveLength(2);
     });
 
     test("uses lead time and MOQ from the same deterministic preferred supplier row", async () => {
