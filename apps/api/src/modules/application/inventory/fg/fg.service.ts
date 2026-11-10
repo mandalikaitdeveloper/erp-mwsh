@@ -436,6 +436,14 @@ export const update = async (
     return result.response;
 };
 
+// Both bulk writers take the same row locks as Prodev before checking membership (BR19).
+const lockLiveFGsBySlug = (tx: Prisma.TransactionClient, slugs: string[]) =>
+    tx.$queryRaw<Array<Pick<FinishGood, "id" | "slug" | "code" | "status" | "is_others">>>(Prisma.sql`
+        SELECT id, slug, code, status, is_others FROM "finish_goods"
+        WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NULL
+        ORDER BY id FOR UPDATE
+    `);
+
 export const setForecastEligibility = async (
     slugs: string[],
     isOthers: boolean,
@@ -443,12 +451,7 @@ export const setForecastEligibility = async (
 ): Promise<{ affected: number }> => {
     if (slugs.length === 0) return { affected: 0 };
     const { activeIds, count } = await prisma.$transaction(async (tx) => {
-        // Lock the rows in id order (BR19), then refuse a flag change of an OPEN Prodev member (BR12).
-        const active = await tx.$queryRaw<Array<{ id: string; is_others: boolean }>>(Prisma.sql`
-            SELECT id, is_others FROM "finish_goods"
-            WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NULL
-            ORDER BY id FOR UPDATE
-        `);
+        const active = await lockLiveFGsBySlug(tx, slugs);
         const changing = active.filter((fg) => fg.is_others !== isOthers).map((fg) => fg.id);
         if ((await findOpenProdevMemberFgIds(tx, changing)).size > 0) throw prodevOpenFgError();
         const result = await tx.finishGood.updateMany({
@@ -470,12 +473,7 @@ export const changeBulkStatus = async (
     const selectedSlugs = [...new Set(slugs)];
 
     return prisma.$transaction(async (tx) => {
-        // Take the same FG locks as Prodev before checking membership (BR19).
-        const locked = await tx.$queryRaw<Array<Pick<FinishGood, "id" | "slug" | "code" | "status">>>(Prisma.sql`
-            SELECT id, slug, code, status FROM "finish_goods"
-            WHERE slug IN (${Prisma.join(selectedSlugs)}) AND deleted_at IS NULL
-            ORDER BY id FOR UPDATE
-        `);
+        const locked = await lockLiveFGsBySlug(tx, selectedSlugs);
         const lockedBySlug = new Map(locked.map((fg) => [fg.slug, fg]));
         const changing = locked.filter((fg) => fg.status !== status);
         const changingIds = changing.map((fg) => fg.id);

@@ -488,7 +488,7 @@ describe("fgService.changeBulkStatus", () => {
         expect(await prisma.finishGood.findUnique({ where: { id: trashed.id } })).toEqual(trashed);
     });
 
-    test("serializes overlapping status assignments regardless of input order", async () => {
+    test("the second overlapping batch sees the committed status and changes nothing", async () => {
         const left = await seed("bulk-status-race-left");
         const right = await seed("bulk-status-race-right");
 
