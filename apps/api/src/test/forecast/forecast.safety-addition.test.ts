@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import { getForecast, getForecastDetail } from "../../modules/application/forecast/internal/forecast.read.shared.js";
 import { BadRequestError } from "../../lib/errors.js";
+import { reportCsv, reportRows } from "../../modules/application/forecast/forecast.service.js";
 
 // Forecast FG read with Safety Stock Gudang (docs/modules/forecast/fg-safety-stock, BR1–BR6, BR12, BR14).
 const ACTOR = "fg.safety.addition@test.local";
@@ -127,6 +128,29 @@ describe("Forecast FG read with Safety Stock Gudang", () => {
         expect(report.sales_history.map((entry) => entry.month)).toEqual([8, 9, 10]);
         // Gudang reads Sales M−1 for any history length.
         expect(report.safety_stock_warehouse).toBe(160);
+    });
+
+    test("reports and exports show the months of the screen display filter when the request names them", async () => {
+        const fg = await createFixture("VIEW", { m1: 100, m2: 100, stock: 0, salesOctober: 800 });
+        const query = { ...PERIOD, search: fg.code, sales_history_view: 6 };
+
+        // Forecast Settings says 3 months; the screen shows 6, so the report shows 6.
+        const read = (await getForecast(prisma, query, undefined, { maxRows: 50_000 })).items[0]!;
+        expect(read.sales_history.map((entry) => entry.month)).toEqual([5, 6, 7, 8, 9, 10]);
+        const exportRead = (await getForecast(prisma, query, 50_000, { maxRows: 50_000 })).items[0]!;
+        expect(exportRead.sales_history).toHaveLength(6);
+        // The screen read ignores it: it always returns the 13-month window.
+        expect((await getForecast(prisma, query)).items[0]!.sales_history).toHaveLength(13);
+
+        const report = await reportRows({ scope: "ALL", query: { ...PERIOD, search: fg.code, sales_history_view: 6 }, columns: ["fg_code", "sales-history"] });
+        expect(report.columns.map((column) => column.label)).toEqual(["KODE", "ACT Mei 2026", "ACT Jun 2026", "ACT Jul 2026", "ACT Agu 2026", "ACT Sep 2026", "ACT Okt 2026"]);
+        expect(report.history_periods).toHaveLength(6);
+        expect(Object.values(report.rows[0] ?? {}).at(-1)).toBe(800);
+        // Without the field the report keeps the Forecast Settings months.
+        const settingsReport = await reportRows({ scope: "ALL", query: { ...PERIOD, search: fg.code }, columns: ["fg_code", "sales-history"] });
+        expect(settingsReport.columns.map((column) => column.label)).toEqual(["KODE", "ACT Agu 2026", "ACT Sep 2026", "ACT Okt 2026"]);
+        const csv = (await reportCsv({ scope: "ALL", query: { ...PERIOD, search: fg.code, sales_history_view: 12 }, columns: ["fg_code", "sales-history"] })).toString("utf8");
+        expect(csv.split("\r\n")[0]?.split(",").filter((header) => header.startsWith("ACT "))).toHaveLength(12);
     });
 
     test("sortBy=need_produce refuses more than 50,000 candidates with 400 before it loads them", async () => {
