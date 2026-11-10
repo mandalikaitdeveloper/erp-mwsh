@@ -81,6 +81,7 @@ you wrote, say so, and be stricter.
 | FU05 | Labels, accessible names, dialog titles (DS-A02–A05) | An input without a label; an icon button without `aria-label`; a click handler on a `div` |
 | FU06 | Sort, filter, and paging through the API | `.sort()` / `.filter()` on page data |
 | FU07 | Enum labels in `<feature>.labels.ts` typed with the shared enum type | Inline label switch; a `Record<string, string>` map |
+| FU09 | `meta.label` on every column with a renderer `header`; the text equals the first line of the visible header, dynamic parts included; `<group> · <leaf>` when a leaf text repeats | A label copied from a tooltip `title`; a label without the dynamic part; a helper-call or spread header without a label (F008); a label built from a nullable field |
 | FS02 / FS04 / FS05 | No token in Web Storage; `next` checked; no secret `VITE_*` | Any of them (also `check:security` FSEC001–FSEC004) |
 | FS10 | `idempotency_key` lifecycle where the shared schema has the field: one key per dialog open, a new key when the payload changes, a reset after success (S11) | No key; a key per click, per render, or per `mutate` call; no reset after success; a disabled button used as the only double-submit guard |
 | FQ01 / FQ07 | Logic tests exist; service tests assert the exact `apiFetch` calls | Missing; `toHaveBeenCalled()` without arguments |

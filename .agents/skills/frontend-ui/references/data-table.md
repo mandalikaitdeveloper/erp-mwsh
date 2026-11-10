@@ -93,16 +93,19 @@ interface Props {
 export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDelete }: Props): ColumnDef<ResponseChargeCategoryDTO>[] => [
     {
         id: "name",
+        meta: { label: "NAMA" },
         header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
         cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.name}</span>,
     },
     {
         id: "treatment",
+        meta: { label: "PERLAKUAN" },
         header: () => <span className="text-[9px] uppercase">PERLAKUAN</span>,
         cell: ({ row }) => <span className="text-sm text-foreground">{CHARGE_TREATMENT_LABELS[row.original.treatment].label}</span>,
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => (
             <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
@@ -115,11 +118,15 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
 
 - Header text: `text-[9px] uppercase`. Main cell: `text-sm font-bold text-foreground`.
   Metadata: `text-[9px] text-muted-foreground`. Numbers: `tabular-nums`, right-aligned (DS-T02).
-- Column settings label (FU09, F008): a column whose `header` is a function sets `meta.label`.
-  Use the first line of the header text the table shows, never a tooltip title or the id:
+- Column settings label (FU09, F008): a column whose `header` is a function, or a helper call
+  such as `plainHeader("Grup")`, sets `meta.label`. A spread that replaces `header` sets it too:
+  `{ ...column, meta: { ...column.meta, label }, header: () => ... }`.
+  Use the first line of the header text the table shows, with its dynamic parts (`(3 bln)`).
+  Never use a tooltip title or the id:
   `{ id: "net_stock", meta: { label: "Net Stock" }, header: () => <FormulaHeader title="Net Stock" ... /> }`.
   A string `header` needs no label. A dynamic header uses the same expression: `meta: { label: name }`.
-  A leaf text that repeats under several group headers uses `"<group> · <leaf>"`.
+  A leaf text that repeats under several group headers uses `"<group> · <leaf>"`. Build the group
+  part from the text the group header shows, never from a nullable field.
   The panel (`column-settings.tsx`) reads `meta.label`, then a string `header`, then `column.id`.
 - Sortable columns use `SortableHeader` with a `sortKey` that the shared query schema allows in
   `sortBy`. The TableState hook ignores other keys.

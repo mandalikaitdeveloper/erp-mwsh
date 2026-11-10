@@ -18,7 +18,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | F005 | warn | No local schema mirror (import from `@erp/shared`) — tracks SP4 migration |
 | F006 | warn  | Exported function return type uses `unknown` — use specific DTO/interface instead |
 | F007 | error | No `z.coerce.*` in production source |
-| F008 | error | A table column with a renderer `header` (arrow function or function expression) sets `meta.label`; group columns and the `select` column are exempt |
+| F008 | error | A table column with a renderer `header` (arrow function, function expression, or helper call) sets `meta.label`; a spread object that replaces `header` counts as a column; group columns and the `select` column are exempt |
 | FS1 | error | No cross-feature `.service.ts` import (`.queries.ts`/hooks/types are fine) |
 
 ## Exceptions

@@ -108,7 +108,7 @@ When a change removes or disables working behavior, ask the user first or keep i
 | FU06 | MUST NOT sort, filter, or paginate API page data in the browser. The API owns it through `sortBy`, `sortOrder`, `page`, `take`, and filters; the table writes URL changes | review |
 | FU07 | MUST map enum values to labels in `<feature>.labels.ts` typed `Record<XEnumDTO, ...>` with the shared enum type (`charge-category.labels.ts`), so a new enum value fails `typecheck` | compiler |
 | FU08 | MUST write user-facing text in Indonesian. Identifiers stay English | review |
-| FU09 | MUST set `meta.label` on a table column whose `header` is a renderer. Use the header text the table shows. The column settings panel shows it; without it the panel shows the raw column id (L100) | conventions (F008) |
+| FU09 | MUST set `meta.label` on a table column whose `header` is a renderer: a function, a helper call, or a spread that replaces `header`. Use the first line of the header text the table shows, dynamic parts included. The column settings panel shows it; without it the panel shows the raw column id (L100) | conventions (F008) |
 
 ## FS — Security
 

@@ -21,7 +21,7 @@ Set meta.label on every table column whose header is a renderer.
 
 ## Guard
 
-- Machine: convention rule `F008` (error) in `apps/web/scripts/conventions/f008-column-label.ts`, registered
+- Machine: convention rule `F008` (error; function, helper-call, and spread headers) in `apps/web/scripts/conventions/f008-column-label.ts`, registered
   in `conventions/index.ts`; `apps/web/src/test/conventions/f008.test.ts` also checks the registration.
 - Catalog: `FU09` in `.agents/skills/frontend-dev-flow/references/rules.md`.
 - Skill: `.agents/skills/frontend-ui/references/data-table.md` → "Column settings label" and its checklist.
@@ -33,3 +33,8 @@ Plan `docs/plans/2026-11-10-column-settings-label.md` (T1–T6). PLAN review rec
 `docs/reviews/2026-11-10-column-settings-label-plan-r1.md` to `-r3.md`. During the backfill, a script took a
 tooltip `title` instead of the header text: "Total Fc" became "Total Forecast". The label is the header
 text that the table shows. It is never the tooltip title.
+
+CODE review r1 (`docs/reviews/2026-11-10-column-settings-label-code-branch-r1.md`) found 18 columns that the
+backfill and the first `F008` both missed. Both matched only `header: () => ...` on an object with a direct
+`id`. A checker that shares its pattern with the fix proves nothing. Search each other header form by hand:
+`grep -rn "header: [a-zA-Z_]*("` for helper calls, and `{ ...column, header` for spreads.
