@@ -25,3 +25,11 @@ Plan: `docs/plans/2026-10-28-print-popup-low-spec-render.md`. Lesson: L057.
 
 Dev app setup: worktree API on port 3010 with the restored production dump and dummy S3 values
 (L058), web on port 3002 (L053), headed Chrome driven by CDP, login by the user.
+
+## Forecast RM print typography (2026-11-10)
+
+| Case | Steps | Expected | Result |
+| --- | --- | --- | --- |
+| RM-PRINT-01 | Render a 26-column FFO report with 45 sample rows. Save it as an A4 landscape PDF in Chrome. | Keep quantities on one line (L096). Repeat column headings and fit Work Order inside the margins. | Pass. All 45 rows fit on four pages. Sample quantities increased from 6.35 to 7.49 pt. |
+
+This case uses the report renderer with sample data and checks the PDF layout.

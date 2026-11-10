@@ -130,7 +130,7 @@ describe("RM planning report", () => {
   expect(html).toContain(">1.234</td>");
   expect(html).toContain(".rm-report table{font-size:11px;table-layout:auto;width:100%}");
   expect(html).toContain(".rm-report th{font-size:10px");
-  expect(html).toContain(".rm-report table{font-size:11px;line-height:1.15");
+  expect(html).toContain(".rm-report table{font-size:10px;line-height:1.15");
   expect(html).toContain("margin:10mm 5mm");
   expect(html).toContain("( PPIC )");
  });
@@ -151,6 +151,7 @@ describe("RM planning report", () => {
   expect((html.match(/<table class="print-exact">/g) ?? []).length).toBe(1);
   expect((html.match(/Material A/g) ?? []).length).toBe(1);
   expect(html).not.toContain('<section class="report-sheet">');
+  expect(html).toContain("padding:1px;overflow-wrap:normal");
   expect(html).toContain("Laporan Rekomendasi Pengadaan Material");
  });
 

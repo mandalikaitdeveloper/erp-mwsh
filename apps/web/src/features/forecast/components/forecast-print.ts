@@ -161,8 +161,8 @@ export function renderRecommendationPrint(title: string, headers: Cell[], rows: 
     const compactStyle = `
 body{padding:16px;font-size:10px;color:#0f172a}
 .rm-report .header{padding-bottom:8px;margin-bottom:12px}
-.rm-report table{font-size:11px;line-height:1.15;border-color:#cbd5e1}
-.rm-report th,.rm-report td{border-color:#cbd5e1;padding:2px 1px;overflow-wrap:anywhere}
+.rm-report table{font-size:10px;line-height:1.15;border-color:#cbd5e1}
+.rm-report th,.rm-report td{border-color:#cbd5e1;padding:1px;overflow-wrap:normal}
 .rm-report th{background:#f8fafc}
 .rm-report td.num{text-align:center;font-weight:500}
 .rm-report td.name{min-width:0;max-width:160px;font-size:9px;color:#64748b}
@@ -180,7 +180,11 @@ body{padding:16px;font-size:10px;color:#0f172a}
 .rm-report td.quantity.recommendation-positive{background:#fef2f2;color:#b91c1c}
 .rm-report td.quantity.recommendation-enough{background:#ecfdf5;color:#059669}
 .signature-area{margin-top:24px}.sig-role{font-size:9px;font-style:italic}
-@media print{@page{size:A4 landscape;margin:10mm 5mm}body{padding:0}}
+@media print{
+@page{size:A4 landscape;margin:10mm 5mm}
+body{padding:0}
+.rm-report td.num{font-family:Arial,sans-serif}
+}
 `;
     return render(title, "Laporan Rekomendasi Pengadaan Material", headers, rows, [], undefined, true)
         .replace("</style>", `${compactStyle}</style>`)
