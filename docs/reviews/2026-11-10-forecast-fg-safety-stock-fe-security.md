@@ -1,0 +1,27 @@
+# Frontend security evidence — forecast FG safety stock, track fe
+
+Skill: frontend-security-review
+Scope: apps/web (working tree on `feature/forecast-fg-safety-stock`, base `362d4246`): `features/forecast/sales-history-view.ts`, `use.sales-history-view.ts`, `components/forecast-sales-history.tsx`, `components/columns.tsx`, `components/forecast-month-cell.tsx`, `components/forecast-periods-header.tsx`, `components/forecast-print.ts`, `components/index.tsx`, `others/components/`, `settings/components/` (operational section, global panel, history diff), `recipe/` (BOM columns, material details, allocations, summary, `bom-safety-text.ts`, `use.recipe-report.ts`), `rm/components/` (columns, recommendation columns, planning columns).
+Tier: Full by scope; built inline by one session without a plan on the user's instruction (2026-11-10, urgent). Reviewer of this gate: the building session (claude:claude-fable-5-2), 2026-11-10. The whole-branch CODE review by another model family is still owed before the merge.
+
+Findings:
+1. **Low** (FS02, FT03) — `features/forecast/sales-history-view.ts`. The Sales History display filter is stored in `localStorage` under `forecast.sales-history.view.v1`. A script or a user can store any text there. [Certain]
+   - Disposition: accepted by design (user request R1). The value is a display preference, not auth data. It is parsed with a Zod union of 3, 6, and 12; any other value, markup included, reads as 3 (logic test "falls back to 3 for the invalid stored value"). It is rendered as a number and never sent to the API.
+
+Remediation: no high or medium finding. Finding 1 accepted as written above.
+Re-review: 2026-11-10, same working tree, after the test updates: the changed files re-read. `bunx vitest run --config vitest.logic.config.ts src/test/forecast` 514 pass; `--config vitest.ui.config.ts src/test/forecast` 528 pass.
+
+### Coverage
+- Permission layers: not found: no new route, action, or menu. The new settings select is disabled without `forecast:settings` (`canWrite`), like its neighbors; the backend `requirePerm` stays the boundary (FS01).
+- Token storage: not found: no token, session, or user data goes to Web Storage; only the display filter (finding 1).
+- Server-side state: not found: the preference is read in a `useState` initializer inside the `ssr: false` shell; no module-scope user state (FA07).
+- XSS and print HTML: not found: no `dangerouslySetInnerHTML`. New help texts are static strings with numbers from the settings. The print cells added in `forecast-print.ts` go through the existing `forecastNumber` formatter and the existing escape path.
+- Redirects, refresh, 401/429: n/a: no auth flow changed.
+- `VITE_` env: n/a: no env change.
+- Client trust and integrity: not found: Safety Stock Toko, Gudang, the M1 addition, Need Produce, and the RM Safety Stock come from the API; the frontend adds nothing to a quantity (FD09). MoM is a display ratio of two API values.
+- Idempotency keys: n/a: no new mutation. The settings form keeps its existing save path.
+- Personal data in URLs: not found: the filter is not a search param.
+- Native controls and tooltips: not found: the filter uses the shadcn `Select`; no `title` tooltip was added (DS-N02).
+- Dependencies: n/a: `bun audit` not needed, no dependency change.
+
+Status: PASS

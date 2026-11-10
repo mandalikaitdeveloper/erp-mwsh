@@ -1,6 +1,6 @@
 # Forecast — FG safety stock
 
-Status: planned (plan path: PENDING)
+Status: implemented (2026-11-10, inline build without a plan; see Implementation record)
 Owner modules: backend `apps/api/src/modules/application/forecast/` (Forecast FG read, settings, recipe BOM, RM planning), contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/` (Forecast FG, Others, settings, recipe, RM)
 Base path: `/api/app/forecast`
 Files: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md)
@@ -179,7 +179,67 @@ User answer of 2026-11-10 (third batch; it refines D7 and adds no setting):
 
 - D11: `forecast_settings.fg_forecast_active` picks the source of the BOM safety line. Active: FC Safety of Forecast FG × recipe line (D7, BR8a). Inactive: mean FG issuance of the last N months × FG safety percentage × recipe line, N = `safety_window_months` (BR8b). The fixed 3 months leaves the code in both modes. The user dropped a Forecast Settings field for this choice.
 
+## Implementation record (2026-11-10)
+
+The user chose an urgent inline build: one session, no plan, no DESIGN or PLAN review loop after
+round 1 ([review](../../../reviews/2026-11-10-forecast-fg-safety-stock-design-r1.md)). This record
+closes the open items below and lists where the code differs from the earlier text of these docs.
+Where this record and an earlier section disagree, this record is correct.
+
+User decisions that close the open items:
+
+- UD12 (anchor RM): the safety of non-member FG recipe lines on an anchor RM follows the mode like
+  every other RM (BR8a active, BR8b inactive). Member numbers do not change.
+- UD13 (MODEL): fixed in this branch. A MODEL forecast holds FC Safety inside Forecast M1, so with
+  FG Forecast active the BOM safety line of that FG is 0. Rule in code: the FG is not Others and its
+  M1 forecast row is not PERCENTAGE (`forecast/recipe/recipe-bom.shared.ts`). PERCENTAGE and Others
+  keep FC Safety apart from M1 and use the FC Safety line. Forecast FG Total Demand for MODEL still
+  adds FC Safety to a Total Fc that holds it: not changed here, follow-up.
+- UD14 (Others, percentage 0): FG Forecast active gives RM safety 0 without an FC Safety row; the
+  25% fallback stays only with FG Forecast inactive.
+- UD15 (help text source): Recipe BOM and materials responses carry `safety_source`
+  (`FORECAST` or `AVG_SALES`) and `safety_window_months`. No permission change.
+
+Differences from the earlier text:
+
+- Contract fields `safety_stock_outlet` and `total_safety_stock` on the RM, planning, Recipe BOM,
+  and materials responses, and their report column keys, are NOT removed. They stay optional and
+  deprecated: the outlet line is always 0 and the total equals `safety_stock`. The screens, the
+  Recipe report request, and the default exports no longer show them. A request that names the old
+  report keys still gets 200, not 422. Removal of the dead fields is a follow-up.
+- Forecast FG report columns: `safety_stock` = "SAFETY STOCK FC"; `safety_stock_outlet` =
+  "SS TOKO (DI M1)"; new `safety_stock_warehouse` = "SS GUDANG (DI M1)". The web adds the two M1
+  columns after Safety Stock FC in CSV and print.
+- Sales History months: the screen list and detail return 13 months. Reports and exports keep the
+  `sales_history_months` of Forecast Settings; they do not follow the display filter (BR16 text).
+- The M1 note on screen reads "+Toko x" and "+Gudang y" under the M1 cell, with the legend
+  "M1 sudah termasuk Safety Stock Toko + Gudang" in the Forecast header.
+- The calculation label reads "Perhitungan memakai rata-rata N bln (Pengaturan Forecast)"; MODEL
+  reads "Perhitungan Model memakai histori 14 bln".
+- With FG Forecast inactive, an `RM_ENGINE` RM gets no Safety Stock Toko: its former outlet line is
+  0 and nothing replaces it (BR11).
+- Month field `safety_addition` is optional in the contract; an absent value reads as 0.
+
+Tests that hold the numbers: `apps/api/src/test/forecast/forecast.mapper.test.ts` (AC1, AC2, AC5),
+`forecast.safety-addition.test.ts` (list, detail, finalized period, 13 months, sort),
+`recipe/recipe-bom.shared.test.ts` (BR8a, BR8b, MODEL, Others, anchor members),
+`rm/rm-planning.read.test.ts` (Toko counted once in RM), `settings/settings.routes.test.ts` (AB1,
+AB2, history), `apps/web/src/test/forecast/sales-history-view.test.ts` (BR13, BR15, AB5), and
+`components/columns.test.tsx` (AC11, AC12).
+
+Release note (deploy-time number changes):
+
+- Need Produce of every FG with Safety Stock Toko above 0 rises at deploy (Toko moves into M1).
+  Safety Stock Gudang starts at Nonaktif and changes nothing until a percentage is saved.
+- FG Forecast active: every `FG_BOM` RM Safety Stock changes (FC Safety × BOM in place of the
+  3-month issuance mean); a MODEL FG gives 0; an Others FG with percentage 0 loses the 25% fallback.
+- FG Forecast inactive: Recipe BOM, materials, and anchor RM Safety Stock use N =
+  `safety_window_months` in place of 3 months; `RM_ENGINE` RM lose the outlet line.
+
 ## Open questions
+
+Closed on 2026-11-10 by the Implementation record above: the three "Open" items and every item
+marked "owner: user" (the user accepted the listed defaults). The list stays as the design history.
 
 - Risk: D4 holds for Gudang only. The Toko move (R3, D1) changes Need Produce and RM need at deploy for every FG with Toko above 0. — owner: user, blocks: release note.
 - Risk (D7, FG Forecast active): every `FG_BOM` RM, Recipe BOM, and materials Safety Stock changes at deploy, from the 3-month issuance mean × percentage to FC Safety × BOM. Others FG with percentage 0 lose the 25% fallback and give 0 (AC16). An FG without an M1 `fg_safety_stocks` row (no run for the period) gives 0. Net Stock, Recommendation, and Work Order suggestions move with it. — owner: user, blocks: release note.
