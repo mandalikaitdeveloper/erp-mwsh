@@ -79,6 +79,17 @@ test("F008: flags a spread column whose header is replaced by a renderer", () =>
     expect(v[0]!.line).toBe(2);
 });
 
+test("F008: flags an empty string header without meta.label", () => {
+    const v = f008.check(columns(
+        `export const c = [
+            { id: "actions", header: "" },
+            { id: "more", header: "  " },
+            { id: "ok", header: "", meta: { label: "Aksi" } },
+         ];`,
+    ));
+    expect(v.map((item) => item.line)).toEqual([2, 3]);
+});
+
 test("F008: skips group columns, the select column, and objects without a column id", () => {
     const v = f008.check(columns(
         `export const c = [
