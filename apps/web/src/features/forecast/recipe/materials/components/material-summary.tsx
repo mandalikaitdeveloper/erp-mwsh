@@ -5,6 +5,7 @@ import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { bomQuantity } from "../../components/bom-amount";
+import { bomSafetySummary } from "../../bom-safety-text";
 
 function FormulaHint({ label, children }: { label: string; children: string }) {
   return <Tooltip>
@@ -33,7 +34,7 @@ export function MaterialSummary({ data }: { data: ResponseRecipeMaterialDTO }) {
         </div>
         <dl className="grid grid-cols-2 gap-3">
           <div className="min-w-0 rounded-md border border-border bg-card p-3">
-            <dt className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">{data.complete ? "Total kebutuhan" : "Kebutuhan diketahui"}<FormulaHint label="total kebutuhan">Jumlah kebutuhan material seluruh produk selama horizon Forecast + Total Safety Stock (Safety target + SS Outlet), dalam satuan material.</FormulaHint></dt>
+            <dt className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">{data.complete ? "Total kebutuhan" : "Kebutuhan diketahui"}<FormulaHint label="total kebutuhan">{`Jumlah kebutuhan material seluruh produk selama horizon Forecast + Safety Stock (${bomSafetySummary(data.safety_source, data.safety_window_months)}), dalam satuan material.`}</FormulaHint></dt>
             <dd className="break-words text-xl font-bold tabular-nums text-foreground sm:text-2xl">{bomQuantity.format(data.total_requirement)}</dd>
           </div>
           <div className="min-w-0 rounded-md border border-border bg-card p-3">

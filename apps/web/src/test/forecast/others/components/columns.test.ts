@@ -5,7 +5,7 @@ const columns = () =>
     getForecastOthersColumns({
         periods: [{ month: 3, year: 2026 }],
         safetyWindowMonths: 4,
-        salesHistoryMonths: 3,
+        salesHistoryView: 3,
         onEditBase: () => {},
         onResetRow: () => {},
     });

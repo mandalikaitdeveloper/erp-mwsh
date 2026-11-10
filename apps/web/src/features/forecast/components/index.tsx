@@ -27,10 +27,12 @@ import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { getForecastColumns } from "./columns";
 import { useGlobalSettings } from "../settings/use.settings";
+import { useSalesHistoryView } from "../use.sales-history-view";
+import { salesHistoryCalculationLabel } from "../sales-history-view";
 import { useForecastGrowth } from "../use.forecast-growth";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
-import { isForecastReportColumnId } from "@erp/shared/forecast/forecast-report";
+import { isForecastReportColumnId, withSafetyAdditionColumns } from "@erp/shared/forecast/forecast-report";
 import { ForecastCsvExportButton } from "./csv-export-button";
 import { ForecastFilterDialog } from "./forecast-filter-dialog";
 
@@ -87,7 +89,13 @@ export function ForecastList() {
     const fgForecastActive = setting?.fg_forecast_active ?? true; // default to aktif while loading
     const groupColors = useMemo(() => getForecastGroupColors(forecasts ?? []), [forecasts]);
     const safetyWindowMonths = setting?.safety_window_months;
-    const salesHistoryMonths = setting?.sales_history_months ?? 3;
+    const [salesHistoryView, setSalesHistoryView] = useSalesHistoryView();
+    const salesHistoryLabel = salesHistoryCalculationLabel({
+        method: fgForecastActive ? setting?.forecast_method : "MODEL",
+        salesHistoryMonths: setting?.sales_history_months,
+        safetyWindowMonths,
+        view: salesHistoryView,
+    });
 
 
 
@@ -114,7 +122,9 @@ export function ForecastList() {
                 sortBy: table.sortBy,
                 sortOrder: table.sortOrder,
                 onSort: table.onSort,
-                salesHistoryMonths,
+                salesHistoryView,
+                salesHistoryLabel,
+                onSalesHistoryViewChange: setSalesHistoryView,
                 safetyWindowMonths,
                 groupColors,
                 showGrowth,
@@ -122,10 +132,10 @@ export function ForecastList() {
                 growthByPeriod: growth.growthByPeriod,
                 growthLoading: growth.isLoading,
             }),
-        [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryMonths, showGrowth, growth.growthByPeriod, growth.isLoading],
+        [periods, safetyWindowMonths, groupColors, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryView, salesHistoryLabel, setSalesHistoryView, showGrowth, growth.growthByPeriod, growth.isLoading],
     );
-    const reportColumnIds = [...new Set((visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
-        .map((id) => id === "safety_stock_outlet" ? "safety_stock" : id)
+    // A report with Safety Stock FC also shows the Toko and Gudang that Forecast M1 holds.
+    const reportColumnIds = [...new Set(withSafetyAdditionColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []))
         .concat("current_stock"))]
         .filter(isForecastReportColumnId);
     const reportOptions = (scope: "ALL" | "SELECTED", exportMode?: "PURE" | "DISPLAY") => ({ scope, query: table.queryParams, columnIds: reportColumnIds, selectedIds: reportSelection.selectedIds, exportMode,

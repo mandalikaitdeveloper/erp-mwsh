@@ -97,7 +97,7 @@ const row: ResponseForecastDTO = {
     current_stock: 10,
     need_produce: 5,
     total_forecast: 120,
-    safety_stock: 15, safety_stock_outlet: 6,
+    safety_stock: 15, safety_stock_outlet: 6, safety_stock_warehouse: 0, safety_stock_warehouse_percentage: 0,
     total_demand: 135,
     stock_surplus: 0,
     stock_covered_until: null,

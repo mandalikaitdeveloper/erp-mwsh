@@ -2,6 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { QueryFGRecipeBOMDTO, ResponseFGRecipeBOMDTO, ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 import { History, ShieldCheck, TrendingUp } from "lucide-react";
 import { BomAmount } from "./bom-amount";
+import { bomSafetyFormula } from "../bom-safety-text";
 
 export function bomPeriods(period: QueryFGRecipeBOMDTO, history = false): { month: number; year: number }[] {
   const anchor = period.start_year * 12 + period.start_month - 1;
@@ -41,14 +42,21 @@ export function recipeBomColumns(period: QueryFGRecipeBOMDTO): ColumnDef<Respons
         return <BomPeriodValues periods={bomPeriods(period, history)} history={history} entries={history ? calculation?.history : calculation?.forecast} missingLabel={missingLabel} />;
       },
     } satisfies ColumnDef<ResponseFGRecipeDTO>)),
+    // One Safety Stock: Safety Stock Toko and Gudang are inside Forecast M1, not a separate BOM line.
     ...([
-      ["safety_stock", "Safety target"],
-      ["safety_stock_outlet", "SS Outlet"],
-      ["total_safety_stock", "Total Safety Stock"],
+      ["safety_stock", "Safety Stock"],
     ] as const).map(([field, label]) => ({
       id: `bom-${field.replaceAll("_", "-")}`, enableSorting: false,
       header: () => <span className="flex items-center justify-center gap-1 text-[10px] font-black uppercase text-info"><ShieldCheck className="size-3" aria-hidden />{label}</span>,
-      cell: ({ row }) => <div className="text-center"><span className="inline-flex rounded-md border border-info/25 bg-info/10 px-3 py-1 text-xs font-bold tabular-nums text-info"><BomAmount amount={row.original.calculation?.[field]} missingLabel={!row.original.calculation ? "Perhitungan belum tersedia" : !row.original.calculation.eligible ? "FG tidak memenuhi syarat" : "Belum ada Safety Stock"} /></span></div>,
+      cell: ({ row }) => {
+        const calculation = row.original.calculation;
+        // The server names the source it used; the caption states the formula without a hover.
+        const source = calculation?.eligible ? calculation.safety_source : undefined;
+        return <div className="flex flex-col items-center gap-1 text-center">
+          <span className="inline-flex rounded-md border border-info/25 bg-info/10 px-3 py-1 text-xs font-bold tabular-nums text-info"><BomAmount amount={calculation?.[field]} missingLabel={!calculation ? "Perhitungan belum tersedia" : !calculation.eligible ? "FG tidak memenuhi syarat" : "Belum ada Safety Stock"} /></span>
+          {source && <span className="max-w-[220px] text-[9px] leading-3 text-muted-foreground">{bomSafetyFormula(source, calculation?.safety_window_months).formula}</span>}
+        </div>;
+      },
     } satisfies ColumnDef<ResponseFGRecipeDTO>)),
   ];
 }

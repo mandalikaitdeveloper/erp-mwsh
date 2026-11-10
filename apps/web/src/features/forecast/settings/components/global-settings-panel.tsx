@@ -37,6 +37,7 @@ function settingValues(setting: ResponseForecastSettingDTO): RequestForecastSett
     forecast_method: setting.forecast_method,
     fg_forecast_active: setting.fg_forecast_active,
     outlet_service_level: setting.outlet_service_level,
+    warehouse_safety_stock_percentage: setting.warehouse_safety_stock_percentage,
     auto_selection_metric: setting.auto_selection_metric,
     auto_mape_threshold: setting.auto_mape_threshold,
   };
@@ -135,6 +136,7 @@ export function GlobalSettingsPanel({
       use_lead_time: false,
       fg_forecast_active: true,
       outlet_service_level: 80,
+      warehouse_safety_stock_percentage: 0,
       auto_selection_metric: "MAE",
       auto_mape_threshold: null,
     },

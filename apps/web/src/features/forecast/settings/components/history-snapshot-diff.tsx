@@ -55,6 +55,8 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
                 { key: "settings:sales-history", label: "Riwayat Penjualan", value: `${snapshot.sales_history_months} bulan` },
                 { key: "settings:safety-window", label: "Window Safety", value: `${snapshot.safety_window_months} bulan` },
                 { key: "settings:fg-active", label: "FG Forecast", value: snapshot.fg_forecast_active ? "Aktif" : "Nonaktif" },
+                // A snapshot from before this field reads as off.
+                { key: "settings:warehouse-safety", label: "Safety Stock Gudang", value: snapshot.warehouse_safety_stock_percentage ? `${snapshot.warehouse_safety_stock_percentage}%` : "0% (Nonaktif)" },
                 { key: "settings:auto-metric", label: "Metrik Pemilihan Model", value: snapshot.auto_selection_metric },
                 { key: "settings:mape-threshold", label: "Batas Ambang MAPE", value: snapshot.auto_mape_threshold === null ? MISSING : `${snapshot.auto_mape_threshold}%` },
             ];

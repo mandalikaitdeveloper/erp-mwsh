@@ -31,6 +31,7 @@ const mockSetting: {
     safety_window_months: number;
     fg_forecast_active: boolean;
     outlet_service_level: number;
+    warehouse_safety_stock_percentage: number;
     auto_selection_metric: "MAE" | "MAPE";
     auto_mape_threshold: number | null;
     updated_by: string;
@@ -42,6 +43,7 @@ const mockSetting: {
     safety_window_months: 4,
     fg_forecast_active: true,
     outlet_service_level: 80,
+    warehouse_safety_stock_percentage: 0,
     auto_selection_metric: "MAE",
     auto_mape_threshold: null,
     updated_by: "tester@example.com",
