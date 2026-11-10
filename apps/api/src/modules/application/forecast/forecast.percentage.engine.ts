@@ -230,7 +230,8 @@ export function runPercentageEngine(
                     need_produce: isActionable ? allocation.needProduce : 0,
                 });
 
-                const tail = allocation.final.slice(i, i + window);
+                // FC Safety averages gross demand: opening stock covers demand, not the safety buffer.
+                const tail = series.slice(i, i + window);
                 const totalForecast = tail.reduce((sum, value) => sum + value, 0);
                 const avgForecast = totalForecast / tail.length;
                 safetyRows.push({
