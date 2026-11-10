@@ -1,4 +1,5 @@
 import { describe, test, it, expect, beforeEach, afterEach } from "bun:test";
+import { FG_BULK_STATUS_BLOCKED } from "@erp/shared/inventory/fg/fg.schema";
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
 import { FGImportRowSchema } from "../../../modules/application/inventory/fg/import/import.schema.js";
@@ -429,6 +430,77 @@ describe("fgService.setForecastEligibility", () => {
         expect((await prisma.finishGood.findFirst({ where: { slug: fg1.slug } }))?.is_others).toBe(true);
         expect((await prisma.finishGood.findFirst({ where: { slug: fg2.slug } }))?.is_others).toBe(true);
         expect((await prisma.finishGood.findFirst({ where: { slug: "fg-three" } }))?.is_others).toBe(false);
+    });
+});
+
+describe("fgService.changeBulkStatus", () => {
+    const originalTimestamp = new Date("2020-01-01T00:00:00.000Z");
+    const seed = (slug: string, status: "ACTIVE" | "FAVOURITE" = "ACTIVE", deleted_at: Date | null = null) =>
+        prisma.finishGood.create({
+            data: {
+                code: `TEST-${slug}`,
+                name: slug,
+                slug,
+                status,
+                updated_by: "original@test.local",
+                updated_at: originalTimestamp,
+                deleted_at,
+            },
+        });
+
+    test("sets only the selected statuses that differ from the target", async () => {
+        const changed = await seed("bulk-status-changed");
+        const same = await seed("bulk-status-same", "FAVOURITE");
+        const unselected = await seed("bulk-status-unselected");
+        const request = { slugs: [changed.slug, same.slug, changed.slug], status: "FAVOURITE" as const };
+
+        expect(await fgService.changeBulkStatus(request, ACTOR))
+            .toEqual({ changed_count: 1, firstChangedSlug: changed.slug });
+
+        const saved = await prisma.finishGood.findUniqueOrThrow({ where: { id: changed.id } });
+        expect(saved.status).toBe("FAVOURITE");
+        expect(saved.updated_by).toBe(ACTOR);
+        expect(saved.updated_at.getTime()).toBeGreaterThan(originalTimestamp.getTime());
+        expect(await prisma.finishGood.findUnique({ where: { id: same.id } })).toEqual(same);
+        expect(await prisma.finishGood.findUnique({ where: { id: unselected.id } })).toEqual(unselected);
+
+        expect(await fgService.changeBulkStatus(request, "replay@test.local"))
+            .toEqual({ changed_count: 0, firstChangedSlug: null });
+        expect(await prisma.finishGood.findUnique({ where: { id: changed.id } })).toEqual(saved);
+    });
+
+    test("refuses the entire batch when a selected product is missing or trashed", async () => {
+        const live = await seed("bulk-status-live");
+        const trashed = await seed("bulk-status-trashed", "ACTIVE", originalTimestamp);
+        const missing = "bulk-status-missing";
+
+        await expect(fgService.changeBulkStatus({ slugs: [live.slug, trashed.slug, missing], status: "PENDING" }, ACTOR))
+            .rejects.toMatchObject({
+                statusCode: 409,
+                code: FG_BULK_STATUS_BLOCKED,
+                details: { blocked: [
+                    { slug: trashed.slug, code: null, reason: "UNAVAILABLE" },
+                    { slug: missing, code: null, reason: "UNAVAILABLE" },
+                ] },
+            });
+
+        expect(await prisma.finishGood.findUnique({ where: { id: live.id } })).toEqual(live);
+        expect(await prisma.finishGood.findUnique({ where: { id: trashed.id } })).toEqual(trashed);
+    });
+
+    test("the second overlapping batch sees the committed status and changes nothing", async () => {
+        const left = await seed("bulk-status-race-left");
+        const right = await seed("bulk-status-race-right");
+
+        const results = await Promise.all([
+            fgService.changeBulkStatus({ slugs: [left.slug, right.slug], status: "PENDING" }, ACTOR),
+            fgService.changeBulkStatus({ slugs: [right.slug, left.slug], status: "PENDING" }, ACTOR),
+        ]);
+
+        expect(results.map((result) => result.changed_count).sort()).toEqual([0, 2]);
+        expect(await prisma.finishGood.count({ where: {
+            id: { in: [left.id, right.id] }, status: "PENDING", updated_by: ACTOR,
+        } })).toBe(2);
     });
 });
 

@@ -8175,6 +8175,47 @@
               }
             },
             {
+              "name": "Change Status of Selected FG",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/inventory/fg/bulk/status",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "inventory",
+                    "fg",
+                    "bulk",
+                    "status"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"slugs\": [\n    \"{{fg_slug}}\"\n  ],\n  \"status\": \"FAVOURITE\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Requires inventory:fg:write. Set one lifecycle status for 1 to 500 selected FG slugs. 200 returns changed_count. 409 FG_BULK_STATUS_BLOCKED lists the unavailable or protected selections and rolls back the batch. 401 unauthenticated, 403 forbidden, 413 above 512 KiB, 422 invalid body."
+              },
+              "response": []
+            },
+            {
               "name": "Soft Delete FG",
               "request": {
                 "method": "DELETE",

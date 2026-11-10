@@ -6,7 +6,7 @@ import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as fgService from "./fg.service.js";
-import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, RequestFGBulkForecastDTO } from "./fg.schema.js";
+import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, RequestFGBulkForecastDTO, RequestFGBulkStatusDTO } from "./fg.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";
 import { ForbiddenError } from "../../../../lib/errors.js";
@@ -65,6 +65,15 @@ export const changeStatusHandler = async (c: Context) => {
     const data = await fgService.changeStatus(slug, status, actorEmail);
     await logActivity(c, "UPDATE", `Changed FG ${slug} status to ${status}`);
     return sendSuccess(c, data, 200);
+};
+
+export const changeBulkStatusHandler = async (c: Context) => {
+    const body = getValidated<RequestFGBulkStatusDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const { changed_count, firstChangedSlug } = await fgService.changeBulkStatus(body, actorEmail);
+    const sample = firstChangedSlug ? ` (first: ${firstChangedSlug})` : "";
+    await logActivity(c, "UPDATE", `Changed FG bulk status to ${body.status}, ${changed_count} updated${sample}`);
+    return sendSuccess(c, { changed_count }, 200);
 };
 
 export const setForecastEligibilityHandler = async (c: Context) => {

@@ -32,6 +32,16 @@ describe("fgService.list", () => {
         });
     });
 
+    it("forwards the Discontinue exclusion when the list refreshes", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 });
+
+        await fgService.list({ exclude_status: "DISCONTINUE" });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/fg", { searchParams: expect.objectContaining({ exclude_status: "DISCONTINUE" }) }],
+        ]);
+    });
+
     it("forwards trash:true and status filter", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
 
@@ -144,5 +154,18 @@ describe("fgService.bulkForecast", () => {
             json: { slugs: ["fg-a", "fg-b"], is_others: true },
         });
         expect(res).toEqual({ affected: 2 });
+    });
+});
+
+describe("fgService.changeBulkStatus", () => {
+    it("PATCHes exactly the selected slugs and target status in one request", async () => {
+        apiFetchMock.mockResolvedValueOnce({ changed_count: 2 });
+        const request = { slugs: ["fg-01", "fg-04"], status: "FAVOURITE" as const };
+
+        await expect(fgService.changeBulkStatus(request)).resolves.toEqual({ changed_count: 2 });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/fg/bulk/status", { method: "PATCH", json: request }],
+        ]);
     });
 });

@@ -14,6 +14,7 @@ import {
 import { ParseDate, cn } from "@/lib/utils";
 import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
+import { FG_STATUS_LABEL } from "../../fg.labels";
 import { formatFGSize } from "../../format";
 import { ForecastGroupLabel } from "./forecast-group-label";
 
@@ -94,30 +95,25 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
 
 const STATUS_META: Record<
     FGStatusEnumDTO,
-    { label: string; className: string; icon: typeof Star }
+    { className: string; icon: typeof Star }
 > = {
     PENDING: {
-        label: "Pending",
         className: "bg-warning/10 text-warning border-warning/25",
         icon: Clock,
     },
     ACTIVE: {
-        label: "Aktif",
         className: "bg-success/10 text-success border-success/25",
         icon: CircleDot,
     },
     FAVOURITE: {
-        label: "Favorit",
         className: "bg-warning/10 text-warning border-warning/25",
         icon: Star,
     },
     DISCONTINUE: {
-        label: "Discontinue",
         className: "bg-destructive/10 text-destructive border-destructive/25",
         icon: CircleOff,
     },
     NEW_LAUNCHING: {
-        label: "New Launching",
         className: "bg-info/10 text-info border-info/25",
         icon: Sparkles,
     },
@@ -252,7 +248,7 @@ export const FGColumns = ({
             const pill = (
                 <StatusPill className={cn("gap-1", meta.className)}>
                     <Icon className="h-3 w-3" />
-                    {meta.label}
+                    {FG_STATUS_LABEL[status]}
                 </StatusPill>
             );
 
@@ -285,7 +281,7 @@ export const FGColumns = ({
                                     onClick={() => onStatus(row.original.slug, s)}
                                 >
                                     <ItemIcon className="h-3.5 w-3.5 mr-2" />
-                                    {m.label}
+                                    {FG_STATUS_LABEL[s]}
                                 </DropdownMenuItem>
                             );
                         })}

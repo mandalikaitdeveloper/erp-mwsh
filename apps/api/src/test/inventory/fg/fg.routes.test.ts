@@ -1,4 +1,9 @@
 import { describe, test, expect, beforeAll, afterEach, afterAll, spyOn } from "bun:test";
+import {
+    FG_BULK_STATUS_BLOCKED,
+    FGBulkStatusBlockedDetailsSchema,
+    ResponseFGBulkStatusSchema,
+} from "@erp/shared/inventory/fg/fg.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
@@ -475,6 +480,99 @@ describe("GET /api/app/inventory/fg/export", () => {
             expect.objectContaining({ visibleColumns: "code,name" }),
             expect.any(Object),
         );
+    });
+});
+
+describe("PATCH /api/app/inventory/fg/bulk/status", () => {
+    const selectedSlug = "rt-bulk-status-selected";
+    const validBody = { slugs: [selectedSlug], status: "FAVOURITE" };
+    const request = (body: unknown, token?: string) => app.request("/api/app/inventory/fg/bulk/status", {
+        method: "PATCH",
+        headers: token ? json(token) : { "content-type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    const seed = (slug = selectedSlug) => prisma.finishGood.create({
+        data: { code: `RT-${slug}`, name: slug, slug },
+    });
+
+    afterEach(async () => {
+        await prisma.loggingActivity.deleteMany({
+            where: { email: "staff@test.local", activity: "UPDATE", description: { contains: selectedSlug } },
+        });
+    });
+
+    test("changes only the selected FG and records one activity for an authorized writer", async () => {
+        const selected = await seed();
+        const unselected = await seed("rt-bulk-status-unselected");
+
+        const response = await request(validBody, inventoryWriterToken);
+
+        expect(response.status).toBe(200);
+        const body = (await response.json()) as { status: string; data: unknown };
+        expect(body.status).toBe("success");
+        expect(ResponseFGBulkStatusSchema.parse(body.data)).toEqual({ changed_count: 1 });
+        expect(await prisma.finishGood.findUnique({ where: { id: selected.id } }))
+            .toMatchObject({ status: "FAVOURITE", updated_by: "staff@test.local" });
+        expect(await prisma.finishGood.findUnique({ where: { id: unselected.id } })).toEqual(unselected);
+
+        const logs = await prisma.loggingActivity.findMany({
+            where: { email: "staff@test.local", activity: "UPDATE", description: { contains: selectedSlug } },
+        });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]?.description).toContain("FAVOURITE");
+        expect(logs[0]?.description).toContain("1 updated");
+    });
+
+    test("returns 401 without a token", async () => {
+        expect((await request(validBody)).status).toBe(401);
+    });
+
+    test("returns 403 for an authenticated FG reader", async () => {
+        const reader = await encryptAccess({
+            sub: TEST_STAFF_ID,
+            role: "staff",
+            perms: ["inventory:fg:read"],
+            is_system: false,
+            email: "staff@test.local",
+        });
+        const selected = await seed();
+
+        expect((await request(validBody, reader)).status).toBe(403);
+        expect(await prisma.finishGood.findUnique({ where: { id: selected.id } })).toEqual(selected);
+    });
+
+    test.each([
+        { ...validBody, status: "UNKNOWN" },
+        { ...validBody, updated_by: "forged@test.local" },
+    ])("rejects invalid or extra fields %# with 422", async (payload) => {
+        const selected = await seed();
+
+        const response = await request(payload, inventoryWriterToken);
+
+        expect(response.status).toBe(422);
+        expect(await prisma.finishGood.findUnique({ where: { id: selected.id } })).toEqual(selected);
+    });
+
+    test("rejects a body larger than 512 KiB before schema validation", async () => {
+        const response = await request({ slugs: ["x".repeat(512 * 1024)], status: "ACTIVE" }, inventoryWriterToken);
+
+        expect(response.status).toBe(413);
+        expect(await response.json()).toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
+    });
+
+    test("returns parseable blocker details and keeps valid FG unchanged on conflict", async () => {
+        const selected = await seed();
+        const missing = "rt-bulk-status-missing";
+
+        const response = await request({ ...validBody, slugs: [selectedSlug, missing] }, inventoryWriterToken);
+
+        expect(response.status).toBe(409);
+        const body = (await response.json()) as { code: string; details: unknown };
+        expect(body.code).toBe(FG_BULK_STATUS_BLOCKED);
+        expect(FGBulkStatusBlockedDetailsSchema.parse(body.details)).toEqual({
+            blocked: [{ slug: missing, code: null, reason: "UNAVAILABLE" }],
+        });
+        expect(await prisma.finishGood.findUnique({ where: { id: selected.id } })).toEqual(selected);
     });
 });
 
