@@ -3,9 +3,9 @@ import { Button } from "@/components/ui/button";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ReactNode } from "react";
 
-export function PlanningToolbar({ selectedCount, actionCount = selectedCount, reportActions, hideCount, unhideCount, onHorizon, onVisibility, onClear, onReset, isPending = false, planningActions = true }: {
+export function PlanningToolbar({ selectedCount, actionCount = selectedCount, reportActions, approvalAction, hideCount, unhideCount, onHorizon, onVisibility, onClear, onReset, isPending = false, planningActions = true }: {
   selectedCount: number; hideCount: number; unhideCount: number;
-  actionCount?: number; reportActions?: ReactNode;
+  actionCount?: number; reportActions?: ReactNode; approvalAction?: ReactNode;
   onHorizon: () => void; onVisibility: (hidden: boolean) => void; onClear: () => void; onReset?: () => void; isPending?: boolean; planningActions?: boolean;
 }) {
   if (!selectedCount) return null;
@@ -18,6 +18,7 @@ export function PlanningToolbar({ selectedCount, actionCount = selectedCount, re
       {planningActions && unhideCount > 0 && <Button size="sm" variant="outline" disabled={isPending || unhideCount > 500} onClick={() => onVisibility(false)}>Tampilkan RM ({unhideCount})</Button>}
       {onReset && <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={isPending || !actionCount} onClick={onReset}>Bulk Reset</Button>}
     </Can>
+    {approvalAction}
     <Button size="sm" variant="ghost" onClick={onClear}>Batal pilih</Button>
   </div>;
 }

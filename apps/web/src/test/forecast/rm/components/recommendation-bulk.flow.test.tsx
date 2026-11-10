@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { RowSelectionState } from "@tanstack/react-table";
+import { DataTable } from "@/components/ui/table/data";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { useState, type ReactNode } from "react";
@@ -10,15 +11,17 @@ import * as candidatesService from "@/features/purchase/po/candidates/candidates
 import { notificationAtom } from "@/shared/store";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
 import { useRecommendationBulkApprove } from "@/features/forecast/rm/use.recommendation-bulk";
-import { BulkApproveBar } from "@/features/purchase/po/candidates/components/bulk-approve";
+import { RecommendationBulkApproveDialog } from "@/features/forecast/rm/components/recommendation-bulk-approve-dialog";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { PermissionKey } from "@/shared/permissions";
 import { bulkApproveResponse, bulkApproveResult } from "@/test/purchase/po/fixtures";
 
 // Integration through the real hook (s3-F2): only the service below it is mocked (FQ03).
 vi.mock("@/features/purchase/po/candidates/candidates.service");
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <a>{children}</a> }));
+const permission = vi.hoisted(() => ({ has: vi.fn<(key: PermissionKey) => boolean>() }));
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: () => true, hasAny: (keys: PermissionKey[]) => keys.length > 0, hasAll: () => true }),
+    usePermissions: () => ({ has: permission.has, hasAny: (keys: PermissionKey[]) => keys.some(permission.has), hasAll: () => true }),
 }));
 const apiFetchMock = vi.mocked(candidatesService.approveCandidateWorkOrderBulk);
 
@@ -32,63 +35,136 @@ const base: ResponseForecastRmDTO = {
     work_order_status: "DRAFT", work_order_quantity: 10, work_order_id: 7, work_order_version: 2,
     recommendation_correction: null,
 };
-const rowOf = (id: number, patch: Partial<ResponseForecastRmDTO> = {}): ResponseForecastRmDTO => ({
-    ...base, rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`, work_order_id: id, work_order_version: 1, ...patch,
+const rowOf = (id: number, patch: Partial<ResponseForecastRmDTO> = {}, category: PurchaseOrderCategoryDTO = "LOCAL"): ResponseForecastRmDTO => ({
+    ...base, rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`, work_order_id: id, work_order_version: 1,
     planning: {
-        source: "FG_BOM", group: null, supplier_priority_valid: true, purchase_category: "LOCAL", work_order_id: id,
+        source: "FG_BOM", group: null, supplier_priority_valid: true, purchase_category: category, work_order_id: id,
         hidden_at: null, effective_horizon: 1, monthly: [], safety_stock: 10, safety_stock_outlet: 0, total_safety_stock: 10,
         total_need: 1, total_need_two_months: 1, recommendation_quantity: 1,
     },
+    ...patch,
 });
 
-// The screen's rows come from a refetch: the test swaps them after the call, like the invalidated list query does.
-let currentRows: ResponseForecastRmDTO[] = [];
-function Screen({ viewKey = "2026-8" }: { viewKey?: string }) {
-    const [rows] = useState(() => currentRows);
-    const bulkApprove = useRecommendationBulkApprove(currentRows.length > 0 ? currentRows : rows, viewKey);
+function Screen({ rows, viewKey = "2026-8", initialSelection = {} }: {
+    rows: ResponseForecastRmDTO[]; viewKey?: string; initialSelection?: RowSelectionState;
+}) {
+    const [selection, setSelection] = useState(initialSelection);
+    const selected = rows.filter((row) => selection[row.rm_slug]);
+    const approval = useRecommendationBulkApprove(selected, viewKey, { month: 8, year: 2026 });
     const columns = getRmRecommendationColumns({
         periods: [], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(),
-        onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(), readOnly: false, bulk: bulkApprove.columnState,
+        onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(), approvalFailures: approval.failures,
     });
-    const table = useReactTable({ data: currentRows, columns, getCoreRowModel: getCoreRowModel() });
-    return <div>
-        <BulkApproveBar selection={bulkApprove.selection} isPending={bulkApprove.isPending} onApprove={() => void bulkApprove.approve()} onClear={bulkApprove.clear} />
-        <table><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id}>{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead>
-            <tbody>{table.getRowModel().rows.map(row => <tr key={row.id}>{row.getVisibleCells().map(cell => <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>
-    </div>;
+    return <>
+        <RecommendationBulkApproveDialog key={viewKey} approval={approval} offPage={Object.keys(selection).length - selected.length} />
+        <DataTable columns={columns} data={rows} page={1} pageSize={25} total={rows.length}
+            onPageChange={vi.fn()} onPageSizeChange={vi.fn()} persistState={false}
+            getRowId={(row) => row.rm_slug} enableMultiSelect rowSelection={selection} onRowSelectionChange={setSelection} />
+    </>;
 }
 
-function mount() {
+function mount(rows: ResponseForecastRmDTO[], initialSelection?: RowSelectionState) {
     const jotai = createStore();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <Provider store={jotai}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
-    return { jotai, view: render(<Screen />, { wrapper }), wrapper };
+    return { jotai, view: render(<Screen rows={rows} initialSelection={initialSelection} />, { wrapper }) };
 }
 
-beforeEach(() => apiFetchMock.mockReset());
+const dialog = () => screen.getByRole("dialog", { name: "Konfirmasi approve Work Order" });
+const rowCheckbox = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getByRole("checkbox");
 
-describe("Recommendation bulk approve through the real hook (s3-F2, AC25)", () => {
-    test("2 approved + 1 failed: toast, selection after refetch, and the failed-row message", async () => {
-        currentRows = [rowOf(1), rowOf(2), rowOf(3)];
+beforeEach(() => {
+    apiFetchMock.mockReset();
+    permission.has.mockReset().mockReturnValue(true);
+});
+
+describe("Recommendation bulk approve through the shared row selection", () => {
+    test("confirms only the chosen category and explains the excluded rows", async () => {
+        permission.has.mockImplementation((key) => key !== "purchase:po:fragrance:candidate-approve");
+        const locked = rowOf(7);
+        locked.planning?.monthly.push({ month: 8, year: 2026, source_need: 1, override_need: null, effective_need: 1, locked: true });
+        const rows = [
+            rowOf(1), rowOf(2, {}, "IMPORT"), rowOf(3, { work_order_status: "APPROVED" }),
+            rowOf(4, {}, "FRAGRANCE"), rowOf(5, { work_order_status: null }),
+            rowOf(6, { recommendation_correction: { quantity: 4, reason: "Buffer", version: 1, updated_by: null, updated_at: null } }),
+            locked,
+        ];
+        mount(rows, { "off-page": true });
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+        fireEvent.click(screen.getByRole("button", { name: "Review approval WO" }));
+        expect(apiFetchMock.mock.calls).toEqual([]);
+        expect(within(dialog()).getByRole("button", { name: "Setujui WO" }).hasAttribute("disabled")).toBe(true);
+        expect(within(dialog()).getByText(/RM 3 · Work Order sudah disetujui/)).toBeTruthy();
+        expect(within(dialog()).getByText(/RM 4 · Anda tidak memiliki izin/)).toBeTruthy();
+        expect(within(dialog()).getByText(/RM 5 · Belum ada Work Order/)).toBeTruthy();
+        expect(within(dialog()).getByText(/RM 6 · Work Order masih dalam koreksi/)).toBeTruthy();
+        expect(within(dialog()).getByText(/RM 7 · Periode WO sudah difinalisasi/)).toBeTruthy();
+        expect(within(dialog()).getByText(/1 RM dipilih dari halaman lain/)).toBeTruthy();
+
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Impor" }));
+        const reviewList = within(dialog()).getByRole("list", { name: "WO yang akan disetujui" });
+        expect(within(reviewList).getAllByRole("listitem")).toHaveLength(1);
+        expect(within(reviewList).getByText(/WO #2 · RM-2 · Qty 10/)).toBeTruthy();
+        expect(within(dialog()).getByText("1 WO dari kategori pembelian lain.")).toBeTruthy();
+        apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(2, true)]));
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Setujui 1 WO" }));
+        await waitFor(() => expect(apiFetchMock.mock.calls).toEqual([["IMPORT", { rows: [{ work_order_id: 2, expected_version: 1 }] }]]));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(rowCheckbox("RM 2").getAttribute("aria-checked")).toBe("true");
+        expect(screen.getByRole("button", { name: "Approve 1 WO" })).toBeTruthy();
+    });
+
+    test("refuses to send a changed Work Order until the user reviews its latest quantity", async () => {
+        const { view } = mount([rowOf(1)]);
+        fireEvent.click(rowCheckbox("RM 1"));
+        fireEvent.click(screen.getByRole("button", { name: "Approve 1 WO" }));
+        view.rerender(<Screen rows={[rowOf(1, { work_order_version: 5, work_order_quantity: 25 })]} />);
+        expect(within(dialog()).getByRole("alert").textContent).toContain("data WO berubah");
+        expect(within(dialog()).getByRole("button", { name: "Setujui 1 WO" }).hasAttribute("disabled")).toBe(true);
+        expect(apiFetchMock.mock.calls).toEqual([]);
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Batal" }));
+        fireEvent.click(screen.getByRole("button", { name: "Approve 1 WO" }));
+        expect(within(dialog()).getByText(/Qty 25/)).toBeTruthy();
+        apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(1, true)]));
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Setujui 1 WO" }));
+        await waitFor(() => expect(apiFetchMock.mock.calls).toEqual([["LOCAL", { rows: [{ work_order_id: 1, expected_version: 5 }] }]]));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    test("keeps report selection available without the category approval permission", () => {
+        permission.has.mockImplementation((key) => key !== "purchase:po:local:candidate-approve");
+        mount([rowOf(1)]);
+        fireEvent.click(rowCheckbox("RM 1"));
+        expect(rowCheckbox("RM 1").getAttribute("aria-checked")).toBe("true");
+        expect(screen.queryByRole("button", { name: /Approve \d+ WO|Review approval WO/ })).toBeNull();
+    });
+
+    test("previews at most 100 WO from the shared selection and explains the limit", () => {
+        const rows = Array.from({ length: 101 }, (_, index) => rowOf(index + 1));
+        mount(rows, Object.fromEntries(rows.map((row) => [row.rm_slug, true])));
+        fireEvent.click(screen.getByRole("button", { name: "Review approval WO" }));
+        const reviewList = within(dialog()).getByRole("list", { name: "WO yang akan disetujui" });
+        expect(within(reviewList).getAllByRole("listitem")).toHaveLength(100);
+        expect(within(dialog()).getByText("1 WO melebihi batas 100 WO per pengajuan.")).toBeTruthy();
+        expect(apiFetchMock.mock.calls).toEqual([]);
+    });
+
+    test("keeps the selected RM for reports and shows the failure beside Status WO", async () => {
+        const { jotai } = mount([rowOf(1), rowOf(2), rowOf(3)]);
         apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(1, true), bulkApproveResult(2, true), bulkApproveResult(3, false)]));
-        const { jotai, view } = mount();
-        fireEvent.click(screen.getByRole("checkbox", { name: "Pilih semua Work Order untuk approve" }));
-        fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (3)" }));
-        await waitFor(() => expect(apiFetchMock.mock.calls).toEqual([["LOCAL", { rows: [1, 2, 3].map((id) => ({ work_order_id: id, expected_version: 1 })) }]]));
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+        fireEvent.click(screen.getByRole("button", { name: "Approve 3 WO" }));
+        const confirm = within(dialog()).getByRole("button", { name: "Setujui 3 WO" });
+        fireEvent.click(confirm);
+        fireEvent.click(confirm);
         await waitFor(() => expect(jotai.get(notificationAtom).message).toBe("2 disetujui, 1 gagal"));
-        // Refetch: the approved rows are APPROVED now, the failed row is still DRAFT but at a newer version.
-        currentRows = [rowOf(1, { work_order_status: "APPROVED" }), rowOf(2, { work_order_status: "APPROVED" }), rowOf(3, { work_order_version: 5 })];
-        view.rerender(<Screen />);
-        // Row 3 changed version: it leaves the selection with a note, and the user ticks it again (fe r2 F1).
-        expect((await screen.findByRole("alert")).textContent).toBe("Work Order berubah. Pilih lagi untuk approve");
-        expect(screen.queryByRole("button", { name: /Approve terpilih/ })).toBeNull();
-        expect(screen.getByRole("checkbox", { name: "Pilih RM 3 untuk approve" }).getAttribute("aria-checked")).toBe("false");
-        expect(screen.queryByRole("checkbox", { name: "Pilih RM 1 untuk approve" })).toBeNull();
-        expect(screen.queryByRole("checkbox", { name: "Pilih RM 2 untuk approve" })).toBeNull();
-        // Ticked again, the row is sent with the version the user now sees.
-        fireEvent.click(screen.getByRole("checkbox", { name: "Pilih RM 3 untuk approve" }));
-        apiFetchMock.mockResolvedValueOnce(bulkApproveResponse([bulkApproveResult(3, true)]));
-        fireEvent.click(screen.getByRole("button", { name: "Approve terpilih (1)" }));
-        await waitFor(() => expect(apiFetchMock.mock.calls[1]).toEqual(["LOCAL", { rows: [{ work_order_id: 3, expected_version: 5 }] }]));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(apiFetchMock).toHaveBeenCalledTimes(1);
+        const failedRow = screen.getByRole("row", { name: /RM 3/ });
+        expect(within(failedRow).getByRole("alert").textContent).toBe(bulkApproveResult(3, false).message);
+        expect(rowCheckbox("RM 3").getAttribute("aria-checked")).toBe("true");
+        fireEvent.click(screen.getByRole("button", { name: "Approve 1 WO" }));
+        expect(within(dialog()).getByText(/WO #3/)).toBeTruthy();
+        expect(within(dialog()).queryByText(/WO #1|WO #2/)).toBeNull();
     });
 });

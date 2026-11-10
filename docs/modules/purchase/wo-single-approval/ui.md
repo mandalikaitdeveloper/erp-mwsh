@@ -4,26 +4,27 @@ UIT document: `docs/testing/purchase-wo-single-approval-fe-uit.md`.
 
 ## Recommendation table (`/forecast/rm`, Rekomendasi tab)
 
-- Row checkbox on rows with WO status `Pending` (DRAFT, no open correction) and a purchase category.
-- Toolbar action "Approve terpilih (n)", gated by `candidate-approve` of the category.
-- After the call: a toast with "n disetujui, m gagal", and the failed rows keep their checkbox with
-  the error in a tooltip-free inline note.
-- Selection holds one category; rows of another category are disabled while a selection exists.
-- Selection holds at most 100 rows, the API limit. At 100, the other checkboxes are disabled and a
-  note says "Maksimal 100 baris per approve". "Pilih semua" selects the first 100 eligible rows of
-  the current view. No automatic batch split.
+- The left selection column serves reports, planning actions, and Work Order approval.
+- The selection toolbar offers approval when a selected row on the current page has a `Pending` WO
+  and the user holds `candidate-approve` for its purchase category.
+- The confirmation lists each WO ID, material, and quantity. It explains skipped rows and off-page selections.
+- Choose one purchase category if several qualify. The confirmation lists up to 100 WO in that category.
+- If a WO changes while the dialog is open, close the dialog and review the latest data before submitting.
+- After submission, the toast gives success and failure counts. Failed rows show the message in Status WO.
+- The selection stays available for reports and planning after approval.
 
 ```wireframe
-[x] RM-001  Biang A   WO 120  Pending   Lokal
-[x] RM-004  Biang B   WO  80  Pending   Lokal
-[ ] RM-007  Biang C   WO  40  Approved  Lokal
-------------------------------------------------
-                      [ Approve terpilih (2) ]
+2 RM dipilih   [ CSV Terpilih ]   [ Approve 2 WO ]
+--------------------------------------------------
+[x] RM-001  Biang A   Qty 120  Pending   Lokal
+[x] RM-004  Biang B   Qty  80  Pending   Lokal
+[ ] RM-007  Biang C   Qty  40  Approved  Lokal
 ```
 
 ## Purchase Draft candidate panel
 
-Same checkbox and "Approve terpilih" action in `candidate-work-order-panel.tsx`, calling the same hook.
+The candidate list has its own approval checkboxes and "Approve terpilih" action.
+Its selection holds one category and up to 100 eligible rows. Both screens use the same approval endpoint.
 
 ## PO editor
 

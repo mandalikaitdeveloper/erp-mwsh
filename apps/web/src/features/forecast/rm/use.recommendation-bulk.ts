@@ -1,21 +1,85 @@
-import { useMemo } from "react";
+import { useRef, useState } from "react";
+import { useSetAtom } from "jotai";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { useBulkApproveSelection } from "@/features/purchase/po/candidates/use.candidates";
-import type { BulkApproveColumnState } from "@/features/purchase/po/candidates/candidates.bulk";
-import { recommendationBulkCandidate } from "./recommendation-state";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { useActionBulkApproveWorkOrders } from "@/features/purchase/po/candidates/use.candidates";
+import { poPermission } from "@/features/purchase/po/po-permissions";
+import {
+    BULK_APPROVE_MAX_ROWS,
+    bulkApproveToast,
+    reconcileBulkSelection,
+    summarizeBulkApprove,
+    toBulkRequest,
+    type BulkApproveCandidate,
+    type BulkApproveSummary,
+} from "@/features/purchase/po/candidates/candidates.bulk";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom, setNotificationAtom } from "@/shared/store";
+import { recommendationBulkCandidate, workOrderReviewState } from "./recommendation-state";
 
-/**
- * Bulk Work Order approve of the Recommendation table (AC24, AC25). `viewKey` changes with the filters, period, and
- * group: a selection made in the old view must not carry over to other rows.
- */
-export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDTO[] | undefined, viewKey: string) {
-    const viewCandidates = useMemo(() => (rows ?? []).flatMap((row) => recommendationBulkCandidate(row) ?? []), [rows]);
-    // `rows` is undefined while loading: reconcile only against a loaded list.
-    const approve = useBulkApproveSelection(viewKey, rows === undefined ? undefined : viewCandidates);
-    const { selection, failures, isPending, toggle, selectAll, deselect, clear } = approve;
-    const columnState = useMemo<BulkApproveColumnState>(
-        () => ({ selection, failures, viewCandidates, isPending, onToggle: toggle, onSelectAll: selectAll, onDeselect: deselect }),
-        [selection, failures, viewCandidates, isPending, toggle, selectAll, deselect],
-    );
-    return { selection, isPending, approve: approve.approve, clear, columnState };
+export type RecommendationApprovalRow = BulkApproveCandidate & {
+    name: string;
+    code: string | null;
+    quantity: number | null;
+};
+
+const unavailableReasons = {
+    none: "Belum ada Work Order",
+    pending: "Data Work Order belum lengkap",
+    correction: "Work Order masih dalam koreksi",
+    approved: "Work Order sudah disetujui",
+};
+
+export function useRecommendationBulkApprove(rows: readonly ResponseForecastRmDTO[], viewKey: string, period: { month: number; year: number }) {
+    const { has } = usePermissions();
+    const mutation = useActionBulkApproveWorkOrders();
+    const notify = useSetAtom(setNotificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const pending = useRef(false);
+    const [outcome, setOutcome] = useState<{ viewKey: string; summary: BulkApproveSummary }>();
+    const summary = outcome?.viewKey === viewKey ? outcome.summary : undefined;
+
+    const eligible: RecommendationApprovalRow[] = [];
+    const skipped: { key: string; name: string; reason: string }[] = [];
+    for (const row of rows) {
+        const candidate = recommendationBulkCandidate(row);
+        const approved = candidate && summary?.approvedIds.includes(candidate.workOrderId);
+        const locked = row.planning?.monthly.some((month) => month.month === period.month && month.year === period.year && month.locked);
+        if (candidate && !approved && !locked && has(poPermission(candidate.category, "candidate-approve"))) {
+            eligible.push({ ...candidate, name: row.rm_name, code: row.rm_code, quantity: row.work_order_quantity });
+            continue;
+        }
+        const reason = approved ? unavailableReasons.approved
+            : candidate && locked ? "Periode WO sudah difinalisasi"
+            : candidate ? "Anda tidak memiliki izin approve kategori ini"
+            : unavailableReasons[workOrderReviewState(row)];
+        skipped.push({ key: row.rm_slug, name: row.rm_name, reason });
+    }
+
+    const isCurrent = (confirmedRows: readonly RecommendationApprovalRow[]) => {
+        const selection = new Map(confirmedRows.map((row) => [row.key, row]));
+        return reconcileBulkSelection(selection, eligible).selection === selection;
+    };
+
+    const approve = async (scope: PurchaseOrderCategoryDTO, confirmedRows: readonly RecommendationApprovalRow[]) => {
+        if (pending.current || !confirmedRows.length || confirmedRows.length > BULK_APPROVE_MAX_ROWS) return false;
+        if (confirmedRows.some((row) => row.category !== scope) || !isCurrent(confirmedRows)) return false;
+        const selection = new Map(confirmedRows.map((row) => [row.key, row]));
+
+        pending.current = true;
+        try {
+            const response = await mutation.mutateAsync({ scope, body: toBulkRequest(selection) });
+            setOutcome({ viewKey, summary: summarizeBulkApprove(response) });
+            notify({ title: "Approve Work Order", message: bulkApproveToast(response) });
+            return true;
+        } catch (error) {
+            setError({ message: error instanceof ApiClientError ? error.message : "Gagal menyetujui Work Order" });
+            return false;
+        } finally {
+            pending.current = false;
+        }
+    };
+
+    return { eligible, skipped, failures: summary?.failureById, approve, isCurrent, isPending: mutation.isPending };
 }

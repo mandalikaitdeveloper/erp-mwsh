@@ -126,6 +126,24 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Hide RM (1)" }));
         expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ rm_slugs: ["kain-katun"], month: 1, year: 2026, hidden: true });
     });
+    test("uses the left selection column to open a Work Order approval confirmation", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["rm_name", "moq", "bulk_approve", "recipe_safety_stock_avg"]));
+        localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({ left: ["rm_name", "moq", "bulk_approve"], right: [] }));
+        renderList();
+        await screen.findByText("RM-001");
+        const table = screen.getByRole("table");
+        expect(within(table).getAllByRole("checkbox")).toHaveLength(2);
+        expect(within(table).getByRole("columnheader", { name: "MOQ" }).nextElementSibling?.getAttribute("data-column-id")).toBe("recipe_safety_stock_avg");
+        fireEvent.click(within(table).getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Approve 1 WO" }));
+        const dialog = screen.getByRole("dialog", { name: "Konfirmasi approve Work Order" });
+        expect(within(dialog).getByText("Kain Katun")).toBeTruthy();
+        expect(within(dialog).getByText(/WO #7/)).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(within(table).getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
+    });
     test("bulk horizon picker preserves table selection and uses its explicit material targets", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");
