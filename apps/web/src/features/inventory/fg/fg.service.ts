@@ -27,6 +27,7 @@ const toParams = (q: QueryFGDTO = {}): QueryParams => ({
     unit_id: q.unit_id,
     gender: q.gender,
     status: q.status,
+    exclude_status: q.exclude_status,
     is_others: q.is_others,
     trash: q.trash ? true : undefined,
     search: q.search,

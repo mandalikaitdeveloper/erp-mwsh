@@ -32,7 +32,7 @@ vi.mock("@/components/ui/table/data", () => ({
         multiSelectState.enabled = props.enableMultiSelect ?? null;
         return (
             <>
-                <button onClick={() => props.onRowSelectionChange?.((previous) => ({
+                <button data-testid="datatable" onClick={() => props.onRowSelectionChange?.((previous) => ({
                     ...previous, [`fg-${props.page}`]: true, unchecked: false,
                 }))}>Select report row</button>
                 <button onClick={() => props.onRowSelectionChange?.(Object.fromEntries(

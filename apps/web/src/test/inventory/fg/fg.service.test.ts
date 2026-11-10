@@ -32,6 +32,16 @@ describe("fgService.list", () => {
         });
     });
 
+    it("forwards the Discontinue exclusion when the list refreshes", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 });
+
+        await fgService.list({ exclude_status: "DISCONTINUE" });
+
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/inventory/fg", { searchParams: expect.objectContaining({ exclude_status: "DISCONTINUE" }) }],
+        ]);
+    });
+
     it("forwards trash:true and status filter", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
 
