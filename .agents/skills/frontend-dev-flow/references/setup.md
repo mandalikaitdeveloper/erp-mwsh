@@ -33,7 +33,7 @@ file; they are "files with one writer" (flow §6.3).
 | `test:logic` | `vitest run --config vitest.logic.config.ts` | Logic suite (in the gate) |
 | `test:ui` | `vitest run --config vitest.ui.config.ts` | Component suite (CI job `frontend-ui`) |
 | `typecheck` | `tsc --noEmit` | Types |
-| `check:conventions` | `bun scripts/check-conventions.ts` | F001–F007, FS1 (`--rule F00x` for one rule) |
+| `check:conventions` | `bun scripts/check-conventions.ts` | F001–F008, FS1 (`--rule F00x` for one rule) |
 | `check:arch` | `vitest run --testTimeout 60000 src/test/arch/` | FL1–FL3, FN1, F005 contract, palette |
 | `check` | conventions + arch + typecheck | `frontend-verify` step 1 |
 | `gate` | `check` + `test:logic` | Turbo `gate` task, CI SOP Gate |

@@ -1,6 +1,6 @@
 ---
 name: frontend-code-review
-description: 'Review React 19 and TanStack Start code in apps/web against the frontend rule catalog (FA/FT/FD/FF/FU/FS/FQ rule IDs, plus the machine IDs F001-F007, FS1, FL1-FL3, FN1, DS-xxx) and report findings by severity with file:line and concrete fixes. Covers the @erp/shared contract, services and apiFetch, query factories and the hook split, skipToken, invalidation and deprecated Query methods, Router search state, react-hook-form and handleApiFormError, permission gating, DataTable and list modes, hooks rules, useEffect misuse, keys, a11y, and tokens. Use when the user asks to review, audit, or improve frontend code in apps/web ("review kode frontend", "review TanStack", "cek PR frontend") — pending changes, a branch, a snippet, or .tsx/.ts files — and as the final review gate of a frontend feature. Not for backend code (use backend-code-review).'
+description: 'Review React 19 and TanStack Start code in apps/web against the frontend rule catalog (FA/FT/FD/FF/FU/FS/FQ rule IDs, plus the machine IDs F001-F008, FS1, FL1-FL3, FN1, DS-xxx) and report findings by severity with file:line and concrete fixes. Covers the @erp/shared contract, services and apiFetch, query factories and the hook split, skipToken, invalidation and deprecated Query methods, Router search state, react-hook-form and handleApiFormError, permission gating, DataTable and list modes, hooks rules, useEffect misuse, keys, a11y, and tokens. Use when the user asks to review, audit, or improve frontend code in apps/web ("review kode frontend", "review TanStack", "cek PR frontend") — pending changes, a branch, a snippet, or .tsx/.ts files — and as the final review gate of a frontend feature. Not for backend code (use backend-code-review).'
 ---
 
 # Frontend Code Review (Gate)
@@ -47,7 +47,7 @@ you wrote, say so, and be stricter.
    code review gate, flow §7) does not run them (`.agents/prompt-review.md`): the author runs
    them and puts the output in the review spec. The reviewer reads that evidence.
    ```bash
-   bun run --cwd apps/web check   # conventions F001-F007/FS1, arch FL/FN/F005/palette, tsc
+   bun run --cwd apps/web check   # conventions F001-F008/FS1, arch FL/FN/F005/palette, tsc
    bun .agents/skills/frontend-verify/scripts/verify-greps.ts   # 6a-6i on added lines
    ```
    That set is canonical. Do not invent new greps and do not keep a second copy here. A

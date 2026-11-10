@@ -192,6 +192,7 @@ risk such as permission gating or a keyboard flow (FQ02). Ask before running a b
 - [ ] Labels, accessible names, keyboard path, dialog titles (FU05).
 - [ ] No client sort, filter, or pagination of API data (FU06).
 - [ ] Enum labels from `labels.ts` typed with the shared enum (FU07).
+- [ ] Every column with a renderer `header` has `meta.label` with the header text (FU09, F008).
 - [ ] Indonesian UI text (FU08). Stable keys from ids (FT08). Component ≤ 400 lines (FA08).
 - [ ] Print output stays grayscale (DS-P01).
 - [ ] Visual evidence recorded, or "Browser verification: skipped — not requested".

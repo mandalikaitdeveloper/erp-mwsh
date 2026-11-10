@@ -1,6 +1,6 @@
 ---
 name: frontend-verify
-description: 'Required quality gate before claiming any apps/web work is done (TanStack Start + React 19). Runs the contract checks when @erp/shared changed, the web gate (ts-morph conventions F001-F007/FS1, Vitest archunit tests FL/FN/palette, tsc), the logic and UI Vitest suites, the vite build with nitro, the route tree check, the canonical greps on added lines (tokens, native controls, deprecated TanStack Query methods, API calls outside services, browser-stored tokens, radius), check:security with its evidence file, and bun audit on dependency changes, and reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, or when the user asks "CI lolos?", even for a one-line change.'
+description: 'Required quality gate before claiming any apps/web work is done (TanStack Start + React 19). Runs the contract checks when @erp/shared changed, the web gate (ts-morph conventions F001-F008/FS1, Vitest archunit tests FL/FN/palette, tsc), the logic and UI Vitest suites, the vite build with nitro, the route tree check, the canonical greps on added lines (tokens, native controls, deprecated TanStack Query methods, API calls outside services, browser-stored tokens, radius), check:security with its evidence file, and bun audit on dependency changes, and reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, or when the user asks "CI lolos?", even for a one-line change.'
 ---
 
 # Frontend Quality Gate
@@ -33,7 +33,7 @@ bun run --cwd packages/shared gate
 NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web   # turbo builds @erp/api (dist/rpc.d.ts) first
 bun run check:parity                     # Prisma enums ↔ @erp/shared, BE ↔ FE module parity
 
-# 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F007, FS1)
+# 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F008, FS1)
 #    + check:arch (Vitest + archunit: FL1-FL3, FN1, F005 contract, palette DS-C01/C03/C04/T01)
 #    + typecheck (tsc --noEmit).
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check   # check includes tsc; the heap stops the OOM
@@ -71,7 +71,7 @@ Pin every dependency specifier in `package.json` to a version; never commit `lat
 
 Notes:
 
-- **Step 1.** `check:conventions` exits 1 only on `error` rules (F001, F002, F004, F007, FS1).
+- **Step 1.** `check:conventions` exits 1 only on `error` rules (F001, F002, F004, F007, F008, FS1).
   F003, F005, and F006 print `warn` lines and never fail. A new `warn` line in a file you
   changed is still a review finding (FA08, FT02, FT03).
 - **Step 5.** A modified `routeTree.gen.ts` means the routes changed. Keep it in the same commit
@@ -117,6 +117,7 @@ Steps 0, 4, and 8 may be skipped only when clearly irrelevant. State the reason 
 | check: F002 | `useMutation` in a hook not named `useForm*` / `useAction*` | Rename the hook (FD10) |
 | check: F004 | `useMutation` without generics | `useMutation<ResponseDTO, ApiClientError, RequestDTO>` (FT09) |
 | check: F007 | `z.coerce.*` | Convert at the form boundary; `zQueryNumber` / `zQueryBool` for URL values (FF04) |
+| check: F008 | A column with a renderer `header` and no `meta.label` | Add `meta: { label: "<header text>" }` (FU09) |
 | check: FS1 | Import of another feature's `.service.ts` | Import its queries or hook instead (FA03) |
 | check:arch FL1–FL3 | A lower layer imports an upper layer | Move the code down a layer (FA04) |
 | check:arch FN1 | Dotted file name repeats an ancestor folder | Rename to the leaf prefix (FA09) |
