@@ -4,7 +4,7 @@ Scope: apps/api (Inventory FG) and the shared FG contract
 Skill: backend-security-review
 Findings: None in the bulk status change.
 Remediation: None needed.
-Re-review: Reviewed the committed route, service, shared schemas, and targeted tests at b5c84670.
+Re-review: Reviewed the committed route, service, shared schemas, and targeted tests at b5c84670. The shared row lock at 53c00445 passed 114 affected tests and independent re-review.
 Status: PASS
 
 ## Authorization and request bounds

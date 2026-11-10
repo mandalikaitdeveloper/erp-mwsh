@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web (Daftar Produk, FG mutation, and table selection hook)
 Findings: None in the bulk status change.
 Remediation: None needed.
-Re-review: Checked the full component, mutation, service, route, and automated tests.
+Re-review: Checked the full component, mutation, service, route, and automated tests. security-quality: PASS (37 changed files, 2 security scope(s)).
 Status: PASS
 
 ## Entry point
