@@ -152,6 +152,7 @@ export function PurchaseOrderItemViewTable({
             },
             {
                 id: "actions",
+                meta: { label: "Aksi" },
                 header: "",
                 cell: ({ row }) => isStart(row.original) && canRead(row.original) ? (
                     <div className="flex justify-end">

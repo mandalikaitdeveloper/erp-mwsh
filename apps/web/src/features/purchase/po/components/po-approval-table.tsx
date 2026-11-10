@@ -84,6 +84,7 @@ export function PurchaseOrderApprovalTable({
         },
         {
             id: "actions",
+            meta: { label: "Aksi" },
             header: "",
             cell: ({ row }) => (
                 <div className="flex justify-end">
