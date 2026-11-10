@@ -77,7 +77,8 @@ export function FGList() {
 
     const selectedSlugs = data.filter((row) => selection.selectedIds.includes(row.slug)).map((row) => row.slug);
     const hasSelected = selection.selectedCount > 0;
-    const isTableLoading = isLoading || isFetching;
+    // Skeleton only on a first load; a background refetch after invalidation keeps the rows (spinner on Refresh).
+    const isTableLoading = isLoading;
 
     const activeFilterCount = [
         table.queryParams.gender,
