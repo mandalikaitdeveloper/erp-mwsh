@@ -296,8 +296,8 @@ export function useInventoryFGTableState() {
             sortOrder,
             gender: search.gender,
             status: search.status,
-            // The main view hides DISCONTINUE; the Discontinue toggle and Trash show it.
-            exclude_status: !search.trash && !search.status ? "DISCONTINUE" : undefined,
+            // The main view and Trash hide DISCONTINUE; only the Discontinue toggle shows it.
+            exclude_status: !search.status ? "DISCONTINUE" : undefined,
             category_slug: search.category_slug,
             size: search.size,
             trash: search.trash,
