@@ -86,8 +86,13 @@ shows "Safety Stock Gudang" with the old and the new value; an old snapshot show
 Recipe BOM columns: Sales | Forecast | Safety Stock   ("Safety target", "SS Outlet", "Total Safety Stock" removed)
 RM and Recommendation columns: ... | Total Fc | Safety Stock | Total Demand | ...   ("SS Outlet", "Total Safety Stock" removed)
 Materials allocation table: ... | Safety Stock   ("SS Outlet", "Total Safety Stock" removed)
-RM Safety Stock (AC3): 10
+RM Safety Stock, FG Forecast active (AC3): 10
+Recipe BOM Safety Stock, FG Forecast inactive (AC18): 6
 ```
+
+The RM screen shows the "Safety Stok" column (R1) only with FG Forecast active. With FG Forecast
+inactive it shows the "Safety Stok (Avg {window}Bln)" column (R7) for every row
+(`rm/components/columns.tsx:218-238,305-320`).
 
 ## Help text (popovers)
 
@@ -95,6 +100,14 @@ Rule BR18: each text states the formula that the code runs and names its owner r
 `{window}` = `safety_window_months`, `{history}` = `sales_history_months`, `{p}` = Safety Stock
 Gudang percentage, `{shown}` = months of the display filter. A help text without a formula keeps
 its current text.
+
+A text that names the RM safety shows the formula of the active mode (`fg_forecast_active`, D11).
+`{rm_safety}` is that sentence:
+
+| Mode | `{rm_safety}` | Owner |
+|---|---|---|
+| FG Forecast active | "Safety Stock RM = Safety Stock FC × resep BOM." | BR8a |
+| FG Forecast inactive | "Safety Stock RM di Resep BOM = rata-rata pengeluaran FG {window} bulan terakhir × %Safety FG ÷ 100 × resep BOM, bukan Safety Stock FC." | BR8b |
 
 ### Forecast FG and Others
 
@@ -109,9 +122,9 @@ its current text.
 | F7 | M1 second line (inline) | — | "termasuk Toko {Toko} + Gudang {Gudang}" | — | BR4 |
 | F8 | %Safety header "?" (MODEL; the column is hidden for PERCENTAGE) | % Safety Stock | % Safety sistem = Safety Stock FC ÷ Base Forecast M1 × 100 | Base Forecast M1 = hasil engine Model sebelum rasio, tanpa Safety Stock Toko dan Gudang. Rasio dihitung saat run dan disimpan. Forecast M1 Model = Base × (1 + (% Safety sistem + % Safety manual + Manual Ratio) ÷ 100). | BR19 |
 | F9 | Total Fc header "?" | Total Forecast | Total Fc = Σ Final Forecast M1–Mn (setelah alokasi stok) | Final Forecast M1 sudah termasuk Safety Stock Toko dan Gudang. | BR4, BR7 |
-| F10 | Safety Stock FC header "?", PERCENTAGE | Safety Stock FC (Percentage) | Safety Stock FC = rata-rata Forecast setelah stok M1–M{window} × %Safety FG ÷ 100 | {window} = Window Safety Stock (Pengaturan Forecast). Forecast setelah stok = hasil run setelah stok awal, tanpa Safety Stock Toko dan Gudang. Bila horizon lebih pendek, rata-rata memakai bulan yang ada. Nilai disimpan saat run. Safety Stock RM = Safety Stock FC × resep BOM. | BR19, BR8 |
-| F11 | Safety Stock FC header "?", MODEL | Safety Stock FC (Model) | Safety Stock FC = Z-value × MAE × Faktor Lead Time | Faktor Lead Time = √(Lead Time ÷ 30) bila lead time aktif di Pengaturan Forecast, selain itu 1. MAE = MAE engine; bila 0, \|Forecast M1 engine − Sales M−1\|. Model tidak memakai Window Safety Stock. % Safety manual tidak mengubah angka ini. Nilai disimpan saat run. Safety Stock RM = Safety Stock FC × resep BOM. | BR19, BR8 |
-| F12 | Safety Stock FC header "?", Others tab | Safety Stock FC (Others) | Safety Stock FC = rata-rata pengeluaran FG {window} bulan sebelum periode × %Safety ÷ 100 | {window} = Window Safety Stock. Nilai disimpan saat Forecast Others diisi atau %Safety diubah. Safety Stock RM = Safety Stock FC × resep BOM. | BR19, BR8 |
+| F10 | Safety Stock FC header "?", PERCENTAGE | Safety Stock FC (Percentage) | Safety Stock FC = rata-rata Forecast setelah stok M1–M{window} × %Safety FG ÷ 100 | {window} = Window Safety Stock (Pengaturan Forecast). Forecast setelah stok = hasil run setelah stok awal, tanpa Safety Stock Toko dan Gudang. Bila horizon lebih pendek, rata-rata memakai bulan yang ada. Nilai disimpan saat run. {rm_safety} | BR19, BR8a, BR8b |
+| F11 | Safety Stock FC header "?", MODEL | Safety Stock FC (Model) | Safety Stock FC = Z-value × MAE × Faktor Lead Time | Faktor Lead Time = √(Lead Time ÷ 30) bila lead time aktif di Pengaturan Forecast, selain itu 1. MAE = MAE engine; bila 0, \|Forecast M1 engine − Sales M−1\|. Model tidak memakai Window Safety Stock. % Safety manual tidak mengubah angka ini. Nilai disimpan saat run. {rm_safety} | BR19, BR8a, BR8b |
+| F12 | Safety Stock FC header "?", Others tab | Safety Stock FC (Others) | Safety Stock FC = rata-rata pengeluaran FG {window} bulan sebelum periode × %Safety ÷ 100 | {window} = Window Safety Stock. Nilai disimpan saat Forecast Others diisi atau %Safety diubah. {rm_safety} | BR19, BR8a, BR8b |
 | F13 | Total Demand header "?" (Forecast FG and Others) | Total Demand | Total Demand = Total Fc + Safety Stock FC | Safety Stock Toko dan Gudang sudah di dalam Total Fc lewat Forecast M1, jadi dihitung satu kali. | BR7 |
 | F14 | Need Prod. header "?" | Need Produce | Need Produce = Maks(0, Forecast M1 sebelum stok − Stok) | Forecast M1 sebelum stok = Forecast tersimpan + Safety Stock Toko + Safety Stock Gudang. Stok = stok FG awal periode. Angka hijau adalah sisa stok; sisa dialokasikan lagi mulai M1 sampai Mn, dan label menunjukkan bulan terakhir yang tercukupi penuh. Urutan sort mengikuti angka ini. | BR4, BR12 |
 
@@ -124,7 +137,7 @@ ratio is computed at run time and stored, and Toko and Gudang exist only at read
 
 | ID | Place | Text | Owner |
 |---|---|---|---|
-| S6 | Window Safety Stock help (new) | "Bulan rata-rata Safety Stock FC metode Percentage (Forecast M1–M{window} setelah stok) dan Others ({window} bulan sebelum periode). Metode Model tidak memakai window ini. Safety Stock RM = Safety Stock FC × resep BOM." | BR19, BR8 |
+| S6 | Window Safety Stock help (new) | "Bulan rata-rata Safety Stock FC metode Percentage (Forecast M1–M{window} setelah stok) dan Others ({window} bulan sebelum periode). Metode Model tidak memakai window ini. {rm_safety}" | BR19, BR8a, BR8b |
 | S7 | Target Layanan help (`operational-settings-section.tsx:62`) | "Z Safety Stock Toko dipakai Forecast FG; dihitung dari Sales mingguan toko pada bulan sebelum periode Forecast (M−1), hasilnya dibulatkan (ROUND) per toko. Safety Stock Toko dan Gudang masuk Forecast M1, lalu ke RM lewat resep BOM." | BR3, BR4, BR8 |
 | S8 | Safety Stock Gudang help (new) | "Safety Stock Gudang = ROUND(Sales M−1 × persen ÷ 100). Ditambahkan ke Forecast M1 sebelum stok. Berlaku langsung, termasuk periode final." | BR1, BR4, BR6 |
 
@@ -132,13 +145,19 @@ ratio is computed at run time and stored, and Toko and Gudang exist only at read
 
 | ID | Place | Title | Formula | Description | Owner |
 |---|---|---|---|---|---|
-| R1 | RM Safety Stock "?" (`rm/components/columns.tsx:225-229`, `recommendation-columns.tsx:174`); Recipe BOM header "Safety Stock" | Safety Stock | Safety Stock = Σ (Safety Stock FC FG × resep BOM) | Safety Stock FC dari Forecast FG periode M1; FG tanpa Safety Stock FC memberi 0. Safety Stock Toko dan Gudang masuk lewat Forecast M1, bukan di sini. Anggota grup anchor memakai % safety grup. | BR8, BR9 |
+| R1 (FG Forecast active) | RM Safety Stock "?" (`rm/components/columns.tsx:225-229`, `recommendation-columns.tsx:174`); Recipe BOM header "Safety Stock" (new) | Safety Stock | Safety Stock = Σ (Safety Stock FC FG × resep BOM) | Safety Stock FC dari Forecast FG periode M1; FG tanpa Safety Stock FC memberi 0. Safety Stock Toko dan Gudang masuk lewat Forecast M1, bukan di sini. Anggota grup anchor memakai % safety grup. | BR8, BR8a, BR9 |
+| R1 (FG Forecast inactive) | Recipe BOM header "Safety Stock" (new). The RM screen hides the R1 column in this mode | Safety Stock | Safety Stock = Σ (ROUND(rata-rata pengeluaran FG {window} bulan terakhir × %Safety FG ÷ 100) × resep BOM) | {window} = Window Safety Stock (Pengaturan Forecast); bulan terakhir = M−1. Bulan tanpa pengeluaran dihitung 0. FG Others dengan %Safety 0 memakai 25%. Safety Stock Toko dan Gudang masuk lewat Forecast M1, bukan di sini. | BR8, BR8b |
 | R2 | RM Total Demand "?" (`rm/components/columns.tsx:256-259`) | Total Demand | Total Demand = Total Forecast + Safety Stock | Angka acuan kebutuhan total: total forecast ditambah Safety Stock. | BR8 |
 | R3 | Net Stock "?" (`recommendation-columns.tsx:177`, `planning-columns.tsx:185-187`) | Net Stock | Net Stock = Stok fisik − Safety Stock | Stok yang tersedia setelah menyisihkan Safety Stock. Nilainya dapat negatif. | BR8 |
 | R4 | Stok + Open PO "?" (`recommendation-columns.tsx:179`) | Stok + Open PO | Stok + Open PO = Net Stock + Total Open PO | Menggunakan stok setelah dikurangi Safety Stock, ditambah kuantitas Open PO yang masih terbuka. | BR8 |
 | R5 | Rekomendasi "?" (`recommendation-columns.tsx:206`) | Rekomendasi | Rekomendasi = maks(0, Total Need + Safety Stock − Stok fisik − Total Open PO − Di QC) | Setara dengan maks(0, Total Need − (Net Stock + Total Open PO + Di QC)). Safety Stock diperhitungkan sekali; hasil positif berarti perlu beli. | BR8 |
-| R6 | Materials "Total kebutuhan" (`material-summary.tsx:36`) | — | — | "Jumlah kebutuhan material seluruh produk selama horizon Forecast + Safety Stock (Safety Stock FC × BOM), dalam satuan material." | BR8 |
-| R7 | `RM_ENGINE` column "Safety Stok (Avg {window}Bln)" (`rm/components/columns.tsx:307-311`) | unchanged | unchanged | Remove the sentence "Ditambah SS Outlet menjadi Total Safety Stock." The `RM_ENGINE` formula is outside this design: TBD <!-- verify --> | BR11 |
+| R6 (FG Forecast active) | Materials "Total kebutuhan" (`material-summary.tsx:36`) | — | — | "Jumlah kebutuhan material seluruh produk selama horizon Forecast + Safety Stock (Safety Stock FC × BOM), dalam satuan material." | BR8, BR8a |
+| R6 (FG Forecast inactive) | Materials "Total kebutuhan" (`material-summary.tsx:36`) | — | — | "Jumlah kebutuhan material seluruh produk selama horizon Forecast + Safety Stock (rata-rata pengeluaran FG {window} bulan terakhir × %Safety FG ÷ 100 × BOM), dalam satuan material." | BR8, BR8b |
+| R7 | Column "Safety Stok (Avg {window}Bln)", shown with FG Forecast inactive (`rm/components/columns.tsx:307-311`) | unchanged | unchanged | Remove the sentence "Ditambah SS Outlet menjadi Total Safety Stock." Add: "RM grup anchor memakai Safety Stock dari resep BOM: anggota memakai % safety grup; FG lain pada RM anchor memakai rata-rata pengeluaran FG {window} bulan terakhir × %Safety FG." The second part waits for the anchor RM answer (README → Open questions). The `RM_ENGINE` formula is outside this design: TBD <!-- verify --> | BR8b, BR9, BR11 |
+
+R2–R5 name the Safety Stock of the row only, so one text holds in both modes. Recipe BOM and
+materials pick the R1 and R6 text from the mode that the response used; the source of the mode
+waits for an answer (README → Open questions).
 
 ### Code differences
 
@@ -152,6 +171,8 @@ The current texts differ from the code here. The texts above replace them.
 | `forecast-sales-history.tsx:13` | "Sales History ({sales_history_months} bln)" | MODEL reads 14 months (`forecast.run.shared.ts:54,1039-1041`) |
 | `forecast-periods-header.tsx:31`; `columns.tsx:200` | "Horizon Safety: {window} bulan" and the highlight, for every method | Only PERCENTAGE and Others use the window (`forecast.percentage.engine.ts:233-243`; `forecast.mutation.shared.ts:77-103`) |
 | `material-summary.tsx:36`; `rm/components/columns.tsx:228,311` | Safety + SS Outlet = Total Safety Stock | Removed by D1 and D10 |
+| `rm/components/columns.tsx:226-228` | "Safety Stock dasar dari sumber planning aktif" | The `FG_BOM` safety is the fixed 3-month issuance mean in both modes (`recipe-bom.utils.ts:160-164`) |
+| `rm/components/columns.tsx:307-311` | "AVG(penjualan RM dari BOM, {window} bulan terakhir)" for every row | An anchor group RM row shows the `FG_BOM` safety: group percentage and the fixed 3-month mean, not {window} months (`rm-planning.source.shared.ts:118-127,312`) |
 
 ## List loading mode (user decision, FD04)
 

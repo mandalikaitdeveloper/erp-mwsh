@@ -25,7 +25,7 @@ erDiagram
     }
     FG_SAFETY_STOCK {
         string fg_id
-        decimal safety_stock_quantity "FC Safety, unchanged, read by the BOM path"
+        decimal safety_stock_quantity "FC Safety, unchanged, read by the BOM path when FG Forecast is active"
         decimal need_produce "mirror, unchanged"
     }
 ```
@@ -36,7 +36,7 @@ erDiagram
 |---|---|---|---|
 | `ForecastSetting` (`forecast_settings`) | One new column for the Safety Stock Gudang percentage. The column name is a proposal; the contract lock fixes it | Default 0; named CHECK: the value is 0, 10, 20, 30, 40, 50, 60, or 70 | planned (plan path: PENDING) |
 | `Forecast` (`forecasts`) | None. Toko and Gudang are never written here ([README](README.md) BR5) | — | implemented |
-| `FGSafetyStock` (`fg_safety_stocks`) | None. The BOM path starts to read `safety_stock_quantity` of the M1 row as the RM safety source ([README](README.md) BR8, D7) | Existing unique key FG, month, year | implemented |
+| `FGSafetyStock` (`fg_safety_stocks`) | None. With FG Forecast active, the BOM path starts to read `safety_stock_quantity` of the M1 row as the RM safety source ([README](README.md) BR8a, D7). With FG Forecast inactive it does not read this table (BR8b, D11) | Existing unique key FG, month, year | implemented |
 
 ## Normalization
 

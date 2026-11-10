@@ -15,9 +15,9 @@ permissions, and contract changes. It does not copy Zod fields. Error envelope:
 | POST | `/api/app/forecast/report/print`, `/report/csv`, `/others/report/print`, `/others/report/csv` | Values follow BR4; columns per BR16 (below); Sales History months come from the request columns | `forecast:read` | 200 | planned (plan path: PENDING) |
 | GET | `/api/app/forecast/settings` | Returns the Safety Stock Gudang percentage | `forecast:read` or `forecast:rm:read` | 200 | planned (plan path: PENDING) |
 | PUT | `/api/app/forecast/settings` | Accepts the percentage: 0, 10, 20, 30, 40, 50, 60, 70; another value → 422 | `forecast:settings` | 200 | planned (plan path: PENDING) |
-| GET | `/api/app/forecast/rm`, `/api/app/forecast/rm/:rm_slug` | `FG_BOM` month need includes Toko and Gudang through M1; `safety_stock` = FC Safety × BOM (BR8); no `safety_stock_outlet`, no `total_safety_stock` | `forecast:rm:read` | 200 | planned (plan path: PENDING) |
+| GET | `/api/app/forecast/rm`, `/api/app/forecast/rm/:rm_slug` | `FG_BOM` month need includes Toko and Gudang through M1; `FG_BOM` `safety_stock` = BOM safety line × BOM, per mode (BR8a active, BR8b inactive for anchor group RM); `RM_ENGINE` unchanged (BR11); no `safety_stock_outlet`, no `total_safety_stock` | `forecast:rm:read` | 200 | planned (plan path: PENDING) |
 | GET, POST | `/api/app/forecast/rm/export`, `/rm/report/print`, `/rm/report/csv`, `/rm/planning/report` | One Safety Stock column; a request with `safety_stock_outlet` or `total_safety_stock` → 422; values follow BR8 | `forecast:rm:read` | 200 | planned (plan path: PENDING) |
-| GET | `/api/app/forecast/recipe`, `/recipe/:fg_slug`, `/recipe/materials/:rm_slug` | BOM forecast follows BR4; `safety_stock` = FC Safety × BOM; no `safety_stock_outlet`, no `total_safety_stock` (also not in the materials totals) | `forecast:recipe:read` | 200 | planned (plan path: PENDING) |
+| GET | `/api/app/forecast/recipe`, `/recipe/:fg_slug`, `/recipe/materials/:rm_slug` | BOM forecast follows BR4; `safety_stock` = BOM safety line × BOM, per mode (BR8a, BR8b); no `safety_stock_outlet`, no `total_safety_stock` (also not in the materials totals) | `forecast:recipe:read` | 200 | planned (plan path: PENDING) |
 | GET, POST | `/api/app/forecast/recipe/export/csv`, `/recipe/export/print`, `/recipe/report/print`, `/recipe/report/csv` | One Safety Stock column | `forecast:recipe:read` | 200 | planned (plan path: PENDING) |
 | GET | `/api/app/forecast/rm/anchor-groups/...` preview | Member numbers unchanged: members get no Toko and no Gudang (BR9). The preview reads the forecast months only | unchanged | 200 | implemented |
 
@@ -34,7 +34,7 @@ The field names below are proposals. The contract lock fixes them in `@erp/share
 | 2026-11-10 | `sales_history` maximum 12 → 13 months (M−13 to M−1) | no, wider | PENDING |
 | 2026-11-10 | Settings request and response: new percentage field. The request default is 0, so an old body stays valid | no, additive | PENDING |
 | 2026-11-10 | Settings history snapshot: new optional percentage field; a missing value reads as 0 | no, additive | PENDING |
-| 2026-11-10 | RM row, planning row, recipe BOM, materials row and totals: `safety_stock` = FC Safety × BOM (D7) | yes for meaning; same branch | PENDING |
+| 2026-11-10 | RM row, planning row, recipe BOM, materials row and totals: `safety_stock` = BOM safety line × BOM. FG Forecast active: FC Safety (D7). Inactive: issuance mean of N months in place of 3 (D11). Which read uses which mode: [flow.md](flow.md#bom-safety-source-per-mode) | yes for meaning; no shape change; same branch | PENDING |
 | 2026-11-10 | RM row, planning row, recipe BOM, materials row and totals: the optional `safety_stock_outlet` and `total_safety_stock` are removed (D1, D10) | yes; a parse stays valid, every consumer below changes in the same branch | PENDING |
 | 2026-11-10 | `RmPlanningColumnSchema` and the RM report column list: `safety_stock_outlet` and `total_safety_stock` removed; a request with them → 422 | yes; `apps/web` stops sending them in the same branch | PENDING |
 | 2026-11-10 | FG report columns: see Report columns | no, additive column | PENDING |
@@ -56,7 +56,7 @@ Safety number. The web column id map (`components/index.tsx:128`) stops mapping
 `safety_stock_outlet` to `safety_stock`.
 
 RM, Recipe BOM, and materials reports: one `safety_stock` column, label "Safety Stock", value
-FC Safety × BOM. The keys `safety_stock_outlet` and `total_safety_stock` are removed.
+of the response (BR8a or BR8b). The keys `safety_stock_outlet` and `total_safety_stock` are removed.
 
 ## Consumers of the removed RM fields
 
