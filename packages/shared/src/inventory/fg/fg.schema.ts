@@ -92,6 +92,35 @@ export const RequestFGBulkForecastSchema = z.object({
 }).strict();
 export type RequestFGBulkForecastDTO = z.input<typeof RequestFGBulkForecastSchema>;
 
+export const FG_BULK_STATUS_MAX_SELECTION = 500;
+export const FG_BULK_STATUS_BLOCKED = "FG_BULK_STATUS_BLOCKED";
+
+const bulkStatusSlug = z.string()
+  .min(1, "Slug FG wajib diisi")
+  .max(150, "Slug FG maksimal 150 karakter")
+  .refine((slug) => slug.trim().length > 0 && !slug.includes("\0"), "Slug FG tidak valid");
+
+export const RequestFGBulkStatusSchema = z.object({
+  slugs: z.array(bulkStatusSlug)
+    .min(1, "Pilih minimal satu produk")
+    .max(FG_BULK_STATUS_MAX_SELECTION, `Maksimal ${FG_BULK_STATUS_MAX_SELECTION} produk per perubahan`),
+  status: z.enum(FG_STATUS, { message: "Pilih status yang valid" }),
+}).strict();
+export type RequestFGBulkStatusDTO = z.input<typeof RequestFGBulkStatusSchema>;
+
+export const ResponseFGBulkStatusSchema = z.object({
+  changed_count: z.number().int().min(0).max(FG_BULK_STATUS_MAX_SELECTION),
+}).strict();
+export type ResponseFGBulkStatusDTO = z.infer<typeof ResponseFGBulkStatusSchema>;
+
+export const FGBulkStatusBlockedDetailsSchema = z.object({
+  blocked: z.array(z.discriminatedUnion("reason", [
+    z.object({ slug: bulkStatusSlug, code: z.null(), reason: z.literal("UNAVAILABLE") }),
+    z.object({ slug: bulkStatusSlug, code: z.string().max(100), reason: z.literal("PRODEV_OPEN_MEMBER") }),
+  ])).min(1).max(FG_BULK_STATUS_MAX_SELECTION),
+}).strict();
+export type FGBulkStatusBlockedDetailsDTO = z.infer<typeof FGBulkStatusBlockedDetailsSchema>;
+
 export const ExportColumnSchema = z.object({
   key: z.string(),
   label: z.string(),

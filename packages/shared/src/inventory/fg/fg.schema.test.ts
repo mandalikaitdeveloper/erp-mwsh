@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { QueryFGSchema, RequestFGSchema, ResponseFGCleanSchema, ResponseFGSchema } from "./fg.schema.js";
+import {
+  FGBulkStatusBlockedDetailsSchema,
+  type FGBulkStatusBlockedDetailsDTO,
+  QueryFGSchema,
+  RequestFGBulkStatusSchema,
+  RequestFGSchema,
+  ResponseFGBulkStatusSchema,
+  ResponseFGCleanSchema,
+  ResponseFGSchema,
+} from "./fg.schema.js";
 import { FGImportRowSchema } from "./import/import.schema.js";
 import { FGIssuanceImportRowSchema } from "./issuance/import/import.schema.js";
 
@@ -28,12 +37,60 @@ describe("FG lifecycle statuses", () => {
     expect(RequestFGSchema.safeParse({ code: "FG-001", name: "Test FG", size: 1, status }).success).toBe(true);
     expect(RequestFGSchema.partial().safeParse({ status }).success).toBe(true);
     expect(QueryFGSchema.safeParse({ status }).success).toBe(true);
+    expect(RequestFGBulkStatusSchema.safeParse({ slugs: ["fg-001"], status }).success).toBe(true);
     expect(ResponseFGSchema.safeParse({ ...responseFG, status, forecast_group: null }).success).toBe(true);
   });
 
   test.each(["DISCONTINUED", "NEW LAUNCHING", "discontinue", "INVALID"])("rejects invalid status %s", (status) => {
     expect(RequestFGSchema.safeParse({ code: "FG-001", name: "Test FG", size: 1, status }).success).toBe(false);
     expect(QueryFGSchema.safeParse({ status }).success).toBe(false);
+  });
+});
+
+describe("FG bulk status contract", () => {
+  const request = { slugs: ["fg-001"], status: "ACTIVE" };
+
+  test("accepts 500 entries and preserves duplicate slugs for the server to deduplicate", () => {
+    const slugs = Array.from({ length: 500 }, () => "fg-001");
+    expect(RequestFGBulkStatusSchema.parse({ ...request, slugs }).slugs).toEqual(slugs);
+    expect(RequestFGBulkStatusSchema.parse({ ...request, slugs: ["x".repeat(150)] }).slugs)
+      .toEqual(["x".repeat(150)]);
+  });
+
+  test.each([
+    { ...request, slugs: [] },
+    { ...request, slugs: Array.from({ length: 501 }, () => "fg-001") },
+    { ...request, slugs: [""] },
+    { ...request, slugs: ["   "] },
+    { ...request, slugs: ["fg-\0"] },
+    { ...request, slugs: ["x".repeat(151)] },
+    { ...request, status: "INVALID" },
+    { ...request, updated_by: "someone@example.test" },
+    { slugs: request.slugs },
+  ])("rejects invalid requests %#", (value) => {
+    expect(RequestFGBulkStatusSchema.safeParse(value).success).toBe(false);
+  });
+
+  test("parses the changed count and both blocker reasons", () => {
+    expect(ResponseFGBulkStatusSchema.parse({ changed_count: 0 })).toEqual({ changed_count: 0 });
+    expect(ResponseFGBulkStatusSchema.parse({ changed_count: 500 })).toEqual({ changed_count: 500 });
+    expect(ResponseFGBulkStatusSchema.safeParse({ changed_count: -1 }).success).toBe(false);
+    expect(ResponseFGBulkStatusSchema.safeParse({ changed_count: 501 }).success).toBe(false);
+
+    const details = {
+      blocked: [
+        { slug: "fg-missing", code: null, reason: "UNAVAILABLE" },
+        { slug: "fg-locked", code: "FG-002", reason: "PRODEV_OPEN_MEMBER" },
+      ],
+    } satisfies FGBulkStatusBlockedDetailsDTO;
+    expect(FGBulkStatusBlockedDetailsSchema.parse(details)).toEqual(details);
+    expect(FGBulkStatusBlockedDetailsSchema.safeParse({ blocked: [] }).success).toBe(false);
+    expect(FGBulkStatusBlockedDetailsSchema.safeParse({
+      blocked: [{ slug: "fg-locked", code: null, reason: "PRODEV_OPEN_MEMBER" }],
+    }).success).toBe(false);
+    expect(FGBulkStatusBlockedDetailsSchema.safeParse({
+      blocked: [{ slug: "fg-missing", code: "FG-002", reason: "UNAVAILABLE" }],
+    }).success).toBe(false);
   });
 });
 
