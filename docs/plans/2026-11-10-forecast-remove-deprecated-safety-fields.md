@@ -84,3 +84,11 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan | – | claude:claude-fable-5-2 | `c36416ee` → `4067f647` | `feature-plan`; user approval, mode 1 | 0 | this file |
+| task | T1 shared contract | claude:claude-fable-5-2 | `4067f647` → `b105ffb2` | `cd packages/shared && bun test src/forecast` (3 rewritten tests failed first), `bun run gate` | 0 | 1140 pass |
+| task | T2 API | claude:claude-fable-5-2 | `b105ffb2` → `32b472de` | `bun run --cwd apps/api test src/test/forecast`; `typecheck:heap`. The route tests for a removed key were written after T1, so they did not fail first | 0 | 1309 pass |
+| task | T3 web | claude:claude-fable-5-2 | `32b472de` → `204e3d64` | `tsc --noEmit`; `test:logic src/test/forecast`; `test:ui src/test/forecast`. Two existing tests failed on the first draft of N1 and fixed the fallback | 0 | 520 and 534 pass |
+| task | T4 docs | claude:claude-fable-5-2 | `204e3d64` → `d1739885` | `module-documentation`; `postman:validate` (no collection change: it names FG fields only) | 0 | `docs/modules/forecast/fg-safety-stock/`, UIT U-15 |
+| security | be, fe | claude:claude-fable-5-2 | `d1739885` | `backend-security-review`, `frontend-security-review`; `bun run check:security` | 0 | `docs/reviews/2026-11-10-forecast-remove-deprecated-safety-fields-{be,fe}-security.md`, PASS |
+| review-CODE-r1 | whole branch | codex:gpt-6-luna (high) | `d1739885` | `codex exec -s read-only` | 0 | APPROVED, 0 findings; `docs/reviews/2026-11-10-forecast-remove-deprecated-safety-fields-code-branch-r1.md` |
+| verify | whole branch | claude:claude-fable-5-2 | `d1739885` | `check:bun`; `apps/api` gate; `packages/shared` gate; `apps/api` test; `apps/web` gate; `test:ui`; `check:parity`; `check:security` | 0 | API 4923 pass; shared 1140 pass; web gate 2363 pass; UI 1550 pass; parity 0 error |
