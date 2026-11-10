@@ -1,76 +1,71 @@
 # Forecast — FG safety stock — API
 
-After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/forecast/`)
-and the route files in `apps/api/src/modules/application/forecast/`. This file names endpoints,
-permissions, and contract changes. It does not copy Zod fields. Error envelope:
-`apps/api/docs/ERROR_HANDLING.md`. No endpoint is added or removed.
+The source of truth is `@erp/shared` (`packages/shared/src/forecast/`) and the route files in
+`apps/api/src/modules/application/forecast/`. This file names endpoints, permissions, and contract
+changes. It does not copy Zod fields. Error envelope: `apps/api/docs/ERROR_HANDLING.md`. Postman:
+folder "Forecast → FG safety stock".
 
-## Changed endpoints
+## Endpoints
 
-| Method | Path | Change | Permission | Success | Status |
-|---|---|---|---|---|---|
-| GET | `/api/app/forecast` (regular and `is_others=true`) | Row: Gudang, its percentage, M1 addition; M1 `gross_forecast`, `final_forecast`, `total_forecast`, `total_demand`, `need_produce` follow BR4; 13 Sales History months. `sortBy=need_produce` orders by the shown Need Produce (BR12); above the candidate bound → 400 | `forecast:read` | 200 | planned (plan path: PENDING) |
-| GET | `/api/app/forecast/:fg_slug` | Same row change as the list | `forecast:read` | 200 | planned (plan path: PENDING) |
-| GET | `/api/app/forecast/export` | CSV values follow BR4 and the FG report columns below | `forecast:read` | 200 | planned (plan path: PENDING) |
-| POST | `/api/app/forecast/report/print`, `/report/csv`, `/others/report/print`, `/others/report/csv` | Values follow BR4; columns per BR16 (below); Sales History months come from the request columns | `forecast:read` | 200 | planned (plan path: PENDING) |
-| GET | `/api/app/forecast/settings` | Returns the Safety Stock Gudang percentage | `forecast:read` or `forecast:rm:read` | 200 | planned (plan path: PENDING) |
-| PUT | `/api/app/forecast/settings` | Accepts the percentage: 0, 10, 20, 30, 40, 50, 60, 70; another value → 422 | `forecast:settings` | 200 | planned (plan path: PENDING) |
-| GET | `/api/app/forecast/rm`, `/api/app/forecast/rm/:rm_slug` | `FG_BOM` month need includes Toko and Gudang through M1; `FG_BOM` `safety_stock` = BOM safety line × BOM, per mode (BR8a active, BR8b inactive for anchor group RM); `RM_ENGINE` unchanged (BR11); no `safety_stock_outlet`, no `total_safety_stock` | `forecast:rm:read` | 200 | planned (plan path: PENDING) |
-| GET, POST | `/api/app/forecast/rm/export`, `/rm/report/print`, `/rm/report/csv`, `/rm/planning/report` | One Safety Stock column; a request with `safety_stock_outlet` or `total_safety_stock` → 422; values follow BR8 | `forecast:rm:read` | 200 | planned (plan path: PENDING) |
-| GET | `/api/app/forecast/recipe`, `/recipe/:fg_slug`, `/recipe/materials/:rm_slug` | BOM forecast follows BR4; `safety_stock` = BOM safety line × BOM, per mode (BR8a, BR8b); no `safety_stock_outlet`, no `total_safety_stock` (also not in the materials totals) | `forecast:recipe:read` | 200 | planned (plan path: PENDING) |
-| GET, POST | `/api/app/forecast/recipe/export/csv`, `/recipe/export/print`, `/recipe/report/print`, `/recipe/report/csv` | One Safety Stock column | `forecast:recipe:read` | 200 | planned (plan path: PENDING) |
-| GET | `/api/app/forecast/rm/anchor-groups/...` preview | Member numbers unchanged: members get no Toko and no Gudang (BR9). The preview reads the forecast months only | unchanged | 200 | implemented |
+One endpoint is new. The others exist and change their values or fields.
 
-The field names below are proposals. The contract lock fixes them in `@erp/shared`.
+| Method | Path | Purpose or change | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| PUT | `/api/app/forecast/settings/horizon` | New. Set the shared Forecast FG horizon; writes the activity log | `forecast:horizon-settings` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/forecast/settings` | Returns the Safety Stock Gudang percentage and the shared horizon | `forecast:read` or `forecast:rm:read` | 200 | 401, 403 | implemented |
+| PUT | `/api/app/forecast/settings` | Accepts the percentage; never writes the horizon | `forecast:settings` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/forecast` (regular and `is_others=true`) | M1 with Toko and Gudang; Gudang fields; 13 Sales History months; the Need Produce sort | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
+| GET | `/api/app/forecast/:fg_slug` | The same row change as the list | `forecast:read` | 200 | 401, 403, 404, 422 | implemented |
+| GET | `/api/app/forecast/export` | CSV with the M1 values and the report columns below | `forecast:read` | 200 | 400, 401, 403, 422 | implemented |
+| POST | `/api/app/forecast/report/print`, `/report/csv`, `/others/report/print`, `/others/report/csv` | Report columns below; Sales History months per BR16 | `forecast:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
+| GET | `/api/app/forecast/rm`, `/api/app/forecast/rm/:rm_slug` | `FG_BOM` need includes Toko and Gudang through M1; safety per BR8a or BR8b; 13 Sales History months | `forecast:rm:read` | 200 | 400 (list query), 401, 403, 404, 422 (detail) | implemented |
+| GET, POST | `/api/app/forecast/rm/export`, `/rm/report/print`, `/rm/report/csv` | One default Safety Stock column; Sales History months per BR16 | `forecast:rm:read` | 200 | 400, 401, 403, 409; POST also 413, 422 | implemented |
+| GET | `/api/app/forecast/recipe` (with a period), `/recipe/materials/:rm_slug` | BOM forecast follows M1; safety per BR8a or BR8b; the BOM calculation and the materials response name the safety source | `forecast:recipe:read` | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/api/app/forecast/recipe/report/print`, `/recipe/report/csv` | `bom-safety-stock` follows BR8a or BR8b; `bom-safety-stock-outlet` is 0 and `bom-total-safety-stock` equals it. The web requests one Safety Stock column | `forecast:recipe:read` | 200 | 400, 401, 403, 409, 413, 422 | implemented |
+| GET | `/api/app/forecast/recipe/export/csv`, `/recipe/export/print` | No change: these exports hold recipe lines and no safety column | `forecast:recipe:read` | 200 | 401, 403, 422 | implemented |
+
+## Error cases
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 422 | `VALIDATION_ERROR` | A percentage outside 0, 10–70; a horizon outside 1–12; an extra field in the horizon body; `sales_history_view` outside 1–12; any other query, param, or report body that fails its schema. Exception: the RM list and the RM export query return 400 | implemented |
+| 413 | `PAYLOAD_TOO_LARGE` | A report body (`POST …/report/print`, `…/report/csv`) above 16 MiB | implemented |
+| 403 | `FORBIDDEN` | The horizon PUT without `forecast:horizon-settings`, also with `forecast:settings` alone | implemented |
+| 400 | `VALIDATION_ERROR` | A query of `GET /api/app/forecast/rm` or `/rm/export` that fails its schema (`validate(..., 400)` in `rm-forecast.route.ts`) | implemented |
+| 400 | `BAD_REQUEST` | `sortBy=need_produce` with more than 50,000 candidates: "Data terlalu besar. Persempit filter; maksimal 50.000 baris." | implemented |
 
 ## Contract changes
 
+All changes are additive, or keep the shape and change a value. No request that was valid became
+invalid.
+
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-10 | `ResponseForecastSchema`: new `safety_stock_warehouse` (Gudang, whole units) and `safety_stock_warehouse_percentage` (p used by the read) | no, additive | PENDING |
-| 2026-11-10 | Forecast month: new `safety_addition` (Toko + Gudang inside `gross_forecast`; 0 outside M1) | no, additive | PENDING |
-| 2026-11-10 | `gross_forecast` of M1 includes Toko and Gudang. `export_mode=PURE` exports this value | no shape change; value meaning changes | PENDING |
-| 2026-11-10 | `safety_stock` on the FG row = FC Safety only; `safety_stock_outlet` keeps its value and is now part of M1 | no | PENDING |
-| 2026-11-10 | `sales_history` maximum 12 → 13 months (M−13 to M−1) | no, wider | PENDING |
-| 2026-11-10 | Settings request and response: new percentage field. The request default is 0, so an old body stays valid | no, additive | PENDING |
-| 2026-11-10 | Settings history snapshot: new optional percentage field; a missing value reads as 0 | no, additive | PENDING |
-| 2026-11-10 | RM row, planning row, recipe BOM, materials row and totals: `safety_stock` = BOM safety line × BOM. FG Forecast active: FC Safety (D7). Inactive: issuance mean of N months in place of 3 (D11). Which read uses which mode: [flow.md](flow.md#bom-safety-source-per-mode) | yes for meaning; no shape change; same branch | PENDING |
-| 2026-11-10 | RM row, planning row, recipe BOM, materials row and totals: the optional `safety_stock_outlet` and `total_safety_stock` are removed (D1, D10) | yes; a parse stays valid, every consumer below changes in the same branch | PENDING |
-| 2026-11-10 | `RmPlanningColumnSchema` and the RM report column list: `safety_stock_outlet` and `total_safety_stock` removed; a request with them → 422 | yes; `apps/web` stops sending them in the same branch | PENDING |
-| 2026-11-10 | FG report columns: see Report columns | no, additive column | PENDING |
+| 2026-11-10 | Settings request and response: `warehouse_safety_stock_percentage`. The request default is 0, so an old body stays valid | no | none (inline build) |
+| 2026-11-10 | Settings response: `fg_horizon_months`. New request schema for the horizon PUT (strict) | no | none |
+| 2026-11-10 | Settings history snapshot: optional percentage; a missing value reads as 0 | no | none |
+| 2026-11-10 | `ResponseForecastSchema`: `safety_stock_warehouse`, `safety_stock_warehouse_percentage`; month `safety_addition` (optional; absent reads as 0) | no | none |
+| 2026-11-10 | `gross_forecast` of M1 includes Toko and Gudang. `safety_stock` on the FG row is FC Safety only | value meaning | none |
+| 2026-11-10 | `sales_history` maximum 12 → 13 on the FG and the RM response | no, wider | none |
+| 2026-11-10 | FG and RM query and report query: optional `sales_history_view` (1–12) | no | none |
+| 2026-11-10 | Recipe BOM and materials responses: optional `safety_source` (`FORECAST` or `AVG_SALES`) and `safety_window_months` | no | none |
+| 2026-11-10 | RM, planning, Recipe BOM, and materials: `safety_stock` follows BR8a or BR8b. `safety_stock_outlet` is always 0 and `total_safety_stock` equals `safety_stock`; both are deprecated and stay optional | value meaning | none; removal: issue #229 |
+| 2026-11-10 | New permission key `forecast:horizon-settings` in `packages/shared/src/rbac/` | no | none |
 
 ## Report columns
 
 FG report (`packages/shared/src/forecast/forecast-report.ts`), Forecast FG and Others, CSV and print:
 
-| Column id | Label | Value now | Value before |
-|---|---|---|---|
-| `safety_stock` | SAFETY STOCK FC | FC Safety (BR7, BR19). CSV and print show the number only | "TOTAL SAFETY STOCK": CSV FC + Toko; print `formatSafetyStockBreakdown` "total (FC x + Toko y)" |
-| `safety_stock_outlet` | SS TOKO (DI M1) | Toko, a part of M1 (BR4) | no column |
-| `safety_stock_warehouse` (new) | SS GUDANG (DI M1) | Gudang, a part of M1 (BR1, BR4) | — |
-| `total_demand` | JML FC | Total Fc + FC Safety; PURE: gross total + FC Safety | same formula; Toko was not in it |
-| `forecast-values` | FC <month> | final forecast; M1 after BR4. PURE: gross, M1 with Toko and Gudang | M1 without Toko and Gudang |
+| Column id | Label | Value |
+|---|---|---|
+| `safety_stock` | SAFETY STOCK FC | FC Safety only |
+| `safety_stock_outlet` | SS TOKO (DI M1) | Toko, a part of M1 |
+| `safety_stock_warehouse` | SS GUDANG (DI M1) | Gudang, a part of M1 |
+| `sales-history` | ACT <month> | The months of `sales_history_view`, else of `sales_history_months` |
+| `forecast-values` | FC <month> | Final forecast; M1 after the addition. PURE: gross |
 
-`formatSafetyStockBreakdown` is removed. The web print (`forecast-print.ts:243`) shows the FC
-Safety number. The web column id map (`components/index.tsx:128`) stops mapping
-`safety_stock_outlet` to `safety_stock`.
+The web adds the Toko and Gudang columns after Safety Stock FC (`withSafetyAdditionColumns`).
 
-RM, Recipe BOM, and materials reports: one `safety_stock` column, label "Safety Stock", value
-of the response (BR8a or BR8b). The keys `safety_stock_outlet` and `total_safety_stock` are removed.
-
-## Consumers of the removed RM fields
-
-Change all of them in the same branch (H06). A stored column preference with an old key must be
-filtered before a report request, or the request gets 422.
-
-| Layer | Consumer |
-|---|---|
-| API | `lib/planning/recipe-bom.utils.ts:44-58,79-97,99-154` (`BomFgProjection`, `convertFgAllocation`, totals), `recipe/recipe.service.ts:37-76,297`, `recipe/materials/materials.service.ts:105-126` (total need uses the safety total), `rm/internal/rm-planning.source.shared.ts:126,148,236,284,322`, `rm/internal/rm-planning.read.shared.ts:163-201`, `rm/internal/rm-forecast.mapper.utils.ts:166-167` (`RM_ENGINE`), `rm/internal/rm-planning.report.shared.ts:16,61-62,93-94`, `rm/rm-forecast.service.ts:511,529` |
-| Shared | `forecast/rm/rm-forecast.schema.ts:129-130`, `rm/rm-planning.schema.ts:25,91-92`, `recipe/recipe.schema.ts:56-57,64-65`, `recipe/materials/materials.schema.ts:38-39,60-61` |
-| Web | `rm/components/columns.tsx:225-250,317`, `rm/components/recommendation-columns.tsx:175-176`, `rm/planning-report.ts:32,57-59,101,137`, `recipe/components/recipe-bom-columns.tsx:44-48`, `recipe/components/recipe-material-details.tsx:24-25`, `recipe/materials/components/material-allocations.tsx:29-35` |
-
-`rm/components/columns.tsx:317` and `rm/planning-report.ts:57` use `total_safety_stock === undefined`
-to detect the `RM_ENGINE` row. That check needs another signal after the removal.
-
-The Integration API (`/api/integration/v1`) exposes none of these fields. The Postman
-collection gets the settings field and the response examples in the plan.
+RM, Recommendation, Recipe BOM, and materials reports: one `safety_stock` column in every default
+list. The keys `safety_stock_outlet`, `total_safety_stock`, `bom-safety-stock-outlet`, and
+`bom-total-safety-stock` stay valid for an explicit request and hold the deprecated values.
