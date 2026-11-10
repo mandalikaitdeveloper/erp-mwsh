@@ -96,3 +96,4 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 | review-CODE-r1 | be | claude:opus (high) | 9fe0dd2a → 9fe0dd2a | backend CODE review | APPROVED, 0 high or medium | `docs/reviews/2026-11-11-fg-bulk-status-code-be-r1.md` |
 | review-CODE-r2 | be | claude:opus (high) | 53c00445 → 53c00445 | scoped backend fix review | APPROVED | `docs/reviews/2026-11-11-fg-bulk-status-code-be-r2.md`. Affected API tests: 114 pass. |
 | task | T4 | codex:this session | 4e33c9ef → 69e9c43e | FG client, mutation and related cache tests | 1 RED → 0 | 22 tests passed. |
+| task | T5 | codex:this session | 69e9c43e → a4bf5a95 | selection hook test | 1 RED → 0 | 3 tests passed, including new-selection and changed-context races. |
