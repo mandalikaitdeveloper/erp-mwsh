@@ -18,7 +18,7 @@ Design note:
 - Backfill: every leaf column with a non-string header gets `meta.label`. Discovery found 192
   function headers in 35 files under `apps/web/src/features/` and `apps/web/src/components/`.
 - Guard: new machine rule `F008` (error) in `apps/web/scripts/conventions/`, new catalog rule
-  `FU09`, the `frontend-ui` data-table reference and checklist, and lesson `L096`.
+  `FU09`, the `frontend-ui` data-table reference and checklist, and lesson `L097`.
 - Permissions: none. Data change: none. Contract change: none. Backend: none.
 - User decisions (2026-11-10): label source `meta.label`; scope all tables; guard machine check
   plus skill plus lesson.
@@ -32,7 +32,8 @@ Codebase findings:
 - `withMeta` helpers (`forecast/rm/components/recommendation-columns.tsx:237`,
   `forecast/components/forecast-group-colors.ts:13`) spread `column.meta`, so a label survives.
 - Convention rules live one per file in `apps/web/scripts/conventions/` with a Vitest file in
-  `apps/web/src/test/conventions/` (`f007`). `F007` is the last id.
+  `apps/web/src/test/conventions/` (`f007`). `F007` is the last id. The runner reads the explicit registry
+  `apps/web/scripts/conventions/index.ts:11`.
 - No rule, skill text, or lesson covers column labels. `FU07` covers enum labels only.
 
 Rejected: render `header()` inside the panel (sort buttons and tooltips appear in the list);
@@ -52,20 +53,28 @@ layout, so the last task updates the skill, the rule catalog, and the lesson ins
 | T2 | fe | ui | `apps/web/src/features/forecast/**` column files (11 files) | `frontend-ui` | FU08, FU09 | `bun run --cwd apps/web typecheck`; `visual: Forecast RM → Kolom` shows header text, no id | T1 |
 | T3 | fe | ui | `apps/web/src/features/inventory/**` column files (10 files) | `frontend-ui` | FU08, FU09 | `bun run --cwd apps/web typecheck`; `visual: one inventory list → Kolom` | T1 |
 | T4 | fe | ui | Column files in `apps/web/src/features/{outlet,purchase,master,suppliers,prodev,integration-client}/**` (13 files) and `apps/web/src/components/**` (1 file) | `frontend-ui` | FU08, FU09 | `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web test:ui`; `visual: Safety Stock outlet → Kolom` | T1 |
-| T5 | fe | tests | `apps/web/scripts/conventions/f008-column-label.ts`, `apps/web/scripts/check-conventions.ts`, `apps/web/src/test/conventions/f008.test.ts` | `frontend-testing`, `frontend-dev-flow` | FU09, F008 (new) | `bun run --cwd apps/web test:logic src/test/conventions/f008.test.ts` (fails first); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exits 0 with zero `F008` violations | T2, T3, T4 |
-| T6 | docs | docs | `.agents/skills/frontend-dev-flow/references/rules.md`, `.agents/skills/frontend-ui/references/data-table.md`, `.agents/skills/frontend-code-review/` (only if it lists rule ids), `docs/lessons/L096-column-settings-label.md`, `docs/lessons/README.md` | `lessons-learned`, `frontend-dev-flow` | FU09, F008 | `bun run check:workflow`; links resolve; `lessons-learned` `check` passes; runs before the last CODE review | T5 |
+| T5 | fe | tests | `apps/web/scripts/conventions/f008-column-label.ts`, `apps/web/scripts/conventions/index.ts` (registry), `apps/web/src/test/conventions/f008.test.ts` | `frontend-testing`, `frontend-dev-flow` | FU09, F008 (new) | `bun run --cwd apps/web test:logic src/test/conventions/f008.test.ts` (fails first; cases in N1); `cd apps/web && bun scripts/check-conventions.ts --rule F008` runs the rule and exits 0; a probe column without a label in `/tmp/column-settings-label/` proves exit 1 (see N6); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exits 0 | T2, T3, T4 |
+| T6 | docs | docs | `.agents/skills/frontend-dev-flow/references/{rules,architecture,setup}.md`, `.agents/skills/frontend-ui/SKILL.md` (checklist), `.agents/skills/frontend-ui/references/data-table.md`, `.agents/skills/frontend-verify/SKILL.md` (error rule list), `.agents/skills/frontend-code-review/SKILL.md`, `docs/conventions/frontend-check-conventions.md`, `docs/lessons/L097-column-settings-label.md`, `docs/lessons/README.md` | `lessons-learned`, `frontend-dev-flow` | FU09, F008 | `bun run check:workflow`; links resolve; `lessons-learned` `check` passes; `grep -rn "F007" .agents AGENTS.md docs/conventions docs/testing docs/ai-development-flow.md` shows `F008` beside every active rule list (L005); runs before the last CODE review | T5 |
 
 Notes (only decisions a skill template cannot show):
 
-- N1: `F008` flags an object literal that has an `id` or `accessorKey`, a `header` that is not a
-  string literal, no `columns` property (group column), an id other than `select`, and no
-  `meta.label` string. It scans `apps/web/src/features/**` and `apps/web/src/components/**`,
-  not tests. A string `header` needs no label.
+- N1: `F008` flags an object literal that has an `id` or `accessorKey` (shorthand `id` included),
+  a `header` whose initializer is an arrow function or a function expression (a renderer), no
+  `columns` property (group column), an id other than the literal `select`, and no `meta.label`
+  property. A `header` that is a string literal, a template, or an identifier (`header: name`,
+  `inventory/fg/stock/components/table/columns.tsx:22`) passes: the panel already shows it. The
+  rule is syntactic; a `header` identifier that points to a function is not flagged (accepted
+  gap, review covers it). It scans `apps/web/src/features/**` and `apps/web/src/components/**`,
+  not tests. Test cases: renderer without label (flag), renderer with literal label, renderer
+  with dynamic label (`meta: { label: name }`), dynamic string header, factory with shorthand
+  `id`, group column, `select` column.
 - N2: The label is the main header text exactly as the table shows it, in the same language.
   A header with a second line or a badge uses the first line only.
 - N3: A leaf column under a group header uses "<group> · <leaf>" when the leaf text alone
   repeats in the same table (example: two "Qty" columns).
 - N4: A column the user cannot hide still gets a label; the panel lists it with a disabled box.
+- N6: The rule must be in the `rules` array of `conventions/index.ts`; `check-conventions.ts`
+  imports only that registry. A file alone never runs.
 - N5: Skill and rule edits (T6) apply to new agent sessions only (L013). Launch the CODE
   reviewer after the T6 commit.
 
@@ -73,8 +82,8 @@ Notes (only decisions a skill template cannot show):
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| fe | `claude:claude-fable-5-2` (this session) | `bugfix/column-settings-label` | `apps/web/src/components/ui/table/`, column definition files under `apps/web/src/features/**` and `apps/web/src/components/**`, `apps/web/src/test/components/table/`, `apps/web/src/test/conventions/`, `apps/web/scripts/conventions/`, `apps/web/scripts/check-conventions.ts`; a test outside these paths only when it asserts a panel label (L055) | `apps/api/`, `packages/` |
-| docs | plan owner (this session) | `bugfix/column-settings-label`, after T5 | `.agents/skills/frontend-dev-flow/references/rules.md`, `.agents/skills/frontend-ui/references/data-table.md`, `.agents/skills/frontend-code-review/`, `docs/lessons/`, `docs/reviews/`, this plan's ledger | `apps/*/src/`, `packages/` |
+| fe | `claude:claude-fable-5-2` (this session) | `bugfix/column-settings-label` | `apps/web/src/components/ui/table/`, column definition files under `apps/web/src/features/**` and `apps/web/src/components/**`, `apps/web/src/test/components/table/`, `apps/web/src/test/conventions/`, `apps/web/scripts/conventions/`; a test outside these paths only when it asserts a panel label (L055) | `apps/api/`, `packages/` |
+| docs | plan owner (this session) | `bugfix/column-settings-label`, after T5 | `.agents/skills/frontend-dev-flow/references/`, `.agents/skills/frontend-ui/`, `.agents/skills/frontend-verify/SKILL.md`, `.agents/skills/frontend-code-review/SKILL.md`, `docs/conventions/frontend-check-conventions.md`, `docs/lessons/`, `docs/reviews/`, this plan's ledger | `apps/*/src/`, `packages/` |
 
 ## Execution Context
 
