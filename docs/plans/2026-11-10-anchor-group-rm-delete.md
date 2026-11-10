@@ -31,7 +31,7 @@ Modules: [forecast/anchor-group](../modules/forecast/anchor-group/README.md)
 | A deleted RM adds a reason; one reason makes the group invalid | `anchor-group.read.shared.ts:28` |
 | An invalid group is left out of the planning read | `anchor-group.read.shared.ts:242` |
 | A group without an anchor has no reason today, so the list shows it as valid | `anchor-group.read.shared.ts:23-62` |
-| The preview reads the anchor with a non-null assertion | `anchor-group.service.ts:167` |
+| The preview reads the anchor with a non-null assertion | `anchor-group.service.ts:169` |
 | The group save locks the item RM rows `FOR SHARE`, then reads `deleted_at` | `anchor-group.service.ts:223-239` |
 | The design keeps the item on a soft delete (the rule this plan replaces) | `docs/modules/forecast/anchor-group/data.md:97`, `flow.md:93` |
 | The list and the form already accept a group without an anchor item | `anchor-group-section.tsx:85`, `anchor-group-form-dialog.tsx:73` |
@@ -66,6 +66,10 @@ Notes (only decisions a skill template cannot show):
   item of a deleted RM remains (L042 for the lock wait).
 - N3: T1 reason texts (UI text, Indonesian): "Grup belum punya RM anchor", "Grup belum punya
   anggota".
+- N4 (execution, user confirmed 2026-11-10): the two reasons run on the read path only
+  (`evaluateStoredGroups`), not in `evaluateGroupItems`. The save path keeps BR1 through the
+  request schema (one anchor, 1–200 members). In `evaluateGroupItems` the new reason turned the
+  422 of `anchor-group.minimum.test.ts:188` into a 409; that test file is outside every task.
 
 ## Ownership
 
@@ -77,11 +81,11 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution), user approval 2026-11-10
 - Transport: `inline`
 - Orchestrator: `none`
 - Doc author: `claude:fable-5` (this session)
-- Doc reviewer: `PENDING`
+- Doc reviewer: `agy:gemini-3.8-flash-high` (user choice 2026-11-10)
 - Main executor (contract + be): `claude:fable-5` (this session)
 - Parallel executors (fe, be-<module>, or `none`): `none`
 - Code reviewer: `agy:gemini-3.8-flash-high` effort `high` (user choice 2026-11-10; write probes repeat first, AGY 1.5.3, L070)
@@ -91,8 +95,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo`
 - Contract SHA: `n/a`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `f958e27a` (main)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): main checkout: dev `flamboyan`, test `flamboyan_test`, `REDIS_DB` 2 (test); no API or Vite server needed
 
 ## Ledger
 
@@ -100,3 +104,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| review-PLAN-r1 | plan | agy:gemini-3.8-flash-high | 6e7d1748 | `agy --mode plan --sandbox` (probe pass on AGY 1.5.3 first) | 0 | APPROVED, F1 low accepted: `docs/reviews/2026-11-10-anchor-group-rm-delete-plan-r1.md`; no lesson |
