@@ -4,11 +4,12 @@ import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
-    fgOptionsHandler, referenceBomHandler, referenceGroupsHandler, referenceMembersHandler, rmOptionsHandler,
+    adoptableGroupsHandler, fgOptionsHandler, referenceBomHandler, referenceGroupsHandler, referenceMembersHandler, rmOptionsHandler,
 } from "./options.controller.js";
 import {
     ParamProdevReferenceBomSchema,
     ParamProdevReferenceGroupSchema,
+    QueryProdevAdoptableGroupSchema,
     QueryProdevFgOptionSchema,
     QueryProdevReferenceGroupSchema,
     QueryProdevReferenceMemberSchema,
@@ -19,6 +20,7 @@ import {
 const optionsRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 optionsRoute.get("/fg-options", requirePerm(PERMISSIONS.prodev.manage), validate("query", QueryProdevFgOptionSchema), fgOptionsHandler);
+optionsRoute.get("/adoptable-groups", requirePerm(PERMISSIONS.prodev.manage), validate("query", QueryProdevAdoptableGroupSchema), adoptableGroupsHandler);
 optionsRoute.get("/reference-groups", requirePerm(PERMISSIONS.prodev.manage), validate("query", QueryProdevReferenceGroupSchema), referenceGroupsHandler);
 optionsRoute.get(
     "/reference-groups/:id/members",

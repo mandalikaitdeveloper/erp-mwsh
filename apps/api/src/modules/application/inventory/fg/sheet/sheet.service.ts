@@ -5,7 +5,8 @@ import { GoogleSheetsClient } from "../../../../../lib/google-sheets.js";
 import { NotFoundError, ServiceUnavailableError, ConflictError } from "../../../../../lib/errors.js";
 import { fgToDataRow } from "./sheet.utils.js";
 import { chunkArray } from "../import/bulk/bulk.upsert.js";
-import { enqueueFGSheetSync, enqueueFGSheetResyncAll, RESYNC_ALL_JOB_ID, getQueue } from "./sheet.queue.js";
+import { enqueueFGSheetResyncAll, RESYNC_ALL_JOB_ID, getQueue } from "./sheet.queue.js";
+import { enqueueFGSheetSync } from "../../../../../queues/fg-sheet.queue.js";
 import { FGSheetSyncJobSchema } from "./sheet.schema.js";
 import { FG_SHEET_HEADERS } from "../import/import.schema.js";
 

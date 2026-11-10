@@ -1,5 +1,16 @@
-import type { ProdevProjectionStatusDTO } from "@erp/shared";
+import type { GenderEnumDTO, ProdevProjectionStatusDTO } from "@erp/shared";
 import type { ResponseProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
+
+/** Gender of the new FG, step 1 (BR23). */
+export const PRODEV_GENDER_LABELS: Record<GenderEnumDTO, string> = {
+    WOMEN: "Wanita",
+    MEN: "Pria",
+    UNISEX: "Unisex",
+};
+
+/** Badges of a member whose FG Prodev created, and of an adopted group (BR25, BR26). */
+export const PRODEV_CREATED_FG_BADGE = { label: "Dibuat Prodev", className: "border-info/25 bg-info/10 text-info" } as const;
+export const PRODEV_ADOPTED_GROUP_BADGE = { label: "Grup lama", className: "border-warning/25 bg-warning/10 text-warning" } as const;
 
 export const PRODEV_STATUS_LABELS: Record<ProdevProjectionStatusDTO, { label: string; className: string }> = {
     OPEN: { label: "Open", className: "border-info/25 bg-info/10 text-info" },

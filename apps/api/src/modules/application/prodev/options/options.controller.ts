@@ -5,6 +5,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import type {
     ParamProdevReferenceBomDTO,
     ParamProdevReferenceGroupDTO,
+    QueryProdevAdoptableGroupDTO,
     QueryProdevFgOptionDTO,
     QueryProdevReferenceGroupDTO,
     QueryProdevReferenceMemberDTO,
@@ -16,6 +17,9 @@ type ProdevContext = Context<{ Variables: { user: RequestUser } }>;
 
 export const fgOptionsHandler = async (c: ProdevContext) =>
     sendSuccess(c, await optionsService.listFgOptions(getValidated<QueryProdevFgOptionDTO>(c, "query")), 200);
+
+export const adoptableGroupsHandler = async (c: ProdevContext) =>
+    sendSuccess(c, await optionsService.listAdoptableGroups(getValidated<QueryProdevAdoptableGroupDTO>(c, "query")), 200);
 
 export const referenceGroupsHandler = async (c: ProdevContext) =>
     sendSuccess(c, await optionsService.listReferenceGroups(getValidated<QueryProdevReferenceGroupDTO>(c, "query")), 200);

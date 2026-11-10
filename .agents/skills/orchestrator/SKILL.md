@@ -206,6 +206,8 @@ approved commit (flow §7). Then verify in two steps (flow §1 principle 8):
   (`docs/ai-development-flow.md` §7). Only the orchestrator writes it.
 - A worker report is a claim. Check its commit exists and rerun one `Verification` before you
   accept `succeeded`.
+- Copy the report summary (commits, checks, outcome) into the plan ledger before the next launch.
+  `/tmp/<topic>/` does not survive a restart; a launch that a restart stopped gets a resume note (L094).
 - An empty wait or a silent process is not a failure. Inspect the worker before you retry,
   launch a duplicate, or take over its work.
 - **Heartbeat (L025).** While a worker runs, check it every 15 minutes: a new commit, a changed file in

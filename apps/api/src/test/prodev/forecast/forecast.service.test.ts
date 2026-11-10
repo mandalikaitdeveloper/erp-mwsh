@@ -35,10 +35,15 @@ async function seedProjection(options: { leadTime?: number } = {}) {
     await addIssuance(refVial.id, channel.id, period, VIAL_SERIES[index]!);
   }
   const rm = await createRm("fc1");
-  const newMain = await createFg({ code: `PP100E-${PRDV}`, name: "PRDV FC 100", size: 100, category_slug: "edp", ...(options.leadTime ? { lead_time: options.leadTime } : {}) });
-  const newVial = await createFg({ code: `V2E-${PRDV}`, name: "PRDV FC 2", size: 2, category_slug: "edp" });
+  // The new FG sit in a NEW_LAUNCHING group that the Projection adopts (plan N7).
+  const adoptedGroup = await createGroup("PRDV Fc");
+  const newMain = await createFg({
+    code: `PP100E-${PRDV}`, name: "PRDV FC 100", size: 100, category_slug: "edp", group_id: adoptedGroup.id, role: "MAIN_BOTTLE",
+    ...(options.leadTime ? { lead_time: options.leadTime } : {}),
+  });
+  const newVial = await createFg({ code: `V2E-${PRDV}`, name: "PRDV FC 2", size: 2, category_slug: "edp", group_id: adoptedGroup.id, role: "VIAL" });
   const request = {
-    group_name: "PRDV Fc",
+    group: { mode: "ADOPT" as const, group_id: adoptedGroup.id, gender: "UNISEX" as const },
     reference_group_id: referenceGroup.id,
     launch_month: 6,
     launch_year: 2031,

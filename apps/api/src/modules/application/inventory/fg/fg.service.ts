@@ -26,8 +26,8 @@ import type {
     ResponseFGExportRowsDTO,
     ResponseFGCleanDTO,
 } from "./fg.schema.js";
-import { enqueueFGSheetSync } from "./sheet/sheet.queue.js";
-import { generateUniqueFGSlug } from "./fg.utils.js";
+import { enqueueFGSheetSync } from "../../../../queues/fg-sheet.queue.js";
+import { generateUniqueFGSlug } from "../../../../lib/fg-slug.js";
 
 const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";

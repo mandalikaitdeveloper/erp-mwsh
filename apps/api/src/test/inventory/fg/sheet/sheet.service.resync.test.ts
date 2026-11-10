@@ -4,8 +4,9 @@ import { env } from "../../../../config/env.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
 import { resyncOne, resyncFailed, processResyncAll, resyncAll } from "../../../../modules/application/inventory/fg/sheet/sheet.service.js";
 import * as sheetQueue from "../../../../modules/application/inventory/fg/sheet/sheet.queue.js";
+import * as fgSheetQueue from "../../../../queues/fg-sheet.queue.js";
 
-const enqueueSpy = spyOn(sheetQueue, "enqueueFGSheetSync");
+const enqueueSpy = spyOn(fgSheetQueue, "enqueueFGSheetSync");
 const enqueueResyncAllSpy = spyOn(sheetQueue, "enqueueFGSheetResyncAll");
 const writeRangeSpy = spyOn(GoogleSheetsClient.prototype, "writeRange" as any);
 const clearRangeSpy = spyOn(GoogleSheetsClient.prototype, "clearRange" as any);

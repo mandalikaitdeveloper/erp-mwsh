@@ -16,8 +16,11 @@ const REFERENCE_ID = "7d6c5b4a-3f2e-4d1c-9b8a-7f6e5d4c3b2a";
 
 const bomItem = { rm_slug: "rm-a", quantity: 1.5, use_size_calc: false };
 const member = { fg_slug: "aurora-100", reference_fg_slug: "serenity-100", bom: [bomItem] };
+const newMember = { code: "PW110E-AUR", reference_fg_slug: "serenity-100", bom: [bomItem] };
+const newGroup = { mode: "NEW", name: "Aurora", abbreviation: "AUR", gender: "UNISEX" };
+const adoptGroup = { mode: "ADOPT", group_id: GROUP_ID, gender: "UNISEX" };
 const create = {
-  group_name: "Aurora",
+  group: newGroup,
   reference_group_id: REFERENCE_ID,
   launch_month: 3,
   launch_year: 2027,
@@ -58,10 +61,72 @@ describe("Projection create request", () => {
     expect(ok({ ...create, members: [{ ...member, bom: [{ ...bomItem, use_size_calc: undefined }] }] })).toBe(true);
   });
 
+  test("group NEW needs a name, an abbreviation, and a gender; ADOPT needs a group id", () => {
+    expect(ok({ ...create, group: newGroup })).toBe(true);
+    expect(ok({ ...create, group: adoptGroup, members: [member] })).toBe(true);
+    for (const name of [undefined, "", "   "]) expect(ok({ ...create, group: { ...newGroup, name } })).toBe(false);
+    for (const abbreviation of [undefined, "", "-AUR", "=AUR"]) expect(ok({ ...create, group: { ...newGroup, abbreviation } })).toBe(false);
+    for (const gender of [undefined, "ROBOT"]) expect(ok({ ...create, group: { ...newGroup, gender } })).toBe(false);
+    expect(ok({ ...create, group: { mode: "ADOPT" } })).toBe(false);
+    for (const gender of [undefined, "ROBOT"]) expect(ok({ ...create, group: { ...adoptGroup, gender }, members: [member] })).toBe(false);
+    expect(ok({ ...create, group: { ...adoptGroup, group_id: "not-a-uuid" } })).toBe(false);
+    expect(ok({ ...create, group: { mode: "OTHER", name: "Aurora" } })).toBe(false);
+  });
+
+  test("the old group_name field is gone, and the group object is strict", () => {
+    expect(ok({ ...create, group_name: "Aurora" })).toBe(false);
+    expect(ok({ ...create, group: { ...newGroup, group_id: GROUP_ID } })).toBe(false);
+    expect(ok({ ...create, group: { ...adoptGroup, name: "Aurora" } })).toBe(false);
+  });
+
+  test("member: an adopted FG by fg_slug or a new FG by code, never both or neither", () => {
+    expect(ok({ ...create, members: [member, newMember] })).toBe(true);
+    expect(ok({ ...create, members: [{ ...member, code: "PW110E-AUR" }] })).toBe(false);
+    expect(ok({ ...create, members: [{ reference_fg_slug: "serenity-100", bom: [bomItem] }] })).toBe(false);
+  });
+
+  test("a new FG takes the code only: status, is_others, size, name, params are refused (S10, AB15)", () => {
+    for (const extra of [{ status: "ACTIVE" }, { is_others: true }, { size: 100 }, { name: "X" }, { gender: "MALE" }, { z_value: 1.2 }, { lead_time: 3 }, { description: "x" }, { role: "VIAL" }]) {
+      expect(ok({ ...create, members: [{ ...newMember, ...extra }] })).toBe(false);
+    }
+  });
+
+  test("fg_created is never accepted on a member (AB19)", () => {
+    expect(ok({ ...create, members: [{ ...member, fg_created: true }] })).toBe(false);
+    expect(ok({ ...create, members: [{ ...newMember, fg_created: false }] })).toBe(false);
+    expect(ok({ ...create, group_adopted: true })).toBe(false);
+  });
+
+  test("a new FG code follows FG_CODE_SCHEMA and its max", () => {
+    expect(ok({ ...create, members: [{ ...newMember, code: "x".repeat(100) }] })).toBe(true);
+    for (const code of ["", "x".repeat(101), "-PW110E", "=SUM", "+1", "@a", "'a"]) {
+      expect(ok({ ...create, members: [{ ...newMember, code }] })).toBe(false);
+    }
+  });
+
+  test("two equal codes in one body fail on both rows (BR24)", () => {
+    const result = RequestProdevProjectionSchema.safeParse({
+      ...create,
+      members: [newMember, { ...newMember, code: "V2E-AUR" }, { ...newMember, reference_fg_slug: "other" }],
+    });
+    expect(result.success).toBe(false);
+    const paths = result.error?.issues.map((issue) => issue.path.join(".")) ?? [];
+    expect(paths).toContain("members.0.code");
+    expect(paths).toContain("members.2.code");
+    expect(paths).not.toContain("members.1.code");
+    expect(ok({ ...create, members: [newMember, { ...newMember, code: "V2E-AUR" }] })).toBe(true);
+  });
+
+  test("a body of 21 members fails with the 20 FG cap (AC31)", () => {
+    const mixed = [...members(10), ...Array.from({ length: 11 }, (_, index) => ({ ...newMember, code: `C${index}-AUR` }))];
+    expect(ok({ ...create, members: mixed.slice(0, 20) })).toBe(true);
+    expect(ok({ ...create, members: mixed })).toBe(false);
+  });
+
   test("every string has a max", () => {
-    expect(ok({ ...create, group_name: "x".repeat(100) })).toBe(true);
-    expect(ok({ ...create, group_name: "x".repeat(101) })).toBe(false);
-    expect(ok({ ...create, group_name: "   " })).toBe(false);
+    expect(ok({ ...create, group: { ...newGroup, name: "x".repeat(100) } })).toBe(true);
+    expect(ok({ ...create, group: { ...newGroup, name: "x".repeat(101) } })).toBe(false);
+    expect(ok({ ...create, group: { ...newGroup, abbreviation: "x".repeat(101) } })).toBe(false);
     expect(ok({ ...create, members: [{ ...member, fg_slug: "x".repeat(151) }] })).toBe(false);
     expect(ok({ ...create, members: [{ ...member, reference_fg_slug: "x".repeat(151) }] })).toBe(false);
     expect(ok({ ...create, members: [{ ...member, fg_slug: "" }] })).toBe(false);
@@ -130,6 +195,7 @@ describe("Projection responses", () => {
     launch_year: 2027,
     horizon: 6,
     status: "OPEN",
+    group_adopted: false,
     version: 1,
     member_count: 1,
     work_order_count: 0,
@@ -144,12 +210,34 @@ describe("Projection responses", () => {
   const memberRow = {
     fg_slug: "aurora-100", fg_code: "PP100E-AURORA", fg_name: "AURORA 100", role: "MAIN_BOTTLE",
     reference_fg_slug: "serenity-100", reference_fg_code: "PP100E-SERENITY", reference_fg_name: "SERENITY 100",
+    fg_created: true,
   };
 
   test("one schema serves the list item and the detail; members only on the detail", () => {
     expect(ResponseProdevProjectionSchema.parse(row).members).toBeUndefined();
     expect(ResponseProdevProjectionSchema.parse({ ...row, members: [memberRow] }).members).toHaveLength(1);
     expect(ResponseProdevProjectionSchema.parse(row).created_at).toBeInstanceOf(Date);
+  });
+
+  test("default_abbreviation and gender: optional on a list item, present on the detail (N10)", () => {
+    expect(ResponseProdevProjectionSchema.safeParse(row).success).toBe(true);
+    for (const default_abbreviation of [null, "AUR"]) {
+      const parsed = ResponseProdevProjectionSchema.parse({ ...row, members: [memberRow], default_abbreviation, gender: "WOMEN" });
+      expect(parsed.default_abbreviation).toBe(default_abbreviation);
+      expect(parsed.gender).toBe("WOMEN");
+    }
+    expect(ResponseProdevProjectionSchema.safeParse({ ...row, gender: "ROBOT" }).success).toBe(false);
+    expect(ResponseProdevProjectionSchema.safeParse({ ...row, default_abbreviation: 5 }).success).toBe(false);
+  });
+
+  test("the detail carries group_adopted and, per member, fg_created", () => {
+    expect(ResponseProdevProjectionSchema.parse({ ...row, group_adopted: true }).group_adopted).toBe(true);
+    expect(ResponseProdevProjectionSchema.parse({ ...row, members: [memberRow] }).members?.[0]?.fg_created).toBe(true);
+    const { group_adopted: _omit, ...withoutFlag } = row;
+    expect(ResponseProdevProjectionSchema.safeParse(withoutFlag).success).toBe(false);
+    const { fg_created: _omitMember, ...memberWithoutFlag } = memberRow;
+    expect(ResponseProdevProjectionSchema.safeParse({ ...row, members: [memberWithoutFlag] }).success).toBe(false);
+    expect(ResponseProdevProjectionSchema.safeParse({ ...row, group_adopted: "yes" }).success).toBe(false);
   });
 
   test("status is OPEN or FINISHED; numbers stay numbers", () => {

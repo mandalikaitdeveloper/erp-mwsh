@@ -941,6 +941,7 @@ model ProdevProjection {
   launch_year        Int                    @db.SmallInt
   horizon            Int                    @db.SmallInt
   status             ProdevProjectionStatus @default(OPEN)
+  group_adopted      Boolean                @default(false)
   version            Int                    @default(1)
   finished_at        DateTime?
   finished_by        String?                @db.VarChar(100)
@@ -968,6 +969,7 @@ model ProdevProjectionMember {
   fg_id           String   @id @db.VarChar(36)
   projection_id   String   @db.VarChar(36)
   reference_fg_id String   @db.VarChar(36)
+  fg_created      Boolean  @default(false)
   created_at      DateTime @default(now())
 
   projection   ProdevProjection  @relation(fields: [projection_id], references: [id], onDelete: Cascade)

@@ -9,6 +9,7 @@ import * as optionService from "@/features/prodev/option.service";
 const apiFetchMock = vi.mocked(apiFetch);
 const ID = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
 const GROUP_ID = "5a1c7d3e-9b2f-4e8a-a6d4-3c0f1b2e7a99";
+const ADOPT_ID = "5c2f7a10-3d4e-4b6f-9a1c-7e8d9f0a1b2c";
 
 afterEach(() => vi.clearAllMocks());
 
@@ -16,12 +17,15 @@ describe("prodev projection service transport", () => {
     it("sends the exact path, method, and payload for each projection endpoint", async () => {
         apiFetchMock.mockResolvedValue(null);
         const create = {
-            group_name: "Grup Baru",
+            group: { mode: "NEW" as const, name: "Grup Baru", abbreviation: "GB", gender: "UNISEX" as const },
             reference_group_id: GROUP_ID,
             launch_month: 2,
             launch_year: 2027,
             horizon: 3,
-            members: [{ fg_slug: "fg-a", reference_fg_slug: "fg-ref", bom: [] }],
+            members: [
+                { fg_slug: "fg-a", reference_fg_slug: "fg-ref", bom: [] },
+                { code: "PW110E-GB", reference_fg_slug: "fg-ref", bom: [] },
+            ],
         };
 
         await projectionService.list({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc", status: "OPEN", search: "baru" });
@@ -81,14 +85,19 @@ describe("prodev option service transport", () => {
     it("sends the exact path and searchParams for each option endpoint", async () => {
         apiFetchMock.mockResolvedValue(null);
 
-        await optionService.fgOptions({ page: 1, take: 20, group_name: "Grup", reference_group_id: GROUP_ID });
+        await optionService.fgOptions({ page: 1, take: 20, reference_group_id: GROUP_ID, abbreviation: "MAG", adopt_group_id: ADOPT_ID });
+        await optionService.adoptableGroups({ page: 1, take: 20, search: "mag" });
         await optionService.referenceGroups({ page: 1, take: 20, search: "act" });
         await optionService.referenceMembers(GROUP_ID, { page: 1, take: 100 });
         await optionService.referenceBom("fg-ref");
         await optionService.rmOptions({ page: 1, take: 20, search: "musk" });
 
         expect(apiFetchMock.mock.calls).toEqual([
-            ["/prodev/fg-options", { searchParams: { page: 1, take: 20, group_name: "Grup", reference_group_id: GROUP_ID } }],
+            [
+                "/prodev/fg-options",
+                { searchParams: { page: 1, take: 20, reference_group_id: GROUP_ID, abbreviation: "MAG", adopt_group_id: ADOPT_ID } },
+            ],
+            ["/prodev/adoptable-groups", { searchParams: { page: 1, take: 20, search: "mag" } }],
             ["/prodev/reference-groups", { searchParams: { page: 1, take: 20, search: "act" } }],
             [`/prodev/reference-groups/${GROUP_ID}/members`, { searchParams: { page: 1, take: 100 } }],
             ["/prodev/reference-fg/fg-ref/bom"],
