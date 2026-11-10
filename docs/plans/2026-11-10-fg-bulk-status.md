@@ -103,3 +103,4 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 | merge | origin/main | codex:this session | d7f517eb → 70401aff | fetch and merge origin/main at 1886f392 | 0 after conflict resolution | Preserved both FG permission and refetch test groups. Prisma paths unchanged. |
 | verify | merge integration | codex:this session | 70401aff → 90821a05 | FG logic and UI tests | 1 RED → 0 | 23 logic and 11 UI tests passed. Forwarded exclude_status and preserved the refetch test selector. |
 | review-CODE-r1 | fe | claude:opus (high) | 0f48218c → 0f48218c | frontend CODE review | APPROVED, 0 high or medium | `docs/reviews/2026-11-11-fg-bulk-status-code-fe-r1.md` |
+| review-CODE-r1 | whole branch | claude:opus (high) | afa9a212 → afa9a212 | whole-branch integration review | APPROVED, 0 high or medium | `docs/reviews/2026-11-11-fg-bulk-status-code-branch-r1.md` |
