@@ -12,9 +12,10 @@ Before a rule sums two demand sources, each source has one home (L026):
 | Stored gross M1 | `forecasts` (MODEL `final_forecast`, PERCENTAGE `base_forecast`) or the preview | Forecast M1 gross | M1 |
 | Safety Stock Toko | Outlet Sales file of M−1 | Forecast M1 gross (BR4) | M1 only. The RM SS Outlet line is removed (BR8) |
 | Safety Stock Gudang | `fg_issuances` of M−1 × p | Forecast M1 gross (BR4) | M1 only |
-| FC Safety | `fg_safety_stocks.safety_stock_quantity` | Total Demand (BR7) | Total Demand only |
-| BOM safety line | `calculateBomSafety` | RM safety (BR8) | RM safety only |
+| FC Safety | `fg_safety_stocks.safety_stock_quantity`, M1 row (BR19) | Total Demand (BR7); RM safety × BOM (BR8) | Total Demand on Forecast FG; RM Safety Stock. For MODEL it is also inside M1 (README → Open questions) |
 | Opening FG stock | `loadOpeningFgStock` | Stock allocation | Allocation only |
+
+`calculateBomSafety` is no longer a source (D7).
 
 ```mermaid
 flowchart TD
@@ -44,16 +45,49 @@ sequenceDiagram
     participant M as buildForecastResponse
     R->>S: RM ids, period
     S->>B: FG ids, period, anchor member FG ids
+    B->>B: one batch: forecasts, M1 fg_safety_stocks rows, opening stock, issuance
     B->>M: stored rows, Toko and Gudang (0 for anchor members, BR9)
     M-->>B: gross per month (M1 with Toko and Gudang)
     B->>B: net = allocate opening FG stock (members keep gross)
-    B-->>S: projection: forecast months, BOM safety line, no outlet line
+    B-->>S: projection: forecast months, safety = FC Safety of M1 (0 without a row)
+    S->>S: members: safety = group percentage (anchor-group BR14)
     S->>S: x recipe lines, sum per RM
-    S-->>R: month need, safety (BOM safety line only)
+    S-->>R: month need, one Safety Stock
 ```
 
+The BOM period M1 is the start month of the RM read. It is the M1 row that Forecast FG shows for
+the same period. Recipe BOM, materials, and the anchor group preview use the same projection.
 `RM_ENGINE` RM and the RM Others list do not call this path (BR11). Status: planned (plan path:
 PENDING).
+
+## Need Produce sort
+
+`sortBy=need_produce` (BR12, D9). Toko comes from the Outlet Sales file, not from SQL, so SQL
+cannot order by the shown value. The service orders in memory with the same pure functions as
+the read (BR4), so one formula has one source (BR18).
+
+```mermaid
+flowchart TD
+    A[GET /api/app/forecast sortBy=need_produce] --> B[SQL: every scoped FG of the period: id, stored gross M1, group order keys. No LIMIT]
+    B --> C{Count above the bound?}
+    C -- yes --> X[400: Data terlalu besar. Persempit filter]
+    C -- no --> D[Batch for all candidates: opening FG stock, issuance of M-1, settings p, Toko map from the file]
+    D --> E[Shown Need Produce = max 0, gross M1 + Toko + Gudang - opening stock]
+    E --> F[Order: group keys, then shown Need Produce, then FG code]
+    F --> G[Cut skip and take]
+    G --> H[Existing page build for the page ids only]
+```
+
+| Item | Value |
+|---|---|
+| Computed for every candidate | stored gross M1, opening FG stock, Sales M−1, Gudang, Toko, shown Need Produce |
+| Page cut | in memory, after the full order; `total` is the candidate count |
+| Queries | a fixed number of batch queries (candidates, opening stock, issuance, settings); the file is read once, as today. No query per row (D09) |
+| Cost | O(n log n) in memory for n candidates; n is the eligible FG count of the period |
+| Bound | 50,000 candidates, the report cap (ASSUMPTION); above it → 400 with no partial page (AB8) |
+| Other sorts | unchanged: SQL order with `LIMIT` |
+
+Status: planned (plan path: PENDING).
 
 ## Settings change
 

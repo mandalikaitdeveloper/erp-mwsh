@@ -17,7 +17,7 @@ write one subfolder here (`module-documentation` → split rule).
 | FAVOURITE FG counted like ACTIVE in BOM and RM planning | implemented ([plan](../../plans/2026-11-05-favourite-rm-planning.md)) | legacy: `apps/api/docs/application/forecast/recipe/README.md` |
 | Prodev integration: Prodev reservation in the General Recommendation, Work Order source, settings hide Prodev groups, seed history after finish | implemented ([plan](../../plans/2026-11-05-prodev-new-launching.md)) | [`../prodev/`](../prodev/README.md) (BR8–BR14) |
 | Work Order PO gap marker on the Open PO cell of the General Recommendation | implemented ([plan](../../plans/2026-11-06-po-wo-qty-gap.md)) | this README → Decisions |
-| FG safety stock: Safety Stock Gudang, Toko and Gudang in Forecast M1 before the stock allocation, Sales History display filter and MoM | planned (plan path: PENDING) | [`fg-safety-stock/`](fg-safety-stock/README.md) |
+| FG safety stock: Safety Stock Gudang, Toko and Gudang in Forecast M1 before the stock allocation, RM safety = FC Safety × BOM, Sales History display filter and MoM | planned (plan path: PENDING) | [`fg-safety-stock/`](fg-safety-stock/README.md) |
 
 ## Decisions
 
@@ -39,3 +39,7 @@ write one subfolder here (`module-documentation` → split rule).
 - FG safety stock (user, 2026-11-10; planned): Safety Stock Toko and Safety Stock Gudang go into Forecast M1
   before the stock allocation. They reach RM only through Forecast M1 × BOM. The separate SS Outlet line of
   RM planning, Recipe BOM, and materials is removed. Rules: [`fg-safety-stock/`](fg-safety-stock/README.md).
+- FG and RM safety stock source (user, 2026-11-10; planned): the Safety Stock column of Forecast FG shows FC
+  Safety only. RM Safety Stock = FC Safety × BOM; `calculateBomSafety` leaves the BOM and RM planning path. RM
+  screens and reports show one Safety Stock column. Help texts state the formula that the code runs. Rules:
+  [`fg-safety-stock/`](fg-safety-stock/README.md) BR7, BR8, BR18, BR19.
