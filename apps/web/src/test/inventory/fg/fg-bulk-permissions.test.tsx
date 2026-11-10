@@ -17,6 +17,7 @@ const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const multiSelectState = vi.hoisted(() => ({ enabled: null as boolean | null }));
 const tableState = vi.hoisted(() => ({ page: 1, trash: false, search: "" }));
 const bulkStatus = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const queryState = vi.hoisted(() => ({ isLoading: false, isFetching: false }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -56,11 +57,12 @@ vi.mock("@/features/inventory/fg/components/fg-form-dialog", () => ({
 }));
 vi.mock("@/features/inventory/fg/components/fg-filter-dialog", () => ({ FGFilterDialog: () => null }));
 vi.mock("@/features/inventory/fg/components/table/columns", () => ({ FGColumns: () => [] }));
+vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 vi.mock("@/features/inventory/fg/use.fg", async (importOriginal) => ({
     readFGBulkStatusBlockedDetails: (await importOriginal<typeof import("@/features/inventory/fg/use.fg")>()).readFGBulkStatusBlockedDetails,
     useActionFGReport: () => ({ exportCsv: vi.fn(), printPdf: vi.fn(), isPending: false }),
-    useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, isLoading: false, isFetching: false, refetch: vi.fn() }),
+    useInventoryFGQuery: () => ({ data: [], meta: { total: 0 }, ...queryState, refetch: vi.fn() }),
     useInventoryFGTableState: () => ({
         queryParams: { page: tableState.page, trash: tableState.trash, search: tableState.search },
         search: tableState.search,
@@ -123,6 +125,8 @@ describe("FG list bulk-write permission gate", () => {
         tableState.search = "";
         bulkStatus.mutateAsync.mockReset();
         HTMLElement.prototype.scrollIntoView ??= () => {};
+        queryState.isLoading = false;
+        queryState.isFetching = false;
     });
 
     test("read-only users can select reports and see no bulk write actions", () => {
@@ -266,5 +270,30 @@ describe("FG list bulk-write permission gate", () => {
         }));
         expect(screen.getByText("1 terpilih")).toBeTruthy();
         expect(screen.getByRole("dialog", { name: "Ubah Status Produk" })).toBeTruthy();
+    });
+});
+
+describe("FG list loading state", () => {
+    beforeEach(() => {
+        permissionState.permissions = new Set(["inventory:fg:read"]);
+        queryState.isLoading = false;
+        queryState.isFetching = false;
+    });
+
+    test("keeps the table on a background refetch after a mutation invalidates the list", () => {
+        queryState.isFetching = true;
+        render(<FGList />);
+
+        expect(screen.getByTestId("datatable")).toBeTruthy();
+        expect(screen.queryByTestId("table-skeleton")).toBeNull();
+    });
+
+    test("shows the skeleton on the first load", () => {
+        queryState.isLoading = true;
+        queryState.isFetching = true;
+        render(<FGList />);
+
+        expect(screen.getByTestId("table-skeleton")).toBeTruthy();
+        expect(screen.queryByTestId("datatable")).toBeNull();
     });
 });

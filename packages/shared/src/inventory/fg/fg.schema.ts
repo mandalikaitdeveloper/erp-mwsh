@@ -70,6 +70,8 @@ export const QueryFGSchema = z.object({
   unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
   gender: z.enum(GENDER).optional(),
   status: z.enum(FG_STATUS).optional(),
+  // Hides one status when `status` is not set (the FG list hides DISCONTINUE by default).
+  exclude_status: z.enum(FG_STATUS).optional(),
   is_others: queryBool.optional(),
   trash: queryBool.default(false).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
@@ -155,6 +157,7 @@ const fgReportQuery = z.object({
   unit_id: z.number().and(QueryFGSchema.shape.unit_id).optional(),
   gender: QueryFGSchema.shape.gender,
   status: QueryFGSchema.shape.status,
+  exclude_status: QueryFGSchema.shape.exclude_status,
   is_others: z.boolean().and(QueryFGSchema.shape.is_others).optional(),
   trash: z.boolean().and(QueryFGSchema.shape.trash).optional(),
   search: QueryFGSchema.shape.search,
