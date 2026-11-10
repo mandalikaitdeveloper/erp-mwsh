@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { loadRmPlanningSource } from "../../../../modules/application/forecast/rm/internal/rm-planning.source.shared.js";
+import * as rmService from "../../../../modules/application/inventory/rm/rm.service.js";
 
 const ACTOR = "anchor-group-read@test.local";
 const RM_PREFIX = "AGRD-";
@@ -96,6 +97,31 @@ async function createGroup(options: { yieldPerUnit: number; stockPerUnit?: numbe
 const values = (entry: { monthly: Prisma.Decimal[] } | undefined) => entry?.monthly.map((value) => value.toNumber());
 
 describe("loadRmPlanningSource with an anchor group", () => {
+    test("BR18: a soft delete of one member RM keeps the group valid for the anchor and the other members", async () => {
+        const { anchor, member, fg, group } = await createGroup({ yieldPerUnit: 256 });
+        const otherFg = await createFg();
+        const other = await createRm(otherFg.id);
+        await addRecipeLine(otherFg.id, other.id, 1);
+        await prisma.rmAnchorGroupItem.create({ data: { group_id: group.id, rm_id: other.id, role: "MEMBER", yield_per_anchor_unit: new Prisma.Decimal(256) } });
+        await setForecast(fg.id, 10, 2026, 512);
+
+        await rmService.softDelete(other.slug, ACTOR);
+        const source = await loadRmPlanningSource(prisma, [anchor.id, member.id], PERIOD);
+
+        expect(source.get(member.id)!.anchor).toMatchObject({ role: "MEMBER" });
+        expect(source.get(anchor.id)!.anchor).toMatchObject({ role: "ANCHOR", sheets: [2, 0] });
+    });
+
+    test("BR18: a soft delete of the anchor RM leaves the members on the plain recipe path", async () => {
+        const { anchor, member, fg } = await createGroup({ yieldPerUnit: 256 });
+        await setForecast(fg.id, 10, 2026, 512);
+
+        await rmService.softDelete(anchor.slug, ACTOR);
+        const source = await loadRmPlanningSource(prisma, [member.id], PERIOD);
+
+        expect(source.get(member.id)!.anchor).toBeUndefined();
+    });
+
     test("AC2: the member need is the gross FG forecast, FG stock is in Stok RM, and the anchor need is sheets", async () => {
         const { anchor, member, fg } = await createGroup({ yieldPerUnit: 256 });
         await setForecast(fg.id, 10, 2026, 562_500);

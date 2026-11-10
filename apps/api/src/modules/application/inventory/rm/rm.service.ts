@@ -282,20 +282,22 @@ export const setForecastEligibility = async (
 };
 
 export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
-    const rm = await prisma.rawMaterial.findFirst({ where: { slug } });
-    if (!rm)           throw new NotFoundError("Raw material tidak ditemukan");
-    if (rm.deleted_at) throw new BadRequestError("Raw material sudah berada pada status deleted");
-    try {
-        await prisma.rawMaterial.update({
-            where: { id: rm.id },
+    const rm = await prisma.$transaction(async (tx) => {
+        // Lock first, read after: an anchor group save holds this row FOR SHARE while it adds the RM (D14).
+        await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM raw_materials WHERE slug = ${slug} FOR UPDATE`;
+        const existing = await tx.rawMaterial.findFirst({ where: { slug } });
+        if (!existing)           throw new NotFoundError("Raw material tidak ditemukan");
+        if (existing.deleted_at) throw new BadRequestError("Raw material sudah berada pada status deleted");
+        await tx.rawMaterial.update({
+            where: { id: existing.id },
             data:  { deleted_at: new Date(), updated_by: actorEmail },
         });
-        void enqueueRMSheetSync({ action: "delete", rawMaterialId: rm.id, slug: rm.slug });
-        return { deleted: true };
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Raw material tidak ditemukan");
-        throw err;
-    }
+        // Anchor group BR18: a deleted RM leaves its group, so the group stays valid for its other RM.
+        await tx.rmAnchorGroupItem.deleteMany({ where: { rm_id: existing.id } });
+        return existing;
+    });
+    void enqueueRMSheetSync({ action: "delete", rawMaterialId: rm.id, slug: rm.slug });
+    return { deleted: true };
 };
 
 export const restore = async (slug: string, actorEmail: string): Promise<{ restored: boolean }> => {
