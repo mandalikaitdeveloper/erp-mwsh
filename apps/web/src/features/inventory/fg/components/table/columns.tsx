@@ -41,6 +41,7 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "safety_percentage",
         accessorKey: "forecast_param.safety_percentage",
+        meta: { label: "% SAFETY" },
         header: () => (
             <span className="text-[9px] font-black uppercase">% SAFETY</span>
         ),
@@ -53,6 +54,7 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "distribution_percentage",
         accessorKey: "forecast_param.distribution_percentage",
+        meta: { label: "% DISTRIBUSI" },
         header: () => (
             <span className="text-[9px] font-black uppercase">% DISTRIBUSI</span>
         ),
@@ -65,6 +67,7 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "z_value",
         accessorKey: "forecast_param.z_value",
+        meta: { label: "Z VALUE" },
         header: () => (
             <span className="text-[9px] font-black uppercase">Z VALUE</span>
         ),
@@ -77,6 +80,7 @@ const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
     {
         id: "lead_time",
         accessorKey: "forecast_param.lead_time",
+        meta: { label: "LEAD TIME" },
         header: () => (
             <span className="text-[9px] font-black uppercase">LEAD TIME</span>
         ),
@@ -136,6 +140,7 @@ export const FGColumns = ({
         id: "code",
         accessorKey: "code",
         enableHiding: false,
+        meta: { label: "KODE" },
         header: () => (
             <SortableHeader
                 label="KODE"
@@ -155,6 +160,7 @@ export const FGColumns = ({
         id: "name",
         accessorKey: "name",
         enableHiding: false,
+        meta: { label: "NAMA PRODUK" },
         header: () => (
             <SortableHeader
                 label="NAMA PRODUK"
@@ -179,6 +185,7 @@ export const FGColumns = ({
     {
         id: "size",
         accessorKey: "size",
+        meta: { label: "UKURAN" },
         header: () => (
             <span className="text-[9px] font-black uppercase">UKURAN</span>
         ),
@@ -191,6 +198,7 @@ export const FGColumns = ({
     {
         id: "unit",
         accessorKey: "unit",
+        meta: { label: "UOM" },
         header: () => <span className="text-[9px] font-black uppercase">UOM</span>,
         cell: ({ row }) => (
             <span className="text-[10px] text-muted-foreground font-medium uppercase">
@@ -201,6 +209,7 @@ export const FGColumns = ({
     {
         id: "gender",
         accessorKey: "gender",
+        meta: { label: "GENDER" },
         header: () => (
             <span className="text-[9px] font-black uppercase">GENDER</span>
         ),
@@ -218,6 +227,7 @@ export const FGColumns = ({
     },
     {
         id: "is_others",
+        meta: { label: "OTHERS" },
         header: () => <span className="text-[9px] font-black uppercase">OTHERS</span>,
         cell: ({ row }) =>
             row.original.is_others ? (
@@ -233,6 +243,7 @@ export const FGColumns = ({
     ...(canViewForecast ? forecastColumns : []),
     {
         id: "status",
+        meta: { label: "STATUS" },
         header: () => <span className="text-[9px] font-black uppercase">STATUS</span>,
         cell: ({ row }) => {
             const status = row.original.status;
@@ -285,6 +296,7 @@ export const FGColumns = ({
     },
     {
         id: "updated_at",
+        meta: { label: "DIPERBARUI" },
         header: () => (
             <SortableHeader
                 label="DIPERBARUI"
@@ -316,6 +328,7 @@ export const FGColumns = ({
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => {
             if (isTrashMode) {

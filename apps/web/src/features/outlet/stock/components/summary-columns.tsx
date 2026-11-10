@@ -17,6 +17,7 @@ export const getOutletStockSummaryColumns = (props: {
     {
         id: "code",
         accessorKey: "code",
+        meta: { label: "KODE" },
         header: () => (
             <SortableHeader
                 label="KODE"
@@ -40,6 +41,7 @@ export const getOutletStockSummaryColumns = (props: {
     {
         id: "name",
         accessorKey: "name",
+        meta: { label: "NAMA OUTLET" },
         header: () => (
             <SortableHeader
                 label="NAMA OUTLET"
@@ -58,6 +60,7 @@ export const getOutletStockSummaryColumns = (props: {
     {
         id: "type",
         accessorKey: "type",
+        meta: { label: "TIPE" },
         header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">TIPE</span>,
         cell: ({ row }) => (
             <span
@@ -73,6 +76,7 @@ export const getOutletStockSummaryColumns = (props: {
     {
         id: "sku_count",
         accessorKey: "sku_count",
+        meta: { label: "SKU BERSTOK" },
         header: () => (
             <div className="flex justify-end">
                 <SortableHeader
@@ -99,6 +103,7 @@ export const getOutletStockSummaryColumns = (props: {
     {
         id: "total_qty",
         accessorKey: "total_qty",
+        meta: { label: "TOTAL FISIK" },
         header: () => (
             <div className="flex justify-end">
                 <SortableHeader
@@ -119,6 +124,7 @@ export const getOutletStockSummaryColumns = (props: {
     {
         id: "last_updated_at",
         accessorKey: "last_updated_at",
+        meta: { label: "UPDATE TERAKHIR" },
         header: () => (
             <SortableHeader
                 label="UPDATE TERAKHIR"
@@ -136,6 +142,7 @@ export const getOutletStockSummaryColumns = (props: {
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">AKSI</span>,
         cell: ({ row }) => (
             <Button asChild variant="ghost" size="xs">

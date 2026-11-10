@@ -75,6 +75,7 @@ export function BufferSection() {
         },
         {
             id: "percentage",
+            meta: { label: "Buffer %" },
             header: () => <div className="text-right">Buffer %</div>,
             cell: ({ row }) => (
                 <div className="text-right font-mono tabular-nums text-foreground">
@@ -118,6 +119,7 @@ export function BufferSection() {
         },
         {
             id: "actions",
+            meta: { label: "Aksi" },
             header: () => <div className="text-right">Aksi</div>,
             cell: ({ row }) => {
                 const buffer = row.original;

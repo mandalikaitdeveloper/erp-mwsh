@@ -41,6 +41,7 @@ export const FGStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, onReject, 
             id: "name",
             accessorKey: "name",
             enableHiding: false,
+            meta: { label: "NAMA" },
             header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
             cell: ({ row }) => (
                 <div className="flex flex-col">
@@ -56,6 +57,7 @@ export const FGStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, onReject, 
         }),
         {
             id: "total",
+            meta: { label: "TOTAL" },
             header: () => <span className="text-[9px] uppercase font-black tracking-widest text-muted-foreground">TOTAL</span>,
             cell: ({ row }) => (
                 <span className={`font-mono font-bold text-sm ${(row.original.total ?? 0) < 0 ? "text-destructive" : "text-foreground"}`}>

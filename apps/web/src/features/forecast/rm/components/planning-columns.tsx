@@ -84,6 +84,7 @@ export function getPlanningColumns({
     ] satisfies ColumnDef<ResponseForecastRmDTO>[]) : []),
     {
       id: "total_need",
+      meta: { label: "Total Need" },
       header: () => (
         <div className="flex flex-col items-center gap-0.5">
           <span className="text-[9px] font-black uppercase tracking-wider text-warning">
@@ -103,6 +104,7 @@ export function getPlanningColumns({
     ...(planningMode ? ([{ id: "total_need_two_months", header: "Benchmark 2 Bulan", cell: ({ row }) => <span className="font-mono text-sm">{row.original.planning ? formatQty(row.original.planning.total_need_two_months) : "Tidak tersedia"}</span> }] satisfies ColumnDef<ResponseForecastRmDTO>[]) : []),
     {
       id: "recommendation",
+      meta: { label: "Rekomendasi" },
       header: () => (
         <span className="flex items-center gap-1 text-[9px] uppercase">
           Rekomendasi
@@ -132,6 +134,7 @@ export function getPlanningColumns({
     },
     {
       id: "workorder",
+      meta: { label: "Workorder" },
       header: () => <span className="text-[9px] uppercase">Workorder</span>,
       cell: ({ row }) => {
         const status = row.original.work_order_status;
@@ -170,6 +173,7 @@ export function getPlanningColumns({
     },
     {
       id: "current_stock",
+      meta: { label: "Stok" },
       header: () => <span className="text-[9px] uppercase">Stok</span>,
       cell: ({ row }) => (
         <span className="font-mono text-sm tabular-nums">
@@ -179,6 +183,7 @@ export function getPlanningColumns({
     },
     {
       id: "net_stock",
+      meta: { label: "Net Stock" },
       header: () => (
         <span className="flex items-center gap-1 text-[9px] uppercase">
           Net Stock
@@ -214,6 +219,7 @@ export function getPlanningColumns({
     },
     {
       id: "in_qc",
+      meta: { label: "Di QC" },
       header: () => (
         <span className="flex items-center gap-1 text-[9px] uppercase">
           Di QC
@@ -232,6 +238,7 @@ export function getPlanningColumns({
     },
     {
       id: "current_stock_open_po",
+      meta: { label: "Stok + Open PO" },
       header: () => (
         <span className="flex items-center gap-1 text-[9px] uppercase">
           Stok + Open PO
@@ -250,6 +257,7 @@ export function getPlanningColumns({
     },
     {
       id: "open_po_monthly",
+      meta: { label: "Open PO / Bulan" },
       header: () => <span className="flex items-center gap-1 text-[9px] uppercase">Open PO / Bulan</span>,
       cell: ({ row }) => {
         if (openPoPeriods.length === 0) return null;
@@ -265,6 +273,7 @@ export function getPlanningColumns({
     },
     {
       id: "total_po",
+      meta: { label: "Total PO" },
       header: () => <span className="text-[9px] uppercase">Total PO</span>,
       cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-primary" aria-label={`Total PO ${row.original.rm_name}: ${formatQty(row.original.open_po_quantity)}`}>{formatQty(row.original.open_po_quantity)}</span>,
     },

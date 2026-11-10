@@ -53,11 +53,12 @@ export function ColumnSettings<TData>({ table, columnOrder, enableReorder, onOrd
                         if (!column) return null;
                         const isHidable = column.getCanHide();
                         const header =
-                            typeof column.columnDef.header === "string"
+                            column.columnDef.meta?.label ??
+                            (typeof column.columnDef.header === "string"
                                 ? column.columnDef.header
                                 : column.id === "select"
                                   ? "Selection"
-                                  : column.id || "Action";
+                                  : column.id || "Action");
 
                         // Skip select column from reordering in UI if needed, or allow it
                         if (column.id === "select") return null;

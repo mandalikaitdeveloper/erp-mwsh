@@ -21,6 +21,7 @@ export function getSafetyRatioColumn({
 }): ColumnDef<ResponseForecastRmDTO> {
   return {
     id: "add_ss_ratio",
+    meta: { label: "%Safety" },
     header: () => (
       <span className="flex items-center gap-1 text-[9px] uppercase">
         %Safety

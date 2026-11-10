@@ -21,6 +21,7 @@ export function FGStockSummaryColumns(
         },
         ...monthKeys.map((periodMonth) => ({
             id: `month-${periodMonth}`,
+            meta: { label: formatPeriodMonthLabel(periodMonth) },
             header: formatPeriodMonthLabel(periodMonth),
             cell: ({ row }: { row: { original: ResponseFGStockSummaryDTO } }) => {
                 const mon = row.original.months.find((m) => m.period_month === periodMonth);

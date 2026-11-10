@@ -7,7 +7,7 @@ Structural SOPs enforced automatically. Run: `cd apps/web && bunx vitest run src
 ## Split
 
 - **Structural** (this suite, ArchUnitTS + one filesystem-walk test): import direction, file naming.
-- **Semantic** (F001-F005/FS1, `bun run check:conventions`): see [frontend-check-conventions.md](./frontend-check-conventions.md).
+- **Semantic** (F001-F008/FS1, `bun run check:conventions`): see [frontend-check-conventions.md](./frontend-check-conventions.md).
 
 ## Rules
 

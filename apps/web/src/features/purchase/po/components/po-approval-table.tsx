@@ -72,6 +72,7 @@ export function PurchaseOrderApprovalTable({
         },
         {
             id: "total_amount",
+            meta: { label: "Total" },
             header: () => <div className="text-right">Total</div>,
             cell: ({ row }) => (
                 <div className="text-right font-mono text-sm">
@@ -83,6 +84,7 @@ export function PurchaseOrderApprovalTable({
         },
         {
             id: "actions",
+            meta: { label: "Aksi" },
             header: "",
             cell: ({ row }) => (
                 <div className="flex justify-end">

@@ -107,6 +107,7 @@ export function AnchorGroupSection() {
         },
         {
             id: "conversion",
+            meta: { label: "Konversi" },
             header: () => <div className="text-right">Konversi</div>,
             cell: ({ row }) => (
                 <div className="text-right font-mono tabular-nums text-foreground">
@@ -120,6 +121,7 @@ export function AnchorGroupSection() {
         {
             id: "safety_percentage",
             accessorKey: "safety_percentage",
+            meta: { label: "% Safety" },
             header: () => <div className="text-right">% Safety</div>,
             cell: ({ row }) => (
                 <div className="text-right font-mono tabular-nums text-foreground">
@@ -131,6 +133,7 @@ export function AnchorGroupSection() {
         },
         {
             id: "members",
+            meta: { label: "Member" },
             header: () => <div className="text-right">Member</div>,
             cell: ({ row }) => {
                 const memberCount = row.original.items.filter((i) => i.role === "MEMBER").length;
@@ -184,6 +187,7 @@ export function AnchorGroupSection() {
         },
         {
             id: "actions",
+            meta: { label: "Aksi" },
             header: () => <div className="text-right">Aksi</div>,
             cell: ({ row }) => {
                 const group = row.original;

@@ -22,6 +22,7 @@ Machine rule IDs from the existing gates (keep them; they appear in tool output)
 | F005 no local schema mirror | conventions, warn + arch test | FT02, FD01 |
 | F006 no `unknown` in exported return types | conventions, warn | FT03 |
 | F007 no `z.coerce.*` | conventions, error | FF04 |
+| F008 renderer header has `meta.label` | conventions, error | FU09 |
 | FS1 no cross-feature `.service.ts` import | conventions, error | FA03 |
 | FL1–FL3 layer direction | arch | FA04 |
 | FN1 leaf-prefix file names | arch | FA09 |
@@ -107,6 +108,7 @@ When a change removes or disables working behavior, ask the user first or keep i
 | FU06 | MUST NOT sort, filter, or paginate API page data in the browser. The API owns it through `sortBy`, `sortOrder`, `page`, `take`, and filters; the table writes URL changes | review |
 | FU07 | MUST map enum values to labels in `<feature>.labels.ts` typed `Record<XEnumDTO, ...>` with the shared enum type (`charge-category.labels.ts`), so a new enum value fails `typecheck` | compiler |
 | FU08 | MUST write user-facing text in Indonesian. Identifiers stay English | review |
+| FU09 | MUST set `meta.label` on a table column whose `header` is a renderer: a function, a helper call, or a spread that replaces `header`. An empty string `header` (action column) needs it too. Use the first line of the header text the table shows, dynamic parts included. The column settings panel shows it; without it the panel shows the raw column id (L100) | conventions (F008) |
 
 ## FS — Security
 

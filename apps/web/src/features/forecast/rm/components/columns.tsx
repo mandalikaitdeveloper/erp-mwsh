@@ -63,6 +63,7 @@ export function getForecastRmColumns({
     {
       id: "rm_code",
       enableHiding: false,
+      meta: { label: "Kode" },
       header: () => (
         <span className="flex items-center gap-1">
           <SortableHeader label="Kode" sortKey="code" {...sortProps} />
@@ -73,6 +74,7 @@ export function getForecastRmColumns({
     {
       id: "rm_name",
       enableHiding: false,
+      meta: { label: "Nama RM" },
       header: () => <span className="text-[9px] uppercase">Nama RM</span>,
       cell: ({ row }) => (
         <span className="block w-52 max-w-52 whitespace-normal [overflow-wrap:anywhere] font-medium text-foreground">
@@ -82,6 +84,7 @@ export function getForecastRmColumns({
     },
     {
       id: "lead_time",
+      meta: { label: "Lead Time" },
       header: () => <span className="text-[9px] uppercase">Lead Time</span>,
       cell: ({ row }) => (
         <span className="text-[10px] font-semibold tabular-nums text-foreground">
@@ -93,6 +96,7 @@ export function getForecastRmColumns({
     },
     {
       id: "moq",
+      meta: { label: "MOQ" },
       header: () => <span className="text-[9px] uppercase">MOQ</span>,
       cell: ({ row }) => (
         <span className="text-[10px] font-semibold tabular-nums text-foreground">
@@ -102,6 +106,7 @@ export function getForecastRmColumns({
     },
     {
       id: "sales-history",
+      meta: { label: `Riwayat Pemakaian (${salesHistoryMonths} bln)` },
       header: () => (
         <span className="text-[9px] uppercase">
           Riwayat Pemakaian ({salesHistoryMonths} bln)
@@ -130,6 +135,7 @@ export function getForecastRmColumns({
     },
     {
       id: "forecast-values",
+      meta: { label: "Forecast" },
       header: () => <span className="text-[9px] uppercase">Forecast</span>,
       cell: ({ row }) => {
         if (planningMode && (row.original.planning || fgForecastActive)) {
@@ -176,6 +182,7 @@ export function getForecastRmColumns({
     },
     {
       id: "mape",
+      meta: { label: "MAPE" },
       header: () => (
         <span className="flex items-center gap-1 text-[9px] uppercase">
           MAPE
@@ -200,6 +207,7 @@ export function getForecastRmColumns({
       : []),
     {
       id: "total_forecast",
+      meta: { label: "Total Fc" },
       header: () => (
         <span className="flex items-center gap-1 text-[9px] uppercase">
           Total Fc
@@ -220,6 +228,7 @@ export function getForecastRmColumns({
       ? ([
           {
             id: "safety_stock",
+            meta: { label: "Safety Stok" },
             header: () => (
               <span className="flex items-center gap-1 text-[9px] uppercase">
                 Safety Stok
@@ -240,6 +249,7 @@ export function getForecastRmColumns({
       : []),
     {
       id: "total_demand",
+      meta: { label: "Total Demand" },
       header: () => (
         <span className="flex items-center gap-1 text-[9px] uppercase">
           Total Demand
@@ -259,6 +269,7 @@ export function getForecastRmColumns({
     ...getPlanningColumns({ readOnly, planningMode, periodsLength: periods.length, onWorkOrder, openPoPeriods, onOpenPoCell, group }).filter((column) => planningMode || !column.id || isMasterRmColumn(column.id)),
     {
       id: "need_produce",
+      meta: { label: "Need Purch." },
       header: () => (
         <span className="flex items-center gap-1">
           <SortableHeader
@@ -292,6 +303,7 @@ export function getForecastRmColumns({
       ? ([
           {
             id: "recipe_safety_stock_avg",
+            meta: { label: `Safety Stok (Avg ${safetyWindowMonths}Bln)` },
             header: () => (
               <span className="flex items-center gap-1 text-[9px] uppercase">
                 Safety Stok (Avg {safetyWindowMonths}Bln)

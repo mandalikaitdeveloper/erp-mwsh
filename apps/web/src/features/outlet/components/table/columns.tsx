@@ -39,6 +39,7 @@ export const OutletColumns = ({
     {
         id: "code",
         accessorKey: "code",
+        meta: { label: "KODE" },
         header: () => (
             <SortableHeader
                 label="KODE"
@@ -62,6 +63,7 @@ export const OutletColumns = ({
         id: "name",
         accessorKey: "name",
         enableHiding: false,
+        meta: { label: "NAMA OUTLET" },
         header: () => (
             <SortableHeader
                 label="NAMA OUTLET"
@@ -89,6 +91,7 @@ export const OutletColumns = ({
     {
         id: "type",
         accessorKey: "type",
+        meta: { label: "TIPE" },
         header: () => (
             <SortableHeader
                 label="TIPE"
@@ -112,6 +115,7 @@ export const OutletColumns = ({
     {
         id: "supplies",
         // Supply route, already sorted asc by priority server-side.
+        meta: { label: "PEMASOK (FG)" },
         header: () => <span className="text-[9px] font-black uppercase">PEMASOK (FG)</span>,
         cell: ({ row }) => {
             const supplies = row.original.supplies;
@@ -159,6 +163,7 @@ export const OutletColumns = ({
     {
         id: "phone",
         accessorKey: "phone",
+        meta: { label: "TELEPON" },
         header: () => <span className="text-[9px] font-black uppercase">TELEPON</span>,
         cell: ({ row }) => (
             <span className="font-mono text-[10px] text-muted-foreground">
@@ -168,6 +173,7 @@ export const OutletColumns = ({
     },
     {
         id: "updated_at",
+        meta: { label: "DIPERBARUI" },
         header: () => (
             <SortableHeader
                 label="DIPERBARUI"
@@ -199,6 +205,7 @@ export const OutletColumns = ({
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => {
             if (isTrashMode) {

@@ -12,6 +12,7 @@ interface Props {
 export const ChannelColumns = ({ onEdit, onDelete }: Props): ColumnDef<ResponseIssuanceChannelDTO>[] => [
     {
         id: "code",
+        meta: { label: "KODE" },
         header: () => <span className="text-[9px] font-black uppercase">KODE</span>,
         cell: ({ row }) => (
             <span className="font-mono text-[10px] font-bold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-sm border border-border">
@@ -21,6 +22,7 @@ export const ChannelColumns = ({ onEdit, onDelete }: Props): ColumnDef<ResponseI
     },
     {
         id: "name",
+        meta: { label: "NAMA" },
         header: () => <span className="text-[9px] font-black uppercase">NAMA</span>,
         cell: ({ row }) => (
             <span className="text-sm font-bold text-foreground">{row.original.name}</span>
@@ -28,6 +30,7 @@ export const ChannelColumns = ({ onEdit, onDelete }: Props): ColumnDef<ResponseI
     },
     {
         id: "is_active",
+        meta: { label: "STATUS" },
         header: () => <span className="text-[9px] font-black uppercase">STATUS</span>,
         cell: ({ row }) => (
             <span className={row.original.is_active
@@ -39,6 +42,7 @@ export const ChannelColumns = ({ onEdit, onDelete }: Props): ColumnDef<ResponseI
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => (
             <div className="flex items-center gap-1">

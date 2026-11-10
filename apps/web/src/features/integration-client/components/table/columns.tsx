@@ -16,6 +16,7 @@ export const lastUsedLabel = (value: Date | null): string =>
 export const IntegrationClientColumns = (): ColumnDef<ResponseIntegrationClientDTO>[] => [
     {
         id: "client",
+        meta: { label: "CLIENT" },
         header: () => <span className="text-[9px] uppercase">CLIENT</span>,
         cell: ({ row }) => (
             <div className="flex flex-col">
@@ -26,11 +27,13 @@ export const IntegrationClientColumns = (): ColumnDef<ResponseIntegrationClientD
     },
     {
         id: "domain",
+        meta: { label: "DOMAIN" },
         header: () => <span className="text-[9px] uppercase">DOMAIN</span>,
         cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.domain ?? "—"}</span>,
     },
     {
         id: "scopes",
+        meta: { label: "SCOPE" },
         header: () => <span className="text-[9px] uppercase">SCOPE</span>,
         cell: ({ row }) => (
             <div className="flex flex-wrap gap-1">
@@ -42,6 +45,7 @@ export const IntegrationClientColumns = (): ColumnDef<ResponseIntegrationClientD
     },
     {
         id: "status",
+        meta: { label: "STATUS" },
         header: () => <span className="text-[9px] uppercase">STATUS</span>,
         cell: ({ row }) => (
             <span className={cn(pill, row.original.status === "ACTIVE" ? "border-success/25 bg-success/10 text-success" : "border-warning/25 bg-warning/10 text-warning")}>
@@ -51,16 +55,19 @@ export const IntegrationClientColumns = (): ColumnDef<ResponseIntegrationClientD
     },
     {
         id: "keys",
+        meta: { label: "KEY AKTIF" },
         header: () => <span className="text-[9px] uppercase">KEY AKTIF</span>,
         cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.active_key_count}</span>,
     },
     {
         id: "last_used",
+        meta: { label: "TERAKHIR DIPAKAI" },
         header: () => <span className="text-[9px] uppercase">TERAKHIR DIPAKAI</span>,
         cell: ({ row }) => <span className="text-sm text-muted-foreground">{lastUsedLabel(row.original.last_used_at)}</span>,
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => (
             <div className="flex justify-end">

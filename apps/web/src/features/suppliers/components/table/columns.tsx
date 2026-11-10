@@ -40,6 +40,7 @@ export const SupplierColumns = ({
         id: "code",
         accessorKey: "code",
         // Non-sortable: BE orderBy only supports name|country|updated_at|created_at.
+        meta: { label: "KODE" },
         header: () => <span className="text-[9px] font-black uppercase">KODE</span>,
         cell: ({ row }) => (
             <span className="font-mono text-[10px] font-bold text-primary bg-primary/5 px-1.5 py-0.5 rounded-sm border border-primary/20">
@@ -51,6 +52,7 @@ export const SupplierColumns = ({
         id: "name",
         accessorKey: "name",
         enableHiding: false,
+        meta: { label: "NAMA SUPPLIER" },
         header: () => (
             <SortableHeader
                 label="NAMA SUPPLIER"
@@ -74,6 +76,7 @@ export const SupplierColumns = ({
     {
         id: "country",
         accessorKey: "country",
+        meta: { label: "NEGARA" },
         header: () => (
             <SortableHeader
                 label="NEGARA"
@@ -93,6 +96,7 @@ export const SupplierColumns = ({
         id: "source",
         accessorKey: "source",
         // Non-sortable: BE orderBy only supports name|country|updated_at|created_at.
+        meta: { label: "SUMBER" },
         header: () => <span className="text-[9px] font-black uppercase">SUMBER</span>,
         cell: ({ row }) => {
             const src = row.original.source;
@@ -113,6 +117,7 @@ export const SupplierColumns = ({
     {
         id: "currency",
         accessorKey: "currency",
+        meta: { label: "CURRENCY" },
         header: () => <span className="text-[9px] font-black uppercase">CURRENCY</span>,
         cell: ({ row }) => (
             <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-muted text-foreground border border-border">
@@ -123,6 +128,7 @@ export const SupplierColumns = ({
     {
         id: "phone",
         accessorKey: "phone",
+        meta: { label: "TELEPON" },
         header: () => <span className="text-[9px] font-black uppercase">TELEPON</span>,
         cell: ({ row }) => (
             <span className="font-mono text-[10px] text-muted-foreground">
@@ -132,6 +138,7 @@ export const SupplierColumns = ({
     },
     {
         id: "updated_at",
+        meta: { label: "DIPERBARUI" },
         header: () => (
             <SortableHeader
                 label="DIPERBARUI"
@@ -163,6 +170,7 @@ export const SupplierColumns = ({
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => {
             if (isTrashMode) {

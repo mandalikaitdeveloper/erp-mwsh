@@ -27,6 +27,7 @@ const defaultLabel = (row: ResponseChargeCategoryDTO): string =>
 export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDelete }: Props): ColumnDef<ResponseChargeCategoryDTO>[] => [
     {
         id: "name",
+        meta: { label: "NAMA" },
         header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
         cell: ({ row }) => (
             <div className="flex flex-wrap items-center gap-2">
@@ -37,11 +38,13 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
     },
     {
         id: "treatment",
+        meta: { label: "PERLAKUAN" },
         header: () => <span className="text-[9px] uppercase">PERLAKUAN</span>,
         cell: ({ row }) => <span className="text-sm text-foreground">{CHARGE_TREATMENT_LABELS[row.original.treatment].label}</span>,
     },
     {
         id: "billed_by",
+        meta: { label: "DITAGIH OLEH" },
         header: () => <span className="text-[9px] uppercase">DITAGIH OLEH</span>,
         cell: ({ row }) => (
             <span className={cn(pill, row.original.billed_by === "THIRD_PARTY" ? "border-warning/25 bg-warning/10 text-warning" : "border-info/25 bg-info/10 text-info")}>
@@ -51,11 +54,13 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
     },
     {
         id: "default",
+        meta: { label: "DEFAULT" },
         header: () => <span className="text-[9px] uppercase">DEFAULT</span>,
         cell: ({ row }) => <span className="text-sm text-muted-foreground tabular-nums">{defaultLabel(row.original)}</span>,
     },
     {
         id: "is_active",
+        meta: { label: "STATUS" },
         header: () => <span className="text-[9px] uppercase">STATUS</span>,
         cell: ({ row }) => (
             <span className={cn(pill, row.original.is_active ? "border-success/25 bg-success/10 text-success" : "border-border bg-muted text-muted-foreground")}>
@@ -65,6 +70,7 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => (
             <div className="flex items-center gap-1">

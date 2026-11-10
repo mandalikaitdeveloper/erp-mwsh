@@ -135,6 +135,7 @@ export function PurchaseOrderListTable({
         },
         {
             id: "actions",
+            meta: { label: "Aksi" },
             header: "",
             cell: ({ row }) => (
                 hasAll(purchaseCapabilityPermissions(row.original.category, "read")) ? <div className="flex justify-end">

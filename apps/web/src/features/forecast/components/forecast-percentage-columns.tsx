@@ -14,6 +14,7 @@ const parameters = [
 export function getPercentageColumns(): ColumnDef<ResponseForecastDTO>[] {
     return parameters.map(([field, label, description]) => ({
         id: field,
+        meta: { label: label },
         header: () => (
             <span className="inline-flex items-center gap-1 text-[9px] uppercase">
                 {label}

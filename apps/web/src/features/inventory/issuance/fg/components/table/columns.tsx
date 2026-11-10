@@ -45,6 +45,7 @@ export const IssuanceColumns = ({
     const periodCols: ColumnDef<ResponseFGIssuanceDTO>[] = periods.map((p) => ({
         id: `period_${p.year}_${p.month}`,
         size: 70,
+        meta: { label: `${MONTHS[p.month - 1]}/${String(p.year).slice(2)}` },
         header: () => (
             <span className="text-[9px] font-black uppercase whitespace-nowrap">
                 {MONTHS[p.month - 1]}/{String(p.year).slice(2)}
@@ -65,6 +66,7 @@ export const IssuanceColumns = ({
     return [
         {
             id: "fg_code",
+            meta: { label: "KODE" },
             header: () => (
                 <SortableHeader label="KODE" sortKey="fg_code" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
             ),
@@ -76,6 +78,7 @@ export const IssuanceColumns = ({
         },
         {
             id: "fg_name",
+            meta: { label: "PRODUK" },
             header: () => (
                 <SortableHeader label="PRODUK" sortKey="fg_name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
             ),
@@ -91,6 +94,7 @@ export const IssuanceColumns = ({
         ...periodCols,
         {
             id: "total_qty",
+            meta: { label: "TOTAL" },
             header: () => (
                 <SortableHeader label="TOTAL" sortKey="total_qty" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
             ),
@@ -100,6 +104,7 @@ export const IssuanceColumns = ({
         },
         {
             id: "locked",
+            meta: { label: "KUNCI" },
             header: () => <span className="text-[9px] font-black uppercase">KUNCI</span>,
             enableSorting: false,
             cell: ({ row }) =>
@@ -115,6 +120,7 @@ export const IssuanceColumns = ({
         },
         {
             id: "updated_at",
+            meta: { label: "DIPERBARUI" },
             header: () => (
                 <SortableHeader label="DIPERBARUI" sortKey="updated_at" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
             ),
@@ -124,6 +130,7 @@ export const IssuanceColumns = ({
         },
         {
             id: "actions",
+            meta: { label: "AKSI" },
             header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
             enableSorting: false,
             cell: ({ row }) => (

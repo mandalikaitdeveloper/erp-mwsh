@@ -21,6 +21,7 @@ export function stockConditionColumnGroup<TData>(options: {
     const right = options.align === "right";
     const leaf = (id: string, label: string, tone: string, read: QtyReader<TData>): ColumnDef<TData> => ({
         id,
+        meta: { label: label },
         header: () => (
             <div className={cn(right && "flex justify-end")}>
                 <span className={tone}>{label}</span>

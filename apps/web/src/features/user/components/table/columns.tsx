@@ -93,6 +93,7 @@ export const UserColumns = ({ onAction, can }: ColumnsOptions): ColumnDef<Respon
     },
     {
         id: "actions",
+        meta: { label: "Aksi" },
         header: "",
         cell: ({ row }) => {
             const user = row.original;

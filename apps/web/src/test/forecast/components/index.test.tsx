@@ -283,7 +283,7 @@ describe("ForecastList — fg_forecast_active visibility", () => {
             await chooseCsv();
             await waitFor(() => expect(csvSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ scope: "ALL", columns: ["fg_code", "need_produce", "fg_name", "forecast-values", "current_stock"] })));
             fireEvent.click(screen.getByRole("button", { name: "Kolom" }));
-            fireEvent.click(screen.getByLabelText("forecast-values"));
+            fireEvent.click(screen.getByLabelText("Forecast"));
             fireEvent.click(screen.getByRole("button", { name: "Print PDF" }));
             await waitFor(() => expect(printSpy.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ columns: ["fg_code", "need_produce", "fg_name", "current_stock"] })));
         } finally {

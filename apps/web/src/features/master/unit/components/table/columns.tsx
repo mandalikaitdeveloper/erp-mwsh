@@ -24,6 +24,7 @@ export const UnitColumns = ({
 }: Props): ColumnDef<ResponseUnitDTO>[] => [
     {
         id: "name",
+        meta: { label: "NAMA" },
         header: () => (
             <SortableHeader
                 label="NAMA"
@@ -39,6 +40,7 @@ export const UnitColumns = ({
     },
     {
         id: "slug",
+        meta: { label: "SLUG" },
         header: () => (
             <SortableHeader
                 label="SLUG"
@@ -56,6 +58,7 @@ export const UnitColumns = ({
     },
     {
         id: "actions",
+        meta: { label: "AKSI" },
         header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
         cell: ({ row }) => (
             <div className="flex items-center gap-1">

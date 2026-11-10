@@ -34,6 +34,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                 </div>
             ),
             meta: {
+                label: "TOKO / OUTLET",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -80,6 +81,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                 </div>
             ),
             meta: {
+                label: "VARIANT / SKU",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -107,6 +109,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                 </span>
             ),
             meta: {
+                label: `${formatWeekDate(week.start)} – ${formatWeekDate(week.end)}`,
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         })),
@@ -125,6 +128,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                 </span>
             ),
             meta: {
+                label: "TOTAL",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -143,6 +147,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                 </span>
             ),
             meta: {
+                label: "RATA-RATA/MG",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -161,6 +166,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                 </span>
             ),
             meta: {
+                label: "SIMPANGAN (σ)",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -179,6 +185,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                 </span>
             ),
             meta: {
+                label: "SAFETY STOCK",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -197,6 +204,7 @@ export function createDetailColumns(weeks: OutletSafetyStockWeekDTO[]): ColumnDe
                 </span>
             ),
             meta: {
+                label: "BUFFER (MG)",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -241,6 +249,7 @@ export function createSummaryColumns(): ColumnDef<OutletSafetyStockSummaryRowDTO
                 </div>
             ),
             meta: {
+                label: "VARIANT / SKU",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -259,6 +268,7 @@ export function createSummaryColumns(): ColumnDef<OutletSafetyStockSummaryRowDTO
                 </span>
             ),
             meta: {
+                label: "JUMLAH OUTLET",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -277,6 +287,7 @@ export function createSummaryColumns(): ColumnDef<OutletSafetyStockSummaryRowDTO
                 </span>
             ),
             meta: {
+                label: "TOTAL PENJUALAN",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -295,6 +306,7 @@ export function createSummaryColumns(): ColumnDef<OutletSafetyStockSummaryRowDTO
                 </span>
             ),
             meta: {
+                label: "SAFETY STOCK (TOTAL)",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -313,6 +325,7 @@ export function createSummaryColumns(): ColumnDef<OutletSafetyStockSummaryRowDTO
                 </span>
             ),
             meta: {
+                label: "PENJUALAN ÷ SS",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
@@ -331,6 +344,7 @@ export function createSummaryColumns(): ColumnDef<OutletSafetyStockSummaryRowDTO
                 </span>
             ),
             meta: {
+                label: "BUFFER",
                 getCellClassName: (row) => (isMutedStatus(row.product_status) ? "bg-destructive/5" : ""),
             },
         },
