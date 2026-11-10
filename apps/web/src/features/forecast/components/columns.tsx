@@ -145,6 +145,7 @@ export function getForecastColumns({
         return applyForecastRowColors([
             {
                 id: "fg_code", enableHiding: false,
+                meta: { label: "Kode" },
                 header: () => (
                     <span className="flex items-center gap-1 text-[9px] uppercase">
                         <SortableHeader label="Kode" sortKey="code" {...sortProps} />
@@ -158,16 +159,19 @@ export function getForecastColumns({
             },
             {
                 id: "fg_name", enableHiding: false,
+                meta: { label: "Nama FG" },
                 header: () => <span className="text-[9px] uppercase">Nama FG</span>,
                 cell: ({ row }) => <ForecastProductLabel row={row.original} showGroup={false} />,
             },
             {
                 id: "sales-history",
+                meta: { label: "Sales History" },
                 header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryView} calculationLabel={salesHistoryLabel} onMonthsChange={onSalesHistoryViewChange} />,
                 cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} months={salesHistoryView} />,
             },
             {
                 id: "mape",
+                meta: { label: "MAPE" },
                 header: () => <span className="text-[9px] uppercase">MAPE</span>,
                 cell: ({ row }) => (
                     <span className="font-bold tabular-nums text-foreground">
@@ -181,6 +185,7 @@ export function getForecastColumns({
     const columns: ColumnDef<ResponseForecastDTO>[] = [
         {
             id: "fg_code", enableHiding: false,
+            meta: { label: "Kode" },
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     <SortableHeader label="Kode" sortKey="code" {...sortProps} />
@@ -190,17 +195,20 @@ export function getForecastColumns({
         },
         {
             id: "fg_name", enableHiding: false,
+            meta: { label: "Nama FG" },
             header: () => <span className="text-[9px] uppercase">Nama FG</span>,
             cell: ({ row }) => <ForecastProductLabel row={row.original} showGroup={false} />,
         },
         ...(showPercentages ? getPercentageColumns() : []),
         {
             id: "sales-history",
+            meta: { label: "Sales History" },
             header: () => <SalesHistoryHeader start={periods[0]} months={salesHistoryView} calculationLabel={salesHistoryLabel} onMonthsChange={onSalesHistoryViewChange} />,
             cell: ({ row }) => <SalesHistoryValues history={row.original.sales_history} months={salesHistoryView} />,
         },
         {
             id: "forecast-values",
+            meta: { label: "Forecast" },
             header: () => showGrowth ? <ForecastPeriodsHeader periods={periods} growthByPeriod={growthByPeriod} loading={growthLoading} safetyWindowMonths={safetyWindowMonths} /> : (
                 <div className="flex flex-col gap-0.5">
                     <span className="text-[9px] uppercase">Forecast</span>
@@ -218,6 +226,7 @@ export function getForecastColumns({
         },
         {
             id: "add_ss_ratio",
+            meta: { label: "%Safety" },
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     %Safety
@@ -309,6 +318,7 @@ export function getForecastColumns({
         },
         {
             id: "total_forecast",
+            meta: { label: "Total Fc" },
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Total Fc
@@ -323,6 +333,7 @@ export function getForecastColumns({
         },
         {
             id: "safety_stock",
+            meta: { label: "Safety Stock FC" },
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Safety Stock FC
@@ -349,6 +360,7 @@ export function getForecastColumns({
         },
         {
             id: "total_demand",
+            meta: { label: "Total Demand" },
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     Total Demand
@@ -363,11 +375,13 @@ export function getForecastColumns({
         },
         {
             id: "current_stock",
+            meta: { label: "Stok" },
             header: () => <span className="text-[9px] uppercase">Stok</span>,
             cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatQty(row.original.current_stock)}</span>,
         },
         {
             id: "need_produce",
+            meta: { label: "Need Prod." },
             header: () => (
                 <span className="flex items-center gap-1 text-[9px] uppercase">
                     <SortableHeader label="Need Prod." sortKey="need_produce" {...sortProps} />

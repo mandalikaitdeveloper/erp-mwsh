@@ -31,6 +31,7 @@ export function recipeBomColumns(period: QueryFGRecipeBOMDTO): ColumnDef<Respons
   return [
     ...[true, false].map(history => ({
       id: history ? "bom-sales" : "bom-forecast",
+      meta: { label: history ? "Sales" : "Forecast" },
       header: () => {
         const Icon = history ? History : TrendingUp;
         return <div className="flex flex-col items-center gap-1"><span className={`flex items-center gap-1 text-[10px] font-black uppercase ${history ? "text-muted-foreground" : "text-success"}`}><Icon className="size-3" aria-hidden />{history ? "Sales" : "Forecast"}</span><span className="text-[9px] text-muted-foreground">{history ? "4 bulan terakhir" : `${period.horizon} bulan ke depan`}</span></div>;
@@ -47,6 +48,7 @@ export function recipeBomColumns(period: QueryFGRecipeBOMDTO): ColumnDef<Respons
       ["safety_stock", "Safety Stock"],
     ] as const).map(([field, label]) => ({
       id: `bom-${field.replaceAll("_", "-")}`, enableSorting: false,
+      meta: { label: label },
       header: () => <span className="flex items-center justify-center gap-1 text-[10px] font-black uppercase text-info"><ShieldCheck className="size-3" aria-hidden />{label}</span>,
       cell: ({ row }) => {
         const calculation = row.original.calculation;
