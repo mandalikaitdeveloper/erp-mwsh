@@ -30,6 +30,7 @@ Dev app setup: worktree API on port 3010 with the restored production dump and d
 
 | Case | Steps | Expected | Result |
 | --- | --- | --- | --- |
-| RM-PRINT-01 | Render a 26-column FFO report with 45 sample rows. Save it as an A4 landscape PDF in Chrome. | Keep quantities on one line (L096). Repeat column headings and fit Work Order inside the margins. | Pass. All 45 rows fit on four pages. Sample quantities increased from 6.35 to 7.49 pt. |
+| RM-PRINT-01 | Render a 26-column FFO report with 45 sample rows. Save it as an A4 landscape PDF in Chrome. | Keep quantities on one line (L096). Repeat column headings and fit Work Order inside the margins. | Pass. All 45 rows fit on four pages. Sample quantities increased from 6.35 to 7.50 pt. |
+| RM-PRINT-02 | Open the same FFO preview at 1905 px and 1280 px wide in Chrome. | Keep column headings and quantities on one line. Allow horizontal scrolling when the table exceeds the viewport. | Pass. All columns fit at 1905 px. Horizontal scrolling reveals Work Order at 1280 px. |
 
-This case uses the report renderer with sample data and checks the PDF layout.
+These cases use the report renderer with sample data.
