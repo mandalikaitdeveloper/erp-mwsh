@@ -64,7 +64,7 @@ Every evidence file named in the table is in `docs/reviews/` on `main` after the
 | task | Docs alignment: module docs, Postman, UIT, lessons L098 and L099 | claude:claude-fable-5-2 | `cf838daa` → this branch | `module-documentation` | 0 | branch `docs/forecast-fg-safety-sop-alignment` |
 | review-DESIGN-r1 | Rewritten module docs against the code | codex:gpt-6-luna (high) | `78eedf2e` | `codex exec -s read-only` | REVISE, 2 medium, 2 low | `2026-11-10-forecast-fg-safety-docs-design-r1.md` |
 | review-DESIGN-r2 | Docs fixes | codex:gpt-6-luna (high) | `a87bbaf7` | `codex exec -s read-only` | REVISE, 1 low | `2026-11-10-forecast-fg-safety-docs-design-r2.md` |
-| review-DESIGN-r3 | Error-code fix | codex:gpt-6-luna (high) | the r2 fix commit | `codex exec -s read-only` | see the r3 record | `2026-11-10-forecast-fg-safety-docs-design-r3.md` |
+| review-DESIGN-r3 | Error-code fix | codex:gpt-6-luna (high) | `073366ba` | `codex exec -s read-only` | REVISE, 1 low; fixed after the round, loop left with only a low finding (`review-loop.md`) | `2026-11-10-forecast-fg-safety-docs-design-r3.md` |
 
 ## Mutation proof (L009)
 
