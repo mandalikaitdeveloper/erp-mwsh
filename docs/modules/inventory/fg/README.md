@@ -73,8 +73,8 @@ Add the bulk status action to the current FG list in Data Master.
 | S11 | Scope is FG master data. | B5 makes a repeated assignment a no-op when the target status still applies. |
 | T07 | Verify the outcome of a concurrent Prodev write. | A batch must respect the same invariant as the row action. |
 
-## Open questions
+## Decision on 2026-11-10
 
-**ASSUMPTION.** Reject the batch when a selected FG cannot change. Let the user remove the blocking selections and confirm again.
+The user approved the module design. The action applies only to checked FG in Daftar Produk.
 
-Owner is the user. Module approval resolves this choice before implementation.
+Reject the batch when a selected FG cannot change. Let the user remove the blocking selections and confirm again.
