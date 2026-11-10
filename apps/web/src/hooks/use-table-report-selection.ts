@@ -16,6 +16,11 @@ export function useTableReportSelection(context: TableReportSelectionContext) {
         });
     }, [fingerprint]);
     const clearSelection = useCallback(() => setState({ fingerprint, selection: {} }), [fingerprint]);
+    const clearSelectionIfCurrent = useCallback((submitted: RowSelectionState) => {
+        setState((previous) => previous.fingerprint === fingerprint && previous.selection === submitted
+            ? { fingerprint, selection: {} }
+            : previous);
+    }, [fingerprint]);
     const selectedIds = selectedReportIds(rowSelection);
-    return { rowSelection, onRowSelectionChange, selectedIds, selectedCount: selectedIds.length, clearSelection };
+    return { rowSelection, onRowSelectionChange, selectedIds, selectedCount: selectedIds.length, clearSelection, clearSelectionIfCurrent };
 }
