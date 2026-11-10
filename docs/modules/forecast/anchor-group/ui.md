@@ -86,6 +86,6 @@ anchor states: "Override hanya mengubah anchor; member tidak berubah".
 ## States
 
 Standard loading, empty, error, and no-permission states (`docs/DESIGN.md`). Empty Grup Anchor
-list: "Belum ada grup anchor". A group whose configuration broke after save (README BR6a) shows the status "Tidak valid" in the
+list: "Belum ada grup anchor". A group whose configuration broke after save (README BR6a), or that lost its anchor item or its last member item to an RM soft delete (README BR18), shows the status "Tidak valid" in the
 Grup Anchor list, with the reasons in a popover. Its RM then appear in their supplier tab, so the
 Recommendation tab shows no badge for them.

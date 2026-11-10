@@ -94,7 +94,7 @@ need in stock unit to 2 decimals, the scale of `RMNeedOverride.quantity` (`schem
 |---|---|---|
 | `RmAnchorGroup` | Hard delete; items cascade | Configuration only (README SOP D11). Saved overrides stay as plain RM overrides (BR13) |
 | `RmAnchorGroupItem` | Hard delete, through group update | Same |
-| Item `RawMaterial` | `Restrict` | Remove the item before a hard delete of its RM. A soft delete or an Others change shows the badge (BR6) |
+| Item `RawMaterial` | `Restrict` | A soft delete of the RM deletes its item (README BR18), so a later hard delete of that RM is not blocked by a group. An Others change keeps the item and shows the badge (BR6) |
 
 ## Data load (local trial, 2026-10-21)
 

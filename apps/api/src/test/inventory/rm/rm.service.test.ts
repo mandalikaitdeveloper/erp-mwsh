@@ -1,4 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { Pool, type PoolClient } from "pg";
+import { env } from "../../../config/env.js";
 import prisma from "../../../config/prisma.js";
 import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
 import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
@@ -12,6 +14,7 @@ const BASE_RM = {
 };
 
 async function cleanupRM() {
+    await prisma.rmAnchorGroup.deleteMany({ where: { name: { startsWith: "RM-TEST-" } } });
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
     await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm: { name: { startsWith: "RM-TEST-" } } } });
@@ -399,6 +402,123 @@ describe("rmService.softDelete", () => {
 
     test("throws 404 for unknown slug", async () => {
         await expect(rmService.softDelete("unknown-slug-999", ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("rmService.softDelete with an anchor group (BR18)", () => {
+    /** One group with an anchor and two members; the item rows are written directly. */
+    async function createGroup() {
+        const anchor = await createTestRM({ name: "RM-TEST-Anchor" });
+        const memberA = await createTestRM({ name: "RM-TEST-Member A" });
+        const memberB = await createTestRM({ name: "RM-TEST-Member B" });
+        const group = await prisma.rmAnchorGroup.create({
+            data: {
+                name: "RM-TEST-group",
+                anchor_unit_label: "lembar",
+                units_per_pack: 100,
+                stock_per_anchor_unit: 1,
+                items: {
+                    create: [
+                        { rm_id: anchor.id, role: "ANCHOR" },
+                        { rm_id: memberA.id, role: "MEMBER", yield_per_anchor_unit: 256 },
+                        { rm_id: memberB.id, role: "MEMBER", yield_per_anchor_unit: 128 },
+                    ],
+                },
+            },
+        });
+        return { anchor, memberA, memberB, group };
+    }
+    const itemRmIds = async (groupId: number) =>
+        (await prisma.rmAnchorGroupItem.findMany({ where: { group_id: groupId }, orderBy: { id: "asc" }, select: { rm_id: true } })).map((item) => item.rm_id);
+
+    test("a member RM: its item is removed, the group and the other items stay", async () => {
+        const { anchor, memberA, memberB, group } = await createGroup();
+
+        const result = await rmService.softDelete(memberA.slug, ACTOR);
+
+        expect(result).toEqual({ deleted: true, removed_anchor_group_item: { group_name: "RM-TEST-group", role: "MEMBER", yield_per_anchor_unit: 256 } });
+        expect(await itemRmIds(group.id)).toEqual([anchor.id, memberB.id]);
+        expect(await prisma.rmAnchorGroup.count({ where: { id: group.id } })).toBe(1);
+    });
+
+    test("the anchor RM: its item is removed, the group and its members stay", async () => {
+        const { anchor, memberA, memberB, group } = await createGroup();
+
+        const result = await rmService.softDelete(anchor.slug, ACTOR);
+
+        expect(result.removed_anchor_group_item).toEqual({ group_name: "RM-TEST-group", role: "ANCHOR", yield_per_anchor_unit: null });
+
+        expect(await itemRmIds(group.id)).toEqual([memberA.id, memberB.id]);
+        expect(await prisma.rmAnchorGroup.count({ where: { id: group.id } })).toBe(1);
+    });
+
+    test("the last member RM: the group stays with the anchor item only", async () => {
+        const { anchor, memberA, memberB, group } = await createGroup();
+
+        await rmService.softDelete(memberA.slug, ACTOR);
+        await rmService.softDelete(memberB.slug, ACTOR);
+
+        expect(await itemRmIds(group.id)).toEqual([anchor.id]);
+        expect(await prisma.rmAnchorGroup.count({ where: { id: group.id } })).toBe(1);
+    });
+
+    test("restore does not recreate the removed item", async () => {
+        const { anchor, memberA, memberB, group } = await createGroup();
+        await rmService.softDelete(memberA.slug, ACTOR);
+
+        await rmService.restore(memberA.slug, ACTOR);
+
+        expect(await itemRmIds(group.id)).toEqual([anchor.id, memberB.id]);
+    });
+
+    test("a failed soft delete (already deleted) removes no item", async () => {
+        const { anchor, memberA, memberB, group } = await createGroup();
+        // A row from before BR18: the RM is deleted and its item is still stored.
+        await prisma.rawMaterial.update({ where: { id: memberA.id }, data: { deleted_at: new Date() } });
+
+        await expect(rmService.softDelete(memberA.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+
+        expect(await itemRmIds(group.id)).toEqual([anchor.id, memberA.id, memberB.id]);
+    });
+
+    /** Polls pg_stat_activity until another backend waits on a lock, so the test never depends on a fixed delay. */
+    async function waitForLockWait(connection: PoolClient): Promise<void> {
+        for (let attempt = 0; attempt < 200; attempt += 1) {
+            const { rows } = await connection.query(
+                "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()",
+            );
+            if (rows.length > 0) return;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        throw new Error("the soft delete never waited on the RM row lock");
+    }
+
+    test("race: a group save that adds the RM commits while the soft delete waits; no item of the deleted RM remains", async () => {
+        const { group } = await createGroup();
+        const late = await createTestRM({ name: "RM-TEST-Late member" });
+        // A second real connection plays the group save: it holds the RM row FOR SHARE and adds the item
+        // (anchor-group.service prepareItems). The soft delete must wait for it, then remove the new item.
+        const saver = new Pool({ connectionString: env.DATABASE_URL, max: 1 });
+        const connection = await saver.connect();
+        try {
+            await connection.query("BEGIN");
+            await connection.query("SELECT id FROM raw_materials WHERE id = $1 FOR SHARE", [late.id]);
+            await connection.query(
+                "INSERT INTO rm_anchor_group_items (group_id, rm_id, role, yield_per_anchor_unit, updated_at) VALUES ($1, $2, 'MEMBER', 64, now())",
+                [group.id, late.id],
+            );
+            const pending = rmService.softDelete(late.slug, ACTOR);
+            await waitForLockWait(connection);
+            await connection.query("COMMIT");
+            await pending;
+        } finally {
+            await connection.query("ROLLBACK").catch(() => undefined);
+            connection.release();
+            await saver.end();
+        }
+
+        expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: late.id } })).deleted_at).not.toBeNull();
+        expect(await prisma.rmAnchorGroupItem.count({ where: { rm_id: late.id } })).toBe(0);
     });
 });
 

@@ -456,6 +456,19 @@ describe("anchor groups: preview", () => {
         expect(res.status).toBe(409);
     });
 
+    test.each(["ANCHOR", "MEMBER"] as const)("BR18: a group that lost its %s item is listed invalid and its preview answers 409", async (role) => {
+        const { created } = await createGroupWithForecast(100);
+        await prisma.rmAnchorGroupItem.deleteMany({ where: { group_id: created.id, role } });
+
+        const list = ListEnvelopeSchema.parse(await (await app.request(`${BASE}?search=${encodeURIComponent(created.name)}`, { headers: auth(rmReadToken) })).json());
+        const res = await app.request(`${BASE}/${created.id}/preview?month=10&year=2026`, { headers: auth(rmReadToken) });
+
+        expect(list.data.items.map((item) => [item.id, item.is_valid, item.invalid_reasons])).toEqual([
+            [created.id, false, [role === "ANCHOR" ? "Grup belum punya RM anchor" : "Grup belum punya anggota"]],
+        ]);
+        expect(res.status).toBe(409);
+    });
+
     test.each([true, false])("AC11/BR12: an overflowing group answers 400 on the planning list (FG_BOM %p) and on preview; the settings list answers 200", async (active) => {
         await setMode(active);
         const { anchor, member, fg } = await fixture();

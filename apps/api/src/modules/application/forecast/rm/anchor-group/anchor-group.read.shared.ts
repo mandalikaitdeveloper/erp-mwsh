@@ -88,6 +88,15 @@ export const toCheckItem = (item: StoredItem): AnchorGroupCheckItem => ({
     paired_fg_deleted: item.rm.paired_fg?.deleted_at != null,
 });
 
+/**
+ * BR18 for one stored group, as reason texts. An RM soft delete removes its item, so a stored
+ * group can miss its anchor or every member. A save cannot: the request schema requires both (BR1).
+ */
+export const missingRoleReasons = (items: Array<{ role: "ANCHOR" | "MEMBER" }>): string[] => [
+    ...(items.some((item) => item.role === "ANCHOR") ? [] : ["Grup belum punya RM anchor"]),
+    ...(items.some((item) => item.role === "MEMBER") ? [] : ["Grup belum punya anggota"]),
+];
+
 /** Validity of several stored groups with one batched recipe query (no query per group). */
 export const evaluateStoredGroups = async (
     db: AnchorGroupReadDb,
@@ -95,7 +104,7 @@ export const evaluateStoredGroups = async (
 ): Promise<Map<number, string[]>> => {
     const checks = groups.map((group) => ({ id: group.id, items: group.items.map(toCheckItem) }));
     const lines = await loadGroupRecipeLines(db, checks.flatMap((group) => group.items));
-    return new Map(checks.map((group) => [group.id, evaluateGroupItems(group.items, lines)]));
+    return new Map(checks.map((group) => [group.id, [...missingRoleReasons(group.items), ...evaluateGroupItems(group.items, lines)]]));
 };
 
 /** Anchor group figures of one RM of a valid group, for the planning row `anchor` object. */
