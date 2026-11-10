@@ -38,6 +38,8 @@ Not a gap: the legacy docs in `apps/api/docs/application/forecast/` get no new c
 
 ## Evidence ledger
 
+Every evidence file named in the table is in `docs/reviews/` on `main` after the merge of this branch.
+
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | launch | Module docs (3 launches) | claude:opus | `362d4246` → `27243978` | `claude -p` docs worker, cli transport | 0 | commits `70adc086`, `0916aa6e`, `27243978` |
@@ -54,13 +56,14 @@ Not a gap: the legacy docs in `apps/api/docs/application/forecast/` get no new c
 | task | Reports follow the display filter (PR #236) | claude:claude-fable-5-2 | `6aaaa9cc` → `dd5c2098` | inline | 0 | PR #236 |
 | verify | PR #236 | claude:claude-fable-5-2 | `dd5c2098` | API 4912 pass; web logic 2361, UI 1550; gates | 0 | PR #236 |
 | review-CODE-r1 | Whole feature, 6 flow slices | codex:gpt-6-luna (high) | `cf838daa` | `codex exec -s read-only` | REVISE, 2 medium, 2 low | `2026-11-10-forecast-fg-safety-full-code-branch-r1.md` |
-| task | Fix: RM report default columns; no URL horizon; 2 gap tests | claude:claude-fable-5-2 | `cf838daa` → `9ffb7942` | `bug-fix`, tests failed first | 0 | branch `bugfix/forecast-fg-safety-review-fixes` |
+| task | Fix: RM report default columns; no URL horizon; 2 gap tests (PR #237) | claude:claude-fable-5-2 | `cf838daa` → `9ffb7942` | `bug-fix`, tests failed first | 0 | PR #237, merged as `579d112a` |
 | security | Review fixes, both tracks | claude:claude-fable-5-2 | `9ffb7942` | `bun run check:security` | PASS | `2026-11-10-forecast-fg-safety-review-fixes-{be,fe}-security.md` |
 | verify | Review fixes | claude:claude-fable-5-2 | `9ffb7942` | API 4915 pass; shared 1139; web logic 2362, UI 1550; gates; parity | 0 | this record |
-| review-CODE-r2 | Review fixes | codex:gpt-6-luna (high) | `9ffb7942` | `codex exec -s read-only` | see the r2 record | `2026-11-10-forecast-fg-safety-full-code-branch-r2.md` |
+| review-CODE-r2 | Review fixes (PR #237); the first run was BLOCKED by an unreadable record (L099), the second run is the verdict | codex:gpt-6-luna (high) | `9ffb7942` | `codex exec -s read-only` | APPROVED, 0 open | `2026-11-10-forecast-fg-safety-full-code-branch-r2.md` |
 | verify | Mutation proof, backend | claude:claude-fable-5-2 | `cf838daa` | 16 one-line mutations, one test file each | 16 killed, 0 survived | table below |
 | task | Docs alignment: module docs, Postman, UIT, lessons L098 and L099 | claude:claude-fable-5-2 | `cf838daa` → this branch | `module-documentation` | 0 | branch `docs/forecast-fg-safety-sop-alignment` |
-| review-DESIGN-r1 | Rewritten module docs against the code | codex:gpt-6-luna (high) | this branch | `codex exec -s read-only` | see the record | `2026-11-10-forecast-fg-safety-docs-design-r1.md` |
+| review-DESIGN-r1 | Rewritten module docs against the code | codex:gpt-6-luna (high) | `78eedf2e` | `codex exec -s read-only` | REVISE, 2 medium, 2 low | `2026-11-10-forecast-fg-safety-docs-design-r1.md` |
+| review-DESIGN-r2 | Docs fixes | codex:gpt-6-luna (high) | the fix commit of this branch | `codex exec -s read-only` | see the r2 record | `2026-11-10-forecast-fg-safety-docs-design-r2.md` |
 
 ## Mutation proof (L009)
 

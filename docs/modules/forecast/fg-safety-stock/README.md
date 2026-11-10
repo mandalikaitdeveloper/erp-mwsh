@@ -50,8 +50,8 @@ finalize; MoM on RM screens and in reports; a shared horizon for Forecast Others
 |---|---|---|---|
 | BR1 | Safety Stock Gudang = ROUND(Sales M−1 × p ÷ 100), half up, whole FG units. p is 0 (Nonaktif), 10, 20, 30, 40, 50, 60, or 70. | `warehouseSafetyStock`; shared schema; DB CHECK | implemented |
 | BR2 | Sales M−1 = the FG issuance of the month before M1 of the opened period. The period decides it, not the wall clock. No issuance gives 0. | read service | implemented |
-| BR3 | Safety Stock Toko keeps its formula and source. | read service | implemented |
-| BR4 | Forecast M1 gross = stored gross M1 + Toko + Gudang. The stock allocation runs after the addition. M2–Mn do not change. | mapper | implemented |
+| BR3 | Safety Stock Toko does not change: per outlet and FG, ROUND(sample SD of the weekly Outlet Sales of M−1 × Z), summed over the valid outlets. Z comes from `outlet_service_level`. | `forecast.outlet-safety-stock.shared.ts` | implemented |
+| BR4 | Forecast M1 gross = stored gross M1 + Toko + Gudang. A negative stored gross M1 starts from 0 when the addition is above 0. The stock allocation runs after the addition. The gross of M2–Mn gets no addition; their final values can change, because M1 uses more of the opening stock (AC2). | mapper | implemented |
 | BR5 | Toko and Gudang are computed on every read and never stored. | mapper; read service | implemented |
 | BR6 | BR4 applies to every period, FINALIZED included. A change of p shows at once, with no run. | read service | implemented |
 | BR7 | The FG `safety_stock` is FC Safety only. Total Demand = Total Fc + FC Safety. Toko and Gudang count once, inside Total Fc. | mapper | implemented |
