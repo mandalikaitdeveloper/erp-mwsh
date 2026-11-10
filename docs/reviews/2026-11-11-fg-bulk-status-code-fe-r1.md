@@ -78,8 +78,7 @@ Limitations:
 
 The merged worktree passed the web typecheck and 492 affected API tests while the review ran.
 
-## Proposed dispositions
+## Dispositions
 
-- F1–F2. Surface safe client errors, including those received after the dialog closes. Keep a generic message for unknown and server failures.
-- F3. Verify late success and failure against a newer selection. Verify the permission error message in an open dialog.
-- F4–F5. Use the approved primary action. Associate the limit description with the disabled trigger.
+The user deferred F1–F5 and approved opening the PR after the safety gates pass.
+The review found no high or medium issue. The low items remain documented above.

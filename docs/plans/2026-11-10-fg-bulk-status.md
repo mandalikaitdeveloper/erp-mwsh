@@ -42,7 +42,7 @@ Run `bun run --cwd packages/shared gate`, `bun run check:parity`, and `bunx turb
 
 Run the backend and frontend security gates after their respective tracks. Record the evidence in `docs/reviews/` and stop at the required gates.
 Run independent code reviews at the Full-tier checkpoints. Run `backend-verify` and `frontend-verify` after the reviews. Record the actual results.
-Before the stop-before-push report, fetch `origin/main` and merge its latest commit into the feature branch. Record the merge SHA in a ledger row.
+Before opening the PR, fetch `origin/main` and merge its latest commit into the feature branch. Record the merge SHA in a ledger row.
 If Prisma files change, run `prisma migrate deploy` from `apps/api` with each isolated worktree database URL. Regenerate the Prisma client.
 Run `backend-verify` and `frontend-verify` on the merge head. If the reviewed feature diff changes, send that head through review under `POLICY.md`.
 Repeat this check if `origin/main` advances before the PR opens.
@@ -72,7 +72,7 @@ All tracks run in the separate `feature/fg-bulk-status` worktree.
 - Parallel executors: `none`
 - Code reviewer: `claude:opus`, high effort
 - Review cap: `5` per stage
-- Finish: `stop before push`
+- Finish: `push + draft PR + CI check` after passing verification, user approval 2026-11-11
 - GitHub tracking: `no`
 - Team mode: `solo`
 - Contract SHA: `e59399f2512342df8eb95e2b7a73d172d7b605e6`
