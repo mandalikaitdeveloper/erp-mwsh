@@ -56,6 +56,29 @@ test("F008: flags a factory column with a shorthand id", () => {
     expect(v).toHaveLength(1);
 });
 
+test("F008: flags a header built by a helper call", () => {
+    const v = f008.check(columns(
+        `const plainHeader = (label: string) => () => <span>{label}</span>;
+         export const c = [
+            { id: "member_count", header: plainHeader("Jumlah FG") },
+            { id: "status", header: plainHeader("Status"), meta: { label: "Status" } },
+         ];`,
+    ));
+    expect(v).toHaveLength(1);
+    expect(v[0]!.line).toBe(3);
+});
+
+test("F008: flags a spread column whose header is replaced by a renderer", () => {
+    const v = f008.check(columns(
+        `declare const column: { accessorKey: string; meta?: { label?: string } };
+         export const a = { ...column, header: () => <span>Produk</span> };
+         export const b = { ...column, header: () => <span>Produk</span>, meta: { ...column.meta, label: "Produk" } };
+         export const c = { ...column, header: "Materials" };`,
+    ));
+    expect(v).toHaveLength(1);
+    expect(v[0]!.line).toBe(2);
+});
+
 test("F008: skips group columns, the select column, and objects without a column id", () => {
     const v = f008.check(columns(
         `export const c = [
