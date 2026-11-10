@@ -1,13 +1,13 @@
 # Forecast FG safety stock FE UIT
 
-Status: 9 Pass, 0 Fail, 14 Not run on 2026-11-10.
+Status: 10 Pass, 0 Fail, 13 Not run on 2026-11-10.
 FE source of the controls in this document: branch `main`, commit `cf838daa`, plus
 `bugfix/forecast-fg-safety-review-fixes` (`9ffb7942`) for U-12.
 If a control or a message changes after that commit, mark the case
 `TBD <!-- verify after FE implementation -->` and check it again.
 
-The nine Pass results come from one browser run with a **system** account on a copy of a
-development database. A system account cannot prove a 403 or a disabled control, so every
+The Pass results come from two browser runs with a **system** account on a copy of a
+development database (U-15: the second run, issue #232). A system account cannot prove a 403 or a disabled control, so every
 permission case is Not run.
 
 ## Scope and environment
@@ -62,7 +62,7 @@ role of each account; do not hard-code a division or position name.
 | U-12 | A1 | Open `/forecast?horizon=9` | The shared horizon loads, not 9 | Pass (system account, before the fix of the loading fallback) |
 | U-13 | A3 | Settings: pick Safety Stock Gudang 30%, save | Saved; the Audit History row shows "Safety Stock Gudang" 20% → 30%; Forecast FG shows the new Gudang at once | Not run |
 | U-14 | A1 | Open Forecast Settings | The Safety Stock Gudang field is disabled; no save button action | Not run |
-| U-15 | A1 | Open `/forecast/others` with F3 and F2 | The same header, MoM, and "+Toko / +Gudang" note; Safety Stock FC shows FC Safety only | Not run |
+| U-15 | A1 | Open `/forecast/others` with F3 and F2 | The same header, MoM, and "+Toko / +Gudang" note; Safety Stock FC shows FC Safety only | Pass (system account; Gudang 1,511 = 20% × 7,557; Toko 0, no Outlet Sales file; CSV and print checked) |
 | U-16 | A4 | Open Recommendation | One "Safety Stock" column; no "SS Outlet", no "Total Safety Stock" | Pass (system account) |
 | U-17 | A4 | Open Forecast RM and Recommendation after U-02 | Sales History shows 6 months; the header says the months are set in Forecast FG | Not run |
 | U-18 | A4 | Open Resep (BOM) with a period | One Safety Stock column in whole units with "= Safety Stock FC (Forecast FG)" | Pass (system account) |
@@ -98,3 +98,4 @@ stored display filter. Remove F1–F5.
 | Date | Tester | Commit | Result |
 | --- | --- | --- | --- |
 | 2026-11-10 | Claude Code (system account, copy of a development database) | `cf838daa` | 9 Pass, 14 Not run; permission and mobile cases still open |
+| 2026-11-10 | Claude Code (system account, copy of a development database, two FG set to Others) | `c36416ee` | U-15 Pass; evidence in issue #232 |
