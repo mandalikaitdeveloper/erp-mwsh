@@ -103,8 +103,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo`
 - Contract SHA: `n/a`
 - Fork SHA (track worktrees start here): `n/a`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `6aaaa9cc` (`origin/main` after the 2026-11-10 rebase)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `fe` runs Vitest only; no Postgres, Redis, or port (`feature-execute` §2)
 
 ## Ledger
 
@@ -112,3 +112,13 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| review-PLAN-r1 | – | codex:gpt-6.1-sol (high) | a5a50f0a | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-10-column-settings-label-plan-r1.md` |
+| review-PLAN-r2 | – | codex:gpt-6.1-sol (high) | d336d301 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-10-column-settings-label-plan-r2.md` |
+| review-PLAN-r3 | – | codex:gpt-6.1-sol (high) | a97d534f | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-10-column-settings-label-plan-r3.md` |
+| verify | baseline | claude:claude-fable-5-2 | 69bb8b1e | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `test:ui src/test/components/table` | 0; 0 | 300 files, 2361 tests; 27 UI tests. First two runs failed until `prisma generate` and the API build ran in this new worktree (L024, known); no lesson |
+| task | T1 | claude:claude-fable-5-2 | 69bb8b1e → 42491a84 | `bun run --cwd apps/web test:ui src/test/components/table/column-settings.test.tsx` (RED: 1 failed, label not found), then `test:ui src/test/components/table`; `typecheck` | 0 | 5 files, 30 tests; no lesson |
+| task | T2 | claude:claude-fable-5-2 | 42491a84 → 0c356bdd | `bun run --cwd apps/web typecheck`; `test:ui src/test/forecast/components/index.test.tsx` | 0 | 30 tests. That test asserted the panel label `forecast-values`; it now asserts `Forecast` (L055). Backfill script first took a tooltip `title`; reverted and rerun with header text first (L097 Evidence). `visual:` not run: browser verification skipped — not requested |
+| task | T3 | claude:claude-fable-5-2 | 0c356bdd → e7876cee | `bun run --cwd apps/web typecheck` | 0 | `visual:` not run: browser verification skipped — not requested; no lesson |
+| task | T4 | claude:claude-fable-5-2 | e7876cee → ebeea1ed | `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web test:ui`; `test:logic` | 0 | UI 1552 tests after the T2 test edit; logic 2361 tests. Outlet view grid uses `<outlet> · <date>` (N3). `visual:` not run: browser verification skipped — not requested; no lesson |
+| task | T5 | claude:claude-fable-5-2 | ebeea1ed → 67444bc2 | `bun run --cwd apps/web test:logic src/test/conventions/f008.test.ts` (RED: module not found); `bun scripts/check-conventions.ts --rule F008`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | 8 tests; `0 error, 0 warn`; gate 2369 tests. The rule scans all production source under `src/`, wider than N1; no lesson |
+| task | T6 | claude:claude-fable-5-2 | 67444bc2 → cdc7d75b | `lessons.ts check`; `bun run check:workflow`; `grep -rn "F001.F007"` over the agent docs | 0 | `lessons: ok (97 lessons)`; `workflow-check: 0 error`; grep empty. Added the missing `F007` row to `docs/conventions/frontend-check-conventions.md` beside `F008`. Lesson L097 |
